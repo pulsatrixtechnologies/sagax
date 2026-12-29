@@ -1,16 +1,28 @@
-// What Duet's places share: the top of the screen with the place's title,
-// the ground the rows dissolve into under it, and the card that says there
-// is nothing, that it is on its way, or that it could not be read.
+// What Duet's places share: what stands around a place (the layout's own
+// header and its bar of places, given by the conversation that holds them),
+// the top of a page that opens over everything, the ground the rows dissolve
+// into under it, and the card that says there is nothing, that it is on its
+// way, or that it could not be read.
 import CompanionCore
 import SwiftUI
 
-/// A place's top, floating over its rows. The Primary Bot stands beside the
-/// title [D-20261222-032].
+/// What stands around a place: Duet's own header with the place's name, and
+/// the bar of places with that place lit. The conversation that holds the
+/// places builds both (`ChatView.duetPlaceFrame`), so a place draws the same
+/// header and the same bar as the conversation, never a copy of them. Nil in
+/// a preview: the place then stands alone.
+struct DuetPlaceFrame {
+    let top: (LocalizedStringKey) -> AnyView
+    /// `fold`: 0 open, 1 folded into the round. `back`: what the round does.
+    let places: (_ selected: String, _ fold: CGFloat, _ back: @escaping () -> Void) -> AnyView
+}
+
+/// The top of a page that opens over everything (the computers, one of them
+/// at rest): a round on each side and the page's name, as the reference
+/// draws them. A place of the bar (Tasks, Pages) keeps Duet's own header.
 struct DuetPlaceTop<Leading: View, Trailing: View>: View {
-    @Environment(\.themePalette) private var palette
     @ObservedObject private var prefs = SidebarPrefsModel.shared
     let title: LocalizedStringKey
-    let bot: Bot?
     let identifier: String
     var customize: (() -> Void)?
     @ViewBuilder var leading: () -> Leading
@@ -23,23 +35,12 @@ struct DuetPlaceTop<Leading: View, Trailing: View>: View {
                 Spacer(minLength: 0)
                 trailing()
             }
-            HStack(spacing: 7) {
-                if let bot, prefs.uiLayout.shows("placeBot", in: .duetPlaceParts) {
-                    DuetFace(bot: bot, size: 26).accessibilityHidden(true)
-                }
-                Text(title)
-                    .font(palette.duetFont(17, .semibold))
-                    .foregroundStyle(palette.textPrimary.color)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+            if prefs.uiLayout.shows("placeTitle", in: .duetPlaceParts) {
+                DuetPlaceTitle(title: title, identifier: identifier)
+                    .contentShape(Rectangle())
+                    .contextMenu { if let customize { Button(action: customize) { Label("Customize", systemImage: "slider.horizontal.3") } } }
+                    .padding(.horizontal, 104)
             }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-            .contextMenu { if let customize { Button(action: customize) { Label("Customize", systemImage: "slider.horizontal.3") } } }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier(identifier)
-            .padding(.horizontal, 104)
         }
         .frame(height: Duet.round)
         .padding(.horizontal, Duet.edge)
@@ -50,7 +51,7 @@ struct DuetPlaceTop<Leading: View, Trailing: View>: View {
 }
 
 /// Whole behind the clock and the buttons, gone a few points under them.
-private struct DuetPlaceGround: View {
+struct DuetPlaceGround: View {
     @Environment(\.themePalette) private var palette
 
     var body: some View {

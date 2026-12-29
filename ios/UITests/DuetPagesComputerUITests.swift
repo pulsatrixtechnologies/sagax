@@ -1,9 +1,9 @@
 import XCTest
 
-/// Duet's Pages and Computer places, each opened on its own
-/// (`-duetPlace`), in French, dark and light. The made-up rows show every
-/// state; the demo's own server proves the lists read the app's real calls
-/// and that an item opens in its viewer.
+/// Duet's Pages and Computer places, each opened from the bar of places as
+/// in a shipped build, in French, dark and light. The made-up rows
+/// (`-duetPlaceState`) show every state; the demo's own server proves the
+/// lists read the app's real calls and that an item opens in its viewer.
 final class DuetPagesComputerUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -17,9 +17,12 @@ final class DuetPagesComputerUITests: XCTestCase {
             "-paritySkin", dark ? "duet-dark" : "duet-light",
             "-AppleLanguages", "(fr-CA)", "-AppleLocale", "fr_CA",
             "-companion.onboarding.welcomeSeen", "YES", "-companion.onboarding.notificationsSeen", "YES",
-            "-duetPlace", place,
         ] + (state.map { ["-duetPlaceState", $0] } ?? []) + extra
         app.launch()
+        // the place of the bar, under Duet's first screen
+        let button = element("duet-place-\(place)", app)
+        XCTAssertTrue(button.waitForExistence(timeout: 60), "the bar of places")
+        button.tap()
         return app
     }
 
@@ -39,7 +42,8 @@ final class DuetPagesComputerUITests: XCTestCase {
         for dark in [true, false] {
             let look = dark ? "dark" : "light"
             let app = open("pages", state: "list", dark: dark)
-            let title = expect("duet-pages-title", app, 60)
+            let title = expect("duet-place-title", app, 60)
+            XCTAssertEqual(title.label, "Pages")
             let row = expect("duet-page.page:sample-launch", app)
             ParityShots.save("pages-list-\(look)", app, ready: row)
             XCTAssertEqual(element("duet-pages-all", app).label, "Tout voir (8)")

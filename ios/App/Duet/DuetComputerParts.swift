@@ -307,7 +307,7 @@ struct DuetComputerRest: View {
             .padding(.top, 54)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            DuetPlaceTop(title: "Details", bot: bot, identifier: "duet-rest-title") {
+            DuetPlaceTop(title: "Details", identifier: "duet-rest-title") {
                 DuetRoundButton(symbol: "chevron.left", label: "Back", identifier: "duet-rest-back") { dismiss() }
             } trailing: { DuetRoundButton(symbol: "arrow.clockwise", label: "Refresh", identifier: "duet-rest-refresh", turning: true) { again() } }
         }

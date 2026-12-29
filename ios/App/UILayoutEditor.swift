@@ -372,7 +372,7 @@ struct UILayoutEditor: View {
         case "sessionsWorking": "Working"
         case "sessionsReady": "Ready"
         case "sessionsPaused": "Paused until it reconnects"
-        case "placeBot": "The bot beside the title"
+        case "placeTitle": "Title"
         case "pagesThumbs": "Thumbnails"
         case "pagesMore": "Row menu"
         case "pagesAdd": "Create button"

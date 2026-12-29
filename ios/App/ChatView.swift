@@ -115,6 +115,16 @@ struct ChatView: View {
     @State var openBotConversation: BotConversation?
     @State var earlierConversationsOpen = false
     @State var showingComputer = false
+    /// Duet: the place on screen over this conversation (Tasks or Pages); nil
+    /// is the conversation itself. Held here and not in the bar of places:
+    /// the bar leaves when a keyboard opens, the place must not
+    /// (`duetPlaceLayer`, DuetPlaceHost.swift).
+    @State var duetPlace: DuetPlaceID?
+    /// Duet's Computer place, a page over the first screen.
+    @State var showingDuetComputer = false
+    /// What Duet's Pages place read last and what its reader keeps: there
+    /// when the place comes back. Never observed here: the place observes it.
+    @State var duetPages = DuetPagesModel()
     /// Duet's own + card is open (`duetPlusSheet`); the other layouts open
     /// the system's menu and never set it.
     @State var showingPlus = false
@@ -443,8 +453,9 @@ struct ChatView: View {
                     .environmentObject(session)
                     .transition(.opacity)
             }
-            // Duet's + card, in the layer the screen already has: not one
-            // more level above a row (#5159)
+            // Duet's place (Tasks, Pages) and its + card, in the layer the
+            // screen already has: not one more level above a row (#5159)
+            duetPlaceLayer
             duetPlusSheet
             grokPlusSheet
         }
@@ -519,6 +530,7 @@ struct ChatView: View {
                         .environmentObject(session)
                 }
             }
+            .themedFullScreenCover(isPresented: $showingDuetComputer) { duetComputerCover }
             .themedSheet(isPresented: $showingRoomInfo, onDismiss: {
                 if roomInfoOpensThreads {
                     roomInfoOpensThreads = false
@@ -737,6 +749,8 @@ struct ChatView: View {
                     guard let request, case let .bot(bot) = current else { return }
                     session.threadSwitches[bot.id] = nil
                     selectedThreadId = request.threadId
+                    // asked for from a place of Duet: the conversation comes back on screen
+                    closeDuetPlace()
                 }
         } presenting: {
             Color.clear
@@ -1406,7 +1420,8 @@ struct ChatView: View {
             // scrolled where it was) under it
             .opacity(openPage == nil ? 1 : 0)
             .allowsHitTesting(openPage == nil)
-            .accessibilityHidden(openPage != nil)
+            // under a place of Duet the header and the rows are not read twice
+            .accessibilityHidden(openPage != nil || duetPlace != nil)
 
             // The bot's one line over the floating composer while a page is
             // open: working, then its newest answer (PageComposerParts.tsx).

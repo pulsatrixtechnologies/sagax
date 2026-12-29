@@ -1,13 +1,15 @@
 import XCTest
 
 /// The places under Duet's first screen (#9616) open what they name, and the
-/// way back gives the first screen again: the computer, what waits on the
-/// person, and the bot's pages.
+/// way back gives the first screen again: the computers, the tasks and the
+/// pages (#8708, #8709, #11311).
 ///
-/// The computer is a push on the home's navigation stack, asked for by a
-/// conversation that stands in a hosting controller of its own
-/// (`DuetDetached`): this is where it is held to work. On the demo (no
-/// fixture server), by taps only.
+/// Tasks and Pages take the conversation's place between Duet's own header
+/// and its bar of places; a field touched there takes the keyboard and the
+/// place stays. The computers open over the first screen, with their own
+/// close. All of it is asked for by a conversation that stands in a hosting
+/// controller of its own (`DuetDetached`): this is where it is held to work.
+/// On the demo (no fixture server), by taps only, as in a shipped build.
 final class DuetPlacesUITests: XCTestCase {
     @MainActor
     func testHeaderStaysAboveTheThread() throws {
@@ -74,35 +76,73 @@ final class DuetPlacesUITests: XCTestCase {
         let computer = element("duet-place-computer", in: app)
         XCTAssertTrue(computer.waitForExistence(timeout: 60), "the places, under Duet's first screen")
 
-        // Computer: pushed over the first screen, and back
+        // Computer: what runs on the person's computers, over the first screen, with its own close
         computer.tap()
-        let back = element("computer-back", in: app)
-        XCTAssertTrue(back.waitForExistence(timeout: 15), "the Computer place opens the bot's computer")
-        XCTAssertTrue(element("computer-trackpad", in: app).exists, "the computer's own page")
-        attach("the computer, from its place", app)
-        back.tap()
-        assertFirstScreen(in: app, gone: back, "back from the computer")
-
-        // Tasks: what waits on the person, across their bots
-        element("duet-place-tasks", in: app).tap()
-        let updates = app.staticTexts["Updates"]
-        XCTAssertTrue(updates.waitForExistence(timeout: 15), "the Tasks place opens what waits on the person")
-        attach("tasks, from their place", app)
-        updates.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
-        assertFirstScreen(in: app, gone: updates, "the sheet of what waits pulled down")
-
-        // Pages: the bot's library, over the first screen
-        element("duet-place-pages", in: app).tap()
-        let leave = element("profile-back", in: app)
-        XCTAssertTrue(leave.waitForExistence(timeout: 15), "the Pages place opens the bot's pages")
-        attach("pages, from their place", app)
-        // back from the library to the bot's panel it belongs to, then out of the panel
-        leave.tap()
-        let close = element("panel-close", in: app)
-        XCTAssertTrue(close.waitForExistence(timeout: 10), "the bot's panel, behind its library")
+        let close = element("duet-computer-close", in: app)
+        XCTAssertTrue(close.waitForExistence(timeout: 15), "the Computer place opens the list of what runs")
+        XCTAssertTrue(element("duet-computer-title", in: app).exists)
+        XCTAssertTrue(element("duet-computer-new", in: app).exists, "a way to start something there")
+        attach("the computers, from their place", app)
         close.tap()
-        assertFirstScreen(in: app, gone: close, "back from the pages")
+        assertFirstScreen(in: app, gone: close, "back from the computers")
+
+        // Tasks: its own place, between the same header and the same bar
+        element("duet-place-tasks", in: app).tap()
+        let tasks = element("duet-tasks-page", in: app)
+        XCTAssertTrue(tasks.waitForExistence(timeout: 15), "the Tasks place opens the tasks")
+        XCTAssertEqual(element("duet-place-title", in: app).label, "Tasks", "the place's name where the bot stands")
+        XCTAssertTrue(element("duet-menu", in: app).exists, "Duet's own header stays")
+        XCTAssertTrue(element("duet-place-pages", in: app).exists, "the bar of places stays")
+        XCTAssertFalse(app.staticTexts["Updates"].exists, "Updates is no longer what this place opens")
+        attach("tasks, from their place", app)
+        // a field of the place takes the keyboard: the bar leaves, the place stays
+        let add = element("duet-tasks-add", in: app)
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        add.tap()
+        add.typeText("Call the printer")
+        XCTAssertTrue(tasks.exists, "typing in the place does not close it")
+        XCTAssertEqual(add.value as? String, "Call the printer")
+        attach("tasks, typing", app)
+        // the search takes the keyboard, then gives it back
+        element("duet-tasks-search", in: app).tap()
+        XCTAssertTrue(element("duet-tasks-search-field", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(tasks.exists, "searching in the place does not close it")
+        element("duet-tasks-search", in: app).tap()
+        let conversation = element("duet-place-conversation", in: app)
+        XCTAssertTrue(conversation.waitForExistence(timeout: 10), "the bar is back once the keyboard is gone")
+        conversation.tap()
+        assertFirstScreen(in: app, gone: tasks, "Conversation leads back from the tasks")
+
+        // Pages: its own place too, and the card on top takes words in place
+        element("duet-place-pages", in: app).tap()
+        let pages = element("duet-pages", in: app)
+        XCTAssertTrue(pages.waitForExistence(timeout: 15), "the Pages place opens the finished work")
+        XCTAssertEqual(element("duet-place-title", in: app).label, "Pages")
+        XCTAssertFalse(element("profile-back", in: app).exists, "the bot's library panel is no longer what this place opens")
+        attach("pages, from their place", app)
+        let words = element("duet-pages-words", in: app)
+        XCTAssertTrue(words.waitForExistence(timeout: 10))
+        words.tap()
+        words.typeText("A menu for the weekend")
+        XCTAssertTrue(pages.exists, "typing in the place does not close it")
+        XCTAssertEqual(words.value as? String, "A menu for the weekend")
+        attach("pages, typing", app)
+        // a pull on the list puts the keyboard away, and the bar is back
+        pages.swipeDown()
+        XCTAssertTrue(conversation.waitForExistence(timeout: 10), "the bar is back once the keyboard is gone")
+        conversation.tap()
+        assertFirstScreen(in: app, gone: pages, "Conversation leads back from the pages")
+
+        // Updates stays within reach, from the apps menu
+        element("home-apps", in: app).tap()
+        let updates = element("home-apps.updates", in: app)
+        XCTAssertTrue(updates.waitForExistence(timeout: 10), "the apps menu still leads to Updates")
+        updates.tap()
+        let sheet = app.staticTexts["Updates"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 15), "what waits on the person, across their bots")
+        sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
+        assertFirstScreen(in: app, gone: sheet, "the sheet of what waits pulled down")
     }
 
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {

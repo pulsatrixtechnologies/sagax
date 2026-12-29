@@ -1,19 +1,23 @@
-// Opens Duet's Pages or Computer place on its own, for the interface tests
-// and the screen passes: `-duetPlace pages|computer`, over the demo (`-demo`,
-// its real local server) or, with `-duetPlaceState <state>`, over made-up
-// rows: list, empty, loading, failed, offline. DEBUG only; a Release build
-// adds nothing. Every name here is synthetic.
+// Made-up rows for Duet's Pages and Computer places, for the interface tests,
+// the screen passes and the SwiftUI previews: `-duetPlaceState <state>` makes
+// both places draw them instead of the person's own (list, empty, loading,
+// failed, offline). The places themselves are reached as in the shipped app,
+// from the bar of places. DEBUG only; a Release build adds nothing. Every
+// name here is synthetic.
 import CompanionCore
 import SwiftUI
 
-extension View {
-    func duetPagesComputerPreview() -> some View {
-        #if DEBUG && !STACK_MEASURE
-        overlay { DuetPagesComputerPreview() }
-        #else
-        self
-        #endif
-    }
+/// The rows asked for at launch; nil in a shipped build and without the argument.
+@MainActor
+enum DuetPlaceLaunch {
+    #if DEBUG
+    private static let state = DuetPlaceSample.argument("-duetPlaceState")
+    static let pages: DuetPagesModel? = state.map { DuetPlaceSample.pages($0) }
+    static let computer: DuetComputersModel? = state.map { DuetPlaceSample.computer($0) }
+    #else
+    static let pages: DuetPagesModel? = nil
+    static let computer: DuetComputersModel? = nil
+    #endif
 }
 
 #if DEBUG
@@ -126,35 +130,6 @@ enum DuetPlaceSample {
             return row
         })
         default: DuetComputersModel()
-        }
-    }
-}
-
-private struct DuetPagesComputerPreview: View {
-    @EnvironmentObject private var session: Session
-    @State private var place = DuetPlaceSample.argument("-duetPlace")
-    private let state = DuetPlaceSample.argument("-duetPlaceState")
-
-    /// The place's header, with nothing behind its buttons.
-    private var home: DuetHome {
-        DuetHome(openDrawer: {}, openApp: { _ in }, account: { _ in }, openProfile: {}, openUpdates: {}, openConnections: {}, covered: { false })
-    }
-
-    /// The demo's Atlas delivered files and a page in its conversation.
-    private var bot: Bot? {
-        state != nil ? DuetPlaceSample.bot : session.state.bot("demo-atlas") ?? DuetGate.shared.primary(session).bot ?? session.state.bots.first
-    }
-
-    var body: some View {
-        if let bot {
-            switch place {
-            case "pages":
-                DuetPagesPage(chat: .bot(bot), threadId: bot.threadId, home: home, model: DuetPlaceSample.pages(state),
-                              openConversation: { place = nil }, showInChat: { _ in place = nil })
-            case "computer":
-                DuetComputerPage(bot: bot, model: DuetPlaceSample.computer(state), close: { place = nil }) { _, _ in place = nil }
-            default: EmptyView()
-            }
         }
     }
 }

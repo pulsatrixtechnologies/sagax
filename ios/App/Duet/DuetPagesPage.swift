@@ -17,6 +17,11 @@ final class DuetPagesModel: ObservableObject {
     @Published private(set) var entries: [LibraryEntry] = []
     /// Some conversation did not answer: what is listed may not be all.
     @Published private(set) var partial = false
+    /// The text a person changed in the reader, by entry: kept here, above
+    /// the reader, so closing it (its button, or a pull down) loses nothing
+    /// and opening the file again shows their words. Not published: a
+    /// keystroke in the reader draws the reader alone.
+    var drafts: [String: String] = [:]
     private let fixed: Bool
     private var asked = 0
 
@@ -43,11 +48,16 @@ final class DuetPagesModel: ObservableObject {
         await withTaskGroup(of: [ThreadFile]?.self) { group in
             for id in threads {
                 group.addTask {
-                    guard let batch = try? await client.threadFiles(threadId: id) else { return nil }
-                    return batch.map { file in
-                        var owned = file
-                        owned.threadId = id
-                        return owned
+                    do {
+                        return try await client.threadFiles(threadId: id).map { file in
+                            var owned = file
+                            owned.threadId = id
+                            return owned
+                        }
+                    } catch {
+                        // a conversation the server does not give this person (another
+                        // person's bot was handed the work) has nothing of theirs to list
+                        return DuetPageList.leavesListIncomplete(error) ? nil : []
                     }
                 }
             }
@@ -122,32 +132,29 @@ struct DuetPagesPage: View {
     /// The conversation on screen in Duet, and its thread.
     let chat: Chat
     let threadId: String
-    /// The room the bar of places takes at the bottom.
-    var bottomInset: CGFloat = 0
-    /// False when the screen that holds the places draws its own top; the
-    /// rows then start `topInset` under the safe area.
-    var showsTop = true
-    var topInset: CGFloat = Duet.headerHeight
-    var home: DuetHome?
+    /// Duet's own header and its bar of places, around the page; nil in a
+    /// preview, where the page stands alone.
+    var frame: DuetPlaceFrame?
     /// Back to the conversation: a request was just sent there.
     let openConversation: () -> Void
     /// Shows a file's message; nil hides that entry.
     var showInChat: ((ThreadFile) -> Void)?
     @StateObject private var model: DuetPagesModel
 
-    init(chat: Chat, threadId: String, bottomInset: CGFloat = 0, showsTop: Bool = true, topInset: CGFloat = Duet.headerHeight,
-         home: DuetHome? = nil, model: DuetPagesModel? = nil,
+    /// `model`: the conversation keeps one between two visits, so the list
+    /// read last and the reader's drafts are there when the place comes back.
+    init(chat: Chat, threadId: String, frame: DuetPlaceFrame? = nil, model: DuetPagesModel? = nil,
          openConversation: @escaping () -> Void, showInChat: ((ThreadFile) -> Void)? = nil) {
         self.chat = chat
         self.threadId = threadId
-        self.bottomInset = bottomInset
-        self.showsTop = showsTop
-        self.topInset = topInset
-        self.home = home
+        self.frame = frame
         self.openConversation = openConversation
         self.showInChat = showInChat
         _model = StateObject(wrappedValue: model ?? DuetPagesModel())
     }
+
+    /// The room the bar of places takes over the screen's bottom edge.
+    private var barRoom: CGFloat { frame == nil ? 0 : DuetBarMetrics.bottom + DuetBarMetrics.places }
 
     @Environment(\.themePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -170,6 +177,8 @@ struct DuetPagesPage: View {
     @State private var policy = PagesPolicy.default
     @FocusState private var searchFocused: Bool
     @Namespace private var zoom
+    /// Where the copy shared from a row is written; emptied when its sheet closes.
+    @State private var shared = DuetFileCopy.folder()
 
     private var layout: UILayout { prefs.uiLayout }
     private var threads: [String] {
@@ -186,18 +195,28 @@ struct DuetPagesPage: View {
             }
             .padding(.horizontal, Duet.edge)
             .padding(.top, 14)
-            .padding(.bottom, bottomInset + 84)
+            .padding(.bottom, barRoom + 84)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.immediately)
         .refreshable { await model.load(session, threads: ids) }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if showsTop { AnyView(top) } else { Color.clear.frame(height: topInset) }
-        }
+        .safeAreaInset(edge: .top, spacing: 0) { top }
         .overlay(alignment: .bottomTrailing) {
             if layout.shows("pagesAdd", in: .duetPlaceParts), !writing, !searchFocused { AnyView(addButton.transition(.opacity.combined(with: .scale(scale: 0.8)))) }
         }
+        // The bar of places, where it stands under the conversation. A field
+        // of the page that takes the keyboard puts the bar away, never the page.
+        .overlay(alignment: .bottom) {
+            if let frame, !writing, !searchFocused {
+                frame.places("pages", 0) {}
+                    .padding(.bottom, DuetBarMetrics.bottom)
+                    .background(alignment: .bottom) { DuetPageFoot() }
+                    .transition(.opacity)
+            }
+        }
         .background(palette.bg.color.ignoresSafeArea())
+        // as the conversation: the bar stands in the room of the home indicator
+        .ignoresSafeArea(.container, edges: .bottom)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("duet-pages")
         .task(id: DuetPagesKey(threads: ids, live: session.reachesServer, messages: session.visibleTranscript(forThread: threadId).count)) {
@@ -206,7 +225,9 @@ struct DuetPagesPage: View {
         }
         .modifier(DuetPlaceCustomize(open: $customizing, zones: UILayout.Zone.duetPagesPlace))
         .modifier(DuetPagesSheets(chat: chat, request: $request, opened: $opened, sharingPage: $sharingPage, sharing: $sharing,
-                                  policy: policy, zoom: zoom, replace: { model.replace($0) }, sent: openConversation))
+                                  policy: policy, zoom: zoom, drafts: model, replace: { model.replace($0) }, sent: openConversation))
+        // the copy made for the share sheet goes with it
+        .onValueChange(of: sharing?.url) { url in if url == nil { DuetFileCopy.clear(shared) } }
         .themedConfirmation(
             String(localized: "Delete this page and all its versions?"),
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
@@ -222,52 +243,14 @@ struct DuetPagesPage: View {
 
     // MARK: Top
 
-    /// The Primary Bot; until the role is known, the conversation's own bot.
-    private var topBot: Bot? {
-        if let primary = DuetGate.shared.primary(session).bot { return primary }
-        if case let .bot(bot) = chat { return bot }
-        return nil
-    }
-
+    /// Duet's own header, the place's name where the bot stands. The place is
+    /// called Pages here, the word the bar and the rest of the app use for it.
     private var top: some View {
-        DuetPlaceTop(title: "Pages", bot: topBot, identifier: "duet-pages-title", customize: { customizing = true }) {
-            if let home {
-                Button {
-                    Haptics.selection()
-                    home.openDrawer()
-                } label: {
-                    DuetMenuGlyph()
-                        .foregroundStyle(palette.textPrimary.color)
-                        .frame(width: Duet.menuButton, height: Duet.menuButton)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(DuetPress())
-                .duetGlass(Circle())
-                .accessibilityLabel(Text("Bots and groups"))
-                .accessibilityIdentifier("duet-pages-menu")
-            }
-        } trailing: {
-            if let home {
-                HStack(spacing: 0) {
-                    Button {
-                        Haptics.selection()
-                        home.openConnections()
-                    } label: {
-                        DesktopIconView(icon: .appsGrid, size: 22, strokeWidth: 1.7)
-                            .foregroundStyle(palette.textPrimary.color)
-                            .frame(width: 47, height: Duet.menuButton)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(DuetPress())
-                    .accessibilityLabel(Text("Connections"))
-                    HomeAccountButton(select: home.account, openProfile: home.openProfile, embedded: true)
-                        .padding(.leading, 5)
-                        .padding(.trailing, 6)
-                }
-                .frame(height: Duet.menuButton)
-                .duetGlass(Capsule())
-            }
+        VStack(spacing: 0) {
+            if let frame { frame.top("Pages") } else { Color.clear.frame(height: Duet.round + Duet.headerTop) }
         }
+        .frame(maxWidth: .infinity)
+        .background(alignment: .top) { DuetPlaceGround() }
     }
 
     private var addButton: some View {
@@ -285,7 +268,7 @@ struct DuetPagesPage: View {
         }
         .buttonStyle(DuetPress())
         .padding(.trailing, Duet.edge)
-        .padding(.bottom, bottomInset + 12)
+        .padding(.bottom, barRoom + 12 + (frame == nil ? DuetBarMetrics.bottom : 0))
         .accessibilityLabel(Text("Create"))
         .accessibilityIdentifier("duet-pages-add")
     }
@@ -318,6 +301,9 @@ struct DuetPagesPage: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            // the place's own way to its Customize, as on the Tasks place
+            .contextMenu { Button("Customize", systemImage: "slider.horizontal.3") { customizing = true } }
             if searching, ids.contains("pagesSearch") { searchField.transition(.opacity.combined(with: .move(edge: .top))) }
         }
     }
@@ -479,8 +465,14 @@ struct DuetPagesPage: View {
             if let showInChat { Button { showInChat(file) } label: { Label("Show in chat", systemImage: "bubble.left") } }
             Button { Task { await share(file) } } label: { Label("Share…", systemImage: "square.and.arrow.up") }
         case let .page(page):
-            Button { sharingPage = page } label: { Label("Share…", systemImage: "square.and.arrow.up") }
-            Button(role: .destructive) { deleting = page } label: { Label("Delete…", systemImage: "trash") }
+            // Only what the server lets this person do with the page: someone
+            // else's shared page is theirs to share and to delete.
+            if PublishedPagesRules.isMine(page) {
+                Button { sharingPage = page } label: { Label("Share…", systemImage: "square.and.arrow.up") }
+            }
+            if PublishedPagesRules.canDelete(page) {
+                Button(role: .destructive) { deleting = page } label: { Label("Delete…", systemImage: "trash") }
+            }
         case .artifact: EmptyView()
         }
     }
@@ -496,7 +488,7 @@ struct DuetPagesPage: View {
 
     private func share(_ file: ThreadFile) async {
         guard let owner = file.threadId, let client = session.profileClient else { return }
-        do { sharing = IdentifiedURL(url: try DuetFileCopy.write(try await client.threadFileData(threadId: owner, fileId: file.id, preview: false), file)) }
+        do { sharing = IdentifiedURL(url: try DuetFileCopy.write(try await client.threadFileData(threadId: owner, fileId: file.id, preview: false), file, in: shared)) }
         catch { session.actionError = error.localizedDescription }
     }
 

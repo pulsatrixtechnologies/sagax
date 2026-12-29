@@ -152,7 +152,7 @@ struct DuetComputerPage: View {
     // MARK: Top
 
     private var top: some View {
-        DuetPlaceTop(title: "Sessions", bot: bot, identifier: "duet-computer-title", customize: { customizing = true }) {
+        DuetPlaceTop(title: "Sessions", identifier: "duet-computer-title", customize: { customizing = true }) {
             if let close { DuetRoundButton(symbol: "xmark", label: "Close", identifier: "duet-computer-close", action: close) }
         } trailing: {
             if layout.shows("sessionsRefresh", in: .duetPlaceParts) {

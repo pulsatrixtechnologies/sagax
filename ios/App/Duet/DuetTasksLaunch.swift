@@ -1,34 +1,22 @@
-// Opens the Tasks place alone, for a UI test and a screen pass, while no bar
-// leads to it: `-demo -duetPlace tasks`. With `-duetTasks <state>` the page
-// draws made-up tasks instead of the demo's: older, empty, loading, offline or
-// failed. DEBUG only. The SwiftUI preview uses the same tasks.
+// Made-up tasks for the Tasks place, for a UI test and a screen pass:
+// `-duetTasks <state>` makes the place draw them instead of the person's own
+// (older, empty, loading, offline or failed). The place itself is reached as
+// in the shipped app, from the bar of places. DEBUG only. The SwiftUI preview
+// uses the same tasks.
 import CompanionCore
 import SwiftUI
 
-struct DuetTasksLaunch: View {
-    #if DEBUG
-    @EnvironmentObject private var session: Session
-    @State private var folded = false
-
-    private static func argument(_ name: String) -> String? {
+extension DuetTasksFixture {
+    /// The tasks asked for at launch; nil in a shipped build and without the argument.
+    static var launch: DuetTasksFixture? {
+        #if DEBUG
         let all = ProcessInfo.processInfo.arguments
-        guard let index = all.firstIndex(of: name), index + 1 < all.count else { return nil }
-        return all[index + 1]
+        guard let index = all.firstIndex(of: "-duetTasks"), index + 1 < all.count else { return nil }
+        return named(all[index + 1])
+        #else
+        return nil
+        #endif
     }
-
-    private static let requested = argument("-duetPlace") == "tasks"
-    private static let state = argument("-duetTasks")
-
-    var body: some View {
-        if Self.requested, !session.state.bots.isEmpty {
-            NavigationStack {
-                DuetTasksPage(session: session, folded: $folded, fixture: Self.state.map { DuetTasksFixture.named($0) })
-            }
-        }
-    }
-    #else
-    var body: some View { EmptyView() }
-    #endif
 }
 
 #if DEBUG

@@ -605,28 +605,49 @@ enum DuetOpenedPage: Identifiable {
 }
 
 enum DuetFileCopy {
+    /// A folder of its own for one reader, or one share: what is written
+    /// there is removed with it (`clear`), never left in the temporary files.
+    static func folder() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("duet-pages/\(UUID().uuidString)", isDirectory: true)
+    }
+
     /// A private copy to read, share or export.
-    static func write(_ data: Data, _ file: ThreadFile) throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("duet-pages/\(UUID().uuidString)", isDirectory: true)
+    static func write(_ data: Data, _ file: ThreadFile, in folder: URL) throws -> URL {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appendingPathComponent(PageCapRules.fileName(file.name) ?? "file")
         try data.write(to: url, options: [.atomic, .completeFileProtection])
         return url
     }
+
+    static func clear(_ folder: URL) { try? FileManager.default.removeItem(at: folder) }
 }
 
 /// A delivered file: a text in the Markdown editor, whose copy can be
 /// exported; anything else in Quick Look.
+///
+/// The words the person changes are a copy: the delivered file is never
+/// written. They are kept above the reader (`drafts`) at each change, so the
+/// close button and a pull down both leave them there for the next opening,
+/// until the person discards them. What the reader wrote in the temporary
+/// files goes when it closes.
 struct DuetFileReader: View {
     @Environment(\.themePalette) private var palette
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: Session
     let file: ThreadFile
     let threadId: String
+    /// The place's model, which keeps the drafts between two openings.
+    let drafts: DuetPagesModel
     @State private var text: String?
+    /// The file as delivered, once read.
+    @State private var original: String?
     @State private var preview: URL?
     @State private var sharing: IdentifiedURL?
     @State private var failure: String?
+    @State private var folder = DuetFileCopy.folder()
+
+    private var key: String { LibraryEntry.file(file).id }
+    private var edited: Bool { text != nil && original != nil && text != original }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -639,6 +660,13 @@ struct DuetFileReader: View {
                     .truncationMode(.middle)
                     .frame(maxWidth: .infinity)
                     .accessibilityAddTraits(.isHeader)
+                if edited {
+                    // back to the file as delivered: the one way out of a kept draft
+                    DuetRoundButton(symbol: "arrow.uturn.backward", label: "Discard changes", identifier: "duet-reader-discard") {
+                        withAnimation(.snappy(duration: 0.2)) { text = original }
+                    }
+                    .transition(.scale(scale: 0.7).combined(with: .opacity))
+                }
                 DuetRoundButton(symbol: "square.and.arrow.up", label: text == nil ? "Share…" : "Export a copy", identifier: "duet-reader-export") { export() }
                     .disabled(text == nil && preview == nil)
                     .opacity(text == nil && preview == nil ? 0.4 : 1)
@@ -650,6 +678,12 @@ struct DuetFileReader: View {
         .background(palette.bg.color.ignoresSafeArea())
         .themedSheet(item: $sharing) { ProfileShareSheet(items: [$0.url]) }
         .task { await load() }
+        // every change is kept at once: no way of closing the reader loses it
+        .onValueChange(of: text) { words in
+            guard let words, let original else { return }
+            drafts.drafts[key] = words == original ? nil : words
+        }
+        .onDisappear { DuetFileCopy.clear(folder) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("duet-reader")
     }
@@ -682,9 +716,11 @@ struct DuetFileReader: View {
             let data = try await client.threadFileData(threadId: threadId, fileId: file.id, preview: false)
             try Task.checkCancellation()
             if ThreadFileRules.canEditCopy(file), let words = String(data: data, encoding: .utf8) {
-                text = words
+                original = words
+                // the person's own words first, when they changed this text before
+                text = drafts.drafts[key] ?? words
             } else {
-                preview = try DuetFileCopy.write(data, file)
+                preview = try DuetFileCopy.write(data, file, in: folder)
             }
         } catch is CancellationError {
         } catch { failure = error.localizedDescription }
@@ -692,7 +728,7 @@ struct DuetFileReader: View {
 
     private func export() {
         if let text {
-            do { sharing = IdentifiedURL(url: try DuetFileCopy.write(Data(text.utf8), file)) } catch { session.actionError = error.localizedDescription }
+            do { sharing = IdentifiedURL(url: try DuetFileCopy.write(Data(text.utf8), file, in: folder)) } catch { session.actionError = error.localizedDescription }
         } else if let preview {
             sharing = IdentifiedURL(url: preview)
         }
@@ -709,6 +745,8 @@ struct DuetPagesSheets: ViewModifier {
     @Binding var sharing: IdentifiedURL?
     let policy: PagesPolicy
     let zoom: Namespace.ID
+    /// Keeps what the reader's text was changed to.
+    let drafts: DuetPagesModel
     let replace: (PublishedPageSummary) -> Void
     let sent: () -> Void
 
@@ -725,7 +763,7 @@ struct DuetPagesSheets: ViewModifier {
                 Group {
                     switch item {
                     case let .page(page): PageFullScreen(pageId: page.id, title: page.title, onChange: replace)
-                    case let .file(file, owner): DuetFileReader(file: file, threadId: owner)
+                    case let .file(file, owner): DuetFileReader(file: file, threadId: owner, drafts: drafts)
                     }
                 }
                 .environmentObject(session)

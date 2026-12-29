@@ -1,7 +1,8 @@
 import XCTest
 
-/// The Tasks place of Duet and a task's own page, opened alone
-/// (`-duetPlace tasks`) on the demo and on made-up tasks, by taps only.
+/// The Tasks place of Duet and a task's own page, opened from the bar of
+/// places as in a shipped build, on the demo and on made-up tasks
+/// (`-duetTasks <state>`), by taps only.
 final class DuetTasksUITests: XCTestCase {
     private let french = ["-AppleLanguages", "(fr-CA)", "-AppleLocale", "fr_CA"]
     private let english = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
@@ -11,10 +12,15 @@ final class DuetTasksUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.launchArguments = [
-            "-demo", "-demo-skip-terms", "-duetPlace", "tasks", "-paritySkin", skin,
+            "-demo", "-demo-skip-terms", "-paritySkin", skin,
             "-companion.onboarding.welcomeSeen", "YES", "-companion.onboarding.notificationsSeen", "YES",
         ] + language + extra
         app.launch()
+        // the place of the bar, under Duet's first screen
+        let place = element("duet-place-tasks", in: app)
+        XCTAssertTrue(place.waitForExistence(timeout: 60), "the bar of places")
+        place.tap()
+        XCTAssertTrue(element("duet-tasks-page", in: app).waitForExistence(timeout: 15), "the Tasks place")
         return app
     }
 

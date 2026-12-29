@@ -60,7 +60,7 @@ public struct UILayout {
             case .duetPages: ["pagesCreate", "pagesTools", "pagesList", "pagesTemplates"]
             case .duetPagesTools: ["pagesSort", "pagesTypes", "pagesSearch", "pagesLayout"]
             case .duetComputer: ["sessionsNew", "sessionsNeedsYou", "sessionsYourTurn", "sessionsWorking", "sessionsReady", "sessionsPaused"]
-            case .duetPlaceParts: ["placeBot", "pagesThumbs", "pagesMore", "pagesAdd", "sessionsRefresh"]
+            case .duetPlaceParts: ["placeTitle", "pagesThumbs", "pagesMore", "pagesAdd", "sessionsRefresh"]
             case .duetTasks: ["important", "active", "suggested", "canWait", "archived"]
             case .duetTaskTools: ["taskSearch", "taskFilter"]
             case .duetTaskParts: ["taskHeading", "taskAge", "taskState", "taskDocument", "taskAdd", "taskAddMic",

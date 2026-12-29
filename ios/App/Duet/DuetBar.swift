@@ -38,7 +38,8 @@ struct DuetGlyph: View {
             context.scaleBy(x: scale, y: scale)
             for d in paths {
                 let path = Path(SVGPath.cached(d))
-                if filled { context.fill(path, with: .foreground) }
+                // lit: the closed shapes fill (the tick and the lines of Tasks stay lines)
+                if filled, kind == .pages || d.hasSuffix("Z") { context.fill(path, with: .foreground) }
                 context.stroke(path, with: .foreground, style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
             }
         }
@@ -122,12 +123,17 @@ struct DuetPlace: Identifiable {
 }
 
 /// The places of Duet, in the person's order: the last one stands in a round
-/// of its own, the others in one bar.
+/// of its own, the others in one bar. The place on screen is lit, and it is
+/// the one the folded round keeps.
 struct DuetPlaces: View, Animatable {
     @Environment(\.themePalette) private var palette
     /// 0 open, 1 folded into the round.
     var progress: CGFloat
     let places: [DuetPlace]
+    /// The place on screen.
+    var selected = "conversation"
+    /// What the folded round does: back to where the place starts (the end
+    /// of the conversation, the top of a list).
     let conversation: () -> Void
     let customize: () -> Void
 
@@ -153,9 +159,11 @@ struct DuetPlaces: View, Animatable {
         let folded = progress >= 0.5
         let bar = Array(places.dropLast())
         let full = bar.isEmpty ? 0 : 10 + step * CGFloat(bar.count)
-        // the conversation's mark slides to the middle of the round
-        let home = bar.firstIndex { $0.id == "conversation" }
-        // the middle of the Conversation place, whatever the places' width
+        // the lit place's mark slides to the middle of the round
+        let home = bar.firstIndex { $0.id == selected }
+        let lit = places.first { $0.id == selected }
+        let mark = lit?.glyph ?? .chat
+        // the middle of the lit place, whatever the places' width
         let start = home.map { step / 2 - 7.5 + step * CGFloat($0) } ?? 13
         return HStack(alignment: .bottom, spacing: bar.isEmpty ? 8 * c : 8) {
             ZStack(alignment: .leading) {
@@ -167,8 +175,8 @@ struct DuetPlaces: View, Animatable {
                     .accessibilityHidden(folded)
                     .fixedSize()
                 ZStack {
-                    DuetGlyph(kind: .chat, filled: true).opacity(home == nil ? 0 : Double(1 - duetSpan(c, 0.3, 0.8)))
-                    DuetGlyph(kind: .chat).opacity(home == nil ? Double(c) : 1)
+                    DuetGlyph(kind: mark, filled: true).opacity(home == nil ? 0 : Double(1 - duetSpan(c, 0.3, 0.8)))
+                    DuetGlyph(kind: mark).opacity(home == nil ? Double(c) : 1)
                 }
                 .foregroundStyle(palette.textPrimary.color)
                 .compositingGroup()
@@ -181,8 +189,8 @@ struct DuetPlaces: View, Animatable {
             .overlay {
                 if folded {
                     Button(action: conversation) { Color.clear.contentShape(Circle()) }
-                        .accessibilityLabel(Text("Conversation"))
-                        .accessibilityHint(Text("Jump to latest messages"))
+                        .accessibilityLabel(Text(lit?.title ?? "Conversation"))
+                        .accessibilityHint(selected == "conversation" ? Text("Jump to latest messages") : Text(verbatim: ""))
                         .accessibilityIdentifier("duet-place-folded")
                 }
             }
@@ -195,14 +203,14 @@ struct DuetPlaces: View, Animatable {
                     Haptics.selection()
                     last.open()
                 } label: {
-                    DuetGlyph(kind: last.glyph, filled: last.id == "conversation", size: 26)
+                    DuetGlyph(kind: last.glyph, filled: last.id == selected, size: 26)
                         .foregroundStyle(palette.textPrimary.color)
                         .frame(width: M.places, height: M.places)
                         .contentShape(Circle())
                 }
                 .buttonStyle(DuetPress())
                 .duetGlass(Circle())
-                .overlay(alignment: .topTrailing) { if last.dot { dot.offset(x: -9, y: 9) } }
+                .overlay(alignment: .topTrailing) { if last.dot, last.id != selected { dot.offset(x: -9, y: 9) } }
                 .contentShape(.contextMenuPreview, Circle())
                 .contextMenu { customizeButton }
                 .scaleEffect(1 - 0.35 * c)
@@ -225,13 +233,15 @@ struct DuetPlaces: View, Animatable {
     }
 
     private func place(_ item: DuetPlace) -> some View {
-        let on = item.id == "conversation"
+        let on = item.id == selected
+        // the place on screen says itself what waits there: no dot on it
+        let dotted = item.dot && !on
         return Button {
             Haptics.selection()
             item.open()
         } label: {
             Group {
-                // the conversation's own mark is drawn over the bar: it slides
+                // the lit place's own mark is drawn over the bar: it slides
                 if on { Color.clear.frame(width: 25, height: 25) } else { DuetGlyph(kind: item.glyph) }
             }
             .foregroundStyle(palette.textPrimary.color)
@@ -242,12 +252,12 @@ struct DuetPlaces: View, Animatable {
                         .overlay(Capsule().strokeBorder(palette.textPrimary.color.opacity(0.10), lineWidth: 0.6))
                 }
             }
-            .overlay(alignment: .topTrailing) { if item.dot { dot.offset(x: -30, y: 6) } }
+            .overlay(alignment: .topTrailing) { if dotted { dot.offset(x: -30, y: 6) } }
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(item.title))
-        .accessibilityValue(item.dot ? Text("Waiting on you") : Text(verbatim: ""))
+        .accessibilityValue(dotted ? Text("Waiting on you") : Text(verbatim: ""))
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("duet-place-\(item.id)")
     }
@@ -389,16 +399,20 @@ extension ChatView {
         )
     }
 
-    private func duetPlaceItems(_ home: DuetHome) -> [DuetPlace] {
-        sidebarPrefs.uiLayout.visible(.duetPlaces).compactMap { id in
+    /// The places, each with what it opens (DuetPlaceHost.swift). The same
+    /// list is drawn under the conversation and under a place: from a place,
+    /// Conversation leads back.
+    func duetPlaceItems(_ home: DuetHome) -> [DuetPlace] {
+        // what waits on the person: an answer the bot needs, or one to read
+        let waits = session.state.updates.contains { $0.kind == .needsYou || $0.kind == .toReview }
+        return sidebarPrefs.uiLayout.visible(.duetPlaces).compactMap { id in
             switch id {
-            case "conversation": DuetPlace(id: id, title: "Conversation", glyph: .chat) { jumpToEnd += 1 }
-            case "tasks": DuetPlace(id: id, title: "Tasks", glyph: .tasks, dot: !session.state.updates.isEmpty, open: home.openUpdates)
-            case "pages": DuetPlace(id: id, title: "Pages", glyph: .pages) {
-                panelTab = .library
-                showingPanel = true
+            case "conversation": DuetPlace(id: id, title: "Conversation", glyph: .chat) {
+                if duetPlace == nil { jumpToEnd += 1 } else { closeDuetPlace() }
             }
-            case "computer": DuetPlace(id: id, title: "Computer", glyph: .laptop, dot: current.busy) { showingComputer = true }
+            case "tasks": DuetPlace(id: id, title: "Tasks", glyph: .tasks, dot: waits) { openDuetPlace(.tasks) }
+            case "pages": DuetPlace(id: id, title: "Pages", glyph: .pages) { openDuetPlace(.pages) }
+            case "computer": DuetPlace(id: id, title: "Computer", glyph: .laptop, dot: current.busy) { openDuetComputer() }
             default: nil
             }
         }
@@ -414,6 +428,14 @@ extension ChatView {
                 )
             }
             .padding(.bottom, DuetBarMetrics.bottom)
+            // Under a place the same bar is drawn by the place itself
+            // (`duetPlaceLayer`). This one stays where it stands until the
+            // place covers it, and is back before the place is gone: the bar
+            // never dims on the way. Meanwhile it is not seen, touched or read.
+            .opacity(duetPlace == nil ? 1 : 0)
+            .animation(.linear(duration: 0.01).delay(duetPlace == nil ? 0 : 0.22), value: duetPlace)
+            .allowsHitTesting(duetPlace == nil)
+            .accessibilityHidden(duetPlace != nil)
             .transition(.opacity)
         }
     }

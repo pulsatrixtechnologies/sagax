@@ -83,6 +83,49 @@ final class DuetSeamsTests: XCTestCase {
         XCTAssertTrue(typing.contains("if !Task.isCancelled, !composerFocused"), "a cancelled sleep returns early: it must not act")
     }
 
+    // MARK: - The places
+
+    /// What a place of the bar opens is the conversation's own state, never
+    /// something inside the condition that takes the bar away for a keyboard
+    /// (#8708, #8709): a field touched in the place took the place with it.
+    func testAPlaceIsHeldOutsideTheBarThatLeavesForAKeyboard() throws {
+        let bar = try source("App/Duet/DuetBar.swift")
+        let shows = try part(bar, from: "var showsDuetPlaces: Bool {", to: "/// The space under the message bar.")
+        XCTAssertFalse(shows.contains("duetPlace"), "the bar being there says nothing of what is open")
+        let host = try source("App/Duet/DuetPlaceHost.swift")
+        let layer = try part(host, from: "var duetPlaceLayer: some View {", to: "/// The message a file came in")
+        XCTAssertFalse(layer.contains("showsDuetPlaces"), "a place does not live in the bar's condition")
+        XCTAssertFalse(layer.contains("duetTyping"), "a keyboard does not close a place")
+        let screen = try source("App/ChatView.swift")
+        XCTAssertTrue(screen.contains("@State var duetPlace: DuetPlaceID?"), "held by the conversation")
+        XCTAssertTrue(screen.contains("            duetPlaceLayer\n            duetPlusSheet"), "in the layer the screen already has")
+        XCTAssertTrue(screen.contains(".themedFullScreenCover(isPresented: $showingDuetComputer) { duetComputerCover }"),
+                      "the computers open beside the screen's other covers")
+        let places = try part(bar, from: "func duetPlaceItems(_ home: DuetHome) -> [DuetPlace] {", to: "@ViewBuilder\n    var duetPlaces")
+        XCTAssertTrue(places.contains("openDuetPlace(.tasks)"))
+        XCTAssertTrue(places.contains("openDuetPlace(.pages)"))
+        XCTAssertTrue(places.contains("openDuetComputer()"))
+        XCTAssertFalse(places.contains("showingPanel"), "Pages no longer opens the bot's library panel")
+        XCTAssertFalse(places.contains("openUpdates"), "Tasks no longer opens Updates")
+    }
+
+    /// A place stands between the conversation's own header and its own bar:
+    /// one rule for what the person hid or moved there, no copy of either.
+    func testAPlaceDrawsDuetsOwnHeaderAndBar() throws {
+        let host = try source("App/Duet/DuetPlaceHost.swift")
+        XCTAssertTrue(host.contains("DuetHeader(home: home, title: title"))
+        XCTAssertTrue(host.contains("DuetPlaces(progress: fold, places: duetPlaceItems(home), selected: selected"))
+        for page in ["App/Duet/DuetTasksPage.swift", "App/Duet/DuetPagesPage.swift"] {
+            let text = try source(page)
+            XCTAssertTrue(text.contains("frame.top("), "\(page): the header it is given")
+            XCTAssertTrue(text.contains("frame.places("), "\(page): the bar it is given")
+            XCTAssertFalse(text.contains("DuetMenuGlyph"), "\(page): no menu button of its own")
+            XCTAssertFalse(text.contains("HomeAccountButton"), "\(page): no account capsule of its own")
+        }
+        let header = try source("App/Duet/DuetHeader.swift")
+        XCTAssertTrue(header.contains("prefs.uiLayout.shows(\"placeTitle\", in: .duetPlaceParts)"), "the place's name hides in Customize")
+    }
+
     // MARK: - The drawer
 
     func testAPullTheSystemTakesAwayLeavesNoHalfOpenDrawer() {

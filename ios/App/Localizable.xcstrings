@@ -2624,6 +2624,12 @@
             "value": "%@ needs you",
             "state": "translated"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ precisa de você"
+          }
         }
       }
     },
@@ -3438,6 +3444,12 @@
           }
         },
         "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@"
+          }
+        },
+        "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ · %@"
@@ -8581,6 +8593,12 @@
             "state": "translated",
             "value": "À propos de la tâche « %@ » : "
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sobre a tarefa “%@”: "
+          }
         }
       }
     },
@@ -13324,6 +13342,12 @@
             "state": "translated",
             "value": "Répondre"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Responder"
+          }
         }
       }
     },
@@ -14370,6 +14394,12 @@
             "state": "translated",
             "value": "Apps"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps"
+          }
         }
       }
     },
@@ -14541,6 +14571,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Archivées"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arquivadas"
           }
         }
       }
@@ -14789,6 +14825,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Demander à %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pedir a %@"
           }
         }
       }
@@ -25112,6 +25154,12 @@
             "state": "translated",
             "value": "Conversation"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversa"
+          }
         }
       }
     },
@@ -29374,6 +29422,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Supprimer…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluir…"
           }
         }
       }
@@ -34884,6 +34938,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fichier"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arquivo"
           }
         }
       }
@@ -48212,6 +48272,12 @@
             "state": "translated",
             "value": "Marquer terminée"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar como concluída"
+          }
         }
       }
     },
@@ -50027,6 +50093,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plus d'actions"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mais ações"
           }
         }
       }
@@ -57512,6 +57584,12 @@
             "state": "translated",
             "value": "Aucun résultat."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhum resultado."
+          }
         }
       }
     },
@@ -63142,6 +63220,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pages"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Páginas"
           }
         }
       }
@@ -69731,6 +69815,12 @@
             "state": "translated",
             "value": "Enregistrement"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gravação"
+          }
         }
       }
     },
@@ -71055,6 +71145,12 @@
             "state": "translated",
             "value": "Retirer cette tâche ?"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remover esta tarefa?"
+          }
         }
       }
     },
@@ -71388,6 +71484,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rouvrir"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reabrir"
           }
         }
       }
@@ -79203,6 +79305,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Partager…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartilhar…"
           }
         }
       }
@@ -91171,6 +91279,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ce lien ne peut pas être ouvert de façon sécurisée."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este link não pode ser aberto com segurança."
           }
         }
       }
@@ -131878,6 +131992,12 @@
             "state": "translated",
             "value": "Démarrer"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar"
+          }
         }
       }
     },
@@ -137734,28 +137854,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lista ou grade"
-          }
-        }
-      }
-    },
-    "The bot beside the title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The bot beside the title"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le bot à côté du titre"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O bot ao lado do título"
           }
         }
       }

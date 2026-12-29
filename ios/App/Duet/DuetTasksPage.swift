@@ -2,27 +2,24 @@
 // what waits on the person first, and one bar to add a task. A task opens on
 // its own page (DuetTaskPage.swift).
 //
-// The page stands alone: it draws its own header unless `showsHeader` is
-// false, leaves the room of the bar of places under its field, and says
-// through `folded` when the person scrolls down, so that bar can fold.
+// The page stands between Duet's own header and its bar of places, both
+// given by the conversation that holds the places (`frame`): the header says
+// "Tasks" where the bot stands, the bar folds into its round when the person
+// reads further down and the field comes down beside it, as the message bar
+// does under the conversation. A task's page is pushed over all of it.
 import CompanionCore
 import SwiftUI
 
 struct DuetTasksPage: View {
     @ObservedObject var session: Session
-    /// The page draws the top of the screen itself. False under a header that stays.
-    var showsHeader = true
-    /// The bar of places stands under this page: its room is kept.
-    var placesBelow = true
-    /// The person reads further down: the places fold and the field comes down.
-    @Binding var folded: Bool
+    /// The header and the bar of places around the page; nil in a preview.
+    var frame: DuetPlaceFrame?
     /// Opens a task elsewhere; nil pushes its page on the stack around this one.
     var openTask: ((DuetTask) -> Void)?
 
     @Environment(\.themePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.duetHome) private var home
     @ObservedObject private var prefs = SidebarPrefsModel.shared
     @StateObject private var model: DuetTasksModel
     @StateObject private var dictation = SpeechDictation()
@@ -39,18 +36,22 @@ struct DuetTasksPage: View {
     /// The sections the person opened or closed against their first state.
     @State private var turned: Set<String> = []
     @State private var scrolled = false
+    /// The folded round was touched: the list goes back to its top.
+    @State private var toTop = 0
     @FocusState private var typing: Bool
     @FocusState private var finding: Bool
 
-    init(session: Session, showsHeader: Bool = true, placesBelow: Bool = true, folded: Binding<Bool> = .constant(false),
-         fixture: DuetTasksFixture? = nil, openTask: ((DuetTask) -> Void)? = nil) {
+    private static let topId = "duet-tasks-top"
+
+    init(session: Session, frame: DuetPlaceFrame? = nil, fixture: DuetTasksFixture? = nil, openTask: ((DuetTask) -> Void)? = nil) {
         self.session = session
-        self.showsHeader = showsHeader
-        self.placesBelow = placesBelow
-        _folded = folded
+        self.frame = frame
         self.openTask = openTask
         _model = StateObject(wrappedValue: DuetTasksModel(fixture: fixture))
     }
+
+    /// The bar of places stands under this page: its room is kept.
+    private var placesBelow: Bool { frame != nil }
 
     private var layout: UILayout { prefs.uiLayout }
     private var primary: Bot? { DuetGate.shared.primary(session).bot ?? session.state.bots.first { $0.chiefOfStaff == true } }
@@ -63,6 +64,7 @@ struct DuetTasksPage: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: 0).id(Self.topId)
                     tools(tasks)
                     if offline, !tasks.isEmpty { notice(String(localized: "duetTasks.offline.kept")) }
                     content(tasks, shown, proxy)
@@ -74,6 +76,7 @@ struct DuetTasksPage: View {
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await model.load(session) }
             .modifier(DuetScrollPlace { place in follow(place.top) })
+            .onValueChange(of: toTop) { _ in withAnimation(motion) { proxy.scrollTo(Self.topId, anchor: .top) } }
         }
         .overlay(alignment: .top) { top }
         .overlay(alignment: .bottom) { bottom }
@@ -107,14 +110,13 @@ struct DuetTasksPage: View {
         let away = scrolled ? offset > 12 : offset > 40
         guard away != scrolled else { return }
         scrolled = away
-        folded = away
     }
 
     // MARK: Top
 
     @ViewBuilder private var top: some View {
         VStack(spacing: 0) {
-            if showsHeader { DuetPlaceHeader(title: "Tasks", home: home) } else { Color.clear.frame(height: Duet.headerHeight).allowsHitTesting(false) }
+            if let frame { frame.top("Tasks") } else { Color.clear.frame(height: Duet.headerHeight).allowsHitTesting(false) }
         }
         .frame(height: Duet.headerHeight, alignment: .top)
         .frame(maxWidth: .infinity)
@@ -408,33 +410,47 @@ struct DuetTasksPage: View {
 
     // MARK: Adding
 
+    /// The field that adds a task over the bar of places. A keyboard takes
+    /// the bar away and brings the field down to it, as under the
+    /// conversation; the page itself stays.
     @ViewBuilder private var bottom: some View {
-        if canAdd {
-            let down = scrolled && !typing
-            VStack(alignment: .leading, spacing: 8) {
-                if let line = model.problem ?? (dictation.error == nil ? nil : String(localized: "duetTasks.problem.dictation")) {
-                    Text(verbatim: line).font(palette.duetFont(13.5)).foregroundStyle(palette.danger.readable(on: palette.bg).color)
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(palette.bg.color, in: Capsule())
-                        .accessibilityIdentifier("duet-tasks-problem")
-                }
-                DuetTaskField(
-                    text: $text, prompt: String(localized: "duetTasks.add"), focused: $typing, dictation: dictation,
-                    filledMic: true, showsMic: layout.shows("taskAddMic", in: .duetTaskParts), busy: model.adding, id: "duet-tasks-add",
-                    ears: { @MainActor in
-                        guard let bot = primary else { return .apple(reason: nil) }
-                        return await session.dictationEars(for: .bot(bot))
-                    },
-                    submit: add
-                ) { Color.clear.frame(width: 21, height: 1) }
+        let keys = typing || finding
+        let down = scrolled && !keys
+        ZStack(alignment: .bottom) {
+            // under the bar: the wash behind the field never dims the places
+            if canAdd { adding(down: down, keys: keys) }
+            if let frame, !keys {
+                frame.places("tasks", down ? 1 : 0) { toTop += 1 }
+                    .padding(.bottom, DuetBarMetrics.bottom)
+                    .transition(.opacity)
             }
-            .padding(.leading, typing ? 8 : Duet.edge + (down && placesBelow ? DuetBarMetrics.places : 0))
-            .padding(.trailing, typing ? 8 : Duet.edge)
-            .padding(.bottom, typing ? 8 : DuetBarMetrics.bottom + (down || !placesBelow ? 0 : DuetBarMetrics.descent))
-            .background(alignment: .bottom) { DuetPageFoot() }
-            .animation(motion, value: down)
-            .animation(.snappy(duration: 0.25), value: typing)
         }
+        .animation(motion, value: down)
+        .animation(.snappy(duration: 0.25), value: keys)
+    }
+
+    private func adding(down: Bool, keys: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let line = model.problem ?? (dictation.error == nil ? nil : String(localized: "duetTasks.problem.dictation")) {
+                Text(verbatim: line).font(palette.duetFont(13.5)).foregroundStyle(palette.danger.readable(on: palette.bg).color)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(palette.bg.color, in: Capsule())
+                    .accessibilityIdentifier("duet-tasks-problem")
+            }
+            DuetTaskField(
+                text: $text, prompt: String(localized: "duetTasks.add"), focused: $typing, dictation: dictation,
+                filledMic: true, showsMic: layout.shows("taskAddMic", in: .duetTaskParts), busy: model.adding, id: "duet-tasks-add",
+                ears: { @MainActor in
+                    guard let bot = primary else { return .apple(reason: nil) }
+                    return await session.dictationEars(for: .bot(bot))
+                },
+                submit: add
+            ) { Color.clear.frame(width: 21, height: 1) }
+        }
+        .padding(.leading, keys ? 8 : Duet.edge + (down && placesBelow ? DuetBarMetrics.places : 0))
+        .padding(.trailing, keys ? 8 : Duet.edge)
+        .padding(.bottom, keys ? 8 : DuetBarMetrics.bottom + (down || !placesBelow ? 0 : DuetBarMetrics.descent))
+        .background(alignment: .bottom) { DuetPageFoot() }
     }
 
     private func add() {
@@ -548,74 +564,5 @@ private struct DuetTasksWaiting: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Loading…"))
-    }
-}
-
-/// The top of a place that is not the conversation: the menu, the place's
-/// name, then the apps and the account, where Duet's own header has them.
-struct DuetPlaceHeader: View {
-    @Environment(\.themePalette) private var palette
-    @ObservedObject private var prefs = SidebarPrefsModel.shared
-    let title: LocalizedStringKey
-    let home: DuetHome?
-
-    var body: some View {
-        let sides = prefs.uiLayout.duetSides
-        ZStack {
-            Text(title).font(palette.duetFont(15.5, .semibold)).foregroundStyle(palette.textPrimary.color)
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("duet-place-title")
-            HStack(spacing: 8) {
-                pieces(sides.left)
-                Spacer(minLength: 0)
-                pieces(sides.right)
-            }
-        }
-        .frame(height: Duet.round)
-        .padding(.horizontal, Duet.edge)
-        .padding(.top, Duet.headerTop)
-    }
-
-    private func pieces(_ ids: [String]) -> some View {
-        ForEach(UILayout.duetRuns(ids.filter { ["menu", "apps", "account"].contains($0) }), id: \.self) { run in
-            if run == ["menu"] {
-                Button {
-                    Haptics.selection()
-                    home?.openDrawer()
-                } label: {
-                    DuetMenuGlyph().foregroundStyle(palette.textPrimary.color)
-                        .frame(width: Duet.menuButton, height: Duet.menuButton).contentShape(Circle())
-                }
-                .buttonStyle(DuetPress())
-                .duetGlass(Circle())
-                .accessibilityLabel(Text("Bots and groups"))
-                .accessibilityIdentifier("duet-menu")
-            } else {
-                HStack(spacing: 0) {
-                    ForEach(run, id: \.self) { id in
-                        if id == "apps" { apps } else {
-                            HomeAccountButton(select: { home?.account($0) }, openProfile: { home?.openProfile() }, embedded: true)
-                                .padding(.horizontal, 5.5)
-                        }
-                    }
-                }
-                .frame(height: Duet.menuButton)
-                .duetGlass(Capsule())
-            }
-        }
-    }
-
-    private var apps: some View {
-        Menu {
-            HomeAppsMenuItems(openProfile: { home?.openProfile() }, select: { home?.account($0) }, openApp: { home?.openApp($0) })
-        } label: {
-            DesktopIconView(icon: .appsGrid, size: 22, strokeWidth: 1.7)
-                .foregroundStyle(palette.textPrimary.color)
-                .frame(width: 47, height: Duet.menuButton).contentShape(Rectangle())
-        }
-        .menuOrder(.fixed)
-        .accessibilityLabel(Text("Apps"))
-        .accessibilityIdentifier("home-apps")
     }
 }

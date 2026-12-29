@@ -1984,5 +1984,7 @@
   "approval.ruleCard.itShould": "Debe: {behavior}",
   "approval.ruleCard.confirmSave": "Confirmar guarda esta regla para ti. Las reglas de la organización «Preguntar primero» y «Rechazar» siguen teniendo prioridad.",
   "approval.ruleCard.confirmRemove": "Confirmar quita esta regla. Las reglas de la organización «Preguntar primero» y «Rechazar» siguen aplicándose.",
-  "approval.ruleCard.now": "Ahora: cuando {scope} quiera: {sentence}"
+  "approval.ruleCard.now": "Ahora: cuando {scope} quiera: {sentence}",
+  "approval.departments.busy": "Espera a que termine el trabajo en curso antes de renombrar un departamento",
+  "approval.departments.roomBusy": "Espera a que la sala termine antes de renombrar su departamento"
 }

@@ -22,6 +22,33 @@ An empty list clears backups. Omitting it keeps the current list.
 The server rechecks access and model permissions before saving the batch.
 An inaccessible target is identified by the supplied ID alone.
 
+## Department plans (#11180)
+
+One `propose_team_setup` plan of the Primary Bot renames departments, removes
+empty ones and puts them in order (`server/team/department-plan.ts`), and
+`undoDepartments` restores the last one while the departments are unchanged,
+other team plans in between included.
+
+- Organization server: the plan writes only the synced sidebar preferences of
+  the Primary Bot's person (`department-adapter.ts`). A client that was closed
+  reads them at start (`src/lib/user-preferences-sync.ts`).
+- Solo: sub-departments, folded state and order live on each device. The
+  server keeps the last 20 applied plans in `section-contexts.json`
+  (`recordDepartmentPlan`) and sends them in `GET /api/bots` and in the
+  `sections` frame; `applyDepartmentPlans` (`src/lib/department-plans.ts`)
+  replays, once and in order, those the device has not applied.
+  A device that missed more than the server kept takes the current departments
+  instead, and drops the links and folds of names that are gone.
+- Undo has one rule on both, `revision` in `department-plan.ts`: departments
+  renamed, created, removed, moved or nested by hand since the plan refuse it,
+  and nothing is overwritten. Folding does not count, and an undo keeps what is
+  folded now. A solo device compares its own layout, after its missed plans,
+  with what the plan left there, and tells the server
+  (`PUT /api/sidebar-sections?layout=1`) when that changes.
+- Solo: a rename waits for active work in the department, except the turn that
+  proposes the plan (`ProposingTurn`), so it applies in automatic approval and
+  after Always allow. The bot's other conversations and rooms still hold it.
+
 ## Edit several bots at once (2026-10-29)
 
 The sidebar's selection bar has an Edit button (`data-sidebar-select-edit`,

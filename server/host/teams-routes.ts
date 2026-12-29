@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { reportDepartmentLayout } from "../rooms/section-context.ts";
 
 export function registerTemporaryAgentRoutes({ ROUTES, createTemporaryAgentRoutes, store, actorPrincipalId, orgAdminCaller, temporaryAudit }: Record<string, any>) {
   /** Archive what has been idle past its expiry; delete what has been archived
@@ -324,6 +325,7 @@ export function registerTeamLibraryRoutesGroup({
       const key = teamStorageKeyForAuth(auth, section);
       return { instructions: Boolean(readSectionContext(key)?.text), memory: teamMemory.list(key).length > 0, settings: readTeamDefaults(key) !== null };
     },
+    reportLayout: sectionChannels ? undefined : reportDepartmentLayout,
     ...sectionDeletion({
       store, sectionChannels, teamComputers, remoteHostTeams, localPrincipalId,
       ownedBy: (bot, owner) => samePerson(effectiveBotOwner(bot), owner),

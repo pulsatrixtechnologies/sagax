@@ -17968,13 +17968,13 @@ const modelRequests = buildModelRequests({
 });
 // bot proposes add/change/remove of a personal
 const ruleRequests = buildRuleRequests({ RuleRequestService, store, customRules, effectiveBotOwner, appliesDirectly, proposalPersistence });
-const teamSetupTeams = buildTeamSetupTeams({ sectionChannels, readSections, store, sectionKey });
+const teamSetupTeams = buildTeamSetupTeams({ sectionChannels, store });
 const teamSetupRequests = buildTeamSetupRequests({
-  TeamSetupRequestService, store, teamSetupTeams, effectiveBotOwner, sectionChannels, canAccessTeam,
+  store, teamSetupTeams, effectiveBotOwner, sectionChannels, canAccessTeam, languageOfPerson, teamComputers,
   primaryCovers, primaryBotSameOwner, proposalPersistence, MAX_WORKSPACE_BOTS, workingFolder, botCreationOffered,
-  ownerBotsReadOnly, teamSetupDirectSource, keptCardRule, assertTeamComputerChangeIdle, connectorThread,
-  hasDirectDispatch, activeGroupTurnForBot, threadBusy, directTurnDispatchClaims, validateModelProposal,
-  driverCapabilitiesFor, deleteBotWithLifecycle, TeamSetupError, importPluginTeamForBot,
+  ownerBotsReadOnly, teamSetupDirectSource, keptCardRule, assertTeamComputerChangeIdle, connectorThread, broadcast,
+  hasDirectDispatch, activeGroupTurnForBot, threadBusy, directTurnDispatchClaims, validateModelProposal, remoteHostTeams,
+  driverCapabilitiesFor, deleteBotWithLifecycle, importPluginTeamForBot, syncedPreferenceStore, renamePublishedTeam,
 }, { get routines() { return routines; } });
 
 /** #2669: the request auth of a bot's person (their screen would carry it),

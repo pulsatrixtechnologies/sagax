@@ -6,6 +6,7 @@ import { openLiveEvents, publishLiveFrame, publishMissedFrames } from "@/lib/liv
 import { loadServerFeatures, noteRoutinesListing } from "@/lib/server-features";
 import { configureInsights } from "@/lib/insights";
 import { readLastConversation } from "@/lib/last-conversation";
+import { applyDepartmentPlans, watchDepartmentLayout } from "@/lib/department-plans";
 import { listenForBannerDenials } from "@/lib/notify";
 import { notificationDenyAction } from "@/lib/notification-deny";
 import { foldLiveFrame } from "./fold-live-frame";
@@ -202,8 +203,9 @@ export function useStoreLive(args: UseStoreLiveArgs): void {
         })
         .catch(() => {});
       const chat = (signal: AbortSignal) =>
-        api(`/api/bots?messages=${MESSAGE_PAGE_SIZE}`, { signal }).then(({ bots, groups, sections, computerControl, botQueuedMessages }) => {
+        api(`/api/bots?messages=${MESSAGE_PAGE_SIZE}`, { signal }).then(({ bots, groups, sections, computerControl, botQueuedMessages, departmentPlans }) => {
           if (!alive || signal.aborted) return;
+          applyDepartmentPlans(departmentPlans);
           rawDispatch({
             type: "hydrate",
             bots: bots ?? [],
@@ -326,8 +328,11 @@ foldLiveFrame(frame, {
         else pendingFrames.push(frame as ServerFrame);
       },
     });
+    const stopLayout = watchDepartmentLayout(report =>
+      api("/api/sidebar-sections?layout=1", { method: "PUT", body: JSON.stringify(report) }));
     return () => {
       alive = false;
+      stopLayout();
       deltaBuffer.dispose();
       clearTimeout(hydrationFallback);
       for (const refresh of peripheralRefresh.values()) {

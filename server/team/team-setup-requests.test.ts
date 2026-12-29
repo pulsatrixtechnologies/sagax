@@ -3,6 +3,12 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import en from "../../src/locales/en.json" with { type: "json" };
+import fr from "../../src/locales/fr.json" with { type: "json" };
+import { PERSONAL_SECTIONS_KEY } from "../../shared/personal-sections.ts";
+import { SECTION_PARENTS_KEY } from "../../shared/section-tree.ts";
+import { SIDEBAR_COLLAPSED_SECTIONS_KEY, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences.ts";
+import { createDepartmentAdapter } from "./department-adapter.ts";
 import { TeamSetupError, TeamSetupRequestService, teamSetupDirectApply, teamSetupRuleCandidate } from "./team-setup-requests.ts";
 import { canAccessTeam } from "../peers/peer-roster.ts";
 import type { BotRecord, OptionCardData } from "../store.ts";
@@ -22,13 +28,13 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
   };
   const chief = bot("Clive", { chiefOfStaff: true, managedSections: ["Engineering"] });
   const peer = bot("Ada");
-  const apply = vi.fn((request: TeamSetupRequest): TeamSetupResult => {
+  const apply = vi.fn((request: TeamSetupRequest, undo?: import("./department-plan.ts").DepartmentUndo): TeamSetupResult => {
     const result: TeamSetupResult = { state: "applied", newTeams: request.newTeams, bots: request.operations.map((op) => {
       const target = bots.find((item) => item.id === op.botId) ?? bot(op.botId);
       Object.assign(target, op.fields);
       return { id: target.id, name: target.name, action: op.action === "create" ? "created" : "updated" };
     }) };
-    chief.lastTeamSetupReceipt = { requestId: request.requestId, result }; return result;
+    chief.lastTeamSetupReceipt = { requestId: request.requestId, result, undo }; return result;
   });
   const store = { bots, bot: (id: string) => bots.find((item) => item.id === id), messagesFor: () => messages,
     appendMessage: (_thread: string, input: { card: OptionCardData }) => { const message = { id: `message-${messages.length}`, card: input.card }; messages.push(message); return message; },
@@ -327,7 +333,7 @@ describe("reviewed Chief team setup", () => {
   it("names where a plan is wrong and which keys that part takes", () => {
     const h = harness();
     expect(() => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: { reason: "Requested", operations: [{ action: "update", botId: h.peer.id, fields: { title: "Lead" } }], teams: [] } }))
-      .toThrow(/^Unrecognized key: "teams"\. It takes reason, newTeams, operations\.$/);
+      .toThrow(/^Unrecognized key: "teams"\. It takes reason, newTeams, renameTeams, deleteEmptyTeams, sectionOrder, undoDepartments, operations\.$/);
     expect(() => h.propose([{ kind: "move", botId: h.peer.id, team: "Engineering" }]))
       .toThrow(/^operations\.0\.action: .+\. It takes action, key \(create\) or botId \(update\), fields\.$/);
     expect(() => h.propose([{ action: "update", botId: h.peer.id }]))
@@ -335,7 +341,7 @@ describe("reviewed Chief team setup", () => {
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { modelSelection: { instanceId: "codex" } } }]))
       .toThrow(/^operations\.0\.fields\.modelSelection\.model: .+\. It takes instanceId, model, effort, variant, auto\.$/);
     expect(() => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: { operations: [{ action: "update", botId: h.peer.id, fields: { title: "Lead" } }] } }))
-      .toThrow(/^reason: .+\. It takes reason, newTeams, operations\.$/);
+      .toThrow(/^reason: .+\. It takes reason, newTeams, renameTeams, deleteEmptyTeams, sectionOrder, undoDepartments, operations\.$/);
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { section: "x".repeat(61) } }]))
       .toThrow(/^operations\.0\.fields\.section: [^.]+$/);
   });
@@ -909,5 +915,161 @@ describe("bulk team setup (40 bots) and soulAppend", () => {
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { soulAppend: "More." } }])).toThrow(/credential-like text/);
     h.peer.soul = "Paste keys after -----BEGIN RSA PRIVATE KEY----- and keep them out of chat.";
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { soulAppend: "Stop at -----END RSA PRIVATE KEY-----." } }])).toThrow(/credential-like text/);
+  });
+});
+
+describe("department review", () => {
+  const plan = { reason: "Tidy", renameTeams: [{ from: "Work", to: "Studio" }], deleteEmptyTeams: ["Empty"], sectionOrder: ["Design", "Studio"] };
+  function setup(french = false) {
+    let rows = [{ name: "Work", items: ["bot:Ada"] }, { name: "Empty", items: [] }, { name: "Design", items: [] }];
+    const departments = {
+      read: () => ({ rows }),
+      write: vi.fn((_chief: BotRecord, next: { rows: typeof rows }, _renames?: unknown, _proposing?: unknown) => { rows = next.rows; }),
+    };
+    const h = harness(undefined, { departments, french: () => french });
+    const propose = (input: unknown = plan) => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: input });
+    return { ...h, departments, propose, rows: () => rows };
+  }
+  it("keeps the immediate receipt in French", async () => {
+    const h = setup(true);
+    h.autoApply.mockReturnValue(true);
+    await h.service.submit({ botId: h.chief.id, threadId: h.chief.threadId, plan });
+    expect(h.messages[0].card?.title).toBe("Départements réorganisés");
+  });
+  it("reviews all three edits once and restores the original departments on undo", async () => {
+    const h = setup();
+    const before = structuredClone(h.rows());
+    const card = h.propose();
+    // The review card exposes the full plan only after a paragraph break.
+    expect(card.detail).toContain("Why: Tidy\n\nRename department");
+    expect(card.detail).toContain("Studio");
+    expect(card.detail).toContain("Empty");
+    expect(h.departments.write).not.toHaveBeenCalled();
+    expect((await h.resolve(card.requestId))?.result.state).toBe("applied");
+    expect(h.rows()).toEqual([{ name: "Design", items: [] }, { name: "Studio", items: ["bot:Ada"] }]);
+    const undo = h.propose({ reason: "Restore", undoDepartments: true });
+    expect((await h.resolve(undo.requestId))?.result.state).toBe("applied");
+    expect(h.rows()).toEqual(before);
+  });
+  it("says on the undo card which departments come back, without a second Cancel", async () => {
+    for (const french of [false, true]) {
+      const h = setup(french);
+      await h.resolve(h.propose().requestId);
+      const undo = h.propose({ reason: "Restore", undoDepartments: true });
+      const card = h.messages.at(-1)!.card!;
+      expect(undo.title).toBe(french ? "Rétablir les départements d'avant ?" : "Restore previous departments?");
+      expect(card.options).toEqual(french ? ["Rétablir", "Annuler"] : ["Restore", "Cancel"]);
+      expect(undo.detail.split("\n").filter(line => line.includes("Empty") && !line.includes("→")))
+        .toEqual([french ? "Recréer le département «\u00a0Empty\u00a0»" : 'Recreate department "Empty"']);
+    }
+  });
+  it.each([
+    ["folding", { [SIDEBAR_COLLAPSED_SECTIONS_KEY]: ["section:Design"] }, true],
+    ["reordering", { [SIDEBAR_SECTION_ORDER_KEY]: ["section:Studio", "section:Design"] }, false],
+    ["nesting", { [SECTION_PARENTS_KEY]: { parents: { Studio: "Design" } } }, false],
+    ["renaming", { [PERSONAL_SECTIONS_KEY]: { sections: [{ name: "Design", items: [] }, { name: "Atelier", items: ["bot:Ada"] }] } }, false],
+    ["creating", { [PERSONAL_SECTIONS_KEY]: { sections: [{ name: "Design", items: [] }, { name: "Studio", items: ["bot:Ada"] }, { name: "Mine", items: [] }] } }, false],
+  ] as const)("on an organization server, %s by hand after a plan", async (_name, edit, undoable) => {
+    const text = (values: object) => Object.fromEntries(Object.entries(values).map(([key, value]) => [key, JSON.stringify(value)]));
+    let preferences: Record<string, string> = text({
+      [PERSONAL_SECTIONS_KEY]: { sections: [{ name: "Work", items: ["bot:Ada"] }, { name: "Empty", items: [] }, { name: "Design", items: [] }] },
+      [SECTION_PARENTS_KEY]: { parents: {} },
+      [SIDEBAR_SECTION_ORDER_KEY]: ["section:Work", "section:Empty", "section:Design"],
+      [SIDEBAR_COLLAPSED_SECTIONS_KEY]: ["section:Work", "section:Empty"],
+    });
+    const departments = createDepartmentAdapter({
+      store: { bots: [], groups: [], bot: () => ({}), group: () => ({}) } as never, computers: {} as never, owner: () => "ada", teams: () => [], settled: vi.fn(),
+      preferences: { get: () => ({ preferences }) as never, merge: (_owner, patch) => { preferences = { ...preferences, ...patch as Record<string, string> }; return {} as never; } },
+    });
+    const h = harness(undefined, { departments });
+    const propose = (input: unknown) => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: input });
+    await h.resolve(propose(plan).requestId);
+    const waiting = propose({ reason: "Restore", undoDepartments: true });
+    preferences = { ...preferences, ...text(edit) };
+    const mine = preferences;
+    const result = (await h.resolve(waiting.requestId))?.result;
+    if (!undoable) {
+      expect(result).toMatchObject({ state: "cancelled", error: "Departments changed. Review a new plan." });
+      expect(preferences).toEqual(mine);
+      expect(() => propose({ reason: "Restore", undoDepartments: true })).toThrow("No unchanged department plan to undo");
+      return;
+    }
+    expect(result?.state).toBe("applied");
+    expect(JSON.parse(preferences[SIDEBAR_SECTION_ORDER_KEY]!)).toEqual(["section:Work", "section:Empty", "section:Design"]);
+    // Design as folded by hand, Work as unfolded, Empty as it was when removed.
+    expect(JSON.parse(preferences[SIDEBAR_COLLAPSED_SECTIONS_KEY]!)).toEqual(["section:Design", "section:Empty"]);
+  });
+  it("closes the card's text in the person's language", async () => {
+    const h = setup(true);
+    expect(h.propose().detail.split("\n").at(-1)).toBe("Le bot principal reprendra après ta décision.");
+    h.autoApply.mockReturnValue(true);
+    expect((await h.service.submit({ botId: h.chief.id, threadId: h.chief.threadId, plan })).detail.split("\n").at(-1)).toBe("Le niveau d'approbation permet ce changement immédiat.");
+  });
+  it("titles an immediate undo as a restore", async () => {
+    const h = setup(true);
+    h.autoApply.mockReturnValue(true);
+    const submit = (input: unknown) => h.service.submit({ botId: h.chief.id, threadId: h.chief.threadId, plan: input });
+    await submit(plan);
+    await submit({ reason: "Restore", undoDepartments: true });
+    expect(h.messages.at(-1)?.card?.title).toBe("Départements rétablis");
+  });
+  it("gives the stale-plan reason a code the card can translate", async () => {
+    const h = setup(true);
+    const card = h.propose();
+    h.rows()[2].items.push("bot:New");
+    await h.resolve(card.requestId);
+    expect(h.messages[0].card).toMatchObject({ expired: true, heldCode: "approval.departments.changed" });
+  });
+  it("sets the proposing turn apart only when the bot works nowhere else", async () => {
+    const h = setup();
+    h.autoApply.mockReturnValue(true);
+    const submit = (input: unknown) => h.service.submit({ botId: h.chief.id, threadId: h.chief.threadId, plan: input });
+    await submit(plan);
+    expect(h.targetBusy).toHaveBeenLastCalledWith(h.chief.id, h.chief.threadId);
+    expect(h.departments.write.mock.lastCall?.[3]).toEqual({ botId: h.chief.id, threadId: h.chief.threadId });
+    h.targetBusy.mockReturnValue(true);
+    await submit({ reason: "Restore", undoDepartments: true });
+    expect(h.departments.write.mock.lastCall?.[3]).toBeUndefined();
+  });
+  it.each(["approval.departments.busy", "approval.departments.roomBusy"] as const)("gives %s a code the card can translate", async (key) => {
+    const h = setup(true);
+    h.autoApply.mockReturnValue(true);
+    h.departments.write.mockImplementationOnce(() => { throw new Error(en[key]); });
+    await h.service.submit({ botId: h.chief.id, threadId: h.chief.threadId, plan });
+    expect(h.messages[0].card).toMatchObject({ expired: true, held: en[key], heldCode: key });
+    expect(fr[key]).not.toBe(en[key]);
+  });
+  it("cancels the entire plan when an empty department gains a room", async () => {
+    const h = setup();
+    const card = h.propose();
+    h.rows()[1].items.push("group:room");
+    expect((await h.resolve(card.requestId))?.result.state).toBe("cancelled");
+    expect(h.departments.write).not.toHaveBeenCalled();
+  });
+  it("rejects removal of a populated department without a rename", () => {
+    expect(() => setup().propose({ reason: "Tidy", deleteEmptyTeams: ["Work"] })).toThrow(/Only empty departments/);
+  });
+  it("rejects a stale plan even when every edit is still valid", async () => {
+    const h = setup();
+    const card = h.propose();
+    h.rows()[2].items.push("bot:New");
+    expect((await h.resolve(card.requestId))?.result).toMatchObject({ state: "cancelled", error: "Departments changed. Review a new plan." });
+    expect(h.departments.write).not.toHaveBeenCalled();
+  });
+  it("rolls back the written departments when saving the receipt fails", async () => {
+    const h = setup();
+    const before = structuredClone(h.rows());
+    const card = h.propose();
+    h.apply.mockImplementationOnce(() => { throw new Error("Save failed"); });
+    expect((await h.resolve(card.requestId))?.result).toMatchObject({ state: "failed", error: "Save failed" });
+    expect(h.departments.write).toHaveBeenCalledTimes(2);
+    expect(h.rows()).toEqual(before);
+  });
+  it("rejects collisions, stale names and duplicate positions", () => {
+    const h = setup();
+    for (const change of [{ renameTeams: [{ from: "Work", to: "Design" }] },
+      { sectionOrder: ["Work"] }, { sectionOrder: ["Studio", "Studio"] }]) {
+      expect(() => h.propose({ ...plan, ...change })).toThrow(TeamSetupError);
+    }
   });
 });

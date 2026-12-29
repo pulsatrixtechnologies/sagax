@@ -23,6 +23,7 @@ import { discardNativeLog } from "./drivers/native.ts";
 import { applyHumanIds } from "./rooms/channel-membership.ts";
 import { narrowToolScope, parseToolScope, toolScopeWidens, type ToolScope } from "../shared/tool-scope.ts";
 import { isForcedModelMode } from "../shared/model-mode.ts";
+import { SoloDepartments } from "./team/solo-departments.ts";
 import { ensureSections, readSections, changeEmptySection } from "./rooms/section-context.ts";
 import { isSectionId, migrateSectionLinks, sameTeamLink } from "./rooms/section-link.ts";
 import type { TeamComputers } from "./computer/team-computers.ts";
@@ -1481,6 +1482,26 @@ export class Store {
     })));
   }
 
+  private departmentStore() {
+    return new SoloDepartments({
+      bots: this.bots, groups: this.groups, sectionKey,
+      saveBots: bots => this.saveBots(bots, false),
+      saveGroups: groups => this.saveGroups(groups, false),
+      changeEmptySection: (name, next) => this.changeEmptySection(name, next),
+      emit: event => this.emit(event),
+    });
+  }
+
+  soloDepartments(computers: TeamComputers) {
+    return this.departmentStore().read(computers);
+  }
+
+  saveSoloDepartments(next: import("./team/department-plan.ts").DepartmentState,
+    renames: import("../shared/team-setup.ts").DepartmentPlan["renameTeams"], computers: TeamComputers,
+    proposing?: import("./team/department-plan.ts").ProposingTurn) {
+    this.departmentStore().write(next, renames, computers, proposing);
+  }
+
   get sections(): string[] { return readSections(); }
 
   private rememberSections(names: (string | undefined)[]) {
@@ -1492,48 +1513,8 @@ export class Store {
     }
   }
 
-  /** Rename the same team, preserving its members and existing access grants. */
   renameSection(name: string, nextName: string, computers?: TeamComputers): string | undefined {
-    if (!name || !this.sections.includes(name)) return "No such team";
-    nextName = nextName.trim();
-    if (!nextName || nextName.length > 60 || [...nextName].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) return "Team name must be 1 to 60 characters without control characters";
-    if (name === nextName) return undefined;
-    if (this.sections.includes(nextName) || computers?.forSection(nextName)) return "A team with that name already exists";
-    const members = this.bots.filter(bot => sectionKey(bot.section) === name);
-    const rooms = this.groups.filter(group => sectionKey(group.section) === name);
-    const affected = this.bots.filter(bot => members.includes(bot) || bot.managedSections?.some(section => sectionKey(section) === name));
-    if (affected.some(bot => bot.busy || bot.tasks?.some(task => task.busy)) || rooms.some(group => group.busyBotId)) {
-      return "Stop this team's active work before renaming the team";
-    }
-    // Keep the established empty-team lifecycle: old grants are revoked when
-    // an empty identity is removed, so recreating it cannot restore access.
-    if (!members.length && !rooms.length && !computers?.forSection(name)) return this.changeEmptySection(name, nextName);
-    const nextBots = this.bots.map(bot => ({ ...bot,
-      ...(members.includes(bot) ? { section: nextName } : {}),
-      ...(bot.managedSections ? { managedSections: [...new Set(bot.managedSections.map(section => sectionKey(section) === name ? nextName : section))] } : {}),
-    }));
-    const nextGroups = this.groups.map(group => rooms.includes(group) ? { ...group, section: nextName } : group);
-    let computerChanged = false;
-    try {
-      // Register the new name only after saving the records; otherwise the
-      // registry's duplicate-name check would reject this same rename.
-      this.saveBots(nextBots, false);
-      this.saveGroups(nextGroups, false);
-      computerChanged = computers?.renameSection(name, nextName) ?? false;
-      changeEmptySection(name, nextName);
-    } catch (error) {
-      this.saveBots(this.bots, false);
-      this.saveGroups(this.groups, false);
-      if (computerChanged) computers!.renameSection(nextName, name);
-      throw error;
-    }
-    // Preserve identities held by the schedulers and other store consumers.
-    for (let i = 0; i < nextBots.length; i++) Object.assign(this.bots[i], nextBots[i]);
-    for (let i = 0; i < nextGroups.length; i++) Object.assign(this.groups[i], nextGroups[i]);
-    for (const bot of affected) this.emit({ type: "bot", botId: bot.id });
-    for (const room of rooms) this.emit({ type: "group", groupId: room.id });
-    this.emit({ type: "sections" });
-    return undefined;
+    return this.departmentStore().renameSection(name, nextName, computers);
   }
 
   /** Empty-only changes cannot merge teams or silently change anybody's access. */
@@ -2711,7 +2692,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** All setup fields and the Primary Bot's receipt commit before publishing any
    * mutation. A new model moves the threads that follow the bot, never a
    * thread's own model. */
-  applyTeamSetup(request: TeamSetupRequest): TeamSetupResult {
+  applyTeamSetup(request: TeamSetupRequest, undo?: import("./team/department-plan.ts").DepartmentUndo): TeamSetupResult {
     const chief = this.bot(request.botId);
     if (!chief) throw new Error("The requesting Primary Bot no longer exists");
     if (chief.lastTeamSetupReceipt?.requestId === request.requestId) return chief.lastTeamSetupReceipt.result;
@@ -2770,7 +2751,9 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       action: request.operations[index].action === "create" ? "created" : "updated",
     })) };
     const chiefAt = nextBots.findIndex((bot) => bot.id === chief.id);
-    const nextChief = { ...nextBots[chiefAt], lastTeamSetupReceipt: { requestId: request.requestId, result } };
+    const nextChief = { ...nextBots[chiefAt], lastTeamSetupReceipt: { requestId: request.requestId, result,
+      // Another team plan leaves the last department plan undoable (its revision still guards it).
+      undo: undo ?? (request.departments ? undefined : chief.lastTeamSetupReceipt?.undo) } };
     // Only the newly-created teams explicitly named in the human review may
     // extend this Primary Bot's reach. Existing teams require owner settings.
     if (request.newTeams.length && nextChief.chiefOfStaff) {
@@ -2869,7 +2852,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       if (!chief || chief.id === id || setupRequest.deletion?.botId !== id) throw new Error("The reviewed deletion no longer has a valid owner");
       const lastTeamSetupReceipt: NonNullable<BotRecord["lastTeamSetupReceipt"]> = { requestId: setupRequest.requestId, result: { state: "applied", newTeams: [], bots: [
         { id: bot.id, name: bot.name, action: "deleted" },
-      ] } };
+      ] }, undo: chief.lastTeamSetupReceipt?.undo };
       nextBots = nextBots.map((candidate) => candidate.id === chief.id ? { ...candidate, lastTeamSetupReceipt } : candidate);
     }
     const threadIds = [...new Set([bot.threadId, ...(bot.tasks ?? []).map((t) => t.threadId)])]; // every task's, not just the open one

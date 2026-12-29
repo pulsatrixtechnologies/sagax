@@ -6,6 +6,9 @@ import type { MaintenanceQueue } from "../backup/workspace-backup-maintenance.ts
 import type { ArtifactRouteDeps } from "../routes/artifacts.ts";
 import type { MeetingService } from "../meetings/meeting-requests.ts";
 import type { InternalRouteHandler } from "../routes/internal-route.ts";
+import { readDepartmentPlans, recordDepartmentPlan } from "../rooms/section-context.ts";
+import { createDepartmentAdapter, setupTeamNames } from "../team/department-adapter.ts";
+import { TeamSetupError, TeamSetupRequestService } from "../team/team-setup-requests.ts";
 
 export function buildPersonAttentionDeps({
   store, attentionPerson, aiClientConversation, personItemCards, syncItemCardsIn, PEER_ITEM_SCOPE,
@@ -335,55 +338,33 @@ export function buildRuleRequests({ RuleRequestService, store, customRules, effe
   return ruleRequests;
 }
 
-export function buildTeamSetupTeams({ sectionChannels, readSections, store, sectionKey }: Record<string, any>) {
-  /** #2045: display names this person already holds (bots, rooms, section channels).
-   * Solo keeps the shared registry: one person owns every name. */
-  const teamSetupTeams = (ownerKey: string) => {
-    const owner = ownerKey.trim().toLowerCase();
-    const names = new Set<string>([""]);
-    if (!sectionChannels) {
-      for (const name of readSections()) if (name) names.add(name);
-      for (const bot of store.bots) {
-        const name = sectionKey(bot.section);
-        if (name) names.add(name);
-      }
-      for (const group of store.groups) {
-        const name = sectionKey(group.section);
-        if (name) names.add(name);
-      }
-      return [...names];
-    }
-    for (const bot of store.bots) {
-      if (store.botOwnerKey(bot) !== owner) continue;
-      const name = sectionKey(bot.section);
-      if (name) names.add(name);
-    }
-    for (const group of store.groups) {
-      if (group.dm || group.peopleDm) continue;
-      const name = sectionKey(group.section);
-      if (!name) continue;
-      const members = group.memberIds.map((id) => store.bot(id)).filter((bot): bot is BotRecord => Boolean(bot));
-      if (members.length && members.every((bot) => store.botOwnerKey(bot) === owner)) names.add(name);
-    }
-    if (owner) {
-      for (const record of sectionChannels.list()) {
-        if (record.ownerPrincipalId.trim().toLowerCase() === owner) names.add(record.name);
-      }
-    }
-    return [...names];
-  };
-  return teamSetupTeams;
+export function buildTeamSetupTeams({ sectionChannels, store }: Record<string, any>) {
+  return (owner: string) => setupTeamNames(store, sectionChannels, owner);
 }
 
 export function buildTeamSetupRequests({
-  TeamSetupRequestService, store, teamSetupTeams, effectiveBotOwner, sectionChannels, canAccessTeam,
+  store, teamSetupTeams, effectiveBotOwner, sectionChannels, canAccessTeam,
   primaryCovers, primaryBotSameOwner, proposalPersistence, MAX_WORKSPACE_BOTS, workingFolder, botCreationOffered,
   ownerBotsReadOnly, teamSetupDirectSource, keptCardRule, assertTeamComputerChangeIdle, connectorThread,
   hasDirectDispatch, activeGroupTurnForBot, threadBusy, directTurnDispatchClaims, validateModelProposal,
-  driverCapabilitiesFor, deleteBotWithLifecycle, TeamSetupError, importPluginTeamForBot,
+  driverCapabilitiesFor, deleteBotWithLifecycle, importPluginTeamForBot,
+  languageOfPerson, teamComputers, syncedPreferenceStore, broadcast, remoteHostTeams, renamePublishedTeam,
 }: Record<string, any>, liveDeps: Record<string, any>) {
   const teamSetupRequests = new TeamSetupRequestService({
     store, teams: teamSetupTeams,
+    french: chief => languageOfPerson(effectiveBotOwner(chief)).startsWith("fr"),
+    departments: createDepartmentAdapter({
+      store, computers: teamComputers, preferences: sectionChannels ? syncedPreferenceStore : undefined,
+      owner: effectiveBotOwner, teams: teamSetupTeams,
+      settled(plan) {
+        recordDepartmentPlan(plan);
+        broadcast({ kind: "sections", sections: store.sections, departmentPlans: readDepartmentPlans() });
+        for (const { from, to } of plan.renameTeams) {
+          remoteHostTeams.renameSection(from, to);
+          renamePublishedTeam(from, to);
+        }
+      },
+    }),
     canAccessTeam: (bot, name, sectionId) => {
       const owner = effectiveBotOwner(bot);
       const resolve = (label: string) => sectionChannels?.byNameForOwner(label, owner)?.id ?? null;

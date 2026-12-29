@@ -98,6 +98,12 @@ export function createBotTaskStore(options: { file: string; now?: () => number; 
   const record = (task: BotTask, state: BotTaskState, at: number, by: BotTaskActor) => {
     task.history = [...(task.history ?? []), { state, at, by }].slice(-BOT_TASK_LIMITS.history);
   };
+  // the person's own move is not news to them: only what the bot does is told
+  const report = (task: BotTask, by: BotTaskActor) => {
+    if (by !== "bot" || (task.state !== "waiting" && task.state !== "done")) return;
+    try { options.onReport?.({ ...task }); }
+    catch { console.warn("Could not post the task update to the conversation."); }
+  };
   const owned = (botId: string, id: string, ownerId: string | undefined): BotTask | null => {
     const task = tasks.get(id);
     return task && task.botId === botId && sameBotTaskOwner(task.ownerId, ownerId) ? task : null;
@@ -130,6 +136,9 @@ export function createBotTaskStore(options: { file: string; now?: () => number; 
       tasks.set(task.id, task);
       save();
       changed(botId, task.ownerId);
+      // a task the bot lists as waiting from the start needs the person as
+      // much as one it moved there (#8708); one listed as done is no news
+      if (task.state === "waiting") report(task, by);
       return { ok: true, task };
     },
     move(botId, id, action, ownerId, by = "bot") {
@@ -150,11 +159,7 @@ export function createBotTaskStore(options: { file: string; now?: () => number; 
         record(task, state, at, by);
         save();
         changed(botId, task.ownerId);
-        // the person's own tick is not news to them: only the bot's moves are told
-        if (by === "bot" && (state === "waiting" || state === "done")) {
-          try { options.onReport?.({ ...task }); }
-          catch { console.warn("Could not post the task update to the conversation."); }
-        }
+        report(task, by);
       }
       return { ok: true, task };
     },

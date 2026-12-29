@@ -274,6 +274,25 @@ describe("task reports in the main conversation", () => {
   });
 });
 
+it("reports a task the bot lists as waiting from the start, and nothing the person adds", () => {
+  const dir = mkdtempSync(join(tmpdir(), "task-report-"));
+  dirs.push(dir);
+  const lines: string[] = [];
+  const tasks = createBotTaskStore({
+    file: join(dir, "tasks.json"),
+    onReport: task => lines.push([task.ownerId, task.state, task.title].join("/")),
+  });
+  // the bot's tool: waiting at once is told, in progress and done are not
+  expect(tasks.add("bot", { title: "Pick a date", state: "waiting" }, "reader").ok).toBe(true);
+  expect(tasks.add("bot", { title: "Draft the plan" }, "reader").ok).toBe(true);
+  expect(tasks.add("bot", { title: "Already sent", state: "done" }, "reader").ok).toBe(true);
+  // the person writes one themselves, whatever its state: nothing to tell them
+  expect(tasks.add("bot", { title: "My own reminder", state: "waiting" }, "reader", undefined, "person").ok).toBe(true);
+  // a refused add reports nothing
+  expect(tasks.add("bot", { title: "", state: "waiting" }, "reader").ok).toBe(false);
+  expect(lines).toEqual(["reader/waiting/Pick a date"]);
+});
+
 it("writes one localized line to the owner's main thread and never relays confidential work", () => {
   const messages: string[] = [];
   const report = createBotTaskReporter(() => ({

@@ -134,8 +134,8 @@ final class DuetPlacesUITests: XCTestCase {
         assertFirstScreen(in: app, gone: pages, "Conversation leads back from the pages")
 
         // Updates stays within reach, from the apps menu
-        element("home-apps", in: app).tap()
-        let updates = element("home-apps.updates", in: app)
+        app.buttons["home-apps"].firstMatch.tap()
+        let updates = app.menuRow("home-apps.updates")
         XCTAssertTrue(updates.waitForExistence(timeout: 10), "the apps menu still leads to Updates")
         updates.tap()
         let sheet = app.staticTexts["Updates"]

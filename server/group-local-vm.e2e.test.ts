@@ -187,7 +187,7 @@ const stop = (id: string) => api("POST", `/api/groups/${id}/interrupt`, {});
 it("reports desktop folder permissions after each change through the server", async () => {
   vmState({ containers: ["shared"] });
   await api("PATCH", "/api/config", { localVm: { mode: "shared" } });
-  const folder = join(realpathSync(fixtureHome), "Plans");
+  const folder = join(realpathSync.native(fixtureHome), "Plans");
   mkdirSync(folder);
   for (const change of ["read", "edit", "remove"]) {
     await api("POST", "/api/local-computer/shared-folder", { folder, change });

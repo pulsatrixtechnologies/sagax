@@ -3,7 +3,7 @@
 // account). Every verification launch goes through this check.
 import { realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 
 const REAL_FOLDERS = [".sagax", ".openmausbot", ".opengrokbot"];
 
@@ -13,7 +13,7 @@ function canonical(path: string): string {
 
 function inside(child: string, parent: string): boolean {
   const rel = relative(parent, child);
-  return rel === "" || (!rel.startsWith("..") && !rel.startsWith(sep) && rel !== "..");
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel) && rel !== "..");
 }
 
 /** Throws unless `dataDir` is under the system's temporary folder (or

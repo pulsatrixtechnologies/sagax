@@ -517,6 +517,7 @@ export function PendingApprovalActions({
   canRemember = true,
   active = true,
   allowFirst = false,
+  needsDetail,
   onDecided,
   onDecideFailed,
   ruleDecision,
@@ -532,6 +533,7 @@ export function PendingApprovalActions({
   active?: boolean;
   /** phone-width floating card (#10228): Allow once shown first */
   allowFirst?: boolean;
+  needsDetail?: () => boolean;
   /** told once an answer was sent (the Inbox tray shows what follows) */
   /** `ruleKept`: what becomes of "Always allow" on a card whose yes covers its words (D-20261226-002) */
   onDecided?: (behavior: "allow" | "deny", ruleKept?: boolean) => boolean | void;
@@ -680,6 +682,18 @@ export function PendingApprovalActions({
       ? t("approval.action.confirm")
       : t("approval.action.allowOnce");
   const denyLabel = isSuggestion ? t("approval.action.notNow") : isRoutineRequest || isProfileRequest || isRuleRequest || isTeamSetup ? t("approval.action.cancel") : t("approval.action.deny");
+  // The compact answers use the same reservation and dispatch as the sheet.
+  // A shortened request opens in full before permission can be given.
+  if (needsDetail) {
+    return (
+      <div className="flex shrink-0 items-center gap-1 [&_button]:px-2 [&_button]:text-xs" onClickCapture={(event) => { click.byKeyboard = event.detail === 0; }}>
+        <button type="button" data-decision="deny" className={secondary} onClick={() => decide("deny")}>{denyLabel}</button>
+        <button type="button" data-decision="allow" className={ASK_PRIMARY_BUTTON} onClick={() => {
+          if (!needsDetail()) decide("allow");
+        }}>{allowLabel}</button>
+      </div>
+    );
+  }
   // 2026-10-20 (after the reference design): one "Always allow", one click. It
   // keeps the card's default rule (this bot, this kind of action or this
   // program, never a second panel), answers this request and closes the

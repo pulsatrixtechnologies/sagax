@@ -16,6 +16,7 @@ vi.mock("./settings/ComputerCareSettings", () => ({ ComputerCareSettings: () => 
 vi.mock("./settings/ComputerBrowserSettings", () => ({ ComputerBrowserSettings: () => null }));
 vi.mock("./settings/OrgComputerSettings", () => ({ OrgComputerSettings: () => createElement("div", { "data-org-computer": "" }) }));
 
+import { t } from "@/lib/i18n";
 import { LocalComputerSection } from "./LocalComputerSection";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -28,14 +29,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function mount(mode: "shared" | "per-bot", bridge: unknown): Promise<HTMLElement> {
+async function mount(mode: "shared" | "per-bot", bridge: unknown, over: object = {}, part: "main" | "advanced" = "advanced"): Promise<HTMLElement> {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const path = String(input);
     if (path === "/api/me/desktop-bridge") return new Response(JSON.stringify(bridge), { status: 200 });
     if (path === "/api/local-computer") {
       return new Response(JSON.stringify({
         runtime: "docker", daemonUp: true, image: true, container: "stopped", managed: true, ready: false, problem: null, mode, max_instances: 2,
-        idle_timeout_ms: 600_000, auto: null, commands: {}, shared_folder: null, shared_folder_guest_path: "/mnt/shared",
+        idle_timeout_ms: 600_000, auto: null, commands: {}, shared_folder: null, shared_folder_guest_path: "/mnt/shared", ...over,
       }), { status: 200 });
     }
     return new Response(JSON.stringify({
@@ -46,7 +47,7 @@ async function mount(mode: "shared" | "per-bot", bridge: unknown): Promise<HTMLE
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => { root!.render(createElement(LocalComputerSection as FC<{ part?: "main" | "advanced" }>, { part: "advanced" })); });
+  await act(async () => { root!.render(createElement(LocalComputerSection as FC<{ part?: "main" | "advanced" }>, { part })); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   return host;
 }
@@ -57,6 +58,24 @@ describe("the Local VM settings of a personal server", () => {
     expect(host.querySelector('[data-settings-row="localVm"]')).not.toBeNull();
     expect(host.querySelector("[data-shared-folder]")).not.toBeNull();
     expect(host.querySelector("[data-org-computer]")).toBeNull();
+  });
+
+  it("offer no removal or re-creation of a desktop no engine showed", async () => {
+    const setup = { daemonUp: false, image: false, managed: false, imageMatches: false, network: "unknown", security: "unknown", persistence: "unknown" };
+    const words = async (container: string) => {
+      const host = await mount("shared", { offered: true }, { ...setup, container });
+      for (const closed of host.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]')) await act(async () => closed.click());
+      const text = host.textContent ?? "";
+      act(() => root?.unmount());
+      root = null;
+      return text;
+    };
+    const stopped = await words("stopped");
+    expect(stopped).toContain(t("vm.safety.deleteVm"));
+    expect(stopped).toContain(t("vm.setup.step4Recreate"));
+    const unknown = await words("unknown");
+    expect(unknown).not.toContain(t("vm.safety.deleteVm"));
+    expect(unknown).not.toContain(t("vm.setup.step4Recreate"));
   });
 
   it("keep the organization's own page when there is a bridge status", async () => {

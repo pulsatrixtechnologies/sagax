@@ -83,6 +83,29 @@ describe("new bot default model selection", () => {
       .toEqual({ instanceId: "", model: "" });
   });
 
+  describe("a saved model its vendor shut down", () => {
+    const openai = (...ids: string[]) => ({
+      ...codex, instanceId: "openai", driverKind: "openai-compat",
+      models: { default: ids[0]!, options: ids.map((id) => ({ id, label: id })) },
+    });
+    const context = { replacement: (model: string) => model === "gpt-5" ? "gpt-6.2-sol" : null };
+    const saved = { instanceId: "openai", model: "gpt-5", effort: "high" as const };
+
+    it("gives new bots the replacement the vendor names, on the same provider", () => {
+      expect(selectDefaultModelSelection([claude, openai("gpt-6.1-terra", "gpt-6.2-sol")], saved, context))
+        .toEqual({ ...saved, model: "gpt-6.2-sol" });
+      expect(saved.model).toBe("gpt-5");
+    });
+
+    it("stays on the saved model where the provider still lists it", () => {
+      expect(selectDefaultModelSelection([openai("gpt-6.2-sol", "gpt-5")], saved, context)).toEqual(saved);
+    });
+
+    it("sends new bots to setup where the provider does not have the replacement either", () => {
+      expect(selectDefaultModelSelection([claude, openai("gpt-6.1-terra")], saved, context)).toEqual({ instanceId: "", model: "" });
+    });
+  });
+
   it("keeps the existing Claude preference when no default was saved", () => {
     expect(selectDefaultModelSelection([codex, claude])).toEqual({ instanceId: "claude", model: "claude-default" });
     expect(selectDefaultModelSelection([codex])).toEqual({ instanceId: "codex", model: "codex-default" });
@@ -285,7 +308,7 @@ describe("new bot default model selection wiring in index.ts", () => {
   };
   const companyClaude = { ...claude, instanceId: "company.fixture.anthropic", models: { default: "company-claude", options: [{ id: "company-claude", label: "Company" }] } };
   const signedOut = { ...claude, snapshot: { state: "available", authenticated: false } satisfies ProviderSnapshot };
-  function server(instances: unknown[], { enrolled = false, companyModelsOnly = false, saved, configs = {} }: { enrolled?: boolean; companyModelsOnly?: boolean; saved?: ModelSelection; configs?: Record<string, { enabled?: boolean; access?: EngineAccess }> } = {}) {
+  function server(instances: unknown[], { enrolled = false, companyModelsOnly = false, saved, configs = {} }: { enrolled?: boolean; companyModelsOnly?: boolean; saved?: ModelSelection; configs?: Record<string, { enabled?: boolean; access?: EngineAccess; config?: { url?: string } }> } = {}) {
     const managedPolicy = new ManagedDesktopPolicy();
     if (companyModelsOnly) managedPolicy.apply({ organizationId: "11111111-1111-4111-8111-111111111111", organizationName: "Fixture Company", expiresAt: Date.now() + 60_000,
       version: 1, companyModelsOnly: true, allowedEngines: "all", mcp: { allowCustom: true, allowlist: [] },
@@ -295,7 +318,7 @@ describe("new bot default model selection wiring in index.ts", () => {
     const { policyModelRefusal, selectableInstances } = new Function("managedDesktop", "managedPolicy", "BUILT_IN_DRIVERS", "providerConfigs", "withInstanceConfig",
       `${code}; return { policyModelRefusal, selectableInstances };`)(managedDesktop, managedPolicy,
       [{ driverKind: "claudeAgent", metadata: { displayName: "Claude" } }], () => configs, withInstanceConfig);
-    const host = { hostedModels: undefined, cfg: { defaultModelSelection: saved }, registry: { describe }, managedDesktop, policyModelRefusal, selectableInstances,
+    const host = { hostedModels: undefined, cfg: { defaultModelSelection: saved }, registry: { describe }, managedDesktop, policyModelRefusal, selectableInstances, providerConfigs: () => configs,
       // the organization's engine allow-list (orgEngineAllowRefusal, org policy) and its hidden
       // providers (orgEngineHiddenRefusal) have their own tests; here every engine is allowed
       orgEngineAllowRefusal: () => undefined, orgEngineHiddenRefusal: () => undefined };
@@ -338,6 +361,20 @@ describe("new bot default model selection wiring in index.ts", () => {
     await expect(saved.defaultSelection()).resolves.toEqual({ instanceId: "", model: "" });
     await expect(saved.defaultSelection(null)).resolves.toEqual({ instanceId: "claude", model: "claude-default" });
     saved.close();
+  });
+
+  it("moves a new bot off a model OpenAI shut down only at OpenAI's own address", async () => {
+    const openai = {
+      ...codex, instanceId: "openai", driverKind: "openai-compat",
+      models: { default: "gpt-6.2-sol", options: [{ id: "gpt-6.2-sol", label: "sol" }, { id: "gpt-6.1-terra", label: "terra" }] },
+    };
+    const saved = { instanceId: "openai", model: "gpt-5" };
+    const own = server([openai], { configs: { openai: { config: { url: "https://api.openai.com/v1" } } } });
+    await expect(own.defaultSelection(saved)).resolves.toEqual({ instanceId: "openai", model: "gpt-6.2-sol" });
+    own.close();
+    const gateway = server([openai], { configs: { openai: { config: { url: "https://llm.example.test/v1" } } } });
+    await expect(gateway.defaultSelection(saved)).resolves.toEqual({ instanceId: "", model: "" });
+    gateway.close();
   });
 
   it("passes the organisation's policy into the choice", async () => {

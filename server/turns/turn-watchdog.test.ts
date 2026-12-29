@@ -18,6 +18,8 @@ const base = { eventId: "e1", provider: "claudeAgent", threadId: "t1", createdAt
 const text = { ...base, type: "content.delta", streamKind: "assistant_text", delta: "working" } as RuntimeEvent;
 const toolStarted = (itemId: string) => ({ ...base, type: "item.started", itemType: "tool", itemId }) as RuntimeEvent;
 const toolEnded = (itemId: string) => ({ ...base, type: "item.completed", itemType: "tool", itemId, ok: true }) as RuntimeEvent;
+const opened = (requestId: string, threadId = "t1") => ({ ...base, threadId, type: "request.opened", requestId, requestType: "permission", tool: "Bash", summary: "ls" }) as RuntimeEvent;
+const resolved = (requestId: string, threadId = "t1") => ({ ...base, threadId, type: "request.resolved", requestId, behavior: "allow", source: "user" }) as RuntimeEvent;
 
 const ENGINE_EXIT_STALL = 2_000;
 const commandStarted = (itemId: string, summary: string) => ({ ...base, type: "item.started", itemType: "tool", itemId, summary }) as RuntimeEvent;
@@ -105,6 +107,47 @@ describe("TurnWatchdog", () => {
       dog.sweep();
       expect(stalls, name).toHaveLength(1);
     }
+  });
+
+  it("stays parked past the silence limit when one of two open cards is answered", () => {
+    const { dog, stalls, tick } = rig();
+    dog.watch("t1", "bot1");
+    dog.noteWait(opened("a"));
+    dog.noteWait(opened("b"));
+    dog.noteWait(resolved("a"));
+    expect(dog.peek("t1")?.waitingOnHuman).toBe(true);
+    tick(STALL * 2);
+    dog.sweep();
+    expect(stalls).toHaveLength(0);
+    dog.noteWait(resolved("b"));
+    tick(STALL - 1);
+    dog.sweep();
+    expect(stalls).toHaveLength(0);
+    tick(2);
+    dog.sweep();
+    expect(stalls).toHaveLength(1);
+  });
+
+  it("is not held by one card opened twice, and a settled turn does not keep an earlier card", () => {
+    const { dog, stalls, tick } = rig();
+    dog.watch("t1", "bot1");
+    dog.noteWait(opened("a"));
+    dog.noteWait(opened("a"));
+    dog.noteWait(resolved("a"));
+    expect(dog.peek("t1")?.waitingOnHuman).toBe(false);
+    dog.noteWait(opened("b"));
+    dog.requestSettled("t1", "b");
+    expect(dog.peek("t1")?.waitingOnHuman).toBe(false);
+    dog.noteWait(opened("c"));
+    dog.settle("t1");
+    dog.watch("t1", "bot1");
+    expect(dog.peek("t1")?.waitingOnHuman).toBe(false);
+    tick(STALL - 1);
+    dog.sweep();
+    expect(stalls).toHaveLength(0);
+    tick(2);
+    dog.sweep();
+    expect(stalls).toHaveLength(1);
   });
 
   it("stops a parked turn whose engine is known to be gone, once it has been silent past the parked limit (#3300)", () => {

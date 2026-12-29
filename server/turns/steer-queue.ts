@@ -17,6 +17,7 @@
 // stop-then-steer (queue a correction, hit Stop, the correction runs) is
 // the feature.
 
+import { needsCommandTurn } from "./turn-command.ts";
 import { lineSource } from "../messages/work-source.ts";
 import { queuedLineMarks, writtenOf } from "../messages/written-by.ts";
 import { newId } from "../contracts.ts";
@@ -472,6 +473,7 @@ function coalesceIdentity(item: QueueEntry["items"][number]): string {
   if (item.peerAsk?.incident) return "incident";
   if (item.peerAsk) return `peer:${item.peerAsk.botId}:${item.unattended === true ? "unattended" : "attended"}:${JSON.stringify(item.origin ?? null)}`;
   if (item.unattended === true) return "unattended";
+  if (needsCommandTurn(item.text)) return `command:${item.messageId}`;
   // an unnamed person is never merged into the operator's own words
   const person = item.sender
     ? `person:${item.sender.id ?? item.sender.name}`

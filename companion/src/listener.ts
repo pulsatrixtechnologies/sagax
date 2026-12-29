@@ -10,7 +10,7 @@
 // class with no callers, and a second implementation of a socket lifecycle
 // nobody runs is a thing that rots. index.ts owns the listeners now.
 import { execFile } from "node:child_process";
-import { networkInterfaces } from "node:os";
+import { networkInterfaces, type NetworkInterfaceInfo } from "node:os";
 import { delimiter } from "node:path";
 
 /** Interfaces that exist to tunnel, bridge, virtualize or mesh traffic.
@@ -44,6 +44,20 @@ const interfaceRank = (name: string): number => {
   if (PHYSICAL_INTERFACE.test(name)) return 0;
   return 1;
 };
+
+/** RFC 1918: the ranges a home or office router hands out. */
+const PRIVATE_IPV4 = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+
+/** Peer discovery must never fall back to a tunnel or an unknown adapter.
+ *
+ * On Windows the name alone does not tell: any adapter can be "Ethernet 2",
+ * and Node does not report the adapter type. The address has to look like a
+ * LAN there too: a private one, on a network that holds more than itself. */
+export function isPhysicalLan(name: string, entry: NetworkInterfaceInfo, platform = process.platform): boolean {
+  if (interfaceRank(name) !== 0) return false;
+  if (platform !== "win32") return true;
+  return entry.family === "IPv4" && entry.netmask !== "255.255.255.255" && PRIVATE_IPV4.test(entry.address);
+}
 
 /** Every IPv4 address a phone on the same network could dial, most reachable
  * first. Link-local (169.254/16) is dropped: it means DHCP failed and nothing

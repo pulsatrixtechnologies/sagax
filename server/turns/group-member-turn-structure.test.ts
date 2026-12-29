@@ -1,3 +1,4 @@
+import { hostSource } from "../testing/host-source.ts";
 import { describe, expect, it } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -32,7 +33,8 @@ describe("runGroupMemberTurn leaf modules (#1388 w4 step 3)", () => {
   it("wires runGroupMemberTurn through createRunGroupMemberTurn in index", () => {
     const index = readFileSync(join(here, "../index.ts"), "utf8");
     expect(index).toMatch(/import \{ createRunGroupMemberTurn \} from "\.\/turns\/group-member-turn\.ts"/);
-    expect(index).toMatch(/const runGroupMemberTurnRunner = createRunGroupMemberTurn\(/);
+    expect(index).toContain("const runGroupMemberTurnRunner = buildRunGroupMemberTurnRunner({");
+    expect(hostSource("group-turn-wiring.ts")).toMatch(/const runGroupMemberTurnRunner = createRunGroupMemberTurn\(/);
     expect(index).toMatch(/async function runGroupMemberTurn\(/);
   });
 });

@@ -8,6 +8,9 @@ import { handleToolCall, request } from "../scripts/mcp-server.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 
+// Allow a cold restart the same startup budget as launchVerificationServer.
+const restartTimeout = 60_000;
+
 it("boots and reports an interrupted routine back to its source room", async () => {
   const fixture = await launchVerificationServer();
   const { url, dataDir, logPath } = fixture.info;
@@ -46,9 +49,12 @@ it("boots and reports an interrupted routine back to its source room", async () 
     await expect.poll(async () => {
       if (restarted?.exitCode !== null) throw new Error(readFileSync(logPath, "utf8"));
       return fetch(url + "/api/health").then(r => r.ok).catch(() => false);
-    }, { timeout: 10_000, interval: 150 }).toBe(true);
-    const { runs } = await request("/api/routines", {}, url) as any;
-    expect(runs[0]).toMatchObject({ status: "failed", error: "Sagax restarted while this routine was running" });
+    }, { timeout: restartTimeout, interval: 150 }).toBe(true);
+    // The health endpoint can answer before startup recovery publishes the run.
+    await expect.poll(async () => {
+      const { runs } = await request("/api/routines", {}, url) as any;
+      return runs.find((run: { id: string }) => run.id === "interrupted-room-run");
+    }, { timeout: 15_000 }).toMatchObject({ status: "failed", error: "Sagax restarted while this routine was running" });
     const { messages } = await request(`/api/threads/${channel.activeTaskId}/messages`, {}, url) as any;
     expect(messages.filter((m: any) => m.routineRun?.runId === "interrupted-room-run"))
       .toMatchObject([{ routineRun: { status: "failed" } }]);
@@ -67,7 +73,7 @@ it("boots and reports an interrupted routine back to its source room", async () 
     await waitForExit(restarted, { signal: "SIGTERM" });
     await fixture.close();
   }
-}, 30_000);
+}, restartTimeout + 30_000);
 
 // A routine still running at a restart keeps its teammates' work when the
 // runtime still carries it (docs/runtime-contract.md §5): the cut teammate
@@ -108,7 +114,7 @@ it("keeps a routine waiting through a restart, reruns its cut teammate once, and
     await expect.poll(async () => {
       if (restarted?.exitCode !== null) throw new Error(readFileSync(logPath, "utf8"));
       return fetch(url + "/api/health").then(r => r.ok).catch(() => false);
-    }, { timeout: 10_000, interval: 150 }).toBe(true);
+    }, { timeout: restartTimeout, interval: 150 }).toBe(true);
     const run = async () => ((await request("/api/routines", {}, url) as any).runs as any[]).find((r) => r.id === "cut-run");
     const nodes = () => readHandoffs(dataDir);
     // The runtime opens (and imports the legacy file) on its first use, a
@@ -137,4 +143,4 @@ it("keeps a routine waiting through a restart, reruns its cut teammate once, and
     await waitForExit(restarted, { signal: "SIGTERM" });
     await fixture.close();
   }
-}, 45_000);
+}, restartTimeout + 45_000);

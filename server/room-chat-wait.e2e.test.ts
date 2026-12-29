@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -119,7 +119,7 @@ store.appendMessage(channel.threadId, { role: "bot", kind: "text", from: { botId
 store.appendMessage(channel.threadId, { role: "bot", kind: "text", from: { botId: ink.id, name: ink.name, color: ink.color }, text: "An Ink answer kept from the old conversation." });
 writeFileSync(${JSON.stringify(legacyFile)}, JSON.stringify({ pen, ink, channel }));
 `);
-  child = spawn(process.execPath, ["--import", preload, join(SERVER_DIR, "index.ts")], {
+  child = spawn(process.execPath, ["--import", pathToFileURL(preload).href, join(SERVER_DIR, "index.ts")], {
     cwd: ROOT,
     env: {
       ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
@@ -327,7 +327,14 @@ describe("chat rooms wait for a member busy elsewhere", { timeout: 45_000 }, () 
       };
       await expect.poll(readToken, { timeout: 10_000 }).toBeTruthy();
       expect(readToken()).toMatch(/^[a-f0-9]{48}$/);
-      await expect.poll(() => botBusy(pen.id)).toBe(false);
+      // The CLI writes its mount dump before the turn has even replied.
+      // Wait for a terminal reply before checking release of the bot.
+      await expect.poll(async () => {
+        const page = await api("GET", `/api/threads/${pen.threadId}/messages?limit=20`);
+        return page.body.messages.some((row: { role: string; turnTerminal?: boolean }) => row.role === "bot" && row.turnTerminal);
+      }, { timeout: 15_000 }).toBe(true);
+      // The terminal message can be visible while the server is still releasing the turn.
+      await expect.poll(() => botBusy(pen.id), { timeout: 15_000 }).toBe(false);
       // A settled turn has no requester engine to resume. The external
       // runtime owns completion and polls the real consultation instead.
       const token = `room-chat-wait-runtime-${randomUUID()}`;

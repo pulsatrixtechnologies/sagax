@@ -159,3 +159,10 @@ it("an application's prompt never joins the turn under way: it waits for one of 
   expect(steer).not.toHaveBeenCalled();
   expect(queueSteeredMessage).toHaveBeenCalledWith("bot", "thread", input.text, expect.objectContaining({ aiClient: true, ...marks }));
 });
+
+it.each(["/setup x", "/swarm y", "/review", "/compact"])("queues %s instead of steering its literal text", async (text) => {
+  const { send, steer } = fixture();
+  const receipt = send({ ...input, text });
+  expect(steer).not.toHaveBeenCalled();
+  await expect(receipt).resolves.toMatchObject({ queued: true });
+});

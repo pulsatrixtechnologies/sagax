@@ -7,6 +7,7 @@
 // that is still open makes the removal fail, and nothing retries it. A test
 // that reset its modules holds other store instances than the setup file's:
 // it calls closeImportedStores before it records its directory.
+import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 
 const RECORDED = Symbol.for("sagax.recordedTempDirs");
@@ -60,4 +61,12 @@ export async function closeImportedStores(): Promise<void> {
   // its connection; nothing writes after this point.
   const registry = await import("../bots/bot-registry.ts");
   registry.closeBotRegistry();
+}
+
+/** Git for Windows mounts native directories under POSIX names. Ask the
+ * shell that runs the fixture for the spelling it uses for this directory. */
+export function shellDirectory(dir: string): string {
+  return process.platform === "win32"
+    ? execFileSync("sh", ["-c", "pwd"], { cwd: dir, encoding: "utf8" }).trimEnd()
+    : dir;
 }

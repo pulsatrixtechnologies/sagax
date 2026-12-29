@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { shellDirectory } from "../testing/temp-dirs.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -60,18 +61,18 @@ describe("inBotFolder", () => {
 
   it("really runs there with TMPDIR in its tmp/", () => {
     const root = scratch();
-    const folder = join(root, "bots", "helper");
+    const folder = `${shellDirectory(root)}/bots/helper`;
     const placed = inBotFolder({ argv: ["sh", "-c", "pwd; echo $TMPDIR"] }, "/workspace/bots/helper");
     // Same script, a real shell, the folder under a scratch root.
     const out = execFileSync(placed.argv[0]!, [placed.argv[1]!, placed.argv[2]!, placed.argv[3]!, folder, ...placed.argv.slice(5)], { encoding: "utf8" });
     expect(out.trim().split("\n")).toEqual([folder, `${folder}/tmp`]);
-    expect(existsSync(join(folder, "tmp"))).toBe(true);
+    expect(existsSync(join(root, "bots", "helper", "tmp"))).toBe(true);
   });
 
   // #2739: a bot found tmp files of an earlier conversation and reused them.
   it("gives each conversation its own TMPDIR under tmp/", () => {
     const root = scratch();
-    const folder = join(root, "bots", "helper");
+    const folder = `${shellDirectory(root)}/bots/helper`;
     const run = (threadId: string) => {
       const placed = inBotFolder({ argv: ["sh", "-c", "pwd; echo $TMPDIR; touch \"$TMPDIR/mte.md\""] }, "/workspace/bots/helper", threadId);
       expect(placed.argv.slice(3, 6)).toEqual(["sagax-bot-folder", "/workspace/bots/helper", conversationTmpName(threadId)]);
@@ -81,7 +82,7 @@ describe("inBotFolder", () => {
     const second = run("0f9c2c1e-1111-4222-8333-944455556666");
     expect(first).toEqual([folder, `${folder}/tmp/c-71b4d54e-a0fd-4009-9088-cf7064884af2`]);
     expect(second[1]).toBe(`${folder}/tmp/c-0f9c2c1e-1111-4222-8333-944455556666`);
-    expect(existsSync(join(second[1]!, "mte.md"))).toBe(true);
+    expect(existsSync(join(root, "bots", "helper", "tmp", "c-0f9c2c1e-1111-4222-8333-944455556666", "mte.md"))).toBe(true);
     expect(first[1]).not.toBe(second[1]);
     expect(conversationTmpName("../../etc")).toBe("c-etc");
     expect(conversationTmpName("")).toBe("");

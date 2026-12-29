@@ -114,7 +114,9 @@ function inboxPending(auth: RequestAuth, viewer: InboxViewer) {
     const confidential = host.store.isConfidentialThread(threadId);
     const ownerId = host.cardAnswererId(bot, threadId, card);
     const group = host.store.groupByThread(threadId);
-    const readable = !viewerId || host.botThreadReadable(bot, threadId, viewerId, "thread.read");
+    const readable = !viewerId || (group && card.lidReturn
+      ? host.groupVisible(group, viewerId)
+      : host.botThreadReadable(bot, threadId, viewerId, "thread.read"));
     const org = !question && card.adminApproval && host.IDENTITY.kind === "perspicax";
     if (isSurfaceBot(bot) && !org) continue;
     let scope: InboxScope = "mine";

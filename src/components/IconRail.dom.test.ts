@@ -187,19 +187,31 @@ describe("the Dots layout's left column", () => {
     }
   });
 
-  it("moves and hides work independently of Projects in Customize", async () => {
+  it.each([false, true])("moves and hides work independently of Projects in Customize (Unread row: %s)", async (unread) => {
     interfaceLayoutChoice.set("dots");
     projectsSwitch.set("on");
+    const iris = state.bots[1];
+    iris.unread = iris.tasks![0].unread = unread;
     await draw();
     act(() => customize.begin());
-    const blocks = () => [...host.querySelectorAll<HTMLElement>("[data-ui-movable-block]")].map(node => node.dataset.uiMovable);
-    expect(blocks()).toContain("dots-work");
-    expect(blocks().indexOf("dots-work")).toBeGreaterThan(blocks().indexOf("projects"));
-    act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable="dots-work"] [data-ui-movable-step="up"]')!.click());
-    expect(blocks().indexOf("dots-work")).toBeLessThan(blocks().indexOf("projects"));
+    const drawn = ["projects", "unreadFilter", "dots-work"].filter(id => unread || id !== "unreadFilter");
+    const blocks = () => [...host.querySelectorAll<HTMLElement>("[data-ui-movable-block]")]
+      .map(node => node.dataset.uiMovable!).filter(id => ["projects", "unreadFilter", "dots-work"].includes(id));
+    const moveWorkUp = () => act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable="dots-work"] > [data-ui-movable-bar] [data-ui-movable-step="up"]')!.click());
+    expect(blocks()).toEqual(drawn);
+    // One press passes one drawn neighbour, the Unread row included.
+    if (unread) {
+      moveWorkUp();
+      expect(blocks()).toEqual(["projects", "dots-work", "unreadFilter"]);
+    }
+    moveWorkUp();
+    expect(blocks()).toEqual(["dots-work", ...drawn.filter(id => id !== "dots-work")]);
     act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable-hide="dots-work"]')!.click());
     expect(host.querySelector("[data-dots-work]")).toBeNull();
     expect(host.querySelector("[data-sidebar-projects]")).not.toBeNull();
+    if (!unread) return;
+    act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable-hide="unreadFilter"]')!.click());
+    expect(blocks()).toEqual(["projects"]);
   });
 
   it("draws the two groups in place of the roster, which waits in a folded Bots and rooms", async () => {
@@ -268,6 +280,23 @@ describe("the Dots layout's left column", () => {
     expect(dotsWork(owner, null, "viewer", true).cloud).toEqual([first, second]);
   });
 
+  it("dates local and cloud work by last activity or creation", async () => {
+    interfaceLayoutChoice.set("dots");
+    const tasks = state.bots[0].tasks!;
+    tasks[0].surface = "local";
+    tasks[0].updatedAt = new Date(2026, 3, 12).getTime();
+    tasks[1].surface = "cloud";
+    delete tasks[1].updatedAt;
+    tasks[1].createdAt = new Date(2026, 2, 9).getTime();
+    await draw();
+    const dates = [...host.querySelectorAll("[data-dots-work] time")];
+    expect(dates.map(date => date.textContent)).toEqual(["Apr 12, 2026", "Mar 9, 2026"]);
+    act(() => customize.begin());
+    act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable-hide="dots-work-date"]')!.click());
+    expect(host.querySelector("[data-dots-work] time")).toBeNull();
+    expect(host.querySelector('[data-dots-work="cloud"]')?.textContent).toContain("Server move");
+  });
+
   it("shows the selected bot's work and resumes its cloud thread", async () => {
     interfaceLayoutChoice.set("dots");
     const tasks = state.bots[0].tasks!;
@@ -288,7 +317,7 @@ describe("the Dots layout's left column", () => {
   });
 
   const rowOf = (title: string) => [...host.querySelectorAll<HTMLButtonElement>("[data-dots-work] button")].find(row => row.textContent?.includes(title))!;
-  const marked = () => [...host.querySelectorAll("[data-dots-work] [aria-current]")].map(row => row.textContent);
+  const marked = () => [...host.querySelectorAll("[data-dots-work] [aria-current]")].map(row => row.getAttribute("title"));
 
   it("opens an earlier topic inside the one conversation and marks its row", async () => {
     interfaceLayoutChoice.set("dots");

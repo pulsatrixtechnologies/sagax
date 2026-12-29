@@ -16,6 +16,19 @@ final class ContentThemeTests: XCTestCase {
         XCTAssertFalse(doc.contains("SAGAXTOKEN_"), "every placeholder is filled")
     }
 
+    func testSquareWidgetsKeepTheWholePaletteAndGeometry() {
+        for dark in [true, false] {
+            let css = ContentTheme.widgetThemeCSS(dark: dark, tokens: [
+                "--radius-xl": "0rem", "--radius-sm": "3px", "--spacing": "5px",
+                "--color-panel": "#223344", "--identity-green": "#008844"
+            ])
+            for pair in ["--radius-pill:0px", "--radius-sm:3px", "--spacing:5px",
+                         "--space-unit:5px", "--color-panel:#223344", "--chart-2:#008844"] {
+                XCTAssertTrue(css.contains(pair), pair)
+            }
+        }
+    }
+
     func testItFollowsLightAndDark() {
         let light = RichBlocks.widgetDocument("", dark: false)
         let dark = RichBlocks.widgetDocument("", dark: true)

@@ -492,6 +492,8 @@ describe("P8 and P9: a project's page", () => {
     await creations();
     expect(host.querySelector("[data-project-deliverable]")?.textContent).toContain("Guide.pdf");
     const search = host.querySelector('input[type="search"]');
+    await type(search, "viSItors");
+    expect(host.querySelector("[data-project-deliverable]")?.textContent).toContain("Guide.pdf");
     await type(search, "nOvA");
     expect(host.querySelectorAll("[data-project-deliverable]")).toHaveLength(1);
     await click(host.querySelector('[data-project-filter="artifact"]'));

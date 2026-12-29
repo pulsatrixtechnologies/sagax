@@ -198,3 +198,41 @@ it("moves a project wait from its row to the folded count and back to the bot wh
     });
   }
 });
+
+describe.each(INTERFACE_LAYOUT_IDS)("Unread in %s", (layout) => {
+  it("filters to unread rows, resets on the last read and honours customization", async () => {
+    interfaceLayoutChoice.set(layout);
+    const initial = state.bots;
+    const mark = (ids: string[]) => {
+      state = { ...state, bots: initial.map(bot => ({
+        ...bot, tasks: bot.tasks?.map(task => ({ ...task, unread: ids.includes(bot.id) })),
+      })) };
+    };
+    const filter = () => host.querySelector<HTMLButtonElement>("[data-sidebar-unread-filter]");
+    const rows = () => [...host.querySelectorAll<HTMLElement>("[data-sidebar-bot-row]")].map(row => row.dataset.sidebarBotRow);
+    mark(["pixel", "ada"]);
+    await draw();
+    expect(filter()?.textContent).toContain("Unread");
+    await act(async () => filter()!.click());
+    expect(rows().sort()).toEqual(["ada", "pixel"]);
+    mark(["pixel"]);
+    await draw();
+    expect(rows()).toEqual(["pixel"]);
+    mark([]);
+    await draw();
+    expect(filter()).toBeNull();
+    mark(["pixel"]);
+    await draw();
+    expect(filter()?.getAttribute("aria-pressed")).toBe("false");
+    const hidden = hideInZone(defaultUiLayout(), "sidebar", "unreadFilter");
+    try {
+      await act(async () => setUiLayout(hidden));
+      expect(filter()).toBeNull();
+      await act(async () => setUiLayout(restoreInZone(hidden, "sidebar", "unreadFilter", 0)));
+      const pins = host.querySelector('[data-ui-movable="pinnedTiles"], [data-ui-movable="placesPinned"]');
+      expect(filter()!.compareDocumentPosition(pins!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally {
+      await act(async () => setUiLayout(defaultUiLayout()));
+    }
+  });
+});

@@ -42,6 +42,7 @@ import {
   vpsComputerShortId,
   computerInventoryRequest,
   confirmComputerAction,
+  desktopCreated,
   localVmEnsurePlan,
   localVmResetPlan,
   requestSharedFolder,
@@ -486,7 +487,7 @@ export function LocalVmInventoryCard({
   onShareFolder?: (instance: LocalVmInventoryInstance, folder: string | null) => void;
 }) {
   // a saved folder keeps its row while its desktop does not exist: it is no desktop
-  const created = instances.filter((instance) => instance.container !== "missing").length;
+  const created = instances.filter((instance) => desktopCreated(instance.container)).length;
   return (
     <Card
       collapsible
@@ -588,7 +589,7 @@ export function LocalVmInventoryCard({
                 )}
                 {managed && onShareFolder && (
                   <div className="mt-2 flex flex-col gap-1.5 text-[11.5px] text-ink-secondary">
-                    <div><SharedFolderText folder={instance.sharedFolder ?? null} guestPath={sharedFolderPath} /></div>
+                    <div><SharedFolderText folder={instance.sharedFolder ?? null} editable={instance.sharedMount?.access === "edit"} guestPath={instance.sharedMount?.guest ?? sharedFolderPath} /></div>
                     <SharedFolderControl
                       folder={instance.sharedFolder ?? null}
                       busy={sharingBotId === instance.botId}
@@ -599,7 +600,7 @@ export function LocalVmInventoryCard({
                   </div>
                 )}
               </div>
-              {managed && instance.container !== "missing" && <button
+              {managed && desktopCreated(instance.container) && <button
                 type="button"
                 onClick={() => onDelete(instance)}
                 disabled={loading || instance.inUse || deletingBotId !== null || sharingBotId !== null}
@@ -978,7 +979,7 @@ export function LocalComputerSection({ part = "main" }: {
   const shareFolder = async (folder: string | null) => {
     if (autoBusy) return;
     const request = await confirmComputerAction(
-      sharedFolderPlan(null, folder, { exists: status?.container !== "missing", folder: status?.shared_folder ?? null }),
+      sharedFolderPlan(null, folder, { exists: desktopCreated(status?.container), folder: status?.shared_folder ?? null }),
       confirmDanger,
     );
     if (!request) return;
@@ -1041,7 +1042,7 @@ export function LocalComputerSection({ part = "main" }: {
 
   const c = status?.commands;
   const ready = status?.ready === true;
-  const existing = status?.container !== "missing";
+  const existing = desktopCreated(status?.container);
   const needsRecreate = Boolean(
     existing &&
       (!status?.imageMatches ||
@@ -1312,7 +1313,7 @@ function LocalComputerSectionView({
             )}
           </DescribedRow>
           {status?.mode === "shared" && (
-            <SharedFolderRow folder={status.shared_folder ?? null} guestPath={status.shared_folder_guest_path ?? ""} busy={sharingFolder} disabled={autoBusy} onSave={onShareFolder} />
+            <SharedFolderRow editable={status.shared_folders?.[0]?.access === "edit"} folder={status.shared_folder ?? null} guestPath={status.shared_folder_guest_path ?? ""} busy={sharingFolder} disabled={autoBusy} onSave={onShareFolder} />
           )}
         </div>
         {cloudCard}

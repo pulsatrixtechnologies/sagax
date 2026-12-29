@@ -51,6 +51,7 @@ function harness() {
   const cancelled: Array<{ id: string; message: string }> = [];
   const emitted: unknown[] = [];
   const posted: Array<{ botId: string; threadId: string; text: string }> = [];
+  const postedBy: string[] = [];
   // Mirrors index.ts's resolvePostThread: create-on-first-use, reused
   // forever after via the manager's own trigger.resultsThreadId
   // bookkeeping. `postThreadCreations` records only the *new* allocations
@@ -70,7 +71,7 @@ function harness() {
     },
     cancelQueued: (id, message) => cancelled.push({ id, message }),
     pendingRuns: () => pending,
-    post: (botId, threadId, text) => posted.push({ botId, threadId, text }),
+    post: (botId, threadId, text, webhookName) => { posted.push({ botId, threadId, text }); postedBy.push(webhookName); },
     resolvePostThread: (trigger, forceNew) => {
       if (!forceNew) {
         const existing = postThreads.get(trigger.id);
@@ -91,6 +92,7 @@ function harness() {
     cancelled,
     emitted,
     posted,
+    postedBy,
     postThreadCreations,
     setNow: (value: number) => (now = value),
     setBot: (value: typeof bot) => (bot = value),
@@ -112,6 +114,29 @@ afterEach(() => {
 });
 
 describe("WebhookManager", () => {
+  it("files plain and app triggers in existing bot folders across reloads and edits", () => {
+    const h = harness();
+    h.options.foldersOf = (botId) => botId === "sales" ? ["Reports"] : [];
+    for (const source of [undefined, { type: "calendar", events: ["event.starting"] }]) {
+      const { webhook } = h.manager.create({ name: "Digest", prompt: "Prepare notes", botId: "sales", ...(source ? { source } : {}) });
+      expect(h.manager.update(webhook.id, { folder: "reports" })?.folder).toBe("Reports");
+      expect(() => h.manager.update(webhook.id, { folder: "Unknown" })).toThrow();
+      expect(h.manager.update(webhook.id, { name: "Summary" })?.folder).toBe("Reports");
+    }
+    const loaded = new WebhookManager(h.options);
+    expect(loaded.list().map(hook => hook.folder)).toEqual(["Reports", "Reports"]);
+    loaded.refileFolder("other", "Reports", "Private");
+    expect(loaded.list()[0]?.folder).toBe("Reports");
+    loaded.refileFolder("sales", "Reports", "Daily");
+    const [plain, app] = new WebhookManager(h.options).list();
+    expect([plain?.folder, app?.folder]).toEqual(["Daily", "Daily"]);
+    expect(loaded.update(plain!.id, { folder: null })?.folder).toBeUndefined();
+    expect(loaded.update(app!.id, { botId: "other" })?.folder).toBeUndefined();
+    loaded.update(plain!.id, { folder: "Reports" });
+    loaded.refileFolder("sales", "Reports", null);
+    expect(new WebhookManager(h.options).list().every(hook => !hook.folder)).toBe(true);
+  });
+
   it("rejects malformed management input before it reaches stored state", () => {
     const h = harness();
     expect(() => h.manager.create({ name: 42, prompt: "Review it", botId: "maus-1" })).toThrow("name");
@@ -232,6 +257,7 @@ describe("WebhookManager", () => {
     expect(result).toEqual({ deliveryId: "evt-post-1", duplicate: false });
     expect(h.queued).toHaveLength(0);
     expect(h.posted).toEqual([{ botId: "maus-1", threadId: "post-thread-1", text: "Morning brief: two calls today." }]);
+    expect(h.postedBy, "the chat can name the webhook [D-20261226-007]").toEqual(["Brief"]);
     expect(h.manager.list()[0]).toMatchObject({ delivery: "post", deliveryCount: 1, resultsThreadId: "post-thread-1" });
     // a repeat of the same delivery id is deduplicated like any other webhook
     expect(h.manager.receive(webhook.endpointId, secret, { payload: { text: "again" }, deliveryId: "evt-post-1" })).toMatchObject({ duplicate: true });

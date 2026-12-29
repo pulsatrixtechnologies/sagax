@@ -5,16 +5,17 @@
 import { EventEmitter } from "node:events";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, sep, win32 } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 
 // @ts-expect-error the electron app is plain JS without declarations
 import { createDesktopBridge } from "../../electron/desktop-bridge.mjs";
+import { readLidHandoff } from "../lid-handoff.ts";
 import { DesktopBridges } from "./desktop-bridge.ts";
 import { createDesktopBridgeRoutes } from "./desktop-bridge-routes.ts";
 import { desktopToolOperation } from "./desktop-bridge-tools.ts";
 import { HeldSleepWork, captureSleepWork, personHandoffRoot } from "./lid-capture.ts";
-import { ADA, BOB, BOT, Desk, SECRET, THREAD, bundlesOnServer, lidWorld, serverFolders, serverText, type LidWorld } from "../testing/lid-handoff-desk.ts";
+import { ADA, BOB, BOT, Desk, SECRET, THREAD, bundleDirectory, bundlesOnServer, deskFileName, lidWorld, serverFolders, serverText, type LidWorld } from "../testing/lid-handoff-desk.ts";
 
 const TEXT = "Week of the maple desk\n";
 const cleanup: Array<() => void> = [];
@@ -31,6 +32,17 @@ function desk(made: LidWorld, person: string, session: string, name: string, pla
   cleanup.push(() => computer.remove());
   return computer;
 }
+
+it("finds completed Windows bundles and ignores incoming ones", () => {
+  const folder = win32.join("C:\\work", THREAD, "turn-1");
+  expect(bundleDirectory(win32.join(folder, "bundle.json"))).toBe(folder);
+  expect(bundleDirectory(win32.join(folder + ".incoming", "bundle.json"))).toBeUndefined();
+});
+
+it("lists nested Windows desk files with the same relative names as on Unix", () => {
+  const root = win32.join("C:\\work", "desk");
+  expect(deskFileName(root, win32.join(root, "notes", "weekly.txt"), win32.sep)).toBe("notes/weekly.txt");
+});
 
 it("a system suspend writes the open work, and a quit does not", async () => {
   const home = mkdtempSync(join(tmpdir(), "lid-suspend-"));
@@ -79,11 +91,36 @@ it("a system suspend writes the open work, and a quit does not", async () => {
   await rejected;
   const [bundle] = bundlesOnServer(made);
   expect(bundle).toMatchObject({ person: "1", threadId: THREAD, botId: BOT });
+  expect(readLidHandoff(bundle!.directory)?.bundle.returns).toMatchObject([{ to: file, workingDirectory: dirname(file) }]);
   expect(serverText(made)).toContain(TEXT);
   expect(serverText(made)).toContain(JSON.stringify(file).slice(1, -1));
   bridge.close();
   await vi.waitFor(() => expect(bridge.state().connected).toBe(false));
   expect(bundlesOnServer(made).map((entry) => entry.directory)).toEqual([bundle!.directory]);
+});
+
+it("records Windows working folders using the sleeping computer's separators", () => {
+  const made = world();
+  const maple = desk(made, ADA, "ada-1", "Maple", "win32");
+  maple.connect();
+  void maple.write("C:\\work\\notes\\weekly.txt", TEXT);
+  maple.sleep(1);
+  const saved = readLidHandoff(bundlesOnServer(made)[0]!.directory);
+  expect(saved?.bundle.returns).toMatchObject([{ workingDirectory: "C:\\work\\notes" }]);
+});
+
+it("keeps both desktop home prefixes without resolving them on the server", () => {
+  const made = world();
+  const maple = desk(made, ADA, "ada-1", "Maple", "linux");
+  maple.connect();
+  void maple.write("~\\weekly.txt", TEXT);
+  void maple.write("~/notes/daily.txt", TEXT);
+  maple.sleep(1);
+  const saved = readLidHandoff(bundlesOnServer(made)[0]!.directory);
+  expect(saved?.bundle.returns).toMatchObject([
+    { to: "~\\weekly.txt", workingDirectory: "~" },
+    { to: "~/notes/daily.txt", workingDirectory: "~/notes" },
+  ]);
 });
 
 it("a plain disconnect with open work writes nothing", async () => {
@@ -572,7 +609,7 @@ it("a bundle is kept under its conversation's folder, and one moved under anothe
   void maple.write(maple.path("notes.txt"), TEXT);
   maple.sleep(1);
   const [bundle] = bundlesOnServer(made);
-  expect(bundle!.directory.split("/").slice(-4)).toEqual([basename(personHandoffRoot(made.root, ADA)), THREAD, maple.tag, basename(bundle!.directory)]);
+  expect(bundle!.directory.split(sep).slice(-4)).toEqual([basename(personHandoffRoot(made.root, ADA)), THREAD, maple.tag, basename(bundle!.directory)]);
   // The folder says the conversation: its key, its deletion and a backup go by it.
   const elsewhere = join(personHandoffRoot(made.root, ADA), "thread-other", maple.tag, basename(bundle!.directory));
   mkdirSync(dirname(elsewhere), { recursive: true });

@@ -447,4 +447,38 @@ describe("the scheduler", () => {
     expect(looksLikeStop("Stopwatch notes")).toBe(false);
     expect(skillReviewPrompt({ botName: "Marc", transcript: "x", skills: [] })).toContain("never create or update a skill about stopping");
   });
+
+  const roomTurns = (narrowerRoom: boolean) => ({ messages: [say("user", "the room's own note"), say("bot", "Noted.", "t1")], room: true, narrowerRoom });
+
+  it("leaves a room with a narrower audience than the bot out, and settles its counter", async () => {
+    const { review, state } = harness({ transcript: () => roomTurns(true) });
+    review.noteTurn(BOT.id, "thread-room", 3);
+    review.noteSignal(BOT.id, "thread-room", { kind: "correction", skills: ["weekly-report"] });
+    expect(await review.run(BOT.id, "thread-room")).toMatchObject({ state: "skipped", applied: [] });
+    expect(state.prompts).toEqual([]);
+    expect(state.applied).toEqual([]);
+    expect(review.status(BOT.id, "thread-room")).toEqual({ steps: 0, reviewing: false, waiting: false });
+  });
+
+  it("reviews a room everyone who sees the bot can see", async () => {
+    const { review, state } = harness({ transcript: () => roomTurns(false) });
+    review.noteTurn(BOT.id, "thread-room", 3);
+    expect(await review.run(BOT.id, "thread-room")).toMatchObject({ state: "applied", applied: ["chart-making"] });
+    expect(state.prompts).toHaveLength(1);
+  });
+
+  it("applies nothing when the room's audience narrowed while the review waited", async () => {
+    let narrower = false;
+    const { review, state } = harness({
+      transcript: () => roomTurns(narrower),
+      answer: () => { state.busy = true; return createAnswer; },
+    });
+    review.noteTurn(BOT.id, "thread-room", 3);
+    expect(await review.run(BOT.id, "thread-room")).toMatchObject({ state: "deferred" });
+    narrower = true;
+    state.busy = false;
+    review.botSettled(BOT.id);
+    await expect.poll(() => review.status(BOT.id, "thread-room")).toMatchObject({ steps: 0, waiting: false });
+    expect(state.applied).toEqual([]);
+  });
 });

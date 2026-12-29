@@ -83,6 +83,26 @@ describe("shareThatFits", () => {
     expect(shareThatFits('{"error":{"type":"exceed_context_size_error","n_prompt_tokens":400,"n_ctx":100}}')).toBeCloseTo(0.2);
     expect(shareThatFits('{"error":{"type":"exceed_context_size_error","n_prompt_tokens":"400","n_ctx":"100"}}')).toBeUndefined();
   });
+
+  it("reads the window and the counted prompt from a maximum-context refusal", () => {
+    const promptContains = '{"error":{"message":"This model\'s maximum context length is 32768 tokens. However, your prompt contains 40210 input tokens, which exceeds this limit even without any output tokens. Please reduce the length of the input prompt.","type":"BadRequestError","param":null,"code":400}}';
+    const requested = '{"error":{"message":"This model\'s maximum context length is 131072 tokens. However, you requested 140000 tokens (140000 in the messages, 0 in the completion). Please reduce the length of the messages or completion.","type":"invalid_request_error","param":null,"code":"invalid_request_error"}}';
+    const about = '{"error":{"message":"This endpoint\u2019s maximum context length is 262144 tokens. However, you requested about 504212 tokens (504212 of text input). Please reduce the length of either one.","code":400}}';
+    // More than twice the window: keeping half the bytes is still over, so the next send needs this share.
+    const twice = '{"error":{"message":"This model\'s maximum context length is 32768 tokens. However, you requested 100000 tokens (100000 in the messages, 0 in the completion). Please reduce the length of the messages or completion.","type":"invalid_request_error","param":null,"code":"invalid_request_error"}}';
+    expect(shareThatFits(promptContains)).toBeCloseTo(32768 / 40210 * 0.8, 4);
+    expect(shareThatFits(requested)).toBeCloseTo(131072 / 140000 * 0.8, 4);
+    expect(shareThatFits(about)).toBeCloseTo(262144 / 504212 * 0.8, 4);
+    expect(shareThatFits(twice)).toBeCloseTo(32768 / 100000 * 0.8, 4);
+    expect(shareThatFits(twice)!).toBeLessThan(0.5);
+    // "at least N" means the count stopped. A max_tokens complaint names the window without a prompt count.
+    const atLeast = '{"error":{"message":"This model\'s maximum context length is 32768 tokens. However, you requested 1000 output tokens and your prompt contains at least 31769 input tokens, for a total of at least 32769 tokens. Please reduce the length of the input prompt or the number of requested output tokens.","type":"BadRequestError","param":null,"code":400}}';
+    const maxTokens = '{"error":{"message":"\'max_tokens\' or \'max_completion_tokens\' is too large: 99999. This model\'s maximum context length is 32768 tokens and your request has 12 input tokens (99999 > 32768 - 12).","type":"BadRequestError","param":null,"code":400}}';
+    expect(shareThatFits(atLeast)).toBeUndefined();
+    expect(shareThatFits(maxTokens)).toBeUndefined();
+    // Structured counts still win when the sentence names different numbers.
+    expect(shareThatFits('{"error":{"n_prompt_tokens":400,"n_ctx":100,"message":"This model\'s maximum context length is 32768 tokens. However, you requested 100000 tokens."}}')).toBeCloseTo(0.2);
+  });
 });
 
 describe("smallerResend", () => {

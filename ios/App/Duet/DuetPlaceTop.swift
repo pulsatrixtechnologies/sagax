@@ -17,6 +17,21 @@ struct DuetPlaceFrame {
     let places: (_ selected: String, _ fold: CGFloat, _ back: @escaping () -> Void) -> AnyView
 }
 
+/// Whether a software keyboard is on screen: what a place moves for it (its
+/// bar of places leaves, its field comes down to the keyboard). The keyboard
+/// itself is read, as under the conversation, never the focus: a field kept
+/// the focus after its keyboard had left, and the bar stayed away. A hardware
+/// keyboard covers nothing and moves nothing.
+struct DuetKeyboardWatch: ViewModifier {
+    @Binding var up: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in if !up { up = true } }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in if up { up = false } }
+    }
+}
+
 /// The top of a page that opens over everything (the computers, one of them
 /// at rest): a round on each side and the page's name, as the reference
 /// draws them. A place of the bar (Tasks, Pages) keeps Duet's own header.

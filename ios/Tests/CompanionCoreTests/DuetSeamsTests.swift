@@ -152,7 +152,12 @@ final class DuetSeamsTests: XCTestCase {
             XCTAssertTrue(text.contains("frame.places("), "\(page): the bar it is given")
             XCTAssertFalse(text.contains("DuetMenuGlyph"), "\(page): no menu button of its own")
             XCTAssertFalse(text.contains("HomeAccountButton"), "\(page): no account capsule of its own")
+            // the keyboard itself moves the bar, never a field's focus, which outlived its keyboard
+            XCTAssertTrue(text.contains(".modifier(DuetKeyboardWatch(up: $keyboardUp))"), "\(page): reads the keyboard")
         }
+        let bar = try source("App/Duet/DuetBar.swift")
+        let own = try part(bar, from: "var duetPlaces: some View {", to: "// MARK: +")
+        XCTAssertTrue(own.contains("if duetPlace == nil {"), "under a place the conversation's own bar is gone, not hidden: nothing of it is left to touch")
         let header = try source("App/Duet/DuetHeader.swift")
         XCTAssertTrue(header.contains("prefs.uiLayout.shows(\"placeTitle\", in: .duetPlaceParts)"), "the place's name hides in Customize")
     }

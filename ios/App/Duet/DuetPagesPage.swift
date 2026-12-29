@@ -169,6 +169,8 @@ struct DuetPagesPage: View {
     @State private var customizing = false
     /// The person writes in the card on top: the round button steps aside.
     @State private var writing = false
+    /// A software keyboard is on screen: the bar of places steps aside.
+    @State private var keyboardUp = false
     @State private var request: DuetPageRequest?
     @State private var opened: DuetOpenedPage?
     @State private var sharingPage: PublishedPageSummary?
@@ -201,19 +203,29 @@ struct DuetPagesPage: View {
         .scrollDismissesKeyboard(.immediately)
         .refreshable { await model.load(session, threads: ids) }
         .safeAreaInset(edge: .top, spacing: 0) { top }
+        // The round button and the bar of places step aside for a keyboard
+        // (the card on top, the search, a field of the page): never the page.
         .overlay(alignment: .bottomTrailing) {
-            if layout.shows("pagesAdd", in: .duetPlaceParts), !writing, !searchFocused { AnyView(addButton.transition(.opacity.combined(with: .scale(scale: 0.8)))) }
-        }
-        // The bar of places, where it stands under the conversation. A field
-        // of the page that takes the keyboard puts the bar away, never the page.
-        .overlay(alignment: .bottom) {
-            if let frame, !writing, !searchFocused {
-                frame.places("pages", 0) {}
-                    .padding(.bottom, DuetBarMetrics.bottom)
-                    .background(alignment: .bottom) { DuetPageFoot() }
-                    .transition(.opacity)
+            ZStack {
+                if layout.shows("pagesAdd", in: .duetPlaceParts), !keyboardUp, !writing {
+                    AnyView(addButton.transition(.opacity.combined(with: .scale(scale: 0.8))))
+                }
             }
+            .animation(.snappy(duration: 0.25), value: keyboardUp)
         }
+        // The bar of places, where it stands under the conversation.
+        .overlay(alignment: .bottom) {
+            ZStack {
+                if let frame, !keyboardUp {
+                    frame.places("pages", 0) {}
+                        .padding(.bottom, DuetBarMetrics.bottom)
+                        .background(alignment: .bottom) { DuetPageFoot() }
+                        .transition(.opacity)
+                }
+            }
+            .animation(.snappy(duration: 0.25), value: keyboardUp)
+        }
+        .modifier(DuetKeyboardWatch(up: $keyboardUp))
         .background(palette.bg.color.ignoresSafeArea())
         // as the conversation: the bar stands in the room of the home indicator
         .ignoresSafeArea(.container, edges: .bottom)

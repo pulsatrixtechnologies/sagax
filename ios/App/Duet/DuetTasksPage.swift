@@ -40,6 +40,8 @@ struct DuetTasksPage: View {
     @State private var scrolled = false
     /// The folded round was touched: the list goes back to its top.
     @State private var toTop = 0
+    /// A software keyboard is on screen.
+    @State private var keyboardUp = false
     @FocusState private var typing: Bool
     @FocusState private var finding: Bool
 
@@ -82,6 +84,7 @@ struct DuetTasksPage: View {
         }
         .overlay(alignment: .top) { top }
         .overlay(alignment: .bottom) { bottom }
+        .modifier(DuetKeyboardWatch(up: $keyboardUp))
         .overlay {
             if let opened {
                 DuetTaskPage(session: session, model: model, start: opened) { withAnimation(motion) { self.opened = nil } }
@@ -174,6 +177,8 @@ struct DuetTasksPage: View {
                 searching.toggle()
                 if !searching { query = "" }
             }
+            // closed, the search gives the keyboard back: no other field takes it
+            if !searching { typing = false }
             finding = searching
         } label: {
             Image(systemName: searching ? "xmark" : "magnifyingglass")
@@ -419,7 +424,7 @@ struct DuetTasksPage: View {
     /// the bar away and brings the field down to it, as under the
     /// conversation; the page itself stays.
     @ViewBuilder private var bottom: some View {
-        let keys = typing || finding
+        let keys = keyboardUp
         let down = scrolled && !keys
         ZStack(alignment: .bottom) {
             // under the bar: the wash behind the field never dims the places

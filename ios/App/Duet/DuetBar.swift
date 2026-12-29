@@ -36,11 +36,28 @@ struct DuetGlyph: View {
         Canvas { context, canvas in
             let scale = canvas.width / 24
             context.scaleBy(x: scale, y: scale)
+            let line = StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round)
+            if filled, kind == .pages, paths.count == 2 {
+                // lit: two full sheets, the one behind cut clear of the one in
+                // front, as the reference draws them (filled alone, they were one blot)
+                let front = Path(SVGPath.cached(paths[0])), back = Path(SVGPath.cached(paths[1]))
+                context.drawLayer { layer in
+                    layer.fill(back, with: .foreground)
+                    layer.stroke(back, with: .foreground, style: line)
+                    layer.blendMode = .destinationOut
+                    layer.fill(front, with: .color(.black))
+                    layer.stroke(front, with: .color(.black), style: StrokeStyle(lineWidth: 4.6, lineCap: .round, lineJoin: .round))
+                    layer.blendMode = .normal
+                    layer.fill(front, with: .foreground)
+                    layer.stroke(front, with: .foreground, style: line)
+                }
+                return
+            }
             for d in paths {
                 let path = Path(SVGPath.cached(d))
                 // lit: the closed shapes fill (the tick and the lines of Tasks stay lines)
-                if filled, kind == .pages || d.hasSuffix("Z") { context.fill(path, with: .foreground) }
-                context.stroke(path, with: .foreground, style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+                if filled, d.hasSuffix("Z") { context.fill(path, with: .foreground) }
+                context.stroke(path, with: .foreground, style: line)
             }
         }
         .frame(width: size, height: size)
@@ -421,21 +438,23 @@ extension ChatView {
     @ViewBuilder
     var duetPlaces: some View {
         if showsDuetPlaces, let home = duetHome {
-            DuetFolding(reading: follow.reading) { fold in
-                DuetPlaces(
-                    progress: fold, places: duetPlaceItems(home),
-                    conversation: { jumpToEnd += 1 }, customize: { customizingComposer = true }
-                )
+            Group {
+                // Under a place the same bar is drawn by the place itself
+                // (`duetPlaceLayer`), and this one is gone: nothing of it is
+                // left to touch or to read. It stays until the place has
+                // covered it, and is back before the place is gone, so the bar
+                // never dims on the way.
+                if duetPlace == nil {
+                    DuetFolding(reading: follow.reading) { fold in
+                        DuetPlaces(
+                            progress: fold, places: duetPlaceItems(home),
+                            conversation: { jumpToEnd += 1 }, customize: { customizingComposer = true }
+                        )
+                    }
+                    .padding(.bottom, DuetBarMetrics.bottom)
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.linear(duration: 0.01).delay(0.22))))
+                }
             }
-            .padding(.bottom, DuetBarMetrics.bottom)
-            // Under a place the same bar is drawn by the place itself
-            // (`duetPlaceLayer`). This one stays where it stands until the
-            // place covers it, and is back before the place is gone: the bar
-            // never dims on the way. Meanwhile it is not seen, touched or read.
-            .opacity(duetPlace == nil ? 1 : 0)
-            .animation(.linear(duration: 0.01).delay(duetPlace == nil ? 0 : 0.22), value: duetPlace)
-            .allowsHitTesting(duetPlace == nil)
-            .accessibilityHidden(duetPlace != nil)
             .transition(.opacity)
         }
     }

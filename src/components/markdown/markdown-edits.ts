@@ -366,7 +366,11 @@ export function linkFromPaste(selected: string, pasted: string, mode: "editor" |
   // Editor selections already contain Markdown, including code and escapes.
   if (mode === "editor") return isUrl(url) ? `[${selected}](${url})` : null;
   if (!webLinkHref(url) || webLinkHref(selected.trim())) return null;
-  return `[${escapeLinkLabel(selected)}](${linkDestination(url)})`;
+  // A double-click can select the space after a word: it stays outside the link.
+  const words = selected.trim();
+  const lead = selected.slice(0, selected.indexOf(words));
+  const trail = selected.slice(lead.length + words.length);
+  return `${lead}[${escapeLinkLabel(words)}](${linkDestination(url)})${trail}`;
 }
 
 function tableCell(value: string): string {

@@ -138,6 +138,8 @@ describe("paste", () => {
   it("escapes brackets and backslashes in plain chat labels", () => {
     expect(linkFromPaste("a]b", "https://example.com/a", "chat")).toBe("[a\\]b](https://example.com/a)");
     expect(linkFromPaste("a\\b", "https://example.com/a", "chat")).toBe("[a\\\\b](https://example.com/a)");
+    expect(linkFromPaste("handbook ", "https://example.com/a", "chat")).toBe("[handbook](https://example.com/a) ");
+    expect(linkFromPaste("  two words\t", "https://example.com/a", "chat")).toBe("  [two words](https://example.com/a)\t");
   });
 
   it("pastes plainly when there is no selection, the paste is not a URL or the selection is one", () => {

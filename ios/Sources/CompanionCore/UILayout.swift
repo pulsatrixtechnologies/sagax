@@ -21,6 +21,10 @@ public struct UILayout {
         /// Duet's Pages and Computer places: their sections, the row of
         /// filters, and the parts that stand alone.
         case duetPages, duetPagesTools, duetComputer, duetPlaceParts
+        /// The Tasks place of Duet: its sections, the buttons over them, and
+        /// the parts of a row, of the bar that adds a task and of a task's own
+        /// page, which are only shown or hidden.
+        case duetTasks, duetTaskTools, duetTaskParts
         /// The reference layout's message bar: the microphone is a button like
         /// the others there. Until it is edited it follows `composerBar`.
         case grokBar
@@ -57,6 +61,10 @@ public struct UILayout {
             case .duetPagesTools: ["pagesSort", "pagesTypes", "pagesSearch", "pagesLayout"]
             case .duetComputer: ["sessionsNew", "sessionsNeedsYou", "sessionsYourTurn", "sessionsWorking", "sessionsReady", "sessionsPaused"]
             case .duetPlaceParts: ["placeBot", "pagesThumbs", "pagesMore", "pagesAdd", "sessionsRefresh"]
+            case .duetTasks: ["important", "active", "suggested", "canWait", "archived"]
+            case .duetTaskTools: ["taskSearch", "taskFilter"]
+            case .duetTaskParts: ["taskHeading", "taskAge", "taskState", "taskDocument", "taskAdd", "taskAddMic",
+                                  "taskPageIcon", "taskPageTick", "taskPagePlus", "taskPageMic", "taskPageJump"]
             case .grokBar: ["plus", "usage", "dictation", "voice"]
             case .grokCard: ["photos", "camera", "scan", "files"]
             case .grokSearch: SearchScope.allCases.map(\.rawValue)
@@ -67,9 +75,9 @@ public struct UILayout {
         }
 
         /// Whether the order of this zone's items is drawn. The parts of
-        /// `duetParts`, `duetPlaceParts` and `grokParts` each stand in a place of their own:
-        /// they are shown or hidden, never moved.
-        public var ordered: Bool { self != .duetParts && self != .duetPlaceParts && self != .grokParts }
+        /// `duetParts`, `duetPlaceParts`, `duetTaskParts` and `grokParts` each
+        /// stand in a place of their own: they are shown or hidden, never moved.
+        public var ordered: Bool { self != .duetParts && self != .duetPlaceParts && self != .duetTaskParts && self != .grokParts }
 
         fileprivate var defaults: [String] {
             guard self == .botPage else { return items }

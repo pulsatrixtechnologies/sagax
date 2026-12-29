@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createBotTaskStore } from "./bot-task-list.ts";
+import { createBotTaskReporter, createBotTaskStore } from "./bot-task-list.ts";
 import { botTasksFrameAllowed, sameBotTaskOwner, type BotTasksFrame } from "../../shared/bot-task-list.ts";
 import { createBotTaskInternalRoutes, createBotTaskRoutes } from "../routes/bot-task-list.ts";
 import { json, readBody } from "../harness/http.ts";
@@ -245,4 +245,52 @@ it("returns only the visible wait labels and ids for the requested bot", async (
   const { req, res, done } = request("/api/bots/bot-1/task-list", "GET");
   await routes({ req, res, url: new URL(`http://x${req.url}`), path: req.url!, method: "GET", auth: auth("pr_a"), json, readBody });
   expect(JSON.parse((await done).body)).toEqual({ tasks: [], waits: [{ id: "w", label: "Report ready" }] });
+});
+
+describe("task reports in the main conversation", () => {
+  it("reports only the bot's real waiting and done transitions, for the task owner", () => {
+    const dir = mkdtempSync(join(tmpdir(), "task-report-"));
+    dirs.push(dir);
+    const lines: string[] = [];
+    const tasks = createBotTaskStore({
+      file: join(dir, "tasks.json"),
+      onReport: task => lines.push([task.botId, task.ownerId, task.state, task.title].join("/")),
+    });
+    const added = tasks.add("bot", { title: "Review" }, "reader", undefined, "person");
+    if (!added.ok) throw new Error(added.error);
+    const id = added.task.id;
+    tasks.move("bot", id, "advance", "other");
+    tasks.move("bot", id, "advance", "reader");
+    tasks.note("bot", id, "Choose", "reader");
+    tasks.move("bot", id, "resume", "reader", "person");
+    tasks.move("bot", id, "advance", "reader");
+    tasks.move("bot", id, "complete", "reader");
+    tasks.move("bot", id, "complete", "reader");
+    tasks.move("bot", id, "reopen", "reader", "person");
+    // the person ticks it off themselves: nothing to tell them
+    tasks.move("bot", id, "complete", "reader", "person");
+    tasks.remove("bot", id, "reader");
+    expect(lines).toEqual(["bot/reader/waiting/Review", "bot/reader/waiting/Review", "bot/reader/done/Review"]);
+  });
+});
+
+it("writes one localized line to the owner's main thread and never relays confidential work", () => {
+  const messages: string[] = [];
+  const report = createBotTaskReporter(() => ({
+    store: {
+      bot: (id: string) => ({ id }),
+      isConfidentialThread: (id: string) => id === "private",
+      appendMessage: (thread, message) => messages.push(`${thread}: ${message.text}`),
+    },
+    privateThreads: () => true,
+    conversationOrStart: (bot: { id: string }, owner) => `${bot.id}/${owner}/main`,
+    languageOfPerson: () => "fr",
+  }));
+  const task = { id: "task_123456", botId: "bot", ownerId: "reader", threadId: "other",
+    title: "Review", createdAt: 1, updatedAt: 2, state: "waiting" } as const;
+  report(task);
+  report({ ...task, state: "done" });
+  report({ ...task, threadId: "private" });
+  report({ ...task, ownerId: undefined });
+  expect(messages).toEqual(["bot/reader/main: Attend ta réponse · Review", "bot/reader/main: Terminée · Review"]);
 });

@@ -161,7 +161,7 @@ struct HomeAccountButton: View {
             .frame(width: embedded ? 37 : 38, height: embedded ? 37 : 38)
             .clipShape(Circle())
             .overlay { if embedded { Circle().strokeBorder(Theme.textPrimary.opacity(0.08), lineWidth: 0.6) } }
-            .frame(width: embedded ? 37 : Theme.Metric.glassLarge, height: embedded ? Duet.menuButton : Theme.Metric.glassLarge)
+            .frame(width: embedded ? 44 : Theme.Metric.glassLarge, height: embedded ? Duet.menuButton : Theme.Metric.glassLarge)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

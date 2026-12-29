@@ -115,14 +115,14 @@ final class PluginsUITests: XCTestCase {
         let app = launch(discover: true)
         let templates = app.element("connect-apps-bot-templates")
         XCTAssertTrue(templates.waitForExistence(timeout: 10), app.debugDescription)
-        ParityShots.save("Connect apps Discover", app)
+        ParityShots.save("Connect apps Discover", app, ready: templates)
         app.element("connect-apps-more").tap()
         XCTAssertTrue(app.element("connect-apps-refresh").waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Bots"].exists, "Bot templates is not in the more menu")
         app.element("connect-apps-refresh").tap()
         templates.tap()
         XCTAssertTrue(app.element("browse-bots.category.all").waitForExistence(timeout: 10))
-        ParityShots.save("Connect apps Bots", app)
+        ParityShots.save("Connect apps Bots", app, ready: app.descendants(matching: .any)["browse-bots.category.all"].firstMatch)
     }
 
     /// One search on every list: the bots are found from what is connected
@@ -137,7 +137,7 @@ final class PluginsUITests: XCTestCase {
         field.typeText("Aurora")
         let hit = app.staticTexts["Aurora"].firstMatch
         XCTAssertTrue(hit.waitForExistence(timeout: 15), app.debugDescription)
-        ParityShots.save("Connect apps search", app)
+        ParityShots.save("Connect apps search", app, ready: hit)
         hit.tap()
         XCTAssertTrue(app.element("browse-bots.action.open").waitForExistence(timeout: 10), "the bot's card")
     }

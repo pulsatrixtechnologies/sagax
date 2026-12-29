@@ -1,0 +1,108 @@
+{
+  "bots": [
+    {
+      "id": "preview-scout",
+      "threadId": "preview-thread-scout",
+      "name": "Scout",
+      "title": "Analyste de recherche",
+      "description": "Vérifie les faits et cite ses sources.",
+      "notifications": true,
+      "color": "cyan",
+      "section": "Lancement",
+      "chiefOfStaff": true,
+      "unread": true,
+      "modelSelection": { "instanceId": "preview", "model": "preview", "auto": true },
+      "createdAt": 1787000000000,
+      "activeLeafId": "scout-approval",
+      "tasks": [
+        { "threadId": "preview-thread-scout", "title": "Recherche sur le lancement iOS", "createdAt": 1787000000000 }
+      ],
+      "messages": [
+        { "id": "scout-user", "role": "user", "kind": "text", "at": 1787028500000, "text": "Compare la liste de vérification finale de TestFlight aux exigences d’Apple." },
+        { "id": "scout-reply", "role": "bot", "kind": "text", "at": 1787028580000, "parentId": "scout-user", "text": "J’ai vérifié la signature, les déclarations de confidentialité, les notes de révision et les tests sur appareil. Une étape exige ton autorisation." },
+        {
+          "id": "scout-approval",
+          "role": "bot",
+          "kind": "options",
+          "at": 1787028640000,
+          "parentId": "scout-reply",
+          "card": {
+            "title": "Autorisation requise",
+            "subtitle": "Envoyer la version 1 à TestFlight pour les tests internes?",
+            "options": ["Autoriser", "Refuser"],
+            "requestId": "preview-request",
+            "tool": "App Store Connect",
+            "allowKey": "testflight:upload"
+          }
+        }
+      ]
+    },
+    {
+      "id": "preview-pixel",
+      "threadId": "preview-thread-pixel",
+      "name": "Pixel",
+      "title": "Conception graphique",
+      "description": "Soigne chaque détail de l’interface.",
+      "notifications": true,
+      "color": "purple",
+      "section": "Lancement",
+      "pinned": true,
+      "unread": false,
+      "modelSelection": { "instanceId": "preview", "model": "preview", "auto": true },
+      "createdAt": 1786900000000,
+      "activeLeafId": "pixel-reply",
+      "tasks": [{ "threadId": "preview-thread-pixel", "title": "Captures de l’App Store", "createdAt": 1786900000000 }],
+      "messages": [
+        { "id": "pixel-user", "role": "user", "kind": "text", "at": 1787028100000, "text": "Prépare les captures pour l’App Store." },
+        { "id": "pixel-reply", "role": "bot", "kind": "text", "at": 1787028200000, "parentId": "pixel-user", "text": "La liste de l’iPhone et le parcours d’approbation sont prêts pour la page du produit." }
+      ]
+    },
+    {
+      "id": "preview-forge",
+      "threadId": "preview-thread-forge",
+      "name": "Forge",
+      "title": "Ingénieur",
+      "description": "Prépare et vérifie les versions.",
+      "notifications": true,
+      "color": "orange",
+      "section": "Ingénierie",
+      "unread": false,
+      "busy": true,
+      "modelSelection": { "instanceId": "preview", "model": "preview", "auto": true },
+      "createdAt": 1786800000000,
+      "activeLeafId": "forge-reply",
+      "tasks": [{ "threadId": "preview-thread-forge", "title": "Version à livrer", "createdAt": 1786800000000 }],
+      "messages": [
+        { "id": "forge-user", "role": "user", "kind": "text", "at": 1787027800000, "text": "Lance toutes les vérifications avant la livraison." },
+        { "id": "forge-reply", "role": "bot", "kind": "text", "at": 1787027900000, "parentId": "forge-user", "text": "Création de l’archive signée et vérification du manifeste de confidentialité…" }
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "id": "preview-launch-channel",
+      "threadId": "preview-thread-launch-channel",
+      "name": "Salle de lancement",
+      "memberIds": ["preview-scout", "preview-pixel"],
+      "defaultResponder": { "kind": "mentions" },
+      "bulletin": "Coordonner le lancement mobile.",
+      "unread": false,
+      "createdAt": 1787000001000,
+      "section": "Lancement",
+      "tasks": [{ "threadId": "preview-thread-launch-channel", "title": "Plan de lancement", "createdAt": 1787000001000 }],
+      "messages": []
+    },
+    {
+      "id": "preview-general-channel",
+      "threadId": "preview-thread-general-channel",
+      "name": "Général",
+      "memberIds": ["preview-scout", "preview-pixel", "preview-forge"],
+      "defaultResponder": { "kind": "mentions" },
+      "bulletin": "",
+      "unread": false,
+      "createdAt": 1787000002000,
+      "tasks": [{ "threadId": "preview-thread-general-channel", "title": "Nouvelle tâche", "createdAt": 1787000002000 }],
+      "messages": []
+    }
+  ]
+}

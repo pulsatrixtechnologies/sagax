@@ -27,12 +27,51 @@ import WidgetKit
 struct BotWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "BotWidget", intent: SelectChatIntent.self, provider: BotTimelineProvider()) { entry in
-            BotWidgetView(entry: entry)
-                .widgetContainerBackground()
+            BotWidgetContentView(entry: entry)
         }
         .configurationDisplayName("Bot")
         .description("One chat's status at a glance. Pick which one on the widget's settings.")
-        .supportedFamilies([.systemSmall])
+        .supportedFamilies([.systemSmall, .accessoryRectangular])
+    }
+}
+
+@available(iOS 17.0, *)
+private struct BotWidgetContentView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: BotEntry
+
+    var body: some View {
+        if family == .accessoryRectangular {
+            accessory.widgetAccessoryBackground()
+        } else {
+            BotWidgetView(entry: entry)
+                .widgetContainerBackground()
+        }
+    }
+
+    private var accessory: some View {
+        Group {
+            if case .unpaired = entry.state {
+                Text("Open Sagax to pair")
+            } else if let entity = entry.entity {
+                VStack(alignment: .leading) {
+                    Text(verbatim: entry.row?.chat.name ?? entity.name).font(.headline)
+                    if case .stale(let snapshot) = entry.state {
+                        Text("As of \(snapshot.writtenAt.formatted(date: .omitted, time: .shortened))")
+                            .font(.caption)
+                    } else if let row = entry.row {
+                        Text(verbatim: row.line).font(.caption).lineLimit(2)
+                    } else {
+                        Text("All quiet").font(.caption)
+                    }
+                }
+                .lineLimit(1)
+                .privacySensitive()
+                .widgetURL(WidgetChatLink.url(threadId: entity.threadId))
+            } else {
+                Text("Open Sagax first")
+            }
+        }
     }
 }
 

@@ -26,7 +26,7 @@ struct UpdatesSheet: View {
                     Text(String(localized: "updates.inbox", defaultValue: "Updates"))
                         .font(.system(size: 22, weight: .bold))
                     Spacer()
-                    Text(updates.isEmpty ? "All quiet" : "\(updates.count) active")
+                    Text(updates.isEmpty ? String(localized: "All quiet") : String(localized: "\(updates.count) active"))
                         .font(.system(size: 13))
                         .foregroundStyle(Theme.parity(Color.secondary, Theme.textSecondary))
                 }
@@ -210,6 +210,10 @@ private struct UpdateRow: View {
                             if let labels = NotificationChoiceLabels.labels(for: options) {
                             HStack(spacing: 8) {
                                 ForEach(Array(zip(labels, options)), id: \.1) { label, option in
+                                    // Keep the wire answer intact. Only the standard permission
+                                    // pair has app-owned labels.
+                                    let standard = options == ["Allow", "Deny"]
+                                    let title = standard ? (option == "Allow" ? String(localized: "Allow") : String(localized: "Deny")) : label
                                     Button {
                                         Haptics.selection()
                                         answering = true
@@ -218,7 +222,7 @@ private struct UpdateRow: View {
                                             answering = false
                                         }
                                     } label: {
-                                        Text(label)
+                                        Text(title)
                                             .font(.system(size: 13, weight: .semibold))
                                             .lineLimit(1)
                                             .fixedSize()
@@ -235,7 +239,7 @@ private struct UpdateRow: View {
                                     }
                                     .buttonStyle(.plain)
                                     .disabled(answering)
-                                    .accessibilityLabel(option)
+                                    .accessibilityLabel(standard ? title : option)
                                 }
                             }
                             .padding(.top, 6)

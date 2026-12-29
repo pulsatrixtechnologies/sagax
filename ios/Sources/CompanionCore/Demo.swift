@@ -56,6 +56,8 @@ public final class DemoServer: @unchecked Sendable {
     private var handled: [String] = []
     /// Atlas's made-up page (DemoPages.swift), in memory only.
     var demoPage: DemoPage
+    /// Atlas's task list (DemoTasks.swift), in memory only.
+    var tasks: [BotTodo] = []
     /// Synthetic Library files for demo threads (DemoFiles.swift).
     var threadFiles: [DemoThreadFile] = []
     /// In-memory resumable / one-shot upload sessions (DemoFiles.swift).
@@ -78,6 +80,7 @@ public final class DemoServer: @unchecked Sendable {
         rooms = fixture.rooms
         routines = fixture.routines
         runs = fixture.runs
+        tasks = Self.demoTasks(language: language, now: now)
         demoPage = DemoPage(language: language, at: (now.timeIntervalSince1970 * 1000).rounded() - 11 * 60_000)
         // A made-up organization (serverEnvironmentId marks a server pairing)
         // so Share is offered on the pinned bot, the same gate as a real one.
@@ -185,6 +188,11 @@ public final class DemoServer: @unchecked Sendable {
             return encode(CompanionClient.HealthIdentity(app: CompanionClient.HealthIdentity.expectedApp))
         case ("GET", ["api", "bots"]) where parts.count == 4 && parts[3] == "overview":
             return overview(botId: parts[2])
+        case ("GET", ["api", "bots"]) where parts.count == 4 && parts[3] == "activity":
+            lock.lock(); defer { lock.unlock() }
+            guard bots.contains(where: { $0.id == parts[2] }) else { return refusal(status: 404) }
+            // The demo has no task history. Both the panel and filtered history read this list.
+            return encode(["items": [BotActivityItem]()])
         case ("GET", ["api", "routines"]):
             lock.lock(); defer { lock.unlock() }
             return encode(RoutinesResponse(routines: routines, runs: runs))
@@ -215,6 +223,8 @@ public final class DemoServer: @unchecked Sendable {
             return accountSession()
         case (_, ["api", "bots"]) where parts.count >= 4 && parts[3] == "grants":
             return shareGrants(method: method, botId: parts[2], target: parts.count > 4 ? parts[4] : nil, json: json)
+        case (_, ["api", "bots"]) where parts.count >= 4 && parts[3] == "task-list":
+            return taskList(method: method, parts: parts, json: json)
         case (_, ["api", "pages"]):
             return pages(method: method, parts: parts, json: json)
         case ("GET", ["api", "org"]) where parts.count == 3 && parts[2] == "directory":
@@ -436,7 +446,23 @@ public final class DemoServer: @unchecked Sendable {
         if let room = rooms.first(where: { $0.threadId == threadId }) {
             return ThreadPage(messages: room.messages ?? [], hasMore: false, activeLeafId: room.messages?.last?.id)
         }
-        return ThreadPage(messages: [], hasMore: false, activeLeafId: nil)
+        // Pixel's two completed tasks have their own transcripts. Never
+        // substitute the live conversation for an unknown thread.
+        let reply: String
+        let days: Double
+        switch threadId {
+        case "demo-thread-pixel-icons":
+            reply = language.pick("The new app icons are ready.", "Les nouvelles icônes de l’app sont prêtes.")
+            days = 3
+        case "demo-thread-pixel-welcome":
+            reply = language.pick("I simplified the welcome screen.", "J’ai simplifié l’écran d’accueil.")
+            days = 7
+        default:
+            return ThreadPage(messages: [], hasMore: false, activeLeafId: nil)
+        }
+        let message = Message(id: threadId + "-reply", role: .bot, kind: .text,
+                              at: (now.timeIntervalSince1970 - days * 86400) * 1000, text: reply)
+        return ThreadPage(messages: [message], hasMore: false, activeLeafId: message.id)
     }
 
     private func nextID(_ prefix: String) -> String {
@@ -447,7 +473,7 @@ public final class DemoServer: @unchecked Sendable {
 
     /// A moment after the newest message, so new lines sort last even with
     /// a fixed clock.
-    private func stamp() -> Double {
+    func stamp() -> Double {
         lock.lock(); defer { lock.unlock() }
         counter += 1
         return now.timeIntervalSince1970 * 1000 + Double(counter) * 1000

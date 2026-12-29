@@ -2,6 +2,10 @@
 // apps and the account in one capsule. They float with nothing behind them:
 // the conversation passes under them, readable through the glass, and only
 // dissolves under the clock.
+//
+// A place (Tasks, Pages) keeps this same top: its name stands where the bot
+// does, and the buttons are the person's own, in their order, with what they
+// hid left out. One header, one rule.
 import CompanionCore
 import SwiftUI
 
@@ -13,8 +17,6 @@ struct DuetHome {
     var openApp: (HomeApp) -> Void
     var account: (AccountMenuItem) -> Void
     var openProfile: () -> Void
-    /// What waits on the person, across their bots.
-    var openUpdates: () -> Void
     var openConnections: () -> Void
     /// Another conversation is on screen over this one.
     var covered: () -> Bool
@@ -44,6 +46,9 @@ struct DuetHeader<Extra: View, BotMenu: View>: View {
     /// The bot is in the page of a call, or on its way back from it: its
     /// round waits, empty.
     var away = false
+    /// A place's name, drawn where the bot stands: the header of Tasks and
+    /// of Pages. Nil on the conversation.
+    var title: LocalizedStringKey?
     /// Tap on the bot: its panel. Nil while there is no conversation yet.
     var openBot: (() -> Void)?
     /// A button this conversation adds, by its name in the person's order
@@ -59,7 +64,11 @@ struct DuetHeader<Extra: View, BotMenu: View>: View {
                 Spacer(minLength: Duet.round + 8)
                 group(sides.right)
             }
-            if sides.bot { head.offset(y: 2) }
+            if let title {
+                if prefs.uiLayout.shows("placeTitle", in: .duetPlaceParts) { DuetPlaceTitle(title: title).padding(.horizontal, 104) }
+            } else if sides.bot {
+                head.offset(y: 2)
+            }
         }
         .frame(height: Duet.round)
         .padding(.horizontal, Duet.edge)
@@ -165,6 +174,32 @@ extension DuetHeader where Extra == EmptyView, BotMenu == EmptyView {
     /// Before the conversation is there: the last face seen, its place kept.
     init(home: DuetHome, bot: Bot?) {
         self.init(home: home, bot: bot, openBot: nil, extra: { _ in EmptyView() }, botMenu: { EmptyView() })
+    }
+
+    /// Over a place: its name where the bot stands. The conversation's own
+    /// buttons (its threads, its pods) belong to the conversation and are
+    /// not drawn here.
+    init(home: DuetHome, title: LocalizedStringKey, news: Bool = false) {
+        self.init(home: home, bot: nil, news: news, title: title, openBot: nil, extra: { _ in EmptyView() }, botMenu: { EmptyView() })
+    }
+}
+
+/// The name of a place at the top of the screen. The reference draws the
+/// name alone, in the middle.
+struct DuetPlaceTitle: View {
+    @Environment(\.themePalette) private var palette
+    let title: LocalizedStringKey
+    var identifier = "duet-place-title"
+
+    var body: some View {
+        Text(title)
+            .font(palette.duetFont(17, .semibold))
+            .foregroundStyle(palette.textPrimary.color)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(minHeight: 44)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier(identifier)
     }
 }
 

@@ -154,6 +154,12 @@ public struct PublishedPageSummary: Decodable, Hashable, Sendable, Identifiable 
     /// `artifact.ownerPrincipalId`); nil on a one-person server and for any
     /// other page.
     public var refreshOwner: String?
+    /// A page someone else shared with this person: that person's name. Nil
+    /// on the person's own page.
+    public var sharedBy: String?
+    /// Whether this person may take a shared page out of the bot's library
+    /// (the server's `canRemove`); nil on their own page.
+    public var canRemove: Bool?
 
     public var isPublished: Bool { status == "published" && !expired }
 
@@ -176,6 +182,8 @@ public struct PublishedPageSummary: Decodable, Hashable, Sendable, Identifiable 
         invites = try? values.decodeIfPresent(PageInvites.self, forKey: .invites)
         comments = try? values.decodeIfPresent(Int.self, forKey: .comments)
         reachable = try? values.decodeIfPresent(Bool.self, forKey: .reachable)
+        sharedBy = try? values.decodeIfPresent(String.self, forKey: .sharedBy)
+        canRemove = try? values.decodeIfPresent(Bool.self, forKey: .canRemove)
         if let artifact = try? values.decodeIfPresent(CatalogArtifact.self, forKey: .artifact) {
             refreshState = artifact.refresh?.state ?? "idle"
             refreshOwner = artifact.ownerPrincipalId
@@ -193,7 +201,7 @@ public struct PublishedPageSummary: Decodable, Hashable, Sendable, Identifiable 
 
     private enum CodingKeys: String, CodingKey {
         case id, title, status, access, expiresAt, url, expired, updatedAt, versions, currentVersion
-        case botId, threadId, createdAt, pinned, invites, comments, reachable, artifact
+        case botId, threadId, createdAt, pinned, invites, comments, reachable, artifact, sharedBy, canRemove
     }
 }
 
@@ -222,6 +230,14 @@ public enum PublishedPagesRules {
             return owner.lowercased() == me
         }
     }
+
+    /// The person's own page: only its owner shares it, or changes who reads it.
+    public static func isMine(_ page: PublishedPageSummary) -> Bool { page.sharedBy == nil }
+
+    /// Whether Delete is offered: on the person's own page, and on a shared
+    /// one only where the server says this person may remove it. An action
+    /// the server would refuse is not drawn.
+    public static func canDelete(_ page: PublishedPageSummary) -> Bool { isMine(page) || page.canRemove == true }
 
     /// Milliseconds, or nil for never. The server wants a safe integer in the future.
     public static func expiresAt(hours: Int, now: Date = Date()) -> Int? {

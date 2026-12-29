@@ -53,6 +53,23 @@ struct VoiceCallCard: View {
             if open {
                 expandedBar(heading)
                 lines
+            } else if Theme.isDuet && !ticking {
+                VStack(spacing: 10) {
+                    ForEach(displayedLines, id: \.id) { line in
+                        let mine = line.role == .user
+                        Text(verbatim: line.text)
+                            .font(Theme.Font.body)
+                            .foregroundStyle(mine ? BubbleColor.mineText : BubbleColor.theirsText)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(mine ? BubbleColor.mine : BubbleColor.theirs,
+                                        in: RoundedRectangle(cornerRadius: DuetThread.shortRadius, style: .continuous))
+                            .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+                            .accessibilityLabel(Text(verbatim: speaker(line) + ", " + line.text))
+                    }
+                    collapsedRow(String(localized: "Conversation ended") + " · " + duration(now: now))
+                }
             } else {
                 collapsedRow(heading)
             }

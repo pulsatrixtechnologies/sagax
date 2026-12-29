@@ -96,6 +96,7 @@ final class ComputerController: ObservableObject {
     }
 
     private var wire = RemoteWire()
+    private var lifecycle = RemoteViewerLifecycle()
     @Published private(set) var ready = false
     var canDrive: Bool { remoteSession == nil || (ready && remoteSession?.screenReadOnly != true) }
 
@@ -149,6 +150,35 @@ final class ComputerController: ObservableObject {
             let client = clientProvider()
             let botId = botId, leaseId = leaseId
             Task { _ = try? await client?.releaseComputerControl(botId: botId, controlLeaseId: leaseId) }
+        }
+    }
+
+    /// The remote viewer's scene changed (`RemoteViewerLifecycle`).
+    func sceneChanged(_ scene: RemoteViewerLifecycle.Scene) {
+        guard remoteSession != nil else { return }
+        switch lifecycle.scene(scene) {
+        case .none: break
+        case .liftInputs: if isHeld { enqueue(translator.events(for: .dragEnded)) }
+        case .releaseControl: releaseForBackground()
+        case .reconnect: if visible { connectRemote(resuming: true) }
+        }
+    }
+
+    /// Asks for the moment it takes to tell the server before iOS suspends
+    /// the app: nothing may stay pressed on the other computer.
+    private func releaseForBackground() {
+        guard phase != .idle else { return }
+        let app = UIApplication.shared
+        var assertion = UIBackgroundTaskIdentifier.invalid
+        let finish = {
+            guard assertion != .invalid else { return }
+            app.endBackgroundTask(assertion)
+            assertion = .invalid
+        }
+        assertion = app.beginBackgroundTask(withName: "remote-control-release") { finish() }
+        Task {
+            await releaseControl()
+            finish()
         }
     }
 
@@ -343,7 +373,8 @@ final class ComputerController: ObservableObject {
             do {
                 for message in try wire.messages(batch, width: Double(remoteSize.width), height: Double(remoteSize.height)) {
                     guard phase == .held, self.socket === socket, !Task.isCancelled else { break }
-                    try await socket.send(.string(message))
+                    try await socket.send(.string(message.text))
+                    if message.pauseNanoseconds > 0 { try? await Task.sleep(nanoseconds: message.pauseNanoseconds) }
                 }
             } catch { socket.cancel() }
             return
@@ -469,17 +500,37 @@ private extension ComputerController {
     func disconnectRemote() {
         stream?.cancel()
         stream = nil
+        lifecycle.stopped()
         resetRemote()
     }
 
-    func connectRemote() {
+    func giveUp(refused: Bool = false) {
+        if refused { lifecycle.stopped() }
+        else if lifecycle.gaveUp(), visible { connectRemote(resuming: true); return }
+        notice = String(localized: "That is no longer there.")
+    }
+
+    /// Always as an observer: the grant is off until the person takes control.
+    /// `resuming`: the server first says whether the session still exists or
+    /// was replaced; a socket opened on an old one would only be refused.
+    func connectRemote(resuming: Bool = false) {
         guard let client = clientProvider(), var row = remoteSession else {
+            _ = lifecycle.gaveUp()
             notice = String(localized: "This computer is offline.")
             return
         }
         notice = nil
+        lifecycle.started()
         stream = Task {
             var lost: Date?
+            if resuming {
+                notice = String(localized: "This computer is offline. Reconnecting…")
+                let next = try? await client.recoverControl(botId: botId, sessionId: row.id)
+                guard !Task.isCancelled else { return }
+                guard let next else { giveUp(); return }
+                row = next
+                remoteSession = next
+            }
             while !Task.isCancelled {
                 do {
                     let connection = try client.controlSocket(botId: botId, sessionId: row.id)
@@ -489,11 +540,14 @@ private extension ComputerController {
                         try await Task.sleep(nanoseconds: 12_000_000_000)
                         if !ready { connection.cancel() }
                     }
-                    defer { timeout.cancel() }
+                    let heartbeat = RemoteHeartbeat()
+                    let watching = Task { await heartbeat.watch(connection) }
+                    defer { timeout.cancel(); watching.cancel() }
                     try await connection.send(.string(#"{"t":"hello","caps":["typed","screens"]}"#))
                     try await connection.send(.string(#"{"t":"grant","on":false}"#))
                     while !Task.isCancelled {
                         let message = try await connection.receive()
+                        heartbeat.heard()
                         guard socket === connection else { return }
                         switch message {
                         case let .data(bytes):
@@ -504,6 +558,7 @@ private extension ComputerController {
                             if !ready {
                                 timeout.cancel()
                                 ready = true
+                                lifecycle.pictured()
                                 lost = nil
                                 notice = nil
                             }
@@ -514,6 +569,7 @@ private extension ComputerController {
                             if kind == "closed", json["reason"] as? String == "helper_exit" { throw URLError(.networkConnectionLost) }
                             if ["closed", "revoked", "refused", "error"].contains(kind) {
                                 resetRemote()
+                                lifecycle.stopped()
                                 notice = json["message"] as? String ?? String(localized: "That is no longer there.")
                                 return
                             }
@@ -524,11 +580,13 @@ private extension ComputerController {
                     guard !Task.isCancelled else { return }
                     let refused = socket?.closeCode == .policyViolation
                     resetRemote()
+                    lifecycle.dropped()
                     if lost == nil { lost = Date() }
                     notice = String(localized: "This computer is offline. Reconnecting…")
                     guard !refused, let lost, Date().timeIntervalSince(lost) < 130,
                           let next = try? await client.recoverControl(botId: botId, sessionId: row.id) else {
-                        if !Task.isCancelled { notice = String(localized: "That is no longer there.") }
+                        guard !Task.isCancelled else { return }
+                        giveUp(refused: refused)
                         return
                     }
                     guard !Task.isCancelled else { return }

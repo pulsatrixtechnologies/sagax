@@ -207,3 +207,39 @@ public enum ThreadFileRules {
         return copyablePath(file.localPath ?? file.path)
     }
 }
+
+extension ThreadFileRules {
+    /// Only a file delivered in a reply counts. Tool writes can still be drafts.
+    public static func delivered(_ files: [ThreadFile]) -> [ThreadFile] {
+        sorted(files.filter { $0.available && ($0.source == .attachment || $0.source == .link) }, by: .newest)
+    }
+
+    public static func deliveryThreads(open: String, messages: [Message], tasks: [BotTask]) -> [String] {
+        var ids = Set<String>()
+        var handoffs = Set<String>()
+        for message in messages {
+            if let id = message.parallelTask?.threadId { ids.insert(id) }
+            if let id = message.threadRef?.live?.threadId { ids.insert(id) }
+            if let comm = message.comm, comm.gone != true, let id = comm.threadId { ids.insert(id) }
+            if let id = message.tool?.handoffId, !id.isEmpty { handoffs.insert(id) }
+            if let id = message.roomRequest?.id, !id.isEmpty { handoffs.insert(id) }
+        }
+        for task in tasks {
+            if task.parallelOf?.threadId == open { ids.insert(task.threadId) }
+            if let id = task.openedBy?.delegationId, handoffs.contains(id) { ids.insert(task.threadId) }
+        }
+        ids.remove(open)
+        ids.remove("")
+        return [open] + ids.sorted()
+    }
+
+    public static func canEditCopy(_ file: ThreadFile) -> Bool {
+        let mime = file.mime?.components(separatedBy: ";").first?.trimmingCharacters(in: .whitespaces).lowercased()
+        guard mime != "application/pdf", kind(of: file) == .document else { return false }
+        switch fileExtension(file.name) {
+        case "md", "markdown", "txt": return true
+        case "": return mime == "text/plain" || mime == "text/markdown"
+        default: return false
+        }
+    }
+}

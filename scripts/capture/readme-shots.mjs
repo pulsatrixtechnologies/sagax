@@ -755,7 +755,7 @@ async function captureIos(info, names, theme) {
   const session = join(work, "session.json");
   await writeFile(session, JSON.stringify(info.phone));
   const run = (script, args, env) => {
-    const result = spawnSync("bash", [join(root, script), ...args], { cwd: root, stdio: "inherit", env: { ...process.env, PARITY_SESSION: session, PARITY_OUT: work, PARITY_WAIT: "12", PARITY_APPEARANCE: theme.scheme, ...env } });
+    const result = spawnSync("bash", [join(root, script), ...args], { cwd: root, stdio: "inherit", env: { ...process.env, PARITY_SESSION: session, PARITY_OUT: work, PARITY_APPEARANCE: theme.scheme, ...env } });
     if (result.status !== 0) throw new Error(`${script} failed (${result.status})`);
   };
   const built = existsSync(join(root, "ios", "parity", "build", "Build", "Products", "Debug-iphonesimulator", "Sagax.app"));

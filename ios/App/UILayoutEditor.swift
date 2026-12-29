@@ -46,6 +46,10 @@ struct UILayoutEditor: View {
         return layout
     }
 
+    private var actionInk: Color {
+        Theme.palette.accentText.readable(on: Theme.palette.card, minimum: 5).color
+    }
+
     var body: some View {
         let snapshot = layout
         VStack(spacing: 0) {
@@ -55,7 +59,7 @@ struct UILayoutEditor: View {
                     section(zone, layout: snapshot)
                 }
                 Button("Reset to defaults", action: reset)
-                    .foregroundStyle(Theme.accentText)
+                    .foregroundStyle(actionInk)
                     .listRowBackground(Theme.card)
             }
             .listStyle(.insetGrouped)
@@ -63,36 +67,51 @@ struct UILayoutEditor: View {
             .environment(\.editMode, .constant(.active))
         }
         .background(Theme.bg)
-        .tint(Theme.accentText)
+        .tint(actionInk)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(finish == nil ? .visible : .hidden, for: .navigationBar)
     }
 
     private func header(_ finish: @escaping () -> Void) -> some View {
-        HStack(spacing: 8) {
-            Button(role: .cancel, action: finish) {
-                Text("Cancel")
-                    .frame(minHeight: Theme.Metric.glassLarge)
-                    .contentShape(Rectangle())
+        let cancel = Button(role: .cancel, action: finish) {
+            Text("Cancel")
+                .frame(minHeight: Theme.Metric.glassLarge)
+                .contentShape(Rectangle())
+        }
+        .keyboardShortcut(.cancelAction)
+        let title = Text("Customize")
+            .font(Theme.Font.bodyMedium)
+            .accessibilityAddTraits(.isHeader)
+        let save = Button {
+            prefs.changeUILayout(session) { layout in
+                for edit in edits { edit.apply(to: &layout, keepingDuetWay: keepsDuetWay) }
             }
-            .keyboardShortcut(.cancelAction)
-            Spacer(minLength: 0)
-            Text("Customize")
-                .font(Theme.Font.bodyMedium)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
-            Button {
-                prefs.changeUILayout(session) { layout in
-                    for edit in edits { edit.apply(to: &layout, keepingDuetWay: keepsDuetWay) }
+            finish()
+        } label: {
+            Text("Save")
+                .frame(minHeight: Theme.Metric.glassLarge)
+                .contentShape(Rectangle())
+        }
+        .keyboardShortcut(.defaultAction)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                cancel
+                Spacer(minLength: 0)
+                title
+                Spacer(minLength: 0)
+                save
+            }
+            if keepsDuetWay {
+                VStack(spacing: 0) {
+                    title
+                    HStack {
+                        cancel
+                        Spacer()
+                        save
+                    }
                 }
-                finish()
-            } label: {
-                Text("Save")
-                    .frame(minHeight: Theme.Metric.glassLarge)
-                    .contentShape(Rectangle())
             }
-            .keyboardShortcut(.defaultAction)
         }
         .padding(.horizontal, 16)
         .frame(minHeight: Theme.Metric.glassLarge)
@@ -100,7 +119,8 @@ struct UILayoutEditor: View {
     }
 
     private var title: LocalizedStringKey {
-        if zones.contains(.duetHeader) || zones.contains(.appearanceChoices) { return "Customize" }
+        let duet: [UILayout.Zone] = [.duetHeader, .duetPlaceParts, .duetTasks, .appearanceChoices]
+        if duet.contains(where: zones.contains) { return "Customize" }
         return zones == [.composerBar] || zones == [.grokBar] ? "Message bar buttons" : "Bot panel layout"
     }
 
@@ -154,7 +174,7 @@ struct UILayoutEditor: View {
         // the last way back to Customize on screen: its switch is off, and one line says why
         let lastWay = keepsDuetWay && !hidden && layout.isLastDuetWay(zone, id)
         let labels = VStack(alignment: .leading, spacing: 2) {
-            Text(label).foregroundStyle(hidden ? Theme.textTertiary : Theme.textPrimary)
+            Text(label).foregroundStyle(hidden ? Theme.palette.textSecondary.readable(on: Theme.palette.card).color : Theme.textPrimary)
             if zone != .grokSearch, let note = note(id) {
                 Text(note).font(.caption).foregroundStyle(Theme.textSecondary)
             }
@@ -210,7 +230,7 @@ struct UILayoutEditor: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(enabled ? Theme.accentText : Theme.textTertiary)
+        .foregroundStyle(enabled ? actionInk : Theme.textTertiary)
         .accessibilityLabel(label)
         .disabled(!enabled)
     }
@@ -307,6 +327,24 @@ struct UILayoutEditor: View {
         case "callMenu": "Call menu"
         case "drawerSearch": "Search in the drawer"
         case "drawerSettings": "Settings in the drawer"
+        case "important": "Important"
+        case "active": "duetTasks.active"
+        case "suggested": "Suggested"
+        case "canWait": "duetTasks.canWait"
+        case "archived": "Archived"
+        case "taskSearch": "Search"
+        case "taskFilter": "Filter"
+        case "taskHeading": "duetTasks.part.heading"
+        case "taskAge": "duetTasks.part.age"
+        case "taskState": "duetTasks.part.state"
+        case "taskDocument": "duetTasks.part.document"
+        case "taskAdd": "duetTasks.part.add"
+        case "taskAddMic": "duetTasks.part.addMic"
+        case "taskPageIcon": "duetTasks.part.pageIcon"
+        case "taskPageTick": "duetTasks.part.pageTick"
+        case "taskPagePlus": "duetTasks.part.pagePlus"
+        case "taskPageMic": "duetTasks.part.pageMic"
+        case "taskPageJump": "duetTasks.part.pageJump"
         case "photos": "Photo or video"
         case "camera": "Take Photo"
         case "scan": "Scan document"
@@ -320,6 +358,25 @@ struct UILayoutEditor: View {
         case "botAccent": "Accent"
         case "reviewMode": "Review mode"
         case "exceptions": "My rules"
+        case "pagesCreate": "Creation card"
+        case "pagesTools": "Filters"
+        case "pagesList": "Finished work"
+        case "pagesTemplates": "Templates"
+        case "pagesSort": "Sort order"
+        case "pagesTypes": "Types"
+        case "pagesSearch": "Search"
+        case "pagesLayout": "List or grid"
+        case "sessionsNew": "New session"
+        case "sessionsNeedsYou": "Needs your answer"
+        case "sessionsYourTurn": "Your turn"
+        case "sessionsWorking": "Working"
+        case "sessionsReady": "Ready"
+        case "sessionsPaused": "Paused until it reconnects"
+        case "placeTitle": "Title"
+        case "pagesThumbs": "Thumbnails"
+        case "pagesMore": "Row menu"
+        case "pagesAdd": "Create button"
+        case "sessionsRefresh": "Refresh button"
         default: "Message field"
         }
     }
@@ -355,6 +412,13 @@ private extension UILayout.Zone {
         case .duetCall: "Call buttons"
         case .duetDrawer: "Drawer sections"
         case .duetParts, .grokParts: "Other parts"
+        case .duetPages: "Pages, sections"
+        case .duetPagesTools: "Pages, filters"
+        case .duetComputer: "Computer, sections"
+        case .duetPlaceParts: "Pages and Computer, other parts"
+        case .duetTasks: "duetTasks.zone.sections"
+        case .duetTaskTools: "duetTasks.zone.tools"
+        case .duetTaskParts: "duetTasks.zone.parts"
         case .grokCard: "Plus menu"
         case .grokSearch: "Search filters"
         case .appearanceChoices: "Appearance"
@@ -381,8 +445,14 @@ extension UILayout.Zone {
 
     /// What the conversation's editor lists: Duet adds its own bars.
     static var conversation: [UILayout.Zone] {
-        Theme.isDuet ? [.duetHeader, .composerBar, .duetPlaces, .duetCall, .duetDrawer, .duetParts] : Theme.isGrok ? grok : [.composerBar]
+        Theme.isDuet ? [.duetHeader, .composerBar, .duetPlaces, .duetCall, .duetDrawer, .duetParts] + duetTasks + duetPagesPlace + [.duetComputer] : Theme.isGrok ? grok : [.composerBar]
     }
+
+    /// What the Tasks place's own editor lists.
+    static var duetTasks: [UILayout.Zone] { [.duetTasks, .duetTaskTools, .duetTaskParts] }
+
+    /// What Duet's Pages place lists when it is customized from there.
+    static var duetPagesPlace: [UILayout.Zone] { [.duetPages, .duetPagesTools, .duetPlaceParts] }
 
     private static var grok: [UILayout.Zone] {
         [.grokBar, .grokCard] + (UIDevice.current.userInterfaceIdiom == .phone ? [.grokSearch] : []) + [.grokParts, .appearanceChoices, .reviewChoices]

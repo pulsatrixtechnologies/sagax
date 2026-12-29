@@ -57,7 +57,8 @@ struct MessageMenu: View {
     /// (the most it draws whole): one per line, they pushed Reply and the
     /// rest off the screen.
     private var reactionRow: some View {
-        ForEach(Array(stride(from: 0, to: Self.reactionChoices.count, by: 4)), id: \.self) { start in
+        // Duet already offers the first four in the parent menu.
+        ForEach(Array(stride(from: Theme.isDuet ? 4 : 0, to: Self.reactionChoices.count, by: 4)), id: \.self) { start in
             let row = Array(Self.reactionChoices[start..<min(start + 4, Self.reactionChoices.count)])
             if #available(iOS 16.4, *) {
                 ControlGroup { reactionButtons(row) }.controlGroupStyle(.compactMenu)

@@ -214,7 +214,10 @@ extension ChatView {
                     }
                         .font(Theme.isDuet ? Theme.font(16.5) : Theme.font(Theme.Font.bodySize * ChatTextScale.of(typeSize, most: 1.8)))
                         .foregroundStyle(Theme.textPrimary)
-                        .padding(.leading, Theme.isDuet ? 0 : Theme.isGrok ? 8 : 4)
+                        .padding(.leading, ComposerFieldInset.leading(
+                            base: Theme.isDuet ? 0 : Theme.isGrok ? 8 : 4,
+                            buttonsBeforeField: barItems(beforeField: true).count
+                        ))
                         .padding(.trailing, Theme.isGrok ? 6 : 0)
                         .padding(.top, Theme.isDuet ? 14.5 : Theme.isGrok ? 15.5 : 12.35)
                         .padding(.bottom, Theme.isDuet ? 15 : Theme.isGrok ? 16.5 : 13.65)
@@ -231,6 +234,9 @@ extension ChatView {
                         // strips it shows or hides animate themselves.
                         .onValueChangePair(of: draft) { old, new in
                             draftChanged(from: old, to: new)
+                            // the thread hears when its Stop comes and goes
+                            let typed = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            if Theme.isDuet, duetTyped != typed { duetTyped = typed }
                         }
                         // The software keyboard's Return inserts a newline,
                         // like Messages; only the send button sends. A
@@ -247,7 +253,7 @@ extension ChatView {
                     // the bar's movable buttons
                     if !Theme.isGrok, !showsDuetCall, !Theme.isDuet || sidebarPrefs.uiLayout.shows("dictation") { composerMic }
 
-                    if !voiceNote.isActive && (canSend || (call.isOnCall(current) || trailingVoice) && !showsDuetCall) {
+                    if !voiceNote.isActive && (canSend || (call.isOnCall(current) || trailingVoice || stopWithoutVoice) && !showsDuetCall) {
                         composerVoiceSendButton
                     }
                 }
@@ -301,9 +307,9 @@ extension ChatView {
             send: { submit() },
             voice: startVoiceMode
         )
-        .padding(.leading, Theme.isDuet ? 7 : 0)
-        .padding(.trailing, Theme.isDuet ? 7 : Theme.isGrok ? GrokLook.inset : 9.3)
-        .padding(.bottom, Theme.isDuet ? 7 : Theme.isGrok ? GrokLook.inset : (Theme.Metric.glassLarge - Theme.Chat.voiceCapsule.height) / 2)
+        .padding(.leading, Theme.isDuet ? 3.5 : 0)
+        .padding(.trailing, Theme.isDuet ? 3.5 : Theme.isGrok ? GrokLook.inset : 9.3)
+        .padding(.bottom, Theme.isDuet ? 3.5 : Theme.isGrok ? GrokLook.inset : (Theme.Metric.glassLarge - Theme.Chat.voiceCapsule.height) / 2)
     }
 
     /// The message row's height at one line.
@@ -327,7 +333,7 @@ extension ChatView {
             }
                 .scaleEffect(recording ? 1.25 : 1)
                 .modifier(GrokRound(on: Theme.isGrok))
-                .frame(width: Theme.isDuet ? 40 : Theme.isGrok ? GrokLook.round : 32, height: composerRow)
+                .frame(width: Theme.isDuet ? 44 : Theme.isGrok ? GrokLook.round : 32, height: composerRow)
                 .contentShape(Rectangle())
                 .pulseCompat(isActive: dictation.isListening || recording)
                 .gesture(micPress, including: micDisabled ? .subviews : .all)
@@ -345,10 +351,19 @@ extension ChatView {
         }
     }
 
-    /// Duet's round is the Stop while the bot works and nothing is typed.
+    /// Duet's round is the Stop while the bot works and nothing is typed;
+    /// nil whenever that round is not on screen, and the working line has it.
     var duetStop: (() -> Void)? {
-        guard Theme.isDuet, canStopComposerTurn, !canSend, !call.isOnCall(current) else { return nil }
+        guard Theme.isDuet, canStopComposerTurn,
+              DuetRules.stopsInBar(typed: canSend, onCall: call.isOnCall(current), recording: voiceNote.isActive, tucked: duetTyping && !composerFocused)
+        else { return nil }
         return { stopComposerTurn() }
+    }
+
+    /// The person hid the voice button (Customize): the Stop still takes its
+    /// place for the length of a turn.
+    private var stopWithoutVoice: Bool {
+        duetStop != nil && !(barItems(beforeField: true) + barItems(beforeField: false)).contains("voice")
     }
 
     private func composerButtons(beforeField: Bool) -> some View {
@@ -586,7 +601,7 @@ extension ChatView {
         if sendingMessage { return String(localized: "Sending…") }
         if dictation.isListening { return String(localized: "Listening…") }
         if dictation.isProcessing { return String(localized: "Transcribing with xAI…") }
-        if Theme.isDuet { return String(localized: "Write to \(current.name)") }
+        if Theme.isDuet { return String(localized: "Message") }
         if typeSize.isAccessibilitySize { return String(localized: "Message") }
         // The header already shows the role. Leave the narrow field for the name.
         if Theme.isGrok { return String(localized: "Ask \(current.name)") }

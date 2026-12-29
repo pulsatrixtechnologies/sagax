@@ -88,6 +88,20 @@ final class TranscriptScrollPinTests: XCTestCase {
         XCTAssertNil(TranscriptScrollPin.resizeOffset(opened, previousHeight: 1148, sameWidth: true, following: true, userScrolling: true))
     }
 
+    /// A rotation while the reader follows the end. The rows are still
+    /// estimates inside the layout pass, so the offset must not move yet.
+    /// The end is landed once the layout stands still (#10615).
+    func testARotationWhileFollowingWaitsUntilTheRowsAreMeasured() {
+        let rotated = TranscriptScrollGeometry(
+            offsetY: 3852, contentHeight: 5000, boundsHeight: 390, insetTop: 56, insetBottom: 0
+        )
+        XCTAssertNil(
+            TranscriptScrollPin.resizeOffset(
+                rotated, previousHeight: 800, sameWidth: false, following: true, userScrolling: false
+            )
+        )
+    }
+
     /// The steps read on a phone while a reader scrolled up: the estimated
     /// height fell from 4823 to 3364 and SwiftUI moved the offset right after.
     func testAFallingHeightEstimateIsNotAnArrivalAtTheEnd() {

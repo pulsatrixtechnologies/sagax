@@ -141,7 +141,9 @@ extension ChatView {
 
 /// Photos supplies temporary file representations for both videos and
 /// images. Copy inside Transferable's callback, before Photos releases them.
-private struct PickedAttachmentMedia: Transferable {
+/// One reader for every place that takes attachments (the message bar, the
+/// reply bar of a task's page).
+struct PickedAttachmentMedia: Transferable {
     let attachment: PendingMessageAttachment
 
     static var transferRepresentation: some TransferRepresentation {

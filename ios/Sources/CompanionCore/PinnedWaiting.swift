@@ -265,6 +265,12 @@ public enum PinnedWaiting {
         entries.flatMap { [$0] + $0.folded }
     }
 
+    /// Every card the thread holds (`inThread`) that is not on screen now:
+    /// the ones a reminder leads to.
+    public static func outOfView(_ entries: [PinnedWaitingEntry], inThread: Set<String>, visible: Set<String>) -> [PinnedWaitingEntry] {
+        reachable(entries).filter { inThread.contains($0.id) && !visible.contains($0.id) }
+    }
+
     /// Cards whose thread and request key is not in `shown`. A folded card whose newer card is already
     /// on screen stays listed on its own. Folding never drops a card from the dock.
     public static func stillWaiting(_ entries: [PinnedWaitingEntry], shown: Set<String>) -> [PinnedWaitingEntry] {

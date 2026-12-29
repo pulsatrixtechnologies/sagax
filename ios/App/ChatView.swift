@@ -76,7 +76,12 @@ struct ChatView: View {
     @State var duetPlusMore = false
     /// Duet: the keyboard is up for a field of the conversation (an answer in
     /// a card): the places leave, as they do for the message bar.
-    @State var duetTyping = false
+    @State private var duetKeyboardUp = false
+    @State private var duetKeyboardRise: Task<Void, Never>?
+    @State private var duetAnswerFocused = false
+    var duetTyping: Bool { duetKeyboardUp || duetAnswerFocused }
+    /// Duet: the message field holds words (`workingLineStop`).
+    @State var duetTyped = false
     /// The composer's text. Held in a model this screen does not observe:
     /// a keystroke re-renders the composer (`composerSlot` observes it), not
     /// the transcript above it.
@@ -110,6 +115,16 @@ struct ChatView: View {
     @State var openBotConversation: BotConversation?
     @State var earlierConversationsOpen = false
     @State var showingComputer = false
+    /// Duet: the place on screen over this conversation (Tasks or Pages); nil
+    /// is the conversation itself. Held here and not in the bar of places:
+    /// the bar leaves when a keyboard opens, the place must not
+    /// (`duetPlaceLayer`, DuetPlaceHost.swift).
+    @State var duetPlace: DuetPlaceID?
+    /// Duet's Computer place, a page over the first screen.
+    @State var showingDuetComputer = false
+    /// What Duet's Pages place read last and what its reader keeps: there
+    /// when the place comes back. Never observed here: the place observes it.
+    @State var duetPages = DuetPagesModel()
     /// Duet's own + card is open (`duetPlusSheet`); the other layouts open
     /// the system's menu and never set it.
     @State var showingPlus = false
@@ -438,8 +453,9 @@ struct ChatView: View {
                     .environmentObject(session)
                     .transition(.opacity)
             }
-            // Duet's + card, in the layer the screen already has: not one
-            // more level above a row (#5159)
+            // Duet's place (Tasks, Pages) and its + card, in the layer the
+            // screen already has: not one more level above a row (#5159)
+            duetPlaceLayer
             duetPlusSheet
             grokPlusSheet
         }
@@ -514,6 +530,7 @@ struct ChatView: View {
                         .environmentObject(session)
                 }
             }
+            .themedFullScreenCover(isPresented: $showingDuetComputer) { duetComputerCover }
             .themedSheet(isPresented: $showingRoomInfo, onDismiss: {
                 if roomInfoOpensThreads {
                     roomInfoOpensThreads = false
@@ -732,6 +749,8 @@ struct ChatView: View {
                     guard let request, case let .bot(bot) = current else { return }
                     session.threadSwitches[bot.id] = nil
                     selectedThreadId = request.threadId
+                    // asked for from a place of Duet: the conversation comes back on screen
+                    closeDuetPlace()
                 }
         } presenting: {
             Color.clear
@@ -798,6 +817,10 @@ struct ChatView: View {
                 openBotConversation = (split.leading + split.inline).first
             }
             await pageDebugLaunch()
+            ParityReady.shared.arrived(ParityScreen.chat.rawValue)
+            if ProcessInfo.processInfo.arguments.contains("-cards-preview") {
+                ParityReady.shared.arrived(ProcessInfo.processInfo.arguments.contains("-cards-top") ? "cards-top" : "cards")
+            }
             if let screen = ParityLaunch.current?.screen {
                 if screen.opensComputer { showingComputer = true }
                 if screen.opensProfile {
@@ -1051,11 +1074,12 @@ struct ChatView: View {
                     .padding(.top, desktopChat == nil ? 12 : 56 - Self.topBarHeight)
                     // the desktop column is `max-w-[960px]` inside its px-4 pane (chatColumnClass)
                     .frame(maxWidth: desktopChat == nil ? CompanionLayout.chatWidth : DesktopShellRules.chatColumn + 2 * Theme.Chat.bubbleLeading, alignment: .leading)
-                    // Duet and the reference layout: the thread is at least as tall as the room it has, its
-                    // rows at the foot of it (`duetThreadRoom`). The same modifier
-                    // as before for every other layout (no height asked there): not
-                    // one more level above a row (#5159).
+                    // Every phone layout: the thread is at least as tall as the room
+                    // it has, its rows at the foot of it (`duetThreadRoom`). The
+                    // modifier was already here, so a height for the ordinary
+                    // layout is not one more level above a row (#5159, #10908).
                     .frame(maxWidth: .infinity, minHeight: duetThreadRoom, alignment: .bottom)
+                    .onPreferenceChange(DuetAnswerFocus.self) { duetAnswerFocused = $0 }
                     .environment(\.messageActions, messageActionContext)
                     .environment(\.recordAsk, { askAboutRecord($0) })
                     .environment(\.citeIntoComposer, citeIntoComposer)
@@ -1292,15 +1316,18 @@ struct ChatView: View {
                             }
                         },
                         typing: { up in
+                            // a keyboard gone within that moment never came up
+                            duetKeyboardRise?.cancel()
+                            duetKeyboardRise = nil
                             if up {
-                                guard Theme.isDuet, desktopChat == nil, !duetTyping else { return }
-                                Task {
+                                guard Theme.isDuet, desktopChat == nil, !duetKeyboardUp else { return }
+                                duetKeyboardRise = Task {
                                     // the message bar's own focus is known a moment later
                                     try? await Task.sleep(nanoseconds: 30_000_000)
-                                    if !composerFocused { withAnimation(.easeOut(duration: 0.2)) { duetTyping = true } }
+                                    if !Task.isCancelled, !composerFocused { withAnimation(.easeOut(duration: 0.2)) { duetKeyboardUp = true } }
                                 }
-                            } else if duetTyping {
-                                withAnimation(.easeOut(duration: 0.2)) { duetTyping = false }
+                            } else if duetKeyboardUp {
+                                withAnimation(.easeOut(duration: 0.2)) { duetKeyboardUp = false }
                             }
                         }
                     )
@@ -1329,7 +1356,12 @@ struct ChatView: View {
                     proxy.scrollTo(Self.bottomId, anchor: .bottom)
                 })
 #if DEBUG
-                .task { await desktopParityLaunch(proxy) }
+                .task {
+                    await desktopParityLaunch(proxy)
+                    if desktopChat != nil, let screen = DesktopChatParity.screen, screen.isDesktopChat, !messages.isEmpty {
+                        ParityReady.shared.arrived(screen.rawValue)
+                    }
+                }
 #endif
                 .task(id: desktopRoom?.id) {
                     guard desktopRoom != nil else { return }
@@ -1388,7 +1420,8 @@ struct ChatView: View {
             // scrolled where it was) under it
             .opacity(openPage == nil ? 1 : 0)
             .allowsHitTesting(openPage == nil)
-            .accessibilityHidden(openPage != nil)
+            // under a place of Duet the header and the rows are not read twice
+            .accessibilityHidden(openPage != nil || duetPlace != nil)
 
             // The bot's one line over the floating composer while a page is
             // open: working, then its newest answer (PageComposerParts.tsx).
@@ -1407,6 +1440,8 @@ struct ChatView: View {
                 // Before the transcript: a card or the "/" menu above the field
                 // keeps its own height instead of sharing the screen in halves.
                 .layoutPriority(1)
+                // under a place of Duet the message bar is not read: the place has its own fields
+                .accessibilityHidden(duetPlace != nil)
                 .background {
                     if sendingMessage, let sample = session.chatLatency, sample.matches(.busy, thread: threadId) {
                         ChatLatencyProbe(trace: sample, render: .busy, thread: threadId)
@@ -1476,6 +1511,9 @@ struct ChatView: View {
     func workingLineStop(_ chat: Chat) -> WorkingLineStop? {
         guard session.account?.canWrite(in: threadId) != false else { return nil }
         // Duet: the message bar's round is this Stop, until something is typed
+        // Read here so the thread, which does not observe the draft, is drawn
+        // again when the round turns from Stop to send and back.
+        _ = duetTyped
         guard duetStop == nil else { return nil }
         let thread = threadId
         switch chat {

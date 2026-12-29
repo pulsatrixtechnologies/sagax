@@ -144,7 +144,7 @@ extension CompanionState {
         if let last = visibleTranscript(forThread: threadId).last(where: { !isHiddenStatusNotice($0) }), last.kind == .activity, let tool = last.tool {
             return tool.name
         }
-        return "Working…"
+        return String(localized: "Working…")
     }
 
     private func lastLine(threadId: String) -> String {

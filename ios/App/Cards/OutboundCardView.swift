@@ -104,7 +104,20 @@ struct OutboundCardView: View {
                         .foregroundStyle(ink.danger)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if pending { buttons(ink) }
+                if pending {
+                    if duet && card.kind == .call {
+                        VStack(spacing: 8) {
+                            DuetButton(title: Text("Call"), filled: confirmed, busy: busy == true) { answer(true) }
+                                .disabled(!confirmed || busy != nil)
+                                .accessibilityIdentifier("outbound-yes")
+                            DuetButton(title: Text(card.isConversation ? "Cancel" : "Don't call"), busy: busy == false) { answer(false) }
+                                .disabled(busy != nil)
+                                .accessibilityIdentifier("outbound-no")
+                        }
+                    } else {
+                        buttons(ink)
+                    }
+                }
             }
             .padding(12)
         }

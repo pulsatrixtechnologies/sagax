@@ -203,15 +203,17 @@ final class DuetCustomizeUITests: XCTestCase {
     }
 
     /// Scrolls towards an element that cannot take a tap yet: short drags
-    /// with no fling, down the list first, then back up.
+    /// with no fling, down the list first, then back up. The list is long:
+    /// Customize also holds the zones of the Tasks, Pages and Computer
+    /// places, and Reset to defaults stands at its foot.
     @MainActor
     private func bring(_ target: XCUIElement, in app: XCUIApplication) {
         let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
         let high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.48))
-        for _ in 0..<16 where !(target.exists && target.isHittable) {
+        for _ in 0..<48 where !(target.exists && target.isHittable) {
             low.press(forDuration: 0.05, thenDragTo: high, withVelocity: .slow, thenHoldForDuration: 0.2)
         }
-        for _ in 0..<24 where !(target.exists && target.isHittable) {
+        for _ in 0..<72 where !(target.exists && target.isHittable) {
             high.press(forDuration: 0.05, thenDragTo: low, withVelocity: .slow, thenHoldForDuration: 0.2)
         }
     }

@@ -51,11 +51,11 @@ final class ModelAccountsUITests: XCTestCase {
         XCTAssertTrue(personal.waitForExistence(timeout: 5))
         XCTAssertTrue(personal.label.contains("ada@example.com"))
         XCTAssertTrue(team.label.contains("ada.admin@acme.test"))
-        shot("model-accounts", app)
+        shot("model-accounts", app, ready: personal)
         personal.tap()
         XCTAssertTrue(app.descendants(matching: .any)["model-row.preview/claude-opus-4-5"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.descendants(matching: .any)["model-row.preview/claude-mythos-5-2"].firstMatch.exists)
-        shot("model-accounts-personal", app)
+        shot("model-accounts-personal", app, ready: app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'model-row.preview/'")).firstMatch)
         // #5338: reopen the cascade for the other account (no back row)
         if !team.waitForExistence(timeout: 2) {
             all.tap()
@@ -66,15 +66,15 @@ final class ModelAccountsUITests: XCTestCase {
         team.tap()
         XCTAssertTrue(app.descendants(matching: .any)["model-row.preview-team/claude-mythos-5-2"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["model-row.preview-team/claude-opus-4-5"].firstMatch.exists)
-        shot("model-accounts-team", app)
+        shot("model-accounts-team", app, ready: app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'model-row.preview-team/'")).firstMatch)
     }
 
     @MainActor
-    private func shot(_ name: String, _ app: XCUIApplication) {
+    private func shot(_ name: String, _ app: XCUIApplication, ready: XCUIElement) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-        ParityShots.save(name, app)
+        ParityShots.save(name, app, ready: ready)
     }
 }

@@ -62,10 +62,11 @@ extension ChatView {
 
     /// The place on screen, over the conversation, which stays as it was
     /// under it. In the layer the screen already has (`body`): not one more
-    /// level above a row (#5159).
+    /// level above a row (#5159). A call takes the whole screen, the place
+    /// included, and gives it back when it ends.
     @ViewBuilder
     var duetPlaceLayer: some View {
-        if let place = duetPlace, let home = duetHome, desktopChat == nil {
+        if let place = duetPlace, let home = duetHome, desktopChat == nil, !showsDuetCall {
             let frame = duetPlaceFrame(home)
             Group {
                 switch place {

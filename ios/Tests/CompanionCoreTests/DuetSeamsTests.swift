@@ -91,7 +91,10 @@ final class DuetSeamsTests: XCTestCase {
     func testAPlaceIsHeldOutsideTheBarThatLeavesForAKeyboard() throws {
         let bar = try source("App/Duet/DuetBar.swift")
         let shows = try part(bar, from: "var showsDuetPlaces: Bool {", to: "/// The space under the message bar.")
-        XCTAssertFalse(shows.contains("duetPlace"), "the bar being there says nothing of what is open")
+        // (`.duetPlaces`, the zone of the bar, is read there: only the state of what is open must not be)
+        for state in ["duetPlace =", "duetPlace !", "duetPlace)", "showingDuetComputer"] {
+            XCTAssertFalse(shows.contains(state), "the bar being there says nothing of what is open")
+        }
         let host = try source("App/Duet/DuetPlaceHost.swift")
         let layer = try part(host, from: "var duetPlaceLayer: some View {", to: "/// The message a file came in")
         XCTAssertFalse(layer.contains("showsDuetPlaces"), "a place does not live in the bar's condition")

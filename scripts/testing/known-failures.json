@@ -2,16 +2,6 @@
   "$comment": "CI fails every test failure, including listed ones. This tracker only shrinks. Each entry names the runners still needing a fix or native verification. See docs/ci.md, 'Known failures'.",
   "tests": [
     {
-      "file": "server/runtime-coordination.e2e.test.ts",
-      "test": "S2b resumes the Chief once with a parked question, keeps one question card across a restart and names the parked thread as waiting on the person",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Windows reported an unread flag after restart. Verify persisted read state and question replay on Windows.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/runner/runner.test.ts",
       "test": "sagax-runner cycle > runs bootstrap, setup, a turn, verify, commit, bundle, idle, a followup and stop",
       "platforms": [
@@ -89,46 +79,6 @@
       ],
       "owner": "unassigned",
       "reason": "The workspace migration script failed on Windows. Verify native path handling, links and the deletion boundary.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "scripts/stability/bisect.test.ts",
-      "test": "bisect over a fixture history > runs only the failing file and names the pull request that broke it",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "The fixture passed quoted paths to cmd.exe. Verify Git for Windows sh execution and scratch checkout cleanup.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "scripts/stability/bisect.test.ts",
-      "test": "bisect over a fixture history > says so when the good end already fails or the bad end passes",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "The fixture passed quoted paths to cmd.exe. Verify Git for Windows sh execution and scratch checkout cleanup.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "scripts/stability/bisect.test.ts",
-      "test": "bisect over a fixture history > stops at its deadline with no merge named, and still removes its scratch checkout",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "The fixture passed quoted paths to cmd.exe. Verify Git for Windows sh execution and scratch checkout cleanup.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "scripts/stability/bisect.test.ts",
-      "test": "bisect over a fixture history > prints the pull request from the command line",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "The fixture passed quoted paths to cmd.exe. Verify Git for Windows sh execution and scratch checkout cleanup.",
       "since": "2026-11-11"
     },
     {
@@ -212,26 +162,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/routines/routine-watch.test.ts",
-      "test": "reading a command on this machine > captures output and exit code, caps the output, kills at the deadline",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Verify PowerShell output, line endings, exit status and timeout handling on Windows.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/routines/routine-watch.test.ts",
-      "test": "the evaluator > Check now reads without keeping any state",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Verify PowerShell output, line endings, exit status and timeout handling on Windows.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/sandbox/sandbox-plugins.test.ts",
       "test": "syncPluginsToSandbox > copies a plugin whole, runs there, and skips an unchanged one with a single read",
       "platforms": [
@@ -259,6 +189,16 @@
       ],
       "owner": "unassigned",
       "reason": "Windows held the coordinator database open. Verify restart and teardown after closing the second coordinator.",
+      "since": "2026-11-11"
+    },
+    {
+      "file": "server/tailcat-sessions.test.ts",
+      "test": "remote session service > copies files with the tailcat shipped beside the app when PATH is only the system directories",
+      "platforms": [
+        "windows-latest"
+      ],
+      "owner": "unassigned",
+      "reason": "The Windows probe never ran with a POSIX search path. Verify bundled binary discovery, the probe and the copy with a Windows system directory.",
       "since": "2026-11-11"
     },
     {

@@ -129,3 +129,9 @@ it.each([
   const rule = sheet.split(`& ${selector} {`)[1]?.split("}")[0];
   expect(rule).toContain(declaration);
 });
+
+it("keeps the keyboard's focus ring on the phone's drawer button", () => {
+  const rule = small.match(/& \[data-drawer-button\] \{[^}]*\}/)![0];
+  expect(rule).not.toContain("box-shadow");
+  expect(small).toMatch(/\[data-drawer-button\]:not\(:focus-visible\) \{\s*box-shadow: none;/);
+});

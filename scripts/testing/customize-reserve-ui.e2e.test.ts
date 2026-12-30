@@ -1,9 +1,9 @@
-// SAGAX_CUSTOMIZE_OUT keeps the 32 gallery views for review.
+// SAGAX_CUSTOMIZE_OUT keeps the gallery views for review.
 import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, type Browser } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -81,30 +81,82 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
     }
   }, 60000);
 
+  async function openCustomize(page: Page, hidden: number, theme: string, locale: string) {
+    if (hidden) await page.addInitScript(zones => {
+      localStorage.setItem("sagax.uiLayout.v1", JSON.stringify({ version: 1, zones }));
+    }, seven);
+    const skin = theme === "dark" ? "pulsatrix" : "pulsatrix-light";
+    await page.goto(`${base}&skin=${skin}&locale=${locale}`);
+    await page.locator("[data-composer-box]").waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const before = await page.evaluate(geometry);
+    await page.locator('[data-ui-movable="focusPins"]').first().click({ button: "right" });
+    await page.locator("[data-ui-customize-menu-action]").click();
+    await page.locator("[data-ui-customize-toolbar]").waitFor();
+    expect(await page.locator("[data-ui-customize-restore]").count()).toBe(hidden);
+    return before;
+  }
+
+  async function waitForReserve(page: Page) {
+    await page.waitForFunction(() => {
+      const stack = document.querySelector<HTMLElement>("[data-ui-customize-chrome]")!;
+      return parseFloat(getComputedStyle(document.querySelector("#root > :first-child")!).paddingBottom) === stack.offsetHeight;
+    });
+  }
+
+  for (const [width, height] of [[760, 520], [900, 600]] as const) {
+    it(`${width}x${height} shows Restore and Save without scrolling`, async () => {
+      for (const theme of ["dark", "light"]) {
+        const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+        try {
+          await openCustomize(page, 7, theme, "en");
+          for (const state of ["closed", "open"]) {
+            if (state === "open") await page.locator("[data-ui-customize-chrome] summary").click();
+            await waitForReserve(page);
+            const name = [width + "x" + height, "en", theme, 7, state].join("-");
+            if (out) await page.screenshot({ path: join(out, name + ".png"), animations: "disabled" });
+            const box = await page.evaluate(geometry);
+            const visible = await page.evaluate(() => {
+              const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+              const inside = (selector: string, tray: string) => {
+                const item = rect(selector);
+                const bounds = rect(tray);
+                return item.height > 0 && item.width > 0 && item.top >= Math.max(0, bounds.top)
+                  && item.bottom <= Math.min(innerHeight, bounds.bottom)
+                  && item.left >= Math.max(0, bounds.left) && item.right <= Math.min(innerWidth, bounds.right);
+              };
+              return {
+                restore: inside("[data-ui-customize-restore]", "[data-ui-customize-hidden]"),
+                save: inside("[data-ui-customize-save]", "[data-ui-customize-toolbar]"),
+                setting: !!document.querySelector("[data-ui-customize-chrome] details[open]")
+                  && inside("[data-ui-customize-chrome] label", "[data-ui-customize-chrome] details"),
+              };
+            });
+            if (out) console.log(name, JSON.stringify({ ...box, ...visible }));
+            expect.soft(box.conversation, name).toBeGreaterThan(0);
+            expect.soft(box.bar, name).toBeLessThanOrEqual(box.top);
+            expect.soft(box.top, name).toBeGreaterThanOrEqual(height * 0.6);
+            expect.soft(visible.restore, name).toBe(true);
+            expect.soft(visible.save, name).toBe(true);
+            if (state === "open") expect.soft(visible.setting, name).toBe(true);
+          }
+        } finally {
+          await page.close();
+        }
+      }
+    }, 120000);
+  }
+
   for (const [width, height] of [[1280, 800], [1440, 900]] as const) {
     for (const hidden of [0, 7]) {
       it(`${width}x${height}, ${hidden} hidden`, async () => {
         for (const locale of ["en", "fr"]) for (const theme of ["dark", "light"]) {
           const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
           try {
-            if (hidden) await page.addInitScript(zones => {
-              localStorage.setItem("sagax.uiLayout.v1", JSON.stringify({ version: 1, zones }));
-            }, seven);
-            const skin = theme === "dark" ? "pulsatrix" : "pulsatrix-light";
-            await page.goto(`${base}&skin=${skin}&locale=${locale}`);
-            await page.locator("[data-composer-box]").waitFor();
-            await page.evaluate(() => document.fonts.ready);
-            const before = await page.evaluate(geometry);
-            await page.locator('[data-ui-movable="focusPins"]').first().click({ button: "right" });
-            await page.locator("[data-ui-customize-menu-action]").click();
-            await page.locator("[data-ui-customize-toolbar]").waitFor();
-            expect(await page.locator("[data-ui-customize-restore]").count()).toBe(hidden);
+            const before = await openCustomize(page, hidden, theme, locale);
             for (const state of ["closed", "open"]) {
               if (state === "open") await page.locator("[data-ui-customize-chrome] summary").click();
-              await page.waitForFunction(() => {
-                const stack = document.querySelector<HTMLElement>("[data-ui-customize-chrome]")!;
-                return parseFloat(getComputedStyle(document.querySelector("#root > :first-child")!).paddingBottom) === stack.offsetHeight;
-              });
+              await waitForReserve(page);
               const name = [width + "x" + height, locale, theme, hidden, state].join("-");
               if (out) await page.screenshot({ path: join(out, name + ".png"), animations: "disabled" });
               const box = await page.evaluate(geometry);

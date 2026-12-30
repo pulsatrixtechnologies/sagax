@@ -383,7 +383,7 @@ export function ChatViewHeader({
     <WatchScreenButton messages={messages} liveTools={liveTools} place={place} />
   ) : null;
 
-  const tasks = narrowHeader || breadcrumb ? null : <TaskPicker bot={bot} />;
+  const tasks = narrowHeader || breadcrumb || (uiCustomize.active && !picker) ? null : <TaskPicker bot={bot} />;
 
   const controlById: Record<string, ReactNode> = grouped ? {
     botPanel: (!threadHead || hideName || !titleVisible) && !panelInPane ? botPanelButton : null,

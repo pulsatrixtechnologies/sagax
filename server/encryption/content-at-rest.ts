@@ -1326,14 +1326,12 @@ function rewriteLines(spec: SealedLogSpec, file: string, items: readonly LogItem
     const lines = seal(part);
     if (sealed(lines)) return lines;
     const raws = part.map((item) => item.raw);
-    if (handover) return sealLogLines(file, part.map((item) => item.record), part.map((item) => item.original), BLOCK_COMPACT, { shared: true });
-    if (!raws[0]!.startsWith(BLOCK_PREFIX)) return lines;
     const shared = sealingKeySafe({ owner: WORKSPACE_OWNER });
-    if (!spec.perFile && shared && parseBlockLine(raws[raws.length - 1]!)?.last?.keyId === shared.keyId) {
+    if (shared && parseBlockLine(raws[raws.length - 1]!)?.last?.keyId === shared.keyId) {
       const ready = (item: (typeof run)[number]) => { const own = sealingKeySafe(spec.scope(item.record, file)); return own !== null && own.keyId !== shared.keyId; };
-      if (part.some(ready)) return sealLogLines(file, part.map((item) => item.record), part.map((item) => item.original), BLOCK_COMPACT, { shared: true });
-    }
-    return raws;
+      if (spec.perFile || !part.some(ready)) return raws;
+    } else if (!handover) return raws[0]!.startsWith(BLOCK_PREFIX) ? raws : lines;
+    return sealLogLines(file, part.map((item) => item.record), part.map((item) => item.original), BLOCK_COMPACT, { shared: true });
   };
   const flush = () => {
     if (!run.length) return;

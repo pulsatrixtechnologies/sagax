@@ -95,6 +95,26 @@ describe("installOverlayScrollbars", () => {
     }
   });
 
+  it("drags with the updated track after a resize", () => {
+    wheel();
+    scroll();
+    vi.advanceTimersByTime(20);
+    const thumb = document.querySelector<HTMLElement>('[data-overlay-scrollbar-part="y"]')!;
+    const rect = scroller.getBoundingClientRect();
+    scroller.getBoundingClientRect = () => ({ ...rect, height: 200, bottom: 200 });
+    Object.defineProperty(scroller, "clientHeight", { value: 200 });
+    window.dispatchEvent(new Event("resize"));
+    vi.advanceTimersByTime(20);
+    expect(parseFloat(thumb.style.height)).toBeCloseTo(39.2);
+    const pointer = (type: string, clientY: number) =>
+      thumb.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientY }));
+    pointer("pointerdown", 10);
+    pointer("pointermove", 88.4);
+    expect(scroller.scrollTop).toBeCloseTo(400);
+    pointer("pointerup", 88.4);
+    expect(thumb.dataset.dragging).toBeUndefined();
+  });
+
   it("adds is-scrolling while the person scrolls and removes it after a second of rest", () => {
     wheel();
     scroll();

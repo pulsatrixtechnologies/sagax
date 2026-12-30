@@ -8,15 +8,19 @@ import test from "node:test";
 import { MODULE_URL, exitedPid, killHard, liveSleeper, runNode, spawnHolder } from "../scripts/testing/data-dir-lease-processes.mjs";
 import { acquireDataDirLease, closeHeldDirectoryLocks, dataDirLeaseIsActive } from "./data-dir-lease.mjs";
 
+// #11353. Per-test after hooks run in registration order. Remove folders
+// only after every holder and sleeper has stopped, even if removal fails.
+const directories = [];
+test.after(() => {
+  for (const dir of directories) {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
 function temporaryDirectory(t) {
   const dataDir = mkdtempSync(path.join(tmpdir(), "lease-contention-"));
-  // Windows will not remove a folder that still holds an open file, and a
-  // refused release keeps its directory-lock connection open. Close that
-  // connection first so this file always ends, on every platform.
-  t.after(() => {
-    closeHeldDirectoryLocks();
-    rmSync(dataDir, { recursive: true, force: true });
-  });
+  directories.push(dataDir);
+  t.after(() => closeHeldDirectoryLocks());
   return { dataDir };
 }
 
@@ -225,4 +229,75 @@ test("a live parent can delegate to a child with neither identity probe", async 
   `, parent.delegation);
   assert.equal(result.code, 0, result.stderr);
   assert.equal(dataDirLeaseIsActive(dataDir), true);
+});
+
+// #11349. A matching boot used to mask the host rename until the next restart.
+for (const child of [false, true]) {
+  for (const reboot of [false, true]) {
+    test(`renamed computer recovers its dead ${child ? "child" : "parent"} lease ${reboot ? "after reboot" : "without boot ID"}`, async (t) => {
+      const { dataDir } = temporaryDirectory(t);
+      const result = await runNode(`${identityProbes(reboot ? randomUUID() : null, randomUUID())}
+        const dir = ${JSON.stringify(dataDir)};
+        const first = acquireDataDirLease(dir);
+        const name = fs.readdirSync(dir).find(name => name.endsWith(".lease"));
+        const delegated = acquireDataDirLeaseForProcess(dir, { ...first.utilityServerLeaseEnvironment() });
+        const subdir = fs.readdirSync(dir, { withFileTypes: true }).find(entry => entry.isDirectory()).name;
+        const file = join(dir, ${child} ? subdir : "", name);
+        const record = JSON.parse(read(file, "utf8"));
+        assert.ok(record.mid);
+        assert.equal(record.lock, 1);
+        assert.equal(delegated.release(), true);
+        assert.equal(first.release(), true);
+        fs.writeFileSync(file, JSON.stringify({ ...record, host: "former.example",
+          boot: ${reboot} ? "previous-boot" : null, pid: ${await exitedPid()} }));
+        assert.equal(dataDirLeaseIsActive(dir), false);
+        const parent = acquireDataDirLease(dir);
+        const next = acquireDataDirLeaseForProcess(dir, { ...parent.utilityServerLeaseEnvironment() });
+        assert.equal(JSON.parse(read(file, "utf8")).pid, process.pid);
+        assert.equal(next.release(), true);
+        assert.equal(parent.release(), true);
+      `);
+      assert.equal(result.code, 0, result.stderr);
+    });
+  }
+}
+
+test("a held lock names the recorded host and distinguishes this computer", async (t) => {
+  const { dataDir } = temporaryDirectory(t);
+  const result = await runNode(`${identityProbes(randomUUID(), randomUUID())}
+    const dir = ${JSON.stringify(dataDir)};
+    const lease = acquireDataDirLease(dir);
+    const file = join(dir, fs.readdirSync(dir).find(name => name.endsWith(".lease")));
+    const base = JSON.parse(read(file, "utf8"));
+    assert.ok(base.mid);
+    for (const mid of ["ab".repeat(32), base.mid]) {
+      const planted = JSON.stringify({ ...base, host: "studio.example", mid });
+      fs.writeFileSync(file, planted);
+      assert.throws(() => acquireDataDirLease(dir), (error) => {
+        assert.match(error.message, /studio[.]example/);
+        assert.equal(error.message.includes("this computer"), mid === base.mid);
+        assert.doesNotMatch(error.message, /delete/i);
+        return true;
+      });
+      assert.equal(read(file, "utf8"), planted);
+    }
+    fs.writeFileSync(file, JSON.stringify(base));
+    assert.equal(lease.release(), true);
+  `);
+  assert.equal(result.code, 0, result.stderr);
+});
+
+test("acquisition clears earlier recovery records only for this lease", (t) => {
+  const { dataDir } = temporaryDirectory(t);
+  const first = acquireDataDirLease(dataDir);
+  const name = readdirSync(dataDir).find(name => name.endsWith(".lease"));
+  assert.equal(first.release(), true);
+  const old = name + ".reap-" + randomUUID();
+  const unrelated = "other.lease.reap-" + randomUUID();
+  writeFileSync(path.join(dataDir, old), "");
+  writeFileSync(path.join(dataDir, unrelated), "");
+  const next = acquireDataDirLease(dataDir);
+  assert.equal(readdirSync(dataDir).includes(old), false);
+  assert.equal(readdirSync(dataDir).includes(unrelated), true);
+  assert.equal(next.release(), true);
 });

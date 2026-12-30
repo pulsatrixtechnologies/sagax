@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, linkSync, mkdirSync, readFileSync, readlinkSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostname, uptime } from "node:os";
 import { dirname, join } from "node:path";
 import { readMachineId } from "./data-dir-lease-machine.mjs";
@@ -452,13 +452,12 @@ function ownerIsAlive(owner, lock) {
   return settled ?? !ownerProvablyDeadWithoutLock(owner);
 }
 
-// Different known IDs veto a shared host name or boot ID (#7390).
-// Otherwise keep the original rules, including recovery after a reboot
-// by host name and after a host rename by matching boot session.
+// A known pair settles locality in both directions (#7390, #11349).
+// A rename can outlast a reboot. Only missing IDs need the legacy fallback.
 function sameMachine(record) {
   if (typeof record.mid === "string") {
     const local = machineId();
-    if (local !== null && local !== record.mid) return false;
+    if (local !== null) return local === record.mid;
   }
   if (record.host === hostname()) return true;
   const boot = bootSession();
@@ -659,9 +658,10 @@ function successorReaperPath(leasePath, targetToken, reaperToken) {
  * Elect exactly one live process to retire a particular dead lease owner.
  *
  * A reaper can itself crash. Its successor is elected at a deterministic new
- * path derived from the dead reaper's random token. We never unlink election
- * records, so no contender can delete a newer replacement between a liveness
- * check and publication. A chain of real crashes remains recoverable instead
+ * path derived from the dead reaper's random token. We retain election
+ * records until a new owner publishes a different token, so no contender
+ * can delete a newer replacement between a liveness check and publication.
+ * A chain of real crashes remains recoverable instead
  * of bricking this data directory forever.
  */
 function claimReaperAuthority(leasePath, expected, lock) {
@@ -679,7 +679,7 @@ function claimReaperAuthority(leasePath, expected, lock) {
     if (!current) continue;
     if (!sameMachine(current)) {
       throw leaseError(
-        `A stale Sagax data-directory lease is being recovered on another machine. Recovery record: ${JSON.stringify(reaperPath)}.`,
+        `A stale Sagax data-directory lease is being recovered on another machine (${ownerLabel(current)}). Recovery record: ${JSON.stringify(reaperPath)}.`,
       );
     }
     if (ownerIsAlive(current, lock)) return false;
@@ -694,7 +694,7 @@ function retireDeadOwner(leasePath, expected, lock) {
   if (!current || current.token !== expected.token) return true;
   if (!sameMachine(current)) {
     throw leaseError(
-      `The stale Sagax data-directory lease changed ownership to another machine. Lease record: ${JSON.stringify(leasePath)}.`,
+      `The stale Sagax data-directory lease changed ownership to another machine (${ownerLabel(current)}). Lease record: ${JSON.stringify(leasePath)}.`,
     );
   }
   if (ownerIsAlive(current, lock)) return false;
@@ -739,12 +739,12 @@ function assertNoLiveDelegatedChild(dataDir) {
   if (!child) return;
   if (!sameMachine(child)) {
     throw leaseError(
-      `This Sagax data directory still has a delegated server on another machine. Delegated server lease: ${JSON.stringify(childLeasePath)}.${otherMachineAdvice(childLeasePath)}`,
+      `This Sagax data directory still has a delegated server on another machine (${ownerLabel(child)}). Delegated server lease: ${JSON.stringify(childLeasePath)}.${otherMachineAdvice(childLeasePath)}`,
     );
   }
   if (ownerIsAlive(child, probeDirectoryLock(childLeasePath))) {
     throw busyLease(
-      `Sagax's previous server process ${child.pid} is still shutting down. Try again shortly.`,
+      `Sagax's previous server ${ownerLabel(child)} is still shutting down. Try again shortly.`,
     );
   }
 }
@@ -811,9 +811,12 @@ function validateChildDelegation(dataDir, encoded) {
   });
 }
 
-/** "process 7", or "process 7 on <host>" when the record names another host. */
+function hasLocalId(owner) {
+  return typeof owner.mid === "string" && owner.mid === machineId();
+}
+
 function ownerLabel(owner) {
-  return owner.host === hostname() ? `process ${owner.pid}` : `process ${owner.pid} on ${owner.host}`;
+  return `process ${owner.pid} on ${owner.host}${hasLocalId(owner) ? " (this computer)" : ""}`;
 }
 
 /** A contender can hold the lock before publishing its own record. */
@@ -836,23 +839,42 @@ function busyDirectoryLockError(leasePath) {
 
 /** A record the lock cannot settle, and its pid could not prove gone. */
 function unsettledLeaseError(leasePath, owner, lock) {
+  const local = hasLocalId(owner);
+  const retry = `Close Sagax on this computer and try again. Lease record: ${JSON.stringify(leasePath)}.`;
   // No lock can be taken on this filesystem (#5961 point 5): say which files,
   // why the record alone decides, and both ways out.
   if (lock === null && lockFailures.get(leasePath) === FILESYSTEM_WITHOUT_LOCKS) {
     return busyLease(
       `Sagax cannot tell whether ${ownerLabel(owner)} still uses this data directory: ${FILESYSTEM_WITHOUT_LOCKS} (lock file ${JSON.stringify(lockPathFor(leasePath))}), so only its lease record speaks for it, and a server stopped without closing leaves it behind. ` +
-      `If no Sagax is running on this folder on any computer or in any container, delete this lease record and start again: ${JSON.stringify(leasePath)}. ` +
+      (local ? `${retry} ` : `If no Sagax is running on this folder on any computer or in any container, delete this lease record and start again: ${JSON.stringify(leasePath)}. `) +
       "To be protected again, move the data folder to a local disk.",
     );
   }
   if (ownerPidIsUnverifiable(owner)) {
     return busyLease(
-      `Sagax may already be using this data directory from another container (${ownerLabel(owner)}), which cannot be checked from here. If no Sagax runs in another container on this volume, delete this lease record and start again: ${JSON.stringify(leasePath)}.`,
+      `Sagax may already be using this data directory from another container (${ownerLabel(owner)}), which cannot be checked from here. ` +
+      (local ? retry : `If no Sagax runs in another container on this volume, delete this lease record and start again: ${JSON.stringify(leasePath)}.`),
     );
   }
   return busyLease(
-    `Sagax is already using this data directory (${ownerLabel(owner)}). Close the other instance first. If no Sagax is running, delete this lease record and start again: ${JSON.stringify(leasePath)}.`,
+    `Sagax is already using this data directory (${ownerLabel(owner)}). ` +
+    (local ? retry : `Close the other instance first. If no Sagax is running, delete this lease record and start again: ${JSON.stringify(leasePath)}.`),
   );
+}
+
+// Snapshot only completed elections from earlier launches. Once our new
+// token is published, no election for a previous token can retire it.
+function earlierReapers(dataDir) {
+  const prefix = LEASE_NAME + ".reap-";
+  try {
+    return readdirSync(dataDir).filter((name) => {
+      if (!name.startsWith(prefix)) return false;
+      const suffix = name.slice(prefix.length);
+      return UUID.test(suffix.slice(0, 36)) && /^(?:-[a-f0-9]{32})?$/.test(suffix.slice(36));
+    });
+  } catch {
+    return []; // Housekeeping must not prevent acquisition.
+  }
 }
 
 function acquireDataDirLeaseInternal(dataDir, options = {}) {
@@ -871,6 +893,7 @@ function acquireDataDirLeaseInternal(dataDir, options = {}) {
     const refusal = dataFormatRefusal(dataDir);
     if (refusal) throw leaseError(refusal);
     if (options.guardDelegatedChild !== false) assertNoLiveDelegatedChild(dataDir);
+    const leftovers = earlierReapers(dataDir);
     owner = newRecord(lock);
     const candidatePath = `${leasePath}.candidate-${owner.pid}-${owner.token}`;
     try {
@@ -884,6 +907,13 @@ function acquireDataDirLeaseInternal(dataDir, options = {}) {
         try {
           linkSync(candidatePath, leasePath);
           acquired = true;
+          for (const name of leftovers) {
+            try {
+              unlinkSync(join(dataDir, name));
+            } catch {
+              // Already gone or temporarily busy. Retry on the next launch.
+            }
+          }
           break;
         } catch (error) {
           if (error?.code !== "EEXIST") {
@@ -895,7 +925,7 @@ function acquireDataDirLeaseInternal(dataDir, options = {}) {
         if (!current) continue;
         if (!sameMachine(current)) {
           throw leaseError(
-            `This Sagax data directory is already owned by a process on another machine. Lease record: ${JSON.stringify(leasePath)}.${otherMachineAdvice(leasePath)}`,
+            `This Sagax data directory is already owned by a process on another machine (${ownerLabel(current)}). Lease record: ${JSON.stringify(leasePath)}.${otherMachineAdvice(leasePath)}`,
           );
         }
         if (ownerIsAlive(current, lock)) throw unsettledLeaseError(leasePath, current, lock);

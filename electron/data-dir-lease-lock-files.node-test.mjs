@@ -484,9 +484,7 @@ test("a delegated child this computer left under its old hostname cannot block a
   assert.equal(parent.release(), true);
 });
 
-// Another computer's boot, or this computer's earlier boot under another name:
-// the two cannot be told apart, so both still fail closed. The message now says
-// how to recover when no other computer shares the folder.
+// #11349. A different known ID still requires the foreign-host advice.
 test("a lease under another name from another boot still fails closed, and says how to recover", async () => {
   const { dataDir } = temporaryDirectory();
   const current = recordWrittenByThisProcess(dataDir);
@@ -497,6 +495,7 @@ test("a lease under another name from another boot still fails closed, and says 
   const planted = JSON.parse(readFileSync(leasePath, "utf8"));
   assert.throws(() => acquireDataDirLease(dataDir), (error) => {
     assert.match(error.message, /already owned by a process on another machine/i);
+    assert.ok(error.message.includes(foreign.host));
     assert.ok(error.message.includes(`delete ${JSON.stringify(leasePath)} and start again`));
     return true;
   });
@@ -508,6 +507,7 @@ test("a lease under another name from another boot still fails closed, and says 
   writeFileSync(childPath, JSON.stringify({ ...current, ...foreign }));
   assert.throws(() => acquireDataDirLease(dataDir), (error) => {
     assert.match(error.message, /delegated server on another machine/i);
+    assert.ok(error.message.includes(foreign.host));
     assert.ok(error.message.includes(`delete ${JSON.stringify(childPath)} and start again`));
     return true;
   });
@@ -647,10 +647,10 @@ test("process identity does not weaken exclusion: a live owner still blocks", (t
   // be checked from here, in either direction, so the verdict never depends on
   // which pid this namespace happens to hold: this process's own (the reported
   // case), another live one, or none. The same boot id still proves this
-  // computer. A matching machine ID alone cannot authorize recovery:
-  // keep the original refusal for a different host without a boot ID.
+  // computer. Use a legacy record without a machine ID to exercise the
+  // host and boot fallback independently of #11349.
   for (const pid of [process.pid, sleeper.pid, 999_999]) {
-    plantOver(dataDir, base, { pid, token: randomUUID(), pidns: "pid:[4026532001]", start: 12, host: `${hostname()}-sibling` });
+    plantOver(dataDir, base, { pid, mid: null, token: randomUUID(), pidns: "pid:[4026532001]", start: 12, host: `${hostname()}-sibling` });
     assert.throws(
       () => acquireDataDirLease(dataDir),
       base.boot === null ? /already owned by a process on another machine/i : /may already be using this data directory from another container \(process \d+ on .+-sibling\), which cannot be checked from here/i,
@@ -737,7 +737,17 @@ test("a record shaped like the reported one, from before the lock, is refused as
   const base = recordWrittenByThisProcess(dataDir);
   if (base.boot === null) return t.skip("no boot identity on this platform");
   const leasePath = path.join(dataDir, LEASE_NAME);
-  plantOver(dataDir, base, { ...OTHER_CONTAINER, pid: process.pid, token: randomUUID() });
+  // #11349. Manual recovery advice applies only to a legacy container
+  // without a machine ID. A known local ID must never suggest deletion.
+  if (base.mid) {
+    plantOver(dataDir, base, { ...OTHER_CONTAINER, pid: process.pid, token: randomUUID() });
+    assert.throws(() => acquireDataDirLease(dataDir), (error) => {
+      assert.match(error.message, /another container.*this computer/);
+      assert.doesNotMatch(error.message, /delete/i);
+      return true;
+    });
+  }
+  plantOver(dataDir, base, { ...OTHER_CONTAINER, mid: null, pid: process.pid, token: randomUUID() });
   const planted = readFileSync(leasePath, "utf8");
   assert.throws(() => acquireDataDirLease(dataDir), (error) => {
     assert.match(error.message, new RegExp(`from another container \\(process ${process.pid} on ${DEAD_CONTAINER}\\)`));
@@ -753,7 +763,8 @@ test("a live server in a sibling container sharing the volume is refused at once
   t.after(() => killHard(holder.child));
   // Its record as the sibling wrote it: another host name, another pid
   // namespace, and this reader's own pid. Only its lock can answer.
-  const record = reshapeRecord(dataDir, { ...OTHER_CONTAINER, pid: process.pid });
+  // Exercise the shared-boot fallback without the independent ID signal (#11349).
+  const record = reshapeRecord(dataDir, { ...OTHER_CONTAINER, mid: null, pid: process.pid });
   asReplacementContainer(t);
 
   const started = Date.now();

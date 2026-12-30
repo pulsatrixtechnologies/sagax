@@ -674,6 +674,8 @@ describe("the Claude layout's left column", () => {
     await act(async () => update.onSaved!());
     expect(actions.at(-1)).toMatchObject({ type: "showProjects", projectId: "plans" });
     expect(drawer).toHaveBeenCalledWith(false);
+    // The drawer is gone: focus is not pulled back onto its "+".
+    expect(document.activeElement).not.toBe(q("[data-places-organize] button"));
   });
 
   it("closes a phone's drawer on the place already on screen too (#10941)", async () => {

@@ -51,6 +51,8 @@ export function useCreation(returnFocus = "[data-places-organize] button", onNav
   const ids = orderedSidebarSections(zone, choices.map(choice => "create-" + choice.key));
   const ordered = ids.map(id => choices.find(choice => "create-" + choice.key === id)!);
   const dialog = projects && bot && creating ? <NewProjectDialog onClose={() => setCreating(false)} onCreated={(botId, projectId) => {
+    // The drawer leaves with the navigation: focus does not return to a control inside it.
+    if (onNavigate) wasCreating.current = false;
     setCreating(false);
     onNavigate?.();
     dispatch({ type: "showProjects", botId, projectId });

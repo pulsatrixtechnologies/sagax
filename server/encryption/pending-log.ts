@@ -43,6 +43,8 @@ export class PendingLog {
     this.bytes += size;
     this.count++;
     const rows = this.files.get(file) ?? [];
+    // A slice from a rewrite must not retain an entire opened block.
+    if (row.index !== undefined) row.line = Buffer.from(row.line, "utf16le").toString("utf16le");
     rows.push(row);
     this.files.set(file, rows);
     this.schedule();
@@ -67,6 +69,13 @@ export class PendingLog {
       const original = originals[index];
       if (!line && original) this.hold(file, { line: original, index });
     });
+  }
+
+  discard(matches: (file: string, line: string) => boolean): void {
+    for (const [file, rows] of this.files) {
+      const removed = rows.filter((row) => matches(file, row.line));
+      if (removed.length) this.release(file, removed);
+    }
   }
 
   scrub(dir: string, change: (line: string) => string | null): void {

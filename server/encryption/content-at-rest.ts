@@ -76,7 +76,7 @@ import {
   type FileKey,
   type SealedHeader,
 } from "./content-file-crypto.ts";
-import { contentAutoMigrate, contentEncryptionOn, contentKeyById, contentKeyForBot, contentKeyForOwner, contentKeyForThread, contentOwnerOfThread, onContentAtRest } from "../messages/message-db.ts";
+import { contentAutoMigrate, contentEncryptionOn, contentKeyById, contentKeyForBot, contentKeyForOwner, contentKeyForThread, contentOwnerOfBot, contentOwnerOfThread, onContentAtRest } from "../messages/message-db.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { PendingLog } from "./pending-log.ts";
 import { threadLogsForgotten } from "../threads/forgotten-threads.ts";
@@ -1314,13 +1314,8 @@ async function* originalsOf(file: string, start: number, end: number, onLocked: 
 /** Whether a physical line ends its block (or is no block's line): a cut after it splits none. */
 const endsBlock = (raw: string) => !raw.startsWith(BLOCK_PREFIX) || raw.length !== PLACEHOLDER_LENGTH;
 
-/** `items` rewritten as the migration wants them: sealed in blocks of
- * BLOCK_COMPACT under each record's key (on), or plain (off). A line that
- * does not open here is kept as it is. So is, with encryption on, a block
- * whose records' key is not available and a plain line in the same case
- * (`keep.plain`: the log is looked at again). At a change of hands the old
- * key may go right after: a block waits under the workspace's (in a log of
- * many conversations, only its rows whose own key is missing). */
+/** Migration keeps locked blocks for another pass. At handover the old key
+ * can disappear immediately, so missing keys use the append policy instead. */
 function rewriteLines(spec: SealedLogSpec, file: string, items: readonly LogItem[], on: boolean, keep: { plain: boolean }, handover = false): string[] {
   if (!on) return items.map((item) => item.original ?? item.raw);
   const out: string[] = [];
@@ -1866,6 +1861,11 @@ async function cleanStaleTemps(dirs: Iterable<string>): Promise<void> {
  * changed hands, an upload another thread still uses) is re-sealed under
  * that key first; the rest stays sealed under the destroyed key: erased. */
 function resealBeforeErase(owner: string, keyIds: readonly string[]): void {
+  pendingLog.discard((file, line) => {
+    const scope = logOf(file)?.scope(JSON.parse(line), file);
+    if (!scope) return false;
+    return ("thread" in scope ? contentOwnerOfThread(scope.thread) : "bot" in scope ? contentOwnerOfBot(scope.bot) : scope.owner) === owner;
+  });
   const doomed = new Set(keyIds);
   for (const root of roots) {
     let files: Array<{ path: string; scope: ContentScope }>;

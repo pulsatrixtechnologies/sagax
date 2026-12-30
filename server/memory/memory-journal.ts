@@ -234,7 +234,8 @@ function enqueue(botId: string, entry: MemoryJournalEntry): void {
       const file = journalFile(botId);
       // while the bot's key is missing the row waits under the workspace's
       const sealed = prepareLogAppend(file, [entry as unknown as Record<string, unknown>]);
-      if (sealed?.length) await appendLog(file, sealed.join("\n") + "\n", { mode: 0o600 });
+      if (!sealed?.length) return;
+      await appendLog(file, sealed.join("\n") + "\n", { mode: 0o600 });
       trimMemoryJournal(botId);
     })
     .catch((error: unknown) => {

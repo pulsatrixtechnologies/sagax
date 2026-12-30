@@ -477,6 +477,7 @@ export class EventBus {
     try {
       const lines = prepareLogAppend(file, records, plain);
       if (!lines?.length) {
+        if (lines) toolKeepSteps(threadId, records);
         if (warning && lines) this.pendingLogWarnings.delete(threadId);
         return;
       }

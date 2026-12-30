@@ -272,9 +272,11 @@ export function contentKeyForOwner(owner: string): LiveKey | null {
 /** The key a bot's memory takes: its owner's (organization server), else
  * the workspace's. */
 export function contentKeyForBot(botId: string): LiveKey | null {
-  let owner: string | null;
-  try { owner = botOwnerOf(botId); } catch { owner = null; }
-  return contentKeyForOwner(owner || WORKSPACE_OWNER);
+  return contentKeyForOwner(contentOwnerOfBot(botId));
+}
+
+export function contentOwnerOfBot(botId: string): string {
+  try { return botOwnerOf(botId) || WORKSPACE_OWNER; } catch { return WORKSPACE_OWNER; }
 }
 
 /** Whose a thread's content is now (its person, its bot's owner, the

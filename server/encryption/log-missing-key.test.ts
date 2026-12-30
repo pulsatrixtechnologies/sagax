@@ -324,3 +324,33 @@ it("drops an oversized row without displacing earlier or later rows", async () =
   expectSealed(file);
   expect(opened(file)).toMatchObject([{ msg: "harbor" }, { msg: "harbor again" }]);
 });
+
+it("keeps the first 4096 waiting rows across files", async () => {
+  await launch(["p1"], [WORKSPACE_OWNER, "p1"]);
+  const file = join(NATIVE_DIR, "t1.ndjson");
+  for (let msg = 0; msg < 4096; msg++) appendNative("t1", { dir: "in", source: "test", msg });
+  flushNativeLogs();
+  appendNative("t3", { dir: "out", source: "test", msg: "harbor overflow" });
+  expect(existsSync(file)).toBe(false);
+  await reopen();
+  await vi.waitFor(() => expect(existsSync(file)).toBe(true), { timeout: 5000 });
+  expectSealed(file);
+  const rows = opened(file);
+  expect(rows).toHaveLength(4096);
+  expect(rows.at(-1)).toMatchObject({ msg: 4095 });
+  expect(existsSync(join(NATIVE_DIR, "t3.ndjson"))).toBe(false);
+});
+
+it("does not restore pending content of an erased owner alongside a surviving decision", async () => {
+  owners.t3 = { owner: "p2", confidential: false };
+  await launch(["p1", "p2"], [WORKSPACE_OWNER, "p1", "p2"]);
+  appendDecision(DATA_DIR, decision("t1", "harbor"));
+  appendDecision(DATA_DIR, decision("t3", "meadow"));
+  recordMemoryChange("b1", { path: "MEMORY.md", actor: "person", via: "test", before: "harbor before", after: "harbor after" });
+  await Promise.all([flushDecisionLog(DATA_DIR), flushMemoryJournal("b1")]);
+  eraseContentOwner("p1");
+  await reopen();
+  await vi.waitFor(() => expect(existsSync(decisions())).toBe(true), { timeout: 2500 });
+  expect(opened(decisions())).toMatchObject([{ summary: "meadow" }]);
+  expect(existsSync(journalFile("b1"))).toBe(false);
+});

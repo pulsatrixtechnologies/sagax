@@ -263,7 +263,7 @@ export function SidebarProjects({ density, fold, onNavigate }: {
       {!rail && (roster ? (
         // The two controls belong to the heading: they show with its chevron, on the
         // heading only, and the heading stays lit while the pointer is on them.
-        <div className="group/projects relative [&:hover_[data-section-chevron]]:opacity-100 [&:hover_[data-sidebar-section-header]]:bg-sidebar-hover [&:hover_[data-sidebar-section-header]]:text-sidebar-ink">
+        <div className="group/projects relative [&:hover_[data-section-count]]:opacity-0 [&:hover_[data-section-chevron]]:opacity-100 [&:hover_[data-sidebar-section-header]]:bg-sidebar-hover [&:hover_[data-sidebar-section-header]]:text-sidebar-ink">
           <SidebarSectionHeader tight={density === "tight"} name={t("projects.title")} count={rows.length} collapsed={folded}
             attentionText={folded && waiting ? t(waiting === 1 ? "routinesOverview.trend.waitingOne" : "routinesOverview.trend.waiting", { count: waiting }) : undefined}
             attention={folded && waiting ? { waiting, unread: 0, working: 0 } : undefined}

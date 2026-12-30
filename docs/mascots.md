@@ -457,7 +457,7 @@ the bot's profile or of a pinned face:
 | What the bot does | State | What the engine draws |
 |---|---|---|
 | Nothing | `idle` | The bot's own face, as before |
-| A card or a question waits for the person (`activity: "waiting-on-you"`, an options card) | `waiting` | Leans, eyes as slits |
+| A card or a question waits for the person (`activity: "waiting-on-you"`, an options card) | `waiting` | Leans, eyes open: the engine's slits read as a bot asleep (`engineState`, #11390) |
 | The last step failed | `blocked` | An exclamation mark in the body's place |
 | A turn runs, nothing on screen yet | `thinking` | The bot's own body at work (never the engine's three dots, #5415); mount paths use `mountPose` (#5539) |
 | A turn runs, a step is on screen | `working` | Bent over its work; ribbons sweep round it (live only) |

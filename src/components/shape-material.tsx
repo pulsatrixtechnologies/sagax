@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AvatarDefinition } from "open-bot-avatar";
 import { mountAvatar, type AvatarOptions, type CanvasMaterial, type MountedAvatar } from "open-bot-avatar/dom";
 import type { ShapeMaterial } from "../../shared/mascot-look";
-import { AT_WORK, mountPose, type EnginePose } from "./shape-avatar";
+import { AT_WORK, engineState, mountPose, type EnginePose } from "./shape-avatar";
 import { materialStill, type MaterialStill } from "./shape-material-still";
 
 type CanvasMaterialName = Exclude<ShapeMaterial, "flat">;
@@ -113,7 +113,7 @@ export function canvasOptions({ definition, material, color, ink, depth, pose, f
     color,
     eyeColor: ink,
     ...(depth === undefined ? {} : { depth }),
-    state: mounted.state,
+    state: engineState(mounted.state),
     mood: mounted.mood,
     followPointer: follow,
     holdGaze: Boolean(holdGaze),

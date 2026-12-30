@@ -15,7 +15,7 @@
 // bodies are our own, baked from shared/mascot-geometry.json into
 // shared/shape-avatars.json by scripts/bake-engine-shapes.mjs. The gallery's
 // other avatars are shapes of their own in the picker (GALLERY_SHAPES).
-import { avatarFrame, getExample, validateAvatar, type AvatarDefinition, type AvatarFrame, type AvatarMood, type AvatarMotion, type AvatarMotionBlend, type AvatarState, type EyeMark, type FrameShape, type Matrix } from "open-bot-avatar";
+import { avatarFrame, getExample, stateDefinition, validateAvatar, type AvatarDefinition, type AvatarFrame, type AvatarMood, type AvatarMotion, type AvatarMotionBlend, type AvatarState, type EyeMark, type FrameShape, type Matrix } from "open-bot-avatar";
 import baked from "../../shared/shape-avatars.json" with { type: "json" };
 import type { MascotShape } from "../../shared/mascot-look.ts";
 import { isEngineAvatarDef, type EngineAvatarDef } from "../../shared/engine-avatar-def.ts";
@@ -180,6 +180,17 @@ export function enginePose(mood: ShapeMood, state: AvatarState = "idle", moodSet
   if (state !== "idle") return { state, mood: moodSetting === "happy" || state === "done" ? "happy" : "neutral", motion: null };
   const motion = moodSetting === "happy" ? "happy" : engineMood(mood);
   return { state: "idle", mood: motion === "happy" ? "happy" : "neutral", motion };
+}
+
+type EngineState = ReturnType<typeof stateDefinition>;
+const ENGINE_WAITING = stateDefinition("waiting");
+/** The engine's waiting (the lean, the sigh, the glance aside) with the eyes the mood gives it, open: the engine flattens
+ * them to slits for as long as the card is open, which reads as a bot asleep that nothing wakes (M-20261230-097, #11390). */
+const AWAKE_WAITING: EngineState = { ...ENGINE_WAITING, pose: (ctx) => ({ ...ENGINE_WAITING.pose(ctx), eyes: ctx.base.eyes }) };
+
+/** What the engine is handed for a state, wherever the app asks it for one (a still, the live loop, a material). */
+export function engineState(state: AvatarState): AvatarState | EngineState {
+  return state === "waiting" ? AWAKE_WAITING : state;
 }
 
 /**
@@ -375,7 +386,7 @@ export function stateStill(def: AvatarDefinition, state: AvatarState, mood: Avat
   const key = `${state}|${mood}|${depth ?? ""}`;
   let still = byKey.get(key);
   if (!still) {
-    const frame = avatarFrame(def, { state, mood, reducedMotion: true, ...(depth === undefined ? {} : { depth }) });
+    const frame = avatarFrame(def, { state: engineState(state), mood, reducedMotion: true, ...(depth === undefined ? {} : { depth }) });
     still = {
       paths: frame.paths.map((path): StillPath => [path.id, path.d, path.evenOdd, path.box.w * path.box.h]),
       root: frame.root,

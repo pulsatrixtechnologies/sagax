@@ -133,6 +133,7 @@ import { applicationsDirectory as linuxApplicationsDirectory, createLinuxAppLaun
 import { createProxyCredentialStore, createProxyCredentials, proxyPasswordAnswerScript, proxyPasswordPage } from "./proxy-credentials.mjs";
 import { createLocalModelKeyStore } from "./local-model-keys.mjs";
 import { createLocalVm } from "./local-vm.mjs";
+import { showLeaseStartupError } from "./data-dir-lease-dialog.mjs";
 import { acquireDataDirLease } from "./data-dir-lease.mjs";
 import { setWindowsLeaseLanguageProvider } from "./windows-lease-permissions.mjs";
 import { defaultDataDir, fetchEnvironmentDescriptor, isAppLink, URL_SCHEME } from "./legacy-names.mjs";
@@ -5752,10 +5753,7 @@ app.whenReady().then(async () => {
       }));
       runningDataDir = bootDataDir;
     } catch (error) {
-      dialog.showErrorBox(
-        "Sagax could not start safely",
-        error?.message ?? "Another process is using this Sagax data folder.",
-      );
+      showLeaseStartupError(dialog, error);
       app.quit();
       return;
     }
@@ -5928,10 +5926,7 @@ app.whenReady().then(async () => {
         desktopDataDirLease = acquireDataDirLeaseFor(desktopDataDir());
         runningDataDir = desktopDataDir();
       } catch (error) {
-        dialog.showErrorBox(
-          "Sagax could not start safely",
-          error?.message ?? "Another process is using this Sagax data folder.",
-        );
+        showLeaseStartupError(dialog, error);
         app.quit();
         return;
       }

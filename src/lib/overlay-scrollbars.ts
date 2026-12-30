@@ -82,8 +82,12 @@ export function queryOpenOverlays(doc: Document): NodeListOf<Element> {
 function fixedOrigin(target: Element, win: Window) {
   if (target !== target.ownerDocument.body) {
     const style = win.getComputedStyle(target);
-    if ([style.transform, style.translate, style.scale, style.rotate, style.filter, style.perspective]
-      .some(value => value && value !== "none") || /layout|paint|strict|content/.test(style.contain)) {
+    const establishesOrigin = ["transform", "translate", "scale", "rotate", "filter", "perspective", "backdrop-filter"];
+    const pending = style.getPropertyValue("will-change").split(",").map(value => value.trim());
+    if (establishesOrigin.some(property => {
+      const value = style.getPropertyValue(property);
+      return (value && value !== "none") || pending.includes(property);
+    }) || /layout|paint|strict|content/.test(style.contain)) {
       const rect = target.getBoundingClientRect();
       return { x: rect.left + target.clientLeft - target.scrollLeft, y: rect.top + target.clientTop - target.scrollTop };
     }
@@ -202,7 +206,7 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     const target = host(el);
     const style = win!.getComputedStyle(el);
     return {
-      target, rect: el.getBoundingClientRect(), layer: String(scrollerLayer(el, target, win!)),
+      target, layer: String(scrollerLayer(el, target, win!)),
       ink: style.getPropertyValue("--color-ink").trim(),
       top: parseFloat(style.getPropertyValue("--glass-top")) || 0,
       bottom: parseFloat(style.getPropertyValue("--glass-bottom")) || 0,
@@ -221,7 +225,9 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
   function tracks(el: Element) {
     // Content can grow without resizing the viewport. Keep overflow live.
     const info = track ??= measureTrack(el);
-    const { rect, top, bottom, rtl } = info;
+    const { top, bottom, rtl } = info;
+    // A sibling can move the scroller without triggering ResizeObserver.
+    const rect = el.getBoundingClientRect();
     const x = info.x && overflows(el, "x");
     const y = info.y && overflows(el, "y");
     return {
@@ -341,11 +347,8 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
   };
 
   let edgeTarget: EventTarget | null = null;
-  const edges: { el: Element; rect: DOMRect; rtl: boolean; x: boolean; y: boolean }[] = [];
+  const edges: { el: Element; rtl: boolean; x: boolean; y: boolean }[] = [];
   const resetEdges = () => { edgeTarget = null; edges.length = 0; };
-  const edgeResize = new win.ResizeObserver(() => {
-    for (const edge of edges) edge.rect = edge.el.getBoundingClientRect();
-  });
   const edgeAttributes = new win.MutationObserver(resetEdges);
 
   /** Cache candidates, not the hit: the pointer can reach either edge on the same target. */
@@ -354,7 +357,6 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     if (target !== edgeTarget) {
       edgeTarget = target;
       edges.length = 0;
-      edgeResize.disconnect();
       edgeAttributes.disconnect();
       for (let el: Element | null = target; el && el !== doc.documentElement; el = el.parentElement) {
         edgeAttributes.observe(el, { attributeFilter: ["style", "class", "dir"] });
@@ -362,12 +364,12 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
         const horizontal = scrollsOn(style, "x");
         const vertical = scrollsOn(style, "y");
         if (!vertical && !horizontal) continue;
-        edgeResize.observe(el);
-        edges.push({ el, rect: el.getBoundingClientRect(), rtl: style.direction === "rtl", x: horizontal, y: vertical });
+        edges.push({ el, rtl: style.direction === "rtl", x: horizontal, y: vertical });
       }
     }
     for (const edge of edges) {
-      const { el, rect, rtl } = edge;
+      const { el, rtl } = edge;
+      const rect = el.getBoundingClientRect();
       const near = rtl ? x - rect.left <= HOVER_STRIP_PX : rect.right - x <= HOVER_STRIP_PX;
       if (edge.y && near && y >= rect.top && y <= rect.bottom && overflows(el, "y")) return el;
       if (edge.x && rect.bottom - y <= HOVER_STRIP_PX && x >= rect.left && x <= rect.right && overflows(el, "x")) return el;
@@ -401,7 +403,6 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
 
   const onLeaveWindow = () => {
     resetEdges();
-    edgeResize.disconnect();
     edgeAttributes.disconnect();
     if (!hovering) return;
     hovering = false;
@@ -474,7 +475,6 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
   return () => {
     resize.disconnect();
     attributes.disconnect();
-    edgeResize.disconnect();
     edgeAttributes.disconnect();
     for (const off of listeners) off();
     clearIdle();

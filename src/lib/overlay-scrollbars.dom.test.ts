@@ -64,7 +64,7 @@ describe("installOverlayScrollbars", () => {
   it("shares one track measurement across axes and successive scroll frames", () => {
     scroller.style.overflowX = "auto";
     Object.defineProperties(scroller, { scrollWidth: { value: 900 }, clientWidth: { value: 300 } });
-    const rect = vi.spyOn(scroller, "getBoundingClientRect");
+    const style = vi.spyOn(window, "getComputedStyle");
     wheel();
     scroll();
     vi.advanceTimersByTime(20);
@@ -72,8 +72,75 @@ describe("installOverlayScrollbars", () => {
     scroller.scrollTop = 450;
     scroll();
     vi.advanceTimersByTime(20);
-    expect(rect).toHaveBeenCalledTimes(1);
+    // One style read for the track and one for its stacking context.
+    const reads = style.mock.calls.filter(([element]) => element === scroller);
+    style.mockRestore();
+    expect(reads).toHaveLength(2);
     expect(document.querySelector<HTMLElement>('[data-overlay-scrollbar-part="y"]')!.style.top).toBe("30px");
+  });
+
+  function pushScrollerDown() {
+    const sibling = document.createElement("div");
+    sibling.style.height = "100px";
+    scroller.before(sibling);
+    // happy-dom has no layout engine. Model the shift without a resize.
+    const rect = scroller.getBoundingClientRect();
+    scroller.getBoundingClientRect = () => ({ ...rect, top: 100, y: 100, bottom: 200 });
+    return sibling;
+  }
+
+  it("moves the thumb when a sibling pushes the scroller down without resizing it", () => {
+    wheel();
+    scroll();
+    vi.advanceTimersByTime(20);
+    const thumb = document.querySelector<HTMLElement>('[data-overlay-scrollbar-part="y"]')!;
+    expect(thumb.style.top).toBe("2px");
+    const sibling = pushScrollerDown();
+    try {
+      scroll();
+      vi.advanceTimersByTime(20);
+      expect(thumb.style.top).toBe("102px");
+    } finally {
+      sibling.remove();
+    }
+  });
+
+  it("detects the edge on the same pointer target after a sibling moves it", () => {
+    const move = (clientX: number, clientY: number) => {
+      scroller.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX, clientY }));
+      vi.advanceTimersByTime(20);
+    };
+    move(100, 50);
+    expect(scroller.classList.contains(SCROLLING_CLASS)).toBe(false);
+    const sibling = pushScrollerDown();
+    try {
+      move(299, 150);
+      expect(scroller.classList.contains(SCROLLING_CLASS)).toBe(true);
+    } finally {
+      sibling.remove();
+    }
+  });
+
+  it.each([
+    ["will-change", "opacity, transform", "22px"],
+    ["backdrop-filter", "blur(4px)", "22px"],
+    ["will-change", "opacity", "102px"],
+  ])("positions a thumb inside a dialog with %s set to %s", (property, value, top) => {
+    const dialog = document.createElement("dialog");
+    dialog.open = true;
+    dialog.style.setProperty(property, value);
+    document.body.appendChild(dialog);
+    dialog.appendChild(scroller);
+    dialog.getBoundingClientRect = () => new DOMRect(0, 80, 320, 160);
+    scroller.getBoundingClientRect = () => new DOMRect(0, 100, 300, 100);
+    try {
+      wheel();
+      scroll();
+      vi.advanceTimersByTime(20);
+      expect(dialog.querySelector<HTMLElement>('[data-overlay-scrollbar-part="y"]')!.style.top).toBe(top);
+    } finally {
+      dialog.remove();
+    }
   });
 
   it("reuses the pointer target's ancestors but checks the new coordinates", () => {

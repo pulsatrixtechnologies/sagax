@@ -4099,6 +4099,46 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 /* #10232: while customizing, the floating trays (search, hidden, save bar)
    reserve their measured height at the foot of the app shell, so they cover
    no row of the app: the shell lifts instead (UiCustomizeChrome measures). */
+/* Budget the whole stack. Aim for half the normal conversation: allow 7rem
+   for half the header, frame and composer, then subtract the extra rows
+   that exist only in Customize. The two trays scroll and Save stays put. */
+[data-ui-customize-chrome] {
+  --customize-budget: min(40dvh, max(12rem, 50dvh - 7rem - var(--customize-drops, 0px) - var(--customize-title, 0px)));
+  max-height: var(--customize-budget);
+}
+/* Keep the first Restore and the first open setting in view. At the
+   12rem floor, leave 2.5rem for Save and .75rem for gaps and padding. */
+@media (min-height: 500px) {
+  [data-ui-customize-chrome] [data-ui-customize-hidden] {
+    min-height: 5rem;
+  }
+  [data-ui-customize-chrome]:has(details[open]):has([data-ui-customize-hidden]) {
+    --customize-extra: max(0px, var(--customize-budget) - 12rem);
+    gap: min(0.5rem, 0.25rem + var(--customize-extra) / 4);
+    padding-bottom: min(0.75rem, 0.25rem + var(--customize-extra) / 2);
+  }
+  [data-ui-customize-chrome]:has([data-ui-customize-hidden]) details[open] {
+    /* Restore the usual padding once the gaps reach their normal size. */
+    --row-padding: clamp(0.125rem, (var(--customize-extra) - 1rem) / 2, 0.5rem);
+    min-height: calc(3.5rem + 2 * var(--row-padding));
+    padding-block: var(--row-padding);
+  }
+}
+/* A two-line composer can otherwise clip against the top of a short pane. */
+@media (max-height: 560px) {
+  [data-ui-customize-active] [data-composer-dock] [data-composer-shell] {
+    padding-bottom: min(1rem, var(--composer-bottom-space, 48px));
+  }
+}
+[data-ui-customize-active]:has([data-composer-drop]) [data-ui-customize-chrome] {
+  --customize-drops: 4rem;
+}
+[data-ui-customize-active]:has([data-title-second-row]) [data-ui-customize-chrome] {
+  --customize-title: 3.5rem;
+}
+[data-composer-customize="1"] [data-composer-backdrop] {
+  bottom: 0;
+}
 [data-ui-customize-active] #root > :first-child {
   padding-bottom: var(--ui-customize-chrome, 0px);
 }

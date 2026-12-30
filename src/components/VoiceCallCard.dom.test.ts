@@ -52,3 +52,23 @@ describe("collapsed voice call line", () => {
     expect(container.textContent).toContain("Voice chat · 00:34");
   });
 });
+
+describe("a call line with a pasted link", () => {
+  it("shows the link's words and copies its address, like the chat bubble's Copy", async () => {
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    const link = "[docs](https://example.com/guide)";
+    await act(async () => root.render(createElement(VoiceCallCard, {
+      threadId: "t1", botName: "Nimbus", callId: "call-1", forceOpen: true,
+      messages: [
+        { id: "u1", role: "user", kind: "text", text: "see", at, voiceCall: { callId: "call-1" } },
+        { id: "u2", role: "user", kind: "text", text: `see the ${link}`, at: at + 1_000, voiceCall: { callId: "call-1", continues: true } },
+        { id: "b1", role: "bot", kind: "text", text: "hi back", at: at + 2_000 },
+      ] as Message[],
+    })));
+    expect(container.querySelector("[data-mid='u2'] .chat-text")!.textContent).toBe("see the docs");
+    expect(container.textContent).not.toContain("](");
+    await act(async () => { container.querySelector<HTMLButtonElement>("button[role='menuitem']")!.click(); });
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(`You: see the ${link}\nNimbus: hi back`);
+    writeText.mockRestore();
+  });
+});

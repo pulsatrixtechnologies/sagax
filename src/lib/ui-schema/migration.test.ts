@@ -6,6 +6,7 @@ import { UI_LAYOUT_KEY, ZONE_IDS } from "../ui-layout/types";
 import { PAGE_ELEMENTS } from "./pages";
 
 const prefixes = {
+  teamMenu: "work.teamMenu",
   projectTabs: "work.projectTabs",
   creationTools: "work.creationTools",
   creationFilters: "work.creationFilters",
@@ -25,7 +26,7 @@ const prefixes = {
   keptTools: "chat.keptTools",
   keptBulk: "chat.keptBulk",
   keptRow: "chat.keptRow",
-  videoTools: "chat.videoTools", diagramTools: "chat.diagramTools",
+  videoTools: "chat.videoTools", diagramTools: "chat.diagramTools", pdfTools: "chat.pdfTools",
   composerBar: "chat.composer", composerContext: "chat.context", home: "chat.home", library: "work.library", conversationHeader: "chat.header", sidebar: "shell.sidebar",
   botPage: "bot.page", botPanelSections: "bot.sections", botPanelButtons: "bot.buttons", places: "shell.places",
 };

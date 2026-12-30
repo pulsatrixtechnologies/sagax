@@ -1,8 +1,14 @@
 // Sidebar team sections (#1388 slice P1): list, rename, delete, membership.
+import { isEmptyTeam, type TeamOccupancy } from "../../shared/team-occupancy.ts";
 import { z } from "zod";
 import { botListBound } from "../bots/workspace-bot-limit.ts";
+import type { DepartmentLayoutReport } from "../../shared/team-setup.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
-import type { BotRecord } from "../store.ts";
+import type { TeamComputers } from "../computer/team-computers.ts";
+import type { RemoteHostTeams } from "../remote-support/remote-host-teams.ts";
+import type { SectionChannels } from "../rooms/section-channels.ts";
+import { sameTeamLink } from "../rooms/section-link.ts";
+import type { BotRecord, Store } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const createSidebarSectionSchema = (bound: number) => z.object({
@@ -10,7 +16,12 @@ const createSidebarSectionSchema = (bound: number) => z.object({
   botIds: z.array(z.string().regex(/^[\w-]+$/)).max(bound).default([]),
 }).strict();
 
+const layoutReportSchema = z.object({ at: z.number().finite(), device: z.string().regex(/^[\w-]{1,64}$/), edited: z.boolean() }).strict();
+
 export interface SidebarSectionsRouteDeps {
+  /** Solo only (#11180): a device says its departments were changed by hand
+   * since the latest department plan. */
+  reportLayout?(report: DepartmentLayoutReport): void;
   sections(): readonly string[];
   /** #2045: the teams this caller may see and manage (their own on an
    * organization server). Every other team answers as if it did not exist. */
@@ -26,6 +37,8 @@ export interface SidebarSectionsRouteDeps {
   /** Throws Error & { status: 409 } when a team computer change is unsafe. */
   assertTeamComputerChangeIdle(before: BotRecord, after: BotRecord): void;
   teamComputerForSection(section: string, auth?: RequestAuth): unknown;
+  sectionContent(section: string, auth: RequestAuth): Pick<TeamOccupancy, "instructions" | "memory" | "settings">;
+  sectionOccupied(section: string, auth: RequestAuth): boolean;
   deleteSection(section: string, auth: RequestAuth): string | null;
   renameSection(section: string, nextName: string, auth: RequestAuth): string | null;
   updateTeamMembers(
@@ -47,6 +60,35 @@ export interface SidebarSectionsRouteDeps {
   onSectionRenamed?(from: string, to: string, auth: RequestAuth): void;
 }
 
+/** Single and bulk deletion resolve the same owner and stable team id. */
+export function sectionDeletion({ store, sectionChannels, teamComputers, remoteHostTeams, localPrincipalId, ownedBy }: {
+  store: Pick<Store, "bots" | "groups" | "deleteSection" | "deleteSectionForOwner">;
+  sectionChannels: Pick<SectionChannels, "byNameForOwner"> | null;
+  teamComputers: Pick<TeamComputers, "forSection">;
+  remoteHostTeams: Pick<RemoteHostTeams, "forPrincipal">;
+  localPrincipalId: () => string;
+  ownedBy: (bot: BotRecord, owner: string) => boolean;
+}): Pick<SidebarSectionsRouteDeps, "sectionIdFor" | "teamComputerForSection" | "sectionOccupied" | "deleteSection"> {
+  const principal = (auth: RequestAuth) => auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
+  const sectionIdFor = (name: string, auth: RequestAuth) => sectionChannels?.byNameForOwner(name, principal(auth))?.id;
+  return {
+    sectionIdFor,
+    teamComputerForSection: (name, auth) => teamComputers.forSection(name, auth ? sectionIdFor(name, auth) : undefined),
+    sectionOccupied: (name, auth) => {
+      const owner = principal(auth);
+      const record = sectionChannels?.byNameForOwner(name, owner);
+      if (sectionChannels && (!record || record.members.length)) return true;
+      const link = { name, id: record?.id };
+      return store.bots.some(bot => sameTeamLink(bot, link) && (!sectionChannels || ownedBy(bot, owner)))
+        || store.groups.some(group => sameTeamLink(group, link))
+        || [...remoteHostTeams.forPrincipal(owner).values()].some(host => sameTeamLink(host, link));
+    },
+    deleteSection: (name, auth) => sectionChannels
+      ? store.deleteSectionForOwner(name, principal(auth), sectionIdFor(name, auth)) ?? null
+      : store.deleteSection(name) ?? null,
+  };
+}
+
 export function createSidebarSectionsRoutes(deps: SidebarSectionsRouteDeps): RouteHandler {
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     if (!path.startsWith("/api/sidebar-sections")) return PASS;
@@ -56,8 +98,32 @@ export function createSidebarSectionsRoutes(deps: SidebarSectionsRouteDeps): Rou
       const found = deps.bot(id);
       return Boolean(found && deps.mayFile && !deps.mayFile(auth, found));
     });
+    const occupancy = (name: string): TeamOccupancy => {
+      // A visible shared team may belong to someone else. Do not look up
+      // computer or storage details when the viewer cannot remove it.
+      if (deps.sectionOccupied(name, auth)) return { members: true };
+      return { computer: Boolean(deps.teamComputerForSection(name, auth)), ...deps.sectionContent(name, auth) };
+    };
+    const snapshot = () => {
+      const sections = listed();
+      return { sections, occupancy: Object.fromEntries(sections.map(name => [name, occupancy(name)])) };
+    };
     if (path === "/api/sidebar-sections" && method === "GET") {
+      if (url.searchParams.get("empty") === "1") return json(res, 200, snapshot());
       return json(res, 200, { sections: listed() });
+    }
+    if (path === "/api/sidebar-sections" && method === "DELETE" && url.searchParams.get("empty") === "1") {
+      const parsed = z.object({ sections: z.array(z.string().trim().min(1).max(60)).nonempty() }).strict().safeParse(await readBody(req));
+      if (!parsed.success) return json(res, 400, { error: "Choose the teams to check" });
+      const removed: string[] = [];
+      for (const name of new Set(parsed.data.sections)) {
+        // Ordinary deletion moves members to General. Never do that on cleanup.
+        if (!mine(name) || !isEmptyTeam(occupancy(name))) continue;
+        if (deps.deleteSection(name, auth)) continue;
+        deps.onSectionRemoved?.(name, auth);
+        removed.push(name);
+      }
+      return json(res, 200, { ...snapshot(), removed });
     }
     if (path === "/api/sidebar-sections" && (method === "PATCH" || method === "DELETE")) {
       const section = url.searchParams.get("section")?.trim();
@@ -83,6 +149,13 @@ export function createSidebarSectionsRoutes(deps: SidebarSectionsRouteDeps): Rou
       if (nextName === null) deps.onSectionRemoved?.(section, auth);
       else deps.onSectionRenamed?.(section, nextName, auth);
       return json(res, 200, { sections: listed() });
+    }
+    if (method === "PUT" && path === "/api/sidebar-sections" && url.searchParams.get("layout") === "1") {
+      if (!deps.reportLayout) return json(res, 404, { error: "This server keeps the layout itself" });
+      const parsed = layoutReportSchema.safeParse(await readBody(req));
+      if (!parsed.success) return json(res, 400, { error: "Provide at, device and edited" });
+      deps.reportLayout(parsed.data);
+      return json(res, 200, { ok: true });
     }
     if (method === "PUT" && path === "/api/sidebar-sections") {
       const section = url.searchParams.get("section")?.trim();

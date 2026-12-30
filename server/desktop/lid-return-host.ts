@@ -29,6 +29,7 @@ const DESKTOP_WRITE = "mcp__sagax-desktop__write_file";
 
 type Bot = { id: string; color?: string; name?: string; modelSelection?: { instanceId?: string } };
 type Host = {
+  bus: { publish: NonNullable<LidReturnHost["publishWait"]> };
   turnStartFor?: LidReturnHost["turnStartFor"];
   store: {
     bot(id: string): Bot | undefined;
@@ -89,6 +90,7 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
     return inWords("deny") ?? onTool("deny") ?? inWords("ask") ?? onTool("ask");
   };
   return {
+    publishWait: event => host().bus.publish(event),
     turnStartFor: threadId => host().turnStartFor?.(threadId) ?? "person",
     threadOpen,
     rule,

@@ -4,7 +4,7 @@
 // answered but returned PASS by mistake cannot let a second handler run.
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
 import {
@@ -124,5 +124,23 @@ describe("pre-auth route table dispatch", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true });
     expect(seen).toEqual(["null"]);
+  });
+});
+
+// The packaged server can load a second copy of this module (the source one
+// beside the bundle). A handler from that copy must still be able to decline:
+// with a private symbol per copy the router took its PASS for an answer and
+// the request was never answered (#11338).
+describe("two copies of the route table", () => {
+  it("agree on PASS, so a handler from the other copy can decline", async () => {
+    vi.resetModules();
+    const other = await import("./table.ts");
+    expect(other.dispatchRoutes).not.toBe(dispatchRoutes);
+    expect(other.PASS).toBe(PASS);
+
+    const { base, outcomes } = await serve([async () => other.PASS as unknown as typeof PASS]);
+    const response = await fetch(`${base}/api/health`);
+    expect(response.status).toBe(404);
+    expect(outcomes).toEqual([false]);
   });
 });

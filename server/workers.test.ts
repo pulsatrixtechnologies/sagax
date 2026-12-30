@@ -1,3 +1,4 @@
+import { hostSource, serverSource } from "./testing/host-source.ts";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { RouteContext } from "./routes/table.ts";
@@ -732,10 +733,14 @@ describe("workers", () => {
     });
 
     it("server/index.ts hands the two lists live to every module that reads them", () => {
-      const index = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+      const index = serverSource();
       // `registeredWorkers,` in an object built once is the list as it was at boot: empty, forever
       expect(index.match(/^\s+(?:registeredWorkers|queuedWorkerTurns),\s*$/gm) ?? []).toEqual([]);
-      expect(index.match(/^\s+get registeredWorkers\(\) \{ return registeredWorkers; \},$/gm)?.length).toBe(4);
+      expect(index.match(/get registeredWorkers\(\) \{ return registeredWorkers; \},/g)?.length).toBe(4);
+      for (const file of ["application-routes.ts", "group-turn-wiring.ts"]) {
+        expect(hostSource(file)).toContain("get registeredWorkers() { return liveDeps.registeredWorkers; }");
+      }
+      expect(hostSource("group-turn-wiring.ts")).toContain("get queuedWorkerTurns() { return liveDeps.queuedWorkerTurns; }");
       for (const leaf of ["./turns/start-turn-prepare-validate.ts", "./turns/group-member-turn-prepare.ts"]) {
         const source = readFileSync(new URL(leaf, import.meta.url), "utf8");
         // a factory that unpacks its host once would freeze the list the same way

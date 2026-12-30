@@ -191,6 +191,90 @@ test("macOS never uses critical urgency (no critical-alerts entitlement)", () =>
   assert.equal(made[0].options.urgency, "normal");
 });
 
+test("an approval banner carries one Deny action and that tap does not open the window", () => {
+  const { FakeNotification, made } = fakeNotificationClass();
+  const { win, calls } = fakeWindow();
+  const acted = [];
+  const attention = createDesktopAttention({
+    platform: "darwin",
+    app: fakeApp().app,
+    Notification: FakeNotification,
+    getWindow: () => win,
+    onClick: () => {},
+    onAction: (id, action, target) => acted.push({ id, action, target }),
+  });
+  attention.notify({
+    id: "n1",
+    title: "Scout",
+    body: "Run echo hi",
+    actions: [{ type: "button", text: "Refuser" }, { type: "button", text: "Allow" }],
+    target: { botId: "scout", threadId: "t1", requestId: "r1" },
+  });
+  assert.deepEqual(made[0].options.actions, [{ type: "button", text: "Refuser" }]);
+  made[0].handlers.action(null, 0);
+  assert.deepEqual(acted, [{ id: "n1", action: "deny", target: { botId: "scout", threadId: "t1", requestId: "r1" } }]);
+  assert.deepEqual(calls, []);
+  made[0].handlers.action(null, 0);
+  assert.equal(acted.length, 1);
+});
+
+test("a chat banner has no action buttons", () => {
+  const { FakeNotification, made } = fakeNotificationClass();
+  const attention = createDesktopAttention({
+    platform: "win32",
+    app: fakeApp().app,
+    Notification: FakeNotification,
+    getWindow: () => null,
+    onClick: () => {},
+    onAction: () => {},
+  });
+  attention.notify({ id: "n1", title: "Scout", body: "hello" });
+  assert.equal(made[0].options.actions, undefined);
+});
+
+test("a relaunch reposts the Deny action and a tap still denies without opening the window", async () => {
+  const { MacNote, made } = macNotificationClass([]);
+  const store = memoryStore();
+  const first = createDesktopAttention({
+    platform: "darwin",
+    app: fakeApp().app,
+    Notification: MacNote,
+    getWindow: () => null,
+    onClick: () => {},
+    onAction: () => {},
+    store,
+    setTimeout: () => {},
+  });
+  first.notify({
+    id: "n1",
+    title: "Scout",
+    body: "Run echo hi",
+    replaceId: "sagax:chat:t1",
+    actions: [{ type: "button", text: "Deny" }],
+    target: { botId: "scout", threadId: "t1", requestId: "r1" },
+  });
+  assert.deepEqual(store.value.records["sagax:chat:t1"].actions, [{ type: "button", text: "Deny" }]);
+  const { MacNote: Again, made: reposted } = macNotificationClass([]);
+  const { win, calls } = fakeWindow();
+  const acted = [];
+  const second = createDesktopAttention({
+    platform: "darwin",
+    app: fakeApp().app,
+    Notification: Again,
+    getWindow: () => win,
+    onClick: () => {},
+    onAction: (id, action, target) => acted.push({ id, action, target }),
+    store,
+    setTimeout: () => {},
+  });
+  assert.deepEqual(await second.adoptDelivered(), { adopted: 0, reposted: 1 });
+  assert.deepEqual(reposted[0].options.actions, [{ type: "button", text: "Deny" }]);
+  reposted[0].handlers.action({ actionIndex: 0 });
+  assert.deepEqual(acted, [{ id: "n1", action: "deny", target: { botId: "scout", threadId: "t1", requestId: "r1" } }]);
+  assert.deepEqual(calls, []);
+  assert.equal(made.length >= 1, true);
+});
+
 test("macOS carries subtitle, replace id, avatar icon and hasReply", () => {
   const { FakeNotification, made } = fakeNotificationClass();
   const replies = [];
@@ -378,4 +462,124 @@ test("the delivery probe reports delivered or not-delivered from Notification Ce
   await timers.pop()();
   assert.equal(await found, "delivered");
   assert.equal(attention.deliveryStatus().state, "delivered");
+});
+
+test("a Windows action reaches only the posting account even while its page loads", async () => {
+  const { EventEmitter } = await import("node:events");
+  const { createBannerDelivery } = await import("./banner-delivery.mjs");
+  const sent = [];
+  const origin = "https://posting.example";
+  const frame = { url: origin, send: (...args) => sent.push(args) };
+  const page = { isDestroyed: () => false, mainFrame: frame };
+  const pages = { homeOrigin: () => origin, originOf: () => origin, contentsFor: key => key === origin ? page : null };
+  const ipc = new EventEmitter();
+  const delivery = createBannerDelivery({ ipc, pages: () => pages, allowed: () => true });
+  const target = { threadId: "thread", requestId: "request" };
+  const deny = () => delivery.deliver("notice", "deny", target, () => origin, new AbortController().signal);
+  const event = { sender: page, senderFrame: frame };
+  const first = deny();
+  assert.deepEqual(sent, []);
+  ipc.emit("desktop:notification-ready", event, true);
+  assert.deepEqual(sent, [["desktop:notification-action", "notice", "deny", target, 1]]);
+  ipc.emit("desktop:notification-received", event, 1);
+  assert.equal(await first, true);
+  ipc.emit("desktop:notification-ready", event, false);
+  const second = deny();
+  pages.contentsFor = () => null;
+  ipc.emit("desktop:notification-ready", event, true);
+  assert.equal(await second, false);
+  assert.equal(sent.length, 1);
+});
+
+/** A chat banner with Deny, tapped; the handoff stays open until `answer`. */
+function tappedDeny(options = {}) {
+  const { MacNote, made } = macNotificationClass([]);
+  const store = memoryStore();
+  const taps = [];
+  const attention = createDesktopAttention({
+    platform: "darwin", app: fakeApp().app, Notification: MacNote, getWindow: () => null, onClick: () => {}, store, setTimeout: () => {},
+    onAction: (_id, _action, target, address, signal) => new Promise((answer) => { taps.push({ target, origin: address(), signal, answer }); }),
+    ...options,
+  });
+  const ask = (id, requestId) => attention.notify({
+    id, title: "Scout", body: requestId, replaceId: "sagax:chat:t1", withdrawKey: `approval:t1:${requestId}`, origin: "https://org.example",
+    actions: [{ type: "button", text: "Deny" }], target: { threadId: "t1", requestId },
+  });
+  ask("n1", "r1");
+  made[0].handlers.action({ actionIndex: 0 });
+  const bodies = () => Object.values(store.value.records).map((rec) => rec.body);
+  return { attention, made, taps, ask, bodies };
+}
+const settled = () => new Promise((done) => setImmediate(done));
+
+test("a newer notification of the same chat does not cancel a Deny on its way", async () => {
+  const { attention, made, taps, bodies } = tappedDeny();
+  attention.notify({ id: "n2", title: "Scout", body: "later news", replaceId: "sagax:chat:t1", target: { threadId: "t1" } });
+  assert.equal(taps[0].signal.aborted, false);
+  assert.deepEqual(bodies().sort(), ["later news", "r1"], "a quit now still remembers the Deny");
+  taps[0].answer(true);
+  await settled();
+  assert.deepEqual(bodies(), ["later news"]);
+  assert.equal(made.length, 2);
+});
+
+test("a replaced Deny that fails comes back beside the newer notification, once per request", async () => {
+  const other = tappedDeny();
+  other.ask("n2", "r2");
+  other.taps[0].answer(false);
+  await settled();
+  assert.deepEqual(other.bodies().sort(), ["r1", "r2"]);
+  assert.equal(other.made.length, 3);
+  assert.notEqual(other.made[2].options.id, "sagax:chat:t1", "the newer notification keeps its place");
+  other.made[2].handlers.action({ actionIndex: 0 });
+  assert.equal(other.taps[1].target.requestId, "r1");
+
+  const same = tappedDeny();
+  same.ask("n2", "r1");
+  same.taps[0].answer(false);
+  await settled();
+  assert.equal(same.made.length, 2, "the newer notification already offers this request's Deny");
+  assert.deepEqual(same.bodies(), ["r1"]);
+});
+
+test("a request settled elsewhere still cancels its Deny after a newer notification", async () => {
+  const { attention, taps, made, bodies } = tappedDeny();
+  attention.notify({ id: "n2", title: "Scout", body: "later news", replaceId: "sagax:chat:t1" });
+  attention.withdraw("approval:t1:r1");
+  assert.equal(taps[0].signal.aborted, true);
+  taps[0].answer(false);
+  await settled();
+  assert.equal(made.length, 2);
+  assert.deepEqual(bodies(), ["later news"]);
+});
+
+test("a restored Personal Deny follows this computer's server to its new port, never to another space", async () => {
+  const store = memoryStore();
+  let local = { key: "/data/a", origin: "http://127.0.0.1:8799" };
+  const launch = () => {
+    const { MacNote, made } = macNotificationClass([]);
+    const origins = [];
+    const attention = createDesktopAttention({
+      platform: "darwin", app: fakeApp().app, Notification: MacNote, getWindow: () => null, store, setTimeout: () => {},
+      onClick: (_id, _target, origin) => origins.push(origin),
+      onAction: (_id, _action, _target, address) => { origins.push(address()); return false; },
+      localAccount: () => local,
+    });
+    return { attention, made, origins };
+  };
+  const actions = [{ type: "button", text: "Deny" }];
+  const first = launch();
+  first.attention.notify({ id: "n1", title: "Scout", replaceId: "personal", origin: local.origin, actions });
+  first.attention.notify({ id: "n2", title: "Ada", replaceId: "org", origin: "https://org.example", actions });
+  const tap = async () => {
+    const { attention, made, origins } = launch();
+    await attention.adoptDelivered();
+    for (const title of ["Scout", "Ada"]) made.find((note) => note.options.title === title).handlers.action({ actionIndex: 0 });
+    await settled();
+    return origins;
+  };
+  local = { key: "/data/a", origin: "http://127.0.0.1:8800" };
+  assert.deepEqual(await tap(), ["http://127.0.0.1:8800", "https://org.example"]);
+  local = { key: "/data/b", origin: "http://127.0.0.1:8799" };
+  assert.deepEqual(await tap(), [null, "https://org.example"], "another data folder on the old port is not the posting account");
 });

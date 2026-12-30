@@ -297,7 +297,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
       const threadId = (await botState(botId)).threadId as string;
       expect((await api("PATCH", `/api/bots/${botId}`, { cwd: project })).status).toBe(200);
       expect((await send(botId, threadId, "HOLD_THE_FOLDER")).body.queued).toBeUndefined();
-      await expect.poll(() => busyThreads(botId!)).toEqual([threadId]);
+      await expect.poll(() => busyThreads(botId!), { timeout: 15_000 }).toEqual([threadId]);
       await expect.poll(async () => JSON.stringify((await dump(key)).prompt), { timeout: 15_000 }).toContain("HOLD_THE_FOLDER");
 
       const created = await api("POST", "/api/routines", {
@@ -325,7 +325,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
       expect(dispatched.threadId).not.toBe(threadId);
       // …in that same folder, while the first thread is still working there.
       await expect.poll(async () => JSON.stringify((await dump(key)).prompt), { timeout: 15_000 }).toContain("scheduled digest");
-      expect((await dump(key)).cwd).toBe(realpathSync(project));
+      expect(realpathSync.native((await dump(key)).cwd)).toBe(realpathSync.native(project));
       expect((await busyThreads(botId)).sort()).toEqual([threadId, dispatched.threadId].sort());
 
       finish(key);

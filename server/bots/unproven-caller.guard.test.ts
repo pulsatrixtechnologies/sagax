@@ -27,7 +27,8 @@ const counts = (pattern: RegExp) => Object.fromEntries(files().flatMap((path) =>
 it("the server says a person wrote a line in these places only", () => {
   expect(counts(/\btyped: true\b/g)).toEqual({
     // the caller of a Live call, and a line said while the person listens: both signed in to the app
-    "index.ts": 2,
+    "host/calls-wiring.ts": 1,
+    "host/voice-wiring.ts": 1,
     // a person of the phone line, when they are proven to be there
     "mail/inbound-area.ts": 1,
     // a chat message a meeting's own page was given: no line of a conversation

@@ -65,32 +65,37 @@ export const DEF_CREATE_BOT = {
 
 export const DEF_LIST_TEAM_SETUP = {
     name: "list_team_setup",
-    description: "Primary Bot only: list every bot of the person (whatever its team), their teams, ordered backup AIs, and exact engine/model choices for team setup. Call before proposing configuration; never invent model IDs. A new default model: threads following the bot (main, routines) move at their next turn.",
+    description: "Primary Bot only. Before proposing setup, list all the person's bots across teams, departments, ordered backup AIs and exact engine/model choices. Never invent IDs. Threads following the bot (main, routines) adopt a new default next turn.",
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
   };
 
 export const DEF_PROPOSE_TEAM_SETUP = {
     name: "propose_team_setup",
-    description: "Primary Bot only: submit all requested specialist creation, profile/model configuration, and authorized team moves in ONE combined plan. Use catalog engine/model IDs from list_team_setup. At most 40 bots (8 new); soulAppend appends a rule. New teams must be named in newTeams and have a specialist in this plan; access is granted only to those teams. Models change bot defaults: threads following the bot move at their next turn. If review is pending, the decision resumes you once: do not ask again, poll, or repeat." + PROPOSAL_OUTCOME,
+    description: "Primary Bot only. ONE plan for all requested specialist creation, profile/model edits and authorized moves. Use list_team_setup engine/model IDs. Max 40 bots (8 new). soulAppend adds a rule. Name new teams in newTeams with a specialist each. You gain access only to them. Models set defaults for following threads next turn. Pending decision resumes you once. Never re-ask, poll or repeat. Alternatively combine department edits without bot operations." + PROPOSAL_OUTCOME,
     inputSchema: {
       type: "object", additionalProperties: false,
       properties: {
         reason: { type: "string", minLength: 1, maxLength: 500 },
         newTeams: { type: "array", maxItems: 8, items: { type: "string", minLength: 1, maxLength: 60 } },
-        operations: { type: "array", minItems: 1, maxItems: 40, items: {
+        renameTeams: { type: "array", description: "Rename listed departments.",
+          items: { type: "object", additionalProperties: false, required: ["from", "to"], properties: { from: { type: "string" }, to: { type: "string" } } } },
+        deleteEmptyTeams: { type: "array", description: "Empty departments only.", items: { type: "string" } },
+        sectionOrder: { type: "array", description: "Final names first, in order.", items: { type: "string" } },
+        undoDepartments: { type: "boolean", description: "Alone: undo last department plan." },
+        operations: { type: "array", maxItems: 40, items: {
           type: "object", additionalProperties: false,
           properties: {
             action: { type: "string", enum: ["create", "update"] },
-            key: { type: "string", description: "For create: your stable short name for this new bot in this plan." },
-            botId: { type: "string", description: "For update: exact existing bot ID from list_team_setup." },
+            key: { type: "string", description: "Create: stable short name in plan." },
+            botId: { type: "string", description: "Update: exact list_team_setup bot ID." },
             fields: { type: "object", additionalProperties: false, properties: {
               name: { type: "string", maxLength: 100 }, title: { type: "string", maxLength: 200 },
-              chiefOfStaff: { type: "boolean", description: "Give or remove the Primary Bot role. One per person: step the current one down in the same plan when replacing it. Grants no team access or permissions." },
-              description: { type: "string", maxLength: 4000 }, soul: { type: "string", description: "Identity, persona and voice; required with name/title/modelSelection for every new bot." },
-              soulAppend: { type: "string", description: "update: text to append instead of rewriting soul." },
-              cwd: { type: "string", maxLength: 1024, description: "Create only: absolute path of an existing folder its tools use; omit for a private workspace." },
-              section: { type: "string", maxLength: 60, description: "Exact authorized existing team, or a team explicitly named in newTeams. Empty string means General." },
-              fallback: { type: "array", maxItems: 5, description: "Update only: ordered backup AIs, one per engine. [] clears backups without changing the default.",
+              chiefOfStaff: { type: "boolean", description: "Set/unset Primary Bot (one per person). Demote predecessor in same plan. No access or permission grants." },
+              description: { type: "string", maxLength: 4000 }, soul: { type: "string", description: "Identity, persona, voice. Create requires this, name, title, modelSelection." },
+              soulAppend: { type: "string", description: "Update: append to soul without rewriting." },
+              cwd: { type: "string", maxLength: 1024, description: "Create: existing absolute tool folder. Omit for private workspace." },
+              section: { type: "string", maxLength: 60, description: "Exact authorized team or newTeams entry. Blank means General." },
+              fallback: { type: "array", maxItems: 5, description: "Update: ordered backups, one per engine. [] clears only backups.",
                 items: { type: "object", additionalProperties: false, required: ["instanceId", "model"],
                   properties: { instanceId: { type: "string" }, model: { type: "string" } } } },
               modelSelection: { type: "object", additionalProperties: false, properties: {
@@ -99,7 +104,7 @@ export const DEF_PROPOSE_TEAM_SETUP = {
             } },
           }, required: ["action", "fields"],
         } },
-      }, required: ["reason", "operations"],
+      }, required: ["reason"],
     },
   };
 

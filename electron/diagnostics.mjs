@@ -219,6 +219,11 @@ export function formatDesktopCrashRecord(event = {}) {
       const type = known(event.type, CHILD_PROCESS_TYPES);
       return `event=child-process-gone type=${type} reason=${reason} exitCode=${exitCode(event.exitCode)}`;
     }
+    if (event.kind === "stall") {
+      const { ms, cpuMs } = event;
+      if (!Number.isSafeInteger(ms) || ms < 0 || !Number.isSafeInteger(cpuMs) || cpuMs < 0) return null;
+      return `event=main-stall ms=${ms} cpuMs=${cpuMs}`;
+    }
     if (event.kind === "main") {
       const origin = known(event.origin, MAIN_FAILURE_ORIGINS, "uncaughtException");
       return `event=main-process-failure origin=${origin} error=${safeErrorName(event.error)}`;
@@ -355,4 +360,67 @@ export function diagnosticsFileName(date = new Date()) {
     `openmausbot-diagnostics-${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}` +
     `-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}.txt`
   );
+}
+
+function processCpuMs() {
+  const { user, system } = process.cpuUsage();
+  return (user + system) / 1000;
+}
+
+// Measure how late the main loop responds. The log timestamps recovery.
+// CPU time covers the whole sample, including the normal one-second interval.
+export function installDesktopStallMonitor({
+  app, powerMonitor, focused, record, now = () => performance.now(), cpu = processCpuMs,
+}) {
+  const interval = 1000;
+  let timer = null, lastBeat, lastCpu;
+  let locked = false, suspended = false;
+  let recent = [];
+
+  function sample() {
+    const at = now(), used = cpu();
+    const delay = at - lastBeat - interval;
+    const cpuMs = Math.round(used - lastCpu);
+    lastBeat = at;
+    lastCpu = used;
+    // Some systems enter standby without emitting suspend.
+    if (delay < 1000 || delay > 600_000) return;
+    recent = recent.filter((time) => at - time < 3_600_000);
+    if (recent.length >= 20) return;
+    recent.push(at);
+    record({ kind: "stall", ms: Math.round(delay), cpuMs });
+  }
+
+  function start() {
+    if (locked || suspended || timer !== null) return;
+    lastBeat = now();
+    lastCpu = cpu();
+    timer = setInterval(sample, interval);
+  }
+
+  function pause() {
+    clearInterval(timer);
+    timer = null;
+  }
+
+  function blur() {
+    // Blur can be the first queued event delivered after a freeze.
+    if (timer !== null) sample();
+    pause();
+  }
+
+  const listeners = [
+    [app, "browser-window-focus", start],
+    [app, "browser-window-blur", blur],
+    [powerMonitor, "lock-screen", () => { locked = true; pause(); }],
+    [powerMonitor, "unlock-screen", () => { locked = false; if (focused()) start(); }],
+    [powerMonitor, "suspend", () => { suspended = true; pause(); }],
+    [powerMonitor, "resume", () => { suspended = false; if (focused()) start(); }],
+  ];
+  for (const [target, event, handler] of listeners) target.on(event, handler);
+  if (focused()) start();
+  return () => {
+    pause();
+    for (const [target, event, handler] of listeners) target.off(event, handler);
+  };
 }

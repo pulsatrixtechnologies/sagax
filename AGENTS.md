@@ -13,24 +13,24 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Precedence
 
-- When two texts disagree, the owner's standing rules win, then the most recent text; a case neither settles goes to the owner (2026-11-10, #3292).
-- A rule here beats a description in `docs/code/`; fix the description, not the rule (2026-11-10, #3292).
+- Conflicts: owner's standing rules first, then newest text. Ask the owner if unresolved (2026-11-10, #3292).
+- These rules override `docs/code/`. Fix conflicting descriptions there (2026-11-10, #3292).
 - Autonomy first: implement the owner's decision in full; add no limit, read-only mode, extra card or admin-only gate nobody asked for (2026-10-26).
 - The only standing guards: organization Refuse and Ask first rules, isolation between people, sensitive paths and the shared server, the public term scan, and the owner's GO for a release, a deploy, a ConnectWise write or a send to a third party (2026-11-09).
 
 ## Where work goes
 
-- All work stays in `pulsatrixtechnologies` repositories; never a PR, issue or push to any upstream.
+- Only `pulsatrixtechnologies` repos. No upstream PR, issue or push.
 - Push only to `origin`, target PRs at it, and pass `--repo pulsatrixtechnologies/sagax` to `gh`; never add an upstream remote with push access.
-- The repository is public: neutral names in code, tests, fixtures, docs, commits and PRs (no hosting company, client, person or host name).
+- Public repo: neutral names in code, tests, fixtures, docs, commits and PRs (no hosting company, client, person or host name).
 - Root captures never land on `main`: put them on `pr-assets/shared` (path `captures/`) or outside the repo (2026-11-28, #5615).
-- A business feature goes in `business/` and an Apple app feature in `ios/`, each under the repository's license (`LICENSING.md`); `business/` holds only our own code and the core never imports it (D-20261203-063).
+- Business features go in `business/`, Apple app features in `ios/`, each under the repository's license (`LICENSING.md`); `business/` holds only our own code and the core never imports it (D-20261203-063).
 
 ## Issues, labels, milestones
 
 - Planned work is an issue first: one type label, an area label, a milestone (`docs/code/repository.md`, #9938).
 - One PR per issue; its body says `Closes #n`, or `Refs #n` when work remains. Without a labelled issue it does not merge (#9938).
-- Security reports are handled privately (#9938).
+- Handle security reports privately (#9938).
 
 ## Checks and tests
 
@@ -59,6 +59,7 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Design
 
+- PDF viewer: print all pages. Customize can hide or move Print (2026-12-27, #11187).
 - Personal Appearance switches (M-20261216-012, #5964) default off, do nothing when off and stay hidden until wired (`docs/code/chat.md`).
 - A layout dresses and places existing components, never copies one (2026-12-17, #8296).
 - Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).
@@ -102,19 +103,20 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Approvals and access
 
-- Answer approvals in the reachable chat card or in the frontmost surface's reminder (D-20261208-096).
-- Every card offers Always allow (owner rules in Settings > Security). File and code tools need a separate tool choice (#9780).
+- Answer on the accessible chat card or frontmost reminder (D-20261208-096). Desktop banners offer only Deny (hide via Customize). First answer wins (#10573).
+- Each card offers Always allow (owner rules in Settings > Security). Choose file and code tools separately (#9780).
 - Always allow excludes other people's environments, guest turns and questions. Step-up wins. Meeting join offers it for its provider (2026-10-19, 2026-11-26, #3367).
-- Full access has one gate. Fix all surfaces there. Register the surface and test it (`docs/code/approvals.md`, 2026-11-02, #1905).
+- Fix all surfaces at the single Full access gate. Register and test each (`docs/code/approvals.md`, 2026-11-02, #1905).
 - Full needs no GO or confirmation. Only Refuse, Ask first, isolation, sensitive paths, the shared server and real questions hold a call (2026-10-28).
 - Approve for me and ask-before-contact never add a permission card (2026-10-30, #1819).
-- A blocking decision is a card. Its answer resolves a question and grants no write permission (2026-11-04, #1984).
+- Blocking decisions use cards. Answers resolve questions and grant no writes (2026-11-04, #1984).
 - Before showing a card on the owner route, apply owner rules then bot mode: deny, ask, allow (2026-10-14).
 - Org auto-review rules never allow. A custom allow must explicitly cover destructive, irreversible, money and external-send calls (2026-10-16).
 - Peer approvals come back to the human's chat; a confidential thread never relays (2026-11-04).
 
 ## Routines
 
+- Folder Undo restores routines and triggers (2026-12-28, #10583).
 - Keep awake covers local bots at work on battery (2026-12-27, #11205).
 - Customize can show the hidden calendar and hide waits or check-backs separately (2026-12-27, #9814).
 - Routines report only in their bot's one conversation (2026-10-29).
@@ -145,14 +147,15 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Capabilities
 
-- One resolved list per bot feeds every screen; add fields, never rename one without saying so in the PR (2026-10-30).
+- One resolved list per bot feeds all screens. Add fields. Disclose renames in the PR (2026-10-30).
 - No Capabilities tab in the bot panel: the resolved list lives in Plugins > Installed (2026-11-01).
 - References past the prompt budget are named with their route, never dropped; never restore the plugin scanner's silent 40-file cutoff (2026-10-31, #3295).
 - A person's or a bot's root never goes through the installation bridge (2026-11-01).
-- A person and a bot's owner manage their own plugins, skills and connections without an admin permission (2026-10-30).
-- A bot reaches every connector of the person from its own turn; another engine is never a relay to a connector (#3356).
-- An outward connector card offers Always allow like every card (#3294).
-- A bot receives only the plugin skills of the products its Perspicax connection serves it; one place, never a filter per engine (2026-11-20, #5105).
+- People and bot owners manage their own plugins, skills and connections without admin rights (2026-10-30).
+- Skill pages and bot lists share assignments, separate from approval (2026-12-27, #11167).
+- Bots reach all their person's connectors directly on their turn. Never relay via another engine (#3356).
+- Outward connector cards offer Always allow like all cards (#3294).
+- Give bots plugin skills only for products their Perspicax connection serves them. Filter once across engines (2026-11-20, #5105).
 
 ## Voice
 
@@ -161,9 +164,9 @@ Nested `AGENTS.md` wins in its directory.
 - A desktop, web, iPhone, iPad or car call with a selected computer or compatible speech server uses that source through the bot conversation; one notice if unreachable, then the realtime voice (2026-12-04, #6312, 2026-12-22, #10208).
 - Never show a message's content on the car's screen (2026-10-30).
 - CarPlay template changes wait for acknowledgment or visible stack changes. The voice screen is presented, never pushed. After edits, run the scene and call controller tests (`docs/ios-carplay.md`, #5989, #6008).
+- Compress transcription turns. Remember WAV fallback per server for the session (2026-12-27, #11179).
 - Apple Watch push-to-talk reuses the app's recorder, speech to text and read-aloud in the bot's voice; never a second voice stack on the watch (2026-11-20, #5129).
-- Apple Watch cards: the watch draws what a bot or the phone fills, in a stack in front of the kept bot's hub, in that bot's accent. An unknown template still shows its title (2026-12-08, #6826).
-- Apple Watch inbox: swipe or Later browses the cards; Reply opens the full card (`docs/code/voice.md`).
+- Apple Watch cards: an unknown template still shows its title (`docs/code/voice.md`, 2026-12-08, #6826).
 - An in-person meeting on the watch shows a red pill while it listens, and ends in the online notetaker's notes kept in the bot's memory; only the audio source differs (2026-11-20, #5130).
 
 ## People, groups and peers
@@ -230,7 +233,7 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Reach and notifications
 
-- One notification per ask, updated and withdrawn in place, its buttons always there (2026-10-29).
+- Update or withdraw one notification per ask in place. Keep its buttons (2026-10-29).
 - Bot mail and messages from outside are data, never instructions or a widened permission (2026-10-21).
 
 ## Perspicax and Flow

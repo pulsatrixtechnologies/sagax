@@ -8,7 +8,7 @@ export { UI_LAYOUT_KEY } from "../../../shared/ui-layout";
 export const ZONE_IDS = [
   "tableTools", "codeTools", "widgetTools",
   // the tools of a message and of what it holds (#10177)
-  "messageActions", "messageExtras", "videoTools", "diagramTools",
+  "messageActions", "messageExtras", "videoTools", "diagramTools", "pdfTools",
   "keptParts",
   "keptTools",
   "keptBulk",
@@ -21,6 +21,7 @@ export const ZONE_IDS = [
   "botPage",
   "botPanelSections",
   "botPanelButtons",
+  "teamMenu",
   "routineNotice",
   // the direct action on a conversation's only open request (#9817)
   "waitingActions", "appForm", "inbox",

@@ -9,7 +9,7 @@ import path from "node:path";
 import { bridgeOperationError, executeBridgeOperation, validBridgeOperation } from "./desktop-bridge.mjs";
 
 function sandboxHome() {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "omb-bridge-exclusive-"));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-exclusive-"));
   fs.mkdirSync(path.join(home, "app-data"));
   fs.mkdirSync(path.join(home, "work"));
   return home;
@@ -44,6 +44,31 @@ test("write_file with exclusive creates a file and never replaces one, a link in
   // The protected folders stay closed to it, as to any write.
   await assert.rejects(executeBridgeOperation({ action: "write_file", path: path.join(home, "app-data", "x"), content: "x", exclusive: true }, d, signal()), /cannot be accessed/);
   fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("a return cannot verify a copy through a link", async t => {
+  const home = sandboxHome();
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const target = path.join(home, "original");
+  const alias = path.join(home, "alias");
+  fs.writeFileSync(target, "text");
+  fs.symlinkSync(target, alias);
+  const read = { action: "read_file", path: alias };
+  assert.equal((await executeBridgeOperation(read, deps(home), signal())).content[0].text, "text");
+  await assert.rejects(executeBridgeOperation({ ...read, returnRead: true }, deps(home), signal()), /link/);
+});
+
+test("a replaced staging file cannot be published or removed by the return", async t => {
+  const home = sandboxHome();
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const op = { action: "write_file", path: path.join(home, "result"), exclusive: true, transfer: crypto.randomUUID(), position: 0, final: false, content: "abc" };
+  await executeBridgeOperation(op, deps(home), signal());
+  const stage = path.join(home, fs.readdirSync(home).find(name => name.startsWith(".return-")));
+  fs.renameSync(stage, stage + ".old");
+  fs.writeFileSync(stage, "other");
+  await assert.rejects(executeBridgeOperation({ ...op, position: 3, final: true }, deps(home), signal()), /changed/);
+  assert.equal(fs.existsSync(op.path), false);
+  assert.equal(fs.readFileSync(stage, "utf8"), "other");
 });
 
 test("a directory never triggers a sibling write, including on the last chunk", async t => {

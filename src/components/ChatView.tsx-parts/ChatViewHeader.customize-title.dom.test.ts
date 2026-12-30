@@ -95,3 +95,24 @@ describe("the customize-mode title keeps its own room (#9989)", () => {
     expect(hide!.classList.contains("shrink-0")).toBe(true);
   });
 });
+
+it("omits the live call handle and eye when there is no call", async () => {
+  await renderCustomizing();
+  expect(titlePill()).toBeTruthy();
+  expect(host!.querySelector('[data-ui-movable="liveCall"]')).toBeNull();
+});
+
+it("only offers task controls when the header picker is drawn", async () => {
+  const sidebar = await import("@/lib/sidebar-preferences");
+  const threads = await import("@/lib/thread-preferences");
+  vi.spyOn(sidebar, "useSidebarViewport").mockReturnValue("wide");
+  const mode = vi.spyOn(threads, "useThreadsMode").mockReturnValue("sidebar");
+  await renderCustomizing();
+  const tasks = () => host!.querySelector('[data-ui-movable="tasks"]');
+  expect.soft(tasks()).toBeNull();
+  mode.mockReturnValue("header");
+  await renderCustomizing();
+  expect(tasks()?.querySelector("button[aria-expanded]")).toBeTruthy();
+  expect(tasks()?.querySelector("[data-ui-movable-handle]")).toBeTruthy();
+  expect(tasks()?.querySelector("[data-ui-movable-hide]")).toBeTruthy();
+});

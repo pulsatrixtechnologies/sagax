@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { hostTimeout } from "./testing/host-timeout.ts";
+import { waitForServerReady } from "./testing/server-ready.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
 // Auto rooms end to end: a real server and fake engine CLIs, with the
@@ -128,18 +130,8 @@ beforeAll(async () => {
   });
   child.stdout!.on("data", (chunk) => (output += chunk));
   child.stderr!.on("data", (chunk) => (output += chunk));
-  const deadline = Date.now() + 20_000;
-  for (;;) {
-    if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}: ${output}`);
-    try {
-      if ((await fetch(`${base}/api/health`)).status === 200) break;
-    } catch {
-      // still starting
-    }
-    if (Date.now() >= deadline) throw new Error(`server never became healthy: ${output}`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-}, 30_000);
+  await waitForServerReady(child, base, () => output);
+}, hostTimeout(90_000));
 
 afterAll(async () => {
   if (child) await waitForExit(child, { signal: "SIGTERM" });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clipAtWord, markdownToPlainText, plainPreviewLine } from "./plain-text.ts";
+import { clipAtWord, markdownToPlainText, plainPreviewLine, shownPlace, typedTextAsShown, webLinksAsLabels } from "./plain-text.ts";
 
 // The push a bot sent on 2026-11-08: a table under two sentences.
 const CAPTURE_MARKDOWN = [
@@ -112,4 +112,37 @@ it.each([
   ["Keep ``\uE0020\uE003 and `v` here``", "Keep \uE0020\uE003 and `v` here"],
 ])("preserves literal markup inside matching code delimiters in %s", (source, expected) => {
   expect(markdownToPlainText(source)).toBe(expected);
+});
+
+describe("webLinksAsLabels", () => {
+  it("reads links as their labels, everything else as typed", () => {
+    expect(webLinksAsLabels("see [a\\[0\\]](<https://e.test/a_(b)>) and [b](http://e.test \"T\"), 2*3*4")).toBe("see a[0] and b, 2*3*4");
+    for (const typed of ["`[a](https://e.test)`", "![a](https://e.test)", "[a](https://e.test", "[](https://e.test)", "[a](/x)", "\\[a\\[b", "[QA](sagax://thread/q)"]) {
+      expect(webLinksAsLabels(typed)).toBe(typed);
+    }
+    // a bracket run that opens no link does not hide the code or the link after it
+    expect(webLinksAsLabels("[a `b\\[` c [d](https://e.test)")).toBe("[a `b\\[` c d");
+  });
+
+  it("stays quick on a very long text of any one shape", () => {
+    const read = (text: string) => {
+      const start = performance.now();
+      webLinksAsLabels(text);
+      typedTextAsShown(text);
+      shownPlace(text, text.length - 1);
+      return performance.now() - start;
+    };
+    const slow = ["\\[", "[", "`", "[a](", "[a](https://x", "[a](<https://x", "[a](https://x(", "(https://q)[a", "\\[`"]
+      .map((unit) => [unit, read("[" + unit.repeat(200_000 / unit.length))] as const)
+      .filter(([, ms]) => ms > 1_000);
+    expect(slow).toEqual([]);
+  });
+});
+
+it("words a person's line as its bubble does, and finds the words of a hidden address", () => {
+  const typed = 'read [QA](sagax://thread/q?bot=b) in [plan](/api/threads/t/files/f) <attached-file path="/a/plan.pdf" name="p" /> **now**';
+  expect(typedTextAsShown(typed)).toBe("read QA in plan  File  **now**");
+  expect(shownPlace(typed, typed.indexOf("thread/q"))).toBe(typed.indexOf("[QA]"));
+  expect(shownPlace(typed, typed.indexOf("/a/plan.pdf"))).toBe(typed.indexOf("<attached"));
+  expect(shownPlace(typed, typed.indexOf("now"))).toBe(typed.indexOf("now"));
 });

@@ -1250,10 +1250,11 @@ export function containerComputerMcp(
   target: LocalVmTarget = SHARED_LOCAL_VM_TARGET,
   /** status.started_at: part of the launch (local-vm-boot.ts) */
   boot?: string,
+  defer = false,
 ): ContainerMcpLaunch {
   return {
     command: process.execPath,
-    args: [containerMcpPath, runtime, target.containerName, CUA_SOCKET],
+    args: [containerMcpPath, runtime, target.containerName, CUA_SOCKET, ...(defer ? ["--defer"] : [])],
     // The control pair rides in env, not argv — argv is world-readable
     // through `ps` for the life of the bridge.
     env: {

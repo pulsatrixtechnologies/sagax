@@ -246,6 +246,7 @@ export interface InternalRequestsDeps {
   peerAllowed(from: InternalRequestsBot, target: InternalRequestsBot): boolean;
   peerInScope(from: InternalRequestsBot, target: InternalRequestsBot): boolean;
   archivedAgent(bot: InternalRequestsBot): boolean;
+  departmentCatalog?(botId: string): Array<{ name: string; empty: boolean }> | undefined;
   /** #2045: display names of this owner's teams only. */
   teamSetupTeams(ownerKey: string): string[];
   canAccessTeam(bot: InternalRequestsBot, name: string, sectionId?: string): boolean;
@@ -900,9 +901,7 @@ export async function handleInternalRequestsLate(deps: InternalRequestsDeps, ctx
     if (!chief || !chief.chiefOfStaff || chief.hidden) return json(res, 403, { error: "Only an active Primary Bot may plan team setup" });
     const covered = deps.bots().filter((bot) => !bot.hidden && !deps.archivedAgent(bot) && (bot.id === chief!.id || (deps.canAccessBot(chief!, bot) && deps.peerAllowed(chief!, bot) && deps.peerInScope(chief!, bot))));
     const setupBots = covered.map((bot) => ({
-      id: bot.id,
-      name: bot.name,
-      title: bot.title,
+      id: bot.id, name: bot.name, title: bot.title,
       section: bot.section ?? "",
       modelSelection: bot.modelSelection, fallback: bot.fallback ?? [],
       chiefOfStaff: Boolean(bot.chiefOfStaff),
@@ -911,6 +910,7 @@ export async function handleInternalRequestsLate(deps: InternalRequestsDeps, ctx
     const coveredTeams = new Set(covered.map((bot) => bot.section?.trim() || ""));
     const ownerId = deps.effectiveBotOwner(chief);
     return json(res, 200, {
+      departments: deps.departmentCatalog?.(chief.id),
       teams: deps.teamSetupTeams(ownerId).filter((name) => deps.canAccessTeam(chief!, name) || coveredTeams.has(name.trim())),
       // 2026-10-20: every bot of the person (canAccessBot), whatever its
       // team; an archived bot or temporary agent is not listed

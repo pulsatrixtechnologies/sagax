@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** bookTurnUsage (#1388). Pure move from server/index.ts. */
 import { withProjectCode } from "../usage/project-code.ts";
+import { fireUsageHook } from "../usage/usage-hook.ts";
 
 export type Host = Record<string, any>;
 export { withProjectCode };
@@ -28,6 +29,9 @@ function bookTurnUsage(row: Omit<UsageRow, "at" | "costSource">, tokensReported 
   noteSpend(DATA_DIR, booked, appendUsage(DATA_DIR, booked));
   // #5014: the demand the account planner forecasts, and the spend the account meter scales by
   try { host.noteAccountDemand?.(booked); } catch (error) { host.reportBackgroundError?.(error); }
+  // #10591: the post-turn usage hook, off until <data>/usage-hook.json names
+  // a command; a failing hook never takes the turn down with it.
+  void fireUsageHook(DATA_DIR, booked);
   // #2609: the turn's OpenTelemetry span and its per-model chat spans.
   try { host.agentSpans?.settleTurn(booked); } catch (error) { host.reportBackgroundError?.(error); }
   // #5147: a spend notice reaches the admins, who act on the limit, and names

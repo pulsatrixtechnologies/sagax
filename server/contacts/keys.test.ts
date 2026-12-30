@@ -573,6 +573,8 @@ describe("a contact's devices, on the contact", () => {
     expect([open.access(ZARA, person) !== null, open.checkDevice(ZARA, person, device)]).toEqual([true, "ok"]);
     expect([closed.access(ZARA, person), closed.checkDevice(ZARA, person, device)]).toEqual([null, "not_listed"]);
     closed.markVerified(ZARA, person);
+    expect(closed.checkDevice(ZARA, person, device)).toBe("not_listed");
+    closed.noteDeviceLists(ZARA, person, sent(ADA));
     expect([closed.access(ZARA, person) !== null, closed.checkDevice(ZARA, person, device)]).toEqual([true, "ok"]);
     // the time a device lasts
     const [week, month] = [under("week", { deviceLifeMs: 7 * DAY }), under("month", {})];

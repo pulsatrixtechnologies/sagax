@@ -149,7 +149,7 @@ export interface BotRecord extends Omit<WireBot, "avatarUrl" | "tasks">, StoredA
   /** Receipt committed with a confirmed profile, for retrying card settlement. */
   lastProfileRequestId?: string;
   /** Receipt committed with a reviewed team batch; prevents replay after a lost response. */
-  lastTeamSetupReceipt?: { requestId: string; result: TeamSetupResult };
+  lastTeamSetupReceipt?: { undo?: import("./team/department-plan.ts").DepartmentUndo; requestId: string; result: TeamSetupResult };
   /** Organization library only: each part's release and written hashes
    * (server/packages/package-parts.ts), for the later automatic update. */
   packageBase?: Partial<Record<AgentPart, PartPair>>;

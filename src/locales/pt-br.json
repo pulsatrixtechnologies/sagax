@@ -2906,5 +2906,7 @@
   "approval.ruleCard.confirmRemove": "Confirmar remove esta regra. As regras da organização «Perguntar primeiro» e «Recusar» continuam se aplicando.",
   "approval.ruleCard.now": "Agora: quando {scope} quiser: {sentence}",
   "botModel.photos.textOnly": "Este modelo lê apenas texto. O modelo do Bot cuida das fotos.",
-  "botModel.photos.textOnlyHeld": "Este modelo lê apenas texto. As fotos não são lidas."
+  "botModel.photos.textOnlyHeld": "Este modelo lê apenas texto. As fotos não são lidas.",
+  "approval.departments.busy": "Aguarde o trabalho em andamento terminar antes de renomear um departamento",
+  "approval.departments.roomBusy": "Aguarde a sala terminar antes de renomear o departamento dela"
 }

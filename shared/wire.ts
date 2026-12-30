@@ -988,12 +988,12 @@ export function commPreview(message: string): string {
 }
 
 export interface WireMessage extends WaitLineField, CallerRowFields {
+  /** Identifies a server greeting even after the operator changes the file. */
+  operatorWelcome?: boolean;
   roomRequest?: { id: string; phase: "request" | "result" };
-  /** A bot's own progress line that summarises what its teammates answered
-   * (server/runtime-coordinator.ts peerReport), shown to the person in chat.
-   * It echoes the room results the requester is already handed, so it is never
-   * fed back to the engine as conversation context: a second copy of a result
-   * the durable return path offers once (#4842, #4861, #4862). */
+  /** Chat summary of teammate replies (server/runtime-coordinator.ts peerReport).
+   * Never feed it to the engine again. The durable return path delivers each
+   * room result to the requester once (#4842, #4861, #4862). */
   teamReport?: boolean;
   id: string;
   role: import("./outside-line.ts").MessageRole;
@@ -1946,7 +1946,7 @@ export interface ThreadReadsResponse {
   self: string | null;
 }
 export type ServerFrame =
-  | { kind: "sections"; sections: string[] }
+  | { kind: "sections"; sections: string[]; departmentPlans?: import("./team-setup.ts").AppliedDepartmentPlan[] }
   | { kind: "bot.queued"; queues: BotQueuedMessages }
   | { kind: "message"; threadId: string; message: WireMessage }
   | { kind: "message.patch"; threadId: string; message: WireMessage }

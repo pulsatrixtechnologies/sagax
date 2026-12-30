@@ -96,13 +96,15 @@ function reachChannelName(channel: string | undefined): string {
 }
 
 export function approvalCardOutcome(card: OptionCardData): string | undefined {
-  if (card.expired === true) return t("approval.status.expired");
+  const departments = card.teamSetupRequest?.departments;
+  if (card.expired === true) return t(departments && card.teamSetupRequest?.result ? "approval.status.departmentsNotApplied" : "approval.status.expired");
   // #3471: skipped is not a refusal: nothing ran, and it says so
   if (card.skipped === true) return t("approval.status.skipped");
   if (!card.answered) return undefined;
   if (card.undone === true) return t("approval.status.undone");
   const isProposal = Boolean(card.routineRequest || card.skillRequest || card.profileRequest || card.modelRequest || card.ruleRequest || card.rulesChangeRequest || card.teamSetupRequest);
   if (card.answered !== "allow") return card.teamSetupRequest?.suggestion ? t("approval.status.notNow") : isProposal ? t("approval.status.cancelled") : t("approval.status.denied");
+  if (departments) return t(departments.undoDepartments ? "approval.status.departmentsRestored" : "approval.status.departmentsApplied");
   if (card.teamSetupRequest) return card.teamSetupRequest.deletion ? t("approval.status.botDeleted") : card.teamSetupRequest.pluginImport ? t("approval.status.teamImported") : t("approval.status.teamSetupApplied");
   const routineAction = card.routineRequest?.operation.action;
   if (routineAction === "rotate_webhook_key") return t("approval.status.routineUpdated");
@@ -552,6 +554,7 @@ function ApprovalReceipt({ message, bot, expanded = false }: { message: Message;
   // summary, the complete text and a skill's SKILL.md open under it.
   if (!open) {
     const done = settled === "allow" && !expired;
+    const refusedPlan = expired && Boolean(card.teamSetupRequest?.departments);
     return (
       <StepRow defaultOpen={expanded}
         testId="proposal-receipt"
@@ -561,12 +564,14 @@ function ApprovalReceipt({ message, bot, expanded = false }: { message: Message;
         keepLabel
         target={proposalTarget(card)}
         extra={byVoice}
+        // #11180: why the departments did not change, without opening the line
+        below={refusedPlan && heldNote ? <div data-refused-plan="" className="w-full min-w-0 pl-[19px] text-[12.5px] text-ink-secondary">{heldNote}</div> : undefined}
       >
         {() => (
           <div className="flex flex-col text-[12.5px] text-ink-secondary">
             {!batchMany && <div className="text-ink">{proposalTitle}</div>}
             {body}
-            {insets}
+            {!refusedPlan && insets}
           </div>
         )}
       </StepRow>

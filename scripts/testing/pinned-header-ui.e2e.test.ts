@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import { chromium, type Page } from "playwright";
+import type { Page } from "playwright";
+import { launchHeadlessBrowser } from "./headless-browser.ts";
 import { expect, it } from "vitest";
 import { contrastRatio, toHex } from "../../src/lib/color-contrast.ts";
 import { launchVerificationServer, runControlOmb } from "../control-omb.ts";
@@ -33,7 +34,7 @@ it("keeps the pinned question readable, the call note legible and keyboard focus
     const terms = await fetch(url + "/api/me/terms").then(r => r.json());
     if (terms.current) await fetch(url + "/api/me/terms", { method: "POST", headers: { origin: url, "content-type": "application/json" }, body: JSON.stringify({ version: terms.current }) });
     ui = await mountPreview(fixture, { entry: "/scripts/testing/threads-preview.tsx", route: "/__pinned.html", title: "Pinned question", logLevel: "error" });
-    browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+    browser = await launchHeadlessBrowser(["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]);
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: "light" });
     page.setDefaultTimeout(15000);
     await page.addInitScript(() => {
@@ -42,6 +43,9 @@ it("keeps the pinned question readable, the call note legible and keyboard focus
         windowChrome: "win-caption", dictation: { available: false }, screenPreview: { available: false }, localComputer: { available: false },
       }) } });
       localStorage.setItem("omb-skin", "pulsatrix-light");
+      // Questions wait in the conversation by default (#11162); this test
+      // reads the pinned card, so it opts into docking.
+      localStorage.setItem("sagax.dockQuestions.v1", "on");
     });
     const question = "Which day works best?";
     const options = ["Monday", "Friday"];

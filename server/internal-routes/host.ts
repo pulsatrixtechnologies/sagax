@@ -1644,6 +1644,7 @@ const INTERNAL_ROUTES = [
     peerInScope: (from, target) => peerInScope(from as unknown as BotRecord, target as unknown as BotRecord),
     archivedAgent: (bot) => archivedAgent(bot as unknown as BotRecord),
     teamSetupTeams,
+    departmentCatalog: id => teamSetupRequests.departmentCatalog(id),
     canAccessTeam: (bot, name, sectionId) => {
       const owner = effectiveBotOwner(bot as unknown as BotRecord);
       const resolve = (label: string) => sectionChannels?.byNameForOwner(label, owner)?.id ?? null;

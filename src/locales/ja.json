@@ -3744,5 +3744,7 @@
   "approval.ruleCard.itShould": "動作: {behavior}",
   "approval.ruleCard.confirmSave": "確定するとこのルールが保存されます。組織の「先に確認」と「拒否」ルールは引き続き優先されます。",
   "approval.ruleCard.confirmRemove": "確定するとこのルールが削除されます。組織の「先に確認」と「拒否」ルールは引き続き適用されます。",
-  "approval.ruleCard.now": "変更後: {scope} が次を行うとき: {sentence}"
+  "approval.ruleCard.now": "変更後: {scope} が次を行うとき: {sentence}",
+  "approval.departments.busy": "進行中の作業が終わってから部門の名前を変更してください",
+  "approval.departments.roomBusy": "ルームの作業が終わってから部門の名前を変更してください"
 }

@@ -14,6 +14,13 @@ import { citationAttachment, createCitationTextSelector, serializeCitation } fro
 
 const oneItem = [{ queueId: "q1", text: "actually stop at 10\nand use the smaller model" }];
 
+it("shows a waiting message's web link as its words (#11262)", () => {
+  const items = [{ queueId: "q-1", threadId: "t", text: "see the [docs](https://example.com/guide) **today**" }];
+  const markup = renderToStaticMarkup(createElement(QueuedComposerMessages, { items, onCancel: () => {} }));
+  expect(markup).toContain("see the docs **today**");
+  expect(markup).not.toContain("example.com");
+});
+
 it("names the application on its waiting message", () => {
   const items = [{ queueId: "q1", text: "Review logs", application: "Nimbus" }];
   const markup = renderToStaticMarkup(createElement(QueuedComposerMessages, { items, onCancel: () => {} }));

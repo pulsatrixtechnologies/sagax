@@ -139,6 +139,7 @@ export function captureSleepWork(input: {
   computerId: string;
   sequence: number;
   jobs: readonly SleepJob[];
+  captured?(directory: string, jobs: SleepJob[]): void;
   now?: () => Date;
   /** The server's note for a file just written: sealed under its conversation's key. */
   atRest?: Pick<LidAtRest, "note">;
@@ -183,6 +184,7 @@ export function captureSleepWork(input: {
         sequence: input.sequence,
         returns,
       });
+      input.captured?.(written.directory, turn.jobs);
       // Conversation content: sealed under its key once idle, as its messages are.
       for (const path of filesUnder(written.directory)) input.atRest?.note(path, turn.threadId);
     } catch {

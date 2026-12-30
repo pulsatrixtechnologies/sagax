@@ -78,23 +78,6 @@ export function queryOpenOverlays(doc: Document): NodeListOf<Element> {
   }
 }
 
-/** Fixed descendants of a transformed dialog use its padding box. */
-function fixedOrigin(target: Element, win: Window) {
-  if (target !== target.ownerDocument.body) {
-    const style = win.getComputedStyle(target);
-    const establishesOrigin = ["transform", "translate", "scale", "rotate", "filter", "perspective", "backdrop-filter"];
-    const pending = style.getPropertyValue("will-change").split(",").map(value => value.trim());
-    if (establishesOrigin.some(property => {
-      const value = style.getPropertyValue(property);
-      return (value && value !== "none") || pending.includes(property);
-    }) || /layout|paint|strict|content/.test(style.contain)) {
-      const rect = target.getBoundingClientRect();
-      return { x: rect.left + target.clientLeft - target.scrollLeft, y: rect.top + target.clientTop - target.scrollTop };
-    }
-  }
-  return { x: 0, y: 0 };
-}
-
 export interface ThumbInput {
   /** scrollHeight or scrollWidth */
   scrollSize: number;
@@ -254,7 +237,6 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     }
     const bars = tracks(el);
     const { target, ink, layer } = bars;
-    const origin = fixedOrigin(target, win!);
     const translate = target === doc.body && el.hasAttribute("data-transcript-viewport");
     const overlays = Array.from(queryOpenOverlays(doc))
       .filter(overlay => !overlay.contains(el))
@@ -271,7 +253,7 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
       const top = vertical ? t.start + geometry.offset : t.cross;
       const box = { left, top, right: left + (vertical ? HIT_PX : geometry.size),
         bottom: top + (vertical ? geometry.size : HIT_PX) };
-      return { left: left - origin.x, top: top - origin.y, size: geometry.size,
+      return { left, top, size: geometry.size,
         visible: !overlays.some(rect => crosses(rect, box)) };
     });
 
@@ -292,6 +274,20 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
       node.style.left = translate ? "0px" : `${left}px`;
       node.style.top = translate ? "0px" : `${top}px`;
       node.dataset.visible = String(visible);
+    });
+
+    // A dialog can be a containing block, or sit under a CSS zoom. No property
+    // list names every cause: measure where the thumbs landed, both reads first.
+    if (target === doc.body) return;
+    const landed = parts.map(({ node }, index) => positions[index] && node.getBoundingClientRect());
+    parts.forEach(({ node }, index) => {
+      const position = positions[index];
+      const placed = landed[index];
+      if (!position || !placed) return;
+      const dx = position.left - placed.left;
+      const dy = position.top - placed.top;
+      if (Math.abs(dx) > 0.5) node.style.left = `${position.left + dx}px`;
+      if (Math.abs(dy) > 0.5) node.style.top = `${position.top + dy}px`;
     });
   }
 

@@ -121,24 +121,23 @@ describe("installOverlayScrollbars", () => {
     }
   });
 
-  it.each([
-    ["will-change", "opacity, transform", "22px"],
-    ["backdrop-filter", "blur(4px)", "22px"],
-    ["will-change", "opacity", "102px"],
-  ])("positions a thumb inside a dialog with %s set to %s", (property, value, top) => {
+  it("corrects a dialog thumb from where it really landed", () => {
     const dialog = document.createElement("dialog");
     dialog.open = true;
-    dialog.style.setProperty(property, value);
     document.body.appendChild(dialog);
     dialog.appendChild(scroller);
-    dialog.getBoundingClientRect = () => new DOMRect(0, 80, 320, 160);
     scroller.getBoundingClientRect = () => new DOMRect(0, 100, 300, 100);
+    // A containing block at y=80, with no CSS property that says so.
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(parseFloat(this.style.left) || 0, 80 + (parseFloat(this.style.top) || 0), 10, 32);
+    });
     try {
       wheel();
       scroll();
       vi.advanceTimersByTime(20);
-      expect(dialog.querySelector<HTMLElement>('[data-overlay-scrollbar-part="y"]')!.style.top).toBe(top);
+      expect(dialog.querySelector<HTMLElement>('[data-overlay-scrollbar-part="y"]')!.style.top).toBe("22px");
     } finally {
+      rect.mockRestore();
       dialog.remove();
     }
   });

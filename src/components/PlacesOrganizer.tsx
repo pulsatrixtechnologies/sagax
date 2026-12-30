@@ -41,7 +41,7 @@ function read(key: string): Arrangement {
   return { names: [], pins: [], membership: {} };
 }
 
-function useArrangement(viewer: string) {
+function useArrangement(viewer: string, onNavigate?: () => void) {
   const key = "sagax.places.v1:" + viewer;
   const [saved, setSaved] = useState(() => read(key));
   const [editing, edit] = useState<string | null>(null);
@@ -71,25 +71,29 @@ function useArrangement(viewer: string) {
     setSaved(next);
     try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* keep this session usable */ }
   };
+  const navigate = (openShortcut: () => void) => () => {
+    onNavigate?.();
+    openShortcut();
+  };
   const shortcuts: Shortcut[] = [
     ...apps.map(app => ({
       key: "app:" + app.key, label: app.name, icon: AppWindow, pinned: saved.pins.includes(app.key),
-      onSelect: () => dispatch({ type: "togglePlugins", open: true, page: "manage", focusApps: [app.key] }),
+      onSelect: navigate(() => dispatch({ type: "togglePlugins", open: true, page: "manage", focusApps: [app.key] })),
     })),
     ...panels.map(panel => ({
       key: "page:" + panel.id, label: panel.name, icon: AppWindow, pinned: true,
       active: open?.pageId === panel.page.pageId,
-      onSelect: () => void openPage({ ...panel.page, title: panel.name }),
+      onSelect: navigate(() => void openPage({ ...panel.page, title: panel.name })),
     })),
     ...catalog.filter(page => !panels.some(panel => panel.page.pageId === page.id)).map(page => ({
       key: "file:" + page.id, label: page.title, icon: AppWindow, pinned: false,
-      onSelect: () => setLibraryPage(page.artifact
+      onSelect: navigate(() => setLibraryPage(page.artifact
         ? { kind: "artifact", artifactId: page.artifact.id, botId: page.botId, threadId: page.threadId, title: page.title }
-        : { kind: "page", pageId: page.id, botId: page.botId, threadId: page.threadId, title: page.title }),
+        : { kind: "page", pageId: page.id, botId: page.botId, threadId: page.threadId, title: page.title })),
     })),
     ...(projects ? projectList(bots, viewer).map(({ bot, project }) => ({
       key: "project:" + bot.id + ":" + project.id, label: project.name, icon: Folder, pinned: false,
-      onSelect: () => dispatch({ type: "showProjects", botId: bot.id, projectId: project.id }),
+      onSelect: navigate(() => dispatch({ type: "showProjects", botId: bot.id, projectId: project.id })),
     })) : []),
   ];
   const move = (id: string, name: string) => {
@@ -128,8 +132,8 @@ function useArrangement(viewer: string) {
 const Organizer = createContext<ReturnType<typeof useArrangement> | null>(null);
 export function useOrganizer() { return useContext(Organizer)!; }
 
-export function PlacesOrganizer({ viewer, children }: { viewer: string; children: ReactNode }) {
-  const value = useArrangement(viewer);
+export function PlacesOrganizer({ viewer, onNavigate, children }: { viewer: string; onNavigate?: () => void; children: ReactNode }) {
+  const value = useArrangement(viewer, onNavigate);
   return <Organizer.Provider value={value}>
     {children}
     {value.editing !== null && <SectionDialog id={value.editing} />}

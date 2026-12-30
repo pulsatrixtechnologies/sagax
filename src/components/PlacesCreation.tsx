@@ -14,7 +14,7 @@ import { UiMovableBlock, useUiCustomize } from "./ui-customize";
 /** What the person can start from the library's "+": a project, a document, a
  * presentation, a design, in the order they gave them, and the window that
  * makes a project. */
-export function useCreation(returnFocus = "[data-places-organize] button") {
+export function useCreation(returnFocus = "[data-places-organize] button", onNavigate?: () => void) {
   const wasCreating = useRef(false);
   const dispatch = useStoreDispatch();
   const projects = useProjectsOn();
@@ -40,6 +40,7 @@ export function useCreation(returnFocus = "[data-places-organize] button") {
     ] as const) {
       choices.push({ key: kind, label: t(label), icon, onSelect: () => {
         const prompt = t(`sidebar.places.${kind}`) + " ";
+        onNavigate?.();
         dispatch({ type: "select", id: bot.id });
         dispatch({ type: "newTask", botId: bot.id, onThreadCreated: created => {
           if (created.id === bot.id) appendComposerDraft(`bot:${created.id}:${created.threadId}`, prompt);
@@ -50,7 +51,10 @@ export function useCreation(returnFocus = "[data-places-organize] button") {
   const ids = orderedSidebarSections(zone, choices.map(choice => "create-" + choice.key));
   const ordered = ids.map(id => choices.find(choice => "create-" + choice.key === id)!);
   const dialog = projects && bot && creating ? <NewProjectDialog onClose={() => setCreating(false)} onCreated={(botId, projectId) => {
+    // The drawer leaves with the navigation: focus does not return to a control inside it.
+    if (onNavigate) wasCreating.current = false;
     setCreating(false);
+    onNavigate?.();
     dispatch({ type: "showProjects", botId, projectId });
   }} /> : null;
   return { choices: ordered, ids, dialog };

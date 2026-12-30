@@ -129,6 +129,17 @@ Tested on random sequences in `server/contacts/device-rules.property.test.ts` an
    and before it is sent. The shortest delay is more than twice that. After a
    time apart longer than the delay, the first link is enough.
 
+## After comparing codes
+
+Each person confirms the same 48 hexadecimal characters in twelve groups of
+four. Each confirmation clears the device list held for the other person,
+even on a repeat comparison. Keep the last receipt for the opposite direction.
+Before deciding what to send, exchange current receipts in both directions.
+A person holding no list returns `{}` even if no list arrived this round.
+Record it with `noteListReceipt` before calling `listsFor`. This makes the
+sender supply a first list immediately, even if the two people confirm at
+different times. Answer an incoming list with `receiptOf` as usual.
+
 ## What the two people can see
 
 The rules say it; the screens are later lots. The contact reads

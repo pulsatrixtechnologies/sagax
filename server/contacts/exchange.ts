@@ -1,7 +1,8 @@
 // Server-only exchange (#10244). Each endpoint belongs to an authenticated
-// owner. Only the offer (also the QR payload) and link are wire data. Keep
-// callbacks on the issuing side, discard them on logout or account deletion.
-// A transport must authenticate the peer key before acting on its behalf.
+// owner. Only data crosses the wire. Keep callbacks local and
+// discard them on logout or account deletion. Authenticate the issuer's reply,
+// each participant's answer and the introducer's decision before delivery.
+// Authenticate the redeeming offer against the connected peer as well.
 import { createHash, randomBytes } from "node:crypto";
 
 import { isActiveContact, isContactId, type ContactCard, type ContactLevel } from "../../shared/contacts.ts";
@@ -10,6 +11,11 @@ import { ContactError, type ContactStore, type NewContact } from "./store.ts";
 
 type Offer = Readonly<{ id: string; card: Readonly<ContactCard> }>;
 type Link = Readonly<{ id: string; secret: string; reach: string }>;
+
+type Redemption = Readonly<{ issuer: Offer; recipient: string }>;
+type Proposal = Readonly<{ token: string; by: string; first: Offer; second: Offer }>;
+type Acceptance = Readonly<{ token: string; by: string; id: string; other: string }>;
+type Decision = Readonly<{ token: string; by: string; accepted: readonly [string, string] }>;
 
 function requireExchange(ok: boolean): asserts ok {
   if (!ok) throw new ContactError("invalid_contact", "This contact exchange is not valid.");
@@ -21,7 +27,7 @@ function comparison(first: string, second: string): string {
     .update("contact-comparison-v1\0")
     .update([first, second].sort().join("."))
     .digest("hex");
-  return digest.slice(0, 24).match(/.{4}/g)!.join(" ");
+  return digest.slice(0, 48).match(/.{4}/g)!.join(" ");
 }
 
 export class ContactExchange {
@@ -69,55 +75,88 @@ export class ContactExchange {
     let used = false;
     return {
       link,
-      redeem: (presented: Link, peer: ContactExchange, peerLevel: ContactLevel) => {
+      redeem: (presented: Link, peer: Offer) => {
         requireExchange(!used && this.now() < expiresAt && presented.id === link.id &&
           presented.reach === reach && presented.secret === link.secret);
-        const commit = this.prepare(peer, level, peerLevel, { via: "link" });
+        this.checkIdentity();
+        requireExchange(peer.id !== link.id);
+        this.store.add(this.owner, { id: peer.id, card: peer.card, level, origin: { via: "link" } });
         used = true;
-        commit();
+        return { issuer: this.offer, recipient: peer.id };
       },
     };
   }
 
-  introduce(first: ContactExchange, second: ContactExchange) {
+  /** Check locally before presenting the link. Finish only on a successful reply. */
+  requestLink(link: Link, issuer: Offer, level: ContactLevel) {
+    const id = link.id;
+    requireExchange(id === issuer.id && id !== this.offer.id);
+    this.checkIdentity();
+    const origin = { via: "link" } as const;
+    this.store.checkAdd(this.owner, { id, card: issuer.card, level, origin });
+    return {
+      offer: this.offer,
+      finish: ({ issuer, recipient }: Redemption) => {
+        requireExchange(issuer.id === id && recipient === this.offer.id);
+        this.checkIdentity();
+        return this.store.add(this.owner, { id, card: issuer.card, level, origin });
+      },
+    };
+  }
+
+  introduce(first: Offer, second: Offer) {
+    const by = this.offer.id;
+    const token = randomBytes(32).toString("base64url");
+    const ids = [first.id, second.id] as const;
+    requireExchange(ids[0] !== ids[1]);
     const check = () => {
       this.checkIdentity();
-      requireExchange(first.offer.id !== second.offer.id);
-      for (const party of [first, second]) {
-        requireExchange(this.knows(party) && party.knows(this));
-      }
+      for (const id of ids) this.requireContact(id);
     };
     check();
-    const accepted = new Map<ContactExchange, ContactLevel>();
-    return (party: ContactExchange, level: ContactLevel) => {
-      requireExchange((party === first || party === second) && !accepted.has(party));
-      check();
-      party.checkIdentity();
-      accepted.set(party, level);
-      if (accepted.size === 2) {
-        first.prepare(second, accepted.get(first)!, accepted.get(second)!, {
-          via: "introduction", by: this.offer.id,
-        })();
-      }
+    const accepted = new Set<string>();
+    return {
+      proposal: { token, by, first, second },
+      accept: (answer: Acceptance): Decision | undefined => {
+        const { id, other } = answer;
+        requireExchange(answer.token === token && answer.by === by && !accepted.has(id) &&
+          ((id === ids[0] && other === ids[1]) || (id === ids[1] && other === ids[0])));
+        check();
+        accepted.add(id);
+        if (accepted.size === 2) return { token, by, accepted: ids };
+      },
     };
   }
 
-  private knows(peer: ContactExchange): boolean {
-    const contact = this.store.get(this.owner, peer.offer.id);
-    return !!contact && isActiveContact(contact);
+  acceptIntroduction({ token, by, first, second }: Proposal, level: ContactLevel) {
+    const id = this.offer.id;
+    requireExchange(first.id !== second.id && (id === first.id || id === second.id));
+    const peer = id === first.id ? second : first;
+    const other = peer.id;
+    requireExchange(by !== id && by !== other);
+    const input: NewContact = { id: other, card: { ...peer.card }, level, origin: { via: "introduction", by } };
+    const check = () => {
+      this.checkIdentity();
+      this.requireContact(by);
+      this.store.checkAdd(this.owner, input);
+    };
+    check();
+    return {
+      answer: { token, by, id, other },
+      // Check readiness at both endpoints before dispatching the final writes.
+      ready: check,
+      finish: (decision: Decision) => {
+        const [one, two] = decision.accepted;
+        requireExchange(decision.token === token && decision.by === by &&
+          ((one === id && two === other) || (two === id && one === other)));
+        check();
+        return this.store.add(this.owner, input);
+      },
+    };
   }
 
-  private prepare(peer: ContactExchange, level: ContactLevel, peerLevel: ContactLevel, origin: NewContact["origin"]) {
-    requireExchange(this.offer.id !== peer.offer.id);
-    this.checkIdentity();
-    peer.checkIdentity();
-    const here = { ...peer.offer, level, origin };
-    const there = { ...this.offer, level: peerLevel, origin };
-    this.store.checkAdd(this.owner, here);
-    peer.store.checkAdd(peer.owner, there);
-    return () => {
-      this.store.add(this.owner, here);
-      peer.store.add(peer.owner, there);
-    };
+  private requireContact(id: string): void {
+    const contact = this.store.get(this.owner, id);
+    requireExchange(!!contact && isActiveContact(contact));
   }
 }

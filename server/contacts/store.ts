@@ -44,7 +44,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import { AVATAR_VERSION_REGEX, isPrincipalId } from "../auth/principals.ts";
 import { readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import { principalDir } from "../people/principal-dir.ts";
-import { acceptDeviceLists, checkDevice, deviceDisputeSchema, knownDevicesSchema, type DeviceListAnswer } from "./device-list.ts";
+import { acceptDeviceLists, checkDevice, deviceDisputeSchema, knownDevicesSchema, receiptOf, type DeviceListAnswer } from "./device-list.ts";
 import { devicesStanding, type DeviceVerdict } from "./device-rules.ts";
 
 export const CONTACTS_FILE = "contacts.json";
@@ -227,7 +227,7 @@ export class ContactStore {
     return found ? contactAccess(found, data.levels, this.rules) : null;
   }
 
-  /** Check both owners before either side of an exchange writes. */
+  /** Check local eligibility before sending an offer or acceptance. */
   checkAdd(ownerId: string, input: NewContact): void {
     assertNew(this.read(ownerId), checked(newContact, input));
   }
@@ -252,8 +252,8 @@ export class ContactStore {
     return this.edit(ownerId, contactId, (entry) => {
       if (!isActiveContact(entry)) return;
       entry.verifiedAt ??= this.now();
-      // Even a repeat comparison replaces the basis of trust. The receipt
-      // describes our own list at the other end, not the one we just reset.
+      // listReceiptFor now returns {} so the peer resends its list.
+      // Keep their receipt for our list until they report their own reset.
       delete entry.devices;
     });
   }
@@ -323,6 +323,14 @@ export class ContactStore {
     const kept = answer.known;
     if (kept && kept !== known.devices) this.edit(ownerId, contactId, (entry) => { entry.devices = kept; });
     return answer;
+  }
+
+  /** Send before choosing lists, even when neither side has sent a list yet. */
+  listReceiptFor(ownerId: string, contactId: string): DeviceListReceipt {
+    const contact = this.get(ownerId, contactId);
+    if (!contact || !isActiveContact(contact)) throw notFound();
+    const known = contact.devices;
+    return known ? receiptOf({ ok: true, change: "up_to_date", known }) : {};
   }
 
   /** What this contact answered about the owner's own device list

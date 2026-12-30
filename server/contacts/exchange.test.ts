@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
-import { CONTACT_DEVICE_RULES } from "../../shared/contacts.ts";
-import { newKeyPair, signDeviceList, type KeyPair } from "./device-list.ts";
+import { CONTACT_DEVICE_RULES, type ContactLevel } from "../../shared/contacts.ts";
+import { receiptOf, newKeyPair, signDeviceList, type KeyPair } from "./device-list.ts";
 import { ContactExchange } from "./exchange.ts";
 import { CONTACT_KEYS_FILE, ContactKeyStore } from "./keys.ts";
 import { ContactStore } from "./store.ts";
@@ -51,8 +51,21 @@ it("rejects typed comparison values and negative answers", () => {
   expect(store.list(a)).toEqual([]);
 });
 
+// Simulate delivery. Only serialized data reaches an endpoint.
+function invitation(expiresAt: number) {
+  const issued = ada.invite("friend", "demo", expiresAt);
+  return {
+    link: issued.link,
+    redeem(link: typeof issued.link, peer: ContactExchange, level: ContactLevel) {
+      const request = peer.requestLink(wire(link), wire(ada.offer), level);
+      const reply = issued.redeem(wire(link), wire(request.offer));
+      request.finish(wire(reply));
+    },
+  };
+}
+
 it("binds a single redemption to the issued link, grants access and awaits comparison", () => {
-  const { link, redeem } = ada.invite("friend", "demo", time + 100);
+  const { link, redeem } = invitation(time + 100);
   expect(link).toMatchObject({ id: ada.offer.id, reach: "demo" });
   expect(() => redeem({ ...link, id: cam.offer.id }, ben, "colleague")).toThrow();
   expect(() => redeem({ ...link, secret: "wrong" }, ben, "colleague")).toThrow();
@@ -68,7 +81,7 @@ it("binds a single redemption to the issued link, grants access and awaits compa
 });
 
 it("expires at the issuer's deadline", () => {
-  const { link, redeem } = ada.invite("friend", "demo", time + 1);
+  const { link, redeem } = invitation(time + 1);
   time++;
   expect(() => redeem(link, ben, "friend")).toThrow();
   expect([store.list(a), store.list(b)]).toEqual([[], []]);
@@ -81,10 +94,24 @@ function connectCam() {
   }
 }
 
+function introduction() {
+  const { proposal, accept } = cam.introduce(wire(ada.offer), wire(ben.offer));
+  const requests: ReturnType<ContactExchange["acceptIntroduction"]>[] = [];
+  return (party: ContactExchange, level: ContactLevel) => {
+    const request = party.acceptIntroduction(wire(proposal), level);
+    const result = accept(wire(request.answer));
+    requests.push(request);
+    if (result) {
+      for (const pending of requests) pending.ready();
+      for (const pending of requests) pending.finish(wire(result));
+    }
+  };
+}
+
 it("requires a mutual contact and two distinct acceptances before either write", () => {
-  expect(() => cam.introduce(ada, ben)).toThrow();
+  expect(() => introduction()).toThrow();
   connectCam();
-  const accept = cam.introduce(ada, ben);
+  const accept = introduction();
   expect(() => accept(cam, "friend")).toThrow();
   accept(ben, "friend");
   expect(() => accept(ben, "friend")).toThrow();
@@ -99,13 +126,13 @@ it("requires a mutual contact and two distinct acceptances before either write",
 
 it("rechecks blocks and removals on both sides before committing", () => {
   connectCam();
-  const accept = cam.introduce(ada, ben);
+  const accept = introduction();
   accept(ben, "friend");
   const step = ben.compare(ada.offer, "friend");
   store.block(b, { id: ada.offer.id, name: "Ada" });
   expect(() => accept(ada, "friend")).toThrow();
   expect(() => step.confirm(true)).toThrow();
-  const { link, redeem } = ada.invite("friend", "demo", time + 1);
+  const { link, redeem } = invitation(time + 1);
   expect(() => redeem(link, ben, "friend")).toThrow();
   expect(store.get(a, ben.offer.id)).toBeUndefined();
   store.unblock(b, ada.offer.id);
@@ -141,9 +168,102 @@ it("starts over after a dispute even on an already verified contact", () => {
 });
 
 it("does not recreate erased keys when a pending link is presented", () => {
-  const { link, redeem } = ada.invite("friend", "demo", time + 1);
+  const { link, redeem } = invitation(time + 1);
   keys.eraseOwner(a);
   expect(() => redeem(link, ben, "friend")).toThrow();
   expect(existsSync(join(dir, "principals", a, CONTACT_KEYS_FILE))).toBe(false);
   expect(store.list(b)).toEqual([]);
+});
+
+function wire<T>(data: T): T {
+  return JSON.parse(JSON.stringify(data));
+}
+
+function remoteBen() {
+  const root = join(dir, "remote");
+  const contacts = new ContactStore(root, now);
+  const vault = new ContactKeyStore(root, () => ({ kind: "key", key: Buffer.alloc(32, 8) }), now);
+  return { contacts, peer: new ContactExchange(b, { name: "Ben" }, contacts, vault, now) };
+}
+
+it.each([true, false])("resends first lists after comparison, staggered = %s", staggered => {
+  const { link, redeem } = invitation(time + 100);
+  redeem(link, ben, "friend");
+  const send = (from: string, to: string) => {
+    const person = keys.identity(from);
+    const other = keys.identity(to).person;
+    const delivery = keys.listsFor(from, store.get(from, other)?.listReceipt);
+    expect(delivery.state).toBe("behind");
+    const answer = store.noteDeviceLists(to, person.person, delivery.lists);
+    expect(answer.ok).toBe(true);
+    store.noteListReceipt(from, other, receiptOf(answer));
+    expect(store.checkDevice(to, person.person, person.device)).toBe("ok");
+    expect(keys.listsFor(from, store.get(from, other)?.listReceipt).state).toBe("up_to_date");
+  };
+  send(a, b);
+  send(b, a);
+  const left = ada.compare(ben.offer, "friend");
+  const right = ben.compare(ada.offer, "friend");
+  left.confirm(true);
+  if (!staggered) right.confirm(true);
+  const refresh = () => {
+    for (const [from, to] of [[a, b], [b, a]]) {
+      const said = store.listReceiptFor(from, keys.identity(to).person);
+      store.noteListReceipt(to, keys.identity(from).person, wire(said));
+    }
+  };
+  refresh();
+  expect(store.get(b, ada.offer.id)?.listReceipt).toEqual({});
+  if (staggered) {
+    expect(keys.listsFor(a, store.get(a, ben.offer.id)?.listReceipt).state).toBe("up_to_date");
+    send(b, a);
+    time++;
+    right.confirm(true);
+    refresh();
+    expect(keys.listsFor(b, store.get(b, ada.offer.id)?.listReceipt).state).toBe("up_to_date");
+  } else send(b, a);
+  expect(store.get(a, ben.offer.id)?.listReceipt).toEqual({});
+  send(a, b);
+});
+
+it("shows twelve groups of four hex digits for comparison", () => {
+  expect(ada.compare(ben.offer, "friend").value).toMatch(/^[a-f0-9]{4}( [a-f0-9]{4}){11}$/);
+});
+
+it("redeems across separate folders with only link and offer data", () => {
+  const { contacts, peer } = remoteBen();
+  const { link, redeem } = ada.invite("friend", "demo", time + 100);
+  const request = peer.requestLink(wire(link), wire(ada.offer), "colleague");
+  const reply = redeem(wire(link), wire(request.offer));
+  expect(store.get(a, peer.offer.id)?.level).toBe("friend");
+  expect(contacts.list(b)).toEqual([]);
+  const other = cam.requestLink(wire(link), wire(ada.offer), "friend");
+  expect(() => other.finish(wire(reply))).toThrow();
+  expect(store.list(c)).toEqual([]);
+  expect(() => request.finish(wire({ ...reply, issuer: cam.offer }))).toThrow();
+  request.finish(wire(reply));
+  expect(contacts.get(b, ada.offer.id)?.level).toBe("colleague");
+  expect(store.list(b)).toEqual([]);
+});
+
+it("relays distinct acceptances across separate folders before local introduction writes", () => {
+  const { contacts, peer } = remoteBen();
+  for (const party of [ada, peer]) {
+    cam.compare(wire(party.offer), "friend").confirm(true);
+    party.compare(wire(cam.offer), "friend").confirm(true);
+  }
+  const { proposal, accept } = cam.introduce(wire(ada.offer), wire(peer.offer));
+  const left = ada.acceptIntroduction(wire(proposal), "friend");
+  const right = peer.acceptIntroduction(wire(proposal), "colleague");
+  expect(accept(wire(left.answer))).toBeUndefined();
+  expect(store.get(a, peer.offer.id)).toBeUndefined();
+  expect(contacts.get(b, ada.offer.id)).toBeUndefined();
+  const result = accept(wire(right.answer))!;
+  expect(() => left.finish({ ...result, token: "other" })).toThrow();
+  left.finish(wire(result));
+  expect(contacts.get(b, ada.offer.id)).toBeUndefined();
+  right.finish(wire(result));
+  const origin = { via: "introduction", by: cam.offer.id };
+  expect(store.get(a, peer.offer.id)).toMatchObject({ origin, level: "friend" });
+  expect(contacts.get(b, ada.offer.id)).toMatchObject({ origin, level: "colleague" });
 });

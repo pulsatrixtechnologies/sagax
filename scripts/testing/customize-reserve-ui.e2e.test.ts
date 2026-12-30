@@ -1,5 +1,5 @@
 // SAGAX_CUSTOMIZE_OUT keeps the gallery views for review.
-import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { writeFileSync, existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,11 +28,20 @@ function geometry() {
   const dock = rect("[data-composer-dock]");
   const chrome = document.querySelector("[data-ui-customize-chrome]");
   const below = document.querySelector('[data-composer-drop="below"] span');
+  const frame = (selector: string) => {
+    const { x, y, width, height } = rect(selector);
+    return { x, y, width, height };
+  };
+  const stack = chrome?.getBoundingClientRect();
+  const account = frame("[data-icon-rail] > :last-child, [data-sidebar-foot]");
+  const editor = frame("[data-composer-box]");
   return {
+    frames: { conversation: frame("[data-transcript-viewport]"), editor, column: frame("[data-sidebar]"), account },
     conversation: dock.top - header.bottom,
-    bar: rect("[data-composer-box]").bottom,
-    account: rect("[data-sidebar-foot]").bottom,
-    top: chrome?.getBoundingClientRect().top ?? innerHeight,
+    bar: editor.y,
+    account: account.y,
+    bottom: stack?.bottom ?? 0,
+    height: stack?.height ?? 0,
     clearance: below ? below.getBoundingClientRect().top - rect("[data-composer-backdrop]").bottom : null,
   };
 }
@@ -97,15 +106,37 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
     return before;
   }
 
-  async function waitForReserve(page: Page) {
+  async function waitForOverlay(page: Page) {
     await page.waitForFunction(() => {
       const stack = document.querySelector<HTMLElement>("[data-ui-customize-chrome]")!;
       // The stack can stay at its cap while the trays inside it resize.
       // Wait for their transitions even when no screenshot finishes them.
       if (stack.getAnimations({ subtree: true }).some(animation => animation instanceof CSSTransition)) return false;
-      return parseFloat(getComputedStyle(document.querySelector("#root > :first-child")!).paddingBottom) === stack.offsetHeight;
+      return stack.offsetHeight > 0;
     });
   }
+
+  it("moves the trays away from a covered message action and lets the person hide it", async () => {
+    const page = await browser.newPage({ viewport: { width: 760, height: 520 }, reducedMotion: "reduce" });
+    try {
+      await openCustomize(page, 7, "light", "en");
+      await page.locator("[data-ui-customize-chrome] summary").click();
+      await waitForOverlay(page);
+      const actions = page.locator("[data-transcript-viewport] [data-ui-movable-hide]");
+      const index = await actions.evaluateAll(nodes => nodes.findIndex(node => {
+        const r = node.getBoundingClientRect();
+        return r.width && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("[data-ui-customize-chrome]");
+      }));
+      expect(index).toBeGreaterThanOrEqual(0);
+      const action = actions.nth(index);
+      const id = await action.getAttribute("data-ui-movable-hide");
+      await page.locator("[data-ui-customize-move]").click();
+      await action.click({ timeout: 5000 });
+      expect(await page.locator(`[data-ui-customize-restore="${id}"]`).count()).toBe(1);
+    } finally {
+      await page.close();
+    }
+  });
 
   for (const [width, height] of [[760, 520], [900, 600]] as const) {
     it(`${width}x${height} shows Restore and Save without scrolling`, async () => {
@@ -115,7 +146,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
           await openCustomize(page, 7, theme, "en");
           for (const state of ["closed", "open"]) {
             if (state === "open") await page.locator("[data-ui-customize-chrome] summary").click();
-            await waitForReserve(page);
+            await waitForOverlay(page);
             const name = [width + "x" + height, "en", theme, 7, state].join("-");
             if (out) await page.screenshot({ path: join(out, name + ".png"), animations: "disabled" });
             const box = await page.evaluate(geometry);
@@ -137,8 +168,8 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
             });
             if (out) console.log(name, JSON.stringify({ ...box, ...visible }));
             expect.soft(box.conversation, name).toBeGreaterThan(0);
-            expect.soft(box.bar, name).toBeLessThanOrEqual(box.top);
-            expect.soft(box.top, name).toBeGreaterThanOrEqual(height * 0.6);
+            expect.soft(box.bottom, name).toBeLessThanOrEqual(box.bar);
+            expect.soft(box.height, name).toBeLessThanOrEqual(height * 0.4);
             expect.soft(visible.restore, name).toBe(true);
             expect.soft(visible.save, name).toBe(true);
             if (state === "open") expect.soft(visible.setting, name).toBe(true);
@@ -159,16 +190,17 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
             const before = await openCustomize(page, hidden, theme, locale);
             for (const state of ["closed", "open"]) {
               if (state === "open") await page.locator("[data-ui-customize-chrome] summary").click();
-              await waitForReserve(page);
+              await waitForOverlay(page);
               const name = [width + "x" + height, locale, theme, hidden, state].join("-");
               if (out) await page.screenshot({ path: join(out, name + ".png"), animations: "disabled" });
               const box = await page.evaluate(geometry);
+              expect.soft(box.frames, name).toEqual(before.frames);
               if (out) console.log(name, before.conversation, JSON.stringify(box));
               expect.soft(box.conversation, name).toBeGreaterThanOrEqual(before.conversation / 2);
               expect.soft(box.conversation, name).toBeGreaterThanOrEqual(0);
-              expect.soft(box.top, name).toBeGreaterThanOrEqual(height * 0.6);
-              expect.soft(box.bar, name).toBeLessThanOrEqual(box.top);
-              expect.soft(box.account, name).toBeLessThanOrEqual(box.top);
+              expect.soft(box.height, name).toBeLessThanOrEqual(height * 0.4);
+              expect.soft(box.bottom, name).toBeLessThanOrEqual(box.bar);
+              expect.soft(box.bottom, name).toBeLessThanOrEqual(box.account);
               if (!hidden) expect.soft(box.clearance, name).toBeGreaterThanOrEqual(0);
               else expect.soft(await page.locator("[data-composer-drop]").count(), name).toBe(0);
             }
@@ -186,6 +218,52 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
           } finally {
             await page.close();
           }
+        }
+      }, 120000);
+    }
+  }
+
+  for (const layout of ["sagax", "grok", "claude", "dots"]) {
+    for (const locale of ["en", "fr"]) for (const theme of ["light", "dark"]) {
+      it(`keeps the app still through entry and exit: ${layout} ${locale} ${theme}`, async () => {
+        const page = await browser.newPage({ reducedMotion: "reduce" });
+        try {
+          const skin = theme === "dark" ? "pulsatrix" : "pulsatrix-light";
+          await page.goto(`${base}&layout=${layout}&skin=${skin}&locale=${locale}`);
+          await page.locator("[data-composer-box]").waitFor();
+          await page.evaluate(() => document.fonts.ready);
+          for (const [width, height] of [[1440, 900], [1280, 800], [1024, 768], [768, 768], [390, 844]]) {
+            const name = [layout, width, locale, theme].join("-");
+            await page.setViewportSize({ width, height });
+            const snapshot = async (state: string) => {
+              await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() =>
+                requestAnimationFrame(() => resolve()))));
+              if (out && state !== "exit") await page.screenshot({ path: join(out, name + "-" + state + ".png"), animations: "disabled" });
+              return page.evaluate(geometry);
+            };
+            const before = await snapshot("before");
+            await page.locator('[data-ui-movable="focusPins"], [data-ui-movable="plus"]').filter({ visible: true }).first().click({ button: "right" });
+            await page.locator("[data-ui-customize-menu-action]").click();
+            await waitForOverlay(page);
+            const after = await snapshot("after");
+            expect.soft(after.frames, name).toEqual(before.frames);
+            expect.soft(after.height, name).toBeLessThanOrEqual(height * 0.4);
+            expect.soft(after.bottom, name).toBeLessThanOrEqual(Math.min(after.bar, after.account));
+            const move = page.locator("[data-ui-customize-move]");
+            const save = page.locator("[data-ui-customize-save]");
+            const covered = await save.boundingBox();
+            await move.click();
+            expect(await page.evaluate(({ x, y, width, height }) =>
+              document.elementFromPoint(x + width / 2, y + height / 2)?.closest("[data-ui-customize-chrome]") === null,
+            covered!)).toBe(true);
+            await move.click();
+            await page.locator("[data-ui-customize-cancel]").click();
+            const exit = await snapshot("exit");
+            expect.soft(exit.frames, name).toEqual(before.frames);
+            if (out) writeFileSync(join(out, name + ".json"), JSON.stringify({ before, after, exit }));
+          }
+        } finally {
+          await page.close();
         }
       }, 120000);
     }

@@ -4096,14 +4096,9 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   0%, 100% { transform: rotate(-1.1deg) translateY(-0.5px); }
   50% { transform: rotate(1.1deg) translateY(0.5px); }
 }
-/* #10232: while customizing, the floating trays (search, hidden, save bar)
-   reserve their measured height at the foot of the app shell, so they cover
-   no row of the app: the shell lifts instead (UiCustomizeChrome measures). */
-/* Budget the whole stack. Aim for half the normal conversation: allow 7rem
-   for half the header, frame and composer, then subtract the extra rows
-   that exist only in Customize. The two trays scroll and Save stays put. */
+/* The portal floats above the editor. Only the trays scroll. */
 [data-ui-customize-chrome] {
-  --customize-budget: min(40dvh, max(12rem, 50dvh - 7rem - var(--customize-drops, 0px) - var(--customize-title, 0px)));
+  --customize-budget: min(40dvh, max(12rem, 50dvh - 7rem));
   max-height: var(--customize-budget);
 }
 /* Keep the first Restore and the first open setting in view. At the
@@ -4124,24 +4119,38 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
     padding-block: var(--row-padding);
   }
 }
-/* A two-line composer can otherwise clip against the top of a short pane. */
-@media (max-height: 560px) {
-  [data-ui-customize-active] [data-composer-dock] [data-composer-shell] {
-    padding-bottom: min(1rem, var(--composer-bottom-space, 48px));
-  }
+/* Empty targets sit outside the editor. An occupied target keeps the
+   natural size of the row that was already there before Customize. */
+[data-composer-customize="1"] [data-composer-drop] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-height: 0;
+  outline: 1px dashed var(--color-hairline);
 }
-[data-ui-customize-active]:has([data-composer-drop]) [data-ui-customize-chrome] {
-  --customize-drops: 4rem;
+[data-composer-customize="1"] [data-composer-drop]:has(> span:only-child) {
+  position: absolute;
+  inset-inline: 0;
+  min-height: 1.75rem;
+  padding-inline: 0.5rem;
+  background: var(--color-app);
+  &[data-composer-drop="above"] { bottom: calc(100% + 0.25rem); }
+  &[data-composer-drop="below"] { top: calc(100% + 0.25rem); }
 }
-[data-ui-customize-active]:has([data-title-second-row]) [data-ui-customize-chrome] {
-  --customize-title: 3.5rem;
+[data-composer-customize="1"] [data-composer-backdrop] { bottom: 0; }
+[data-composer-customize="1"]:has([data-composer-under-model]) [data-composer-box] [data-composer-row]:not([data-wrapped]) > .order-first {
+  min-width: 7rem;
 }
-[data-composer-customize="1"] [data-composer-backdrop] {
-  bottom: 0;
+[data-composer-under-row] .ui-movable > :is(.ui-movable-handle, .ui-movable-hide),
+[data-composer-box] .composer-movable > .composer-movable-handle,
+[data-composer-box] .composer-movable > .ui-movable-hide {
+  position: absolute;
+  bottom: 100%;
+  background: var(--color-panel);
+  border-radius: 100%;
 }
-[data-ui-customize-active] #root > :first-child {
-  padding-bottom: var(--ui-customize-chrome, 0px);
-}
+[data-composer-box] .composer-movable > .composer-movable-handle { left: 0; }
+[data-composer-box] .composer-movable > .ui-movable-hide { right: 0; }
 [data-composer-customize="1"] .composer-movable,
 [data-ui-customize="1"] .ui-movable {
   position: relative;
@@ -4227,6 +4236,8 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 [data-ui-customize="1"] .ui-movable-hide {
   pointer-events: auto;
 }
+[data-composer-under-row] .ui-movable > .ui-movable-handle { top: 100%; bottom: auto; left: 0; }
+[data-composer-under-row] .ui-movable > .ui-movable-hide { top: 100%; bottom: auto; right: 0; }
 /* Reduced motion (system or Apparence > Mouvement Réduit): no tremble,
    dashed outline so the movable set still reads as rearrangeable. */
 @media (prefers-reduced-motion: reduce) {
@@ -4288,8 +4299,15 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   /* Each row's outline stands 3px outside its box. 4px let the two edges
      cross; 10px leaves a few pixels between them. */
   row-gap: 10px;
-  height: auto;
+  height: auto !important;
   background: var(--color-app);
+}
+[data-skin="pulsatrix-light"][data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] {
+  background: var(--color-sidebar);
+  color: var(--color-sidebar-ink);
+}
+[data-ui-customize="1"] [data-chat-column] [data-chat-bubbles] > [role="log"] {
+  padding-top: max(3.5rem, var(--customize-header-overlap, 0px));
 }
 /* The Dots mascot is drawn 8px above its title, so the shared gap still
    lands it on the controls' outline. */
@@ -4309,6 +4327,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   justify-content: flex-start;
 }
 [data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chathead-controls] {
+  max-width: 100%;
   margin-left: auto;
   flex-wrap: wrap;
   justify-content: flex-end;

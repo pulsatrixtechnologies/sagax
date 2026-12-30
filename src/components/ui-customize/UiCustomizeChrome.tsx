@@ -1,6 +1,7 @@
 // Floating mode bar + Hidden panel while customizing (D-20261127-004, #5443).
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { createPortal } from "react-dom";
-import { useEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useActiveDialog } from "@/lib/active-dialog";
 import { t } from "@/lib/i18n";
@@ -87,26 +88,36 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
     return rows;
   }, [api.draft, composer, layout.left, layout.settingsChoices]);
 
-  // #10232: the trays float over the app's foot; the shell reserves their
-  // measured height while the mode is on, so they cover no row of the app.
   const dialog = useActiveDialog(api.active);
   const chromeRef = useRef<HTMLDivElement>(null);
   const resetRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!api.active || typeof document === "undefined") return;
-    const root = document.documentElement;
-    root.dataset.uiCustomizeActive = "";
+  const [atTop, setAtTop] = useState(false);
+  const Move = atTop ? ArrowDown : ArrowUp;
+  const moveLabel = t(atTop ? "sidebar.section.moveDown" : "sidebar.section.moveUp");
+  useLayoutEffect(() => {
+    if (!api.active) {
+      setAtTop(false);
+      return;
+    }
     const node = chromeRef.current;
-    const measure = () => root.style.setProperty("--ui-customize-chrome", `${node?.offsetHeight ?? 0}px`);
-    measure();
-    const observer = typeof ResizeObserver === "function" && node ? new ResizeObserver(measure) : null;
-    if (node && observer) observer.observe(node);
+    if (!node || dialog) return;
+    // Follow the composer as the draft grows. Only the portal moves.
+    const align = () => {
+      const bar = document.querySelector('[data-composer-drop="above"], [data-composer-box]')?.getBoundingClientRect();
+      const foot = document.querySelector("[data-sidebar-foot]")?.getBoundingClientRect();
+      const top = Math.min(bar?.height ? bar.top - 12 : innerHeight, foot?.height ? foot.top : innerHeight);
+      node.style.bottom = atTop ? "auto" : `${Math.max(0, Math.min(innerHeight * 0.6, innerHeight - top))}px`;
+      node.style.top = atTop ? "0.75rem" : "auto";
+    };
+    align();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(align) : null;
+    document.querySelectorAll("[data-composer-dock], [data-composer-box], [data-sidebar-foot]").forEach(el => observer?.observe(el));
+    window.addEventListener("resize", align);
     return () => {
       observer?.disconnect();
-      delete root.dataset.uiCustomizeActive;
-      root.style.removeProperty("--ui-customize-chrome");
+      window.removeEventListener("resize", align);
     };
-  }, [api.active, dialog]);
+  }, [api.active, dialog, atTop]);
 
   if (!api.active) return null;
   const split = layout.search === "split";
@@ -161,6 +172,13 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
           "pointer-events-auto flex shrink-0 items-center gap-2 rounded-full border border-hairline bg-panel/95 px-2 py-1.5 shadow-lg backdrop-blur",
         )}
       >
+        {!dialog && (
+          <button type="button" data-ui-customize-move="" aria-label={moveLabel} title={moveLabel}
+            className="inline-flex size-7 items-center justify-center rounded-full text-ink-secondary hover:bg-menu-hover"
+            onClick={() => setAtTop(value => !value)}>
+            <Move size={16} aria-hidden="true" />
+          </button>
+        )}
         <button
           ref={resetRef}
           type="button"

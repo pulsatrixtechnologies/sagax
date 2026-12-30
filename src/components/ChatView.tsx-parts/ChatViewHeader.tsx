@@ -87,10 +87,11 @@ function useChatHeaderFit({
   breadcrumb: boolean;
   side: SideChat | undefined;
 }) {
-  const [titleRowPx, setTitleRowPx] = useState(0);
+  const normalHeight = useRef<number>(CHAT_HEADER_BAR_PX);
   useLayoutEffect(() => {
     const element = headerRef.current;
     if (!element) return;
+    const column = element.closest<HTMLElement>("[data-chat-column]");
     const start = element.querySelector<HTMLElement>("[data-chat-header-start]");
     const publish = () => {
       const width = element.clientWidth;
@@ -135,7 +136,13 @@ function useChatHeaderFit({
         }
       }
       element.toggleAttribute("data-title-second-row", secondRow);
-      setTitleRowPx(secondRow ? Math.max(0, element.offsetHeight - CHAT_HEADER_BAR_PX) : 0);
+      // Let a second row paint over the thread without growing its flex slot.
+      if (!customizeActive) normalHeight.current = element.offsetHeight;
+      element.style.marginBottom = customizeActive ? `${normalHeight.current - element.offsetHeight}px` : "";
+      if (customizeActive && column) {
+        const overlap = element.offsetHeight - (getComputedStyle(element).position === "absolute" ? 0 : normalHeight.current);
+        column.style.setProperty("--customize-header-overlap", `${overlap}px`);
+      }
       if (insets) {
         centerEl.style.left = `${insets.left}px`;
         centerEl.style.right = `${insets.right}px`;
@@ -164,6 +171,8 @@ function useChatHeaderFit({
       cancelAnimationFrame(frame);
       observer.disconnect();
       element.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
+      element.style.marginBottom = "";
+      column?.style.removeProperty("--customize-header-overlap");
       element.removeAttribute("data-title-second-row");
       const centerEl = element.querySelector<HTMLElement>("[data-chat-header-center]");
       if (centerEl) clearTitleInsets(centerEl);
@@ -172,7 +181,6 @@ function useChatHeaderFit({
     // width (each wears a grip), which is what #9989 measures here; a title
     // hidden or restored, or another layout, may not resize anything.
   }, [side, hideName, customizeActive, titleVisible, breadcrumb]);
-  return titleRowPx;
 }
 
 /** Call overlay strip and the floating bot-pill header (or a side header). */
@@ -252,7 +260,7 @@ export function ChatViewHeader({
   const headerZone = useConversationHeaderZone();
   const titleVisible = conversationHeaderTitleVisible(headerZone);
   const [sharing, setSharing] = useState(false);
-  const titleRowPx = useChatHeaderFit({ headerRef, controlsRef, hideName, customizeActive: uiCustomize.active, titleVisible, breadcrumb, side });
+  useChatHeaderFit({ headerRef, controlsRef, hideName, customizeActive: uiCustomize.active, titleVisible, breadcrumb, side });
   const conversationHeader = useConversationHeader();
   // Dots (lot D5b, DotsThread.tsx): the dot at the head of its thread, its bar's own buttons
   const threadHead = useDotsThreadHead();
@@ -502,8 +510,6 @@ export function ChatViewHeader({
           {controls}
         </div>
       </ChatHeaderBar>}
-      {/* #9989: the banners and the thread start below the second row too. */}
-      {!side && titleRowPx > 0 && <div aria-hidden="true" data-chat-title-row-space="" className="shrink-0" style={{ height: titleRowPx }} />}
     </>
   );
 }

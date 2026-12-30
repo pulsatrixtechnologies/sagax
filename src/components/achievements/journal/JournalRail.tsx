@@ -109,6 +109,7 @@ export function JournalRail({ overview, onRail, open, place, summary, category, 
           data-achievement-rail-toggle=""
           aria-expanded={open}
           aria-controls="achievement-journal-rail"
+          aria-label={t("achievements.journal.toggle", { place })}
           onClick={() => onRail(!open)}
           className={cn(PAGE_ROW, "min-w-0 text-[13px] text-ink-secondary focus-visible:ring-2 focus-visible:ring-accent")}
         >
@@ -152,7 +153,7 @@ export function JournalRail({ overview, onRail, open, place, summary, category, 
         }} />
       </div>
       {(overview || open) && (
-        <div {...zone} className={cn(GROUPED_CARD, "empty:hidden [&>[data-ui-movable]:not(:last-child)>div]:border-b")} role="group" aria-label={t("achievements.categories")}>
+        <div {...zone} className={cn(GROUPED_CARD, "empty:hidden [&>[data-ui-movable]:not(:last-child)>div]:border-b")} role="group" aria-label={overview ? t("achievements.journal.overview") : t("achievements.categories")}>
           <SettingsChoiceBlocks zoneId="achievementCategories" items={{
             summary: open ? (
               <button type="button" aria-pressed={summary} data-achievement-summary-pick="" onClick={onSummary}

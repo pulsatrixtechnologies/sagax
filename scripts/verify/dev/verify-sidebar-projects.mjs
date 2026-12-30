@@ -43,6 +43,24 @@ try {
         if (output && target === "all") await sidebar.screenshot({ path: `${output}/${name}-hover.png` });
       }
       await header.click();
+      await page.mouse.move(800, 400);
+      const row = section.locator("[data-sidebar-project-row]").first();
+      for (const [index, action] of ["edit", "place", "delete"].entries()) {
+        await row.focus();
+        await page.keyboard.press("Shift+F10");
+        await page.locator("[data-project-edit]:focus").waitFor();
+        for (let step = 0; step < index; step++) await page.keyboard.press("ArrowDown");
+        await page.locator(`[data-project-${action}]:focus`).waitFor();
+        await page.keyboard.press("Enter");
+        const dialog = page.locator(action === "delete" ? '[role="alertdialog"]' : `[data-project-dialog="${action}"]`);
+        await dialog.waitFor();
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        const focus = await row.evaluate(element => document.activeElement === element ? "row" : document.activeElement?.tagName);
+        console.log(name, action, "after Escape", focus);
+        if (focus !== "row") failures.push(`${name} ${action}: ${focus}`);
+        if (output && action === "edit") await sidebar.screenshot({ path: `${output}/${name}-focus.png` });
+      }
     }
   }
   assert.deepEqual(failures, []);

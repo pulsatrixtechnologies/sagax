@@ -144,14 +144,15 @@ function SidebarProjectRow({ cache, entry, bot, latest, waiting, current, onOpen
   // A dated row keeps its second line for what happens now, as a bot's does.
   const second = nameDate ? waiting ? t("sidebar.preview.waiting") : null : message || facts;
   const dispatch = useStoreDispatch();
-  const actions = useProjectActions(bot.id, entry.project, () => { if (current) dispatch({ type: "showProjects" }); });
-  const [point, setPoint] = useState<{ left: number; top: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const focusRow = () => button.current?.focus();
+  const actions = useProjectActions(bot.id, entry.project, () => { if (current) dispatch({ type: "showProjects" }); }, focusRow);
+  const [point, setPoint] = useState<{ left: number; top: number } | null>(null);
   const close = () => setPoint(null);
   const menu = useCustomizeMenu(point && { ...point, target: { zoneId: "sidebar", id: "projects" } }, close, {
     label: t("sidebar.bot.actions", { name: entry.project.name }),
     opener: button.current ?? undefined,
-    actions: <ProjectMenuItems actions={actions} close={close} place />,
+    actions: <ProjectMenuItems actions={actions} close={() => { close(); focusRow(); }} place />,
   });
   return (
     <div className={cn("group relative", rail && "mx-auto", tight && TIGHT_ACTION)}>

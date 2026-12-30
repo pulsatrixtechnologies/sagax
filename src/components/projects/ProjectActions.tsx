@@ -11,10 +11,15 @@ import { useConfirm } from "../ConfirmProvider";
 import { PageMenuItem } from "../content-page";
 import { EditProjectDialog, ProjectPlaceDialog } from "./NewProjectDialog";
 
-export function useProjectActions(botId: string, project: ProjectFolder | undefined, onDeleted: () => void) {
+export function useProjectActions(botId: string, project: ProjectFolder | undefined, onDeleted: () => void, onEditClose?: () => void) {
   const dispatch = useStoreDispatch();
   const confirm = useConfirm();
   const [dialog, setDialog] = useState<"edit" | "place" | null>(null);
+  // The name field takes focus before the modal records its opener.
+  const closeEdit = () => {
+    setDialog(null);
+    onEditClose?.();
+  };
   const remove = async () => {
     if (!project) return;
     const files = project.project?.files ?? 0;
@@ -30,7 +35,7 @@ export function useProjectActions(botId: string, project: ProjectFolder | undefi
     edit: () => setDialog("edit"),
     changePlace: () => setDialog("place"),
     remove,
-    dialogs: project && dialog === "edit" ? <EditProjectDialog botId={botId} project={project} onClose={() => setDialog(null)} />
+    dialogs: project && dialog === "edit" ? <EditProjectDialog botId={botId} project={project} onClose={closeEdit} />
       : project && dialog === "place" ? <ProjectPlaceDialog botId={botId} project={project} onClose={() => setDialog(null)} /> : null,
   };
 }

@@ -6,7 +6,7 @@
 // conversation opens in the main column as its own conversation
 // (D-20261216-058 B), with "Nimbus ›" in its header.
 import { useState } from "react";
-import { FolderOpen, MapPin, Pencil, Send, Trash2 } from "lucide-react";
+import { FolderOpen, MapPin, Send } from "lucide-react";
 
 import { useStoreDispatch, useStoreFields } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
@@ -15,9 +15,8 @@ import { relativeTime } from "@/lib/memory";
 import { openProjectConversation, startProjectConversation } from "@/lib/project-view";
 import type { ProjectFolder } from "@/lib/projects";
 import { readableError } from "@/lib/plain-error";
-import { useConfirm } from "../ConfirmProvider";
-import { PAGE_ACTION_BUTTON, PageBody, PageEmpty, PageHeader, PageMenuItem, PageTopStrip, RowMenu } from "../content-page";
-import { EditProjectDialog, ProjectPlaceDialog } from "./NewProjectDialog";
+import { PAGE_ACTION_BUTTON, PageBody, PageEmpty, PageHeader, PageTopStrip, RowMenu } from "../content-page";
+import { ProjectMenuItems, useProjectActions } from "./ProjectActions";
 import { ProjectFilesCard, ProjectInstructionsCard, ProjectCard } from "./ProjectContentCards";
 import { ProjectTabs } from "./ProjectCreations";
 import { ProjectPlaceLine, useProjectPlaceWords } from "./ProjectPlaceLine";
@@ -27,14 +26,13 @@ const COMPOSER = "flex items-center gap-3 rounded-[22px] border-[0.5px] border-b
 export function ProjectPage({ botId, projectId }: { botId: string; projectId: string }) {
   const { bots } = useStoreFields("bots");
   const dispatch = useStoreDispatch();
-  const confirm = useConfirm();
   const bot = bots.find((candidate) => candidate.id === botId);
   const project = (bot?.projects as ProjectFolder[] | undefined)?.find((folder) => folder.id === projectId && folder.project);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"edit" | "place" | null>(null);
   const back = () => dispatch({ type: "showProjects" });
+  const actions = useProjectActions(botId, project, back);
   const words = useProjectPlaceWords(project ?? { id: projectId, name: "" }, bot ?? {});
   if (!bot || !project) {
     return (
@@ -62,16 +60,6 @@ export function ProjectPage({ botId, projectId }: { botId: string; projectId: st
       setSending(false);
     }
   };
-  const remove = async () => {
-    const files = project.project?.files ?? 0;
-    const ok = await confirm({
-      title: t("projects.delete.title", { name: project.name }),
-      body: files ? t("projects.delete.bodyFiles", { count: files }) : t("projects.delete.body"),
-      confirmLabel: t("common.delete"),
-      tone: "danger",
-    });
-    if (ok) dispatch({ type: "deleteProject", botId: bot.id, projectId: project.id, onDeleted: back });
-  };
   const title = project.emoji ? `${project.emoji} ${project.name}` : project.name;
   return (
     <main data-project-page={project.id} className="relative flex h-full min-w-0 flex-1 flex-col bg-app text-ink">
@@ -80,15 +68,10 @@ export function ProjectPage({ botId, projectId }: { botId: string; projectId: st
         onBack={back} backLabel={t("projects.back")}
         actions={(
           <>
-            <button type="button" data-project-change-place="" onClick={() => setDialog("place")} className={PAGE_ACTION_BUTTON}><MapPin size={14} aria-hidden="true" />{t("projects.place.changeShort")}</button>
+            <button type="button" data-project-change-place="" onClick={actions.changePlace} className={PAGE_ACTION_BUTTON}><MapPin size={14} aria-hidden="true" />{t("projects.place.changeShort")}</button>
             <RowMenu kind="project" menu={{
               name: project.name,
-              items: (close) => (
-                <>
-                  <PageMenuItem icon={Pencil} data-project-edit="" onClick={() => { close(); setDialog("edit"); }}>{t("projects.edit")}</PageMenuItem>
-                  <PageMenuItem icon={Trash2} danger data-project-delete="" onClick={() => { close(); void remove(); }}>{t("projects.delete")}</PageMenuItem>
-                </>
-              ),
+              items: (close) => <ProjectMenuItems actions={actions} close={close} />,
             }} />
           </>
         )} />
@@ -129,8 +112,7 @@ export function ProjectPage({ botId, projectId }: { botId: string; projectId: st
           </div>
         </div>
       </PageBody>
-      {dialog === "edit" && <EditProjectDialog botId={bot.id} project={project} onClose={() => setDialog(null)} />}
-      {dialog === "place" && <ProjectPlaceDialog botId={bot.id} project={project} onClose={() => setDialog(null)} />}
+      {actions.dialogs}
     </main>
   );
 }

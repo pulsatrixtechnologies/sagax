@@ -11,7 +11,7 @@
 //   P10 a project's conversation (D-20261216-057 A, D-20261216-058 B): its
 //       header says "Nimbus ›", it opens on its own with one conversation,
 //       and the thread menu says "Move to a project".
-import { act, createElement, useEffect } from "react";
+import { act, createElement, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -97,6 +97,9 @@ const { StoreProvider, useStore } = await import("@/state/store");
 const { openBotThread } = await import("@/state/store/model");
 const { reduceViews } = await import("@/state/store/reduce-views");
 const { SidebarProjects } = await import("./SidebarProjects");
+const { UiCustomizeContextMenu, UiCustomizeProvider } = await import("../ui-customize");
+const { ConfirmProvider } = await import("../ConfirmProvider");
+const { loadCollapsedSections, saveCollapsedSections, toggleCollapsedSection } = await import("@/lib/sidebar-preferences");
 const { ProjectsView } = await import("./ProjectsPage");
 const { ProjectFolderPlaceLine } = await import("./ProjectPlaceLine");
 const { ProjectConversationTitle } = await import("./ProjectConversationTitle");
@@ -113,8 +116,15 @@ function Shell({ bots, open, density }: { density: string; bots: Bot[]; open?: (
     if (open) open(send!);
   }, []);
   const nimbus = state.bots.find((candidate) => candidate.id === "b-nimbus");
+  const [collapsed, setCollapsed] = useState(() => loadCollapsedSections());
+  // the column's fold state, remembered as Sidebar.tsx does (useSidebarSectionDnD)
+  const fold = {
+    layoutInteractive: density !== "icons",
+    sectionCollapsed: (id: string) => collapsed.includes(id),
+    toggleSection: (id: string) => { const next = toggleCollapsedSection(collapsed, id); setCollapsed(next); saveCollapsedSections(next); },
+  };
   return createElement("div", null,
-    createElement(SidebarProjects, { density, onNavigate: closeDrawer }),
+    createElement(SidebarProjects, { density, fold, onNavigate: closeDrawer }),
     nimbus ? createElement(ProjectFolderPlaceLine, { folder: nimbus.projects?.[0], bot: nimbus }) : null,
     nimbus ? createElement(ProjectFolderPlaceLine, { folder: nimbus.projects?.[1], bot: nimbus }) : null,
     nimbus ? createElement(ProjectConversationTitle, { bot: nimbus, children: createElement("span", { "data-plain-title": "" }, nimbus.name) }) : null,
@@ -135,7 +145,8 @@ const render = async (bots: Bot[] = [nimbusBot(), othersBot()], open?: (dispatch
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => { root.render(createElement(StoreProvider, null, createElement(Shell, { bots, open, density }))); });
+  await act(async () => { root.render(createElement(StoreProvider, null, createElement(ConfirmProvider, null, createElement(UiCustomizeProvider, null,
+    createElement(Shell, { bots, open, density }), createElement(UiCustomizeContextMenu))))); });
   await settle();
 };
 
@@ -238,7 +249,8 @@ describe("P6: the sidebar's Projects section and the grey place line", () => {
   });
 
   it("reuses a folded preview until its conversation changes", async () => {
-    localStorage.setItem("sagax.interfaceLayout.v1", "grok");
+    localStorage.setItem("sagax.interfaceLayout.v1", "sagax");
+    localStorage.setItem("sagax.projectPresentation.v1", "conversation");
     const owner = nimbusBot();
     const reads = () => calls.filter(call => call.path.includes("/messages"));
     await render([owner]);
@@ -270,7 +282,8 @@ describe("P6: the sidebar's Projects section and the grey place line", () => {
   });
 
   it("limits concurrent previews and drops queued reads when the list shrinks", async () => {
-    localStorage.setItem("sagax.interfaceLayout.v1", "grok");
+    localStorage.setItem("sagax.interfaceLayout.v1", "sagax");
+    localStorage.setItem("sagax.projectPresentation.v1", "conversation");
     const owner = nimbusBot();
     for (const id of ["a", "b", "c", "d"]) {
       owner.projects!.push({ ...NIMBUS, id });
@@ -308,38 +321,67 @@ describe("P6: the sidebar's Projects section and the grey place line", () => {
     expect(host.querySelector("[data-sidebar-project-row] [data-project-tile]")).toBeNull();
   });
 
-  it.each(["compact", "tight"])("keeps the Grok project preview and full location in %s", async density => {
+  it("keeps the tight Grok line, its last message and full location in the tooltip", async () => {
     localStorage.setItem("sagax.interfaceLayout.v1", "grok");
-    await render([nimbusBot()], undefined, density);
+    await render([nimbusBot()], undefined, "tight");
     const row = host.querySelector("[data-sidebar-project-row]")!;
     expect(row.textContent).toContain("Nimbus · Atlas");
-    if (density === "compact") {
-      // Two 16px lines leave 4px above and below in the 40px bot row.
-      expect(row.classList.contains("h-10")).toBe(true);
-      expect(row.classList.contains("items-center")).toBe(true);
-      const preview = row.querySelector("[data-project-place-line]")!;
-      expect(preview.previousElementSibling?.classList.contains("leading-4")).toBe(true);
-      expect(preview.classList.contains("leading-4")).toBe(true);
-      expect(preview.classList.contains("mt-px")).toBe(false);
-      expect(row.querySelector("[data-project-tile]")?.parentElement?.classList.contains("size-7")).toBe(true);
-      expect(row.querySelector("[data-project-place-line]")?.textContent).toBe("Draft ready");
-    } else {
-      expect(row.querySelector("[data-project-place-line]")).toBeNull();
-      expect(row.classList.contains("h-7")).toBe(true);
-      for (const attribute of ["title", "aria-label"]) {
-        expect(row.getAttribute(attribute)).toContain("Draft ready");
-        expect(row.getAttribute(attribute)).toContain("projets/nimbus");
-      }
+    expect(row.querySelector("[data-project-place-line]")).toBeNull();
+    expect(row.classList.contains("h-7")).toBe(true);
+    for (const attribute of ["title", "aria-label"]) {
+      expect(row.getAttribute(attribute)).toContain("Draft ready");
+      expect(row.getAttribute(attribute)).toContain("projets/nimbus");
     }
   });
 
-  it("reads only the newest live project conversation in Grok", async () => {
-    localStorage.setItem("sagax.interfaceLayout.v1", "grok");
+  it("reads only the newest live project conversation", async () => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "sagax");
+    localStorage.setItem("sagax.projectPresentation.v1", "conversation");
     const owner = nimbusBot();
     owner.tasks!.push({ ...owner.tasks![1]!, threadId: "archived", updatedAt: Date.now(), archivedAt: 10 });
     await render([owner]);
     expect(host.querySelector("[data-sidebar-project-row]")?.textContent).toContain("Draft ready");
     expect(calls.filter(call => call.path.includes("/messages")).map(call => call.path.split("?")[0])).toEqual(["/api/threads/t-mockups/messages"]);
+  });
+
+  // #11369: this layout's bot rows are the portrait, the name and the date
+  it.each([["comfortable", "36px", "h-[54px]"], ["compact", "28px", "h-10"]])("draws the Grok row as the bot rows beside it in %s", async (density, size, height) => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "grok");
+    const owner = nimbusBot();
+    owner.projects!.push({ ...NIMBUS, id: "p-empty", name: "Empty", project: { updatedAt: 1, place: { where: "auto" } } } as never);
+    await render([owner], undefined, density);
+    const [row, empty] = [...host.querySelectorAll<HTMLElement>("[data-sidebar-project-row]")];
+    expect(row!.classList.contains(height)).toBe(true);
+    expect(row!.querySelector<HTMLElement>("[data-project-tile]")!.style.width).toBe(size);
+    expect(row!.querySelector("[data-sidebar-row-date]")?.textContent).toBeTruthy();
+    expect(empty!.querySelector("[data-sidebar-row-date]")).toBeNull();
+    // no second line at rest; the facts stay in the tooltip, and nothing is fetched for them
+    expect(host.querySelector("[data-sidebar-projects] [data-project-place-line]")).toBeNull();
+    expect(row!.title).toContain("1 conversation");
+    expect(row!.title).toContain("projets/nimbus");
+    expect(empty!.title).toContain("No conversation yet · Auto · the bot picks");
+    expect(calls.filter(call => call.path.includes("/messages"))).toHaveLength(0);
+  });
+
+  it("says a Grok project waits on the person, on the second line", async () => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "grok");
+    const owner = nimbusBot();
+    owner.tasks![1]!.activity = "waiting-on-you";
+    await render([owner]);
+    expect(host.querySelector("[data-sidebar-project-row] [data-project-place-line]")?.textContent).toBe("Waiting for you…");
+  });
+
+  it("remembers that the section is folded, as the other sections do", async () => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "grok");
+    await render();
+    await click(host.querySelector("[data-sidebar-section-header]"));
+    expect(host.querySelector("[data-sidebar-project-row]")).toBeNull();
+    act(() => root.unmount());
+    host.remove();
+    await render();
+    expect(host.querySelector("[data-sidebar-project-row]")).toBeNull();
+    await click(host.querySelector("[data-sidebar-section-header]"));
+    expect(host.querySelector("[data-sidebar-project-row]")).toBeTruthy();
   });
 
   it("lists the person's own projects with where they live, with header actions", async () => {
@@ -370,8 +412,8 @@ describe("P6: the sidebar's Projects section and the grey place line", () => {
     } else {
       expect(row.classList.contains("h-[54px]")).toBe(true);
       expect(tile?.textContent).toBe(NIMBUS.emoji);
-      expect(tile?.style.width).toBe("32px");
-      expect(tile?.querySelector("span")?.style.fontSize).toBe("20px");
+      expect(tile?.style.width).toBe("36px");
+      expect(tile?.querySelector("span")?.style.fontSize).toBe("23px");
       expect(row.textContent).toContain("Nimbus · Atlas");
     }
     await click(row);
@@ -389,6 +431,103 @@ describe("P6: the sidebar's Projects section and the grey place line", () => {
     auto.projects = [{ ...NIMBUS, project: { ...NIMBUS.project, place: { where: "auto" } } }] as unknown as Bot["projects"];
     await render([auto]);
     expect(host.querySelector("[data-sidebar-project-row] [data-project-place-line]")!.textContent).toBe("Auto · the bot picks");
+  });
+});
+
+// #11369 (M-20261230-031)
+describe("the menu of a project's row", () => {
+  beforeEach(() => localStorage.setItem("sagax.projects.v1", "on"));
+  const row = () => host.querySelector<HTMLElement>("[data-sidebar-project-row]")!;
+  const menus = () => [...document.querySelectorAll<HTMLElement>('[role="menu"]')];
+  const labels = () => menus().flatMap(menu => [...menu.querySelectorAll('[role="menuitem"]')].map(item => item.textContent));
+  const ROWS = ["Edit project", "Change where it lives", "Delete project", "Customize"];
+  const fire = async (node: Element, event: Event) => { await act(async () => { node.dispatchEvent(event); }); await settle(); return event; };
+  const rightClick = () => fire(row(), new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: 20, clientY: 20 }));
+  const item = (label: string) => [...document.querySelectorAll('[role="menuitem"]')].find(entry => entry.textContent === label) ?? null;
+
+  it.each(["grok", "sagax", "dots", "claude"])("opens on a right click in %s, alone, with Customize last", async layout => {
+    localStorage.setItem("sagax.interfaceLayout.v1", layout);
+    await render();
+    expect((await rightClick()).defaultPrevented).toBe(true);
+    expect(menus()).toHaveLength(1);
+    expect(menus()[0]!.getAttribute("aria-label")).toBe("Actions for Nimbus");
+    expect(labels()).toEqual(ROWS);
+  });
+
+  it.each([{ key: "ContextMenu" }, { key: "F10", shiftKey: true }])("opens from the keyboard ($key), moves with the arrows and gives the focus back", async init => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "grok");
+    await render();
+    row().focus();
+    await fire(row(), new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true }));
+    expect(labels()).toEqual(ROWS);
+    expect(document.activeElement?.textContent).toBe("Edit project");
+    await fire(document.activeElement!, new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    expect(document.activeElement?.textContent).toBe("Change where it lives");
+    await fire(document.activeElement!, new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(menus()).toHaveLength(0);
+    expect(document.activeElement).toBe(row());
+  });
+
+  it("opens under a finger held down, and the lift neither closes it nor opens the project", async () => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "grok");
+    await render();
+    const touch = (type: string) => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 20, clientY: 20 });
+      Object.defineProperty(event, "pointerType", { value: "touch" });
+      return event;
+    };
+    const under = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
+    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => row() });
+    try {
+      await fire(row(), touch("pointerdown"));
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 520)); });
+      expect(menus()).toHaveLength(1);
+      expect(labels()).toEqual(ROWS);
+      await fire(row(), touch("pointerup"));
+      for (const type of ["mousedown", "mouseup", "click"]) await fire(row(), new MouseEvent(type, { bubbles: true, cancelable: true }));
+      expect(menus()).toHaveLength(1);
+      expect(row().getAttribute("aria-current")).toBeNull();
+    } finally {
+      if (under) Object.defineProperty(document, "elementFromPoint", under);
+      else delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+    }
+  });
+
+  it("opens from the row's three dots", async () => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "grok");
+    await render();
+    await click(host.querySelector("[data-sidebar-project-menu]"));
+    expect(labels()).toEqual(ROWS);
+  });
+
+  it("Edit and Change place open the project page's own windows", async () => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "grok");
+    await render();
+    await rightClick();
+    await click(item("Edit project"));
+    expect(menus()).toHaveLength(0);
+    expect(document.querySelector('[data-project-dialog="edit"]')).toBeTruthy();
+    await fire(document.body, new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await rightClick();
+    await click(item("Change where it lives"));
+    expect(document.querySelector('[data-project-dialog="place"]')).toBeTruthy();
+  });
+
+  it("Delete asks first with the existing words, and a refusal sends nothing", async () => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "grok");
+    await render();
+    const button = (label: string) => [...document.querySelectorAll('[role="dialog"] button, [role="alertdialog"] button, dialog button')].find(entry => entry.textContent === label) ?? null;
+    const deletes = () => calls.filter(call => call.method === "DELETE").map(call => call.path);
+    await rightClick();
+    await click(item("Delete project"));
+    expect(document.body.textContent).toContain("Delete Nimbus?");
+    expect(document.body.textContent).toContain("Its instructions and files (1) are deleted.");
+    await click(button("Cancel"));
+    expect(deletes()).toEqual([]);
+    await rightClick();
+    await click(item("Delete project"));
+    await click(button("Delete"));
+    expect(deletes()).toEqual(["/api/bots/b-nimbus/projects/p-nimbus"]);
   });
 });
 

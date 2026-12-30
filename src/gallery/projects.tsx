@@ -5,13 +5,17 @@
  * store. It answers /api itself; nothing reaches a server. Every name is
  * made up (Ada, Atlas, Nimbus).
  * ?skin=<id>&lang=en|fr&projects=on|off&view=chat|projects|project|conversation
- * &dialog=new: the New project window over the page. */
+ * &dialog=new: the New project window over the page.
+ * &layout=<id>&width=<px>&density=<id>: the left column's layout, width and
+ * density; &roster=1 puts Iris and Lina in a team, so the Projects section
+ * stands beside another section and its bot rows. */
 import { StrictMode, useCallback, useMemo, useReducer, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { AppSidebar } from "../components/AppSidebar";
 import { ChatView } from "../components/ChatView";
 import { ConfirmProvider } from "../components/ConfirmProvider";
+import { UiCustomizeContextMenu, UiCustomizeProvider } from "../components/ui-customize";
 import { NewProjectDialog } from "../components/projects/NewProjectDialog";
 import { ProjectsView } from "../components/projects/ProjectsPage";
 import { loadLocale } from "../lib/i18n";
@@ -29,7 +33,9 @@ const fr = lang === "fr";
 const view = params.get("view") ?? "chat";
 try {
   localStorage.setItem("sagax.interfaceMode.v1", "advanced");
-  localStorage.setItem("omb-sidebar-width-v2", "300");
+  localStorage.setItem("omb-sidebar-width-v2", params.get("width") ?? "300");
+  if (params.get("layout")) localStorage.setItem("sagax.interfaceLayout.v1", params.get("layout")!);
+  if (params.get("density")) localStorage.setItem("openmausbot.sidebarDensity", params.get("density")!);
   localStorage.setItem("omb-show-threads", "0");
   localStorage.setItem("sagax.projects.v1", params.get("projects") === "off" ? "off" : "on");
 } catch {
@@ -110,6 +116,13 @@ const atlas: Bot = {
 const nova = { id: "nova", threadId: "t-nova", name: "Nova", title: "", description: "", notifications: true, color: "green", unread: false, pinned: true, chiefOfStaff: true,
   modelSelection: { instanceId: "gallery", model: "m" }, messages: [line("n1", "bot", fr ? "Je coordonne la semaine." : "I'm coordinating the week.", hours(3))],
   tasks: [{ threadId: "t-nova", title: fr ? "Général" : "General", createdAt: hours(100), updatedAt: hours(3) }] } as unknown as Bot;
+const teammate = (id: string, name: string, title: string, color: string, text: string, at: number) => ({ id, threadId: `t-${id}`, name, title, description: "", notifications: true, color, unread: false, section: "Studio",
+  modelSelection: { instanceId: "gallery", model: "m" }, messages: [line(`m-${id}`, "bot", text, at)],
+  tasks: [{ threadId: `t-${id}`, title: fr ? "Général" : "General", createdAt: at, updatedAt: at }] }) as unknown as Bot;
+const roster = params.get("roster") !== "1" ? [] : [
+  teammate("iris", "Iris", fr ? "Recherche" : "Research", "orange", fr ? "J'ai trois sources à te montrer." : "I have three sources to show you.", hours(4)),
+  teammate("lina", "Lina", "Design", "pink", fr ? "La grille est prête." : "The grid is ready.", hours(6)),
+];
 
 const start: AppState = {
   ...initialState,
@@ -117,7 +130,8 @@ const start: AppState = {
   hydrated: true,
   selectedId: "atlas",
   config: { profile: { name: "Ada" } } as AppState["config"],
-  bots: [nova, atlas],
+  bots: [nova, atlas, ...roster],
+  sections: roster.length ? ["Studio"] : [],
   activeView: view === "projects" || view === "project" ? "projects" : "chat",
   projectsFocus: view === "project" ? { botId: "atlas", projectId: "p-nimbus" } : null,
   instances: [{ instanceId: "gallery", driverKind: "codex", displayName: "Gallery", snapshot: { state: "available" }, models: { options: [{ id: "m", label: "Gallery model" }] } } as unknown as InstanceInfo],
@@ -151,12 +165,15 @@ function Gallery() {
   return (
     <BotEditorStore value={value as never}>
       <ConfirmProvider>
+        <UiCustomizeProvider>
         <div className="flex h-dvh flex-col" data-app-shell="" data-projects-gallery={view}>
           <div className="app-shell-row relative flex min-h-0 flex-1">
             <AppSidebar drawerOpen={false} onDrawerOpenChange={() => {}} composeOpen={false} onCompose={() => {}} />
             <Main />
           </div>
         </div>
+        <UiCustomizeContextMenu />
+        </UiCustomizeProvider>
       </ConfirmProvider>
     </BotEditorStore>
   );

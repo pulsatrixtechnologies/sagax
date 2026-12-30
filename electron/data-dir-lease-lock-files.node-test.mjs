@@ -17,8 +17,9 @@ import {
   acquireDataDirLease,
   acquireDataDirLeaseForProcess,
   dataDirLeaseIsActive,
-  setProcessIdentityProbesForTesting,
 } from "./data-dir-lease.mjs";
+// Inject the Linux probes in the module that owns their cache.
+import { setProcessIdentityProbesForTesting } from "./data-dir-lease-process.mjs";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 /**

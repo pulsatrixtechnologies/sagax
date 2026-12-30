@@ -270,10 +270,15 @@ test("a held lock names the recorded host and distinguishes this computer", asyn
     const file = join(dir, fs.readdirSync(dir).find(name => name.endsWith(".lease")));
     const base = JSON.parse(read(file, "utf8"));
     assert.ok(base.mid);
+    // Exercise the desktop dialog with the real refusal, without opening a window.
+    const { showLeaseStartupError } = await import(new URL("./data-dir-lease-dialog.mjs", ${JSON.stringify(MODULE_URL)}));
     for (const mid of ["ab".repeat(32), base.mid]) {
       const planted = JSON.stringify({ ...base, host: "studio.example", mid });
       fs.writeFileSync(file, planted);
       assert.throws(() => acquireDataDirLease(dir), (error) => {
+        const boxes = [];
+        showLeaseStartupError({ showErrorBox: (...args) => boxes.push(args) }, error);
+        assert.deepEqual(boxes, [["Sagax could not start safely", error.message]]);
         assert.match(error.message, /studio[.]example/);
         assert.equal(error.message.includes("this computer"), mid === base.mid);
         assert.doesNotMatch(error.message, /delete/i);
@@ -296,8 +301,39 @@ test("acquisition clears earlier recovery records only for this lease", (t) => {
   const unrelated = "other.lease.reap-" + randomUUID();
   writeFileSync(path.join(dataDir, old), "");
   writeFileSync(path.join(dataDir, unrelated), "");
+  // A failed contender must leave both generations for the active owner.
+  const successor = old + "-" + "a".repeat(32);
+  writeFileSync(path.join(dataDir, successor), "");
   const next = acquireDataDirLease(dataDir);
+  assert.equal(readdirSync(dataDir).includes(successor), false);
   assert.equal(readdirSync(dataDir).includes(old), false);
   assert.equal(readdirSync(dataDir).includes(unrelated), true);
+  writeFileSync(path.join(dataDir, old), "");
+  writeFileSync(path.join(dataDir, successor), "");
+  assert.throws(() => acquireDataDirLease(dataDir), { code: "SAGAX_LEASE_BUSY" });
+  assert.equal(readdirSync(dataDir).includes(old), true);
+  assert.equal(readdirSync(dataDir).includes(successor), true);
   assert.equal(next.release(), true);
+});
+
+test("startup names a live local recovery process after a host rename", async (t) => {
+  const { dataDir } = temporaryDirectory(t);
+  const sleeper = liveSleeper(t);
+  const result = await runNode(`${identityProbes(randomUUID(), randomUUID())}
+    const dir = ${JSON.stringify(dataDir)};
+    const lease = acquireDataDirLease(dir);
+    const file = join(dir, fs.readdirSync(dir).find(name => name.endsWith(".lease")));
+    const base = JSON.parse(read(file, "utf8"));
+    assert.equal(lease.release(), true);
+    fs.writeFileSync(file, JSON.stringify({ ...base, pid: ${await exitedPid()} }));
+    const recovery = { ...base, host: "former.example", pid: ${sleeper.pid},
+      token: "${randomUUID()}", targetToken: base.token, lock: undefined, start: undefined };
+    fs.writeFileSync(file + ".reap-" + base.token, JSON.stringify(recovery));
+    assert.throws(() => acquireDataDirLease(dir), (error) => {
+      assert.ok(error.message.includes("process " + recovery.pid + " on former.example (this computer)"));
+      assert.doesNotMatch(error.message, /delete/i);
+      return true;
+    });
+  `);
+  assert.equal(result.code, 0, result.stderr);
 });

@@ -183,7 +183,7 @@ function rpc(method: string, params?: unknown): Promise<any> {
     child.stdin!.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
     setTimeout(() => {
       if (pending.delete(id)) reject(new Error(`${method} timed out`));
-    }, 10_000).unref?.();
+    }, ANSWER_TIMEOUT_MS).unref?.();
   });
 }
 const callTool = (name: string, args: unknown) => rpc("tools/call", { name, arguments: args });
@@ -2692,7 +2692,7 @@ describe("with computer sharing off and no Chief of Staff (the defaults)", () =>
       gated.stdin!.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
       setTimeout(() => {
         if (gatedPending.delete(id)) reject(new Error(`${method} timed out`));
-      }, 10_000).unref?.();
+      }, ANSWER_TIMEOUT_MS).unref?.();
     });
 
   beforeAll(async () => {
@@ -2788,7 +2788,7 @@ describe("coordinate_bots arguments (room turn)", () => {
       room.stdin!.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
       setTimeout(() => {
         if (roomPending.delete(id)) reject(new Error(`${method} timed out`));
-      }, 10_000).unref?.();
+      }, ANSWER_TIMEOUT_MS).unref?.();
     });
 
   beforeAll(async () => {

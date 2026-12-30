@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import { PANEL_LABEL } from "@/lib/grouped-card";
 import { UnfinishedWork } from "./UnfinishedWork";
 
 it("expands only one job and keeps Open separate from Restart and Resume", async () => {
@@ -17,6 +18,12 @@ it("expands only one job and keeps Open separate from Restart and Resume", async
   const open = vi.fn();
   try {
     await act(async () => root.render(createElement(UnfinishedWork, { botId: "bot", onOpen: open })));
+    const heading = rootNode.querySelector("h2, h3")!;
+    expect(heading.textContent).toContain("Work to resume");
+    expect.soft(heading.querySelector("svg")).toBeNull();
+    expect.soft(heading.matches("h3")).toBe(true);
+    expect.soft(Array.from(heading.classList)).toEqual(expect.arrayContaining(PANEL_LABEL.split(" ")));
+    expect(heading.querySelector(".ml-auto")?.textContent).toBe("2");
     const click = async (selector: string) => act(async () => rootNode.querySelector<HTMLButtonElement>(selector)!.click());
     expect(rootNode.querySelectorAll("ol li")).toHaveLength(2);
     await click('[aria-expanded="false"]');

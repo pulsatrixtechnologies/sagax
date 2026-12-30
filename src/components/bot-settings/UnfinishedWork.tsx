@@ -1,8 +1,8 @@
-import { Check, ChevronRight, CircleAlert, CirclePause, History, Play, RotateCcw } from "lucide-react";
+import { Check, ChevronRight, CircleAlert, CirclePause, Play, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BOT_TASKS_EVENT, type BotTasksEventDetail } from "@/lib/bot-task-events";
 import { cn } from "@/lib/cn";
-import { GROUPED_CARD, GROUPED_ROW } from "@/lib/grouped-card";
+import { GROUPED_CARD, GROUPED_ROW, PANEL_LABEL } from "@/lib/grouped-card";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -26,11 +26,11 @@ export function UnfinishedWork({ botId, onOpen }: { botId: string; onOpen: (thre
   if (!items) return null;
   const active = selected === null ? null : items.find((item) => item.id === selected) ?? items[0];
   return (
-    <section data-bot-settings-section="unfinished-work" className="flex flex-col gap-3 text-[13px] leading-[18px]">
-      <h2 className="flex items-center gap-2 font-normal text-ink-secondary">
-        <History size={16} aria-hidden="true" />{t("botWork.title")}
+    <section data-bot-settings-section="unfinished-work" className="flex flex-col gap-2 text-[13px] leading-[18px]">
+      <h3 className={cn(PANEL_LABEL, "flex items-center gap-2")}>
+        {t("botWork.title")}
         {items.length > 0 && <span className="ml-auto">{items.length}</span>}
-      </h2>
+      </h3>
       {items.length === 0 ? (
         <div className={cn(GROUPED_CARD, "items-center py-4 text-center")}>
           <EmptyArt kind="inbox" />

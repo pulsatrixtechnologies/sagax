@@ -315,13 +315,29 @@ export function callChipTintStyle(color: string | undefined): CSSProperties {
 
 /** Return to another bot's call from the chat header. The tinted chip pairs
  * the calling bot's avatar with the elapsed time. */
-export function LiveCallChip({ currentBotId, onOpen, variant = "call", forceStartedAt }: {
+type ChipProps = {
   currentBotId: string;
   onOpen: (botId: string, threadId: string) => void;
   variant?: LivePillVariant;
   /** gallery / tests: freeze the clock start */
   forceStartedAt?: number;
+};
+
+export function LiveCallChip(props: ChipProps) {
+  return useLiveCallChip(props);
+}
+
+/** Keep both chips in one movable slot. A fragment alone is truthy even
+ * when neither chip has a destination. */
+export function HeaderCallChips({ currentBotId, onOpen, wrap }: Pick<ChipProps, "currentBotId" | "onOpen"> & {
+  wrap: (chips: ReactNode, narrowOnly: boolean) => ReactNode;
 }) {
+  const listening = useLiveCallChip({ currentBotId, onOpen, variant: "listening" });
+  const call = useLiveCallChip({ currentBotId, onOpen });
+  return wrap(call && listening ? <>{listening}{call}</> : call ?? listening, !call);
+}
+
+function useLiveCallChip({ currentBotId, onOpen, variant = "call", forceStartedAt }: ChipProps) {
   const { bot, threadId, startedAt } = useElsewhere(variant, currentBotId);
   const time = useTickingElapsed(forceStartedAt ?? startedAt, forceStartedAt !== undefined);
   if (!bot || !threadId) return null;

@@ -1,0 +1,138 @@
+// SAGAX_CUSTOMIZE_OUT keeps the 32 gallery views for review.
+import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium, type Browser } from "playwright";
+import { createServer, type ViteDevServer } from "vite";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { removeTempDir } from "../../server/testing/cleanup.ts";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const out = process.env.SAGAX_CUSTOMIZE_OUT;
+const executablePath = process.env.SAGAX_CAPTURE_CHROME;
+const chrome = process.platform === "darwin" && !executablePath;
+const available = chrome || existsSync(executablePath || chromium.executablePath());
+const suite = available || process.env.SAGAX_UI_E2E === "1" ? describe : describe.skip;
+const seven = {
+  composerBar: { hidden: ["context", "usage"] },
+  sidebar: { hidden: ["collapse"] },
+  conversationHeader: { hidden: ["historyArrows", "botPanel"] },
+  botPanelSections: { hidden: ["coding", "taskList"] },
+};
+
+function geometry() {
+  const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+  const header = rect("[data-chat-header-bar]");
+  const dock = rect("[data-composer-dock]");
+  const chrome = document.querySelector("[data-ui-customize-chrome]");
+  const below = document.querySelector('[data-composer-drop="below"] span');
+  return {
+    conversation: dock.top - header.bottom,
+    bar: rect("[data-composer-box]").bottom,
+    account: rect("[data-sidebar-foot]").bottom,
+    top: chrome?.getBoundingClientRect().top ?? innerHeight,
+    clearance: below ? below.getBoundingClientRect().top - rect("[data-composer-backdrop]").bottom : null,
+  };
+}
+
+suite("Customize leaves the conversation and account usable (#11356)", () => {
+  let gallery: ViteDevServer;
+  let browser: Browser;
+  let base: string;
+  let cacheDir: string;
+  beforeAll(async () => {
+    cacheDir = mkdtempSync(join(tmpdir(), "customize-gallery-"));
+    gallery = await createServer({
+      root, configFile: join(root, "vite.gallery.config.ts"), cacheDir, logLevel: "error",
+      optimizeDeps: { entries: ["src/gallery/desktop-top.html"] },
+      server: { host: "127.0.0.1", port: 0, hmr: false, watch: null },
+    });
+    await gallery.listen();
+    base = gallery.resolvedUrls!.local[0]! + "src/gallery/desktop-top.html?panel=closed";
+    browser = await chromium.launch({ headless: true, ...(chrome ? { channel: "chrome" } : { executablePath }) });
+    if (out) mkdirSync(out, { recursive: true });
+  }, 60000);
+  afterAll(async () => {
+    await browser?.close();
+    await gallery?.close();
+    await removeTempDir(cacheDir);
+  });
+
+  it("keeps a real live call movable and hideable", async () => {
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    try {
+      await page.goto(base + "&active=other");
+      await page.locator('[data-ui-movable="focusPins"]').first().click({ button: "right" });
+      await page.locator("[data-ui-customize-menu-action]").click();
+      const slot = page.locator('[data-ui-movable="liveCall"]');
+      await slot.locator("[data-ui-movable-handle]").waitFor();
+      expect(await slot.locator("[data-live-chip]").isVisible()).toBe(true);
+      const index = () => slot.evaluate(node => Array.from(node.parentElement!.children).indexOf(node));
+      const start = await index();
+      await slot.press("ArrowLeft");
+      expect(await index()).toBeLessThan(start);
+      await slot.locator("[data-ui-movable-hide]").click();
+      await page.locator('[data-ui-customize-restore="liveCall"]').click();
+      await slot.locator("[data-live-chip]").waitFor();
+    } finally {
+      await page.close();
+    }
+  }, 60000);
+
+  for (const [width, height] of [[1280, 800], [1440, 900]] as const) {
+    for (const hidden of [0, 7]) {
+      it(`${width}x${height}, ${hidden} hidden`, async () => {
+        for (const locale of ["en", "fr"]) for (const theme of ["dark", "light"]) {
+          const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+          try {
+            if (hidden) await page.addInitScript(zones => {
+              localStorage.setItem("sagax.uiLayout.v1", JSON.stringify({ version: 1, zones }));
+            }, seven);
+            const skin = theme === "dark" ? "pulsatrix" : "pulsatrix-light";
+            await page.goto(`${base}&skin=${skin}&locale=${locale}`);
+            await page.locator("[data-composer-box]").waitFor();
+            await page.evaluate(() => document.fonts.ready);
+            const before = await page.evaluate(geometry);
+            await page.locator('[data-ui-movable="focusPins"]').first().click({ button: "right" });
+            await page.locator("[data-ui-customize-menu-action]").click();
+            await page.locator("[data-ui-customize-toolbar]").waitFor();
+            expect(await page.locator("[data-ui-customize-restore]").count()).toBe(hidden);
+            for (const state of ["closed", "open"]) {
+              if (state === "open") await page.locator("[data-ui-customize-chrome] summary").click();
+              await page.waitForFunction(() => {
+                const stack = document.querySelector<HTMLElement>("[data-ui-customize-chrome]")!;
+                return parseFloat(getComputedStyle(document.querySelector("#root > :first-child")!).paddingBottom) === stack.offsetHeight;
+              });
+              const name = [width + "x" + height, locale, theme, hidden, state].join("-");
+              if (out) await page.screenshot({ path: join(out, name + ".png"), animations: "disabled" });
+              const box = await page.evaluate(geometry);
+              if (out) console.log(name, before.conversation, JSON.stringify(box));
+              expect.soft(box.conversation, name).toBeGreaterThanOrEqual(before.conversation / 2);
+              expect.soft(box.conversation, name).toBeGreaterThanOrEqual(0);
+              expect.soft(box.top, name).toBeGreaterThanOrEqual(height * 0.6);
+              expect.soft(box.bar, name).toBeLessThanOrEqual(box.top);
+              expect.soft(box.account, name).toBeLessThanOrEqual(box.top);
+              if (!hidden) expect.soft(box.clearance, name).toBeGreaterThanOrEqual(0);
+              else expect.soft(await page.locator("[data-composer-drop]").count(), name).toBe(0);
+            }
+            // The last setting and Restore button must be reachable without
+            // shifting the Save bar or scrolling the app behind the trays.
+            for (const selector of ["[data-piece-position]", ...(hidden ? ["[data-ui-customize-restore]"] : [])]) {
+              const last = page.locator(selector).last();
+              await last.scrollIntoViewIfNeeded();
+              expect(await last.evaluate(node => {
+                const box = node.getBoundingClientRect();
+                const tray = node.closest("details, [data-ui-customize-hidden]")!.getBoundingClientRect();
+                return box.top >= tray.top && box.bottom <= tray.bottom;
+              })).toBe(true);
+            }
+          } finally {
+            await page.close();
+          }
+        }
+      }, 120000);
+    }
+  }
+});

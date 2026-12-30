@@ -323,8 +323,9 @@ export function ComposerUsageDropZones({
   below?: ReactNode;
   children: ReactNode;
 }) {
+  const hidden = useUiCustomize().draft.zones.composerBar.hidden.includes("usage");
   function zone(side: "above" | "below", content: ReactNode) {
-    if (!customizing) return content;
+    if (!customizing || hidden) return content;
     return (
       <div
         className={cn("flex min-h-7 items-center justify-end rounded-xl border border-dashed border-hairline px-2",

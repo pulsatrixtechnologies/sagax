@@ -4099,6 +4099,21 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 /* #10232: while customizing, the floating trays (search, hidden, save bar)
    reserve their measured height at the foot of the app shell, so they cover
    no row of the app: the shell lifts instead (UiCustomizeChrome measures). */
+/* Budget the whole stack. Leave half the normal conversation: allow 7rem
+   for half the header, frame and composer, then subtract the extra rows
+   that exist only in Customize. The two trays scroll and Save stays put. */
+[data-ui-customize-chrome] {
+  max-height: min(40dvh, max(8rem, 50dvh - 7rem - var(--customize-drops, 0px) - var(--customize-title, 0px)));
+}
+[data-ui-customize-active]:has([data-composer-drop]) [data-ui-customize-chrome] {
+  --customize-drops: 4rem;
+}
+[data-ui-customize-active]:has([data-title-second-row]) [data-ui-customize-chrome] {
+  --customize-title: 3.5rem;
+}
+[data-composer-customize="1"] [data-composer-backdrop] {
+  bottom: 0;
+}
 [data-ui-customize-active] #root > :first-child {
   padding-bottom: var(--ui-customize-chrome, 0px);
 }

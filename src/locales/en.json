@@ -8060,7 +8060,7 @@
   "settings.messageBarLayout.item.research": "Research button",
   "settings.messageBarLayout.item.model": "Model choice",
   "settings.messageBarLayout.item.context": "Context",
-  "settings.messageBarLayout.item.plan": "Plan limits",
+  "settings.messageBarLayout.item.plan": "Plan's limits",
   "settings.messageBarLayout.item.usage": "Usage pill",
   "settings.messageBarLayout.item.voice": "Voice button",
   "settings.universalPins.subtitle": "Keep pinned bots from every group at the top of the sidebar, including a group's chief. They stay there while the rest of the list scrolls.",

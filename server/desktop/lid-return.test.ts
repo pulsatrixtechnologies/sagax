@@ -4,9 +4,15 @@
 // conversation. Every computer answers with the desktop app's own file code
 // (server/testing/lid-handoff-desk.ts).
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
+import { userSandboxProxyRequest } from "../user-sandbox-proxy.ts";
+import { TurnWatchdog } from "../turns/turn-watchdog.ts";
+import { createLidReturnHost } from "./lid-return-host.ts";
+import type { RuntimeEvent } from "../contracts.ts";
+import { requestOnTurnDesktop } from "./named-mac-tools.ts";
 import { captureSleepWork } from "./lid-capture.ts";
 import { readLidHandoff } from "../lid-handoff.ts";
 import { ADA, BOT, Desk, THREAD, bundlesOnServer, lidWorld, serverText, type LidWorld } from "../testing/lid-handoff-desk.ts";
@@ -719,6 +725,21 @@ it("keeps verification offsets above one GiB valid without changing attachment s
   expect(desktopBridgeOperation.safeParse({ ...read, action: "stage_file" }).success).toBe(false);
 });
 
+it.each(["before", "during"])("follows a parent linked %s sleep", async when => {
+  const made = world();
+  const maple = desk(made);
+  mkdirSync(maple.path("other"));
+  const link = () => symlinkSync(maple.path("other"), maple.path("work"), "junction");
+  if (when === "before") link();
+  asleep(made, { "work/sub/result.txt": TEXT }, maple);
+  if (when === "during") link();
+  maple.connect();
+  await maple.work();
+  expect(maple.text("other/sub/result.txt")).toBe(TEXT);
+  expect(made.said[0]?.report.returned).toEqual([maple.path("work/sub/result.txt")]);
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
 it("never invents a file for a folder destination or trailing separator", async () => {
   const made = world();
   const maple = desk(made);
@@ -745,4 +766,143 @@ it("retries a failed announcement without sending the file again", async () => {
   expect(await maple.work()).toEqual([]);
   expect(made.said[0]?.report.returned).toEqual([maple.path("plan.txt")]);
   expect(bundlesOnServer(made)).toEqual([]);
+});
+
+function turnWrite(made: LidWorld, maple: Desk, active = () => true) {
+  return requestOnTurnDesktop(made.bridges, () => undefined, ADA,
+    { action: "write_file", path: maple.path("note.txt"), content: TEXT },
+    active, undefined, { threadId: THREAD, botId: BOT, desktopId: maple.registration.id })
+    .catch((error: Error) => error.message);
+}
+
+it("resumes the same turn's pending write with the verified sibling on wake", async () => {
+  const made = world();
+  const maple = desk(made);
+  maple.connect();
+  const pending = turnWrite(made, maple);
+  maple.sleep(1);
+  writeFileSync(maple.path("note.txt"), "mine");
+  maple.connect();
+  await maple.work();
+  expect(await pending).toEqual({ content: [{ type: "text", text: expect.stringContaining(maple.path("note-2.txt")) }] });
+  expect(maple.text("note-2.txt")).toBe(TEXT);
+  expect(maple.text("note.txt")).toBe("mine");
+});
+
+it("returns a tool error to the waiting turn when the computer refuses the return", async () => {
+  const made = world();
+  const maple = desk(made);
+  maple.connect();
+  const pending = turnWrite(made, maple);
+  maple.sleep(1);
+  mkdirSync(maple.path("note.txt"));
+  maple.connect();
+  await maple.work();
+  expect(await pending).toMatchObject({ isError: true });
+  expect(bundlesOnServer(made)).toHaveLength(1);
+});
+
+it("keeps the turn waiting across a second disconnect during the return", async () => {
+  const made = world();
+  const maple = desk(made);
+  maple.connect();
+  const pending = turnWrite(made, maple);
+  maple.sleep(1);
+  maple.connect();
+  await maple.work(() => "drop");
+  maple.quit();
+  maple.connect();
+  await maple.work();
+  expect(await pending).toEqual({ content: [{ type: "text", text: expect.stringContaining(maple.path("note.txt")) }] });
+  expect(maple.text("note.txt")).toBe(TEXT);
+});
+
+it("releases a deleted thread without waiting for another wake", async () => {
+  const made = world();
+  const maple = desk(made);
+  maple.connect();
+  const pending = turnWrite(made, maple);
+  maple.sleep(1);
+  made.bridges.forgetThread(THREAD);
+  expect(await pending).toMatchObject({ isError: true });
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("settles the live write even when the announcement throws", async () => {
+  const made = world();
+  const maple = desk(made);
+  maple.connect();
+  const pending = turnWrite(made, maple);
+  maple.sleep(1);
+  made.said.push = () => { throw new Error("busy"); };
+  maple.connect();
+  await maple.work();
+  expect(maple.text("note.txt")).toBe(TEXT);
+  expect(await Promise.race([pending, Promise.resolve("still waiting")])).toMatchObject({
+    content: [{ text: expect.stringContaining(maple.path("note.txt")) }],
+  });
+});
+
+it("keeps the desktop proxy write alive beyond 720 seconds of sleep", async () => {
+  const made = world();
+  const maple = desk(made);
+  maple.connect();
+  let started!: () => void;
+  const writing = new Promise<void>(resolve => { started = resolve; });
+  const server = createServer(async (req, res) => {
+    req.resume();
+    const result = turnWrite(made, maple);
+    started();
+    res.end(JSON.stringify({ result: await result }));
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  cleanup.push(() => { server.closeAllConnections(); server.close(); });
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Missing proxy test address");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), ms);
+    return controller.signal;
+  });
+  try {
+    const pending = userSandboxProxyRequest({
+      jsonrpc: "2.0", method: "tools/call", id: 1,
+      params: { name: "write_file", arguments: { path: maple.path("note.txt"), content: TEXT } },
+    }, { server: "sagax-desktop", url: "http://127.0.0.1:" + address.port, token: "test" });
+    await Promise.race([writing, pending]);
+    maple.sleep(1);
+    await vi.advanceTimersByTimeAsync(721_000);
+    vi.useRealTimers();
+    maple.connect();
+    await maple.work();
+    expect(await pending).toMatchObject({ id: 1, result: { content: [{ text: expect.stringContaining(maple.path("note.txt")) }] } });
+  } finally {
+    timeout.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+it("parks the watchdog across a long sleep and ends the wait on return", async () => {
+  let now = 0;
+  const onStall = vi.fn();
+  const dog = new TurnWatchdog({ stallMs: 1200000, toolStallMs: 7200000, checkMs: 60000, now: () => now, onStall });
+  dog.watch(THREAD, BOT);
+  dog.observe({ eventId: "write", threadId: THREAD, provider: "harness", createdAt: new Date().toISOString(),
+    type: "item.started", itemType: "tool", itemId: "write" });
+  const host = createLidReturnHost(() => ({ bus: { publish: (event: RuntimeEvent) => dog.noteWait(event) } }));
+  const made = lidWorld(undefined, { ...host, atRest: undefined, rule: undefined, threadOpen: () => true, announce: () => {} });
+  cleanup.push(made.close);
+  const maple = desk(made);
+  maple.connect();
+  const pending = turnWrite(made, maple);
+  maple.sleep(1);
+  now = 7200001;
+  dog.sweep();
+  expect(onStall).not.toHaveBeenCalled();
+  expect(dog.peek(THREAD)?.waitingOnComputer).toBe(true);
+  maple.connect();
+  await maple.work();
+  await pending;
+  expect(dog.peek(THREAD)?.waitingOnComputer).toBe(false);
 });

@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 
 import { reportBackgroundError } from "./background-error.ts";
 import { attachStdioFrameReader } from "./mcp/stdio-frame-reader.ts";
+import { pinnedFetch } from "./public-fetch.ts";
 import { isProgramEntry } from "./program-entry.ts";
 
 const MAX_INPUT_BYTES = 2_097_152;
@@ -30,7 +31,7 @@ export const PROXIED_TOOL_SERVERS = {
 } as const;
 export type ProxiedToolServer = keyof typeof PROXIED_TOOL_SERVERS;
 
-export async function userSandboxProxyRequest(frame: unknown, connection: { url: string; token: string; server?: ProxiedToolServer }, fetchImpl: typeof fetch = fetch): Promise<unknown | undefined> {
+export async function userSandboxProxyRequest(frame: unknown, connection: { url: string; token: string; server?: ProxiedToolServer }, fetchImpl?: typeof fetch): Promise<unknown | undefined> {
   const serverName: ProxiedToolServer = connection.server ?? "sagax-environment";
   const server = PROXIED_TOOL_SERVERS[serverName];
   if (!frame || typeof frame !== "object" || Array.isArray(frame)) return failure(null, null, "Invalid request.", -32600);
@@ -51,10 +52,15 @@ export async function userSandboxProxyRequest(frame: unknown, connection: { url:
     }
     const body = JSON.stringify({ method: message.method, params: message.params ?? {} });
     if (Buffer.byteLength(body) > MAX_INPUT_BYTES) throw new Error("The request exceeded the size limit.");
-    const response = await fetchImpl(new URL(server.endpoint, url), {
+    // A captured write completes on wake. Use the existing HTTP transport
+    // without fetch's separate response-header deadline for that one call.
+    const waitForReturn = serverName === "sagax-desktop" && message.method === "tools/call"
+      && (message.params as { name?: unknown } | null)?.name === "write_file";
+    const send = fetchImpl ?? (waitForReturn ? pinnedFetch(url.href, url.hostname === "[::1]" ? "::1" : "127.0.0.1") : fetch);
+    const response = await send(new URL(server.endpoint, url), {
       method: "POST", redirect: "error",
       headers: { "content-type": "application/json", authorization: `Bearer ${connection.token}` },
-      body, signal: AbortSignal.timeout(720_000),
+      body, signal: waitForReturn ? undefined : AbortSignal.timeout(720_000),
     });
     const payload = await response.json().catch(() => null) as { result?: unknown; error?: unknown } | null;
     if (!response.ok || !payload || !Object.hasOwn(payload, "result")) {

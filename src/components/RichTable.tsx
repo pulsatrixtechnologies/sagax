@@ -62,9 +62,9 @@ function useTableScrollFade() {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
+    // Sorting or filtering can resize the table without resizing its container.
     for (const child of Array.from(el.children)) observer.observe(child);
     return () => observer.disconnect();
   }, [measure]);
@@ -265,8 +265,6 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   // A short message table shares the bubble when its columns can sit at their floors. A long one keeps a scroll box.
   const long = order.length > 80;
   const fit = fitsColumns({ wrap: true, virtual: long, minimums, available });
-  // Re-measure the fade after sort/filter changes the grid width.
-  useEffect(() => { scroll.onScroll(); }, [order, sort, query, scroll.onScroll]);
 
   return (
     <>

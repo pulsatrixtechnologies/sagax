@@ -159,7 +159,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   // not switch follow off (the "Jump to latest" pill would show for nothing).
   const canScrollUp = () => {
     const el = scrollRef.current;
-    return Boolean(el && el.scrollHeight - el.clientHeight > BOTTOM_FOLLOW_THRESHOLD && el.scrollTop > 0);
+    return Boolean(el && el.scrollTop > 0 && el.scrollHeight - el.clientHeight > BOTTOM_FOLLOW_THRESHOLD);
   };
   useBottomFollowResize(scrollRef, transcriptRef, followRef, transcriptShown ? transcriptKey : null, smoothFollowRef, landingRef, keptEndRef);
 
@@ -231,9 +231,10 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     );
     if (focusPending) return;
     haltBottomChase(el);
-    el.scrollTo({ top: el.scrollHeight });
+    const height = el.scrollHeight;
+    el.scrollTo({ top: height });
     previousScrollTop.current = el.scrollTop;
-    previousScrollHeight.current = el.scrollHeight;
+    previousScrollHeight.current = height;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pinOn is the caller's dependency list
   }, [transcriptKey, threadId, messages.length, focusMessage, ...pinOn]);
 
@@ -358,10 +359,6 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     // eslint-disable-next-line react-hooks/exhaustive-deps -- canScrollUp reads refs only
   }, [setBottomFollow]);
 
-  const atEnd = () => {
-    const el = scrollRef.current;
-    return !el || el.scrollHeight - el.scrollTop - el.clientHeight < BOTTOM_FOLLOW_THRESHOLD;
-  };
   const jumpToLatest = () => {
     setBottomFollow(true);
     setTranscriptWindow({ key: transcriptKey, start: tailStart, end: null });
@@ -383,7 +380,6 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     keptEndRef,
     setBottomFollow,
     canScrollUp,
-    atEnd,
     triggerAutoEarlier,
   });
 

@@ -12,6 +12,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { effectiveBotOwner } from "../bots/bot-owner.ts";
+import { productInsightsActivationNotice } from "../insights/events-store.ts";
+import { PERSON_PLACES, type ErasedPerson, type PersonStores } from "../people/account-erasure.ts";
 import { PersonSettingsStore } from "../people/person-settings.ts";
 import { channelViewerId } from "../rooms/channel-visibility.ts";
 import { createActorPrincipalId } from "../index-leaves/actorPrincipalId.ts";
@@ -116,6 +118,7 @@ function baseDeps(over: Partial<ThreadsHttpRouteDeps> = {}): ThreadsHttpRouteDep
     defaultPage: 50,
     sseHeartbeatMs: 15_000,
     streamId: "stream1",
+    dataDir: tmpdir(),
     cfg: { profile: { name: "Ann" } },
     actorPrincipalId: () => "pr_member",
     requestCwAction: vi.fn(async () => ({ status: 200, body: { ok: true } })),
@@ -208,6 +211,36 @@ function call(
 }
 
 describe("createThreadsHttpRoutes", () => {
+  it("delivers the existing notice on first connection per account until account erasure", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "insights-"));
+    const connect = async (id: string, enabled = true) => {
+      const deps = baseDeps({ dataDir, cfg: { features: { productInsights: enabled } }, channelViewerId: () => id });
+      const frames: string[] = [];
+      try {
+        await call(deps, { path: "/api/events", res: {
+          write: ((chunk: Buffer | string) => { frames.push(String(chunk)); return true; }) as ServerResponse["write"],
+        } });
+        return frames.slice(1).map((frame) => JSON.parse(frame.slice(6)));
+      } finally {
+        for (const client of deps.sseClients) client.close();
+      }
+    };
+    const notice = [{ kind: "notify", notification: productInsightsActivationNotice() }];
+    try {
+      expect(await connect("ada", false)).toEqual([]);
+      expect(await connect("anon:device")).toEqual([]);
+      expect(await connect("ada")).toEqual(notice);
+      expect(await connect("ada")).toEqual([]);
+      expect(await connect("sam")).toEqual(notice);
+      const folder = PERSON_PLACES.find((place) => place.id === "principal-folder")!;
+      await folder.erase({ id: "ada" } as ErasedPerson, { dataDir } as PersonStores);
+      expect(await connect("ada")).toEqual(notice);
+      expect(await connect("sam")).toEqual([]);
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true });
+    }
+  });
+
   it("flushes pending stream deltas before honouring Last-Event-ID (#1971)", async () => {
     const flushed: string[] = [];
     const deps = baseDeps({

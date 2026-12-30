@@ -9,9 +9,16 @@ import { productInsightsActivationNotice } from "../insights/events-store.ts";
 /** Host stub for one /api/config write: a real config.json in the temp
  * data dir (saveConfig/loadConfig run for real), a recording broadcast,
  * no engines, no providers. */
-function patchHost(features: Record<string, unknown>) {
+function patchHost(features: Record<string, unknown>, person = "pr_member") {
   const broadcast = vi.fn();
+  const notices: unknown[] = [];
+  const device = () => ({
+    approvalUserId: person,
+    res: { write(chunk: Buffer) { notices.push(JSON.parse(chunk.toString().slice(6))); return true; } },
+  });
   const host: Record<string, unknown> = {
+    DATA_DIR: join(homedir(), ".sagax"),
+    sseClients: new Set([device(), device()]),
     IDENTITY: { kind: "personal" },
     cfg: { features },
     PROVIDER_KEY_KINDS: [],
@@ -29,7 +36,7 @@ function patchHost(features: Record<string, unknown>) {
     viewerIdentity: () => ({}),
     store: { bots: [] },
   };
-  return { host, broadcast };
+  return { host, broadcast, notices };
 }
 
 async function writeFeatures(host: Record<string, unknown>, features: Record<string, unknown>) {
@@ -74,12 +81,12 @@ describe("createApplyConfigHttpPatch", () => {
 });
 
 describe("the product insights activation notice (#9353, C7)", () => {
-  it("pushes one notice frame when a write turns features.productInsights on", async () => {
-    const { host, broadcast } = patchHost({ productInsights: false });
+  it("pushes one notice across two devices when a write turns features.productInsights on", async () => {
+    const { host, broadcast, notices } = patchHost({ productInsights: false });
     const calls = await writeFeatures(host, { productInsights: true });
     expect(savedFlag()).toBe(true);
     expect(calls).toContain(200);
-    const notices = notifyFrames(broadcast);
+    expect(notifyFrames(broadcast)).toHaveLength(0);
     expect(notices).toHaveLength(1);
     expect(notices[0]).toEqual({ kind: "notify", notification: productInsightsActivationNotice() });
     // The config status frame still goes out next to it.
@@ -87,14 +94,16 @@ describe("the product insights activation notice (#9353, C7)", () => {
   });
 
   it("pushes no notice when the flag was already on, nor when it turns off", async () => {
-    const alreadyOn = patchHost({ productInsights: true });
+    const alreadyOn = patchHost({ productInsights: true }, "pr_other");
     await writeFeatures(alreadyOn.host, { productInsights: true });
+    expect(alreadyOn.notices).toHaveLength(0);
     expect(notifyFrames(alreadyOn.broadcast)).toHaveLength(0);
 
-    const turningOff = patchHost({ productInsights: true });
+    const turningOff = patchHost({ productInsights: true }, "pr_other");
     const calls = await writeFeatures(turningOff.host, { productInsights: false });
     expect(savedFlag()).toBe(false);
     expect(calls).toContain(200);
+    expect(turningOff.notices).toHaveLength(0);
     expect(notifyFrames(turningOff.broadcast)).toHaveLength(0);
   });
 });

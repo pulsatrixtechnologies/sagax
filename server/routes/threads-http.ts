@@ -39,6 +39,8 @@ import { PUSH_TOKEN_HEADER, pushTokenFromHeader } from "../push/devices.ts";
 import { openSseHeartbeat } from "../streams/sse-fanout.ts";
 import type { BotRecord, GroupRecord, Message } from "../store.ts";
 import { flushNativeLog } from "../drivers/native.ts";
+import { productInsightsEnabled, type FeatureConfig } from "../config-features.ts";
+import { sendInsightsNoticeOnce } from "../insights/activation-notice.ts";
 import { readThreadEvents } from "../threads/thread-events.ts";
 import {
   isBotCitation,
@@ -106,7 +108,8 @@ export interface ThreadsHttpRouteDeps {
   defaultPage: number;
   sseHeartbeatMs: number;
   streamId: string;
-  cfg: { profile?: { name?: string } | null };
+  dataDir: string;
+  cfg: { features?: FeatureConfig; profile?: { name?: string } | null };
   actorPrincipalId(auth: RequestAuth): string;
   requestCwAction(auth: RequestAuth, threadId: string, body: unknown): Promise<{ status: number; body: unknown }>;
   threadReadsFor(threadId: string, viewerId: string | undefined): unknown;
@@ -680,7 +683,10 @@ async function handleThreadEventsSse(deps: ThreadsHttpRouteDeps, ctx: RouteConte
   }
 
   // A stream that already failed (its close ran) never joins the fan-out.
-  if (!res.writableEnded && !res.destroyed) sseClients.add(client);
+  if (!res.writableEnded && !res.destroyed) {
+    sseClients.add(client);
+    if (productInsightsEnabled(deps.cfg)) sendInsightsNoticeOnce(deps.dataDir, client);
+  }
   // Keep this long-lived response out of socket idle-timeout handling
   // without weakening timeouts for every other API request.
   req.socket.setTimeout(0);

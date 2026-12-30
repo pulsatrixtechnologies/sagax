@@ -35,7 +35,6 @@ type ScrollRefs = {
   keptEndRef: { current: number | null };
   setBottomFollow: (next: boolean) => void;
   canScrollUp: () => boolean;
-  atEnd: () => boolean;
   triggerAutoEarlier: () => void;
 };
 
@@ -50,9 +49,12 @@ export function transcriptScrollHandlers({
   keptEndRef,
   setBottomFollow,
   canScrollUp,
-  atEnd,
   triggerAutoEarlier,
 }: ScrollRefs) {
+  const atEnd = () => {
+    const el = scrollRef.current;
+    return !el || el.scrollHeight - el.scrollTop - el.clientHeight < BOTTOM_FOLLOW_THRESHOLD;
+  };
   return {
     onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
       // grabbing the scrollbar is a scroll gesture too: the lane lives
@@ -68,14 +70,18 @@ export function transcriptScrollHandlers({
         // Still resting on the bottom: only a real upward move detaches.
         // A small delta there is bounce, and follow must stay so the next
         // line does not open above the fold.
-        if (canScrollUp() && (!atEnd() || e.deltaY <= -UPWARD_WHEEL_DETACH)) setBottomFollow(false);
         const el = scrollRef.current;
+        if (!el) return;
+        const top = el.scrollTop;
+        const range = el.scrollHeight - el.clientHeight;
+        if (top > 0 && range > BOTTOM_FOLLOW_THRESHOLD &&
+          (range - top >= BOTTOM_FOLLOW_THRESHOLD || e.deltaY <= -UPWARD_WHEEL_DETACH)) setBottomFollow(false);
         // While following, only a real upward move asks for history: a
         // thread whose page never overflows keeps following, so the bounce
         // filter above never switched follow off, yet the reader who wants
         // to read back must still be able to. A thread that fits the pane
         // cannot detach follow on this gesture either (nothing moved).
-        if (el && el.scrollTop <= AUTO_EXPAND_TOP_THRESHOLD && (!followRef.current || e.deltaY <= -UPWARD_WHEEL_DETACH)) {
+        if (top <= AUTO_EXPAND_TOP_THRESHOLD && (!followRef.current || e.deltaY <= -UPWARD_WHEEL_DETACH)) {
           triggerAutoEarlier();
         }
       } else if (atEnd()) {

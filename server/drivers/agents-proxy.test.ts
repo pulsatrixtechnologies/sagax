@@ -13,6 +13,10 @@ import { ToolResults, TOOL_RESULT_QUERY_MAX_CHARS } from "../tools/tool-results.
 import { waitForExit } from "../testing/cleanup.ts";
 import type { PeerDeliveryReceipt } from "../peers/peer-delivery.ts";
 
+// The first answer includes the start of the Node process, and one suite starts
+// three at once: 10 s was not enough on a loaded machine.
+const ANSWER_TIMEOUT_MS = 60_000;
+
 const PROXY = join(dirname(fileURLToPath(import.meta.url)), "agents-proxy.ts");
 const TOKEN = "test-comms-token";
 
@@ -2585,7 +2589,7 @@ describe("standing external runtime", () => {
     const id = nextExternalId++;
     responses.set(id, resolve);
     external.stdin!.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
-    setTimeout(() => { if (responses.delete(id)) reject(new Error(`${method} timed out`)); }, 10_000).unref?.();
+    setTimeout(() => { if (responses.delete(id)) reject(new Error(`${method} timed out`)); }, ANSWER_TIMEOUT_MS).unref?.();
   });
   const externalCall = (name: string, args: unknown) => externalRpc("tools/call", { name, arguments: args });
 
@@ -2993,7 +2997,7 @@ describe("permissions in enforce mode", () => {
       const id = nextId++;
       waiting.set(id, resolve);
       guarded.stdin!.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
-      setTimeout(() => { if (waiting.delete(id)) reject(new Error(`${method} timed out`)); }, 10_000).unref?.();
+      setTimeout(() => { if (waiting.delete(id)) reject(new Error(`${method} timed out`)); }, ANSWER_TIMEOUT_MS).unref?.();
     });
 
   beforeAll(async () => {
@@ -3064,7 +3068,7 @@ describe("the whole catalog listed by family (SAGAX_MERGED_TOOLS)", () => {
     const id = nextMergedId++;
     responses.set(id, resolve);
     merged.stdin!.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
-    setTimeout(() => { if (responses.delete(id)) reject(new Error(`${method} timed out`)); }, 10_000).unref?.();
+    setTimeout(() => { if (responses.delete(id)) reject(new Error(`${method} timed out`)); }, ANSWER_TIMEOUT_MS).unref?.();
   });
 
   beforeAll(async () => {
@@ -3134,7 +3138,7 @@ describe("#4527: a kept listing (SAGAX_COMPACT_TOOLS core kept)", () => {
       const id = nextId++;
       waiting.set(id, resolve);
       child.stdin!.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
-      setTimeout(() => { if (waiting.delete(id)) reject(new Error(`${method} timed out`)); }, 10_000).unref?.();
+      setTimeout(() => { if (waiting.delete(id)) reject(new Error(`${method} timed out`)); }, ANSWER_TIMEOUT_MS).unref?.();
     });
     return { child, ask };
   };
@@ -3198,7 +3202,7 @@ describe("#1935: a compact agents catalog and a Perspicax profile tool", () => {
       const id = nextId++;
       waiting.set(id, resolve);
       compact.stdin!.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
-      setTimeout(() => { if (waiting.delete(id)) reject(new Error(`${method} timed out`)); }, 10_000).unref?.();
+      setTimeout(() => { if (waiting.delete(id)) reject(new Error(`${method} timed out`)); }, ANSWER_TIMEOUT_MS).unref?.();
     });
 
   beforeAll(async () => {

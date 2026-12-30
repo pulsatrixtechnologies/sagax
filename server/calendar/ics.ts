@@ -147,14 +147,15 @@ export function parseIcs(text: string): IcsEvent[] {
   const events: IcsEvent[] = [];
   let current: Property[] | null = null;
   let depth = 0;
+  let incompleteRoster = false;
   for (const line of unfold(text)) {
     const upper = line.toUpperCase();
-    if (upper === "BEGIN:VEVENT") { current = []; depth = 0; continue; }
+    if (upper === "BEGIN:VEVENT") { current = []; depth = 0; incompleteRoster = false; continue; }
     if (!current) continue;
     if (upper.startsWith("BEGIN:")) { depth += 1; continue; }
     if (upper.startsWith("END:") && depth > 0) { depth -= 1; continue; }
     if (upper === "END:VEVENT") {
-      const event = buildEvent(current);
+      const event = buildEvent(current, incompleteRoster);
       if (event) events.push(event);
       current = null;
       if (events.length >= MAX_EVENTS) break;
@@ -162,12 +163,14 @@ export function parseIcs(text: string): IcsEvent[] {
     }
     if (depth > 0) continue; // VALARM and friends
     const prop = parseLine(line);
+    // A malformed guest must not disappear from a seemingly internal roster.
+    if (/^(ATTENDEE|ORGANIZER)\b/i.test(line) && prop?.name !== "ATTENDEE" && prop?.name !== "ORGANIZER") incompleteRoster = true;
     if (prop) current.push(prop);
   }
   return events;
 }
 
-function buildEvent(props: Property[]): IcsEvent | null {
+function buildEvent(props: Property[], incompleteRoster: boolean): IcsEvent | null {
   const get = (name: string) => props.find((prop) => prop.name === name);
   const uid = get("UID")?.value.trim();
   const start = get("DTSTART");
@@ -187,7 +190,7 @@ function buildEvent(props: Property[]): IcsEvent | null {
   const end = get("DTEND");
   const attendees = props.filter((prop) => prop.name === "ATTENDEE");
   const conference = get("CONFERENCE") ?? get("X-GOOGLE-CONFERENCE");
-  const invitation = organizer && attendees.length ? {
+  const invitation = !incompleteRoster && organizer && attendees.length ? {
     addresses: [...props.filter((prop) => prop.name === "ORGANIZER"), ...attendees]
       .map(({ value }) => /^mailto:/i.test(value) ? value.slice(7).trim() : ""),
     duration: end && parsed.utc !== undefined ? (parseDateValue(end)?.utc ?? NaN) - parsed.utc : 0,

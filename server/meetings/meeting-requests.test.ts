@@ -146,6 +146,7 @@ describe("meeting requests", () => {
     ["external organizer", "outside", true],
     ["missing invitation", "missing", true],
     ["previous occurrence", "old", true],
+    ["malformed attendee", "broken", true],
     ["unknown address", "", true],
     ["disabled member", "left@example.org", true],
     ["ambiguous invitation", "twice", true],
@@ -168,6 +169,7 @@ describe("meeting requests", () => {
       "ORGANIZER:mailto:" + (scenario === "outside" ? "visitor@example.org" : "ADA@example.org"),
       "ATTENDEE:mailto:ada@example.org",
       "ATTENDEE;CN=Ben:mailto:" + (scenario.includes("@") || !scenario ? scenario : "ben@example.org"),
+      ...(scenario === "broken" ? ["ATTENDEE;CN=unfinished"] : []),
       "END:VEVENT",
     ].join("\r\n");
     const http = vi.fn(async () => ({
@@ -206,6 +208,47 @@ describe("meeting requests", () => {
     expect(http).toHaveBeenCalledTimes(["off", "other"].includes(scenario) ? 0 : 1);
     expect(ingest).not.toHaveBeenCalled();
   });
+
+  it.each(["internal", "guest", "hidden", "paged", "disconnected"] as const)(
+    "uses the selected Graph calendar without prompting (%s)", async (scenario) => {
+      const address = (address: string) => ({ emailAddress: { address } });
+      const read = vi.fn(async () => Response.json({
+        ...(scenario === "paged" ? { "@odata.nextLink": "next" } : {}),
+        value: [{
+          isCancelled: false, hideAttendees: scenario === "hidden",
+          onlineMeeting: { joinUrl: "https://zoom.us/j/12345678901" },
+          organizer: address("ada@example.org"),
+          attendees: [address(scenario === "guest" ? "guest@example.org" : "ben@example.org")],
+        }],
+      }));
+      const participants = meetingParticipants({
+        sources: () => [{ id: "work", enabled: true, botId: "bot-1",
+          source: { type: "calendar", events: [], filters: {}, graph: { connector: "work", account: "mine" } } }],
+        owner: () => "p",
+        pollers: { calendarText: async () => { throw new Error("Unexpected poll"); } },
+        graph: {
+          signIns: () => scenario === "disconnected" ? [] : [
+            { connector: "work", account: "mine", scopes: ["Calendars.Read"], issuer: "https://login.microsoftonline.com" },
+          ],
+          accessToken: async () => "fixture",
+        },
+        fetch: read,
+      });
+      const outside = createOutsideVoice({
+        people: () => [{ id: "p", names: [], email: "ada@example.org" }, { id: "b", names: [], email: "ben@example.org" }],
+        numbersOf: () => [],
+      });
+      const start = vi.fn();
+      const summarize = summarizeMeeting(start, outside, participants);
+      await summarize("bot-1", "t1", "notes", {
+        meeting: "zoom:12345678901", principalId: "p", startedAt: 1_000, endedAt: 60_000, transcript: "Hello",
+      });
+      expect(start).toHaveBeenCalledWith("bot-1", "t1", "notes", {
+        confined: scenario === "internal" ? undefined : outside({ from: "zoom:12345678901" }), transcript: "Hello",
+      });
+      expect(read).toHaveBeenCalledTimes(scenario === "disconnected" ? 0 : 1);
+    },
+  );
 
   it("says Teams meetings are not supported yet, and never joins them", async () => {
     const t = setup(); cleanups.push(t.cleanup);

@@ -89,6 +89,24 @@ suite("movable Settings blocks in Customize", () => {
     }
   }, 150_000);
 
+  it.each([
+    ["Tab", "skinMode", "chatAccent"],
+    ["Shift+Tab", "botAccent", "chatAccent"],
+  ])("%s from the open %s menu moves to the adjacent Settings row", async (key, from, to) => {
+    const page = await browser!.newPage();
+    try {
+      await open(page);
+      const trigger = (row: string) => page.locator(`[data-settings-window] [data-settings-row="${row}"] [aria-haspopup="listbox"]`);
+      await trigger(from).press("Enter");
+      await page.locator('[role="listbox"] [role="option"]:focus').waitFor();
+      await page.keyboard.press(key);
+      expect(await page.getByRole("listbox").count()).toBe(0);
+      expect(await trigger(to).evaluate((button) => button === document.activeElement)).toBe(true);
+    } finally {
+      await page.close();
+    }
+  }, 150_000);
+
   // #11365: a layout rule on the rows once beat the search's own two rules.
   it.each([1440, 390])("hides the rows a search misses and highlights the one it finds at %ipx", async (width) => {
     const page = await browser!.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });

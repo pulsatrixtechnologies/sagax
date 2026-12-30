@@ -54,3 +54,33 @@ it("gives each floating block one tools button that is no extra tab stop", async
     act(() => interfaceLayoutChoice.set(previous));
   }
 });
+
+it("shows the first overflow fade on resize delivery without measuring on mount", async () => {
+  const callbacks: ResizeObserverCallback[] = [];
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: ResizeObserverCallback) { callbacks.push(callback); }
+    observe() {}
+    disconnect() {}
+  });
+  const width = vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(600);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(createElement(RichTable, { model: tableModelFromDelimited("Item,Count\nBolt,2")! })));
+    const pane = host.querySelector<HTMLElement>("[data-table-scroll]")!;
+    Object.defineProperty(pane, "clientWidth", { value: 200 });
+    expect(width).not.toHaveBeenCalled();
+    act(() => callbacks.forEach(callback => callback([], {} as ResizeObserver)));
+    expect(pane.hasAttribute("data-overflow-right")).toBe(true);
+    expect(pane.hasAttribute("data-overflow-left")).toBe(false);
+    pane.scrollLeft = 400;
+    act(() => { pane.dispatchEvent(new Event("scroll")); });
+    expect(pane.hasAttribute("data-overflow-right")).toBe(false);
+    expect(pane.hasAttribute("data-overflow-left")).toBe(true);
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    width.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});

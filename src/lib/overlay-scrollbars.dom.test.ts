@@ -61,6 +61,40 @@ describe("installOverlayScrollbars", () => {
   const wheel = () => scroller.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 40 }));
   const scroll = () => scroller.dispatchEvent(new Event("scroll"));
 
+  it("shares one track measurement across axes and successive scroll frames", () => {
+    scroller.style.overflowX = "auto";
+    Object.defineProperties(scroller, { scrollWidth: { value: 900 }, clientWidth: { value: 300 } });
+    const rect = vi.spyOn(scroller, "getBoundingClientRect");
+    wheel();
+    scroll();
+    vi.advanceTimersByTime(20);
+    expect(document.querySelectorAll('[data-overlay-scrollbar-part][data-visible="true"]')).toHaveLength(2);
+    scroller.scrollTop = 450;
+    scroll();
+    vi.advanceTimersByTime(20);
+    expect(rect).toHaveBeenCalledTimes(1);
+    expect(document.querySelector<HTMLElement>('[data-overlay-scrollbar-part="y"]')!.style.top).toBe("30px");
+  });
+
+  it("reuses the pointer target's ancestors but checks the new coordinates", () => {
+    const child = scroller.appendChild(document.createElement("span"));
+    const style = vi.spyOn(window, "getComputedStyle");
+    const move = (clientX: number) => {
+      child.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX, clientY: 50 }));
+      vi.advanceTimersByTime(20);
+    };
+    try {
+      move(100);
+      style.mockClear();
+      move(150);
+      expect(style).not.toHaveBeenCalled();
+      move(299);
+      expect(scroller.classList.contains(SCROLLING_CLASS)).toBe(true);
+    } finally {
+      style.mockRestore();
+    }
+  });
+
   it("adds is-scrolling while the person scrolls and removes it after a second of rest", () => {
     wheel();
     scroll();

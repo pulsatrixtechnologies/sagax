@@ -78,15 +78,17 @@ export function queryOpenOverlays(doc: Document): NodeListOf<Element> {
   }
 }
 
-/** Whether an open overlay that `scroller` is not part of covers `box`. */
-function overlayCovers(doc: Document, scroller: Element, getBox: () => Box): boolean {
-  let box: Box | undefined;
-  for (const overlay of queryOpenOverlays(doc)) {
-    if (overlay.contains(scroller)) continue;
-    const rect = overlay.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0 && crosses(rect, box ??= getBox())) return true;
+/** Fixed descendants of a transformed dialog use its padding box. */
+function fixedOrigin(target: Element, win: Window) {
+  if (target !== target.ownerDocument.body) {
+    const style = win.getComputedStyle(target);
+    if ([style.transform, style.translate, style.scale, style.rotate, style.filter, style.perspective]
+      .some(value => value && value !== "none") || /layout|paint|strict|content/.test(style.contain)) {
+      const rect = target.getBoundingClientRect();
+      return { x: rect.left + target.clientLeft - target.scrollLeft, y: rect.top + target.clientTop - target.scrollTop };
+    }
   }
-  return false;
+  return { x: 0, y: 0 };
 }
 
 export interface ThumbInput {
@@ -175,6 +177,9 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
   const host = (el: Element): Element => el.closest("dialog[open]") ?? doc.body;
 
   function hide() {
+    attributes.disconnect();
+    resize.disconnect();
+    track = null;
     for (const part of parts) part.node.dataset.visible = "false";
     if (active) active.classList.remove(SCROLLING_CLASS);
   }
@@ -193,25 +198,38 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     }, IDLE_MS);
   }
 
-  function track(el: Element, axis: Axis) {
-    const rect = el.getBoundingClientRect();
+  function measureTrack(el: Element) {
+    const target = host(el);
     const style = win!.getComputedStyle(el);
-    if (axis === "y") {
-      const top = parseFloat(style.getPropertyValue("--glass-top")) || 0;
-      const bottom = parseFloat(style.getPropertyValue("--glass-bottom")) || 0;
-      const rtl = style.direction === "rtl";
-      return {
-        start: rect.top + top + INSET_PX,
-        length: rect.height - top - bottom - INSET_PX * 2 - (overflows(el, "x") && scrollsOn(style, "x") ? 8 : 0),
-        cross: rtl ? rect.left + INSET_PX : rect.right - INSET_PX,
-        rtl,
-      };
-    }
     return {
-      start: rect.left + INSET_PX,
-      length: rect.width - INSET_PX * 2 - (overflows(el, "y") && scrollsOn(style, "y") ? 8 : 0),
-      cross: rect.bottom - INSET_PX,
-      rtl: false,
+      target, rect: el.getBoundingClientRect(), layer: String(scrollerLayer(el, target, win!)),
+      ink: style.getPropertyValue("--color-ink").trim(),
+      top: parseFloat(style.getPropertyValue("--glass-top")) || 0,
+      bottom: parseFloat(style.getPropertyValue("--glass-bottom")) || 0,
+      rtl: style.direction === "rtl", y: scrollsOn(style, "y"), x: scrollsOn(style, "x"),
+    };
+  }
+
+  let track: ReturnType<typeof measureTrack> | null = null;
+  function invalidateTrack() {
+    track = null;
+    if (active?.classList.contains(SCROLLING_CLASS)) requestPaint();
+  }
+  const resize = new win.ResizeObserver(invalidateTrack);
+  const attributes = new win.MutationObserver(invalidateTrack);
+
+  function tracks(el: Element) {
+    // Content can grow without resizing the viewport. Keep overflow live.
+    const info = track ??= measureTrack(el);
+    const { rect, top, bottom, rtl } = info;
+    const x = info.x && overflows(el, "x");
+    const y = info.y && overflows(el, "y");
+    return {
+      ...info,
+      y: { visible: y, length: rect.height - top - bottom - INSET_PX * 2 - (x ? 8 : 0),
+        start: rect.top + top + INSET_PX, cross: rtl ? rect.left + INSET_PX : rect.right - INSET_PX - HIT_PX },
+      x: { visible: x, length: rect.width - INSET_PX * 2 - (y ? 8 : 0),
+        start: rect.left + INSET_PX, cross: rect.bottom - INSET_PX - HIT_PX },
     };
   }
 
@@ -228,58 +246,47 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
       hide();
       return;
     }
-    const style = win!.getComputedStyle(el);
-    const ink = style.getPropertyValue("--color-ink").trim();
-    const target = host(el);
-    for (const part of parts) {
-      const { axis, node } = part;
-      if (!scrollsOn(style, axis) || !overflows(el, axis)) {
+    const bars = tracks(el);
+    const { target, ink, layer } = bars;
+    const origin = fixedOrigin(target, win!);
+    const translate = target === doc.body && el.hasAttribute("data-transcript-viewport");
+    const overlays = Array.from(queryOpenOverlays(doc))
+      .filter(overlay => !overlay.contains(el))
+      .map(overlay => overlay.getBoundingClientRect())
+      .filter(rect => rect.width > 0 && rect.height > 0);
+
+    // Compute both hit boxes in viewport coordinates before touching either thumb.
+    const positions = parts.map(({ axis }) => {
+      const t = bars[axis];
+      const geometry = t.visible && thumbGeometry(input(el, axis, t.length));
+      if (!geometry) return null;
+      const vertical = axis === "y";
+      const left = vertical ? t.cross : t.start + geometry.offset;
+      const top = vertical ? t.start + geometry.offset : t.cross;
+      const box = { left, top, right: left + (vertical ? HIT_PX : geometry.size),
+        bottom: top + (vertical ? geometry.size : HIT_PX) };
+      return { left: left - origin.x, top: top - origin.y, size: geometry.size,
+        visible: !overlays.some(rect => crosses(rect, box)) };
+    });
+
+    parts.forEach(({ axis, node }, index) => {
+      const position = positions[index];
+      if (!position) {
         node.dataset.visible = "false";
-        continue;
+        return;
       }
-      const t = track(el, axis);
-      const geometry = thumbGeometry(input(el, axis, t.length));
-      if (!geometry) {
-        node.dataset.visible = "false";
-        continue;
-      }
+      const { left, top, size, visible } = position;
       if (node.parentElement !== target) target.appendChild(node);
-      node.style.zIndex = String(scrollerLayer(el, target, win!));
+      node.style.zIndex = layer;
       if (ink) node.style.setProperty("--overlay-scrollbar-ink", ink);
-      // The part is a HIT_PX strip; its ::before paints the pill against the
-      // scroller's edge. left/top only, then one correction for a host that
-      // is a containing block of its own (a transformed dialog).
-      let left: number;
-      let top: number;
-      if (axis === "y") {
-        left = t.rtl ? t.cross : t.cross - HIT_PX;
-        top = t.start + geometry.offset;
-        node.style.height = `${geometry.size}px`;
-        node.style.width = "";
-      } else {
-        left = t.start + geometry.offset;
-        top = t.cross - HIT_PX;
-        node.style.width = `${geometry.size}px`;
-        node.style.height = "";
-      }
-      node.dataset.side = t.rtl ? "left" : "right";
-      // In the page's fixed coordinate space, moving the transcript thumb
-      // with translate avoids invalidating layout as its scroll offset changes.
-      const translate = target === doc.body && el.hasAttribute("data-transcript-viewport");
+      node.style.height = axis === "y" ? `${size}px` : "";
+      node.style.width = axis === "x" ? `${size}px` : "";
+      node.dataset.side = axis === "y" && bars.rtl ? "left" : "right";
       node.style.translate = translate ? `${left}px ${top}px` : "";
       node.style.left = translate ? "0px" : `${left}px`;
       node.style.top = translate ? "0px" : `${top}px`;
-      if (target !== doc.body) {
-        const placed = node.getBoundingClientRect();
-        const dx = left - placed.left;
-        const dy = top - placed.top;
-        if (Math.abs(dx) > 0.5) node.style.left = `${left + dx}px`;
-        if (Math.abs(dy) > 0.5) node.style.top = `${top + dy}px`;
-      }
-      // An open menu over the strip wins. With no overlay, avoid reading
-      // the thumb's box immediately after writing its position.
-      node.dataset.visible = overlayCovers(doc, el, () => node.getBoundingClientRect()) ? "false" : "true";
-    }
+      node.dataset.visible = String(visible);
+    });
   }
 
   function requestPaint() {
@@ -291,8 +298,17 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
   function activate(el: Element) {
     if (overlayDisabled(doc) || optedOut(el)) return;
     if (active && active !== el) active.classList.remove(SCROLLING_CLASS);
-    active = el;
-    el.classList.add(SCROLLING_CLASS);
+    if (active !== el || !el.classList.contains(SCROLLING_CLASS)) {
+      active = el;
+      track = null;
+      attributes.disconnect();
+      resize.disconnect();
+      el.classList.add(SCROLLING_CLASS);
+      resize.observe(el);
+      for (let node: Element | null = el; node; node = node.parentElement) {
+        attributes.observe(node, { attributeFilter: ["class", "style", "dir", "data-skin", "open"] });
+      }
+    }
     requestPaint();
     if (!hovering && !dragging) scheduleIdle();
     else clearIdle();
@@ -312,6 +328,8 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     const raw = event.target;
     const el = raw === doc || raw === doc.defaultView ? doc.scrollingElement : (raw as Element | null);
     if (!el || typeof (el as Element).getBoundingClientRect !== "function") return;
+    if (edges.some(edge => edge.el !== el && el.contains(edge.el))) resetEdges();
+    if (active && el !== active && el.contains(active)) invalidateTrack();
     if (el === active && (el.classList.contains(SCROLLING_CLASS) || dragging)) {
       // Already showing: keep it in step with the content.
       requestPaint();
@@ -322,21 +340,37 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     activate(el);
   };
 
-  /** Nearest scroller whose bar strip lies under the pointer. */
+  let edgeTarget: EventTarget | null = null;
+  const edges: { el: Element; rect: DOMRect; rtl: boolean; x: boolean; y: boolean }[] = [];
+  const resetEdges = () => { edgeTarget = null; edges.length = 0; };
+  const edgeResize = new win.ResizeObserver(() => {
+    for (const edge of edges) edge.rect = edge.el.getBoundingClientRect();
+  });
+  const edgeAttributes = new win.MutationObserver(resetEdges);
+
+  /** Cache candidates, not the hit: the pointer can reach either edge on the same target. */
   function scrollerAtEdge(target: EventTarget | null, x: number, y: number): Element | null {
-    let el = target instanceof win!.Element ? (target as Element) : null;
-    while (el && el !== doc.documentElement) {
-      const style = win!.getComputedStyle(el);
-      const rect = el.getBoundingClientRect();
-      if (scrollsOn(style, "y") && overflows(el, "y")) {
-        const rtl = style.direction === "rtl";
-        const near = rtl ? x - rect.left <= HOVER_STRIP_PX : rect.right - x <= HOVER_STRIP_PX;
-        if (near && y >= rect.top && y <= rect.bottom) return el;
+    if (!(target instanceof win!.Element)) return null;
+    if (target !== edgeTarget) {
+      edgeTarget = target;
+      edges.length = 0;
+      edgeResize.disconnect();
+      edgeAttributes.disconnect();
+      for (let el: Element | null = target; el && el !== doc.documentElement; el = el.parentElement) {
+        edgeAttributes.observe(el, { attributeFilter: ["style", "class", "dir"] });
+        const style = win!.getComputedStyle(el);
+        const horizontal = scrollsOn(style, "x");
+        const vertical = scrollsOn(style, "y");
+        if (!vertical && !horizontal) continue;
+        edgeResize.observe(el);
+        edges.push({ el, rect: el.getBoundingClientRect(), rtl: style.direction === "rtl", x: horizontal, y: vertical });
       }
-      if (scrollsOn(style, "x") && overflows(el, "x")) {
-        if (rect.bottom - y <= HOVER_STRIP_PX && x >= rect.left && x <= rect.right) return el;
-      }
-      el = el.parentElement;
+    }
+    for (const edge of edges) {
+      const { el, rect, rtl } = edge;
+      const near = rtl ? x - rect.left <= HOVER_STRIP_PX : rect.right - x <= HOVER_STRIP_PX;
+      if (edge.y && near && y >= rect.top && y <= rect.bottom && overflows(el, "y")) return el;
+      if (edge.x && rect.bottom - y <= HOVER_STRIP_PX && x >= rect.left && x <= rect.right && overflows(el, "x")) return el;
     }
     return null;
   }
@@ -366,6 +400,9 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
   };
 
   const onLeaveWindow = () => {
+    resetEdges();
+    edgeResize.disconnect();
+    edgeAttributes.disconnect();
     if (!hovering) return;
     hovering = false;
     scheduleIdle();
@@ -377,6 +414,12 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     listeners.push(() => doc.removeEventListener(type, fn as EventListener, options));
   };
 
+  const onResize = () => {
+    resetEdges();
+    invalidateTrack();
+  };
+  win.addEventListener("resize", onResize);
+  listeners.push(() => win.removeEventListener("resize", onResize));
   on("scroll", onScroll, { capture: true, passive: true });
   on("wheel", gesture, { capture: true, passive: true });
   on("touchmove", gesture, { capture: true, passive: true });
@@ -410,7 +453,7 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     });
     node.addEventListener("pointermove", (event) => {
       if (!dragging || dragging.axis !== axis || dragging.pointerId !== event.pointerId || !active) return;
-      const t = track(active, axis);
+      const t = tracks(active)[axis];
       const delta = (axis === "y" ? event.clientY : event.clientX) - dragging.start;
       const next = dragging.startScroll + scrollDeltaForThumbDelta(delta, input(active, axis, t.length));
       if (axis === "y") active.scrollTop = next;
@@ -429,6 +472,10 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
   }
 
   return () => {
+    resize.disconnect();
+    attributes.disconnect();
+    edgeResize.disconnect();
+    edgeAttributes.disconnect();
     for (const off of listeners) off();
     clearIdle();
     if (frame) win.cancelAnimationFrame(frame);

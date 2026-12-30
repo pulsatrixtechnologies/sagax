@@ -204,6 +204,12 @@ function ProjectDetails({ bot, project, at, draft, onClose }: {
   onClose: () => void;
 }) {
   const sections = useProjectControls("projectDetails");
+  const customizing = useUiCustomize().active;
+  // hidden from the panel, a section still opens from its own chip, as the bot's history does from the command palette
+  const asked = at.section && !customizing && !sections.list.includes(at.section) ? at.section : null;
+  const card = (id: string) => id === "instructions"
+    ? <ProjectInstructionsCard botId={bot.id} project={project} held={draft} write={at.write} />
+    : <ProjectFilesCard botId={bot.id} project={project} />;
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (at.section) body.current?.querySelector(`[data-project-card-section="${at.section}"]`)?.scrollIntoView({ block: "nearest" });
@@ -211,9 +217,8 @@ function ProjectDetails({ bot, project, at, draft, onClose }: {
   return (
     <DetailPanel label={t("projects.details")} title={t("projects.details")} onClose={onClose} data-project-details="">
       <div ref={body} {...sections.props} className="flex flex-col gap-5 px-3 py-4">
-        {sections.render((id) => id === "instructions"
-          ? <ProjectInstructionsCard botId={bot.id} project={project} held={draft} write={at.write} />
-          : <ProjectFilesCard botId={bot.id} project={project} />)}
+        {asked && card(asked)}
+        {sections.render(card)}
       </div>
     </DetailPanel>
   );

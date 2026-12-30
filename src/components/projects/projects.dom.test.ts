@@ -706,6 +706,26 @@ describe("the project pages drawn as conversations (#11368)", () => {
     expect(order("projectList")).toBe("title,search,sort,new");
   });
 
+  it.each(["instructions", "files"] as const)("opens %s from its chip even when the panel hides that section", async (section) => {
+    const { defaultUiLayout, setUiLayout } = await import("@/lib/ui-layout/preference");
+    const layout = defaultUiLayout();
+    layout.zones.projectDetails = { order: ["instructions", "files"].filter((id) => id !== section), hidden: [section] };
+    setUiLayout(layout);
+    try {
+      await render(undefined, open);
+      const card = () => host.querySelector(`[data-project-details] [data-project-card-section="${section}"]`);
+      await click(page().querySelector(`[data-project-open-${section}]`));
+      expect(card()).toBeTruthy();
+      // the panel opened by its own button keeps what the person hid
+      await click(host.querySelector("[data-detail-panel-close]"));
+      await click(page().querySelector("[data-project-details-toggle]"));
+      expect(host.querySelector("[data-project-details]")).toBeTruthy();
+      expect(card()).toBeNull();
+    } finally {
+      act(() => setUiLayout(defaultUiLayout()));
+    }
+  });
+
   it("lists projects as rows, searches behind a round control and clears on Escape", async () => {
     await render(undefined, (dispatch) => dispatch({ type: "showProjects" }));
     const list = host.querySelector("[data-projects-page]")!;

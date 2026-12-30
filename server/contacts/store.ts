@@ -181,6 +181,14 @@ function checked<T>(schema: z.ZodType<T>, value: unknown): T {
 const unavailable = () => new ContactError("store_unavailable", "Your contacts could not be read. Nothing was changed.");
 const notFound = () => new ContactError("not_found", "This contact does not exist.");
 
+function assertNew(data: ContactsFile, wanted: NewContact): void {
+  if (data.blockedStrangers.some((entry) => entry.id === wanted.id)) throw new ContactError("blocked", "You blocked this person.");
+  const known = data.contacts.find((entry) => entry.id === wanted.id);
+  if (known?.blockedAt !== undefined) throw new ContactError("blocked", "You blocked this person.");
+  if (known?.removedAt !== undefined) throw new ContactError("removed", "You removed this contact. Restore it instead.");
+  if (known) throw new ContactError("already_contact", "This person is already one of your contacts.");
+}
+
 export class ContactStore {
   private readonly dataDir: string;
   private readonly now: () => number;
@@ -219,6 +227,11 @@ export class ContactStore {
     return found ? contactAccess(found, data.levels, this.rules) : null;
   }
 
+  /** Check both owners before either side of an exchange writes. */
+  checkAdd(ownerId: string, input: NewContact): void {
+    assertNew(this.read(ownerId), checked(newContact, input));
+  }
+
   /** Keeps a new contact, with the access of its level at once
    * (D-20261224-036). Meeting in person is the comparison itself; a link or an
    * introduction stays marked to verify. A key the owner removed or blocked is
@@ -226,11 +239,7 @@ export class ContactStore {
   add(ownerId: string, input: NewContact): Contact {
     const wanted = checked(newContact, input);
     return this.change(ownerId, (data) => {
-      if (data.blockedStrangers.some((entry) => entry.id === wanted.id)) throw new ContactError("blocked", "You blocked this person.");
-      const known = data.contacts.find((entry) => entry.id === wanted.id);
-      if (known?.blockedAt !== undefined) throw new ContactError("blocked", "You blocked this person.");
-      if (known?.removedAt !== undefined) throw new ContactError("removed", "You removed this contact. Restore it instead.");
-      if (known) throw new ContactError("already_contact", "This person is already one of your contacts.");
+      assertNew(data, wanted);
       const addedAt = this.now();
       const added: Contact = { ...wanted, exceptions: {}, addedAt, ...(wanted.origin.via === "in_person" ? { verifiedAt: addedAt } : {}) };
       data.contacts.push(added);
@@ -241,7 +250,11 @@ export class ContactStore {
   /** The owner compared the codes with this contact. */
   markVerified(ownerId: string, contactId: string): Contact {
     return this.edit(ownerId, contactId, (entry) => {
-      if (isActiveContact(entry)) entry.verifiedAt ??= this.now();
+      if (!isActiveContact(entry)) return;
+      entry.verifiedAt ??= this.now();
+      // Even a repeat comparison replaces the basis of trust. The receipt
+      // describes our own list at the other end, not the one we just reset.
+      delete entry.devices;
     });
   }
 

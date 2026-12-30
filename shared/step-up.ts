@@ -410,8 +410,6 @@ const WEB_SEND_KEYS = ["body", "data", "form", "form_data", "formData", "fields"
 export interface ActionClassContext {
   /** The thread's own folders (absolute, real). */
   threadFolders?: readonly string[];
-  /** Only the host can recognize a drive-qualified local file. */
-  windows?: boolean;
   /** Whether a path exists, after the server resolved it. */
   exists?: (absolute: string) => boolean;
   /** The server's realpath (deepest existing ancestor when missing). */
@@ -425,13 +423,6 @@ export interface ActionClassContext {
 function serverOf(tool: string): string | undefined {
   const match = /^(?:mcp__)?([A-Za-z0-9][A-Za-z0-9_.-]*?)__[A-Za-z0-9][A-Za-z0-9_.-]*$/.exec(tool);
   return match ? match[1]!.toLowerCase() : undefined;
-}
-
-function localAbsolute(raw: string, context: ActionClassContext): boolean {
-  if (!context.windows) return raw.startsWith("/");
-  // Windows opens another file than the one named for a stream (`a.md::$DATA`)
-  // or a trailing dot or space (`a.md.`): such a name is not recognized.
-  return /^[a-z]:[\\/]/i.test(raw) && !raw.slice(2).split(/[\\/]/).some((segment) => /:|[. ]$/.test(segment));
 }
 
 function insideFolder(path: string, folder: string): boolean {
@@ -453,7 +444,7 @@ function createsOnlyInThread(bare: string, server: string | undefined, paths: re
   const folders = context.threadFolders ?? [];
   if (!folders.length || !context.resolve || !context.freshPath) return false;
   return paths.every((raw) => {
-    if (!localAbsolute(raw, context)) return false;
+    if (!raw.startsWith("/")) return false;
     const real = context.resolve!(raw);
     const folder = folders.find((candidate) => insideFolder(real, candidate) && real !== candidate.replace(/\/+$/, ""));
     if (!folder) return false;
@@ -534,7 +525,7 @@ export function actionToolClasses(call: { tool: string; mcpTool?: string; input?
     if (server || !paths.length) out.add("destructive");
     else {
       for (const raw of paths) {
-        if (!localAbsolute(raw, context)) { out.add("destructive"); break; }
+        if (!raw.startsWith("/")) { out.add("destructive"); break; }
         const real = context.resolve ? context.resolve(raw) : raw;
         if ((context.threadFolders ?? []).some((folder) => insideFolder(real, folder))) continue;
         if (!context.exists || context.exists(real)) { out.add("destructive"); break; }

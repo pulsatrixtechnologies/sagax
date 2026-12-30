@@ -78,6 +78,8 @@ import {
 } from "./content-file-crypto.ts";
 import { contentAutoMigrate, contentEncryptionOn, contentKeyById, contentKeyForBot, contentKeyForOwner, contentKeyForThread, contentOwnerOfThread, onContentAtRest } from "../messages/message-db.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import { PendingLog } from "./pending-log.ts";
+import { threadLogsForgotten } from "../threads/forgotten-threads.ts";
 import { lineCountAppended } from "../threads/log-line-count.ts";
 import { BLOCK_COMPACT, linesOfFrom, logNeedsWork, type LogKeys } from "./log-needs-work.ts";
 
@@ -865,6 +867,7 @@ interface SealedLogSpec {
   projection(record: Record<string, unknown>): Record<string, unknown>;
   /** the key is the file's (a thread's or a bot's log), not each row's */
   perFile?: boolean;
+  afterRetry?(file: string): void;
   /** files of the folder that hold no content and stay plain (a chain of hashes): never sealed, and opened again
    * by the migration if an earlier one sealed them */
   plainFiles?: readonly string[];
@@ -900,9 +903,6 @@ export function logContext(file: string): string {
 /** The most records one block holds. */
 const BLOCK_MAX = 256;
 
-/** Records as the physical lines to append (no newlines): consecutive
- * records under one key sealed as one block, a record without a key (off,
- * not available yet) as its plain JSON, as before. */
 // The blocks a reader may ask for again soon, opened (in memory only): what
 // a writer of this process just sealed (it held the text already) and what
 // a reader just opened, for as long as a view of the log lasts. Bounded in
@@ -1031,7 +1031,19 @@ export function logAppended(file: string, originals: readonly string[], data: st
 
 /** A log removed (its thread deleted): what memory kept of it goes too. */
 export function forgetLogMemory(file: string): void {
+  pendingLog.forget(file);
   forgetCachedBlocks(file);
+}
+
+export const pendingLog = new PendingLog({
+  busy: (file) => locks.has(file) || inFlight.has(file) || !!exported || !contentEncryptionOn() || !logOf(file),
+  forgotten: (file) => !!logOf(file)?.id.startsWith("thread-") && threadLogsForgotten(basename(file, ".ndjson")),
+  seal: (file, lines) => sealLogLines(file, lines.map((line) => JSON.parse(line)), lines, undefined, { shared: true }),
+  written: (file, lines, data) => { logAppended(file, lines, data); logOf(file)?.afterRetry?.(file); },
+});
+
+export function prepareLogAppend(file: string, records: readonly Record<string, unknown>[], lines = records.map((record) => JSON.stringify(record))) {
+  return pendingLog.append(file, lines, () => sealLogLines(file, records, lines, undefined, { shared: true }));
 }
 
 export function sealLogLines(file: string, records: readonly Record<string, unknown>[], lines: readonly string[], blockMax = BLOCK_MAX, options: { remember?: boolean; shared?: boolean } = {}): string[] {
@@ -1063,7 +1075,7 @@ export function sealLogLines(file: string, records: readonly Record<string, unkn
     }
     if (!key) {
       flush();
-      out.push(lines[i]!);
+      out.push(options.shared && contentEncryptionOn() ? "" : lines[i]!);
       continue;
     }
     if (run && (run.key.keyId !== key.keyId || run.lines.length >= blockMax)) flush();
@@ -1266,11 +1278,6 @@ export async function appendLog(file: string, data: string, options: { mode?: nu
   }
 }
 
-// A log line is sealed and on disk when its append returns, as durable as
-// a plain one: nothing waits in memory. What one append brings (a batch of
-// the bus) is one block; a log appended a line at a time (the native tee)
-// gets blocks of one, which the migration gathers into blocks of 64, checked
-// before it replaces anything, once the log has been quiet for LOG_IDLE_MS.
 const LOG_IDLE_MS = 60_000;
 
 type LogItem = { raw: string; original: string | null; record: Record<string, unknown> | null };
@@ -1322,19 +1329,16 @@ function rewriteLines(spec: SealedLogSpec, file: string, items: readonly LogItem
   const sealed = (lines: string[]) => lines.every((line) => line.startsWith(BLOCK_PREFIX));
   const block = (part: typeof run): string[] => {
     const lines = seal(part);
-    if (sealed(lines) || !part[0]!.raw.startsWith(BLOCK_PREFIX)) return lines;
+    if (sealed(lines)) return lines;
     const raws = part.map((item) => item.raw);
+    if (handover) return sealLogLines(file, part.map((item) => item.record), part.map((item) => item.original), BLOCK_COMPACT, { shared: true });
+    if (!raws[0]!.startsWith(BLOCK_PREFIX)) return lines;
     const shared = sealingKeySafe({ owner: WORKSPACE_OWNER });
-    if (shared && parseBlockLine(raws[raws.length - 1]!)?.last?.keyId === shared.keyId) {
-      // it waits under the workspace's key. In a log of many conversations a row whose own key is there now takes
-      // it, and the others go on waiting; with no such row the block stays byte for byte
+    if (!spec.perFile && shared && parseBlockLine(raws[raws.length - 1]!)?.last?.keyId === shared.keyId) {
       const ready = (item: (typeof run)[number]) => { const own = sealingKeySafe(spec.scope(item.record, file)); return own !== null && own.keyId !== shared.keyId; };
-      return !spec.perFile && part.some(ready) ? sealLogLines(file, part.map((item) => item.record), part.map((item) => item.original), BLOCK_COMPACT, { shared: true }) : raws;
+      if (part.some(ready)) return sealLogLines(file, part.map((item) => item.record), part.map((item) => item.original), BLOCK_COMPACT, { shared: true });
     }
-    if (!handover) return raws;
-    if (!shared) return lines;
-    if (!spec.perFile) return sealLogLines(file, part.map((item) => item.record), part.map((item) => item.original), BLOCK_COMPACT, { shared: true });
-    return sealBlock(shared, logContext(file), part.map((item) => item.original), part.map((item) => spec.projection(item.record)));
+    return raws;
   };
   const flush = () => {
     if (!run.length) return;
@@ -1490,6 +1494,7 @@ export function migrateLogFileSync(file: string): ReplaceOutcome {
   const rewritten = rewriteLines(spec, file, items, contentEncryptionOn(), { plain: false }, true);
   const check = new LogReader(file, undefined, { fromDisk: true });
   for (let i = 0; i < rewritten.length; i++) {
+    if (!rewritten[i] && items[i]!.original) continue;
     let back: string | null | undefined;
     try { back = check.raw(rewritten, i); } catch { back = null; }
     if ((back ?? rewritten[i]) !== (items[i]!.original ?? items[i]!.raw)) return "skipped";
@@ -1505,6 +1510,7 @@ export function migrateLogFileSync(file: string): ReplaceOutcome {
     const now = lstatSync(file);
     if (!sameFile(before, now)) return "changed";
     renameSync(temp, file);
+    pendingLog.replaced(file, rewritten, items.map((item) => item.original));
     forgetCachedBlocks(file);
     return "done";
   } catch {
@@ -2025,6 +2031,7 @@ export function atRestStatus(): { sealedFiles: number; plainFiles: number } {
 
 /** Test seam: forget holds, hints and what the migration saw. */
 export function resetAtRestState(): void {
+  pendingLog.clear();
   holders.clear();
   holderSince.clear();
   holdCount.clear();

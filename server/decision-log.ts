@@ -28,13 +28,14 @@
 // store), so wiring them here would mean a second, parallel tap — a
 // separate change if it earns its keep.
 import { AsyncLocalStorage } from "node:async_hooks";
+import { writeFileAtomic } from "./atomic.ts";
 import { readdirSync, readFileSync } from "node:fs";
-import { appendFile, mkdir, readdir, stat, unlink, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readdir, stat, unlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import type { AutoVerdictSource } from "./approvals/auto-approve.ts";
 import { DATA_DIR } from "./config.ts";
-import { appendLog, LogReader, registerSealedLog, sealLogLine, sealLogLines, withLogFileLock } from "./encryption/content-at-rest.ts";
+import { appendLog, LogReader, registerSealedLog, pendingLog, prepareLogAppend, sealLogLines, withLogFileLock } from "./encryption/content-at-rest.ts";
 import { BLOCK_PREFIX } from "./encryption/content-file-crypto.ts";
 import { WORKSPACE_OWNER } from "./encryption/content-keys.ts";
 import { JOURNAL_GENESIS, sealLink, type JournalSealFields, type JournalSealLink } from "./encryption/journal-seal.ts";
@@ -274,6 +275,12 @@ export function scrubThreadDecisions(dataDir: string, threadId: string, scrubs: 
   const previous = writeQueues.get(dataDir) ?? Promise.resolve();
   let changed = 0;
   const queued = previous.then(async () => {
+    const scrub = (value: Partial<DecisionRow> | null | undefined) => {
+      if (!value || value.threadId !== threadId || !scrubs(value) || (value.summary === undefined && value.rule === undefined && value.ruleId === undefined && value.origin === undefined && value.call === undefined)) return null;
+      changed += 1;
+      return JSON.stringify(metadataOnly(value));
+    };
+    pendingLog.scrub(join(dataDir, DIR), (line) => scrub(JSON.parse(line)));
     for (const file of sources(dataDir)) {
       // one rewrite at a time with the at-rest migration (server/encryption/content-at-rest.ts)
       await withLogFileLock(file, async () => {
@@ -283,25 +290,23 @@ export function scrubThreadDecisions(dataDir: string, threadId: string, scrubs: 
         } catch {
           return;
         }
-        let touched = false;
+        const previousCount = changed;
         const raw = text.split("\n");
         const reader = new LogReader(file);
-        // one record per line, as read; a scrubbed one is written plain here and
-        // the migration seals it again with its neighbours
+        // Scrub the opened rows before sealing the touched blocks.
         const lines = raw.map((line, index) => {
           if (!line) return line;
           let value: Partial<DecisionRow> | null | undefined;
           try { value = reader.at(raw, index) as Partial<DecisionRow> | null | undefined; } catch { return null; }
-          if (!value || value.threadId !== threadId || !scrubs(value) || (value.summary === undefined && value.rule === undefined && value.ruleId === undefined && value.origin === undefined && value.call === undefined)) return null;
-          touched = true;
-          changed += 1;
-          return JSON.stringify(metadataOnly(value));
+          return scrub(value);
         });
-        if (touched) {
+        if (changed !== previousCount) {
           // the untouched lines stay as they are, except a block's own lines,
           // which are rewritten with it (every line of a touched block opened)
-          const out = rewriteScrubbed(file, raw, lines, reader);
-          await writeFile(file, out.join("\n"), { mode: 0o600 });
+          const held: (string | null)[] = [];
+          const out = rewriteScrubbed(file, raw, lines, reader, held);
+          writeFileAtomic(file, out.join("\n"), { mode: 0o600 });
+          pendingLog.replaced(file, out, held);
         }
       });
     }
@@ -318,11 +323,11 @@ export function scrubThreadDecisions(dataDir: string, threadId: string, scrubs: 
 /** A month file with some rows scrubbed (`changed[i]`, the plain row, or
  * null to keep line i): a sealed block that holds a scrubbed row is sealed
  * again whole, every other line stays byte for byte. */
-function rewriteScrubbed(file: string, raw: readonly string[], changed: ReadonlyArray<string | null>, reader: LogReader): string[] {
+function rewriteScrubbed(file: string, raw: readonly string[], changed: ReadonlyArray<string | null>, reader: LogReader, held: (string | null)[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < raw.length;) {
     const line = raw[i]!;
-    if (!line.startsWith('{"sb":"')) { out.push(changed[i] ?? line); i++; continue; }
+    if (!line.startsWith('{"sb":"') && !changed[i]) { out.push(line); i++; continue; }
     // the block: up to its last line
     let end = i;
     while (end < raw.length - 1 && raw[end]!.startsWith('{"sb":"') && !raw[end]!.includes('","n":')) end++;
@@ -336,6 +341,7 @@ function rewriteScrubbed(file: string, raw: readonly string[], changed: Readonly
         try { original = reader.raw(raw, k) ?? null; } catch { original = null; }
       }
       if (original === null) continue;
+      held[out.length + originals.length] = original;
       originals.push(original);
       try { records.push(JSON.parse(original) as Record<string, unknown>); } catch { records.push({}); }
     }
@@ -449,7 +455,9 @@ async function writeDecision(dataDir: string, record: DecisionRow): Promise<void
   const file = decisionFileFor(dataDir, at);
   const link = sealLink(lastChainHash(dataDir), decisionSealFields(record));
   // while its conversation's key is missing a row waits under the workspace's
-  await appendLog(file, sealLogLine(file, record as unknown as Record<string, unknown>, undefined, { shared: true }) + "\n", { mode: 0o600 });
+  const sealed = prepareLogAppend(file, [record as unknown as Record<string, unknown>]);
+  if (!sealed) return;
+  if (sealed?.length) await appendLog(file, sealed.join("\n") + "\n", { mode: 0o600 });
   await appendFile(chainFile(dataDir), JSON.stringify(link) + "\n", { mode: 0o600 });
   if (at.getTime() - (lastPrune.get(dataDir) ?? 0) >= PRUNE_EVERY_MS) {
     lastPrune.set(dataDir, at.getTime());

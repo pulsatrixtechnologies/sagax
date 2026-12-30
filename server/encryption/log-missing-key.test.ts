@@ -6,7 +6,10 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DATA_DIR, NATIVE_DIR } from "../config.ts";
+import { EventBus } from "../harness/bus.ts";
+import type { RuntimeEvent } from "../contracts.ts";
+import { adminActivityFileFor, appendAdminAction, flushAdminActivity } from "../activity/admin-activity.ts";
+import { DATA_DIR, EVENTS_DIR, NATIVE_DIR } from "../config.ts";
 import { appendDecision, decisionFileFor, flushDecisionLog, scrubThreadDecisions } from "../decision-log.ts";
 import { appendNative, flushNativeLogs } from "../drivers/native.ts";
 import { flushMemoryJournal, journalFile, JOURNAL_DIR, recordMemoryChange, resetMemoryJournalState } from "../memory/memory-journal.ts";
@@ -232,4 +235,92 @@ describe("a conversation that changes hands to a person whose key is not there y
     expect(opened(decisions())).toEqual(written);
     expect(existsSync(decisions())).toBe(true);
   });
+});
+
+describe("sealed logs while neither key is available", () => {
+  const native = join(NATIVE_DIR, "t1.ndjson");
+  const events = join(EVENTS_DIR, "t1.ndjson");
+  const send = async () => {
+    const bus = new EventBus();
+    bus.publish({ type: "item.started", threadId: "t1", eventId: "event1", itemId: "item1", itemType: "tool", title: "harbor event", createdAt: new Date().toISOString() } as RuntimeEvent);
+    await bus.flush();
+  };
+
+  it("drains each writer without another append, respecting a scrub while waiting", async () => {
+    await launch(["p1"], [WORKSPACE_OWNER, "p1"]);
+    mkdirSync(EVENTS_DIR, { recursive: true });
+    await send();
+    appendNative("t1", { dir: "out", source: "test", msg: "harbor one" });
+    appendNative("t1", { dir: "out", source: "test", msg: "harbor two" });
+    appendDecision(DATA_DIR, decision("t1", "harbor decision"));
+    appendDecision(DATA_DIR, decision("t3", "meadow"));
+    recordMemoryChange("b1", { path: "MEMORY.md", actor: "person", via: "test", before: "harbor before", after: "harbor after" });
+    appendAdminAction(DATA_DIR, { category: "config", action: "config.update", actor: { kind: "cli" }, after: { name: "harbor admin" } });
+    await Promise.all([flushDecisionLog(DATA_DIR), flushMemoryJournal("b1"), flushAdminActivity(DATA_DIR)]);
+    const admin = adminActivityFileFor(DATA_DIR, new Date());
+    const files = [native, events, decisions(), journalFile("b1"), admin];
+    expect(files.filter(existsSync)).toEqual([]);
+    expect(await scrubThreadDecisions(DATA_DIR, "t1")).toBe(1);
+    await reopen();
+    await vi.waitFor(() => expect(files.every((file) => existsSync(file))).toBe(true), { timeout: 5000 });
+    for (const file of files) expectSealed(file);
+    expect(opened(native)).toMatchObject([{ msg: "harbor one" }, { msg: "harbor two" }]);
+    expect(opened(events)).toMatchObject([{ title: "harbor event" }]);
+    expect(opened(decisions())).toMatchObject([{ threadId: "t1" }, { summary: "meadow" }]);
+    expect(opened(decisions())[0]).not.toHaveProperty("summary");
+    expect(opened(journalFile("b1"))).toMatchObject([{ before: "harbor before", diff: expect.stringContaining("+harbor after") }]);
+    expect(opened(admin)).toMatchObject([{ after: { name: "harbor admin" } }]);
+  });
+
+  it("moves existing rows in place even if the former key is erased before recovery", async () => {
+    await launch(["p1", "p2"], [WORKSPACE_OWNER, "p2"]);
+    mkdirSync(EVENTS_DIR, { recursive: true });
+    await send();
+    appendNative("t1", { dir: "out", source: "test", msg: "harbor one" });
+    appendDecision(DATA_DIR, decision("t1", "harbor decision"));
+    appendDecision(DATA_DIR, decision("t3", "meadow"));
+    await flushDecisionLog(DATA_DIR);
+    const files = [native, events, decisions()];
+    const before = files.map(opened);
+    owners.t1 = { owner: "p2", confidential: false };
+    contentOwnerChanged(["t1"]);
+    for (const file of files) expectSealed(file);
+    eraseContentOwner("p1");
+    await reopen();
+    await vi.waitFor(() => {
+      for (const file of files) expect(keyIds(file)).toContain(sealingKey({ thread: "t1" })!.keyId);
+    }, { timeout: 5000 });
+    for (const file of files) expectSealed(file);
+    expect(opened(native)).toEqual(before[0]);
+    expect(opened(events)).toEqual(before[1]);
+    expect(opened(decisions())[0]).toEqual(before[2]![0]);
+  });
+});
+
+it("restores decisions in order when the second person's key opens first", async () => {
+  owners.t3 = { owner: "p2", confidential: false };
+  await launch(["p1", "p2"], [WORKSPACE_OWNER, "p1", "p2"]);
+  appendDecision(DATA_DIR, decision("t1", "harbor"));
+  appendDecision(DATA_DIR, decision("t3", "meadow"));
+  await flushDecisionLog(DATA_DIR);
+  refused.delete("p2");
+  await unlockContentKeys();
+  await vi.waitFor(() => expect(opened(decisions())).toMatchObject([{ summary: "meadow" }]), { timeout: 2500 });
+  expectSealed(decisions());
+  await reopen();
+  await vi.waitFor(() => expect(opened(decisions())).toMatchObject([{ summary: "harbor" }, { summary: "meadow" }]), { timeout: 2500 });
+  expectSealed(decisions());
+});
+
+it("drops an oversized row without displacing earlier or later rows", async () => {
+  await launch(["p1"], [WORKSPACE_OWNER, "p1"]);
+  const file = join(NATIVE_DIR, "t1.ndjson");
+  for (const msg of ["harbor", "meadow ".repeat(600_000), "harbor again"]) {
+    appendNative("t1", { dir: "out", source: "test", msg });
+  }
+  expect(existsSync(file)).toBe(false);
+  await reopen();
+  await vi.waitFor(() => expect(existsSync(file)).toBe(true), { timeout: 2500 });
+  expectSealed(file);
+  expect(opened(file)).toMatchObject([{ msg: "harbor" }, { msg: "harbor again" }]);
 });

@@ -356,9 +356,16 @@ appended meanwhile (events, native messages, decision rows, memory journal
 rows) wait under the workspace's key, as do the rows of a decision block that
 is scrubbed. The pass gives them their own key once it opens: in a log of
 many conversations each row takes its key as soon as it is there, whatever
-the other rows of its block still wait for. With the
-workspace's key missing too, they are written plain until a key is back. The
-memory index rows
+the other rows of its block still wait for.
+
+When neither key is available, the server keeps the serialized rows in
+memory and retries every half second. A rewrite or partial recovery reserves
+empty lines for rows still waiting, so they keep their position. Across all
+logs the queue holds at most 4,096 rows and 8 MiB of text (two bytes per
+UTF-16 code unit, including each row's file path). A row that would exceed
+either limit is dropped. Stopping the server loses any rows still waiting.
+
+The memory index rows
 migrate with the transcripts (`runContentMigration`), verified the same way.
 
 **Key not available**: a read of a sealed file or line fails
@@ -377,7 +384,7 @@ A confidential thread's old key is destroyed once nothing is under it. A key
 not available at that moment (Key Vault creating the new owner's) leaves
 that content in the clear, never under the old owner's key; its event and
 native logs, its decision rows and a bot's memory journal wait under the
-workspace's key instead.
+workspace's key or in memory as described above.
 
 **Erasure**: a person's erasure destroys their keys, so their bots' memory,
 their uploads and the lines of their threads that are still sealed under

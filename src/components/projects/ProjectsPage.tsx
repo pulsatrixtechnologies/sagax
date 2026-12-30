@@ -4,7 +4,7 @@
 // its emoji, name, description, bot, the grey place line, its conversations
 // and its last activity. A card opens the project's page (ProjectPage.tsx),
 // in place of the list. Built on the Tools pages' pieces (content-page.tsx).
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUpDown, FolderOpen, Plus, Search } from "lucide-react";
 
 import type { Bot } from "@/state/store";
@@ -103,6 +103,9 @@ function ProjectsConversationList({ total, shown, bots, query, onQuery, sort, on
   const column = useChatColumnClass();
   const [searching, setSearching] = useState(false);
   const field = searching || query !== "";
+  // Escape gives the focus back to the round button that opened the field, once it is drawn again
+  const refocus = useRef(false);
+  const opener = useCallback((button: HTMLButtonElement | null) => { if (button && refocus.current) { refocus.current = false; button.focus(); } }, []);
   const drawn = controls.render((id, label) => {
     if (id === "title") return <h1 className="m-0 text-[26px] font-medium leading-8 tracking-[-0.015em] text-ink">{label}{total > 0 && <>{" "}<PillTabCount count={total} /></>}</h1>;
     if (id === "new" && !total) return <button type="button" data-projects-new="" onClick={onNew} className={PRIMARY_PILL}>{label}</button>;
@@ -112,10 +115,10 @@ function ProjectsConversationList({ total, shown, bots, query, onQuery, sort, on
       const by = t(sort === "recent" ? "projects.sort.recent" : "projects.sort.name");
       return <button type="button" data-projects-sort={sort} aria-label={`${label}: ${by}`} title={`${label}: ${by}`} onClick={() => onSort(sort === "recent" ? "name" : "recent")} className={HEAD_CONTROL}><ArrowUpDown size={15} aria-hidden="true" /><span className="@max-[640px]/chathead:hidden">{by}</span></button>;
     }
-    if (!field) return <button type="button" data-projects-search-open="" aria-label={label} title={label} onClick={() => setSearching(true)} className={CIRCLE_CLOSE_BUTTON}><Search {...CIRCLE_ICON} aria-hidden="true" /></button>;
+    if (!field) return <button ref={opener} type="button" data-projects-search-open="" aria-label={label} title={label} onClick={() => setSearching(true)} className={CIRCLE_CLOSE_BUTTON}><Search {...CIRCLE_ICON} aria-hidden="true" /></button>;
     return (
       <span className="flex w-[220px] min-w-0 shrink" onBlur={() => setSearching(false)}
-        onKeyDown={(event) => { if (event.key !== "Escape" || event.nativeEvent.isComposing) return; event.preventDefault(); event.stopPropagation(); onQuery(""); setSearching(false); }}>
+        onKeyDown={(event) => { if (event.key !== "Escape" || event.nativeEvent.isComposing) return; event.preventDefault(); event.stopPropagation(); refocus.current = true; onQuery(""); setSearching(false); }}>
         <PageSearch data-projects-search="" autoFocus={searching} value={query} onChange={onQuery} placeholder={label} label={label} />
       </span>
     );

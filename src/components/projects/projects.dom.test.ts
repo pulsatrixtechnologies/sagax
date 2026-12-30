@@ -717,6 +717,7 @@ describe("the project pages drawn as conversations (#11368)", () => {
     expect(list.querySelector("[data-project-card]")).toBeNull();
     await act(async () => { field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
     expect(list.querySelectorAll("[data-project-card]")).toHaveLength(1);
+    expect(document.activeElement).toBe(list.querySelector("[data-projects-search-open]"));
     const sort = list.querySelector("[data-projects-sort]");
     await click(sort);
     expect(list.querySelector("[data-projects-sort]")!.getAttribute("aria-label")).toBe("Sort: Name");

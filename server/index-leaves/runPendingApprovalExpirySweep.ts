@@ -38,13 +38,15 @@ function runWaitingRowExpirySweep(notes?: ExpiryNotes) {
   }
   try {
     if (host.hasUnprojectedSealedRows()) {
-      void host.reprojectSealedRows().then((rewritten: number) => {
-        // #11380: the bots listed before the rewrite reached their last auto place
-        const bots = new Map(takeSettledAutoPlaces().flatMap((threadId) => {
+      void host.reprojectSealedRows().then(async (rewritten: number) => {
+        // #11380: the bots listed before the rewrite reached their last auto
+        // place, one per turn of the event loop (a bot may list many threads)
+        const threads = new Map(takeSettledAutoPlaces().map((threadId) => [host.store.botByThread(threadId)?.id, threadId]));
+        for (const threadId of threads.values()) {
+          await new Promise((resolve) => setImmediate(resolve));
           const bot = host.store.botByThread(threadId);
-          return bot ? [[bot.id, bot]] : [];
-        }));
-        for (const bot of bots.values()) host.broadcast({ kind: "bot", bot: host.wireBot(bot) });
+          if (bot) host.broadcast({ kind: "bot", bot: host.wireBot(bot) });
+        }
         if (rewritten > 0) sweepWaitingRowExpiry(host.waitingCardSkip.waitingRowExpiryDeps());
       }).catch((error: unknown) => warn("waiting card age expiry of older sealed rows", error));
     }

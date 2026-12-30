@@ -255,14 +255,14 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
   for (const layout of ["sagax", "grok", "claude", "dots"]) {
     for (const locale of ["en", "fr"]) for (const theme of ["light", "dark"]) {
       it(`keeps the app still through entry and exit: ${layout} ${locale} ${theme}`, async () => {
-        const page = await browser.newPage({ reducedMotion: "reduce" });
-        try {
-          const skin = theme === "dark" ? "pulsatrix" : "pulsatrix-light";
-          await loadGallery(page, `${base}&layout=${layout}&skin=${skin}&locale=${locale}`);
-
-          for (const [width, height] of [[1440, 900], [1280, 800], [1024, 768], [768, 768], [390, 844]]) {
+        const skin = theme === "dark" ? "pulsatrix" : "pulsatrix-light";
+        // Start at the target width so the previous breakpoint cannot
+        // supply the baseline while the header is still reflowing.
+        for (const [width, height] of [[1440, 900], [1280, 800], [1024, 768], [768, 768], [390, 844]]) {
+          const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+          try {
+            await loadGallery(page, `${base}&layout=${layout}&skin=${skin}&locale=${locale}`);
             const name = [layout, width, locale, theme].join("-");
-            await page.setViewportSize({ width, height });
             const snapshot = async (state: string) => {
               await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() =>
                 requestAnimationFrame(() => resolve()))));
@@ -289,9 +289,9 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
             const exit = await snapshot("exit");
             expect.soft(exit.frames, name).toEqual(before.frames);
             if (out) writeFileSync(join(out, name + ".json"), JSON.stringify({ before, after, exit }));
+          } finally {
+            await page.close();
           }
-        } finally {
-          await page.close();
         }
       }, 120000);
     }

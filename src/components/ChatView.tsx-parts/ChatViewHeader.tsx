@@ -93,17 +93,20 @@ function useChatHeaderFit({
     if (!element) return;
     const column = element.closest<HTMLElement>("[data-chat-column]");
     const start = element.querySelector<HTMLElement>("[data-chat-header-start]");
-    // The controls may wrap again after the mode styles take effect.
-    // Adjust only the space outside the observed bar before that frame paints.
-    const syncSlot = () => {
-      const height = element.offsetHeight;
-      if (!customizeActive) {
-        normalHeight.current = height;
-        return;
+    // Keep the flex slot independent of the controls' height from the
+    // first frame. Floating headers already sit outside the flow.
+    const slot = element.parentElement!;
+    const floating = getComputedStyle(element).position === "absolute";
+    if (customizeActive && !floating) {
+      slot.style.display = "block";
+      slot.style.height = `${normalHeight.current}px`;
+    }
+    const measure = () => {
+      if (!customizeActive) normalHeight.current = element.offsetHeight;
+      else {
+        const overlap = element.offsetHeight - (floating ? 0 : normalHeight.current);
+        column?.style.setProperty("--customize-header-overlap", `${overlap}px`);
       }
-      element.style.marginBottom = `${normalHeight.current - height}px`;
-      const slot = getComputedStyle(element).position === "absolute" ? 0 : normalHeight.current;
-      column?.style.setProperty("--customize-header-overlap", `${height - slot}px`);
     };
     const publish = () => {
       const width = element.clientWidth;
@@ -158,7 +161,7 @@ function useChatHeaderFit({
       } else {
         clearTitleInsets(centerEl);
       }
-      syncSlot();
+      measure();
     };
     publish();
     if (typeof ResizeObserver === "undefined") return;
@@ -166,7 +169,7 @@ function useChatHeaderFit({
     // observer delivery so the resize cannot feed back into the same frame.
     let frame = 0;
     const observer = new ResizeObserver(() => {
-      syncSlot();
+      measure();
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(publish);
     });
@@ -178,7 +181,8 @@ function useChatHeaderFit({
       cancelAnimationFrame(frame);
       observer.disconnect();
       element.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
-      element.style.marginBottom = "";
+      slot.style.removeProperty("display");
+      slot.style.removeProperty("height");
       column?.style.removeProperty("--customize-header-overlap");
       element.removeAttribute("data-title-second-row");
       const centerEl = element.querySelector<HTMLElement>("[data-chat-header-center]");
@@ -470,7 +474,7 @@ export function ChatViewHeader({
       {(macInset || browser) && <div className="content-topbar-strip" />}
       </>}
       {/* Header */}
-      {side ? (typeof side.header === "function" ? side.header(side.panel ? botPill : null) : side.header) : <ChatHeaderBar
+      {side ? (typeof side.header === "function" ? side.header(side.panel ? botPill : null) : side.header) : <div className="contents shrink-0"><ChatHeaderBar
         {...(headerDragProps as HTMLAttributes<HTMLDivElement>)}
         {...(hideName ? { "data-call-bar-place": barInHeader ? "header" : "flow" } : {})}
         // The person's choice (Settings > Appearance > Conversation, #4536):
@@ -516,7 +520,7 @@ export function ChatViewHeader({
         >
           {controls}
         </div>
-      </ChatHeaderBar>}
+      </ChatHeaderBar></div>}
     </>
   );
 }

@@ -40,8 +40,7 @@ export class ContactExchange {
   }
 
   private checkIdentity(): void {
-    const current = this.keys.identity(this.owner);
-    requireExchange(!current.removedBy && current.person === this.offer.id);
+    requireExchange(this.keys.holdsIdentity(this.owner, this.offer.id));
   }
 
   compare(peer: Offer, level: ContactLevel) {

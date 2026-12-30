@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -6,12 +6,13 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { CONTACT_DEVICE_RULES } from "../../shared/contacts.ts";
 import { newKeyPair, signDeviceList, type KeyPair } from "./device-list.ts";
 import { ContactExchange } from "./exchange.ts";
-import { ContactKeyStore } from "./keys.ts";
+import { CONTACT_KEYS_FILE, ContactKeyStore } from "./keys.ts";
 import { ContactStore } from "./store.ts";
 
 const [a, b, c] = [1, 2, 3].map(n => `pr_00000000-0000-4000-8000-00000000000${n}`);
 let dir: string;
 let time: number;
+let keys: ContactKeyStore;
 let store: ContactStore;
 let ada: ContactExchange;
 let ben: ContactExchange;
@@ -22,7 +23,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "contact-exchange-"));
   time = Date.UTC(2026, 11, 24);
   store = new ContactStore(dir, now);
-  const keys = new ContactKeyStore(dir, () => ({ kind: "key", key: Buffer.alloc(32, 7) }), now);
+  keys = new ContactKeyStore(dir, () => ({ kind: "key", key: Buffer.alloc(32, 7) }), now);
   ada = new ContactExchange(a, { name: "Ada" }, store, keys, now);
   ben = new ContactExchange(b, { name: "Ben" }, store, keys, now);
   cam = new ContactExchange(c, { name: "Cam" }, store, keys, now);
@@ -137,4 +138,12 @@ it("starts over after a dispute even on an already verified contact", () => {
   expect(store.get(a, person.id)).toMatchObject({ level: "friend", exceptions: { relay: true } });
   expect(send(fresh, time - 1, [fresh]).ok).toBe(true);
   expect([check(one), check(two), check(fresh)]).toEqual(["not_listed", "not_listed", "ok"]);
+});
+
+it("does not recreate erased keys when a pending link is presented", () => {
+  const { link, redeem } = ada.invite("friend", "demo", time + 1);
+  keys.eraseOwner(a);
+  expect(() => redeem(link, ben, "friend")).toThrow();
+  expect(existsSync(join(dir, "principals", a, CONTACT_KEYS_FILE))).toBe(false);
+  expect(store.list(b)).toEqual([]);
 });

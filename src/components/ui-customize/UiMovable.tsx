@@ -67,8 +67,8 @@ export function stepMovable(api: UiCustomizeApi, zoneId: ZoneId, id: string, del
 }
 
 /** Drag and drop inside one zone: the dragged item takes the place of the
- * one it is dropped on. */
-export function movableDragProps(api: UiCustomizeApi, zoneId: ZoneId, id: string) {
+ * one it is dropped on, within `slot` when the zone is drawn in several places. */
+export function movableDragProps(api: UiCustomizeApi, zoneId: ZoneId, id: string, slot?: readonly string[]) {
   return {
     draggable: true,
     onDragStart: (event: DragEvent) => {
@@ -78,6 +78,7 @@ export function movableDragProps(api: UiCustomizeApi, zoneId: ZoneId, id: string
     },
     onDragOver: (event: DragEvent) => {
       if (!api.dragging || api.dragging.zoneId !== zoneId || api.dragging.id === id) return;
+      if (slot && !slot.includes(api.dragging.id)) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
     },
@@ -90,7 +91,7 @@ export function movableDragProps(api: UiCustomizeApi, zoneId: ZoneId, id: string
         ? raw.slice(prefix.length)
         : (api.dragging?.zoneId === zoneId ? api.dragging.id : null);
       api.setDragging(null);
-      if (!fullFrom || fullFrom === id) return;
+      if (!fullFrom || fullFrom === id || (slot && !slot.includes(fullFrom))) return;
       const toIndex = api.draft.zones[zoneId].order.indexOf(id);
       if (toIndex < 0) return;
       api.move(zoneId, fullFrom, toIndex);
@@ -121,7 +122,7 @@ export function UiMovable({
   /** The ids the surface draws, in order: the arrow keys step among them. */
   list?: readonly string[];
   /** The ids drawn in the same place as this one, in order, when the surface draws its zone in several places (a head's
-   * two ends). Alone in its place, the element has nowhere to go: it hides, and has no handle. */
+   * two ends): it steps and drops among them only. Alone in its place, the element has nowhere to go: it hides, and has no handle. */
   slot?: readonly string[];
   /** In the mode, the element inside neither takes a click nor the focus
    * (a Close button closes nothing while it is being moved). */
@@ -147,18 +148,18 @@ export function UiMovable({
   const onKeyDown = (event: ReactKeyboardEvent) => {
     if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
       event.preventDefault();
-      stepMovable(api, zoneId, id, -1, list);
+      stepMovable(api, zoneId, id, -1, slot ?? list);
       return;
     }
     if (event.key === "ArrowRight" || event.key === "ArrowDown") {
       event.preventDefault();
-      stepMovable(api, zoneId, id, 1, list);
+      stepMovable(api, zoneId, id, 1, slot ?? list);
     }
   };
 
   const moves = !slot || slot.length > 1;
   const moveProps = moves
-    ? { tabIndex: 0, role: "button", "aria-grabbed": grabbed, onKeyDown, ...movableDragProps(api, zoneId, id) } as const
+    ? { tabIndex: 0, role: "button", "aria-grabbed": grabbed, onKeyDown, ...movableDragProps(api, zoneId, id, slot) } as const
     : { role: "group" } as const;
 
   return (

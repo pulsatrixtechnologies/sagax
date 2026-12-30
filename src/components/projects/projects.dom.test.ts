@@ -682,6 +682,30 @@ describe("the project pages drawn as conversations (#11368)", () => {
     expect(page().querySelector("h1")).toBeNull();
   });
 
+  it("steps and drops an element only among those of its place", async () => {
+    await render([freshBot()], open);
+    await personalize();
+    const press = async (zone: string, id: string, key: string) => { await act(async () => { item(zone, id).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); }); };
+    const order = (zone: "projectHead" | "projectFacts" | "projectList") => customize!.draft.zones[zone].order.join();
+    await press("projectHead", "details", "ArrowLeft");
+    expect(order("projectHead")).toBe("back,bot,details,more");
+    await press("projectHead", "details", "ArrowRight");
+    expect(order("projectHead")).toBe("back,bot,more,details");
+    await press("projectFacts", "instructions", "ArrowLeft");
+    expect(order("projectFacts")).toBe("place,instructions,files,edit");
+    const drag = async (type: string, id: string) => {
+      const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer: { setData() {}, getData: () => "projectFacts:place" } });
+      await act(async () => { item("projectFacts", id).dispatchEvent(event); });
+    };
+    await drag("dragstart", "place");
+    await drag("drop", "files");
+    expect(order("projectFacts")).toBe("place,instructions,files,edit");
+    await act(async () => { customize!.cancel(); send!({ type: "showProjects" }); });
+    await personalize();
+    await press("projectList", "search", "ArrowLeft");
+    expect(order("projectList")).toBe("title,search,sort,new");
+  });
+
   it("lists projects as rows, searches behind a round control and clears on Escape", async () => {
     await render(undefined, (dispatch) => dispatch({ type: "showProjects" }));
     const list = host.querySelector("[data-projects-page]")!;

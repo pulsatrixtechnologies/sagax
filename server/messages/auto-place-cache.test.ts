@@ -3,10 +3,11 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR } from "../config.ts";
 import { workspaceLineName } from "../../shared/workspace-line.ts";
+import { createRunPendingApprovalExpirySweep } from "../index-leaves/runPendingApprovalExpirySweep.ts";
 import type { Message } from "../store.ts";
 import {
   closeMessageDb, closeMessageSearch, configureContentEncryption, decodedRowCount, deleteMessage, hasUnprojectedSealedRows, insertMessage, readLastAutoPlace,
@@ -105,6 +106,27 @@ describe("last auto place in a sealed store from before its flag", () => {
     expect(takeSettledAutoPlaces()).toEqual(["moved"]);
     expect(takeSettledAutoPlaces()).toEqual([]);
     expect(["moved", "never"].map(readLastAutoPlace)).toEqual(["cloud", null]);
+  });
+
+  it("tells the clients once, for the bot whose thread was listed before the rewrite", async () => {
+    insertMessage("moved", place("p1", "cloud"));
+    fill("never", 3);
+    older();
+    expect(["moved", "never"].map(readLastAutoPlace)).toEqual([null, null]);
+    const broadcast = vi.fn();
+    const host = {
+      hasUnprojectedSealedRows, reprojectSealedRows, broadcast,
+      store: { botByThread: (threadId: string) => ({ id: `bot-${threadId}`, threadId }) },
+      wireBot: (bot: { id: string; threadId: string }) => ({ id: bot.id, lastAutoPlace: readLastAutoPlace(bot.threadId) }),
+      waitingCardSkip: { waitingRowExpiryDeps: () => ({ openWaitingRows: () => [], open: () => [], days: () => 0 }), openWaitingRows: () => [] },
+      sameBotOwner: () => true, pendingExpiryDeps: () => ({ localeFor: () => "en" }),
+    };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      createRunPendingApprovalExpirySweep(() => host).waitingRows();
+      await vi.waitFor(() => expect(broadcast).toHaveBeenCalled());
+      expect(broadcast.mock.calls).toEqual([[{ kind: "bot", bot: { id: "bot-moved", lastAutoPlace: "cloud" } }]]);
+    } finally { warn.mockRestore(); }
   });
 
   it("never gives a place older than a row still to rewrite, and trusts one that is newer", () => {

@@ -70,6 +70,15 @@ export function skeletonOf(message: Message, full: string): string {
   return JSON.stringify(out);
 }
 
+/** The projection of an older sealed row at the present version. An activity
+ * row that has one only lacks its place flag (#11380): the rest is kept, so
+ * the pass over a store's many tool rows never searches their output again. */
+export function reprojectedSkeleton(json: string, message: Message): string {
+  const known = JSON.parse(json) as Record<string, unknown>;
+  if (message.kind !== "activity" || typeof known.v !== "number") return skeletonOf(message, JSON.stringify(message));
+  return JSON.stringify({ ...known, v: SKELETON_VERSION, autoPlace: autoPlaceOf(message) ? 1 : undefined });
+}
+
 /** What the blind index takes from a message: recall words of text and
  * digest rows, substring windows of text rows and of an activity's tool. */
 export function indexSourcesOf(message: Message): { recall: string | null; search: string | null; tool: string | null } {

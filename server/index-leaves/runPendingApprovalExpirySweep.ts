@@ -39,13 +39,13 @@ function runWaitingRowExpirySweep(notes?: ExpiryNotes) {
   try {
     if (host.hasUnprojectedSealedRows()) {
       void host.reprojectSealedRows().then((rewritten: number) => {
-        if (rewritten > 0) sweepWaitingRowExpiry(host.waitingCardSkip.waitingRowExpiryDeps());
         // #11380: the bots listed before the rewrite reached their last auto place
         const bots = new Map(takeSettledAutoPlaces().flatMap((threadId) => {
           const bot = host.store.botByThread(threadId);
           return bot ? [[bot.id, bot]] : [];
         }));
         for (const bot of bots.values()) host.broadcast({ kind: "bot", bot: host.wireBot(bot) });
+        if (rewritten > 0) sweepWaitingRowExpiry(host.waitingCardSkip.waitingRowExpiryDeps());
       }).catch((error: unknown) => warn("waiting card age expiry of older sealed rows", error));
     }
   } catch (error) {

@@ -14,7 +14,7 @@ import { provideContentKeys, type ExportedContentKey } from "../content-export.t
 import { ContentKeyring, ContentKeyUnavailable, localKekProvider, WORKSPACE_OWNER, type KekProvider, type LiveKey } from "../encryption/content-keys.ts";
 import { resolveVaultKey } from "../mcp/mcp-oauth.ts";
 import { setAsideStoresSealedBeforeReset } from "../vault/vault-key-reset.ts";
-import { blindSnippet, indexColumns, indexSourcesOf, recallHolds, recallMatch, recallTermsFor, skeletonOf, SKELETON_VERSION, type RecallTerm } from "../encryption/message-sealing.ts";
+import { blindSnippet, indexColumns, indexSourcesOf, recallHolds, recallMatch, recallTermsFor, reprojectedSkeleton, skeletonOf, SKELETON_VERSION, type RecallTerm } from "../encryption/message-sealing.ts";
 import { peerProvenanceAuthor, WEBHOOK_AUTHOR, type WorkOrigin } from "../peers/peer-provenance.ts";
 import type { ResolvedSender, SteerQueueReason, WireMessage as Message } from "../../shared/wire.ts";
 import { readMessageRole, type MessageRole } from "../../shared/outside-line.ts";
@@ -1463,7 +1463,7 @@ function reprojectSealedBatch(after: RowPlace, limit = 64, budgetMs = 8): { next
         throw error;
       }
       let json: string;
-      if (message) json = skeletonOf(message, JSON.stringify(message));
+      if (message) json = reprojectedSkeleton(row.json, message);
       else {
         try { json = JSON.stringify({ ...(JSON.parse(row.json) as Record<string, unknown>), v: SKELETON_VERSION }); }
         catch { continue; }

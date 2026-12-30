@@ -500,7 +500,7 @@ export async function executeBridgeOperation(operation, deps, signal) {
     case "read_file": {
       const target = localPath(operation.path, home);
       await assertOutsideProtected(protectedRoots, target);
-      if (operation.returnRead) await checkReturnPath(target, true);
+      if (operation.returnRead) await checkReturnPath(target);
       const handle = await fs.open(target, constants.O_RDONLY | (operation.returnRead ? constants.O_NOFOLLOW ?? 0 : 0) | (constants.O_NONBLOCK ?? 0));
       try {
         const info = await handle.stat();

@@ -9,7 +9,7 @@ import path from "node:path";
 import { bridgeOperationError, executeBridgeOperation, validBridgeOperation } from "./desktop-bridge.mjs";
 
 function sandboxHome() {
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "omb-bridge-exclusive-")));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-exclusive-"));
   fs.mkdirSync(path.join(home, "app-data"));
   fs.mkdirSync(path.join(home, "work"));
   return home;

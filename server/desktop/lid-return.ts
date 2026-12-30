@@ -182,6 +182,7 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
     }
     save();
   }, cards, JSON.stringify([bundle.sequence, bundle.writtenAt]));
+  let interrupted = false;
   let closed = false;
   try {
     for (const candidate of candidates) {
@@ -215,11 +216,14 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
       }
       save();
     }
-    else { settle(true); throw error; }
+    else { interrupted = true; throw error; }
   } finally {
-    if (!closed && open()) tell(journal, bundle.returns, input, where, save);
+    try {
+      if (!closed && open()) tell(journal, bundle.returns, input, where, save);
+    } finally {
+      settle(interrupted);
+    }
   }
-  settle();
   const left = bundle.returns.filter((file) => journal.files[file.path]?.at === undefined);
   if (closed || left.length === 0) { removeBundle(directory); return; }
   if (left.length === bundle.returns.length) return;

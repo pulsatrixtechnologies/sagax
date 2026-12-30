@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -13,7 +13,7 @@ const cleanup = [];
 afterEach(() => { while (cleanup.length) cleanup.pop()(); });
 
 function fixture() {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "bridge-power-")));
+  const home = mkdtempSync(join(tmpdir(), "bridge-power-"));
   cleanup.push(() => rmSync(home, { recursive: true, force: true }));
   let now = 1_000;
   const person = session => session.split("-")[0];

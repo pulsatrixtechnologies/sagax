@@ -8,24 +8,13 @@ export function validReturnChunk(operation) {
     operation.position >= 0 && typeof operation.final === "boolean";
 }
 
-// Check from the root down before creating any missing folder. A link at
-// the leaf is an occupied name on create, never proof of a completed write.
-export async function checkReturnPath(target, read = false) {
-  const root = path.parse(target).root;
-  let current = root;
-  for (const part of target.slice(root.length).split(path.sep)) {
-    current = path.join(current, part);
-    if (!read && current === target) break;
-    const info = await fs.lstat(current).catch(error => {
-      if (error.code !== "ENOENT") throw error;
-    });
-    if (!info) break;
-    if (info.isSymbolicLink()) throw new Error("The return path contains a link.");
-  }
+// The desktop guard resolves protected parents. Only the final name must
+// belong to the return itself. Exclusive creation already enforces that.
+export async function checkReturnPath(target) {
+  if ((await fs.lstat(target)).isSymbolicLink()) throw new Error("The return file is a link.");
 }
 
 async function checkStage(entry) {
-  await checkReturnPath(entry.temp, true);
   const current = await fs.lstat(entry.temp, { bigint: true });
   const original = await entry.handle.stat({ bigint: true });
   if (current.dev !== original.dev || current.ino !== original.ino) throw new Error("Return staging file changed");
@@ -77,10 +66,8 @@ export async function writeDesktopFile(target, operation, checkParents) {
   // The ordinary tool still takes one write. A return's size is independent
   // of this per-message bound.
   if (data.length > 1024 * 1024) throw new Error("Files are limited to 1 MiB per write");
-  if (operation.exclusive) await checkReturnPath(target);
   await fs.mkdir(path.dirname(target), { recursive: true });
   await checkParents();
-  if (operation.exclusive) await checkReturnPath(target);
   try {
     if (operation.transfer) return await receiveReturn(target, operation, data);
     await fs.writeFile(target, data, { flag: operation.exclusive === true ? "wx" : "w" });

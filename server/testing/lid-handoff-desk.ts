@@ -4,7 +4,7 @@
 // writes are built by the tool itself (desktopToolOperation): an absolute
 // path, no working folder.
 import { randomUUID } from "node:crypto";
-import { existsSync, realpathSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep, win32 } from "node:path";
 
@@ -75,7 +75,7 @@ export class Desk {
     this.session = session;
     this.name = name;
     this.platform = platform;
-    this.disk = realpathSync(mkdtempSync(join(tmpdir(), "lid-desk-")));
+    this.disk = mkdtempSync(join(tmpdir(), "lid-desk-"));
   }
 
   /** Connect (a fresh registration, as the app does on every start). With

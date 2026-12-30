@@ -4,6 +4,7 @@
 // conversation. Every computer answers with the desktop app's own file code
 // (server/testing/lid-handoff-desk.ts).
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -846,6 +847,18 @@ it("keeps the desktop proxy write alive beyond 720 seconds of sleep", async () =
   const made = world();
   const maple = desk(made);
   maple.connect();
+  let started!: () => void;
+  const writing = new Promise<void>(resolve => { started = resolve; });
+  const server = createServer(async (req, res) => {
+    req.resume();
+    const result = turnWrite(made, maple);
+    started();
+    res.end(JSON.stringify({ result: await result }));
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  cleanup.push(() => { server.closeAllConnections(); server.close(); });
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Missing proxy test address");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => {
     const controller = new AbortController();
@@ -856,11 +869,8 @@ it("keeps the desktop proxy write alive beyond 720 seconds of sleep", async () =
     const pending = userSandboxProxyRequest({
       jsonrpc: "2.0", method: "tools/call", id: 1,
       params: { name: "write_file", arguments: { path: maple.path("note.txt"), content: TEXT } },
-    }, { server: "sagax-desktop", url: "http://127.0.0.1", token: "test" }, async (_, init) => {
-      const result = await turnWrite(made, maple);
-      init?.signal?.throwIfAborted();
-      return Response.json({ result });
-    });
+    }, { server: "sagax-desktop", url: "http://127.0.0.1:" + address.port, token: "test" });
+    await Promise.race([writing, pending]);
     maple.sleep(1);
     await vi.advanceTimersByTimeAsync(721_000);
     vi.useRealTimers();
@@ -878,6 +888,8 @@ it("parks the watchdog across a long sleep and ends the wait on return", async (
   const onStall = vi.fn();
   const dog = new TurnWatchdog({ stallMs: 1200000, toolStallMs: 7200000, checkMs: 60000, now: () => now, onStall });
   dog.watch(THREAD, BOT);
+  dog.observe({ eventId: "write", threadId: THREAD, provider: "harness", createdAt: new Date().toISOString(),
+    type: "item.started", itemType: "tool", itemId: "write" });
   const host = createLidReturnHost(() => ({ bus: { publish: (event: RuntimeEvent) => dog.noteWait(event) } }));
   const made = lidWorld(undefined, { ...host, atRest: undefined, rule: undefined, threadOpen: () => true, announce: () => {} });
   cleanup.push(made.close);

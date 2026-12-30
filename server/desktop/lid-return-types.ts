@@ -1,3 +1,4 @@
+import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 import type { TurnStart } from "../../shared/custom-rules.ts";
 import type { LidAtRest } from "../lid-handoff.ts";
 import type { DesktopBridgeOperation } from "./desktop-bridge-operation.ts";
@@ -30,6 +31,7 @@ export type LidWrite = { startedBy?: TurnStart; person: string; botId: string; t
 
 /** The conversation side of a return, given by the server (lid-return-host.ts). */
 export type LidReturnHost = {
+  publishWait?(event: Extract<RuntimeEvent, { type: "turn.wait_started" | "turn.wait_ended" }>): void;
   turnStartFor?(threadId: string): TurnStart;
   /** Whether this conversation is still there and still this person's to read. */
   threadOpen(input: { person: string; botId: string; threadId: string }): boolean;

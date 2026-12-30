@@ -25,7 +25,7 @@ export type ReturnBatches = Map<string, Batch>;
 export class LidHandoffs {
   private readonly root: string | undefined;
   private readonly host: LidReturnHost | undefined;
-  readonly turns = new LidTurns();
+  readonly turns: LidTurns;
   private readonly held = new HeldSleepWork();
   /** The returns in flight, by bundle, and the connection that
    * arrived meanwhile: it takes over when the one in flight ends. */
@@ -59,6 +59,7 @@ export class LidHandoffs {
   constructor(root: string | undefined, host?: LidReturnHost) {
     this.root = root;
     this.host = host;
+    this.turns = new LidTurns(host?.publishWait);
     // Before any bundle sealed by an earlier run is opened, and so that the
     // sealer finds the ones it left plain (the order held-steers keeps).
     if (root) host?.atRest?.register(root, () => lidHandoffFiles(root));

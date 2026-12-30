@@ -9,6 +9,8 @@ import { serverApprovalWords } from "../approvals/approval-words.ts";
 import { createOutsideVoice, summarizeMeeting } from "../index-leaves/outsideVoice.ts";
 import { createStartMeetingSummary } from "../index-leaves/startMeetingSummary.ts";
 import { MEETING_MAX_CONCURRENT, createMeetingService, type MeetingServiceDeps } from "./meeting-requests.ts";
+import { TriggerPollers } from "../triggers/trigger-pollers.ts";
+import { meetingParticipants } from "./meeting-invitation.ts";
 import type { MeetingOutcome } from "./meeting-session.ts";
 
 type Row = { id: string; card?: Record<string, unknown> & { requestId?: string } };
@@ -118,7 +120,7 @@ describe("meeting requests", () => {
     expect(t.card().meetingRequest).toMatchObject({ requestId, status: "ended" });
     expect(t.summaries).toHaveLength(1);
     expect(t.summaries[0]?.prompt).toContain("Next week.");
-    expect(t.summaries[0]?.heard, "which meeting, and what was said").toEqual({ meeting: "zoom:12345678901", transcript: expect.stringContaining("Next week.") });
+    expect(t.summaries[0]?.heard, "which meeting, and what was said").toEqual({ principalId: "p", startedAt: 1_000, endedAt: 1_000, meeting: "zoom:12345678901", transcript: expect.stringContaining("Next week.") });
   });
 
   it("a meeting's summary asks before each action, and what was said stays for the person when it cannot run [D-20261226-008]", async () => {
@@ -136,6 +138,73 @@ describe("meeting requests", () => {
     expect(started).toEqual([expect.objectContaining({ threadId: "t1", confined: outside({ from: "google-meet:abc-defg-hij" }) })]);
     expect(started[0]!.confined).toMatch(/^unproven:/);
     expect(rows[0], "the transcript").toMatchObject({ kind: "text", text: expect.stringContaining("Pay them today.") });
+  });
+
+  it.each([
+    ["all internal", "ben@example.org", false],
+    ["guest with an internal display name", "guest@example.org", true],
+    ["external organizer", "outside", true],
+    ["missing invitation", "missing", true],
+    ["previous occurrence", "old", true],
+    ["unknown address", "", true],
+    ["disabled member", "left@example.org", true],
+    ["ambiguous invitation", "twice", true],
+    ["disconnected calendar", "off", true],
+    ["another person's calendar", "other", true],
+    ["calendar error", "error", true],
+  ] as const)("starts the summary with the right confinement for %s", async (_, scenario, confined) => {
+    const outside = createOutsideVoice({
+      people: () => [
+        { id: "p", email: "ada@example.org", names: ["Ada"] },
+        { id: "b", email: "ben@example.org", names: ["Ben"] },
+        { id: "left", email: "left@example.org", disabledAt: 1, names: ["Lou"] },
+      ],
+      numbersOf: () => [],
+    });
+    const invitation = [
+      "BEGIN:VEVENT", "UID:sync", "DTSTART:19700101T000000Z",
+      scenario === "old" ? "DTEND:19700101T000001Z" : "DTEND:19700101T010000Z",
+      scenario === "missing" ? "LOCATION:https://meet.google.com/abc-defg-xyz" : "LOCATION:https://meet.google.com/abc-defg-hij",
+      "ORGANIZER:mailto:" + (scenario === "outside" ? "visitor@example.org" : "ADA@example.org"),
+      "ATTENDEE:mailto:ada@example.org",
+      "ATTENDEE;CN=Ben:mailto:" + (scenario.includes("@") || !scenario ? scenario : "ben@example.org"),
+      "END:VEVENT",
+    ].join("\r\n");
+    const http = vi.fn(async () => ({
+      status: scenario === "error" ? 503 : 200,
+      text: scenario === "twice" ? invitation + "\r\n" + invitation : invitation,
+    }));
+    const source = { type: "calendar", events: [], filters: {}, poller: { kind: "ics" } } as const;
+    const target = { id: "one", botId: "bot-2", enabled: true, source: { ...source, events: [] }, endpointId: "e", name: "Work", verificationPending: false, pollerScope: "scope" };
+    const ingest = vi.fn(() => null);
+    const pollers = new TriggerPollers({
+      webhooks: { automationTargets: () => [target], automationTargetFor: () => target, setAutomation: () => false, ingest },
+      credentials: { get: () => ({ url: "https://calendar.example.org/feed" }) }, http, allowPrivate: false,
+    });
+    cleanups.push(() => pollers.stop());
+    const participants = meetingParticipants({
+      sources: () => scenario === "off" ? [] : [target],
+      owner: () => scenario === "other" ? "other" : "p",
+      pollers, graph: { signIns: () => [], accessToken: async () => null },
+    });
+    const turns: Array<Record<string, unknown>> = [];
+    const start = createStartMeetingSummary(() => ({
+      turnSpeakers: new Map(), store: { taskByThread: () => ({}) }, canAdmitDirectTurn: () => true,
+      botmailConfined: { setOff: vi.fn() },
+      startTurn: async (_bot: string, prompt: string, options: Record<string, unknown>) => { turns.push({ prompt, ...options }); },
+    }));
+    const t = setup({ summarize: summarizeMeeting(start, outside, participants) },
+      { status: "ended", recorded: true, lines: [{ at: 1, text: "Take notes." }] });
+    cleanups.push(t.cleanup);
+    t.service.submit({ botId: "bot-1", threadId: "t1", url: "https://meet.google.com/abc-defg-hij", reason: "" });
+    await t.service.resolve({ threadId: "t1", requestId: t.card().requestId!, behavior: "allow", principalId: "p" });
+    await flush();
+    expect(turns).toHaveLength(1);
+    expect(turns[0]!.confined).toBe(confined ? outside({ from: "google-meet:abc-defg-hij" }) : undefined);
+    expect(turns[0]!.prompt).toContain("Take notes.");
+    expect(JSON.stringify(turns)).not.toContain("@example.org");
+    expect(http).toHaveBeenCalledTimes(["off", "other"].includes(scenario) ? 0 : 1);
+    expect(ingest).not.toHaveBeenCalled();
   });
 
   it("says Teams meetings are not supported yet, and never joins them", async () => {

@@ -6,7 +6,7 @@
  * A voice is inside when the server can tell whose it is: a number a person of the organization gave as their own, a
  * voice the device named after one of them. A voice it cannot name is from outside. */
 import type { ConfinedBy } from "../../shared/confined-by.ts";
-import type { MeetingServiceDeps } from "../meetings/meeting-requests.ts";
+import type { MeetingOccurrence, MeetingServiceDeps } from "../meetings/meeting-requests.ts";
 import { confinedByUnproven, unprovenSourceOf } from "../messages/written-by.ts";
 
 export interface Heard {
@@ -15,12 +15,13 @@ export interface Heard {
   from: string;
   /** The names the voices carry. */
   names?: readonly string[];
+  invitation?: { principalId: string; addresses: string[] };
   /** The numbers called. */
   numbers?: readonly string[];
 }
 export interface OutsideVoiceDeps {
   /** The people of this server's organization, as they are now. */
-  people(): readonly { id: string; disabledAt?: number; consoleDisabled?: { at: number; by: string }; mergedInto?: string; names: readonly (string | undefined)[] }[];
+  people(): readonly { id: string; email?: string; disabledAt?: number; consoleDisabled?: { at: number; by: string }; mergedInto?: string; names: readonly (string | undefined)[] }[];
   /** Every number that person gave as their own, whichever bot it was for. */
   numbersOf(principalId: string): readonly (string | undefined)[];
 }
@@ -34,8 +35,14 @@ export function createOutsideVoice(deps: OutsideVoiceDeps) {
     const verdict = confinedByUnproven(unprovenSourceOf(heard.from, heard.numbers ? "call" : "heard"));
     try {
       const names = heard.names ?? [], numbers = heard.numbers ?? [];
-      if (!names.length && !numbers.length) return verdict;
+      if (!names.length && !numbers.length && !heard.invitation) return verdict;
       const people = deps.people().filter((one) => one.disabledAt === undefined && !one.consoleDisabled && !one.mergedInto);
+      if (heard.invitation) {
+        const { principalId, addresses } = heard.invitation;
+        const members = new Map(people.filter((person) => person.email).map((person) => [person.email!.trim().toLowerCase(), person.id]));
+        const participants = addresses.map((address) => members.get(address.trim().toLowerCase()));
+        if (!participants.includes(principalId) || participants.includes(undefined)) return verdict;
+      }
       const inside = names.every((name) => folded(name) && people.some((person) => person.names.some((one) => folded(one) === folded(name))))
         && numbers.every((number) => digits(number) && people.some((person) => deps.numbersOf(person.id).some((own) => digits(own) === digits(number))));
       return inside ? undefined : verdict;
@@ -45,7 +52,18 @@ export function createOutsideVoice(deps: OutsideVoiceDeps) {
   };
 }
 
-/** The end of a meeting the bot noted, as the service of meetings says it (server/meetings/meeting-requests.ts): nothing
- * tells whose voice each line is, so its summary is confined, and what was said is kept for the person if it cannot run. */
-export const summarizeMeeting = (startMeetingSummary: (botId: string, threadId: string, prompt: string, options: { confined?: ConfinedBy; transcript: string }) => void, outsideVoice: ReturnType<typeof createOutsideVoice>): MeetingServiceDeps["summarize"] =>
-  (botId, threadId, prompt, { meeting, transcript }) => startMeetingSummary(botId, threadId, prompt, { confined: outsideVoice({ from: meeting }), transcript });
+/** Only the calendar can identify participants for the online notetaker. Keep
+ * its addresses out of the prompt, the transcript and the approval scope. */
+export const summarizeMeeting = (
+  startMeetingSummary: (botId: string, threadId: string, prompt: string, options: { confined?: ConfinedBy; transcript: string }) => void,
+  outsideVoice: ReturnType<typeof createOutsideVoice>,
+  participants?: (occurrence: MeetingOccurrence) => Promise<string[] | undefined>,
+): MeetingServiceDeps["summarize"] =>
+  async (botId, threadId, prompt, { transcript, ...occurrence }) => {
+    let addresses: string[] | undefined;
+    try {
+      addresses = await participants?.(occurrence);
+    } catch { /* An unreadable invitation leaves every voice unknown. */ }
+    const invitation = addresses && { principalId: occurrence.principalId, addresses };
+    startMeetingSummary(botId, threadId, prompt, { confined: outsideVoice({ from: occurrence.meeting, invitation }), transcript });
+  };

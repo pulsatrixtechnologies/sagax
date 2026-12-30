@@ -43,6 +43,7 @@ export interface IcsEvent {
   description?: string;
   location?: string;
   organizer?: string;
+  invitation?: { addresses: string[]; duration: number; conference?: string };
   url?: string;
   status?: string;
   /** UTC milliseconds; undefined for an all-day event. */
@@ -183,7 +184,17 @@ function buildEvent(props: Property[]): IcsEvent | null {
   const recurrence = get("RECURRENCE-ID");
   const recurrenceId = recurrence ? parseDateValue(recurrence)?.utc : undefined;
   const organizer = get("ORGANIZER");
+  const end = get("DTEND");
+  const attendees = props.filter((prop) => prop.name === "ATTENDEE");
+  const conference = get("CONFERENCE") ?? get("X-GOOGLE-CONFERENCE");
+  const invitation = organizer && attendees.length ? {
+    addresses: [...props.filter((prop) => prop.name === "ORGANIZER"), ...attendees]
+      .map(({ value }) => /^mailto:/i.test(value) ? value.slice(7).trim() : ""),
+    duration: end && parsed.utc !== undefined ? (parseDateValue(end)?.utc ?? NaN) - parsed.utc : 0,
+    conference: conference?.value,
+  } : undefined;
   return {
+    ...(invitation ? { invitation } : {}),
     uid: uid.slice(0, 500),
     summary: unescapeText(get("SUMMARY")?.value ?? "").slice(0, 300),
     ...(get("DESCRIPTION") ? { description: unescapeText(get("DESCRIPTION")!.value) } : {}),

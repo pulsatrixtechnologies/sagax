@@ -34,6 +34,8 @@ import type { ControlAuditEvent, ControlProcess } from "./remote-control-session
 
 /** The enrolled computer and the person on the screen (the technician). */
 const HOST = `h_${"ab".repeat(16)}`;
+// This file runs on the machine clock: the enrolled computer's dates follow it, never a fixed calendar day.
+const DAY_MS = 24 * 60 * 60 * 1000;
 const INSTALLED_BY = "sub-installer";
 const PRINCIPAL = "tech";
 const BOT = "bot-1";
@@ -76,7 +78,7 @@ function fakeGateway() {
   const seatCall: PerspicaxSeat["call"] = async (tool, args) => {
     calls.push({ tool, args });
     if (tool === HOSTS_LIST_TOOL) {
-      return answer({ hosts: [{ host_id: HOST, hostname: "PC-A", scope: "full-control", created_at: "2026-12-20T00:00:00Z", expires_at: "2027-01-20T00:00:00Z", installed_by: INSTALLED_BY }] });
+      return answer({ hosts: [{ host_id: HOST, hostname: "PC-A", scope: "full-control", created_at: new Date(Date.now() - DAY_MS).toISOString(), expires_at: new Date(Date.now() + 30 * DAY_MS).toISOString(), installed_by: INSTALLED_BY }] });
     }
     if (tool === "remote_support_open") {
       // Perspicax refuses a revoked or expired computer, and never one unknown to Sagax here.

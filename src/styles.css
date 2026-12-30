@@ -7129,6 +7129,27 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   background-position: center top;
   background-size: calc(100% - 28px) 1px;
 }
+/* #11365: in the Grok Bot layout each row of General > Appearance is a movable
+   block, so the hairline goes between the blocks; a compact row's label and
+   control sit in the middle of the row, as in the reference. */
+[data-settings-window] [data-settings-card="appearance.skin"] > [data-ui-movable]:not(:empty) ~ [data-ui-movable] > [data-settings-rowkind] {
+  background: linear-gradient(var(--settings-card-line), var(--settings-card-line)) no-repeat center top / calc(100% - 28px) 1px;
+}
+[data-interface-layout="grok"] [data-settings-window] [data-settings-surface] [data-settings-rowkind="compact"] {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+/* The reference never stacks these rows: in a narrow window the label wraps beside its control. */
+[data-interface-layout="grok"] [data-settings-window] [data-settings-group="generalAppearance"] [data-settings-rowkind="compact"] > div {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+[data-interface-layout="grok"] [data-settings-window] [data-settings-group="generalAppearance"] [data-settings-rowkind="compact"] > div > :last-child {
+  flex-shrink: 0;
+}
 [data-settings-window] [data-settings-group] > div > h3 {
   font-size: 14px;
   line-height: 20px;

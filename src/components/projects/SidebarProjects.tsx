@@ -39,7 +39,7 @@ const ROW_ACTION = "pointer-events-none absolute right-1 top-1/2 flex size-7 -tr
 function rosterSizing(density: string) {
   if (density === "tight") return { row: cn(ROSTER_ROW, TIGHT_ROW), slot: "size-5", tile: TIGHT_AVATAR };
   // A quiet compact bot is 28px plus 6px on either side. Two lines fit inside that height.
-  if (density === "compact") return { row: cn(ROSTER_ROW, "h-10 gap-2 rounded-lg py-0"), slot: "size-7", tile: 28 };
+  if (density === "compact") return { row: cn(ROSTER_ROW, "h-10 gap-2 rounded-lg py-0 pr-9"), slot: "size-7", tile: 28 };
   return { row: ROSTER_ROW, slot: "size-9", tile: 36 };
 }
 
@@ -181,7 +181,8 @@ function SidebarProjectRow({ cache, entry, bot, latest, waiting, current, onOpen
           {roster ? (
             <span className={cn("flex min-w-0 items-center text-[14px]", compact ? "leading-4" : "leading-5")}>
               <span className="truncate font-medium">{entry.project.name}</span>
-              <span className="max-w-[45%] shrink-0 truncate whitespace-pre text-sidebar-ink-secondary"> · {entry.bot.name}</span>
+              {/* beside a date the bot's name gives way first: a narrow column still reads the project's */}
+              <span className={cn("truncate whitespace-pre text-sidebar-ink-secondary", nameDate ? "min-w-0 shrink-[999]" : "max-w-[45%] shrink-0")}> · {entry.bot.name}</span>
               {nameDate && <RowDateAt at={latest && (latest.updatedAt ?? latest.createdAt)} hasActions showThreads={showThreads} />}
             </span>
           ) : <span className="truncate text-[13px] font-semibold leading-[18px]">{entry.project.name}</span>}

@@ -65,6 +65,16 @@ While the switch is on:
   project with its grey place line (`src/components/projects/SidebarProjects.tsx`,
   D-20261216-053, D-20261216-037), and the thread tree and the thread picker put
   the same line under a project folder;
+- a project's row takes the form of the bot rows beside it: the tile at the
+  portrait's size, the same height, states and three dots. In a layout whose
+  rows are the name and the date (`conversationRows`), the second line shows
+  only while the project waits on the person; the count and the place stay in
+  the tooltip (#11369);
+- a right click, the menu key, Shift+F10 or a long press on the row opens Edit,
+  Change where it lives and Delete (`ProjectActions.tsx`, shared with the
+  project's page), then Customize. `data-long-press-menu` asks the long press
+  for the row's own menu where the platform sends none (iOS);
+- the section folds like the others, remembered in the same list;
 - the Projects page (activeView `projects`, action `showProjects`) is a grid of
   cards; New project is one window with the place as a radio list; a project's
   page has "Start a conversation" and its conversations on the left, the Place,

@@ -19,6 +19,7 @@ import { UiCustomizeContextMenu, UiCustomizeProvider } from "../components/ui-cu
 import { NewProjectDialog } from "../components/projects/NewProjectDialog";
 import { ProjectsView } from "../components/projects/ProjectsPage";
 import { loadLocale } from "../lib/i18n";
+import { SIDEBAR_DENSITY_KEY } from "../lib/sidebar-preferences";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot, type InstanceInfo, type Message } from "../state/store";
 import { useStoreSelector } from "../state/store-selector";
@@ -35,7 +36,7 @@ try {
   localStorage.setItem("sagax.interfaceMode.v1", "advanced");
   localStorage.setItem("omb-sidebar-width-v2", params.get("width") ?? "300");
   if (params.get("layout")) localStorage.setItem("sagax.interfaceLayout.v1", params.get("layout")!);
-  if (params.get("density")) localStorage.setItem("openmausbot.sidebarDensity", params.get("density")!);
+  if (params.get("density")) localStorage.setItem(SIDEBAR_DENSITY_KEY, params.get("density")!);
   localStorage.setItem("omb-show-threads", "0");
   localStorage.setItem("sagax.projects.v1", params.get("projects") === "off" ? "off" : "on");
 } catch {

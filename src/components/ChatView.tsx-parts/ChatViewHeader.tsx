@@ -69,7 +69,7 @@ function clearTitleInsets(center: HTMLElement) {
 /** #9989: the header's measuring effect, kept out of ChatViewHeader to
  * hold the function-size guard: publishes the call-bar column width, the
  * controls' reserve, and the title's second row and insets as the bar
- * resizes. Returns the second row's height, kept free under the bar. */
+ * resizes. Keep the normal flex slot when the controls wrap. */
 function useChatHeaderFit({
   headerRef,
   controlsRef,
@@ -93,6 +93,18 @@ function useChatHeaderFit({
     if (!element) return;
     const column = element.closest<HTMLElement>("[data-chat-column]");
     const start = element.querySelector<HTMLElement>("[data-chat-header-start]");
+    // The controls may wrap again after the mode styles take effect.
+    // Adjust only the space outside the observed bar before that frame paints.
+    const syncSlot = () => {
+      const height = element.offsetHeight;
+      if (!customizeActive) {
+        normalHeight.current = height;
+        return;
+      }
+      element.style.marginBottom = `${normalHeight.current - height}px`;
+      const slot = getComputedStyle(element).position === "absolute" ? 0 : normalHeight.current;
+      column?.style.setProperty("--customize-header-overlap", `${height - slot}px`);
+    };
     const publish = () => {
       const width = element.clientWidth;
       // #8498: at narrow widths the centered pill covered the right controls
@@ -136,13 +148,6 @@ function useChatHeaderFit({
         }
       }
       element.toggleAttribute("data-title-second-row", secondRow);
-      // Let a second row paint over the thread without growing its flex slot.
-      if (!customizeActive) normalHeight.current = element.offsetHeight;
-      element.style.marginBottom = customizeActive ? `${normalHeight.current - element.offsetHeight}px` : "";
-      if (customizeActive && column) {
-        const overlap = element.offsetHeight - (getComputedStyle(element).position === "absolute" ? 0 : normalHeight.current);
-        column.style.setProperty("--customize-header-overlap", `${overlap}px`);
-      }
       if (insets) {
         centerEl.style.left = `${insets.left}px`;
         centerEl.style.right = `${insets.right}px`;
@@ -153,6 +158,7 @@ function useChatHeaderFit({
       } else {
         clearTitleInsets(centerEl);
       }
+      syncSlot();
     };
     publish();
     if (typeof ResizeObserver === "undefined") return;
@@ -160,10 +166,11 @@ function useChatHeaderFit({
     // observer delivery so the resize cannot feed back into the same frame.
     let frame = 0;
     const observer = new ResizeObserver(() => {
+      syncSlot();
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(publish);
     });
-    observer.observe(element);
+    observer.observe(element, { box: "border-box" });
     if (start) observer.observe(start);
     const controls = controlsRef.current;
     if (controls) observer.observe(controls);

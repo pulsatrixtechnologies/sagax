@@ -3,7 +3,7 @@ import { writeFileSync, existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, type Browser, type Page, type Request } from "playwright";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -21,6 +21,31 @@ const seven = {
   conversationHeader: { hidden: ["historyArrows", "botPanel"] },
   botPanelSections: { hidden: ["coding", "taskList"] },
 };
+
+// Chrome can lose part of Vite's module graph on a network change.
+// A completed navigation then leaves an empty document. Only repeat that
+// interrupted load, before any interaction or geometry assertions.
+async function loadGallery(page: Page, url: string) {
+  let interrupted = false;
+  const failed = (request: Request) => {
+    if (request.resourceType() === "script" && request.failure()?.errorText === "net::ERR_NETWORK_CHANGED") {
+      interrupted = true;
+    }
+  };
+  page.on("requestfailed", failed);
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      interrupted = false;
+      await page.goto(url);
+      if (!interrupted) break;
+      if (attempt === 2) throw new Error("Gallery module loading interrupted by network changes");
+    }
+  } finally {
+    page.off("requestfailed", failed);
+  }
+  await page.locator("[data-composer-box]").waitFor();
+  await page.evaluate(() => document.fonts.ready);
+}
 
 function geometry() {
   const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
@@ -72,7 +97,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
   it("keeps a real live call movable and hideable", async () => {
     const page = await browser.newPage({ reducedMotion: "reduce" });
     try {
-      await page.goto(base + "&active=other");
+      await loadGallery(page, base + "&active=other");
       await page.locator('[data-ui-movable="focusPins"]').first().click({ button: "right" });
       await page.locator("[data-ui-customize-menu-action]").click();
       const slot = page.locator('[data-ui-movable="liveCall"]');
@@ -95,9 +120,8 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
       localStorage.setItem("sagax.uiLayout.v1", JSON.stringify({ version: 1, zones }));
     }, seven);
     const skin = theme === "dark" ? "pulsatrix" : "pulsatrix-light";
-    await page.goto(`${base}&skin=${skin}&locale=${locale}`);
-    await page.locator("[data-composer-box]").waitFor();
-    await page.evaluate(() => document.fonts.ready);
+    await loadGallery(page, `${base}&skin=${skin}&locale=${locale}`);
+
     const before = await page.evaluate(geometry);
     await page.locator('[data-ui-movable="focusPins"]').first().click({ button: "right" });
     await page.locator("[data-ui-customize-menu-action]").click();
@@ -229,9 +253,8 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
         const page = await browser.newPage({ reducedMotion: "reduce" });
         try {
           const skin = theme === "dark" ? "pulsatrix" : "pulsatrix-light";
-          await page.goto(`${base}&layout=${layout}&skin=${skin}&locale=${locale}`);
-          await page.locator("[data-composer-box]").waitFor();
-          await page.evaluate(() => document.fonts.ready);
+          await loadGallery(page, `${base}&layout=${layout}&skin=${skin}&locale=${locale}`);
+
           for (const [width, height] of [[1440, 900], [1280, 800], [1024, 768], [768, 768], [390, 844]]) {
             const name = [layout, width, locale, theme].join("-");
             await page.setViewportSize({ width, height });

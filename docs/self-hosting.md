@@ -801,6 +801,30 @@ What changes:
   stopped at any step leaves what a deletion in one go leaves. At each start,
   a deletion that a stop of the server cut goes on, and accounts erased
   earlier go through the same deletion.
+- **Accounts erased before Sagax 0.8.217.** Older versions removed the link
+  between the person and their bots and conversations. Even after an upgrade,
+  the server cannot tell which routines, webhooks, bot settings or turn files
+  belonged to that person. These can still contain prompts or conversation
+  text. Account deletions completed with the December 24, 2026 fix (0.8.217
+  or later) remove these records automatically.
+
+  For optional manual cleanup, an administrator can look up the person's
+  bot and conversation IDs in a backup from before the deletion. A missing
+  bot alone is not proof of ownership. Deleting just a bot can leave its
+  routines and triggers disabled on purpose. Leave uncertain matches alone.
+
+  Stop the server and back up its data directory before editing it. Remove
+  only confirmed matches, keeping the other entries in each JSON file intact:
+
+  - Match `botId` in `routines.json` and `webhooks.json`. For each removed
+    routine, also remove its `routine-watch/<routineId>.json` if present.
+  - Remove entries for those bot IDs in `bot-preferences.json`,
+    `background-brief.json` and `x-accounts.json`.
+  - For each conversation ID, remove `held-steers/<id>.json`,
+    `booking-watches/<id>.json` and any Markdown file in `handoffs/` whose
+    `- Thread: <id>` line matches that ID exactly.
+
+  Check that the edited JSON files still parse, then restart the server.
 - The person is found by the Perspicax account (`iss` + `sub`), never by
   email: the address, name and login are attributes refreshed at each
   sign-in. `GET /api/auth/session` shows `principalId`, `email`, `name`,

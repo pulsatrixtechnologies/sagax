@@ -3,6 +3,7 @@ import { Check, Expand, X } from "lucide-react";
 import { activeLocale, loadLocale, t } from "@/lib/i18n";
 import { mascotHex } from "@/lib/mascot";
 import { formatCallTime, phaseLabel } from "@/lib/voice-mode/call-labels";
+import { webLinksAsLabels } from "../../../shared/plain-text";
 import { BotAvatar } from "../Avatar";
 import { ChatMarkdown } from "../ChatMarkdown";
 import { applyFloatingTheme } from "../floating-bots/theme";
@@ -224,7 +225,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
             </header>
             <div role="log" ref={transcript} className="flex max-h-72 cursor-auto flex-col gap-3 overflow-auto p-4 text-[15px]">
               {answer.lines.map(line => line.user ?
-                <div key={line.id} className="max-w-[85%] self-end rounded-2xl bg-bubble-user px-3 py-2 whitespace-pre-wrap break-words">{line.text}</div> :
+                <div key={line.id} className="max-w-[85%] self-end rounded-2xl bg-bubble-user px-3 py-2 whitespace-pre-wrap break-words">{webLinksAsLabels(line.text)}</div> :
                 <div key={line.id} className="chat-text break-words"><ChatMarkdown text={line.text} inert /></div>)}
               {answer.error ? t("floatingBots.error") : answer.waiting ? t("floatingBots.approval", { name: bot.name }) :
                 answer.busy && t("floatingBots.thinking")}

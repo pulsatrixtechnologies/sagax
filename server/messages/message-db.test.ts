@@ -1,6 +1,6 @@
 // SQLite message-store contract: per-mutation persistence, one-time legacy
 // import, deletion, and the LIKE search used by /api/search.
-import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,6 +42,11 @@ import type { ModelSelection } from "../contracts.ts";
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
 const legacy = (threadId: string) => join(DATA_DIR, `messages-${threadId}.json`);
+/** #11262: what the bubble shows of a person's words, the search shows. */
+const TYPED_SEARCHES = JSON.parse(readFileSync(new URL("./typed-search.vectors.json", import.meta.url), "utf8")) as Array<{ text: string; needle: string; snippet: string; marked: string }>;
+/** One line of each kind and how its bubble words it (src/components/search-line-kinds.dom.test.ts). */
+const LINE_KINDS = JSON.parse(readFileSync(new URL("./line-kinds.vectors.json", import.meta.url), "utf8")) as Array<{ kind: string; line: Partial<Message>; shown: string }>;
+
 const msg = (id: string, text: string, extra: Partial<Message> = {}): Message => ({
   id,
   role: "user",
@@ -580,12 +585,33 @@ describe("message-db", () => {
   });
 
   it("search snippets read as words: no Markdown marks, no raw attachment tag (#10224)", () => {
-    insertMessage("t9", msg("m1", "the **quarterly** plan is <attached-file path=\"/app/attachments/plan.pdf\" name=\"Plan.pdf\" /> ready"));
+    insertMessage("t9", msg("m1", "the **quarterly** plan is <attached-file path=\"/app/attachments/plan.pdf\" name=\"Plan.pdf\" /> ready", { role: "bot" }));
     const hit = searchMessages("quarterly").find((row) => row.threadId === "t9")!;
     expect(hit.snippet).not.toContain("**");
     expect(hit.snippet).not.toContain("<attached-file");
     expect(hit.snippet).toContain("quarterly");
     expect(hit.snippet).toContain("File");
+  });
+
+  it.each(LINE_KINDS)("words a line as its bubble does: $kind (#11262)", ({ line, shown }) => {
+    insertMessage("kinds", msg("k1", line.text!, line));
+    const [hit] = searchMessages("verify");
+    expect(hit?.snippet).toBe(shown);
+    expect(hit?.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)).toBe("verify");
+  });
+
+  it("finds a peer line by the note its bubble leaves out, and marks nothing (#11262)", () => {
+    const line = LINE_KINDS.find((one) => one.kind === "another bot's request")!;
+    insertMessage("kinds", msg("k1", line.line.text!, line.line));
+    expect(searchMessages("another bot in this")).toMatchObject([{ messageId: "k1", snippet: line.shown, matchLength: 0 }]);
+  });
+
+  for (const role of ["user", "outside"] as const) it.each(TYPED_SEARCHES)(`shows a ${role} line as typed around the match: $needle (#11262)`, ({ text, needle, snippet, marked }) => {
+    insertMessage("typed", msg("m1", text, { role }));
+    const [hit] = searchMessages(needle);
+    expect(hit?.snippet).toBe(snippet);
+    expect(hit?.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)).toBe(marked);
+    if (!marked) expect(hit?.snippet.slice(hit.matchStart)).toMatch(/^(?:docs|QA notes|File)\b/);
   });
 
   it("search reports the match offset for highlighting, and finds activity chips by tool name", () => {

@@ -1,7 +1,9 @@
 import { t } from "@/lib/i18n";
 import { richFenceKind } from "@/lib/rich-blocks";
 import { stripChatSpecialTokens } from "../../shared/chat-special-tokens";
-import { markdownToPlainText } from "../../shared/plain-text";
+import { markdownToPlainText, typedTextAsShown, webLinksAsLabels, type AttachmentLabels } from "../../shared/plain-text";
+import { drawnWords, type DrawnLine } from "../../shared/peer-line";
+import { citationPreviewText } from "@/lib/citations";
 
 /**
  * One line of plain text for a list preview (the sidebar's bot and room
@@ -20,11 +22,30 @@ export function plainPreviewText(raw: string): string {
   const text = stripChatSpecialTokens(raw);
   const out = markdownToPlainText(text, {
     isRichFence,
-    attachmentLabels: { image: t("preview.attachment.image"), gif: t("preview.attachment.gif"), file: t("preview.attachment.file") },
+    attachmentLabels: attachmentLabels(),
   });
   // a reply that is nothing but a rich view (a ```widget, chart, table...)
   // has no sentence to preview: name the view rather than show its source
   return out || (hasRichFence(text) ? t("sidebar.preview.richBlock") : out);
+}
+
+function attachmentLabels(): AttachmentLabels {
+  return { image: t("preview.attachment.image"), gif: t("preview.attachment.gif"), file: t("preview.attachment.file") };
+}
+
+/** The pinned banner's line, in a bot's chat and in a room: a person's words
+ * as their bubble shows them (drawnWords), any other line as it is stored. */
+export function pinnedLineText(line: DrawnLine): string {
+  const { markdown, body } = drawnWords(line);
+  const words = citationPreviewText(body);
+  return (markdown ? words : typedTextAsShown(words, attachmentLabels())).replace(/\s+/g, " ").trim();
+}
+
+/** A whole message quoted into the composer: a person's links as their words,
+ * which is also what the quote is found by in its bubble. */
+export function quotedLineText(line: DrawnLine): string {
+  const text = line.text ?? "";
+  return (drawnWords(line).markdown ? text : webLinksAsLabels(text)).trim();
 }
 
 const RICH_PREVIEW_LANGS = new Set(["mermaid"]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plainPreviewText } from "./plain-preview";
+import { plainPreviewText, quotedLineText } from "./plain-preview";
 
 describe("plainPreviewText", () => {
   it.each([
@@ -112,4 +112,10 @@ describe("plainPreviewText attachment tags (#sidebar-preview)", () => {
   it("never leaks a tag a clipped body cut off", () => {
     expect(plainPreviewText('<attached-image path="/data/.sagax')).toBe("Image");
   });
+});
+
+it("quotes a person's message with its links as words, any other line as stored (#11262)", () => {
+  const text = " see [docs](https://example.org/a), 2*3*4 ";
+  expect(quotedLineText({ role: "user", text })).toBe("see docs, 2*3*4");
+  expect(quotedLineText({ role: "bot", text })).toBe("see [docs](https://example.org/a), 2*3*4");
 });

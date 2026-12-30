@@ -32,6 +32,26 @@ now means the section of that title in one of the files of `docs/code/`.
   transcript notice only when the caller leaves the refusal unhandled. Tests:
   `src/state/send-refusal.test.ts`, `src/components/send-key.test.ts`.
 
+## Links in a person's words (2026-12-28, #10566)
+
+- A web address pasted over selected words makes them one Markdown link, in one
+  undo (`Composer.tsx-parts/useComposerSend.ts`). `pasteLinkEdit`
+  (`src/lib/paste-link.ts`) leaves the native paste in code, inside a typed
+  address and on an image. Over the words of a link it replaces the address.
+  Test: `src/components/Composer.pasteLink.test.ts`.
+- The bubble draws the link and shows every other character as typed. Where no
+  link is drawn (titles, the waiting row, the quick bar, the pinned banner, a
+  reply or a quote, a call's transcript), `webLinksAsLabels`
+  (`shared/plain-text.ts`) reads it as its words. Copy keeps the text as
+  sent, address included, in the bubble and in a call's transcript
+  (`SpokenLine.source`, `src/lib/voice-call-transcript.ts`; test:
+  `src/components/VoiceCallCard.dom.test.ts`). A search snippet
+  reads a line as its bubble does: `drawnWords` (`shared/peer-line.ts`) says
+  Markdown or as typed, from the same `peerLine` the bubble uses
+  (`server/messages/message-search-query.ts`, plain and sealed rows). Test
+  cases: `typed-search.vectors.json` and, one per kind of line, also drawn by
+  the real bubbles, `line-kinds.vectors.json` (both in `server/messages/`).
+
 ## Projects: a project's pages and conversations (2026-12-17, #8195)
 
 The Projects personalization (M-20261216-012, off by default, row in Settings >

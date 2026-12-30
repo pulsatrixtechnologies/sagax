@@ -238,17 +238,52 @@ describe("canonical thread links", () => {
       .toEqual([{ text: "run " }, { text: "`#Release notes`" }, { text: " now" }]);
   });
 
-  it("protects balanced-paren, titled, and angle-bracket link destinations", () => {
-    const forms = [
-      "[see #Release notes](https://example.test/a_(b))",
-      "[see #Release notes](https://example.test/a_(b_(c))_(d))",
-      "[see #Release notes](https://example.test/a \"Official\")",
-      "[see #Release notes](https://example.test/a (Official))",
+  it("keeps typed image markup intact beside a web link", () => {
+    const image = "![alt](https://example.test/photo.png)";
+    expect(splitThreadRefsForDisplay(image + " [docs](https://example.test/a)", threads)
+      .map(span => span.href ?? span.text).join("")).toBe(image + " https://example.test/a");
+  });
+
+  it("shows a web address as a link beside a thread, and keeps unsafe destinations as text", () => {
+    const thread = threadRefUrl({ botId: "ada", threadId: "release" });
+    expect(splitThreadRefsForDisplay(`See [the docs](https://example.test/a) and [Release notes](${thread})`, threads)).toEqual([
+      { text: "See " },
+      { text: "the docs", href: "https://example.test/a" },
+      { text: " and " },
+      { text: "Release notes", ref: expect.objectContaining({ threadId: "release" }) },
+    ]);
+    expect(splitThreadRefsForDisplay("[a\\]b](https://example.test/a)", threads)).toEqual([
+      { text: "a]b", href: "https://example.test/a" },
+    ]);
+    // a #Title inside the label stays the link's words
+    expect(splitThreadRefsForDisplay("[see #Release notes](https://example.test/a_(b))", threads)).toEqual([
+      { text: "see #Release notes", href: "https://example.test/a_(b)" },
+    ]);
+    expect(splitThreadRefsForDisplay("[see #Release notes](https://example.test/a_(b_(c))_(d))", threads)).toEqual([
+      { text: "see #Release notes", href: "https://example.test/a_(b_(c))_(d)" },
+    ]);
+    expect(splitThreadRefsForDisplay("[see #Release notes](https://example.test/a \"Official\")", threads)).toEqual([
+      { text: "see #Release notes", href: "https://example.test/a" },
+    ]);
+    expect(splitThreadRefsForDisplay("[see #Release notes](https://example.test/a (Official))", threads)).toEqual([
+      { text: "see #Release notes", href: "https://example.test/a" },
+    ]);
+    const raw = [
+      "[Ada](mailto:ada@example.test)",
+      "[invalid](https://?)",
       "[see #Release notes](<https://example.test/a b>)",
+      "[click](javascript:alert(1))",
+      "[notes](sagax://thread/dead?bot=ada)",
     ];
-    for (const form of forms) {
+    for (const form of raw) {
       expect(serializeThreadRefs(form, threads)).toBe(form);
       expect(splitThreadRefsForDisplay(form, threads)).toEqual([{ text: form }]);
+    }
+    for (const form of [
+      "[see #Release notes](https://example.test/a_(b))",
+      "[see #Release notes](https://example.test/a \"Official\")",
+    ]) {
+      expect(serializeThreadRefs(form, threads)).toBe(form);
     }
   });
 

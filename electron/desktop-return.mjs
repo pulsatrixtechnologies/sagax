@@ -8,6 +8,18 @@ export function validReturnChunk(operation) {
     operation.position >= 0 && typeof operation.final === "boolean";
 }
 
+// The desktop guard resolves protected parents. Only the final name must
+// belong to the return itself. Exclusive creation already enforces that.
+export async function checkReturnPath(target) {
+  if ((await fs.lstat(target)).isSymbolicLink()) throw new Error("The return file is a link.");
+}
+
+async function checkStage(entry) {
+  const current = await fs.lstat(entry.temp, { bigint: true });
+  const original = await entry.handle.stat({ bigint: true });
+  if (current.dev !== original.dev || current.ino !== original.ino) throw new Error("Return staging file changed");
+}
+
 // Keep the handle private across chunks. Publishing with link is atomic and
 // fails if the name (even a symlink) has appeared during the transfer.
 const returnsInFlight = new Map();
@@ -24,14 +36,17 @@ async function receiveReturn(target, { transfer, position, final }, data) {
   clearTimeout(entry.timer);
   const discard = async () => {
     returnsInFlight.delete(transfer);
-    await entry.handle.close().catch(() => {});
-    await fs.unlink(entry.temp).catch(() => {});
+    try {
+      await checkStage(entry);
+      await fs.unlink(entry.temp);
+    } catch { /* Never remove a replacement. */ }
+    finally { await entry.handle.close().catch(() => {}); }
   };
   try {
     await entry.handle.writeFile(data);
     entry.offset += data.length;
     if (final) {
-      await entry.handle.close();
+      await checkStage(entry);
       await fs.link(entry.temp, target);
       await discard();
     } else {

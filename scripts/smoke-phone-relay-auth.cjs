@@ -22,6 +22,9 @@ const relay = randomBytes(32).toString("base64url");
 const controlToken = randomBytes(32).toString("base64url");
 const makeControlHeaders = (controlToken) => ({ "x-openmausbot-control-token": controlToken });
 const controlHeaders = makeControlHeaders(controlToken);
+// Every credential of this run, so the children's log can be shown without one.
+const secrets = [owner, relay, controlToken];
+const masked = () => secrets.reduce((text, secret) => text.replaceAll(secret, "[redacted]"), logs);
 async function freePort() {
   const listener = createServer();
   listener.listen(0, "127.0.0.1");
@@ -112,8 +115,10 @@ app.whenReady().then(async () => {
   sidecar.kill();
   await sidecarExited;
   const nextRelay = randomBytes(32).toString("base64url");
+  secrets.push(nextRelay);
   harness.postMessage({ type: "openmausbot:desktop-mutation-token", token: owner, companionToken: nextRelay });
   const nextControl = randomBytes(32).toString("base64url");
+  secrets.push(nextControl);
   const restarted = fork("dist-companion/index.js", env);
   restarted.once("spawn", () => restarted.postMessage({ type: "openmausbot:companion-mutation-token", token: nextRelay, controlToken: nextControl }));
   await until(() => phone("/api/bots").then((r) => r.status === 200).catch(() => false));
@@ -131,10 +136,12 @@ app.whenReady().then(async () => {
     unpairedAndRevokedDenied: true, bootstrapFailsClosed: true, existingPairingAfterRestart: true }));
 }).catch((error) => {
   console.error(error);
+  // The log file below is gone with the runner: show what the children said.
+  console.error(`Children log, last lines:\n${masked().split("\n").slice(-80).join("\n")}`);
   process.exitCode = 1;
 }).finally(async () => {
   const evidence = join(tmpdir(), `omb-phone-auth-${Date.now()}.log`);
-  writeFileSync(evidence, logs.replaceAll(owner, "[redacted]").replaceAll(relay, "[redacted]"));
+  writeFileSync(evidence, masked());
   console.log(`Fixture log: ${evidence}`);
   for (const child of children.reverse()) {
     if (!child.pid) continue;

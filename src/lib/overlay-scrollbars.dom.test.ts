@@ -61,6 +61,126 @@ describe("installOverlayScrollbars", () => {
   const wheel = () => scroller.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 40 }));
   const scroll = () => scroller.dispatchEvent(new Event("scroll"));
 
+  it("shares one track measurement across axes and successive scroll frames", () => {
+    scroller.style.overflowX = "auto";
+    Object.defineProperties(scroller, { scrollWidth: { value: 900 }, clientWidth: { value: 300 } });
+    const style = vi.spyOn(window, "getComputedStyle");
+    wheel();
+    scroll();
+    vi.advanceTimersByTime(20);
+    expect(document.querySelectorAll('[data-overlay-scrollbar-part][data-visible="true"]')).toHaveLength(2);
+    scroller.scrollTop = 450;
+    scroll();
+    vi.advanceTimersByTime(20);
+    // One style read for the track and one for its stacking context.
+    const reads = style.mock.calls.filter(([element]) => element === scroller);
+    style.mockRestore();
+    expect(reads).toHaveLength(2);
+    expect(document.querySelector<HTMLElement>('[data-overlay-scrollbar-part="y"]')!.style.top).toBe("30px");
+  });
+
+  function pushScrollerDown() {
+    const sibling = document.createElement("div");
+    sibling.style.height = "100px";
+    scroller.before(sibling);
+    // happy-dom has no layout engine. Model the shift without a resize.
+    const rect = scroller.getBoundingClientRect();
+    scroller.getBoundingClientRect = () => ({ ...rect, top: 100, y: 100, bottom: 200 });
+    return sibling;
+  }
+
+  it("moves the thumb when a sibling pushes the scroller down without resizing it", () => {
+    wheel();
+    scroll();
+    vi.advanceTimersByTime(20);
+    const thumb = document.querySelector<HTMLElement>('[data-overlay-scrollbar-part="y"]')!;
+    expect(thumb.style.top).toBe("2px");
+    const sibling = pushScrollerDown();
+    try {
+      scroll();
+      vi.advanceTimersByTime(20);
+      expect(thumb.style.top).toBe("102px");
+    } finally {
+      sibling.remove();
+    }
+  });
+
+  it("detects the edge on the same pointer target after a sibling moves it", () => {
+    const move = (clientX: number, clientY: number) => {
+      scroller.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX, clientY }));
+      vi.advanceTimersByTime(20);
+    };
+    move(100, 50);
+    expect(scroller.classList.contains(SCROLLING_CLASS)).toBe(false);
+    const sibling = pushScrollerDown();
+    try {
+      move(299, 150);
+      expect(scroller.classList.contains(SCROLLING_CLASS)).toBe(true);
+    } finally {
+      sibling.remove();
+    }
+  });
+
+  it("corrects a dialog thumb from where it really landed", () => {
+    const dialog = document.createElement("dialog");
+    dialog.open = true;
+    document.body.appendChild(dialog);
+    dialog.appendChild(scroller);
+    scroller.getBoundingClientRect = () => new DOMRect(0, 100, 300, 100);
+    // A containing block at y=80, with no CSS property that says so.
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(parseFloat(this.style.left) || 0, 80 + (parseFloat(this.style.top) || 0), 10, 32);
+    });
+    try {
+      wheel();
+      scroll();
+      vi.advanceTimersByTime(20);
+      expect(dialog.querySelector<HTMLElement>('[data-overlay-scrollbar-part="y"]')!.style.top).toBe("22px");
+    } finally {
+      rect.mockRestore();
+      dialog.remove();
+    }
+  });
+
+  it("reuses the pointer target's ancestors but checks the new coordinates", () => {
+    const child = scroller.appendChild(document.createElement("span"));
+    const style = vi.spyOn(window, "getComputedStyle");
+    const move = (clientX: number) => {
+      child.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX, clientY: 50 }));
+      vi.advanceTimersByTime(20);
+    };
+    try {
+      move(100);
+      style.mockClear();
+      move(150);
+      expect(style).not.toHaveBeenCalled();
+      move(299);
+      expect(scroller.classList.contains(SCROLLING_CLASS)).toBe(true);
+    } finally {
+      style.mockRestore();
+    }
+  });
+
+  it("drags with the updated track after a resize", () => {
+    wheel();
+    scroll();
+    vi.advanceTimersByTime(20);
+    const thumb = document.querySelector<HTMLElement>('[data-overlay-scrollbar-part="y"]')!;
+    const rect = scroller.getBoundingClientRect();
+    scroller.getBoundingClientRect = () => ({ ...rect, height: 200, bottom: 200 });
+    Object.defineProperty(scroller, "clientHeight", { value: 200 });
+    window.dispatchEvent(new Event("resize"));
+    vi.advanceTimersByTime(20);
+    expect(parseFloat(thumb.style.height)).toBeCloseTo(39.2);
+    const pointer = (type: string, clientY: number) =>
+      thumb.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientY }));
+    pointer("pointerdown", 10);
+    pointer("pointermove", 88.4);
+    expect(scroller.scrollTop).toBeCloseTo(400);
+    pointer("pointerup", 88.4);
+    expect(thumb.dataset.dragging).toBeUndefined();
+  });
+
   it("adds is-scrolling while the person scrolls and removes it after a second of rest", () => {
     wheel();
     scroll();

@@ -1,9 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, linkSync, mkdirSync, readFileSync, readlinkSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostname, uptime } from "node:os";
 import { dirname, join } from "node:path";
 import { readMachineId } from "./data-dir-lease-machine.mjs";
+import {
+  PID_NAMESPACE, ownerPidIsUnverifiable, ownerStartDiffers, pidNamespace, processIdentity, samePidNamespace,
+} from "./data-dir-lease-process.mjs";
 import { dataFormatRefusal } from "./data-format.mjs";
 import { windowsLeaseReadMessage, withWindowsLeaseAclRepair } from "./windows-lease-permissions.mjs";
 
@@ -19,6 +22,8 @@ const MAX_PID = 0x7fffffff;
 const MAX_BOOT_ID = 128;
 const MACHINE_ID = /^[0-9a-f]{1,64}$/;
 const MAX_REAPER_GENERATIONS = 128;
+
+export { setProcessIdentityProbesForTesting } from "./data-dir-lease-process.mjs";
 
 export class DataDirLeaseError extends Error {
   name = "DataDirLeaseError";
@@ -115,76 +120,6 @@ function ownerPredatesThisBoot(owner) {
 }
 
 /**
- * Linux process identity beyond the pid (2026-10-13, production: a container killed
- * mid-run left a lease naming pid 7; the restarted container's own pid 7 was
- * alive again, so every start failed with DataDirLeaseError and the container
- * restart-looped). The boot id cannot tell those apart: every container on a
- * host shares the host kernel's boot id. Two exact facts can:
- *
- * - `pidns`: the pid namespace the owner ran in (/proc/self/ns/pid). A pid is
- *   only meaningful inside its namespace, and each container start gets a new
- *   one. Containers can share a host name and a volume while both are
- *   running. Only a marked record and a working directory lock can settle
- *   ownership across namespaces within a boot.
- * - `start`: the owner's start time in clock ticks since boot
- *   (/proc/<pid>/stat field 22). Within one namespace and one boot, a live pid
- *   whose start differs is a different process that reused the pid.
- *
- * Like the boot checks, these only ever prove an owner DEAD, never alive, and
- * Linux records without a verifiable namespace cannot rely on a local pid.
- */
-const PID_NAMESPACE = /^pid:\[\d{1,20}\]$/;
-
-function readPidNamespace() {
-  if (process.platform !== "linux") return null;
-  try {
-    const value = readlinkSync("/proc/self/ns/pid");
-    return PID_NAMESPACE.test(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-function readProcessStart(pid) {
-  if (process.platform !== "linux") return null;
-  try {
-    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
-    // The command name (field 2) may hold spaces and parentheses: fields are
-    // counted from the last ")". Field 3 is rest[0], so field 22 is rest[19].
-    const rest = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-    const start = Number(rest[19]);
-    return Number.isSafeInteger(start) && start >= 0 ? start : null;
-  } catch {
-    return null;
-  }
-}
-
-let identityProbes = { pidNamespace: readPidNamespace, processStart: readProcessStart };
-let cachedPidNamespace;
-
-/** Tests only: stand in for /proc on platforms that have none. */
-export function setProcessIdentityProbesForTesting(probes) {
-  identityProbes = probes ? { pidNamespace: probes.pidNamespace ?? readPidNamespace, processStart: probes.processStart ?? readProcessStart } : { pidNamespace: readPidNamespace, processStart: readProcessStart };
-  cachedPidNamespace = undefined;
-}
-
-function pidNamespace() {
-  if (cachedPidNamespace === undefined) {
-    const value = identityProbes.pidNamespace();
-    cachedPidNamespace = typeof value === "string" && PID_NAMESPACE.test(value) ? value : null;
-  }
-  return cachedPidNamespace;
-}
-
-/** This process's identity fields, present only where they can be read. */
-function processIdentity() {
-  const ns = pidNamespace();
-  if (ns === null) return {};
-  const start = identityProbes.processStart(process.pid);
-  return { pidns: ns, ...(Number.isSafeInteger(start) && start >= 0 ? { start } : {}) };
-}
-
-/**
  * The directory lock (2026-11-30, production: a container stopped hard left a
  * lease naming pid 7; its replacement, in a new container under another host
  * name and pid namespace, was pid 7 itself, so kill(7, 0) answered for the
@@ -211,6 +146,12 @@ function processIdentity() {
  * lock dropped by a plain open and close of the lock file cannot pass a live
  * owner for a dead one. After sameMachine excludes conflicting IDs,
  * lockSeenHere still checks whether this kernel can see the lock.
+ *
+ * #7390, #11349. Linux images can bake in /etc/machine-id. Two containers
+ * on different hosts then report the same ID. On a share that does not
+ * forward locks, treating the other boot as a restart let a second server
+ * retire a live lease. Trust the ID alone after a rename on Linux only
+ * when both processes report the initial pid namespace.
  *
  * The lock file is never unlinked (a new file would be another lock) and never
  * opened outside SQLite: closing any other descriptor on it would drop this
@@ -372,12 +313,6 @@ function lockSeenHere(owner) {
   return boot !== null ? owner.boot === boot : owner.host === hostname();
 }
 
-/** This process and the record share one pid namespace, so the pid can be checked. */
-function samePidNamespace(owner) {
-  const ns = pidNamespace();
-  return ns !== null && owner.pidns === ns;
-}
-
 /**
  * true: alive, false: gone, undefined: the lock cannot tell.
  * A free lock removes a marked record only when the pid cannot be checked
@@ -391,20 +326,6 @@ function lockVerdict(owner, lock) {
     return false;
   }
   return undefined;
-}
-
-/** A local pid cannot settle ownership if either Linux namespace is unknown. */
-function ownerPidIsUnverifiable(owner) {
-  const ns = pidNamespace();
-  if (ns === null && owner.pidns === undefined && process.platform !== "linux") return false;
-  return ns === null || ns !== owner.pidns;
-}
-
-/** Same namespace, and the live pid started at another time: another process reused it. */
-function ownerStartDiffers(owner) {
-  if (typeof owner.pidns !== "string" || owner.pidns !== pidNamespace() || !Number.isSafeInteger(owner.start)) return false;
-  const start = identityProbes.processStart(owner.pid);
-  return Number.isSafeInteger(start) && start !== owner.start;
 }
 
 /**
@@ -452,13 +373,14 @@ function ownerIsAlive(owner, lock) {
   return settled ?? !ownerProvablyDeadWithoutLock(owner);
 }
 
-// Different known IDs veto a shared host name or boot ID (#7390).
-// Otherwise keep the original rules, including recovery after a reboot
-// by host name and after a host rename by matching boot session.
+const INITIAL_PID_NAMESPACE = "pid:[4026531836]";
 function sameMachine(record) {
   if (typeof record.mid === "string") {
     const local = machineId();
-    if (local !== null && local !== record.mid) return false;
+    if (local !== null) {
+      if (local !== record.mid) return false;
+      if (process.platform !== "linux" || (record.pidns === INITIAL_PID_NAMESPACE && samePidNamespace(record))) return true;
+    }
   }
   if (record.host === hostname()) return true;
   const boot = bootSession();
@@ -659,9 +581,10 @@ function successorReaperPath(leasePath, targetToken, reaperToken) {
  * Elect exactly one live process to retire a particular dead lease owner.
  *
  * A reaper can itself crash. Its successor is elected at a deterministic new
- * path derived from the dead reaper's random token. We never unlink election
- * records, so no contender can delete a newer replacement between a liveness
- * check and publication. A chain of real crashes remains recoverable instead
+ * path derived from the dead reaper's random token. We retain election
+ * records until a new owner publishes a different token, so no contender
+ * can delete a newer replacement between a liveness check and publication.
+ * A chain of real crashes remains recoverable instead
  * of bricking this data directory forever.
  */
 function claimReaperAuthority(leasePath, expected, lock) {
@@ -673,33 +596,34 @@ function claimReaperAuthority(leasePath, expected, lock) {
       candidate,
       "Sagax could not prepare stale-lease recovery.",
       "Sagax could not safely recover the stale data-directory lease.",
-    )) return true;
+    )) return;
 
     const current = readReaper(reaperPath, expected.token);
     if (!current) continue;
     if (!sameMachine(current)) {
       throw leaseError(
-        `A stale Sagax data-directory lease is being recovered on another machine. Recovery record: ${JSON.stringify(reaperPath)}.`,
+        `A stale Sagax data-directory lease is being recovered on another machine (${ownerLabel(current)}). Recovery record: ${JSON.stringify(reaperPath)}.`,
       );
     }
-    if (ownerIsAlive(current, lock)) return false;
+    if (ownerIsAlive(current, lock)) {
+      throw leaseError(`A stale Sagax data-directory lease is already being recovered by ${ownerLabel(current)}. Try again shortly.`);
+    }
     reaperPath = successorReaperPath(leasePath, expected.token, current.token);
   }
   throw leaseError("Sagax could not recover the stale data-directory lease after repeated interrupted attempts.");
 }
 
 function retireDeadOwner(leasePath, expected, lock) {
-  if (!claimReaperAuthority(leasePath, expected, lock)) return false;
+  claimReaperAuthority(leasePath, expected, lock);
   const current = readOwner(leasePath);
-  if (!current || current.token !== expected.token) return true;
+  if (!current || current.token !== expected.token) return;
   if (!sameMachine(current)) {
     throw leaseError(
-      `The stale Sagax data-directory lease changed ownership to another machine. Lease record: ${JSON.stringify(leasePath)}.`,
+      `The stale Sagax data-directory lease changed ownership to another machine (${ownerLabel(current)}). Lease record: ${JSON.stringify(leasePath)}.`,
     );
   }
-  if (ownerIsAlive(current, lock)) return false;
+  if (ownerIsAlive(current, lock)) throw unsettledLeaseError(leasePath, current, lock);
   unlinkExact(leasePath, "Sagax could not retire the stale data-directory lease.");
-  return true;
 }
 
 function validateDataDir(dataDir) {
@@ -739,12 +663,12 @@ function assertNoLiveDelegatedChild(dataDir) {
   if (!child) return;
   if (!sameMachine(child)) {
     throw leaseError(
-      `This Sagax data directory still has a delegated server on another machine. Delegated server lease: ${JSON.stringify(childLeasePath)}.${otherMachineAdvice(childLeasePath)}`,
+      `This Sagax data directory still has a delegated server on another machine (${ownerLabel(child)}). Delegated server lease: ${JSON.stringify(childLeasePath)}.${otherMachineAdvice(childLeasePath)}`,
     );
   }
   if (ownerIsAlive(child, probeDirectoryLock(childLeasePath))) {
     throw busyLease(
-      `Sagax's previous server process ${child.pid} is still shutting down. Try again shortly.`,
+      `Sagax's previous server ${ownerLabel(child)} is still shutting down. Try again shortly.`,
     );
   }
 }
@@ -811,9 +735,12 @@ function validateChildDelegation(dataDir, encoded) {
   });
 }
 
-/** "process 7", or "process 7 on <host>" when the record names another host. */
+function hasLocalId(owner) {
+  return typeof owner.mid === "string" && owner.mid === machineId() && sameMachine(owner);
+}
+
 function ownerLabel(owner) {
-  return owner.host === hostname() ? `process ${owner.pid}` : `process ${owner.pid} on ${owner.host}`;
+  return `process ${owner.pid} on ${owner.host}${hasLocalId(owner) ? " (this computer)" : ""}`;
 }
 
 /** A contender can hold the lock before publishing its own record. */
@@ -836,23 +763,42 @@ function busyDirectoryLockError(leasePath) {
 
 /** A record the lock cannot settle, and its pid could not prove gone. */
 function unsettledLeaseError(leasePath, owner, lock) {
+  const local = hasLocalId(owner);
+  const retry = `Close Sagax on this computer or restart this computer, then try again. Lease record: ${JSON.stringify(leasePath)}.`;
   // No lock can be taken on this filesystem (#5961 point 5): say which files,
   // why the record alone decides, and both ways out.
   if (lock === null && lockFailures.get(leasePath) === FILESYSTEM_WITHOUT_LOCKS) {
     return busyLease(
       `Sagax cannot tell whether ${ownerLabel(owner)} still uses this data directory: ${FILESYSTEM_WITHOUT_LOCKS} (lock file ${JSON.stringify(lockPathFor(leasePath))}), so only its lease record speaks for it, and a server stopped without closing leaves it behind. ` +
-      `If no Sagax is running on this folder on any computer or in any container, delete this lease record and start again: ${JSON.stringify(leasePath)}. ` +
+      (local ? `${retry} ` : `If no Sagax is running on this folder on any computer or in any container, delete this lease record and start again: ${JSON.stringify(leasePath)}. `) +
       "To be protected again, move the data folder to a local disk.",
     );
   }
   if (ownerPidIsUnverifiable(owner)) {
     return busyLease(
-      `Sagax may already be using this data directory from another container (${ownerLabel(owner)}), which cannot be checked from here. If no Sagax runs in another container on this volume, delete this lease record and start again: ${JSON.stringify(leasePath)}.`,
+      `Sagax may already be using this data directory from another container (${ownerLabel(owner)}), which cannot be checked from here. ` +
+      (local ? retry : `If no Sagax runs in another container on this volume, delete this lease record and start again: ${JSON.stringify(leasePath)}.`),
     );
   }
   return busyLease(
-    `Sagax is already using this data directory (${ownerLabel(owner)}). Close the other instance first. If no Sagax is running, delete this lease record and start again: ${JSON.stringify(leasePath)}.`,
+    `Sagax is already using this data directory (${ownerLabel(owner)}). ` +
+    (local ? retry : `Close the other instance first. If no Sagax is running, delete this lease record and start again: ${JSON.stringify(leasePath)}.`),
   );
+}
+
+// Snapshot only completed elections from earlier launches. Once our new
+// token is published, no election for a previous token can retire it.
+function earlierReapers(dataDir) {
+  const prefix = LEASE_NAME + ".reap-";
+  try {
+    return readdirSync(dataDir).filter((name) => {
+      if (!name.startsWith(prefix)) return false;
+      const suffix = name.slice(prefix.length);
+      return UUID.test(suffix.slice(0, 36)) && /^(?:-[a-f0-9]{32})?$/.test(suffix.slice(36));
+    });
+  } catch {
+    return []; // Housekeeping must not prevent acquisition.
+  }
 }
 
 function acquireDataDirLeaseInternal(dataDir, options = {}) {
@@ -871,6 +817,7 @@ function acquireDataDirLeaseInternal(dataDir, options = {}) {
     const refusal = dataFormatRefusal(dataDir);
     if (refusal) throw leaseError(refusal);
     if (options.guardDelegatedChild !== false) assertNoLiveDelegatedChild(dataDir);
+    const leftovers = earlierReapers(dataDir);
     owner = newRecord(lock);
     const candidatePath = `${leasePath}.candidate-${owner.pid}-${owner.token}`;
     try {
@@ -884,6 +831,13 @@ function acquireDataDirLeaseInternal(dataDir, options = {}) {
         try {
           linkSync(candidatePath, leasePath);
           acquired = true;
+          for (const name of leftovers) {
+            try {
+              unlinkSync(join(dataDir, name));
+            } catch {
+              // Already gone or temporarily busy. Retry on the next launch.
+            }
+          }
           break;
         } catch (error) {
           if (error?.code !== "EEXIST") {
@@ -895,13 +849,11 @@ function acquireDataDirLeaseInternal(dataDir, options = {}) {
         if (!current) continue;
         if (!sameMachine(current)) {
           throw leaseError(
-            `This Sagax data directory is already owned by a process on another machine. Lease record: ${JSON.stringify(leasePath)}.${otherMachineAdvice(leasePath)}`,
+            `This Sagax data directory is already owned by a process on another machine (${ownerLabel(current)}). Lease record: ${JSON.stringify(leasePath)}.${otherMachineAdvice(leasePath)}`,
           );
         }
         if (ownerIsAlive(current, lock)) throw unsettledLeaseError(leasePath, current, lock);
-        if (!retireDeadOwner(leasePath, current, lock)) {
-          throw leaseError("A stale Sagax data-directory lease is already being recovered; try again shortly.");
-        }
+        retireDeadOwner(leasePath, current, lock);
       }
     } finally {
       unlinkExact(candidatePath, "Sagax could not remove its lease candidate.");

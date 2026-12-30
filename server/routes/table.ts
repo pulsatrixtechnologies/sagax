@@ -5,8 +5,10 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 
-/** "Not my route": the next handler, then index.ts's inline routes, get a turn. */
-export const PASS: unique symbol = Symbol("route.pass");
+/** "Not my route": the next handler, then index.ts's inline routes, get a turn.
+ * Registered (`Symbol.for`), not private: the packaged server can load a second
+ * copy of this module, and both copies must mean the same thing by PASS (#11338). */
+export const PASS: unique symbol = Symbol.for("route.pass");
 
 /** What a route module starts with. Anything else it needs (store, config,
  * managers) is passed explicitly to its factory, never reached for here. */

@@ -65,6 +65,11 @@ app.whenReady().then(async () => {
   }
   const agyDump = join(home, "agy.json");
   const agyRpc = join(home, "agy-rpc.json");
+  // Every request of every agy process, appended: the per-process dump above
+  // keeps a pooled child's first session/new, so it cannot show a new one.
+  const agyRpcAll = join(home, "agy-rpc-all.jsonl");
+  writeFileSync(agyRpcAll, "");
+  const newSessions = () => readFileSync(agyRpcAll, "utf8").split("\n").filter((line) => line.includes('"method":"session/new"')).length;
   // what the latest Antigravity chat prompt ran under (mode and model), from
   // any chat process: a background one-shot of the same CLI logs its own
   // prompt too, so the launch trace keeps only chat processes.
@@ -108,7 +113,7 @@ app.whenReady().then(async () => {
     claude: { driver: "claudeAgent", config: { cli: join(root, "server/testing/fake-claude-cli.ts") },
       ...(process.argv.includes("--model-ui-only") ? { environment: { FAKE_CLAUDE_VERSION: "2.1.284" } } : {}) },
     codex: { driver: "codex", config: { cli: join(root, "server/testing/fake-codex-app-server.ts") }, environment: { FAKE_CODEX_MODE: "approval", FAKE_CODEX_DUMP: codexDump } },
-    agy: { driver: "antigravityAgent", config: { cli: agy }, environment: { FAKE_ACP_DUMP: agyDump, FAKE_ACP_RPC_DUMP: agyRpc, FAKE_ACP_LAUNCH_TRACE_FILE: agyTrace } },
+    agy: { driver: "antigravityAgent", config: { cli: agy }, environment: { FAKE_ACP_DUMP: agyDump, FAKE_ACP_RPC_DUMP: agyRpc, FAKE_ACP_RPC_APPEND_FILE: agyRpcAll, FAKE_ACP_LAUNCH_TRACE_FILE: agyTrace } },
     "agy-question": { driver: "antigravityAgent", config: { cli: agy }, environment: { FAKE_ACP_MODE: "question" } },
     "grok-reads": grokFixture("safe-agent-reads"),
     "grok-delete": grokFixture("permission", { kind: "delete", title: "Delete the project", rawInput: { path: "/fixture/project" } }),
@@ -417,6 +422,7 @@ app.whenReady().then(async () => {
       // The first thread follows the bot's level, live (#1169).
       assert.equal(threadLevel((await api("/api/bots?messages=0")).body.bots.find((bot) => bot.id === agyBot.id), agyBot.threadId), mode);
       const before = (await api("/api/bots")).body.bots.find((bot) => bot.id === agyBot.id).messages.length;
+      const opened = newSessions();
       assert.equal((await api(`/api/bots/${agyBot.id}/messages`, "POST", { text: `Verify ${model} ${mode} turn ${turn}` })).status, 202);
       if (mode === "full") {
         const settled = await until(async () => {
@@ -457,6 +463,8 @@ app.whenReady().then(async () => {
       // session, never a resumed one that would keep the old bearer (#7523).
       const rpc = JSON.parse(readFileSync(agyRpc, "utf8"));
       assert.ok(rpc.includes("session/new") && !rpc.includes("session/resume"), `turn ${turn} (${mode}) recorded ${JSON.stringify(rpc)}`);
+      // The first turn and the first turn on a new level must really open one.
+      if (turn === 0 || turn === 2) assert.ok(newSessions() > opened, `turn ${turn} (${mode}) opened no new session`);
       console.log(JSON.stringify({ provider: "antigravity", model, mode, native, resumed: false, autoApproved: mode !== "ask", humanApproved: mode === "ask" }));
     }
   }

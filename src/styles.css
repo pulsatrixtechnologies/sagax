@@ -7140,7 +7140,10 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   flex-direction: column;
   justify-content: center;
 }
-/* The reference never stacks these rows: in a narrow window the label wraps beside its control. */
+/* The reference's rows here are 56px tall (1.17.0) and never stack: in a narrow window the label wraps beside its control. */
+[data-interface-layout="grok"] [data-settings-window] [data-settings-group="generalAppearance"] [data-settings-surface] [data-settings-rowkind="compact"] {
+  min-height: 56px;
+}
 [data-interface-layout="grok"] [data-settings-window] [data-settings-group="generalAppearance"] [data-settings-rowkind="compact"] > div {
   flex-direction: row;
   align-items: center;

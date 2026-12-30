@@ -68,6 +68,20 @@ describe("WidgetFrame", () => {
     expect(tools.textContent).toBe("");
   });
 
+  it("updates a mounted widget for a palette change alone", async () => {
+    const host = mount("<p>x</p>");
+    const iframe = host.querySelector("iframe")!;
+    const post = vi.fn();
+    Object.defineProperty(iframe, "contentWindow", { configurable: true, value: { postMessage: post } });
+    await act(async () => {
+      host.querySelector<HTMLElement>("[data-widget-frame]")!.style.setProperty("--identity-green", "#087654");
+      document.documentElement.style.setProperty("--identity-green", "#087654");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(post.mock.calls.at(-1)?.[0].css).toContain("--chart-2:#087654");
+    expect(host.querySelector("iframe")).toBe(iframe);
+  });
+
   it("posts the new theme to the frame when the skin changes, without reloading it", async () => {
     document.documentElement.style.setProperty("--code-color-scheme", "dark");
     document.documentElement.style.setProperty("--color-panel", "#161616");

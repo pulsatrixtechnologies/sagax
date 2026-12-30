@@ -52,6 +52,70 @@ export function replaceAttachmentTags(text: string, labels: AttachmentLabels = E
   });
 }
 
+// Quoted code and image markup stay as typed; the address may sit in angle
+// brackets (what a paste over words with parentheses writes) or hold one
+// balanced pair of its own.
+const WEB_ADDRESS = String.raw`<https?:\/\/[^<>\s]+>|https?:\/\/(?:[^\s()<>]|\([^\s()<>]*\))+`;
+const linkTail = (address: string) => new RegExp(String.raw`\]\((?:${address})(?:[ \t]+"[^"]*")?\)`, "iy");
+const WEB_LINK_TAIL = linkTail(WEB_ADDRESS);
+/** What a person's bubble draws as a link: a web, conversation or document address. */
+const CHAT_LINK_TAIL = linkTail(String.raw`${WEB_ADDRESS}|sagax:\/\/thread\/[^\s()<>]+|\/api\/threads\/[^/\s()<>]+\/files\/[^/\s()<>]+`);
+const CODE_OR_BRACKET = /`[^`]*`|\[/g;
+const LINK_LABEL = /(?:\\.|[^\\[\]])+/y;
+
+interface LinkSpan { start: number; end: number; label: string }
+
+/** Each link of a typed text whose address `tail` accepts. One pass: a label
+ * that opens no link is stepped over, not read again for each bracket in it. */
+function linkSpans(text: string, tail: RegExp): LinkSpan[] {
+  const spans: LinkSpan[] = [];
+  let labelEnd = 0;
+  CODE_OR_BRACKET.lastIndex = 0;
+  for (let found = CODE_OR_BRACKET.exec(text); found; found = CODE_OR_BRACKET.exec(text)) {
+    const start = found.index;
+    if (found[0] !== "[" || start < labelEnd || text[start - 1] === "!") continue;
+    LINK_LABEL.lastIndex = start + 1;
+    if (!LINK_LABEL.test(text)) continue;
+    labelEnd = LINK_LABEL.lastIndex;
+    tail.lastIndex = labelEnd;
+    if (!tail.test(text)) continue;
+    const end = tail.lastIndex;
+    spans.push({ start, end, label: text.slice(start + 1, labelEnd).replace(/\\(.)/g, "$1") });
+    CODE_OR_BRACKET.lastIndex = end;
+  }
+  return spans;
+}
+
+function linksAsLabels(text: string, tail: RegExp): string {
+  let out = "";
+  let copied = 0;
+  for (const span of linkSpans(text, tail)) {
+    out += text.slice(copied, span.start) + span.label;
+    copied = span.end;
+  }
+  return out + text.slice(copied);
+}
+
+/** Chat text whose web links read as their labels, everything else as typed:
+ * for the places that show a person's words without drawing links. */
+export function webLinksAsLabels(text: string): string {
+  return linksAsLabels(text, WEB_LINK_TAIL);
+}
+
+/** A person's message as its bubble words it, on surfaces that draw no link
+ * or attachment: labels in their place, every other character as typed. */
+export function typedTextAsShown(text: string, labels: AttachmentLabels = ENGLISH_ATTACHMENT_LABELS): string {
+  return linksAsLabels(replaceAttachmentTags(text, labels), CHAT_LINK_TAIL);
+}
+
+/** Where the link or attachment tag that holds `at` starts, or `at` itself:
+ * the shown words that stand for a place inside an address begin there. */
+export function shownPlace(text: string, at: number): number {
+  for (const span of linkSpans(text, CHAT_LINK_TAIL)) if (span.start <= at && at < span.end) return span.start;
+  for (const tag of text.matchAll(ATTACHMENT_TAG)) if (tag.index <= at && at < tag.index + tag[0].length) return tag.index;
+  return at;
+}
+
 /** One line of plain text: Markdown gone, whitespace collapsed. */
 export function markdownToPlainText(raw: string, options: PlainTextOptions = {}): string {
   // #4507: a record link reads as its label, its address never
@@ -232,10 +296,12 @@ function plainTextBody(rawText: string, options: PlainTextOptions): string {
     code.push(expanded.replace(/(\d+)/g, (_match, index: string) => `\\${escaped[Number(index)] ?? ""}`));
     return `${code.length - 1}`;
   };
-  // (a closing fence is the same character, at least as long as the opening)
-  out = out.replace(/^[ \t]*((`|~)\2{2,})([^\n]*)(?:\n([\s\S]*?))?(?:\n[ \t]*\1\2*[ \t]*(?=\n|$(?![\s\S]))|$(?![\s\S]))/gm, (_block, _fence: string, _char: string, info: string, body: string | undefined) => {
+  // A closing fence is the same character, at least as long as the opening.
+  // The body starts on the opener's line, so an empty block (the closer on
+  // the next line) ends there instead of swallowing the rest of the reply.
+  out = out.replace(/^[ \t]*((`|~)\2{2,})([^\n]*)([\s\S]*?)(?:\n[ \t]*\1\2*[ \t]*(?=\n|$(?![\s\S]))|$(?![\s\S]))/gm, (_block, _fence: string, _char: string, info: string, body: string) => {
     if (options.dropCode || isRichFence(info)) return "\n";
-    return `\n${park(body ?? "")}\n`;
+    return `\n${park(body)}\n`;
   });
   out = parkInlineCode(out, park);
   // images read as their alt text, links as their label
@@ -284,12 +350,57 @@ function plainTextBody(rawText: string, options: PlainTextOptions): string {
   return out.replace(/\s+/g, " ").trim();
 }
 
-/** Read document links even in older titles clipped mid-address. Leave
- * unrelated text alone: a numbered title or an API path can be intentional. */
+/** The label of a possible document link, up to its `/api/` address, or a
+ * bracket run that opens no such link: stepping over the run keeps each
+ * bracket in it from reading the same run again. */
+const TITLE_LINK = /(\*\*)?\[((?:\\.|[^\\\]])+)\]\(\/api\/|\[(?:\\.|[^\\\]])*/g;
+const FILE_ADDRESS = /threads\/[^/\s]+\/files\//y;
+const CLIPPED_ADDRESS = /[\w%./-]*…$/y;
+const ADDRESS_END = /[\s)]|$/g;
+
+/** Each `[label](/api/threads/…/files/…)`, bold or not, whole or clipped with
+ * an ellipsis, as its label. One pass: no part of the title is read again for
+ * each bracket before it. */
+function documentLinksAsLabels(title: string): string {
+  let out = "";
+  let copied = 0;
+  let addressEnd = -1;
+  /** Where the link whose address starts at `from` (after `/api/`) ends, or -1. */
+  const linkEnd = (from: number): number => {
+    CLIPPED_ADDRESS.lastIndex = from;
+    if (CLIPPED_ADDRESS.test(title)) return title.length;
+    FILE_ADDRESS.lastIndex = from;
+    if (!FILE_ADDRESS.test(title)) return -1;
+    const file = FILE_ADDRESS.lastIndex;
+    // Addresses can follow one another with no end between them: one search serves them all.
+    if (addressEnd < file) {
+      ADDRESS_END.lastIndex = file;
+      addressEnd = ADDRESS_END.exec(title)!.index;
+    }
+    return addressEnd > file && title[addressEnd] === ")" ? addressEnd + 1 : -1;
+  };
+  TITLE_LINK.lastIndex = 0;
+  for (let match = TITLE_LINK.exec(title); match; match = TITLE_LINK.exec(title)) {
+    const [, marks = "", label] = match;
+    if (label === undefined) continue;
+    let end = linkEnd(TITLE_LINK.lastIndex);
+    if (end === -1) continue;
+    let start = match.index;
+    if (marks && title[end - 1] === ")") {
+      if (title.startsWith(marks, end)) end += marks.length;
+      else start += marks.length;
+    }
+    out += title.slice(copied, start) + label.replace(/\\(.)/g, "$1");
+    copied = TITLE_LINK.lastIndex = end;
+  }
+  return out + title.slice(copied);
+}
+
+/** A title reads a web link as its label, and a document link too, even in
+ * older titles clipped mid-address. Leave unrelated text alone: a numbered
+ * title or an API path can be intentional. */
 export function plainTopicTitle(title: string): string {
-  return title
-    .replace(/((?:\*\*)?)\[((?:\\.|[^\\\]])+)\]\(\/api\/(?:threads\/[^/\s]+\/files\/[^\s)]+\)\1|[\w%./-]*…$)/g,
-      (_, _marks, label: string) => label.replace(/\\(.)/g, "$1"))
+  return documentLinksAsLabels(webLinksAsLabels(title))
     .replace(/(?:^|\s)(?:https?:\/\/[^/\s]+)?\/api\/threads\/[^/\s]+\/files\/\S+/gi, "")
     .trim();
 }

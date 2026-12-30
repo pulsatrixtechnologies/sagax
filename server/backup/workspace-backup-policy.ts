@@ -181,10 +181,11 @@ export function ephemeralWorkspaceTokenPath(path: string): boolean {
   // The server log window (server/process/server-log-ring.ts) belongs to the machine
   // and the process that wrote it, like the marker.
   // The folders shared with this computer's desktops are paths of this computer,
-  // chosen here (server/computer/desktop-shared-folder.ts).
+  // chosen here (server/computer/desktop-shared-folder.ts), like the
+  // container engine that made each desktop (container-presence.ts).
   // The internal bearers handed to a turn (`comms-tokens/<digest>.token`,
   // server/drivers/spawn-contract.ts) die with it like the hook tokens.
-  return /^(?:hook-tokens(?:\/|$)|comms-tokens(?:\/|$)|server-log(?:\/|$)|desktop-shared-folders\.json(?:$|\.)|sessions\.json\.(?:open|unsynced)$)/.test(path);
+  return /^(?:hook-tokens(?:\/|$)|comms-tokens(?:\/|$)|server-log(?:\/|$)|desktop-(?:shared-folders|engines)\.json(?:$|\.)|sessions\.json\.(?:open|unsynced)$)/.test(path);
 }
 
 /** A bot's DuckDB database (`bots/<id>/data.duckdb`, its WAL, its spill

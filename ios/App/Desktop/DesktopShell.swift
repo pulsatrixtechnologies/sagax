@@ -775,6 +775,7 @@ struct DesktopShell: View {
     /// The parity harness shows the terms only on the welcome reference.
     private var parityAllowsTerms: Bool {
         #if DEBUG
+        if DemoLaunch.skipsTerms { return false }
         if ParityLaunch.current != nil { return onboarding.parityTerms }
         #endif
         return true

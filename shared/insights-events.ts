@@ -16,6 +16,8 @@ export const INSIGHT_EVENT_NAMES = [
   "turn.regenerated",
   "message.edited",
   "answer.copied",
+  "answer.shared",
+  "action.taken",
   "approval.expired",
   "feature.used",
 ] as const;
@@ -24,7 +26,7 @@ export type InsightEventName = (typeof INSIGHT_EVENT_NAMES)[number];
 /** The names a client session may report through
  * POST /api/insights/events. The rest are written by the server itself,
  * where the moment is known (server/insights/interaction-events.ts). */
-export const CLIENT_INSIGHT_EVENT_NAMES = ["answer.copied", "feature.used"] as const;
+export const CLIENT_INSIGHT_EVENT_NAMES = ["answer.copied", "answer.shared", "action.taken", "feature.used"] as const;
 export type ClientInsightEventName = (typeof CLIENT_INSIGHT_EVENT_NAMES)[number];
 
 /** The features a `feature.used` event may name: product entry points,

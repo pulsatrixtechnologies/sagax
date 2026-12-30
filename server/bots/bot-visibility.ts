@@ -431,7 +431,9 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
   switch (kind) {
     case "sections": {
       const sections = Array.isArray(payload.sections) ? payload.sections.filter((s): s is string => typeof s === "string") : [];
-      return { ...payload, sections: visible.sections(sections) };
+      // A plan names every department: only a viewer who sees them all gets it.
+      const { departmentPlans: _plans, ...rest } = payload;
+      return { ...rest, sections: visible.sections(sections) };
     }
     case "bot.queued": {
       const queues = field("queues");

@@ -18,6 +18,8 @@ import { BotAvatar } from "@/components/Avatar";
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
 import { PageEmpty, PageHeader, PageMenuItem, PageMenuSeparator, PageSection, PAGE_PRIMARY_BUTTON, useProfileLook } from "./content-page";
+import { TriggerDetails } from "./routines/TriggerFolder";
+import { typedSourceLabel } from "@/lib/trigger-source-label";
 import { ProfileWebhookRow, type WebhookRowExpansion } from "./ProfileWebhookRow";
 import { PROFILE_CARD_ROWS } from "./profile-card";
 import { routineWebhookUrl } from "./routines/RoutineWebhookPanel";
@@ -32,7 +34,7 @@ import { TRIGGER_SOURCE_TYPES, isRelaySource, isTriggerSourceType, type TriggerS
 
 import { DANGER_PILL, GROUP_CARD, PILL, PillSelect, PRIMARY_PILL, Switch } from "./SettingsPrimitives";
 import { MarkdownEditor } from "./markdown/MarkdownEditor";
-import { EMPTY_TYPED_DRAFT, TypedSourceFields, TypedTriggerRow, typedSourceLabel, typedTriggerInput, type TypedDraft } from "./TypedTriggers";
+import { EMPTY_TYPED_DRAFT, TypedSourceFields, TypedTriggerRow, typedTriggerInput, type TypedDraft } from "./TypedTriggers";
 import { readableError } from "@/lib/plain-error";
 import {
   WebhookEditor,
@@ -96,7 +98,7 @@ export function TriggersPanel({
   onCreateHandled?: () => void;
   backRef?: Ref<() => boolean>;
 } = {}) {
-  const state = useStoreFields("bots", "webhookIngress", "webhooks");
+  const state = useStoreFields("bots", "webhookIngress", "webhooks", "routinesFocus");
   const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const profile = useProfileLook();
@@ -117,7 +119,16 @@ export function TriggersPanel({
   // organization never receives them, so they are not offered there (the
   // source already chosen stays listed).
   const linked = usePerspicaxOrg() !== null;
-  const [openTrigger, setOpenTrigger] = useState<string | null>(null);
+  const requested = state.routinesFocus?.triggerId;
+  const [openTrigger, setOpenTrigger] = useState<string | null>(requested ?? null);
+  useEffect(() => {
+    if (!requested) return;
+    const row = Array.from(document.querySelectorAll<HTMLElement>("[data-trigger-row]")).find(node => node.dataset.triggerRow === requested);
+    if (!row) return;
+    const details = row.querySelector("details");
+    if (!profile && details) details.open = true;
+    row.scrollIntoView?.({ block: "nearest" });
+  }, [requested, profile]);
   useImperativeHandle(backRef, () => () => {
     if (editing) { setEditing(null); return true; }
     if (openTrigger) { setOpenTrigger(null); return true; }
@@ -420,6 +431,7 @@ function TriggerRow({
             )}
           </div>;
   const details = <div className="mt-3 space-y-3 pb-2 text-[12px] leading-relaxed text-ink-secondary">
+        <TriggerDetails hook={webhook}>
           {profile && <>{tokenHint}{deliveries}</>}
           <div className="rounded-xl border border-accent-border/30 bg-inset/60 px-3 py-2.5">
             {t("triggers.requestTask")} <code className="text-ink">{JSON.stringify({ task: t("triggers.sampleTask") })}</code>. {t(profile ? "triggers.profileKeepsSetup" : "triggers.keepsSetup")}
@@ -449,6 +461,7 @@ function TriggerRow({
             </button>
           </div>}
           {!profile && deliveries}
+        </TriggerDetails>
         </div>;
 
   if (expansion) return <ProfileWebhookRow expansion={expansion} id={webhook.id} name={webhook.name} label={`${webhook.name} → ${botName}`}

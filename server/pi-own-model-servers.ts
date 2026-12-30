@@ -334,8 +334,11 @@ export async function probeModelServer(url: string, key: string | undefined, fet
     // another: the model that paints and the model that speaks stay out.
     const media = localModelModalities(row);
     if (media && !media.chat) return null;
+    const info = entry.model_info;
     const contextWindow = facts.get(entry.id)?.contextWindow
-      ?? positiveInt(entry.max_model_len) ?? positiveInt(entry.context_window) ?? positiveInt(entry.max_context_length);
+      ?? positiveInt(entry.max_model_len) ?? positiveInt(entry.context_window) ?? positiveInt(entry.max_context_length)
+      ?? positiveInt(entry.max_input_tokens)
+      ?? (info && typeof info === "object" && !Array.isArray(info) ? positiveInt((info as { max_input_tokens?: unknown }).max_input_tokens) : undefined);
     return {
       ...facts.get(entry.id),
       id: entry.id,

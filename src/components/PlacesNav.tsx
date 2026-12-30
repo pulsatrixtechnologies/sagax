@@ -11,6 +11,7 @@ import { layOutPlaces, openPlace, type Place } from "@/lib/places";
 import { useProjectsOn } from "@/lib/project-view";
 import { isRoutineProblemRun } from "@/lib/routines";
 import { useShowThreads } from "@/lib/thread-preferences";
+import { orderedOf } from "@/lib/ui-layout/ordered-of";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { ownProfileShown } from "@/state/store/reduce-profile";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
@@ -20,7 +21,7 @@ import { PLACE_CONTEXT, movablePlace, placeMenuItem, usePlaceHandlers } from "./
 import { OrganizeMenu } from "./PlacesOrganizer";
 import { SidebarPlaces, placeRowClass, type SidebarPlace } from "./SidebarPlaces";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
-import { useUiCustomize } from "./ui-customize";
+import { UiMovable, useUiCustomize } from "./ui-customize";
 import { ShortcutHint } from "./ShortcutHint";
 
 const BAR_BUTTON = "window-no-drag flex size-7 items-center justify-center rounded-md text-sidebar-ink outline-none hover:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-focus disabled:text-sidebar-ink-secondary disabled:opacity-60 disabled:hover:bg-transparent";
@@ -101,13 +102,15 @@ export function PlacesNav({ rail, startNew, onNavigate }: { rail: boolean; start
     ...(place.id === "routines" && failed ? { attention: true } : {}),
     onSelect: open(place),
   }));
-  const movable = movablePlace(list.map((place) => place.id), "block w-full");
+  const ids = orderedOf(zone, [...rows.map(row => row.key), "more"]);
+  const at = ids.indexOf("more");
+  const movable = movablePlace(ids, "block w-full");
   const items: SidebarMenuItem[] = [
     ...more.map((place) => ({ ...placeMenuItem(place, { active: lit(place), onSelect: open(place) }), attention: place.id === "routines" && failed })),
     { key: "edit-sidebar", label: t("sidebar.places.edit"), separatorBefore: true, onSelect: () => customize.begin({ zoneId: "places", id: null }) },
   ];
-  return <nav aria-label={t("sidebar.places.destinations")} data-places-list="places" className="flex w-full flex-col gap-0.5">
-    <SidebarPlaces iconOnly={rail} divider={false} places={rows} wrap={(place, row) => movable(place, rail ? row
+  const destinations = (places: SidebarPlace[]) =>
+    <SidebarPlaces iconOnly={rail} divider={false} places={places} wrap={(place, row) => movable(place, rail ? row
       : place.key === "library" ? <div className="group/library relative">
         {row}
         <OrganizeMenu create={creation.choices} />
@@ -115,13 +118,18 @@ export function PlacesNav({ rail, startNew, onNavigate }: { rail: boolean; start
       </div>
       : place.key === "search" ? <div className="group/search relative">{row}
         <span aria-hidden="true" data-places-chord="" className="pointer-events-none absolute inset-y-0 right-3 flex items-center"><ShortcutHint id="command-palette" /></span>
-      </div> : row)} />
-    <SidebarPopoverMenu restoreOnSelect ariaLabel={t("chat.more")} placement="beside" items={items}
-      renderTrigger={({ open: shown, attention }) => <span data-places-more="" className={cn(placeRowClass(false, rail), shown && "bg-sidebar-hover")}>
-        <Ellipsis size={18} strokeWidth={1.6} aria-hidden="true" className="shrink-0" />
-        {!rail && <span className="min-w-0 flex-1 truncate">{t("chat.more")}</span>}
-        {attention && <span data-routine-failure="" className="absolute right-2 top-2 size-2 rounded-full bg-danger" />}
-      </span>} />
+      </div> : row)} />;
+  return <nav aria-label={t("sidebar.places.destinations")} data-places-list="places" className="flex w-full flex-col gap-0.5">
+    {destinations(at < 0 ? rows : rows.slice(0, at))}
+    {at >= 0 && <UiMovable zoneId="places" id="more" label={t("chat.more")} list={ids} className="block w-full">
+      <SidebarPopoverMenu restoreOnSelect ariaLabel={t("chat.more")} placement="beside" items={items}
+        renderTrigger={({ open: shown, attention }) => <span data-places-more="" className={cn(placeRowClass(false, rail), shown && "bg-sidebar-hover")}>
+          <Ellipsis size={18} strokeWidth={1.6} aria-hidden="true" className="shrink-0" />
+          {!rail && <span className="min-w-0 flex-1 truncate">{t("chat.more")}</span>}
+          {attention && <span data-routine-failure="" className="absolute right-2 top-2 size-2 rounded-full bg-danger" />}
+        </span>} />
+    </UiMovable>}
+    {at >= 0 && destinations(rows.slice(at))}
     {creation.dialog}
   </nav>;
 }

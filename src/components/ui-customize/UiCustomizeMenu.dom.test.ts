@@ -411,4 +411,25 @@ describe("the right-click entry (M-20261129-029)", () => {
     flushSync(() => undefined);
     expect(menu()).toBeNull();
   });
+
+  // #11226: Enter after Shift+F10 pressed the command under the menu.
+  it("opened from the keyboard: the focus enters the menu, Escape gives it back", () => {
+    const search = el("[data-el-search]")!;
+    search.focus();
+    flushSync(() => { search.dispatchEvent(pointEvent("contextmenu")); });
+    expect(document.activeElement).toBe(action());
+    flushSync(() => {
+      action()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(search);
+  });
+
+  it("opened with the mouse: the focus stays where it was", () => {
+    const search = el("[data-el-search]")!;
+    search.focus();
+    rightClick(el("[data-el-new]")!);
+    expect(menu()).not.toBeNull();
+    expect(document.activeElement).toBe(search);
+  });
 });

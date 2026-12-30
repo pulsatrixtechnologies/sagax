@@ -9,6 +9,9 @@
 // legitimately run for an hour while events keep flowing, but a turn whose
 // thread has emitted nothing at all for `stallMs` is wedged. Turns parked
 // on a human approval are exempt — waiting on a person is not a stall.
+// Each open card is its own wait: answering one does not start the silence
+// limit while another card of the same turn is still open. A card sent twice
+// is still one card.
 //
 // Drivers report a tool only when it starts and when it ends, so a build or a
 // test suite that prints nothing for half an hour looks wedged. While one of
@@ -37,6 +40,11 @@ export interface WatchedTurn {
   botId: string;
   startedAt: number;
   lastEventAt: number;
+  /** Provider requests this turn still has open with the person, by id. */
+  openRequests: Set<string>;
+  /** Cards asked in process, with no provider request id. */
+  anonymousWaits: number;
+  /** True while any card is still open. */
   waitingOnHuman: boolean;
   waitingOnComputer: boolean;
   /** Tool items this turn started and has not reported ended. */
@@ -232,7 +240,7 @@ export class TurnWatchdog {
   /** A turn was admitted on this thread. */
   watch(threadId: string, botId: string): void {
     const at = this.now();
-    this.turns.set(threadId, { threadId, botId, startedAt: at, lastEventAt: at, waitingOnHuman: false, waitingOnComputer: false,
+    this.turns.set(threadId, { threadId, botId, startedAt: at, lastEventAt: at, openRequests: new Set(), anonymousWaits: 0, waitingOnHuman: false, waitingOnComputer: false,
       runningTools: new Set(), toolStartedAt: new Map(), toolCommand: new Map() });
   }
 
@@ -254,13 +262,47 @@ export class TurnWatchdog {
     }
   }
 
-  /** request.opened → true (a human is deciding; not a stall however long
-   * they take); request.resolved → false (the clock restarts). */
+  /** True when the event starts or ends a wait on a person or a computer, which this then counts. */
+  noteWait(event: RuntimeEvent): boolean {
+    switch (event.type) {
+      case "request.opened": this.requestOpened(event.threadId, event.requestId ?? ""); return true;
+      case "request.resolved": this.requestSettled(event.threadId, event.requestId ?? ""); return true;
+      case "turn.wait_started": this.setWaitingOnComputer(event.threadId, true); return true;
+      case "turn.wait_ended": this.setWaitingOnComputer(event.threadId, false); return true;
+      default: return false;
+    }
+  }
+
+  /** One open card. The same id sent again does not add a second wait. */
+  requestOpened(threadId: string, requestId: string): void {
+    const turn = this.turns.get(threadId);
+    if (!turn) return;
+    turn.openRequests.add(requestId);
+    this.syncHuman(turn);
+    turn.lastEventAt = this.now();
+  }
+
+  /** This request no longer waits: answered, refused, timed out, withdrawn, or it cannot take an answer. */
+  requestSettled(threadId: string, requestId: string): void {
+    const turn = this.turns.get(threadId);
+    if (!turn?.openRequests.delete(requestId)) return;
+    this.syncHuman(turn);
+    turn.lastEventAt = this.now();
+  }
+
+  /** A card asked in process, with no provider request id. true opens one, false closes one.
+   * Closing one does not close a provider card, and does not close a second in-process card. */
   setWaitingOnHuman(threadId: string, waiting: boolean): void {
     const turn = this.turns.get(threadId);
     if (!turn) return;
-    turn.waitingOnHuman = waiting;
+    if (waiting) turn.anonymousWaits += 1;
+    else if (turn.anonymousWaits > 0) turn.anonymousWaits -= 1;
+    this.syncHuman(turn);
     turn.lastEventAt = this.now();
+  }
+
+  private syncHuman(turn: WatchedTurn): void {
+    turn.waitingOnHuman = turn.openRequests.size > 0 || turn.anonymousWaits > 0;
   }
 
   /** Shared-computer waits have their own bounded deadline. Waiting for

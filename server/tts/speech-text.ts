@@ -52,6 +52,35 @@ function shortenPaths(text: string): string {
   return text.replace(/(?:[\w.@-]+\/){1,}([\w.-]+\.\w{1,6})\b/g, "$1");
 }
 
+// The line rules below start at every line and read across the blank lines that
+// follow. Each takes what it read even when the rest is missing: the rest is an
+// optional group, and a match without it is put back as it was. The next try
+// then starts after that stretch, so the time grows with the length of the text.
+
+/** Tables: a grid is hopeless aloud, and the separator row is pure noise. */
+export function flattenTables(input: string): string {
+  const text = input.replace(/^[\s:-]*(\|[\s|:-]*$)?/gm, (whole, rule?: string) => (rule ? "" : whole));
+  return text.replace(/^\s*(?:\|(.+)\|\s*$)?/gm, (whole, row?: string) =>
+    row
+      ? row
+          .split("|")
+          .map((cell) => cell.trim())
+          .filter(Boolean)
+          .join(", ")
+      : whole,
+  );
+}
+
+/** List scaffolding: the marker is visual, the pause is what matters. */
+export function stripListMarkers(input: string): string {
+  const drop = (whole: string, marker?: string) => (marker ? "" : whole);
+  return input
+    .replace(/^\s*([-*+]\s+)?/gm, drop)
+    .replace(/^\s*(\d+[.)]\s+)?/gm, drop)
+    .replace(/^\s*(>\s?)?/gm, drop)
+    .replace(/^\s*((?:[-*_]\s*){3,}$)?/gm, drop);
+}
+
 /** Trailing punctuation that already ends a sentence. */
 const ENDS_SENTENCE = /[.!?:;]\s*$/;
 
@@ -79,15 +108,7 @@ export function speakable(input: string): string {
   text = text.replace(/\bhttps?:\/\/\S+/g, " a link ");
   text = text.replace(/\bwww\.[^\s<>()]+/gi, " a link ");
 
-  // tables: a grid is hopeless aloud, and the separator row is pure noise
-  text = text.replace(/^\s*\|?[\s:-]*\|[\s|:-]*$/gm, "");
-  text = text.replace(/^\s*\|(.+)\|\s*$/gm, (_m, row: string) =>
-    row
-      .split("|")
-      .map((cell) => cell.trim())
-      .filter(Boolean)
-      .join(", "),
-  );
+  text = flattenTables(text);
 
   // inline code: keep short identifiers (they carry meaning), drop long ones
   text = text.replace(/`([^`\n]+)`/g, (_m, code: string) => (code.length <= 40 ? code : " that snippet "));
@@ -97,11 +118,7 @@ export function speakable(input: string): string {
     ENDS_SENTENCE.test(head) ? head : `${head.trim()}.`,
   );
 
-  // list scaffolding: the marker is visual, the pause is what matters
-  text = text.replace(/^\s*[-*+]\s+/gm, "");
-  text = text.replace(/^\s*\d+[.)]\s+/gm, "");
-  text = text.replace(/^\s*>\s?/gm, "");
-  text = text.replace(/^\s*(?:[-*_]\s*){3,}$/gm, "");
+  text = stripListMarkers(text);
 
   // emphasis / strikethrough markers
   text = text.replace(/(\*\*|__)(.*?)\1/g, "$2");

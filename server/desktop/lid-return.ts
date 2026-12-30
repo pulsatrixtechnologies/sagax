@@ -46,7 +46,7 @@ const MISMATCH = "the copy on the computer does not read back as sent";
 /** The rule that keeps a file on the server, and the path it judged. */
 type HeldBy = LidRule & { path: string };
 type FileState = { declined?: boolean; saved?: boolean; queued?: boolean; again?: boolean; intended?: string; n?: number; at?: string; refused?: string; rule?: HeldBy; told?: true };
-type Journal = { files: Record<string, FileState>; denied?: string; deniedTold?: true };
+type Journal = { files: Record<string, FileState>; denied?: string; deniedTold?: true; updateTold?: true };
 
 /** The computer could not be reached, or the person's setting refused it. */
 class Unreachable extends Error {
@@ -126,22 +126,32 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
   if (bundle.person !== input.person || bundle.computerId !== input.computerId || bundle.threadId !== basename(dirname(dirname(directory))) || !bundle.botId || !bundle.returns) return;
   const where = { person: input.person, botId: bundle.botId, threadId: bundle.threadId };
   const journal = loadJournal(directory, atRest);
-  // A reconnect while still online belongs to the same wake.
-  if (!input.selected && journal.denied === input.wakeId && input.access() === "ask") {
-    const queued = bundle.returns.filter(file => journal.files[file.path]?.queued);
-    if (!queued.length) return;
-    input = { ...input, selected: new Set(queued.map(file => file.path)) };
-  }
   const context: Context = { botId: bundle.botId, threadId: bundle.threadId, answers };
   const send = (operation: DesktopBridgeOperation) => input.send(operation, context).catch((error: unknown) => { throw new Unreachable(error); });
 
   const save = () => saveJournal(directory, journal, bundle.threadId, atRest);
   const note = (file: LidFileReturn, state: FileState) => {
     journal.files[file.path] = { ...journal.files[file.path], ...state };
+    if (state.intended !== undefined) delete journal.files[file.path]!.rule;
     save();
   };
   const open = () => !input.host || input.host.threadOpen(where);
   if (!open()) { removeBundle(directory); return; }
+  if (input.updateRequired) {
+    if (!journal.updateTold && bundle.returns.some(file => !journal.files[file.path]?.at)) {
+      input.host?.announce({ ...where, report: { computer: input.computer, returned: [], keptBoth: [], refused: [], updateRequired: true } });
+      journal.updateTold = true;
+      save();
+    }
+    return;
+  }
+  // A reconnect while still online belongs to the same wake.
+  if (!input.selected && journal.denied === input.wakeId && input.access() === "ask") {
+    tell(journal, bundle.returns, input, where, save);
+    const queued = bundle.returns.filter(file => journal.files[file.path]?.queued);
+    if (!queued.length) return;
+    input = { ...input, selected: new Set(queued.map(file => file.path)) };
+  }
   const candidates = bundle.returns.flatMap(file => {
     const state = journal.files[file.path];
     if (input.selected && !input.selected.has(file.path)) return [];
@@ -149,7 +159,7 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
     if (state?.at !== undefined || state?.saved || (state?.refused !== undefined && !state.queued && !upgraded)) return [];
     const meta = bundle.workspaceFiles.find(item => item.path === file.path)!;
     const parts = () => lidParts(directory, meta, atRest?.read);
-    const write: LidWrite = { ...where, path: state?.intended ?? file.to, content: meta.parts ? "" : parts().next().value ?? "", ...(meta.parts ? { parts } : {}), ...(file.encoding ? { encoding: file.encoding } : {}) };
+    const write: LidWrite = { ...where, startedBy: file.startedBy, path: state?.rule?.path ?? state?.intended ?? file.to, content: meta.parts ? "" : parts().next().value ?? "", ...(meta.parts ? { parts } : {}), ...(file.encoding ? { encoding: file.encoding } : {}) };
     return [{ file, write, before: state?.queued ? undefined : state?.rule }];
   });
   // Record a no for the whole list before another write can lose its connection.
@@ -169,7 +179,7 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
       const state = journal.files[file.path] ?? {};
       // The conversation was deleted meanwhile: nothing more is written, said or kept.
       if (!open()) { closed = true; break; }
-      const outcome = await returnFile({ send, platform: input.platform, note: (next) => note(file, next), review: (path) => review(candidate, path), open }, file, write, state, input.chunked);
+      const outcome = await returnFile({ send, access: input.access, platform: input.platform, note: (next) => note(file, next), review: (path) => review(candidate, path), open }, file, write, state, input.chunked);
       if (!outcome) {
         if (state.queued && open()) note(file, { queued: false, again: true, declined: true });
         continue;
@@ -220,6 +230,7 @@ function settled(before: FileState, outcome: { at: string } | { refused: string 
 }
 
 type FileRun = {
+  access: LidReturnInput["access"];
   send: (operation: DesktopBridgeOperation) => Promise<unknown>;
   platform: string;
   note: (state: FileState) => void;
@@ -261,16 +272,21 @@ async function returnFile(run: FileRun, file: LidFileReturn, write: LidWrite, st
     }
     return resultText("ok");
   };
-  let n = state.n ?? 1;
-  let candidate = state.intended ?? file.to;
+  // A separate rule may have held the next sibling before it was tried.
+  // Resume there without replaying the original path's approval.
+  let candidate = state.rule?.path ?? state.intended ?? file.to;
+  let n = (state.n ?? 1) + (candidate === (state.intended ?? file.to) ? 0 : 1);
   // A copy this very job may already have made: an earlier return noted this
   // name before it was cut, or the computer had taken the bot's own write.
-  let own = state.intended !== undefined || file.sent === true;
+  let own = state.intended === candidate || (candidate === file.to && file.sent === true);
   for (;;) {
     // The rules judge the path about to be written, the name beside a taken one too.
     const held = await run.review(candidate);
     if (held === "timeout" || !run.open()) return;
-    if (held) return { rule: held };
+    if (held) {
+      if (held.behavior === "deny" && run.access() === "always" && file.sent && candidate === file.to && await sameOnComputer(run.send, candidate, size, expected)) return { at: candidate };
+      return { rule: held };
+    }
     run.note({ intended: candidate, n });
     const result = await put(candidate);
     if (!result.isError) return (await sameOnComputer(run.send, candidate, size, expected)) ? { at: candidate } : { refused: MISMATCH };
@@ -309,6 +325,7 @@ async function sameOnComputer(send: FileRun["send"], path: string, size: number,
 
 /** Why a path is not sent to this computer at all, or null. */
 function destinationRefusal(to: string, platform: string): string | null {
+  if (to.endsWith("/") || (platform === "win32" && to.endsWith("\\"))) return "The destination is a folder.";
   if (platform !== "win32") return null;
   const reserved = to.split(/[/\\]/).find((part) => isWindowsReservedName(part));
   return reserved ? `"${plain(reserved)}" is a reserved device name on Windows` : null;
@@ -340,7 +357,9 @@ function tell(journal: Journal, returns: readonly LidFileReturn[], input: LidRet
   const waits = (state: FileState | undefined) => state?.at === undefined && state?.refused === undefined && state?.rule === undefined;
   if (denied) report.denied = returns.filter((file) => waits(journal.files[file.path])).length;
   if (fresh.length === 0 && !denied) return;
-  try { input.host?.announce({ ...where, report }); } catch { /* the files are back either way */ }
+  // Leave the settled entries untold if the conversation store fails.
+  // The next connection retries the announcement without another write.
+  input.host?.announce({ ...where, report });
   for (const state of fresh) state.told = true;
   if (denied) journal.deniedTold = true;
   try { save(); } catch { /* the bundle is gone, or goes next */ }
@@ -372,7 +391,7 @@ export function loadJournal(directory: string, atRest: LidAtRest | undefined): J
         ...(state.told === true ? { told: true as const } : {}),
       };
     }
-    return { files, ...(typeof raw?.denied === "string" ? { denied: raw.denied } : {}), ...(raw?.deniedTold === true ? { deniedTold: true as const } : {}) };
+    return { files, ...(raw?.updateTold === true ? { updateTold: true as const } : {}), ...(typeof raw?.denied === "string" ? { denied: raw.denied } : {}), ...(raw?.deniedTold === true ? { deniedTold: true as const } : {}) };
   } catch {
     return { files: {} };
   }

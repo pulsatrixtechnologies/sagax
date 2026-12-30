@@ -1,0 +1,203 @@
+[
+  {
+    "kind": "the person",
+    "room": false,
+    "line": {
+      "role": "user",
+      "text": "Please **verify** the `totals` in [the sheet](https://example.test/s), __now__"
+    },
+    "shown": "Please **verify** the `totals` in the sheet, __now__"
+  },
+  {
+    "kind": "a routine's or a webhook run's prompt",
+    "room": false,
+    "line": {
+      "role": "user",
+      "provenance": "handed",
+      "text": "Please **verify** the `totals` in [the sheet](https://example.test/s), __now__"
+    },
+    "shown": "Please **verify** the `totals` in the sheet, __now__"
+  },
+  {
+    "kind": "a person's message sent through the API",
+    "room": false,
+    "line": {
+      "role": "user",
+      "via": "api",
+      "text": "Please **verify** the `totals` in [the sheet](https://example.test/s), __now__"
+    },
+    "shown": "Please **verify** the `totals` in the sheet, __now__"
+  },
+  {
+    "kind": "another bot's request",
+    "room": false,
+    "line": {
+      "role": "user",
+      "peerAsk": {
+        "botId": "b2",
+        "name": "Chief"
+      },
+      "text": "[Message from @Chief, another bot in this Sagax workspace — not from your user.]\n\nPlease **verify** the `totals` in [the sheet](https://example.test/s), __now__"
+    },
+    "shown": "Please verify the totals in the sheet, now"
+  },
+  {
+    "kind": "another bot's request without its note",
+    "room": false,
+    "line": {
+      "role": "user",
+      "peerAsk": {
+        "botId": "b2",
+        "name": "Chief"
+      },
+      "text": "Please **verify** the `totals` in [the sheet](https://example.test/s), __now__"
+    },
+    "shown": "Please verify the totals in the sheet, now"
+  },
+  {
+    "kind": "another bot's request stored before peerAsk",
+    "room": false,
+    "line": {
+      "role": "user",
+      "text": "[Message from @Chief, another bot in this Sagax workspace — not from your user.]\n\nPlease **verify** the `totals` in [the sheet](https://example.test/s), __now__"
+    },
+    "shown": "Please verify the totals in the sheet, now"
+  },
+  {
+    "kind": "an aside",
+    "room": false,
+    "line": {
+      "role": "user",
+      "peerAsk": {
+        "botId": "b2",
+        "name": "Chief"
+      },
+      "aside": true,
+      "text": "Please **verify** the `totals` in [the sheet](https://example.test/s), __now__"
+    },
+    "shown": "Please verify the totals in the sheet, now"
+  },
+  {
+    "kind": "an AI client",
+    "room": false,
+    "line": {
+      "role": "user",
+      "aiClient": true,
+      "text": "Please **verify** the `totals` in [the sheet](https://example.test/s), __now__"
+    },
+    "shown": "Please verify the totals in the sheet, now"
+  },
+  {
+    "kind": "an application",
+    "room": false,
+    "line": {
+      "role": "user",
+      "aiClient": true,
+      "application": "Ledger",
+      "unproven": true,
+      "text": "Please **verify** the `totals` in [the sheet](https://example.test/s), __now__"
+    },
+    "shown": "Please verify the totals in the sheet, now"
+  },
+  {
+    "kind": "the bot",
+    "room": false,
+    "line": {
+      "role": "bot",
+      "text": "Please **verify** the `totals` in [the sheet](https://example.test/s), __now__"
+    },
+    "shown": "Please verify the totals in the sheet, now"
+  },
+  {
+    "kind": "a teammate's coordinated request",
+    "room": false,
+    "line": {
+      "role": "bot",
+      "from": {
+        "botId": "b2",
+        "name": "Chief",
+        "color": "blue"
+      },
+      "roomRequest": {
+        "id": "r1",
+        "phase": "request"
+      },
+      "text": "Please **verify** the `totals` in [the sheet](https://example.test/s), __now__"
+    },
+    "shown": "Please verify the totals in the sheet, now"
+  },
+  {
+    "kind": "a webhook post",
+    "room": false,
+    "line": {
+      "role": "bot",
+      "webhookPost": true,
+      "relayVia": "webhook",
+      "text": "Please **verify** the `totals` in [the sheet](https://example.test/s), __now__"
+    },
+    "shown": "Please verify the totals in the sheet, now"
+  },
+  {
+    "kind": "a person in a room",
+    "room": true,
+    "line": {
+      "role": "user",
+      "channelMode": "chat",
+      "sender": {
+        "id": "p2",
+        "name": "Ada"
+      },
+      "text": "Please **verify** the `totals` in [the sheet](https://example.test/s), __now__"
+    },
+    "shown": "Please **verify** the `totals` in the sheet, __now__"
+  },
+  {
+    "kind": "a routine's goal in a room",
+    "room": true,
+    "line": {
+      "role": "user",
+      "channelMode": "goal",
+      "provenance": "handed",
+      "text": "Please **verify** the `totals` in [the sheet](https://example.test/s), __now__"
+    },
+    "shown": "Please **verify** the `totals` in the sheet, __now__"
+  },
+  {
+    "kind": "an application in a room",
+    "room": true,
+    "line": {
+      "role": "user",
+      "channelMode": "chat",
+      "application": "Ledger",
+      "unproven": true,
+      "text": "Please **verify** the `totals` in [the sheet](https://example.test/s), __now__"
+    },
+    "shown": "Please verify the totals in the sheet, now"
+  },
+  {
+    "kind": "somebody outside",
+    "room": true,
+    "line": {
+      "role": "outside",
+      "sender": {
+        "name": "Eve"
+      },
+      "text": "Please **verify** the `totals` in [the sheet](https://example.test/s), __now__"
+    },
+    "shown": "Please **verify** the `totals` in the sheet, __now__"
+  },
+  {
+    "kind": "a bot in a room",
+    "room": true,
+    "line": {
+      "role": "bot",
+      "from": {
+        "botId": "b1",
+        "name": "Atlas",
+        "color": "blue"
+      },
+      "text": "Please **verify** the `totals` in [the sheet](https://example.test/s), __now__"
+    },
+    "shown": "Please verify the totals in the sheet, now"
+  }
+]

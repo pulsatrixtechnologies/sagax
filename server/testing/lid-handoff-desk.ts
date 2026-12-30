@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, realpathSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep, win32 } from "node:path";
 
 // @ts-expect-error the electron app is plain JS without declarations
 import { bridgeOperationError, executeBridgeOperation } from "../../electron/desktop-bridge.mjs";
@@ -137,7 +137,7 @@ export class Desk {
   has(...parts: string[]): boolean { return existsSync(this.path(...parts)); }
   text(...parts: string[]): string { return readFileSync(this.path(...parts), "utf8"); }
   /** Every file under this computer's folder, relative, sorted. */
-  files(): string[] { return walk(this.disk).map((file) => file.slice(this.disk.length + 1)).filter((file) => !file.startsWith(".attachments")).sort(); }
+  files(): string[] { return walk(this.disk).map((file) => deskFileName(this.disk, file)).filter((file) => !file.startsWith(".attachments")).sort(); }
   remove() { rmSync(this.disk, { recursive: true, force: true }); }
 }
 
@@ -149,11 +149,21 @@ function walk(dir: string): string[] {
   });
 }
 
+export function deskFileName(root: string, file: string, separator = sep): string {
+  return file.slice(root.length + 1).split(separator).join("/");
+}
+
+export function bundleDirectory(file: string): string | undefined {
+  return win32.basename(file) === "bundle.json" && !file.includes(".incoming") ? win32.dirname(file) : undefined;
+}
+
 /** Every bundle the server holds, whatever the folder layout. */
 export function bundlesOnServer(world: LidWorld): Array<{ directory: string; person?: string; computerId?: string; threadId?: string; botId?: string }> {
-  return walk(world.root).filter((file) => file.endsWith(`${"/"}bundle.json`) && !file.includes(".incoming")).map((file) => {
+  return walk(world.root).flatMap((file) => {
+    const directory = bundleDirectory(file);
+    if (!directory) return [];
     const bundle = JSON.parse(readFileSync(file, "utf8")) as Record<string, string | undefined>;
-    return { directory: file.slice(0, -"/bundle.json".length), person: bundle.person, computerId: bundle.computerId, threadId: bundle.threadId, botId: bundle.botId };
+    return { directory, person: bundle.person, computerId: bundle.computerId, threadId: bundle.threadId, botId: bundle.botId };
   });
 }
 

@@ -14,6 +14,7 @@ registerHooks({
   load(url, context, nextLoad) {
     if (url === mock) return { format: 'module', shortCircuit: true, source: `
       export * from ${jsLiteral(actual)};
+      import { desktopFolders } from '../computer/desktop-shared-folder.ts';
       import { SHARED_LOCAL_VM_TARGET } from ${jsLiteral(actual)};
       import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
       const file = ${jsLiteral(state)};
@@ -33,9 +34,11 @@ registerHooks({
         const missing = !(await containerComputerExists('podman', target));
         const stopped = read().stopped?.includes(target.key);
         const ready = !missing && !stopped && !read().failed;
-        return { runtime: 'podman', daemonUp: true, image: true, create_supported: true, managed: !missing,
+        return { shared_folders: desktopFolders(target.key), runtime: 'podman', daemonUp: true, image: true, create_supported: true, managed: !missing,
           container: missing ? 'missing' : stopped ? 'stopped' : 'running', ready,
           imageMatches: true, network: 'loopback', security: 'hardened', persistence: 'durable', resumable: Boolean(stopped),
+          // A desktop without a shared folder reports null so the real resume check can distinguish it from an unavailable folder.
+          shared_folder: null, shared_folder_guest_path: "/mnt/shared",
           stopped_at: stopped ? read().stoppedAt : null, problem: ready ? null : 'fixture desktop unavailable',
           // a fixture that names its boots (state.boots) reports the running desktop's, as a runtime does
           started_at: !missing && !stopped ? read().boots?.[target.key] ?? null : null,

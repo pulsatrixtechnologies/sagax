@@ -4,6 +4,7 @@
 import { createElement, act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readPersonalSections, writePersonalSections, EMPTY_PERSONAL_SECTIONS } from "@/lib/personal-sections";
 import { initialState } from "@/state/store";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -12,7 +13,7 @@ const fixture = vi.hoisted(() => ({ session: { kind: "session", id: "s", label: 
 vi.mock("@/lib/session", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/session")>()), readSessionState: async () => fixture.session }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
-  return { ...original, useStore: () => ({ state: { ...original.initialState, bots: [] }, dispatch: vi.fn() }), api: vi.fn(async () => ({ collaborations: [], queued: [], running: [] })) };
+  return { ...original, useStore: () => ({ state: { ...original.initialState, bots: [] }, dispatch: vi.fn() }), api: vi.fn(async () => ({ occupancy: {}, collaborations: [], queued: [], running: [] })) };
 });
 vi.mock("@/lib/perspicax-org", () => ({ usePerspicaxOrg: () => ({ id: "org" }) }));
 vi.mock("./remote-session/AddComputerDialog", () => ({ AddComputerDialog: (props: { onClose: () => void }) => createElement("div", { "data-add-computer-dialog": "", role: "dialog" }, createElement("button", { "data-close": "", onClick: props.onClose })) }));
@@ -60,4 +61,54 @@ describe("Team map computer button", () => {
     expect(host.querySelector("[data-add-computer-dialog]")).not.toBeNull();
     act(() => root.unmount());
   });
+});
+
+it("lets a member remove all empty personal teams from one customizable menu item", async () => {
+  writePersonalSections({ sections: [
+    { name: "North", items: [] }, { name: "South", items: [] }, { name: "West", items: ["bot:b1"] },
+  ] });
+  const root = await render();
+  try {
+    const selector = '[data-ui-id="work.teamMenu.removeEmpty"] button';
+    const entry = host.querySelector<HTMLButtonElement>(selector);
+    expect(entry?.textContent).toContain("Remove empty teams");
+    await act(async () => { entry!.click(); });
+    expect(readPersonalSections()?.sections).toEqual([{ name: "West", items: ["bot:b1"] }]);
+    expect(host.querySelector(selector)).toBeNull();
+    expect(host.querySelector("[role=status]")?.textContent).toContain("2 teams removed");
+  } finally {
+    act(() => root.unmount());
+    writePersonalSections(EMPTY_PERSONAL_SECTIONS);
+  }
+});
+
+it("opens Customize on a team command and retains keyboard focus after hiding and restoring it", async () => {
+  const { UiCustomizeProvider, UiCustomizeChrome, UiCustomizeContextMenu } = await import("./ui-customize");
+  writePersonalSections({ sections: [{ name: "North", items: [] }] });
+  const root = createRoot(host);
+  const find = (selector: string) => document.querySelector<HTMLElement>(selector)!;
+  try {
+    await act(async () => root.render(createElement(UiCustomizeProvider, null,
+      createElement(TeamMapPage), createElement(UiCustomizeChrome), createElement(UiCustomizeContextMenu))));
+    const menu = find("[data-team-map-add]");
+    menu.setAttribute("open", "");
+    await act(async () => {
+      find('[data-ui-movable="removeEmpty"] button').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+    });
+    await act(async () => find("[data-ui-customize-menu-action]").click());
+    menu.setAttribute("open", "");
+    const hide = find('[data-ui-movable-hide="removeEmpty"]');
+    expect(hide.closest("[data-ui-movable]")?.classList.contains("w-full")).toBe(true);
+    hide.focus();
+    await act(async () => hide.click());
+    expect(document.activeElement?.getAttribute("data-ui-zone")).toBe("teamMenu");
+    const restore = find('[data-ui-customize-restore="removeEmpty"]');
+    restore.focus();
+    await act(async () => restore.click());
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    expect(document.activeElement).toBe(find("[data-team-map-add] summary"));
+  } finally {
+    act(() => root.unmount());
+    writePersonalSections(EMPTY_PERSONAL_SECTIONS);
+  }
 });

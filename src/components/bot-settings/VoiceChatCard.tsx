@@ -171,7 +171,7 @@ function VoiceChoice({ bot, voices, selected, fallbackLabel, speed, speeds, disa
 }
 
 export function VoiceChatCard({ bot, onPatch, readOnly = false }: { bot: Bot; onPatch: (patch: VoiceChatPatch) => void; readOnly?: boolean }) {
-  const { speaking, selectedVoice, voiceOptions, voices: listed, offeredTts, view } = useVoicePicker(bot.id);
+  const { speaking, selectedVoice, voiceOptions, voices: listed, offeredTts, view } = useVoicePicker(bot.id, bot.voice);
   const voices = voiceOptions.map(({ value, label }) => {
     const entry = listed?.find((candidate) => candidate.id === value);
     return { id: value, label: entry?.description && !entry.own ? entry.label : label, blurb: entry?.description ?? "" };

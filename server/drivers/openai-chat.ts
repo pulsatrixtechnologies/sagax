@@ -5,6 +5,8 @@ import { createHash } from "node:crypto";
 import type { ProviderInstance, RuntimeEvent, RuntimeEventListener, SendTurnInput, TurnAccessInput } from "../contracts.ts";
 import { newEventId } from "../contracts.ts";
 import { chatUserContent } from "./chat-images.ts";
+import type { ChatContentPart } from "./chat-images.ts";
+import { chatAudio } from "./chat-audio.ts";
 import { promptHalves, sectionDelta, sectionFingerprints, volatileContextNote, volatileSectionsUpdate, withContextNote } from "./prompt-split.ts";
 import { ChatProtocolError } from "./openai-chat-protocol.ts";
 import { createChatToolApproval } from "./chat-tool-approval.ts";
@@ -24,6 +26,7 @@ import { turnClockNote, turnClockNow } from "../turns/turn-clock.ts";
 import { effortForTurn } from "../turns/turn-effort.ts";
 import { createSentTurns, emptySentReplay, placeSentTurn, replayedMessages, sentTo, sentTurn, type SentReplay, type SentTurn } from "./openai-chat-replay.ts";
 import { createPrefixWarm } from "./openai-chat-prefix-warm.ts";
+import { openAIReplacement } from "./openai-retired-models.ts";
 
 export { ModelUnsupportedError } from "./openai-chat-completion.ts";
 
@@ -161,6 +164,29 @@ export function oneShotOpenAIChatTurn(access: TurnAccessInput | undefined): Send
   return access ? { threadId: "one-shot", text: "", access } as SendTurnInput : undefined;
 }
 
+/** The newest user message as the provider sees it: the words, plus a
+ * recording beside them when the model listens. `textOnly` is the plain-text
+ * rendering (a note when a text-only model gets images) the replayed
+ * history uses. */
+function userContentFor(
+  turn: SendTurnInput,
+  userTurn: SendTurnInput,
+  computerUse: boolean | undefined,
+  seesImages: (turn: SendTurnInput) => boolean,
+  seesAudio: (turn: SendTurnInput) => boolean,
+): { content: string | ChatContentPart[]; textOnly: (text: string) => string } {
+  const textOnly = (text: string) => !computerUse || seesImages(turn) || !turn.images?.length ? text
+    : `${text}\n\n${TEXT_ONLY_ATTACHMENT_NOTE}`;
+  const plain = computerUse && seesImages(turn) ? chatUserContent(userTurn) : textOnly(userTurn.text);
+  // A model that listens receives the recording beside the words; one that
+  // does not keeps the text, tag and transcript it had.
+  const heard = seesAudio(userTurn) && userTurn.audios?.length ? userTurn.audios.map(chatAudio) : [];
+  const content = heard.length
+    ? [...(Array.isArray(plain) ? plain : [{ type: "text" as const, text: plain }]), ...heard]
+    : plain;
+  return { content, textOnly };
+}
+
 /** Shared runtime for the three providers that speak OpenAI chat completions. */
 export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>): ProviderInstance {
   const { input } = options;
@@ -284,23 +310,27 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
   const toolList = createChatToolList({ localModel: options.localModel, defaultModel: () => options.models().default });
   const complete = toolList.measured(createChatCompletions(options, auth).complete);
 
-  /** A model refused for conversations leaves the catalog for good (this
-   * process); the next one to try is the catalog's default, else its first
-   * row, never one already refused or tried in this turn. */
+  /** A refusal leaves the catalog. Next is the vendor replacement on this address, else the default, else the first row not already refused or tried. */
   const refuseModel = (model: string) => {
     unsupportedModels.add(model);
     options.onModelUnsupported?.(model);
   };
-  const nextModel = (tried: ReadonlySet<string>): string | undefined => {
+  const nextModel = (tried: ReadonlySet<string>, refused?: string): string | undefined => {
     if (!options.modelFallback) return undefined;
     const catalog = options.models();
-    const usable = (id: string) => !unsupportedModels.has(id) && !tried.has(id);
+    const usable = (id: string) => Boolean(id) && (catalog.default === id || catalog.options.some((option) => option.id === id))
+      && !unsupportedModels.has(id) && !tried.has(id);
+    const replacement = refused ? openAIReplacement(options.apiUrl, refused) : null;
+    if (replacement && usable(replacement)) return replacement;
     if (catalog.default && usable(catalog.default)) return catalog.default;
     return catalog.options.find((option) => usable(option.id))?.id;
   };
 
   const seesImages = (turn: SendTurnInput) =>
     options.imageInput?.(turn.model || options.models().default) ?? true;
+  // Audio is the other way round: a model hears only when its row says so.
+  const seesAudio = (turn: SendTurnInput) =>
+    options.audioInput?.(turn.model || options.models().default) ?? false;
   const messagesFor = (turn: SendTurnInput, apiKey: string, readAhead = false): OpenAIChatMessage[] => {
     // The system message is the head of the resent prefix, so only the
     // stable half belongs there: a volatile edit must not re-price the
@@ -333,10 +363,8 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     const sectionsRecord = !note || !current ? undefined
       : sectionsNote === null ? { full: true, prints: current as Record<string, string | null> }
       : { full: false, prints: sectionDelta(current, replay.sections ?? {}, Boolean(turn.mentionTurn)) };
-    const textOnly = (text: string) => !options.computerUse || seesImages(turn) || !turn.images?.length ? text
-      : `${text}\n\n${TEXT_ONLY_ATTACHMENT_NOTE}`;
     const userTurn = note ? { ...turn, text: withContextNote(note, turn.text) } : turn;
-    const content = options.computerUse && seesImages(turn) ? chatUserContent(userTurn) : textOnly(userTurn.text);
+    const { content, textOnly } = userContentFor(turn, userTurn, options.computerUse, seesImages, seesAudio);
     const kept = turn.recalled ? turn.text.replace(`${turn.recalled}\n\n`, "") : turn.text;
     const replayed = textOnly(withContextNote(note, kept));
     const system = halves.stable ?? turn.system;
@@ -415,6 +443,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
       capabilities: { ...(options.computerUse ? { computerMcp: options.tools !== false,
         localComputerMcp: options.tools !== false,
         browserMcp: options.tools !== false, nativeImageInput: true, images: true } : {}),
+        ...(options.audioInput ? { nativeAudioInput: true } : {}),
         // Its tool loop only reaches MCP servers; nothing runs on this machine.
         withholdsHostTools: true,
         sessionModelSwitch: "in-session", customMcp: options.tools !== false, agentsMcp: options.tools !== false,
@@ -485,7 +514,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     generateText: async (prompt, { signal, onUsage, model: requested, botModel, system, onDelta, maxTokens, access, background } = {}) => {
       let model = requested ?? options.generateModel?.() ?? botModel ?? options.models().default;
       const tried = new Set<string>([model]);
-      if (options.modelFallback && unsupportedModels.has(model)) model = nextModel(tried) ?? model;
+      if (options.modelFallback && unsupportedModels.has(model)) model = nextModel(tried, model) ?? model;
       const messages: OpenAIChatMessage[] = [
         ...(system ? [{ role: "system" as const, content: system }] : []),
         { role: "user", content: prompt },
@@ -521,7 +550,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
           // A helper on a refused model goes on with the next one, as a turn does.
           if (!(error instanceof ModelUnsupportedError) || streamed || signal?.aborted) throw error;
           refuseModel(model);
-          const next = tried.size <= MAX_MODEL_SWITCHES ? nextModel(tried) : undefined;
+          const next = tried.size <= MAX_MODEL_SWITCHES ? nextModel(tried, model) : undefined;
           if (!next) throw new ChatProtocolError(noModelLeftMessage(model));
           model = next;
         }

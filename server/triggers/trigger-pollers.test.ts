@@ -25,6 +25,10 @@ let refuseLogin = false;
 
 beforeAll(async () => {
   server = createServer((socket) => {
+    // A client can close before the fake server finishes its LOGOUT reply.
+    socket.on("error", (error: NodeJS.ErrnoException) => {
+      if (error.code !== "ECONNRESET" || !socket.writableEnded) throw error;
+    });
     socket.write("* OK fake IMAP ready\r\n");
     let buffer = "";
     socket.on("data", (chunk) => {

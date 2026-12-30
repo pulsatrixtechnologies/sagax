@@ -25,8 +25,10 @@
 // same list Today and the connector read: the app builds none from the
 // conversation. An item of a kind this app does not know is drawn with its
 // text, and "See in the conversation" opens its conversation.
+import { useChatBubbleWidthClasses } from "@/lib/chat-bubble-width";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { ChevronDown, ChevronUp, CornerLeftUp } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -60,7 +62,7 @@ const FOLDED_TEXT_MAX = 72;
  * the server's list for this conversation, `threadId` the conversation on
  * screen, `fresh` its transcript in the store and `approvals` its live
  * approvals, which add who asked (src/lib/pinned-waiting.ts). */
-export function usePinnedWaiting(served: readonly ServedWaitingItem[], threadId = "", fresh: readonly Message[] = [], approvals: readonly Pending[] = [], inlineApprovals = false) {
+export function usePinnedWaiting(served: readonly ServedWaitingItem[], threadId = "", fresh: readonly Message[] = [], approvals: readonly Pending[] = [], inlineApprovals = false, inlineQuestions = false) {
   // #4438: an item answered here leaves at once, before the server's list
   // is read again, even when its card lives where the store has not loaded
   // it; the list dropping it forgets it, a failed answer brings it back
@@ -71,7 +73,8 @@ export function usePinnedWaiting(served: readonly ServedWaitingItem[], threadId 
   const answered = stillListed(answeredHere, served);
   const hidden = stillListed(hiddenHere, served);
   const open = pinnedItemsFrom(served, threadId, fresh, approvals, answered);
-  const waiting = open.filter((item) => !hidden.has(item.key));
+  const questions = inlineQuestions ? open.filter(item => item.kind === "question") : [];
+  const waiting = open.filter((item) => !hidden.has(item.key) && !(inlineQuestions && item.kind === "question"));
   const approvalItems = inlineApprovals ? waiting.filter((item) => item.kind === "approval") : [];
   const items = inlineApprovals ? waiting.filter((item) => item.kind !== "approval") : waiting;
   // Alike cards fold under the newest. `items` stays the full list so the
@@ -88,6 +91,7 @@ export function usePinnedWaiting(served: readonly ServedWaitingItem[], threadId 
   const current = groups[index]?.visible;
   return {
     items,
+    inlineQuestions: questions,
     // #9817: an item hidden from the pin still waits, so it still counts
     sole: open.length === 1,
     groups,
@@ -172,9 +176,12 @@ export function PinnedWaitingCard({
   const dispatch = useStoreDispatch();
   const getState = useStoreGetter();
   const showThreads = useShowThreads();
+  const { questionBubble } = useInterfaceLayout();
+  const widths = useChatBubbleWidthClasses();
   const { groups, index, current, go, collapsed, setCollapsed } = pinned;
   const folded = current ? groups[index]?.folded ?? [] : [];
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const focusFold = useRef(false);
   if (!current) return null;
   const groupOpen = openKey === current.key;
   const app = current.kind === "question" && current.message.card?.personOnly ? current.message.card.title : undefined;
@@ -191,7 +198,16 @@ export function PinnedWaitingCard({
   const foldButton = (
     <button
       type="button"
-      onClick={() => setCollapsed(!collapsed)}
+      ref={(button) => {
+        if (button && focusFold.current) {
+          focusFold.current = false;
+          button.focus({ preventScroll: true });
+        }
+      }}
+      onClick={(event) => {
+        focusFold.current = event.detail === 0;
+        setCollapsed(!collapsed);
+      }}
       aria-expanded={!collapsed}
       aria-label={collapsed ? t("pinned.expand") : t("pinned.collapse")}
       data-pinned-fold=""
@@ -271,7 +287,7 @@ export function PinnedWaitingCard({
       aria-label={t("pinned.aria", { name })}
       ref={dockPinned}
       data-pinned-waiting="open"
-      className={openFrame}
+      className={cn(openFrame, questionBubble && current.kind === "question" && widths.fit)}
     >
       {current.kind === "other" ? (
         // #3543: a kind this app does not know: its text, and its

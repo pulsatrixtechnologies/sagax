@@ -68,6 +68,24 @@ afterEach(() => {
 });
 
 describe("waits and check-backs on the routine calendar", () => {
+  it.each([["calendarWaits", CHECK], ["calendarCheckBacks", WAIT]] as const)("hides only %s without cancelling anything", async (piece, kept) => {
+    const key = `sagax.${piece}.v1`;
+    try {
+      await act(async () => {
+        localStorage.setItem(key, "off");
+        window.dispatchEvent(new StorageEvent("storage", { key }));
+      });
+      expect(cards()).toHaveLength(1);
+      expect(cards()[0]).toContain(kept.label);
+    } finally {
+      await act(async () => {
+        localStorage.removeItem(key);
+        window.dispatchEvent(new StorageEvent("storage", { key }));
+      });
+    }
+    expect(cards()).toHaveLength(2);
+  });
+
   it("draws each with what it is and whose it is", () => {
     expect(cards()).toHaveLength(2);
     expect(cards()[0]).toContain("the export file");

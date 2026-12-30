@@ -45,19 +45,20 @@ const REVIEWED: Record<string, string> = {
   "server/index-leaves/startProactiveWake.ts: routines.enqueueProactive({ botId, name, prompt, proactive, ...(person ? { runAs: person } : {}) })": "a wake for the bot's owner, or the person of the run that failed",
   "server/index-leaves/undoAppliedChange.ts: routineRequests.undo({ botId, threadId, requestId, actorPrincipalId })": ASKED,
   "server/index-leaves/updateRoutinePathsAfterTidy.ts: routines.update(routine.id, { ...(promptChanged ? { prompt } : {}), ...(precheckChanged ? { precheck } : {}) })": "the paths of moved files, for the person it already runs as",
-  "server/index.ts: routines.create(body, request, opts)": "the routine routes: the person signed in (routineActor)",
+  "server/host/teams-routes.ts: routines.create(body, request, opts)": "the routine routes: the person signed in (routineActor)",
   "server/index.ts: routines.create(input)": NEW_BOT,
-  "server/index.ts: routines.create(input, undefined, runAs ? { runAs } : undefined) x3": PROACTIVE,
-  "server/index.ts: routines.enqueueWebhook(input)": TRIGGER,
-  "server/index.ts: routines.runNow(id, request, startedBy)": "the routine routes, after mayRunRoutineNow",
+  "server/host/tools-wiring.ts: routines.create(input, undefined, runAs ? { runAs } : undefined) x3": PROACTIVE,
+  "server/host/messaging-wiring.ts: routines.enqueueWebhook(input)": TRIGGER,
+  "server/host/teams-routes.ts: routines.runNow(id, request, startedBy)": "the routine routes, after mayRunRoutineNow",
   'server/index.ts: routines.runNow(routine.id, undefined, "person")': "the fix card, after mayRunRoutineNow",
-  'server/index.ts: routines.runNow(routineId, undefined, "person")': "the organization console, an admin",
-  "server/index.ts: routines.runNow(routineId, undefined, routineRerunStartedBy(…), undefined, prior ? botmailConfined.setOff({ runs: [prior] }) : setOff)": "the same run again, on another engine",
+  'server/host/organization-wiring.ts: routines.runNow(routineId, undefined, "person")': "the organization console, an admin",
+  "server/host/engines-wiring.ts: routines.runNow(routineId, undefined, routineRerunStartedBy(…), undefined, prior ? botmailConfined.setOff({ runs: [prior] }) : setOff)": "the same run again, on another engine",
   "server/internal-routes/host.ts: routines.runNow(routineId, undefined, startedBy, investigation?.routineId === routineId ? investigation.id : undefined)": "run_routine, after speakerMayRunRoutineNow",
-  "server/index.ts: routines.update(id, patch) x4": "the three proactive routines (server/proactive), and the routines of a bot being made",
+  "server/host/tools-wiring.ts: routines.update(id, patch) x3": "the three proactive routines (server/proactive)",
+  "server/index.ts: routines.update(id, patch)": "the routines of a bot being made",
   "server/index.ts: routines.update(id, { prompt })": "the \"always\" lines leave the instructions; nothing is added",
-  "server/index.ts: routines.update(routineId, { enabled }) x2": SWITCH,
-  "server/index.ts: routines.update(routineId, { schedule })": SWITCH,
+  "server/host/organization-wiring.ts: routines.update(routineId, { enabled }) x2": SWITCH,
+  "server/host/engines-wiring.ts: routines.update(routineId, { schedule })": SWITCH,
   "server/mail/inbound-area.ts: routines.enqueueWebhook({ webhookId, webhookName, prompt, own, botId, runOn, deliveryId, receivedAt, routineId })": TRIGGER,
   "server/org/org-library.ts: routines.update(routine.routineId, { enabled })": SWITCH,
   "server/packages/package-import.ts: routines.create(input)": NEW_BOT,
@@ -145,9 +146,9 @@ describe("every path that writes or starts a routine says for whom", () => {
   });
 
   it("the server hands the request service the app's own rules, and every turn its person", () => {
-    const index = read("server/index.ts");
+    const messaging = read("server/host/messaging-wiring.ts");
     const internalRoutes = read("server/internal-routes/host.ts");
-    expect(index).toContain("asker: createRoutineAsker({ organization: turnPersonDeps.organization, mayRunRoutinesOf: principalMayRunRoutine, mayRunNow: speakerMayRunRoutineNow })");
+    expect(messaging).toContain("asker: createRoutineAsker({ organization: turnPersonDeps.organization, mayRunRoutinesOf: principalMayRunRoutine, mayRunNow: speakerMayRunRoutineNow })");
     expect(internalRoutes).toContain("submitRoutine: createRoutineTurnSubmit(routineRequests, { ...turnPersonDeps, turnPerson })");
     expect(internalRoutes).toContain("resolveRoutine: createRoutineTurnRule(routineRequests, { ...turnPersonDeps, turnPerson })");
     // one reading of whose turn it is, for folders and routines

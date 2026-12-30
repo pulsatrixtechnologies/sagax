@@ -22,9 +22,9 @@ import {
   ROUTINE_UNREACHABLE_RETRIED,
   ROUTINE_UNREACHABLE_RETRY_MS,
   ROUTINE_UNREACHABLE_SKIPPED,
+  ROUTINE_RESTARTED,
   RoutineManager,
   routineAskAction,
-  routineEndsOnAnnouncement,
   routineRerunStartedBy,
   routineWaitingLine,
   troubleToolKey,
@@ -38,7 +38,6 @@ import {
   type RoutineManagerOptions,
   type RoutineRun,
   type RoutineSchedule,
-  routineItemGone,
 } from "./routines.ts";
 
 const dirs: string[] = [];
@@ -655,6 +654,81 @@ describe("a run left waiting for the person", () => {
     expect(h.interruptedTurns).toEqual([]);
     expect(h.manager.listRuns().map((run) => run.status)).toEqual(["missed", "waiting"]);
     expect(h.started).toHaveLength(1);
+  });
+
+  it.each(["needs-input", "paused"] as const)("keeps a room goal that is %s waiting through a restart, and still fails one that is working", async (goalStatus) => {
+    const h = harness(monday);
+    const asking = h.manager.create({ ...daily, name: "Team check", target: "room-goal", botId: "chief-1", groupId: "room-1" });
+    const working = h.manager.create({ ...daily, name: "Team build", target: "room-goal", botId: "chief-1", groupId: "room-2" });
+    h.setNow(asking.nextRunAt!);
+    await h.manager.tick();
+    const waiting = h.manager.listRuns().find((run) => run.routineId === asking.id)!;
+    const running = h.manager.listRuns().find((run) => run.routineId === working.id)!;
+    expect(h.manager.finishGoalRun(waiting.id, goalStatus, "Which launch date?")).toMatchObject({ status: "waiting", goalStatus });
+
+    const restarted = new RoutineManager(h.options);
+    expect(restarted.listRuns().find((run) => run.id === waiting.id)).toMatchObject({
+      status: "waiting",
+      goalStatus,
+      attention: "Which launch date?",
+    });
+    expect(restarted.listRuns().find((run) => run.id === running.id)).toMatchObject({
+      status: "failed",
+      goalStatus: "failed",
+      error: ROUTINE_RESTARTED,
+    });
+    expect(h.failed.map((run) => run.id)).toEqual([running.id]);
+  });
+
+  it.each(["needs-input", "paused"] as const)("starts the wait clock once when an older room goal is %s and has no clock yet", async (goalStatus) => {
+    const h = harness(monday);
+    const routine = h.manager.create({
+      ...daily,
+      target: "room-goal",
+      groupId: "room-1",
+      botId: "chief-1",
+      schedule: { type: "interval", everyMinutes: 15, anchorAt: monday },
+    });
+    const first = routine.nextRunAt!;
+    h.setNow(first);
+    await h.manager.tick();
+    const goal = h.manager.listRuns()[0]!;
+    h.manager.finishGoalRun(goal.id, goalStatus, "Which launch date?");
+    // Freeze this manager so its queued pass cannot write the clock back after the file is edited.
+    h.manager.pause();
+    const disk = JSON.parse(readFileSync(h.options.file!, "utf8")) as { runs: Array<{ id: string; waitingSince?: number }> };
+    const stored = disk.runs.find((run) => run.id === goal.id)!;
+    delete stored.waitingSince;
+    writeFileSync(h.options.file!, JSON.stringify(disk));
+
+    const boot = first + minutes(1);
+    h.setNow(boot);
+    const upgraded = new RoutineManager(h.options);
+    expect(upgraded.listRuns()[0]).toMatchObject({
+      status: "waiting",
+      goalStatus,
+      waitingSince: boot,
+      attention: "Which launch date?",
+    });
+    upgraded.pause();
+    h.setNow(first + minutes(10));
+    const restarted = new RoutineManager(h.options);
+    expect(restarted.listRuns()[0]!.waitingSince).toBe(boot);
+
+    h.setNow(first + minutes(15));
+    await restarted.tick();
+    h.setNow(first + minutes(30));
+    await restarted.tick();
+    expect(h.startedGoals).toHaveLength(1);
+    expect(restarted.listRoutines()[0]!.skippedRuns).toBe(2);
+    h.setNow(first + minutes(45));
+    await restarted.tick();
+    expect(restarted.listRuns().find((run) => run.id === goal.id)).toMatchObject({
+      status: "cancelled",
+      goalStatus: "stopped",
+      error: ROUTINE_SUPERSEDED,
+    });
+    expect(h.startedGoals).toHaveLength(2);
   });
 });
 
@@ -6020,60 +6094,6 @@ describe("truthful run endings and stranded waits (2026-11-01)", () => {
     expect(isRoutineProblemRun(run)).toBe(true);
   });
 
-  it("tells an announcement from a report", () => {
-    expect(routineEndsOnAnnouncement("Je vais vérifier les factures en retard.")).toBe(true);
-    expect(routineEndsOnAnnouncement("Let me check the backups first.")).toBe(true);
-    expect(routineEndsOnAnnouncement("Okay, I'll start with the agreements.")).toBe(true);
-    expect(routineEndsOnAnnouncement("I'll note it: done, 3 invoices sent.")).toBe(false);
-    expect(routineEndsOnAnnouncement("Checked 12 invoices; 2 lack a PO.")).toBe(false);
-    expect(routineEndsOnAnnouncement("Je vais te laisser savoir : aucune facture en retard.")).toBe(false);
-    expect(routineEndsOnAnnouncement(`I'll summarize. ${"x".repeat(400)}`)).toBe(false);
-    expect(routineEndsOnAnnouncement(undefined)).toBe(false);
-    // #3990: leaving an item is a decision, the run's outcome
-    expect(routineEndsOnAnnouncement("I'll leave it: nothing urgent, and it is no longer in the inbox.")).toBe(false);
-    expect(routineEndsOnAnnouncement("I'll let it be for now.")).toBe(false);
-    expect(routineEndsOnAnnouncement("Je vais le laisser : rien d'urgent.")).toBe(false);
-    expect(routineEndsOnAnnouncement("Je vais laisser ça là. Il n'est plus dans la boîte.")).toBe(false);
-    // a leave or let followed by work still announces it
-    for (const said of [
-      "I'll let them know.",
-      "I'll let them know about the overdue invoices.",
-      "Je vais laisser un commentaire sur le billet.",
-      "Je vais les laisser savoir.",
-      "I'll let it run and check back later.",
-      "Je vais le laisser rouler puis je reviens.",
-      "Ok, I'll let that finish then send the report.",
-    ]) expect(routineEndsOnAnnouncement(said), said).toBe(true);
-  });
-
-  it("#3990: a run that decides there is nothing to do, or asks the person to say, announces nothing", () => {
-    for (const said of [
-      "I'll skip it: nothing urgent, and it is no longer in the inbox.",
-      "I'll ignore this one: it needs no answer from me.",
-      "I'll pass on this one.",
-      "I'll keep watching.",
-      "I'll check again at the next run.",
-      "I'll wait for the next message.",
-      "Let me know if you need anything else.",
-      "Ok, let me know if the client calls back.",
-      "Laisse-moi savoir si tu veux que je relance le client.",
-      "Je vais m'abstenir : rien d'urgent.",
-      "Je vais ignorer ce message.",
-      "Je vais ne rien faire de plus.",
-      "Je vais continuer à surveiller.",
-      "Je vais revérifier à la prochaine passe.",
-      "Je vais attendre la suite.",
-    ]) expect(routineEndsOnAnnouncement(said), said).toBe(false);
-    // a skip or a wait followed by work still announces it
-    for (const said of [
-      "I'll skip the duplicates and send the rest.",
-      "I'll wait for the backup to finish, then report.",
-      "Let me check the backups first.",
-      "Je vais attendre la fin de la copie puis envoyer le rapport.",
-      "Je vais ignorer les doublons et traiter le reste.",
-    ]) expect(routineEndsOnAnnouncement(said), said).toBe(true);
-  });
-
   it("a tool that failed then succeeded is a clean run", async () => {
     const h = harness(start);
     const routine = h.manager.create(input());
@@ -6491,8 +6511,6 @@ describe("truthful run endings and stranded waits (2026-11-01)", () => {
     say(h, "thread-3", "NOTHING_TO_REPORT");
     done(h, "thread-3");
     expect(h.manager.listRuns().find(run => run.threadId === "thread-3")!.problems).toContain("failed 2 times");
-    expect(routineItemGone("ErrorItemNotFound: The specified object was not found in the store.")).toBe(true);
-    expect(routineItemGone("403 Forbidden")).toBe(false);
 
     // a connector sign-in the person must renew is told, marker or not
     h.manager.runNow(routine.id); await h.manager.tick();

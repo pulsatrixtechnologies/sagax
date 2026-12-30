@@ -1957,7 +1957,7 @@
   "settings.threads.help": "ボットとの 1 対 1 のスレッドに適用されます。枠が空くまで追加のメッセージは待機します。ルーム内のターンはボットごとに一度に 1 つだけ実行され、ダイレクトメッセージはその後に待機します。委任された作業も空き枠を待ちます。承認待ちのスレッドも枠を使います。この上限を下げても実行中の作業は止まりません。モデルの制限と共有コンピューターの保護は引き続き適用されます。",
   "settings.threads.saving": "保存中…",
   "settings.threads.error": "スレッドの上限を保存できませんでした。もう一度お試しください。",
-  "settings.recovery.help": "ACP モデルプロバイダー（Qwen や OpenCode など）が開始前に失敗した場合、予備のモデルを一度だけ試します。すでに実行された可能性のある作業は繰り返しません。",
+  "settings.recovery.help": "ACP モデルプロバイダー（Qwen や OpenCode など）が開始前に失敗した場合、または利用上限やクレジット不足に達した場合、予備のモデルを一度だけ試します。すでに実行された可能性のある作業は繰り返しません。",
   "settings.recovery.charges": "権限は変わりません。一部のプロバイダーへの切り替えには確認が必要です。予備のモデルを使うと、そのプロバイダーから料金が請求される場合があります。",
   "settings.recovery.error": "自動復旧の設定を保存できませんでした。もう一度お試しください。",
   "settings.threadCleanup.title": "イベントログの整理",
@@ -3744,5 +3744,7 @@
   "approval.ruleCard.itShould": "動作: {behavior}",
   "approval.ruleCard.confirmSave": "確定するとこのルールが保存されます。組織の「先に確認」と「拒否」ルールは引き続き優先されます。",
   "approval.ruleCard.confirmRemove": "確定するとこのルールが削除されます。組織の「先に確認」と「拒否」ルールは引き続き適用されます。",
-  "approval.ruleCard.now": "変更後: {scope} が次を行うとき: {sentence}"
+  "approval.ruleCard.now": "変更後: {scope} が次を行うとき: {sentence}",
+  "approval.departments.busy": "進行中の作業が終わってから部門の名前を変更してください",
+  "approval.departments.roomBusy": "ルームの作業が終わってから部門の名前を変更してください"
 }

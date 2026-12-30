@@ -9,7 +9,7 @@ import path from "node:path";
 import { bridgeOperationError, executeBridgeOperation, validBridgeOperation } from "./desktop-bridge.mjs";
 
 function sandboxHome() {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "omb-bridge-exclusive-"));
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "omb-bridge-exclusive-")));
   fs.mkdirSync(path.join(home, "app-data"));
   fs.mkdirSync(path.join(home, "work"));
   return home;
@@ -18,7 +18,7 @@ const deps = home => ({ home, attachmentsDir: path.join(home, "tmp", "attachment
 const signal = () => new AbortController().signal;
 
 test("write_file with exclusive creates a file and never replaces one, a link included (#8850)", async () => {
-  const home = fs.realpathSync(sandboxHome());
+  const home = sandboxHome();
   const d = deps(home);
   const target = path.join(home, "work", "fresh.txt");
   await executeBridgeOperation({ action: "write_file", path: target, content: "new", exclusive: true }, d, signal());
@@ -47,7 +47,7 @@ test("write_file with exclusive creates a file and never replaces one, a link in
 });
 
 test("a return cannot verify a copy through a link", async t => {
-  const home = fs.realpathSync(sandboxHome());
+  const home = sandboxHome();
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const target = path.join(home, "original");
   const alias = path.join(home, "alias");
@@ -59,7 +59,7 @@ test("a return cannot verify a copy through a link", async t => {
 });
 
 test("a replaced staging file cannot be published or removed by the return", async t => {
-  const home = fs.realpathSync(sandboxHome());
+  const home = sandboxHome();
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const op = { action: "write_file", path: path.join(home, "result"), exclusive: true, transfer: crypto.randomUUID(), position: 0, final: false, content: "abc" };
   await executeBridgeOperation(op, deps(home), signal());
@@ -69,4 +69,38 @@ test("a replaced staging file cannot be published or removed by the return", asy
   await assert.rejects(executeBridgeOperation({ ...op, position: 3, final: true }, deps(home), signal()), /changed/);
   assert.equal(fs.existsSync(op.path), false);
   assert.equal(fs.readFileSync(stage, "utf8"), "other");
+});
+
+test("a directory never triggers a sibling write, including on the last chunk", async t => {
+  const home = sandboxHome();
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const target = path.join(home, "work");
+  for (const extra of [{}, { transfer: "a".repeat(36), position: 0, final: true }]) {
+    const operation = { action: "write_file", path: target, content: "data", exclusive: true, ...extra };
+    const result = await executeBridgeOperation(operation, deps(home), signal()).catch(bridgeOperationError);
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /destination is a folder/);
+  }
+});
+
+test("a Windows exclusive open that cannot resolve a dangling link reports an occupied name", async t => {
+  const home = sandboxHome();
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const link = path.join(home, "work", "link.txt");
+  fs.symlinkSync(path.join(home, "missing", "target.txt"), link);
+  t.mock.method(fs.promises, "writeFile", async () => {
+    throw Object.assign(new Error("ENOENT: missing target"), { code: "ENOENT", syscall: "open" });
+  });
+  const result = await executeBridgeOperation({ action: "write_file", path: link, content: "x", exclusive: true }, deps(home), signal()).catch(bridgeOperationError);
+  assert.match(result.content[0].text, /^EEXIST\b/);
+  assert.equal(fs.lstatSync(link).isSymbolicLink(), true);
+});
+
+test("a link does not turn an out-of-order chunk into a name collision", async t => {
+  const home = sandboxHome();
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const link = path.join(home, "work", "link.txt");
+  fs.symlinkSync(path.join(home, "missing", "target.txt"), link);
+  const operation = { action: "write_file", path: link, content: "x", exclusive: true, transfer: "b".repeat(36), position: 1, final: true };
+  await assert.rejects(executeBridgeOperation(operation, deps(home), signal()), /out of order/);
 });

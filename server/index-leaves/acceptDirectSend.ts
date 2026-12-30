@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** acceptDirectSend (#1388). Pure move from server/index.ts. */
+import { needsCommandTurn } from "../turns/turn-command.ts";
 import { unprovenLineText, writtenOf } from "../messages/written-by.ts";
 import { queuedSteeredMessage } from "../turns/steer-queue.ts";
 import { notePersonWrote } from "../team-work/person-note.ts";
@@ -152,7 +153,7 @@ async function acceptDirectSend(
         }), () => queueAfter("capacity"));
       }
       // what a confined turn drew is answered in a turn of its own (botmailConfined.mayJoin)
-      if (callMode === "after" || (currentAtStart.busy && (input.aiClient || !host.botmailConfined.mayJoin(threadId, { replyTo, ...wrote }, text)))) return queueAfter();
+      if (callMode === "after" || (currentAtStart.busy && (input.aiClient || needsCommandTurn(text) || !host.botmailConfined.mayJoin(threadId, { replyTo, ...wrote }, text)))) return queueAfter();
       if (currentAtStart.busy) {
         const instance = host.runningTurnInstance(currentAtStart, threadId);
         let steered: SteerOutcome = "refused";

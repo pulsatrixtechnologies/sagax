@@ -1,9 +1,7 @@
 // #7154. The small live mascots' frames: the clock wakes only for the frames
 // they draw, all of them on the same ticks, and never once they stop.
 import { describe, expect, it } from "vitest";
-import { createSmallCadence } from "./shape-small-cadence";
-
-const FRAME_S = 1 / 30 - 0.004;
+import { createSmallCadence, SMALL_FRAME_S } from "./shape-small-cadence";
 
 /** A display at `hz` and the engine's clock: a wake asks for the next display frame; a tick runs every mascot once. */
 function display(hz: number, mascots: number) {
@@ -14,7 +12,7 @@ function display(hz: number, mascots: number) {
   const drawn: number[][] = Array.from({ length: mascots }, () => []);
   let shown = true;
   const vsync = (at: number) => Math.ceil(at * hz - 1e-9) / hz;
-  const cadence = createSmallCadence(FRAME_S, 0.002, {
+  const cadence = createSmallCadence(SMALL_FRAME_S, 0.002, {
     now: () => now,
     wake: () => { pending ??= vsync(now + 1e-6); },
     setTimer: (run, ms) => { const timer = { at: now + ms / 1000, run }; timers.push(timer); return timer; },
@@ -50,9 +48,12 @@ describe("small mascot cadence", () => {
     const page = display(hz, 3);
     page.start();
     page.run(2);
-    // thirty-odd frames a second, as with the engine's own waits
+    // One interval every two display frames at 60 Hz, every four at 120 Hz.
     for (const frames of page.drawn) expect(frames.length).toBeGreaterThanOrEqual(58);
-    for (const frames of page.drawn) expect(frames.length).toBeLessThanOrEqual(70);
+    for (const frames of page.drawn) {
+      expect(frames.length).toBeLessThanOrEqual(61);
+      for (let i = 1; i < frames.length; i++) expect(frames[i]! - frames[i - 1]!).toBeCloseTo(1 / 30, 6);
+    }
     // every tick draws, and all the mascots draw on the same ticks
     expect(page.ticks).toEqual(page.drawn[0]);
     expect(page.drawn[1]).toEqual(page.drawn[0]);

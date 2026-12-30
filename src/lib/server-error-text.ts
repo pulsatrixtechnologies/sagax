@@ -60,10 +60,15 @@ const BY_CODE: Readonly<Record<string, LocaleKey>> = {
   idp_recheck_pending: "serverError.idpRecheckPending",
   idp_unreachable: "serverError.idpUnreachable",
   in_use: "serverError.inUse",
+  setup_running: "serverError.setupRunning",
   // the folder shared with a private desktop (server/computer/desktop-shared-folder.ts)
   shared_folder_missing: "serverError.sharedFolderMissing",
   shared_folder_protected: "serverError.sharedFolderProtected",
   shared_folder_writable: "serverError.sharedFolderWritable",
+  shared_folder_changed: "serverError.sharedFolderChanged",
+  shared_folder_not_writable: "serverError.sharedFolderNotWritable",
+  shared_folder_not_seen: "serverError.sharedFolderNotSeen",
+  shared_folder_choose_again: "serverError.sharedFolderChooseAgain",
   input_failed: "serverError.inputFailed",
   interim_attach_closed: "serverError.interimAttachClosed",
   invalid_domains: "serverError.invalidDomains",
@@ -228,6 +233,11 @@ const MISUSE_REASON: Readonly<Record<string, LocaleKey>> = {
   resource_abuse: "serverError.misuseReason.resourceAbuse",
 };
 
+const CONTAINER_ENGINES: Readonly<Record<string, string>> = { docker: "Docker", podman: "Podman", container: "Apple container" };
+
+/** The container engines of a status or a refusal, by their product names. */
+export const containerEngineNames = (engines: readonly string[]) => engines.map(engine => CONTAINER_ENGINES[engine] ?? engine).join(", ");
+
 /** The sentence, in the app's language, for a refusal body that carries one
  * of the codes above, or null for any other body. */
 export function serverErrorMessage(body: unknown): string | null {
@@ -244,6 +254,12 @@ export function serverErrorMessage(body: unknown): string | null {
     const reasonKey = (body as { reasonKey?: unknown }).reasonKey;
     const said = typeof reasonKey === "string" && reasonKey.startsWith("serverError.adminRoute.") ? tFromServer(reasonKey, undefined) : undefined;
     return said ?? t("serverError.adminRoute");
+  }
+  if (code === "local_vm_unconfirmed") {
+    const engines = (body as { engines?: unknown }).engines;
+    return Array.isArray(engines) && engines.length
+      ? t("serverError.localVmUnconfirmed", { engines: containerEngineNames(engines.map(String)) })
+      : t("serverError.localVmUnconfirmedAny");
   }
   const key = typeof code === "string" && Object.hasOwn(BY_CODE, code) ? BY_CODE[code] : undefined;
   return key ? t(key) : null;

@@ -44,16 +44,27 @@ export function BotsForView({ name, bots, busy, onToggle, onBack, trail }: {
         {bots.length === 0 ? (
           <p className="rounded-xl bg-inset px-4 py-3 text-[13px] text-ink-secondary">{t("connectApps.entry.botsNone")}</p>
         ) : (
-          <ul className="divide-y divide-hairline/60 rounded-[14px] border-[0.5px] border-ink/10 bg-ink/[0.015]">
-            {bots.map((bot) => (
-              <li key={bot.id} className="flex min-h-[44px] items-center justify-between gap-3 px-4 py-2" data-bots-for={bot.id}>
-                <span className="min-w-0 truncate text-[13px] text-ink">{bot.name}</span>
-                <Switch checked={bot.on} disabled={busy} aria-label={t("connectApps.entry.botsSwitch", { name, bot: bot.name })} onClick={() => onToggle(bot.id, !bot.on)} />
-              </li>
-            ))}
-          </ul>
+          <BotSwitchList name={name} bots={bots} busy={busy} onToggle={onToggle} />
         )}
       </div>
     </>
+  );
+}
+
+export function BotSwitchList({ name, bots, busy, onToggle }: {
+  name: string;
+  bots: BotsForRow[];
+  busy?: boolean;
+  onToggle: (botId: string, on: boolean) => void;
+}) {
+  return (
+    <ul className="divide-y divide-hairline/60 rounded-[14px] border-[0.5px] border-ink/10 bg-ink/[0.015]">
+      {bots.map((bot) => (
+        <li key={bot.id} className="flex min-h-[44px] items-center justify-between gap-3 px-4 py-2" data-bots-for={bot.id}>
+          <span className="min-w-0 truncate text-[13px] text-ink">{bot.name}</span>
+          <Switch checked={bot.on} disabled={busy} aria-label={t("connectApps.entry.botsSwitch", { name, bot: bot.name })} onClick={() => onToggle(bot.id, !bot.on)} />
+        </li>
+      ))}
+    </ul>
   );
 }

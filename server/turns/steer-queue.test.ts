@@ -9,6 +9,7 @@
 // (system + turn text), which pins both what a drained turn was sent (the
 // queued texts separated by a blank line, in ONE turn) and what it was not (the
 // webhook untrusted-data paragraph an attended turn must never get).
+import { SAVE_RUN_AS_SKILL_LINE } from "../../shared/learn-request.ts";
 import { workingFor } from "../messages/work-source.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -342,6 +343,16 @@ describe("steer-queue module", () => {
     expect(run).toHaveBeenCalledTimes(2);
     expect(run.mock.calls[1][3].sender).toEqual({ name: "Priya" });
     expect(run.mock.calls[0][3].sender).toBeUndefined();
+  });
+
+  it("drains each command separately from the same person's nearby messages", () => {
+    const bot = fakeBot("commands", "command-thread", false);
+    const store = fakeStore([bot]);
+    const run = vi.fn();
+    const lines = ["before", "/setup x", "/swarm y", "/burst z", "/learn", SAVE_RUN_AS_SKILL_LINE, "/review", "/compact", "after"];
+    for (const line of lines) queueSteeredMessage(bot.id, bot.threadId, line);
+    for (const _line of lines) drainSteeredMessages(store, run);
+    expect(run.mock.calls.map((call) => call[2])).toEqual(lines);
   });
 
   it("never coalesces two AI-client prompts: each drains as its own turn (#2575)", () => {

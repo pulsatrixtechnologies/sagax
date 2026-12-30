@@ -26,6 +26,9 @@ describe("reply display", () => {
     expect(replySnippet("https://www.example.com/a/b?x=1")).toBe("[link] example.com");
     expect(replySnippet("[the docs](https://docs.example.org/start)")).toBe("the docs");
     expect(replySnippet("see https://example.com/x for more")).toBe("see https://example.com/x for more");
+    // what a paste over words writes for parentheses and brackets (#11262)
+    expect(replySnippet("see the [docs](<https://example.com/A_(B)>) today")).toBe("see the docs today");
+    expect(replySnippet("see [array\\[0\\]](https://example.com/a) today")).toBe("see array[0] today");
     setLocale("fr");
     try {
       expect(replySnippet("https://www.example.com/a/b?x=1")).toBe("[lien] example.com");

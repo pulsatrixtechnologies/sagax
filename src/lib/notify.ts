@@ -9,6 +9,7 @@ import {
   notificationGroupKey,
   type NotificationTypeSettings,
 } from "./native-notification-payload";
+import { bannerDeny, canDenyFromBanner } from "./approval-appearance";
 import { attentionSettings } from "./notification-preferences";
 import { notificationSoundPlan, playNotificationSound, toneReady } from "./notification-sound";
 
@@ -145,6 +146,24 @@ function wireDesktopClicks(): void {
   });
 }
 
+// Subscribe at store startup so an adopted notification works before the
+// first live frame. Shell ids can repeat after a restart. Use the saved target.
+export function listenForBannerDenials(deny: (target: NotificationTarget) => void) {
+  const handled = new Set<string>();
+  return window.ogb?.onNotificationAction?.((id, action, raw) => {
+    if (action !== "deny") return;
+    const target = targetFromShell(raw);
+    if (!target?.requestId || !target.threadId) return;
+    const key = JSON.stringify([id, target.threadId, target.requestId]);
+    if (handled.has(key)) return;
+    handled.add(key);
+    if (handled.size > 100) handled.delete(handled.keys().next().value!);
+    pendingClicks.take(id);
+    clearPendingForTarget(target);
+    deny(target);
+  });
+}
+
 function windowFocused(): boolean {
   try {
     return typeof document !== "undefined" && document.hasFocus();
@@ -214,6 +233,8 @@ export function presentNotification(input: {
   replyPlaceholder?: string;
   icon?: string;
   onReply?: (text: string) => void;
+  /** One button. The shell keeps the first and treats it as Deny. */
+  actions?: Array<{ type: "button"; text: string }>;
 }): boolean {
   // Settings > Notifications > Notification sound: a chosen tone is played
   // here and the notification itself is sent silent.
@@ -238,6 +259,7 @@ export function presentNotification(input: {
       ...(input.replaceId ? { replaceId: input.replaceId } : {}),
       ...(input.groupKey ? { groupKey: input.groupKey } : {}),
       ...(input.hasReply ? { hasReply: true, replyPlaceholder: input.replyPlaceholder ?? "Reply" } : {}),
+      ...(input.actions?.length ? { actions: input.actions } : {}),
       ...(input.icon ? { icon: input.icon } : {}),
     });
     if (plan.tone) playNotificationSound(plan.tone);
@@ -290,6 +312,8 @@ export interface ShowNotificationContext {
   groupName?: string | null;
   /** When set, an inline reply is posted through this callback. */
   onReply?: (target: NotificationTarget, text: string) => void;
+  /** Label of that one button. The shell shows no second button. */
+  denyLabel?: string;
 }
 
 /** Show one unless the exact destination conversation is already visible
@@ -354,6 +378,8 @@ export function showNotification(
 
   openByTarget = onOpen;
   if (context?.onReply) replyByTarget = context.onReply;
+  const offerDeny = frame.kind === "approval" && frame.requestId && frame.threadId
+    && bannerDeny.get() === "on" && canDenyFromBanner();
   const target: NotificationTarget = {
     botId: frame.botId,
     threadId: frame.threadId,
@@ -378,6 +404,9 @@ export function showNotification(
     groupKey: payload.groupKey,
     hasReply: payload.hasReply,
     replyPlaceholder: "Reply",
+    ...(offerDeny ? {
+      actions: [{ type: "button" as const, text: context?.denyLabel || "Deny" }],
+    } : {}),
     ...(icon ? { icon } : {}),
     attention: frame.silent ? { ...attention, sound: false } : attention,
     open: () => {

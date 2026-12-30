@@ -81,7 +81,22 @@ export async function writeDesktopFile(target, operation, checkParents) {
   await fs.mkdir(path.dirname(target), { recursive: true });
   await checkParents();
   if (operation.exclusive) await checkReturnPath(target);
-  if (operation.transfer) return receiveReturn(target, operation, data);
-  await fs.writeFile(target, data, { flag: operation.exclusive === true ? "wx" : "w" });
+  try {
+    if (operation.transfer) return await receiveReturn(target, operation, data);
+    await fs.writeFile(target, data, { flag: operation.exclusive === true ? "wx" : "w" });
+  } catch (error) {
+    // Windows can report the missing target of a dangling link instead
+    // of EEXIST. Inspect the name itself without following the link.
+    // Only a failure to claim the final name is a collision. Preserve
+    // errors while receiving chunks or writing the temporary file.
+    if (operation.exclusive && error.syscall === (operation.transfer ? "link" : "open")) {
+      const entry = await fs.lstat(target).catch(() => undefined);
+      if (entry?.isDirectory()) throw new Error("The destination is a folder.", { cause: error });
+      if (entry?.isSymbolicLink() && error.code !== "EEXIST") {
+        throw Object.assign(new Error("EEXIST: destination is a symbolic link", { cause: error }), { code: "EEXIST" });
+      }
+    }
+    throw error;
+  }
   return { content: [{ type: "text", text: "wrote " + data.length + " bytes to " + target }] };
 }

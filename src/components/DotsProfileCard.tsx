@@ -22,6 +22,7 @@ import { BotPanelHeadButtons, BotPanelSections } from "./bot-settings/BotPanelLa
 import { CallButton } from "./CallView";
 import { DotsWorkCard } from "./DotsWorkCard";
 import { dotsTitle } from "./DotsThread";
+import { DesktopFolders } from "./bot-settings/DesktopFolders";
 import { ComputerCard } from "./bot-settings/ComputerCard";
 import { LibraryTab } from "./bot-settings/LibraryTab";
 import { useUiCustomize } from "./ui-customize";
@@ -145,6 +146,7 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
             {!bridge && <ComputerMacControlRow />}
           </div>
         ) } : {}),
+        ...(computer && !computer.readOnly ? { desktopFolders: <DesktopFolders key={bot.id} bot={bot} /> } : {}),
         dotsLibrary: (
           <div className="border-y border-hairline py-3">
             <button type="button" data-dots-card-library="" aria-expanded={library} onClick={() => setLibrary((open) => !open)}

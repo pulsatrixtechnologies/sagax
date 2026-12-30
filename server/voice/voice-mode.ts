@@ -1,3 +1,4 @@
+import { ADPCM_MIME, expandTurn } from "../../shared/voice-adpcm.ts";
 import { transcriptWords } from "../../shared/voice-note-words.ts";
 // Voice mode on solo and organization servers. See docs/code/voice.md for the
 // routes. The bot answers the person's ordinary turn while the chosen source
@@ -1068,7 +1069,8 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
   if (!keys.length) {
     if (action === "voices" && isUnkeyedVoice(picked)) return json(res, 404, { voices: [], provider: picked, ...unreachable() });
     if (localCall && !speaker.disabled && refusedCause !== "payer_disabled") return json(res, 503, unreachable());
-    return json(res, 403, refusalBody(refusedCause ?? "no_credentials", keysUrl, target, speaker, admin, voiceExtra));
+    const refusal = refusalBody(refusedCause ?? "no_credentials", keysUrl, target, speaker, admin, voiceExtra);
+    return json(res, 403, action === "voices" ? { ...refusal, voices: [] } : refusal);
   }
   /** Report the provider refusal without exposing credentials. */
   const failed = (what: string, error: unknown) => {
@@ -1231,10 +1233,13 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
   // transcribe
   const language = url.searchParams.get("language") ?? "auto";
   if (!isVoiceModeLanguage(language)) return json(res, 400, { error: "unknown language" });
-  const audio = await readRaw(req, VOICE_MODE_MAX_AUDIO_BYTES);
-  if (!audio) return json(res, 413, { error: "the recording is too long" });
-  if (!audio.byteLength) return json(res, 400, { error: "audio required" });
-  const mime = audioMime(audio, String(req.headers["content-type"] ?? ""));
+  const raw = await readRaw(req, VOICE_MODE_MAX_AUDIO_BYTES);
+  const declared = String(req.headers["content-type"] ?? "");
+  const compressed = declared.split(";")[0]!.trim().toLowerCase() === ADPCM_MIME;
+  const audio = raw && compressed ? expandTurn(raw, VOICE_MODE_MAX_AUDIO_BYTES) : raw;
+  if (!raw || audio === "too-long") return json(res, 413, { error: "the recording is too long" });
+  if (!audio?.byteLength) return json(res, 400, { error: "audio required" });
+  const mime = audioMime(audio, declared);
   if (!mime) return json(res, 415, { error: "send WAV, Ogg or WebM audio" });
   const hearing = sttKeys.filter((candidate) => Boolean(adapterOf(candidate)?.transcribe));
   if (!hearing.length) return json(res, 403, refusalBody("no_credentials", keysUrl, target, speaker, admin));

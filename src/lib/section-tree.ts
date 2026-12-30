@@ -10,40 +10,9 @@
 // gone is ignored (the team shows at the top level); deleting a team hands its
 // sub-teams to its own parent; renaming one follows its links.
 import { useSyncExternalStore } from "react";
-import { z } from "zod";
-
 import { MAX_PREFERENCE_VALUE } from "../../shared/user-preferences";
-
-export const SECTION_PARENTS_KEY = "sagax.sectionParents.v1";
-/** How deep sub-teams nest: a team, its sub-team and two more levels. */
-export const MAX_SECTION_DEPTH = 4;
-
-export interface SectionParents {
-  /** child team name -> parent team name */
-  parents: Record<string, string>;
-}
-
-export const EMPTY_SECTION_PARENTS: SectionParents = Object.freeze({ parents: Object.freeze({}) }) as SectionParents;
-
-export type SectionParentError = "self" | "cycle" | "depth" | "missing" | "full";
-export type SectionParentResult = { ok: true; value: SectionParents } | { ok: false; code: SectionParentError };
-
-const schema = z.object({ parents: z.record(z.string().min(1).max(60), z.string().min(1).max(60)) });
-
-export function parseSectionParents(raw: string | null | undefined): SectionParents | null {
-  if (!raw) return null;
-  try {
-    const parsed = schema.safeParse(JSON.parse(raw));
-    if (!parsed.success) return null;
-    const parents: Record<string, string> = {};
-    for (const [child, parent] of Object.entries(parsed.data.parents)) {
-      if (child.trim() && parent.trim() && child.trim() !== parent.trim()) parents[child.trim()] = parent.trim();
-    }
-    return { parents };
-  } catch {
-    return null;
-  }
-}
+import { EMPTY_SECTION_PARENTS, MAX_SECTION_DEPTH, SECTION_PARENTS_KEY, parseSectionParents, type SectionParents, type SectionParentResult, type SectionParentError } from "../../shared/section-tree";
+export * from "../../shared/section-tree";
 
 /** The parent of a team among the names that exist, or undefined. */
 export function parentOf(tree: SectionParents, name: string, names?: ReadonlySet<string>): string | undefined {
@@ -95,27 +64,6 @@ export function setSectionParent(tree: SectionParents, child: string, parent: st
   const value = { parents };
   if (!fitsSectionParents(value)) return { ok: false, code: "full" };
   return { ok: true, value };
-}
-
-/** A renamed team keeps its parent and its sub-teams. */
-export function renameInSectionTree(tree: SectionParents, from: string, to: string): SectionParents {
-  const parents: Record<string, string> = {};
-  for (const [child, parent] of Object.entries(tree.parents)) {
-    parents[child === from ? to : child] = parent === from ? to : parent;
-  }
-  return { parents };
-}
-
-/** A deleted team's sub-teams move up to its own parent (or the top). */
-export function removeFromSectionTree(tree: SectionParents, name: string): SectionParents {
-  const grand = tree.parents[name];
-  const parents: Record<string, string> = {};
-  for (const [child, parent] of Object.entries(tree.parents)) {
-    if (child === name) continue;
-    if (parent !== name) parents[child] = parent;
-    else if (grand && grand !== child) parents[child] = grand;
-  }
-  return { parents };
 }
 
 export interface SectionTreeRow {
@@ -214,7 +162,7 @@ function onStorage(event: StorageEvent) {
   notify();
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribeSectionParents(listener: () => void): () => void {
   listeners.add(listener);
   if (listeners.size === 1 && typeof window !== "undefined") window.addEventListener("storage", onStorage);
   return () => {
@@ -224,5 +172,5 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function useSectionParents(): SectionParents {
-  return useSyncExternalStore(subscribe, readSectionParents, () => EMPTY_SECTION_PARENTS);
+  return useSyncExternalStore(subscribeSectionParents, readSectionParents, () => EMPTY_SECTION_PARENTS);
 }

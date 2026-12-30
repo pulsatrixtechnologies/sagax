@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { providerMcpTool, providerToolAllowKey } from "./provider-tool-allow.ts";
+import { providerMcpTool, providerRequestTool, providerToolAllowKey } from "./provider-tool-allow.ts";
 
 describe("provider MCP tool grants", () => {
+  it("resolves one flattened name and leaves an ambiguous one unresolved", () => {
+    expect(providerRequestTool("mcp_agents_ask_user", undefined, {})).toEqual({ server: "agents", tool: "ask_user" });
+    expect(providerRequestTool("other", "Run mcp_agents_weekly_ask_user", { agents: { command: "agents" } })).toEqual({ server: "agents", tool: "weekly_ask_user" });
+    expect(providerRequestTool("mcp_agents_ask_user", undefined, { agents_ask: { url: "https://example.test" } })).toBeNull();
+    expect(providerRequestTool("mcp__linear__list_issues", undefined, {})).toEqual({ server: "linear", tool: "list_issues" });
+  });
+
   it("parses the server and exact tool from provider-facing names", () => {
     expect(providerMcpTool("mcp__linear__list_issues")).toEqual({ server: "linear", tool: "list_issues" });
     expect(providerMcpTool("mcp__my_server__get_item__v2")).toEqual({ server: "my_server", tool: "get_item__v2" });

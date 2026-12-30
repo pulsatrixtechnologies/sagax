@@ -1,3 +1,4 @@
+import { hostTimeout } from "../testing/host-timeout.ts";
 import { savedRoster } from "../testing/saved-roster.ts";
 // #3542: what waits for a person (GET /api/approvals, its ?waiting=1 list
 // that the pinned row asks for each time a card opens or closes, Today and
@@ -168,7 +169,8 @@ describe("what waits for a person reads only what is open (#3542)", () => {
     expect(rowsRead()).toBeLessThan(20);
   });
 
-  it("costs the same for 5 conversations or 5,000", () => {
+  // Fixture writes scale with the history. The assertion measures reads only.
+  it("costs the same for 5 conversations or 5,000", { timeout: hostTimeout(60_000) }, () => {
     const small = fixture(1, 5, 8);
     small.resetReads();
     const few = kinds(small.host);

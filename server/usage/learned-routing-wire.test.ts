@@ -1,3 +1,4 @@
+import { hostSource, serverSource } from "../testing/host-source.ts";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -8,14 +9,15 @@ const turns = readFileSync(new URL("../runtime-events/turn-completed.ts", import
 
 describe("learned routing is wired into the running server", () => {
   it("passes the data directory into the account switch and reads the person's own switch", () => {
-    const start = index.indexOf("const accountSwitch = createAccountSwitch({");
+    const engines = hostSource("engines-wiring.ts");
+    const start = engines.indexOf("const accountSwitch = createAccountSwitch({");
     expect(start).toBeGreaterThan(-1);
-    const end = index.indexOf("});", start);
-    const block = index.slice(start, end);
+    const end = engines.indexOf("});", start);
+    const block = engines.slice(start, end);
     expect(block).toContain("learnedDataDir: DATA_DIR");
     expect(block).toContain("learnedRouting:");
     expect(block).not.toContain("SAGAX_LEARNED_ROUTING");
-    expect(index).not.toContain("SAGAX_LEARNED_ROUTING");
+    expect(serverSource()).not.toContain("SAGAX_LEARNED_ROUTING");
   });
 
   it("records a settled turn through the account switch", () => {

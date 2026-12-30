@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
+import { commsToken } from "./drivers/agents-client.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 it("Clive reviews multi-provider teams once, continues after each decision, and preserves existing threads through setup and deletion", async () => {
@@ -43,8 +44,14 @@ it("Clive reviews multi-provider teams once, continues after each decision, and 
     const initialBotIds = new Set((await state()).map((bot: any) => bot.id));
     const setupBots = async () => (await state()).filter((bot: any) => !initialBotIds.has(bot.id));
     let previousPid: number | undefined;
+    // The provider receives the decision ID. The rendered conversation
+    // can redact identifiers, so correlate its terminal reply by message ID.
+    const decisions = (messages: any[]) => messages.filter(message => message.role === "bot"
+      && message.kind === "text" && message.turnTerminal && message.text?.includes("team setup decision"));
+    let earlier = new Set<string>();
     let guardedMessageId: string | undefined;
     const start = async (text: string, sendId?: string) => {
+      earlier = new Set(decisions((await api("GET", `/api/threads/${chief.threadId}/messages?limit=100`)).messages).map(row => row.id));
       if (existsSync(gate)) unlinkSync(gate);
       if (sendId) {
         // A guarded send names Ask, or Full on a thread that already has it.
@@ -68,10 +75,10 @@ it("Clive reviews multi-provider teams once, continues after each decision, and 
           return false;
         }
         const prompt = typeof dump.prompt === "string" ? dump.prompt : JSON.stringify(dump.prompt ?? "");
-        return dump.pid !== previousPid || prompt.includes(text);
+        return prompt.includes(text);
       }, { timeout: 15_000 }).toBe(true);
       const dump = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")); previousPid = dump.pid;
-      return dump.mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN as string;
+      return commsToken(dump.mcpConfig.mcpServers.agents.env)();
     };
     const finish = async () => {
       writeFileSync(gate, "finish");
@@ -80,13 +87,17 @@ it("Clive reviews multi-provider teams once, continues after each decision, and 
     const continueOnce = async (requestId: string) => {
       await expect.poll(async () => {
         const bot = (await state()).find((bot: any) => bot.id === chief.id);
-        return !bot.busy && bot.messages.filter((message: any) => message.role === "bot" && message.kind === "text" && message.text?.includes(`team setup decision ${requestId}:`)).length;
+        if (bot.busy) return 0;
+        const messages = (await api("GET", `/api/threads/${chief.threadId}/messages?limit=100`)).messages;
+        return decisions(messages).filter(row => !earlier.has(row.id)).length;
       }, { timeout: 20_000 }).toBe(1);
       const dump = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")); previousPid = dump.pid;
+      expect(JSON.stringify(dump.prompt)).toContain(`team setup decision ${requestId}:`);
       evidence.push({ continuation: { requestId, prompt: dump.prompt, provider: "fixture claude", exactlyOneReply: true } });
     };
     const stopWithoutResume = async (requestId: string, threadId: string, target: "--bot" | "--channel", id: string) => {
       const stoppedPid = previousPid;
+      const before = decisions((await api("GET", `/api/threads/${threadId}/messages`)).messages).map(row => row.id);
       await control("interrupt", target, id, "--task", threadId);
       writeFileSync(gate, "finish");
       await control("wait", target, id, "--task", threadId, "--timeout", "15");
@@ -95,7 +106,10 @@ it("Clive reviews multi-provider teams once, continues after each decision, and 
       await api("POST", `/api/threads/${threadId}/respond`, { requestId, behavior: "deny" });
       const messages = (await api("GET", `/api/threads/${threadId}/messages`)).messages;
       expect(messages.some((message: any) => message.text?.includes(`team setup decision ${requestId}:`))).toBe(false);
-      expect(JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")).pid).toBe(stoppedPid);
+      expect(decisions(messages).map(row => row.id)).toEqual(before);
+      const stopped = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8"));
+      expect(JSON.stringify(stopped.prompt)).not.toContain(`team setup decision ${requestId}:`);
+      expect(stopped.pid).toBe(stoppedPid);
       expect((await state()).find((bot: any) => bot.id === chief.id).busy).toBe(false);
       evidence.push({ cancellation: { requestId, threadId, noNewProviderGeneration: true, noContinuationReply: true } });
     };
@@ -150,7 +164,7 @@ it("Clive reviews multi-provider teams once, continues after each decision, and 
     expect(replies).toHaveLength(2);
     expect(new Set(replies.map((message: any) => message.turnId)).size).toBe(2);
     expect(replies.every((message: any) => message.requestMessageId === guardedMessageId)).toBe(true);
-    expect(replies.at(-1).text).toContain(`team setup decision ${proposed.requestId}:`);
+    expect(decisions(replies)).toEqual([replies.at(-1)]);
     const saved = await state();
     const created = saved.filter((bot: any) => !initialBotIds.has(bot.id));
     expect(created.map((bot: any) => bot.name).sort()).toEqual(["Mira", "Patch", "Quill"]);
@@ -162,6 +176,40 @@ it("Clive reviews multi-provider teams once, continues after each decision, and 
     await api("POST", `/api/threads/${chief.threadId}/respond`, { requestId: proposed.requestId, behavior: "allow" });
     expect((await setupBots()).filter((bot: any) => bot.name === "Patch")).toHaveLength(1);
     expect(JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")).pid).toBe(previousPid);
+
+    const backups = { reason: "Set each specialist's backup AI", operations: created.map((bot: any) => ({
+      action: "update", botId: bot.id, fields: { fallback: [selection(bot.id === engineer.id ? claude : codex)] },
+    })) };
+    await api("PATCH", `/api/bots/${engineer.id}`, { hidden: true });
+    token = await start("Review backups for the three specialists.");
+    const refusal = await api("POST", "/api/internal/team-setup-requests", { plan: backups }, 403, token);
+    expect(refusal.error).toContain(engineer.id);
+    expect(refusal.error).not.toContain(engineer.name);
+    await finish();
+    await api("PATCH", `/api/bots/${engineer.id}`, { hidden: false });
+    for (const behavior of ["deny", "allow"]) {
+      token = await start("Set the three specialists' backup AIs together.");
+      const review = await api("POST", "/api/internal/team-setup-requests", { plan: backups }, 201, token);
+      const messages = (await state()).find((bot: any) => bot.id === chief.id).messages;
+      const cards = messages.filter((message: any) => message.card?.requestId === review.requestId);
+      expect(cards).toHaveLength(1);
+      for (const bot of created) {
+        const backup = backups.operations.find((op: any) => op.botId === bot.id).fields.fallback[0];
+        expect(cards[0].card.subtitle).toContain(`Update @${bot.name} (${bot.id})`);
+        expect(cards[0].card.subtitle).toContain(`${backup.instanceId}/${backup.model}`);
+      }
+      await finish();
+      await api("POST", `/api/threads/${chief.threadId}/respond`, { requestId: review.requestId, behavior });
+      await continueOnce(review.requestId);
+      const after = await state();
+      for (const bot of created) {
+        const current = after.find((item: any) => item.id === bot.id);
+        expect(current.fallback ?? []).toEqual(behavior === "allow"
+          ? backups.operations.find((op: any) => op.botId === bot.id).fields.fallback : []);
+        expect(current.modelSelection).toEqual(bot.modelSelection);
+        expect(current.approvalMode).toBe(bot.approvalMode);
+      }
+    }
 
     token = await start("Move Patch to Growth and switch its default engine to Claude; retain its existing thread.");
     const updated = await api("POST", "/api/internal/team-setup-requests", { plan: { reason: "Requested default and team change", operations: [
@@ -205,7 +253,7 @@ it("Clive reviews multi-provider teams once, continues after each decision, and 
     const groupDump = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")); previousPid = groupDump.pid;
     const groupStopped = await api("POST", "/api/internal/team-setup-requests", { plan: { reason: "Check room Stop", operations: [
       build("NoRestart", "Operations", selection(claude)),
-    ] } }, 201, groupDump.mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN);
+    ] } }, 201, commsToken(groupDump.mcpConfig.mcpServers.agents.env)());
     await api("POST", `/api/threads/${room.activeTaskId}/respond`, { requestId: groupStopped.requestId, behavior: "deny" });
     await stopWithoutResume(groupStopped.requestId, room.activeTaskId, "--channel", room.id);
     expect((await state()).some((bot: any) => bot.name === "NoRestart")).toBe(false);

@@ -94,12 +94,20 @@
 
 ## What is on the roadmap?
 
-The latest stable release is [0.8.216](docs/releases/0.8.216.md), a fix
-release. [0.8.215](docs/releases/0.8.215.md), just before it, made the Sagax
-theme the default, added Apple Watch and put each project next to its bot.
+The latest stable release is [0.8.216](docs/releases/0.8.216.md). It fixes
+how you confirm routine changes and how Sagax handles calls and texts.
+[0.8.215](docs/releases/0.8.215.md) made the Sagax theme the default,
+added Apple Watch support and put each project next to its bot.
 
-See [what has merged since then](ROADMAP.md#shipping-now) and the
-[full roadmap](ROADMAP.md) for individual changes and tracking issues.
+**[Merged since 0.8.216](ROADMAP.md#shipping-now), still unreleased.**
+On `main`, you can draw together on a page's Shared board, review a bot's
+edits to selected strokes and sync selected pages with GitHub. The inbox
+keeps sign-in requests in view until you handle them. You can also pin a
+bot's comparison as a widget on iPhone or Mac. On iPhone, the Duet layout
+keeps your primary bot at the top. On iPhone and iPad, you can control a
+remote computer from the app.
+
+The [full roadmap](ROADMAP.md) shows what is in progress and what comes next.
 
 <details>
 <summary>All 28 themes and their current states</summary>

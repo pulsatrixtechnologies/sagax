@@ -1,5 +1,10 @@
+import en from "../../src/locales/en.json" with { type: "json" };
+import frCatalog from "../../src/locales/fr.json" with { type: "json" };
 import { createHash } from "node:crypto";
+import type { Departments } from "./department-adapter.ts";
+import { projectDepartments, revision, type DepartmentUndo } from "./department-plan.ts";
 import { z } from "zod";
+import { undoCollapsed } from "../../shared/section-tree.ts";
 import { soulDiffLines } from "../../shared/line-diff.ts";
 import { newId, type ModelSelection } from "../contracts.ts";
 import { fitsOnOneLine, parseBotProfilePatch } from "../bots/bot-profile.ts";
@@ -10,6 +15,9 @@ import { redactSecretsInText } from "../redact.ts";
 import type { BotRecord, OptionCardData } from "../store.ts";
 import type { TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupResult } from "../../shared/team-setup.ts";
 
+/** Department refusals the card says in the app's language. */
+const DEPARTMENT_REFUSALS = ["approval.departments.changed", "approval.departments.noUndo", "approval.departments.busy", "approval.departments.roomBusy"] as const;
+const heldCodeOf = (error?: string) => DEPARTMENT_REFUSALS.find(key => en[key] === error);
 const section = (value?: string) => value?.trim() || "";
 const teamName = z.string().trim().min(1).max(60).refine(fitsOnOneLine).refine((value) => redactSecretsInText(value) === value, "Team names cannot contain credentials");
 const FIELD_LABELS: Record<string, string> = { name: "Name", title: "Title", description: "Description", section: "Section", cwd: "Working folder" };
@@ -23,6 +31,10 @@ const modelSelectionText = (selection: ModelSelection) =>
 /** One setup may edit a whole team at once (a model switch, an added rule), but each new bot still needs a close review. */
 const MAX_SETUP_BOTS = 40;
 const MAX_NEW_BOTS = 8;
+const backupText = (chain: TeamSetupFields["fallback"]) =>
+  chain?.length ? chain.map(row => `${row.instanceId}/${row.model}`).join(", then ") : "none";
+const outsideScope = (id: string) =>
+  new TeamSetupError(`Bot ${id} is outside this Primary Bot's authorized team and peer scope`, 403);
 const fieldsSchema = z.object({
   chiefOfStaff: z.boolean().optional(),
   name: z.string().optional(), title: z.string().optional(), description: z.string().optional(), soul: z.string().optional(),
@@ -30,14 +42,22 @@ const fieldsSchema = z.object({
   cwd: z.string().optional(),
   section: z.string().trim().max(60).refine(fitsOnOneLine).refine((value) => redactSecretsInText(value) === value, "Team names cannot contain credentials").optional(),
   modelSelection: z.object({ instanceId: z.string().trim().min(1), model: z.string().trim().min(1), effort: z.string().optional(), variant: z.string().optional(), auto: z.boolean().optional() }).strict().optional(),
+  fallback: z.array(z.object({
+    instanceId: z.string().trim().regex(/^[\w.-]+$/),
+    model: z.string().trim().min(1).max(500).refine(fitsOnOneLine),
+  }).strict()).max(5).optional(),
 }).strict();
 const planSchema = z.object({
   reason: z.string().trim().min(1).max(500),
   newTeams: z.array(teamName).max(8).default([]),
+  renameTeams: z.array(z.object({ from: teamName, to: teamName }).strict()).default([]),
+  deleteEmptyTeams: z.array(teamName).default([]),
+  sectionOrder: z.array(teamName).default([]),
+  undoDepartments: z.boolean().optional(),
   operations: z.array(z.discriminatedUnion("action", [
     z.object({ action: z.literal("create"), key: z.string().trim().min(1).max(80), fields: fieldsSchema }).strict(),
     z.object({ action: z.literal("update"), botId: z.string().min(1).max(128), fields: fieldsSchema }).strict(),
-  ])).min(1).max(MAX_SETUP_BOTS, `Review at most ${MAX_SETUP_BOTS} bots in one setup`),
+  ])).max(MAX_SETUP_BOTS, `Review at most ${MAX_SETUP_BOTS} bots in one setup`).default([]),
 }).strict();
 
 /** The keys the object at `path` takes. Undefined below the levels a call spells out. */
@@ -122,7 +142,7 @@ export function teamSetupRevision(bot: BotRecord, fields?: TeamSetupFields): str
   if (fields === undefined) {
     return createHash("sha256").update(JSON.stringify({
       ...profileSnapshot(bot), section: section(bot.section), modelSelection: bot.modelSelection,
-      hidden: Boolean(bot.hidden), chiefOfStaff: Boolean(bot.chiefOfStaff), peers: bot.peers,
+      fallback: bot.fallback ?? [], hidden: Boolean(bot.hidden), chiefOfStaff: Boolean(bot.chiefOfStaff), peers: bot.peers,
       managedSections: bot.managedSections,
       approvalMode: bot.approvalMode, autoApprove: bot.autoApprove, approvalGrant: bot.approvalGrant,
       receipt: bot.lastTeamSetupReceipt?.requestId,
@@ -135,6 +155,7 @@ export function teamSetupRevision(bot: BotRecord, fields?: TeamSetupFields): str
   if (fields.description !== undefined) scope.description = snapshot.description;
   if (fields.soul !== undefined) scope.soul = snapshot.soul;
   if (fields.section !== undefined) scope.section = section(bot.section);
+  if (fields.fallback !== undefined) scope.fallback = bot.fallback ?? [];
   if (fields.modelSelection !== undefined) scope.modelSelection = bot.modelSelection;
   if (fields.chiefOfStaff !== undefined) scope.chiefOfStaff = Boolean(bot.chiefOfStaff);
   return createHash("sha256").update(JSON.stringify(scope)).digest("hex");
@@ -148,10 +169,12 @@ interface SetupStore {
   messagesFor(threadId: string): Array<{ id: string; card?: OptionCardData }>;
   appendMessage(threadId: string, message: { role: "bot"; kind: "options"; card: OptionCardData; from?: { botId: string; name: string; color: string } }): { id: string };
   patchMessage(threadId: string, messageId: string, patch: { card: OptionCardData }): unknown;
-  applyTeamSetup(request: TeamSetupRequest): TeamSetupResult;
+  applyTeamSetup(request: TeamSetupRequest, undo?: DepartmentUndo): TeamSetupResult;
 }
 
 interface Options {
+  departments?: Departments;
+  french?(chief: BotRecord): boolean;
   store: SetupStore;
   /** #2045: teams of this owner only (display names). Another person's
    * same name must not block or authorize a proposal. */
@@ -256,7 +279,7 @@ export class TeamSetupRequestService {
   /** `refused`: when given, a model or effort the server refuses is noted there under `refused.who` instead of
    * thrown, so a plan's answer lists every one of them together. */
   private fields(source: { botId: string; threadId: string; confirmed?: boolean }, input: z.infer<typeof fieldsSchema>, current?: BotRecord, refused?: { who: string; lines: string[] }): TeamSetupFields {
-    const { section: targetSection, modelSelection, chiefOfStaff, cwd: rawCwd, soulAppend: _soulAppend, ...profile } = input;
+    const { section: targetSection, modelSelection, fallback, chiefOfStaff, cwd: rawCwd, soulAppend: _soulAppend, ...profile } = input;
     const safe = Object.fromEntries(Object.entries(profile).map(([key, value]) => [key, redactSecretsInText(value!)]));
     const parsed = parseBotProfilePatch(safe, true);
     if (!parsed.ok) throw new TeamSetupError(parsed.error);
@@ -272,6 +295,18 @@ export class TeamSetupRequestService {
       if (!checked.ok) throw new TeamSetupError(checked.error, checked.status);
       result.cwd = checked.cwd ?? "";
     }
+    if (fallback !== undefined) {
+      if (!current) throw new TeamSetupError("Only existing bots can have backups set in a plan");
+      const engines = new Set<string>();
+      for (const backup of fallback) {
+        if (engines.has(backup.instanceId)) throw new TeamSetupError(`@${current.name}: duplicate backup engine ${backup.instanceId}`);
+        engines.add(backup.instanceId);
+        const error = this.options.validateModel(backup, current);
+        if (error && refused) refused.lines.push(`${refused.who}: ${error}`);
+        else if (error) throw new TeamSetupError(error);
+      }
+      result.fallback = fallback;
+    }
     if (modelSelection) {
       // Auto: only true is stored (shared/wire.ts ModelSelection.auto).
       const { auto, ...pinned } = modelSelection as ModelSelection & { auto?: boolean };
@@ -282,6 +317,34 @@ export class TeamSetupRequestService {
       else result.modelSelection = selection;
     }
     return result;
+  }
+
+  departmentCatalog(botId: string) {
+    return this.options.departments?.read(this.chief(botId)).rows.map(row => ({ name: row.name, empty: !row.items.length }));
+  }
+
+  private departmentChange(chief: BotRecord, request: TeamSetupRequest, prepare = false) {
+    const adapter = this.options.departments;
+    const plan = request.departments;
+    const fail = (message: string): never => { throw new TeamSetupError(message, 409); };
+    if (!adapter || !plan || !chief.chiefOfStaff) throw new TeamSetupError("Only a Primary Bot can organize departments", 403);
+    const owner = this.options.store.botOwnerKey?.(chief) ?? chief.ownerUserId ?? "";
+    const before = adapter.read(chief);
+    const current = revision(before);
+    const saved = chief.lastTeamSetupReceipt?.undo;
+    const pin = current + ":" + owner + ":" + (chief.lastTeamSetupReceipt?.requestId ?? "");
+    if (prepare) plan.revision = pin;
+    if (plan.revision !== pin) fail(en["approval.departments.changed"]);
+    if (plan.undoDepartments) {
+      if (!saved || saved.owner !== owner || saved.revision !== current) throw new TeamSetupError(en["approval.departments.noUndo"], 409);
+      plan.renameTeams = saved.renames.map(({ from, to }) => ({ from: to, to: from }));
+      plan.sectionOrder = saved.before.rows.map(row => row.name);
+      const kept = new Set(before.rows.map(row => saved.renames.find(({ to }) => to === row.name)?.from ?? row.name));
+      plan.restoreTeams = plan.sectionOrder.filter(name => !kept.has(name));
+      const collapsed = before.collapsed && undoCollapsed(before.collapsed, saved.before.collapsed, plan);
+      return { before, next: { ...saved.before, collapsed }, adapter, owner };
+    }
+    return { before, next: projectDepartments(before, plan, fail), adapter, owner };
   }
 
   private validate(request: TeamSetupRequest, confirming: boolean, immediate = false, byRule = false): void {
@@ -297,6 +360,7 @@ export class TeamSetupRequestService {
     // #2045: "exists" means this Primary Bot's person already has that team.
     // Another person's same display name must not block the proposal.
     const ownerOf = (bot: BotRecord) => this.options.store.botOwnerKey?.(bot) ?? (bot.ownerUserId?.trim().toLowerCase() || "");
+    if (request.departments) this.departmentChange(chief, request);
     const existingTeams = new Set(this.options.teams(ownerOf(chief)).map(section));
     if (new Set([...(chief.managedSections ?? []), ...request.newTeams]).size > 100) throw new TeamSetupError("A Primary Bot may coordinate at most 100 additional teams", 409);
     for (const name of request.newTeams) if (existingTeams.has(name)) throw new TeamSetupError(`Team ${JSON.stringify(name)} now exists. Review a new proposal.`, 409);
@@ -314,7 +378,7 @@ export class TeamSetupRequestService {
         if (target) throw new TeamSetupError("A proposed bot already exists. Review a new proposal.", 409);
         if (!operation.fields.name?.trim() || !operation.fields.title?.trim() || !operation.fields.soul?.trim() || !operation.fields.modelSelection) throw new TeamSetupError("Each new bot needs a name, title, soul instructions, and exact model selection");
       } else {
-        if (!this.targetInScope(chief, target)) throw new TeamSetupError("A target bot is outside this Primary Bot's authorized team and peer scope", 403);
+        if (!this.targetInScope(chief, target)) throw outsideScope(operation.botId);
         if (teamSetupRevision(target, operation.fields) !== operation.expectedRevision) throw new TeamSetupError(`@${target.name} changed. This setup was cancelled; review a new proposal.`, 409);
         const sourceThreadId = immediate && target.id === chief.id ? request.threadId : undefined;
         if (this.options.targetBusy(target.id, sourceThreadId) && (confirming || target.id !== chief.id)) throw new TeamSetupError(`Stop @${target.name}'s work before changing its setup`, 409);
@@ -372,6 +436,7 @@ export class TeamSetupRequestService {
       const { soulAppend, ...requested } = operation.fields;
       // Scope before the name or the record: a bot this Primary Bot may not change is labeled by the id the plan gave.
       const named = this.targetInScope(chief, target) ? target : undefined;
+      if (operation.action === "update" && requested.fallback !== undefined && !named) throw outsideScope(operation.botId);
       const who = operation.action === "create" ? `New bot ${JSON.stringify(requested.name?.trim() || operation.key)}` : named ? `@${named.name}` : `Bot ${operation.botId}`;
       if (soulAppend !== undefined) {
         if (operation.action === "create") throw new TeamSetupError("soulAppend only adds to an existing bot's instructions; give a new bot its full soul");
@@ -403,6 +468,15 @@ export class TeamSetupRequestService {
     const request: TeamSetupRequest = { version: 1, requestId: newId(), botId: args.botId, threadId: args.threadId,
       reason: redactSecretsInText(parsed.data.reason), createdAt: Date.now(), requesterRevision: teamSetupRevision(chief, requesterScope),
       newTeams: [...new Set(parsed.data.newTeams)], operations, ...(args.suggestion ? { suggestion: true as const } : {}) };
+    const { renameTeams, deleteEmptyTeams, sectionOrder, undoDepartments } = parsed.data;
+    const edits = renameTeams.length + deleteEmptyTeams.length + sectionOrder.length;
+    if (edits || undoDepartments) {
+      if (operations.length || request.newTeams.length || args.suggestion || (undoDepartments && edits)) {
+        throw new TeamSetupError("Submit department changes together, separate from bot setup or undo");
+      }
+      request.departments = { renameTeams, deleteEmptyTeams, sectionOrder, undoDepartments, revision: "" };
+      this.departmentChange(chief, request, true);
+    } else if (!operations.length) throw new TeamSetupError("Include at least one operation or department change");
     this.validate(request, false);
     return request;
   }
@@ -483,7 +557,20 @@ export class TeamSetupRequestService {
     const permission = this.options.canPersist(request.botId, request.threadId);
     if (!permission.ok) throw new TeamSetupError(permission.error, permission.status);
     const chief = this.requester(request.botId, request);
-    const lines = [`Why: ${request.reason}`];
+    const fr = request.departments && this.options.french?.(chief);
+    const words = fr ? frCatalog : en;
+    const quoted = (name: string) => fr ? `«\u00a0${name}\u00a0»` : JSON.stringify(name);
+    const lines = [fr ? request.reason : `Why: ${request.reason}`];
+    if (request.departments) {
+      const { renameTeams, deleteEmptyTeams, sectionOrder, undoDepartments, restoreTeams = [] } = request.departments;
+      // ProposalBody separates its summary from expandable details at a blank line.
+      lines.push("");
+      if (undoDepartments) lines.push(words["approval.departments.undoSummary"]);
+      for (const { from, to } of renameTeams) lines.push(`${words["approval.departments.rename"]} ${quoted(from)} → ${quoted(to)}`);
+      for (const name of restoreTeams) lines.push(`${words["approval.departments.recreate"]} ${quoted(name)}`);
+      for (const name of deleteEmptyTeams) lines.push(`${words["approval.departments.remove"]} ${quoted(name)}`);
+      if (sectionOrder.length) lines.push(`${words["approval.departments.order"]} ${sectionOrder.map(quoted).join(" → ")}`);
+    }
     if (request.suggestion) lines.push(`@${chief.name} is suggesting this. You did not ask for it.`);
     if (request.pluginImport) {
       const imported = request.pluginImport;
@@ -515,6 +602,8 @@ export class TeamSetupRequestService {
         // fallback — never a JSON.stringify blob of the instructions.
         if (key === "soul") {
           lines.push(...soulDiffLines(current?.soul ?? "", value as string));
+        } else if (key === "fallback") {
+          lines.push(`Backup AIs in order: ${backupText(current?.fallback)} → ${backupText(operation.fields.fallback)}`);
         } else if (key === "modelSelection") {
           lines.push(`Default engine/model: ${current ? `${modelSelectionText(current.modelSelection)} → ` : ""}${modelSelectionText(value as ModelSelection)}`);
           // An engine switch changes what the bot can do, not just its label:
@@ -534,7 +623,7 @@ export class TeamSetupRequestService {
         }
       }
     }
-    if (!request.deletion && !request.pluginImport) {
+    if (!request.deletion && !request.pluginImport && !request.departments) {
       lines.push("\nThe new model applies across this bot's conversations. Existing permissions stay unchanged.");
       // Informed consent: creation locks the new bot down, and the owner
       // signs off on that whole state, not just the two facts named before.
@@ -543,14 +632,17 @@ export class TeamSetupRequestService {
       }
       lines.push("Existing execution permissions are unchanged.");
     }
-    lines.push(immediate ? "This conversation's approval level applies this request in the current turn without another confirmation." : `After this decision ${chief.chiefOfStaff ? "the Primary Bot" : `@${chief.name}`} continues once with the result.`);
-    const title = request.deletion ? `Delete @${request.deletion.name}?`
+    if (request.departments) lines.push(words[immediate ? "approval.departments.immediate" : "approval.departments.resumes"]);
+    else lines.push(immediate ? "This conversation's approval level applies this request in the current turn without another confirmation." : `After this decision ${chief.chiefOfStaff ? "the Primary Bot" : `@${chief.name}`} continues once with the result.`);
+    const undo = request.departments?.undoDepartments;
+    const title = request.departments ? words[undo ? "approval.departments.undoTitle" : "approval.departments.title"]
+      : request.deletion ? `Delete @${request.deletion.name}?`
       : request.pluginImport ? `Import ${request.pluginImport.plugin} as the team ${request.pluginImport.team}?`
       : request.suggestion ? `Add @${request.operations[0]?.fields.name} to the team?`
         : `Apply setup for ${request.operations.length} ${request.operations.length === 1 ? "bot" : "bots"}?`;
     const detail = lines.join("\n");
     return {
-      title, subtitle: detail, options: request.deletion ? ["Delete bot", "Cancel"] : request.pluginImport ? ["Import team", "Cancel"] : request.suggestion ? ["Add bot", "Not now"] : ["Apply setup", "Cancel"], requestId: request.requestId,
+      title, subtitle: detail, options: request.departments ? [words[undo ? "approval.departments.undo" : "approval.departments.apply"], words["approval.action.cancel"]] : request.deletion ? ["Delete bot", "Cancel"] : request.pluginImport ? ["Import team", "Cancel"] : request.suggestion ? ["Add bot", "Not now"] : ["Apply setup", "Cancel"], requestId: request.requestId,
       tool: request.deletion ? "delete_bot" : request.pluginImport ? "import_plugin_team" : "set_up_team", teamSetupRequest: request,
       // #2091: what Always allow keeps on this card
       ownerRule: teamSetupRuleCandidate(request),
@@ -580,6 +672,24 @@ export class TeamSetupRequestService {
         if (!this.options.importPlugin) throw new TeamSetupError("This server cannot import plugins as teams", 404);
         return await this.options.importPlugin(request);
       }
+      if (request.departments) {
+        const chief = this.chief(request.botId);
+        const { before, next, adapter, owner } = this.departmentChange(chief, request);
+        const renames = request.departments.renameTeams;
+        const proposing = this.options.targetBusy(chief.id, request.threadId) ? undefined : { botId: chief.id, threadId: request.threadId };
+        adapter.write(chief, next, renames, proposing);
+        try {
+          const result = this.options.store.applyTeamSetup(request, request.departments.undoDepartments ? undefined :
+            { before, revision: revision(next), owner, renames });
+          adapter.settled?.(request.departments);
+          return result;
+        } catch (error) {
+          if (this.options.store.bot(chief.id)?.lastTeamSetupReceipt?.requestId !== request.requestId) {
+            adapter.write(chief, before, renames.map(({ from, to }) => ({ from: to, to: from })), proposing);
+          }
+          throw error;
+        }
+      }
       if (!request.deletion) return this.options.store.applyTeamSetup(request);
       await this.options.deleteBot(request.deletion.botId, revalidate, request);
       return { state: "applied", bots: [{ id: request.deletion.botId, name: request.deletion.name, action: "deleted" }], newTeams: [] };
@@ -596,13 +706,16 @@ export class TeamSetupRequestService {
     // Capture the before/after description before applying. Only a settled
     // receipt is published, so no interactive card or second turn can start.
     const card = this.cardData(request, true);
+    const words = request.departments && this.options.french?.(this.requester(request.botId, request)) ? frCatalog : en;
     let result = await this.apply(request, true, canCommit, Boolean(byRule));
-    const title = result.state === "applied" ? (request.deletion ? `Deleted @${request.deletion.name}` : request.pluginImport ? `Imported ${request.pluginImport.team}` : "Team setup applied") : "Team setup not applied";
+    const title = request.departments ? words[result.state !== "applied" ? "approval.status.departmentsNotApplied"
+      : request.departments.undoDepartments ? "approval.status.departmentsRestored" : "approval.status.departmentsApplied"]
+      : result.state === "applied" ? (request.deletion ? `Deleted @${request.deletion.name}` : request.pluginImport ? `Imported ${request.pluginImport.team}` : "Team setup applied") : "Team setup not applied";
     let messageId: string | undefined;
     try {
       // the settled receipt of an applied or expired proposal; full-access: exempt
       messageId = this.options.store.appendMessage(request.threadId, { role: "bot", kind: "options", ...(from ? { from } : {}), card: {
-        ...card, title, options: [], ...(result.state === "applied" ? { answered: "allow" as const } : { expired: true }), held: result.error,
+        ...card, title, options: [], ...(result.state === "applied" ? { answered: "allow" as const } : { expired: true }), held: result.error, heldCode: heldCodeOf(result.error),
         ...(byRule ? { ruleSaved: byRule } : {}),
         teamSetupRequest: { ...request, result, resumed: true },
       } }).id;
@@ -638,7 +751,7 @@ export class TeamSetupRequestService {
       // expired with its options removed, so it stops looking actionable and
       // the one-line held note says to review a fresh proposal.
       const dead = result.state !== "applied" && result.state !== "denied";
-      this.options.store.patchMessage(args.threadId, message.id, { card: { ...card, ...(dead ? { expired: true, options: [] } : { answered: result.state === "applied" ? "allow" : "deny" }), held: result.error, teamSetupRequest: { ...request, result } } });
+      this.options.store.patchMessage(args.threadId, message.id, { card: { ...card, ...(dead ? { expired: true, options: [] } : { answered: result.state === "applied" ? "allow" : "deny" }), held: result.error, heldCode: heldCodeOf(result.error), teamSetupRequest: { ...request, result } } });
       return { result, request: { ...request, result }, messageId: message.id, duplicate: false };
     } finally { this.resolving.delete(request.requestId); }
   }

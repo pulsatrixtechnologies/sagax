@@ -41,6 +41,8 @@ import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 
 import { Switch } from "./SettingsPrimitives";
 import { PageMenuItem, PageMenuSeparator } from "./content-page";
+import { TriggerDetails } from "./routines/TriggerFolder";
+import { typedSourceLabel } from "@/lib/trigger-source-label";
 import { ProfileWebhookRow, type WebhookRowExpansion } from "./ProfileWebhookRow";
 import { outcomeLabel, outcomeTone, relativeTime, statusFor, webhookActivity } from "./WebhooksPanel";
 import { readableError } from "@/lib/plain-error";
@@ -78,15 +80,6 @@ export interface TypedDraft {
 }
 
 export const EMPTY_TYPED_DRAFT: TypedDraft = { events: [], filters: {}, signingSecret: "", tenantId: "", rateLimit: "" };
-
-/** The source's name: a brand as written, or for bot email (2026-10-21)
- * and bot phone (2026-10-26) the translated "Bot email" and "Bot phone". */
-export function typedSourceLabel(type: TriggerSourceType): string {
-  if (type === "botmail") return t("triggers.source.botmail");
-  if (type === "telephony") return t("triggers.source.telephony");
-  if (type === "perspicax") return t("triggers.source.perspicax");
-  return TRIGGER_SOURCES[type].label;
-}
 
 /** Bot email: the bot's own address (from the Perspicax relay) with a Copy
  * button, where other sources show their URL. Nothing while loading. */
@@ -681,6 +674,7 @@ export function TypedTriggerRow({
             )}
           </div>;
   const details = <div className="mt-3 space-y-3 pb-2 text-[11.5px] leading-relaxed text-ink-secondary">
+        <TriggerDetails hook={webhook}>
           {profile && events}
           {relay ? (
             <section data-typed-setup className="space-y-2 rounded-xl border border-accent-border/30 bg-inset/60 px-3 py-2.5">
@@ -757,6 +751,7 @@ export function TypedTriggerRow({
             </button>}
           </div>
           {!profile && events}
+        </TriggerDetails>
         </div>;
 
   if (expansion) return <>

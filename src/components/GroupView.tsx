@@ -39,7 +39,7 @@ import { useComposerDockPad } from "@/lib/composer-dock";
 import { useTranscriptViewport } from "@/hooks/use-transcript-viewport";
 import { useUnreadDivider } from "@/hooks/use-unread-divider";
 import { useReplyDraft } from "@/lib/drafts";
-import { citationPreviewText } from "@/lib/citations";
+import { pinnedLineText } from "@/lib/plain-preview";
 import { useActiveLocale } from "@/lib/render-reads";
 
 import { RoomToolChip } from "./GroupView.tsx-parts/RoomToolChip";
@@ -285,7 +285,7 @@ export function GroupView({ group: stored, pane }: { group: Group; pane?: SideCh
       {(() => {
         const pin = roomMessagePin(group);
         const pinned = group.messages.find((m) => m.id === pin.id && m.kind === "text");
-        const text = pinned ? citationPreviewText(pinned.text ?? "").replace(/\s+/g, " ").trim() : "";
+        const text = pinned ? pinnedLineText(pinned) : "";
         if (!pinned || !text) return null;
         const sender = byRole(pinned, { user: () => t("chat.you"), bot: () => pinned.from?.name ?? t("room.aBot"), outside: () => lineAuthorName(pinned) });
         return (

@@ -400,15 +400,11 @@ export class DesktopBridges {
     return power;
   }
 
-  /** #8850: this computer is connected, so the bundles its sleep left come
-   * back, each file to its own path. They are this person's and this
-   * computer's only, and every write goes through `request` like any other:
-   * the person's setting for this computer applies. A desktop app that
-   * cannot create a file without replacing one is sent nothing. */
+  /** #8850: return only this person's files for this computer through
+   * ordinary access checks. Older apps get an update notice in chat. */
   private returnSleepWork(bridge: Bridge, computerId: string): void {
     const person = bridge.person;
     this.handoffs.connected(person, computerId, bridge.session, (session) => normalize(this.sessionPerson(session)) !== person);
-    if (bridge.registration.capabilities.exclusiveWrite !== true) return;
     this.handoffs.deliver(this.delivery(bridge, computerId));
   }
 
@@ -416,6 +412,7 @@ export class DesktopBridges {
     const person = bridge.person;
     return {
       chunked: bridge.registration.capabilities.chunkedReturn === true,
+      updateRequired: bridge.registration.capabilities.exclusiveWrite !== true,
       wakeId: this.handoffs.wakeId(person, computerId, this.now(), ONLINE_MS),
       person, computerId, computer: this.nameOf(bridge), platform: bridge.registration.platform,
       access: () => this.accessOf(person, bridge.registration.name),
@@ -881,7 +878,7 @@ export class DesktopBridges {
     // next poll would have ended it, and nothing is written for it later.
     if (sleepSequence !== undefined) {
       this.handoffs.hold(entry.person, appTag(session), sleepSequence, [...entry.jobs.values()].filter(job => job.active() && !this.handoffs.isReturn(job.context))
-        .map(job => ({ id: job.id, operation: job.operation, sent: job.sent, ...(job.context ? { threadId: job.context.threadId, botId: job.context.botId } : {}) })));
+        .map(job => ({ id: job.id, operation: job.operation, platform: entry.registration.platform, sent: job.sent, ...(job.context ? { threadId: job.context.threadId, botId: job.context.botId } : {}) })));
     }
     this.drop(DesktopBridges.key(session, id), entry, "Your desktop app disconnected. An action in flight may have completed; check before repeating it.");
     return this.power.update(entry.person, appTag(session), sleepSequence, entry.seen);
@@ -971,6 +968,11 @@ export class DesktopBridges {
   }
 
   private enqueue(bridge: Bridge, operation: DesktopBridgeOperation, active: () => boolean, onProgress?: JobUpdates, context?: DeviceAskContext): Promise<unknown> {
+    // The app may have changed while the person answered a return card.
+    const caps = bridge.registration.capabilities;
+    if ((operation.exclusive && !caps.exclusiveWrite) || (operation.transfer && !caps.chunkedReturn)) {
+      return Promise.reject(failure(DESKTOP_BRIDGE_MESSAGES.capability, 403, "capability"));
+    }
     const timeoutMs = Math.min(660_000, ((operation.timeout_seconds ?? 120) + 60) * 1000);
     const unknown = "Your computer did not answer in time. The action's outcome is unknown; check before repeating it.";
     return new Promise((resolve, reject) => {

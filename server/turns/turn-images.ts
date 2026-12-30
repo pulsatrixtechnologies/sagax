@@ -18,6 +18,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { ATTACHMENTS_DIR, IMAGE_AGGREGATE_MAX_BYTES, imageMaxBytes, MESSAGE_IMAGE_MAX_COUNT, VIDEO_MAX_BYTES } from "../attachments/attachments.ts";
 import { atRestSizeSync } from "../encryption/content-at-rest.ts";
 import type { TurnImageInput, TurnVideoInput } from "../contracts.ts";
+import type { TurnAudioInput } from "../turn-audio-types.ts";
 import { decodeAttachmentAttribute } from "../messages/message-file.ts";
 import { videoFrameImages } from "./turn-video.ts";
 
@@ -60,6 +61,20 @@ const VIDEO_MIME_BY_EXTENSION: Readonly<Record<string, TurnVideoInput["mime"]>> 
   ".webm": "video/webm",
   ".mov": "video/quicktime",
 };
+const OWNED_AUDIO_NAME =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(mp3|m4a|aac|wav|oga|opus|flac)$/;
+const AUDIO_MIME_BY_EXTENSION: Readonly<Record<string, TurnAudioInput["mime"]>> = {
+  ".mp3": "audio/mpeg",
+  ".m4a": "audio/mp4",
+  ".aac": "audio/aac",
+  ".wav": "audio/wav",
+  ".oga": "audio/ogg",
+  ".opus": "audio/opus",
+  ".flac": "audio/flac",
+};
+// One recording rides a turn; the ceiling matches what a voice note carries.
+export const TURN_AUDIO_MAX_COUNT = 3;
+export const TURN_AUDIO_MAX_BYTES = 25 * 1024 * 1024;
 
 function statusError(status: number, message: string): Error & { status: number } {
   return Object.assign(new Error(message), { status });
@@ -217,6 +232,25 @@ function withinBudget<T extends { image: TurnImageInput }>(owned: readonly T[], 
 /** Stills sampled from a message's video, never taking a turn that already carries `earlier` images past its image count. */
 export function videoFramesWithin(earlier: number, videos: readonly TurnVideoInput[]): Promise<TurnImageInput[]> {
   return videoFrameImages(videos, TURN_IMAGE_MAX_COUNT - earlier);
+}
+
+/** Resolve the app-owned <attached-file> audio tags of one message into the
+ * recordings a model that listens receives. The tags always stay in the
+ * text (as a video's do), so a model that does not listen keeps what it
+ * has had: the tag, and the transcript beside it. A path outside the
+ * attachment store, a foreign name, an empty or oversized file: no audio,
+ * the tag stands as ordinary text. */
+export function extractTurnAudio(
+  text: string,
+  options: { attachmentsDir?: string } = {},
+): TurnAudioInput[] {
+  if (!text.includes("<attached-file")) return [];
+  const attachmentsDir = options.attachmentsDir ?? ATTACHMENTS_DIR;
+  return attachmentTagCandidates(text)
+    .filter((tag) => tag.kind === "file")
+    .map((tag) => ownedAttachment(tag.path, attachmentsDir, OWNED_AUDIO_NAME, AUDIO_MIME_BY_EXTENSION, TURN_AUDIO_MAX_BYTES))
+    .filter((audio): audio is TurnAudioInput => audio !== null)
+    .slice(0, TURN_AUDIO_MAX_COUNT);
 }
 
 /** The words of one steer — a queued burst, or a single live send — split

@@ -52,6 +52,23 @@ describe("action tool classes", () => {
     expect(write("D:\\tasks\\current\\new.txt", false)).toEqual(["destructive", "irreversible"]);
   });
 
+  it("keeps the confirmation for Windows names that open another file, and leaves macOS and Linux names alone", () => {
+    const context = (windows: boolean, folder: string) => ({
+      windows, threadFolders: [folder],
+      resolve: (path: string) => path.replaceAll("\\", "/"),
+      freshPath: () => true, exists: () => false,
+    });
+    const write = (path: string, windows: boolean, folder: string) =>
+      actionToolClasses({ tool: "Write", input: json({ file_path: path }) }, context(windows, folder));
+    const names = ["CLAUDE.md::$DATA", "AGENTS.md.", "AGENTS.md "];
+    const onWindows = (name: string) => write(`D:\\tasks\\current\\${name}`, true, "D:/tasks/current");
+    expect(names.map(onWindows)).toEqual(names.map(() => ["destructive", "irreversible"]));
+    expect(onWindows(".git.\\config")).toEqual(["destructive", "irreversible"]);
+    expect(onWindows("notes.md")).toEqual([]);
+    // elsewhere these are ordinary, distinct file names
+    expect(names.map((name) => write(`/tasks/current/${name}`, false, "/tasks/current"))).toEqual(names.map(() => []));
+  });
+
   it("a write on this server: a new file in the thread's folder in no class, an overwrite there irreversible, destructive when it replaces a file elsewhere", () => {
     const context = actionClassContext([thread]);
     const write = (path: string) => callStepUpClasses({ tool: "Write", input: json({ file_path: path, content: "x" }) }, context);

@@ -428,7 +428,10 @@ function serverOf(tool: string): string | undefined {
 }
 
 function localAbsolute(raw: string, context: ActionClassContext): boolean {
-  return context.windows ? /^[a-z]:[\\/]/i.test(raw) : raw.startsWith("/");
+  if (!context.windows) return raw.startsWith("/");
+  // Windows opens another file than the one named for a stream (`a.md::$DATA`)
+  // or a trailing dot or space (`a.md.`): such a name is not recognized.
+  return /^[a-z]:[\\/]/i.test(raw) && !raw.slice(2).split(/[\\/]/).some((segment) => /:|[. ]$/.test(segment));
 }
 
 function insideFolder(path: string, folder: string): boolean {

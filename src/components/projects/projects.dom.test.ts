@@ -569,6 +569,102 @@ describe("P8 and P9: a project's page", () => {
   });
 });
 
+describe("the project pages drawn as conversations (#11368)", () => {
+  beforeEach(() => { localStorage.setItem("sagax.projects.v1", "on"); localStorage.setItem("sagax.interfaceLayout.v1", "grok"); });
+  const open = (dispatch: (action: Action) => void) => dispatch({ type: "showProjects", botId: "b-nimbus", projectId: "p-nimbus" });
+  const page = () => host.querySelector('[data-project-look="conversation"]')!;
+  const freshBot = () => {
+    const fresh = nimbusBot();
+    fresh.projects = [{ id: "p-nimbus", name: "Nimbus", project: { place: { where: "auto" }, updatedAt: 1 } }] as unknown as Bot["projects"];
+    fresh.tasks = fresh.tasks!.slice(0, 1);
+    return fresh;
+  };
+
+  it.each(["sagax", "claude", "dots"])("leaves the pages of %s as they are", async (layout) => {
+    localStorage.setItem("sagax.interfaceLayout.v1", layout);
+    await render(undefined, open);
+    expect(page()).toBeNull();
+    expect(host.querySelector("[data-page-header]")).toBeTruthy();
+    expect(host.querySelector('[data-project-card-section="place"]')).toBeTruthy();
+  });
+
+  it("says the name, the bot, the place and the files once each", async () => {
+    await render(undefined, open);
+    const text = page().textContent!;
+    for (const fact of ["The client site", "Atlas", "~/projets/nimbus", "1 file"]) expect(text.split(fact), fact).toHaveLength(2);
+    expect(page().querySelectorAll("h1")).toHaveLength(1);
+    expect(host.querySelector("[data-page-header]")).toBeNull();
+    await click(page().querySelector("[data-project-change-place]"));
+    expect(document.querySelector('[data-project-dialog="place"]')).toBeTruthy();
+  });
+
+  it("starts a conversation from the message box", async () => {
+    await render(undefined, open);
+    await type(page().querySelector("[data-project-start] input"), "Draft the copy");
+    await click(page().querySelector("[data-composer-send]"));
+    expect(calls.filter((call) => call.method === "POST" && call.path === "/api/bots/b-nimbus/tasks")).toHaveLength(1);
+  });
+
+  it("keeps the instructions being written when the panel closes", async () => {
+    await render(undefined, open);
+    expect(host.querySelector("[data-project-details]")).toBeNull();
+    await click(page().querySelector("[data-project-open-instructions]"));
+    await click(host.querySelector("[data-project-instructions-edit]"));
+    await type(host.querySelector("[data-project-instructions-editor]"), "Half a thought");
+    await click(host.querySelector("[data-detail-panel-close]"));
+    expect(host.querySelector("[data-project-details]")).toBeNull();
+    await click(page().querySelector("[data-project-details-toggle]"));
+    expect(host.querySelector<HTMLTextAreaElement>("[data-project-instructions-editor]")!.value).toBe("Half a thought");
+    expect(host.querySelector('[data-project-file="brief.pdf"]')).toBeTruthy();
+  });
+
+  it("welcomes a new project with its actions and no empty list", async () => {
+    instructions = "";
+    await render([freshBot()], open);
+    expect(page().querySelector("[data-project-tab]")).toBeNull();
+    expect(page().querySelector("[data-project-actions]")!.textContent).toBe("Add instructionsAdd filesEdit project");
+    await click(page().querySelector("[data-project-open-instructions]"));
+    expect(host.querySelector("[data-project-instructions-editor]")).toBeTruthy();
+  });
+
+  it("follows the person's order and what they hid", async () => {
+    const { defaultUiLayout, setUiLayout } = await import("@/lib/ui-layout/preference");
+    const layout = defaultUiLayout();
+    layout.zones.projectFacts = { order: ["files", "place"], hidden: ["instructions", "edit"] };
+    layout.zones.projectHead = { order: ["back", "details", "more"], hidden: ["bot"] };
+    layout.zones.projectPage = { order: ["start", "identity", "facts", "content"], hidden: [] };
+    setUiLayout(layout);
+    try {
+      await render(undefined, open);
+      const ids = [...page().querySelectorAll('[data-ui-zone="projectFacts"]')].map((node) => node.getAttribute("data-ui-movable"));
+      expect(ids).toEqual(["files", "place"]);
+      expect(page().querySelector("[data-project-bot]")).toBeNull();
+      // moved up, the message box leaves the dock for the column
+      expect(page().querySelector("[data-project-column] [data-project-start]")).toBeTruthy();
+    } finally {
+      act(() => setUiLayout(defaultUiLayout()));
+    }
+  });
+
+  it("lists projects as rows, searches behind a round control and clears on Escape", async () => {
+    await render(undefined, (dispatch) => dispatch({ type: "showProjects" }));
+    const list = host.querySelector("[data-projects-page]")!;
+    expect(list.querySelectorAll("[data-project-card]")).toHaveLength(1);
+    expect(list.querySelector("[data-projects-search]")).toBeNull();
+    await click(list.querySelector("[data-projects-search-open]"));
+    const field = list.querySelector("[data-projects-search]")!;
+    await type(field, "nothing");
+    expect(list.querySelector("[data-project-card]")).toBeNull();
+    await act(async () => { field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(list.querySelectorAll("[data-project-card]")).toHaveLength(1);
+    const sort = list.querySelector("[data-projects-sort]");
+    await click(sort);
+    expect(list.querySelector("[data-projects-sort]")!.getAttribute("aria-label")).toBe("Sort: Name");
+    await click(list.querySelector('[data-project-card="p-nimbus"]'));
+    expect(host.querySelector('[data-project-page="p-nimbus"]')).toBeTruthy();
+  });
+});
+
 describe("P10: a project's conversation", () => {
   it("its header says Nimbus ›, and a click goes back to the project's page", async () => {
     localStorage.setItem("sagax.projects.v1", "on");

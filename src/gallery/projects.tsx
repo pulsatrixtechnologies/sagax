@@ -77,6 +77,14 @@ window.fetch = async (input, init) => {
   if (url.pathname === "/api/bots/atlas/projects/p-new/content") {
     return reply({ instructions: { text: "", bytes: 0, lines: 0, maxBytes: 12_000, maxLines: 100, over: false }, files: [], fileMaxBytes: 100 * 1024 * 1024 });
   }
+  if (url.pathname === "/api/threads/t-mockups/files") {
+    return reply({ files: [{ id: "f-home", messageId: "m1", source: "written", path: "home.png", name: fr ? "accueil.png" : "home-page.png", at: hours(26), size: 40_960, available: true }] });
+  }
+  if (/^\/api\/threads\/[^/]+\/files$/.test(url.pathname)) return reply({ files: [] });
+  if (url.pathname === "/api/pages") return reply({ pages: [], catalog: true });
+  if (url.pathname === "/api/artifacts") {
+    return reply({ artifacts: [{ id: "a-board", botId: "atlas", threadId: "t-quarterly", title: fr ? "Tableau du trimestre" : "Quarter board", favorite: false, popped: false, createdAt: hours(3), updatedAt: hours(2), rev: 1, refresh: { state: "idle", failures: 0 } }] });
+  }
   if (url.pathname.startsWith("/api/")) return reply({});
   return realFetch(input, init);
 };

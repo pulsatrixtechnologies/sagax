@@ -3,6 +3,7 @@ import { ArrowUpRight, ChevronRight, Download, FileText, MessageCircle, Package,
 
 import { useStoreDispatch, useStoreFields } from "@/state/store-selector";
 import { threadFileUrl } from "@/lib/chat-files";
+import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { setLibraryPage } from "@/lib/library-page";
 import { relativeTime } from "@/lib/memory";
@@ -59,11 +60,12 @@ function Tabs({ members, viewer, children }: { members: ReturnType<typeof projec
   const tabs = useProjectControls("projectTabs");
   // Grok Bot: the layout's text tabs (PillTabs' measures), no line under them
   const pills = useInterfaceLayout().projectPages === "conversation";
+  const customizing = useUiCustomize().active;
   const [choice, choose] = useState("conversations");
   const tab = tabs.list.includes(choice) ? choice : tabs.list[0];
   const { rows, loading, failed, retry } = useProjectCreations(members, viewer);
   return <>
-    <div {...tabs.props} className={pills ? "-mx-2 flex flex-wrap gap-0.5" : "flex flex-wrap gap-4 border-b border-border"}>
+    <div {...tabs.props} className={pills ? cn("flex flex-wrap gap-0.5", !customizing && "-mx-2") : "flex flex-wrap gap-4 border-b border-border"}>
       {tabs.render((id, label) => (
         <button type="button" data-project-tab={id} aria-pressed={tab === id} onClick={() => choose(id)}
           className={pills ? PILL_TAB : "min-h-11 border-b-2 border-transparent text-[14px] text-ink-secondary hover:text-ink aria-pressed:border-current aria-pressed:font-semibold aria-pressed:text-accent-text motion-safe:transition-colors"}>
@@ -74,7 +76,7 @@ function Tabs({ members, viewer, children }: { members: ReturnType<typeof projec
     {tab === "conversations" && children}
     {tab === "creations" && (loading ? <p role="status">{t("projects.loading")}</p>
       : rows.length ? <Creations rows={rows} /> : (
-        <ProjectCard id="creations" title={t("projects.creations.title")} icon={Package}>
+        <CreationsNotice plain={pills}>
           {failed ? <>
             <p role="alert" className="my-2 text-[14px]">{t("projects.creations.error")}</p>
             <button type="button" data-project-retry="" onClick={retry} className="flex min-h-11 items-center gap-2 rounded-full bg-hover px-4 text-[13px]">
@@ -84,9 +86,15 @@ function Tabs({ members, viewer, children }: { members: ReturnType<typeof projec
             <p data-project-empty="" className="mt-2 text-[14px]">{t("projects.creations.empty")}</p>
             <p className="mt-1 text-[12px] text-ink-secondary">{t("projects.creations.hint")}</p>
           </>}
-        </ProjectCard>
+        </CreationsNotice>
       ))}
   </>;
+}
+
+/** Nothing to list, or the listing failed. Grok Bot: the words alone, the tab above already names them. */
+function CreationsNotice({ plain, children }: { plain: boolean; children: ReactNode }) {
+  return plain ? <div data-project-creations-notice="">{children}</div>
+    : <ProjectCard id="creations" title={t("projects.creations.title")} icon={Package}>{children}</ProjectCard>;
 }
 
 const PILL_TAB = "inline-flex min-h-[26px] items-center rounded-full px-2 py-1 text-[13px] leading-[18px] text-ink-secondary hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 aria-pressed:bg-hover aria-pressed:text-ink motion-safe:transition-colors touch:min-h-11 touch:px-3";

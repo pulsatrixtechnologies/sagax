@@ -25,6 +25,7 @@ import { COMPOSER_PILL } from "../Composer.tsx-parts/ComposerEditor";
 import { ComposerSendButton } from "../ComposerControls";
 import { PageLookProvider, PageTopStrip } from "../content-page";
 import { DetailPanel } from "../DetailPanel";
+import { useUiCustomize } from "../ui-customize";
 import { ProjectFilesCard, ProjectInstructionsCard } from "./ProjectContentCards";
 import { useProjectControls } from "./ProjectCreations";
 import { ProjectPlaceLine } from "./ProjectPlaceLine";
@@ -38,8 +39,10 @@ const QUIET_ACTION = cn(ACTION, "bg-transparent text-ink-secondary hover:bg-hove
 
 /** The head of a page of this layout: the floating bar of its conversations over the page. */
 export function ProjectHead({ onBack, center, children }: { onBack?: ReactNode; center?: ReactNode; children?: ReactNode }) {
+  // the Customize mode adds a handle and an eye to each control
+  const reserve = useUiCustomize().active ? "188px" : "108px";
   return (
-    <ChatHeaderBar data-project-header="" start={onBack} center={center} style={{ [HEADER_CONTROLS_RESERVE_VAR]: "108px" } as CSSProperties}>
+    <ChatHeaderBar data-project-header="" start={onBack} center={center} style={{ [HEADER_CONTROLS_RESERVE_VAR]: reserve } as CSSProperties}>
       {children}
     </ChatHeaderBar>
   );
@@ -178,7 +181,7 @@ export function ProjectConversationPage({ bot, project, words, menu, content, fr
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 pb-6 pt-[72px]">
               <div data-project-column="" className={cn(column, "shrink-0", fresh && "mt-auto")}>{flow}</div>
             </div>
-            {docked && <ChatBottomEdge><div className={dock}>{docked}</div></ChatBottomEdge>}
+            {docked && <ChatBottomEdge><div className={dock}><div className="pointer-events-auto">{docked}</div></div></ChatBottomEdge>}
           </div>
         </div>
       </main>

@@ -16,6 +16,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Action, Bot } from "@/state/store";
+import type { UiCustomizeApi } from "../ui-customize/UiCustomizeMode";
 import { projectPresentation } from "@/lib/project-presentation";
 import { setLocale } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
@@ -104,8 +105,12 @@ const { ProjectConversationTitle } = await import("./ProjectConversationTitle");
 const { ThreadMenuItems } = await import("../ThreadMenu");
 const { personalizeEntry, personalizeVisible } = await import("@/lib/personalize-preferences");
 
+const { UiCustomizeProvider, useUiCustomize } = await import("../ui-customize/UiCustomizeMode");
+
 const closeDrawer = vi.fn();
 let send: ((action: Action) => void) | null = null;
+let customize: UiCustomizeApi | null = null;
+function Customize() { customize = useUiCustomize(); return null; }
 function Shell({ bots, open, density }: { density: string; bots: Bot[]; open?: (dispatch: (action: Action) => void) => void }) {
   const { state, dispatch } = useStore();
   send = dispatch as (action: Action) => void;
@@ -136,7 +141,7 @@ const render = async (bots: Bot[] = [nimbusBot(), othersBot()], open?: (dispatch
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => { root.render(createElement(StoreProvider, null, createElement(Shell, { bots, open, density }))); });
+  await act(async () => { root.render(createElement(StoreProvider, null, createElement(UiCustomizeProvider, null, createElement(Customize), createElement(Shell, { bots, open, density })))); });
   await settle();
 };
 
@@ -656,6 +661,25 @@ describe("the project pages drawn as conversations (#11368)", () => {
     const activity = (id: string) => page().querySelector(`[data-project-card="${id}"] [data-project-card-activity]`)!.textContent;
     expect(activity("p-nimbus")).toBe(`No conversation yet · ${relativeTime(Date.now() - 3 * 86_400_000)}`);
     expect(activity("p-old")).toBe("No conversation yet");
+  });
+
+  const item = (zone: string, id: string) => page().querySelector<HTMLElement>(`[data-ui-zone="${zone}"][data-ui-movable="${id}"]`)!;
+  const handles = (zone: string) => [...page().querySelectorAll(`[data-ui-zone="${zone}"]`)].filter((node) => node.querySelector("[data-ui-movable-handle]")).map((node) => node.getAttribute("data-ui-movable"));
+  const personalize = async () => { await act(async () => { customize!.begin(null); }); };
+
+  it("gives a handle only to what can change place: Back, the bot and the list's title hide", async () => {
+    await render(undefined, open);
+    await personalize();
+    expect(handles("projectHead")).toEqual(["details", "more"]);
+    for (const id of ["back", "bot"]) {
+      expect(item("projectHead", id).getAttribute("draggable"), id).toBeNull();
+      expect(item("projectHead", id).querySelector(`[data-ui-movable-hide="${id}"]`), id).toBeTruthy();
+    }
+    await act(async () => { customize!.cancel(); send!({ type: "showProjects" }); });
+    await personalize();
+    expect(handles("projectList")).toEqual(["search", "sort", "new"]);
+    await click(item("projectList", "title").querySelector("[data-ui-movable-hide]"));
+    expect(page().querySelector("h1")).toBeNull();
   });
 
   it("lists projects as rows, searches behind a round control and clears on Escape", async () => {

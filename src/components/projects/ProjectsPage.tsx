@@ -88,6 +88,8 @@ function ProjectRow({ entry, bot, onOpen }: { entry: ProjectEntry; bot: Bot; onO
 }
 
 type Sort = "recent" | "name";
+/** The title heads the column, the controls stand in the head. */
+const LIST_SLOTS = [["title"], ["search", "sort", "new"]];
 /** A head control with its word, down to the round icon in a narrow window. */
 const HEAD_CONTROL = cn(CIRCLE_LABEL_BUTTON, "@max-[640px]/chathead:w-9 @max-[640px]/chathead:justify-center @max-[640px]/chathead:px-0");
 
@@ -97,7 +99,7 @@ function ProjectsConversationList({ total, shown, bots, query, onQuery, sort, on
   total: number; shown: ProjectEntry[]; bots: Bot[]; query: string; onQuery: (next: string) => void; sort: Sort; onSort: (next: Sort) => void;
   onNew: () => void; onOpen: (botId: string, projectId: string) => void; dialog: ReactNode;
 }) {
-  const controls = useProjectControls("projectList");
+  const controls = useProjectControls("projectList", LIST_SLOTS);
   const column = useChatColumnClass();
   const [searching, setSearching] = useState(false);
   const field = searching || query !== "";

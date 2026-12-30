@@ -28,8 +28,9 @@ const BLOCKS: ReadonlySet<Zone> = new Set(["creationTools", "projectPage", "proj
 const NESTED: ReadonlySet<string> = new Set(["creationTools.search", "creationTools.filters", "creationTools.results", "projectPage.facts", "projectPage.content"]);
 
 /** A zone of the project pages in the person's order, without what she hid: `render` draws the elements that have
- * something to show, each hideable and movable in the Customize mode. */
-export function useProjectControls(zoneId: Zone) {
+ * something to show, each hideable and movable in the Customize mode. `slots`: the ids each place of the page holds, when
+ * the zone is drawn in several. */
+export function useProjectControls(zoneId: Zone, slots?: readonly (readonly string[])[]) {
   const saved = useUiLayout();
   const { active, draft } = useUiCustomize();
   const props = useUiZoneProps(zoneId);
@@ -41,9 +42,11 @@ export function useProjectControls(zoneId: Zone) {
   }).map(({ id, label, control }, _index, drawn) => {
     // the moves step among what is drawn, never over an element with nothing to show
     const options = { zoneId, id, list: drawn.map(entry => entry.id), label };
+    const place = slots?.find(ids => ids.includes(id));
+    const slot = place && options.list.filter(other => place.includes(other));
     return BLOCKS.has(zoneId)
       ? <UiMovableBlock key={id} {...options} nestedControls={NESTED.has(`${zoneId}.${id}`)}>{control}</UiMovableBlock>
-      : <UiMovable key={id} {...options} inertContent>{control}</UiMovable>;
+      : <UiMovable key={id} {...options} slot={slot} inertContent>{control}</UiMovable>;
   });
   return { props, list, render };
 }

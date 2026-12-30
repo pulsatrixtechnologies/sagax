@@ -108,6 +108,7 @@ export function UiMovable({
   /** When false, skip the Hide control even if the registry says hideable. */
   allowHide = true,
   list,
+  slot,
   inertContent = false,
 }: {
   zoneId: ZoneId;
@@ -119,6 +120,9 @@ export function UiMovable({
   allowHide?: boolean;
   /** The ids the surface draws, in order: the arrow keys step among them. */
   list?: readonly string[];
+  /** The ids drawn in the same place as this one, in order, when the surface draws its zone in several places (a head's
+   * two ends). Alone in its place, the element has nowhere to go: it hides, and has no handle. */
+  slot?: readonly string[];
   /** In the mode, the element inside neither takes a click nor the focus
    * (a Close button closes nothing while it is being moved). */
   inertContent?: boolean;
@@ -152,32 +156,31 @@ export function UiMovable({
     }
   };
 
-  const dragProps = movableDragProps(api, zoneId, id);
+  const moves = !slot || slot.length > 1;
+  const moveProps = moves
+    ? { tabIndex: 0, role: "button", "aria-grabbed": grabbed, onKeyDown, ...movableDragProps(api, zoneId, id) } as const
+    : { role: "group" } as const;
 
   return (
     <span
       {...uiMovableTag(zoneId, id)}
       data-ui-selected={selected ? "" : undefined}
-      tabIndex={0}
-      role="button"
-      aria-grabbed={grabbed ? "true" : "false"}
       aria-label={label ?? id}
       style={{ "--jiggle-phase": phase } as CSSProperties}
       className={cn(
         "ui-movable composer-movable inline-flex items-center rounded-full outline-none ring-offset-1 focus-visible:ring-2 focus-visible:ring-accent",
         className,
       )}
-      onKeyDown={onKeyDown}
-      {...dragProps}
+      {...moveProps}
     >
-      <GripVertical
+      {moves && <GripVertical
         size={12}
         strokeWidth={2}
         aria-hidden="true"
         data-ui-movable-handle=""
         data-composer-movable-handle=""
         className="ui-movable-handle composer-movable-handle shrink-0"
-      />
+      />}
       {inertContent ? <span inert className="contents">{children}</span> : children}
       {canHide ? (
         <button

@@ -53,6 +53,10 @@ export function ProjectBack({ onBack }: { onBack: () => void }) {
 }
 
 type Section = "instructions" | "files";
+/** Where the head draws its controls: its left end, its centre, its right end. */
+const HEAD_SLOTS = [["back"], ["bot"], ["details", "more"]];
+/** The welcome's two rows: the chips, then the actions. */
+const WELCOME_SLOTS = [["place"], ["instructions", "files", "edit"]];
 
 export function ProjectConversationPage({ bot, project, words, menu, content, fresh, draft, onDraft, sending, error, onStart, onBack, onEdit, onPlace, dialogs }: {
   bot: Bot;
@@ -74,9 +78,9 @@ export function ProjectConversationPage({ bot, project, words, menu, content, fr
   onPlace: () => void;
   dialogs: ReactNode;
 }) {
-  const head = useProjectControls("projectHead");
+  const head = useProjectControls("projectHead", HEAD_SLOTS);
   const page = useProjectControls("projectPage");
-  const facts = useProjectControls("projectFacts");
+  const facts = useProjectControls("projectFacts", fresh ? WELCOME_SLOTS : undefined);
   const [panel, setPanel] = useState<{ section?: Section; write?: boolean } | null>(null);
   // held here, so closing the panel keeps what was being written
   const instructionsDraft = useState<string | null>(null);

@@ -3384,10 +3384,13 @@ page is `appSettingsSubPage` in the store (`toggleAppSettings` with
 in `SettingsModal.tsx`. About me was the first; it left the settings on
 2026-11-17 (the owner: the person's bots keep it, `sagax_settings`
 `account.aboutMe`). General keeps Mode and Accent as rows. In the Grok Bot
-layout the rows read as the reference desktop app 1.15.0 draws them (#11365): Theme
+layout the rows read as the reference desktop app draws them (1.15.0, and again
+in 1.17.0, #11365): Theme
 (Follow system, Light, Dark), then the accent of the messages (Black, Bot
 color), each a row with an outlined menu, never a tile; Sagax's own accent
-follows as App accent. The rows never stack: a long label wraps. More appearance
+follows as App accent. The rows never stack: a long label wraps. Measured in 1.17.0:
+rows 56px plus a 1px line, 14px side margins, 20px between label and control,
+menus 32px tall; here the rows keep the window's 60px (D-20261211-004). More appearance
 holds the theme gallery and its customizations (M-20261208-042). Advanced
 follows Backups and storage inside System (D-20261208-043). The Mascots
 entry is hidden and its existing sub-page is available (M-20261208-049).

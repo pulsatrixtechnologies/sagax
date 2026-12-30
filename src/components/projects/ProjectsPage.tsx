@@ -4,20 +4,29 @@
 // its emoji, name, description, bot, the grey place line, its conversations
 // and its last activity. A card opens the project's page (ProjectPage.tsx),
 // in place of the list. Built on the Tools pages' pieces (content-page.tsx).
-import { useMemo, useState } from "react";
-import { ArrowUpDown, FolderOpen } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { ArrowUpDown, FolderOpen, Plus, Search } from "lucide-react";
 
 import type { Bot } from "@/state/store";
 import { useStoreDispatch, useStoreFields } from "@/state/store-selector";
+import { useChatColumnClass } from "@/lib/chat-bubble-width";
+import { CIRCLE_CLOSE_BUTTON, CIRCLE_ICON, CIRCLE_LABEL_BUTTON } from "@/lib/circle-button";
+import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { relativeTime } from "@/lib/memory";
 import { projectList, type ProjectEntry } from "@/lib/projects";
 import { viewerActorId } from "@/lib/viewer";
+import { BotAvatar } from "../Avatar";
 import { FolderIcon } from "../BotProjects";
 import { PAGE_ACTION_BUTTON, PAGE_PRIMARY_BUTTON, PageBody, PageEmpty, PageHeader, PageSearch, PageTopStrip } from "../content-page";
+import { PRIMARY_PILL } from "../SettingsPrimitives";
 import { NewProjectDialog } from "./NewProjectDialog";
+import { ProjectHead } from "./ProjectConversationPage";
+import { useProjectControls } from "./ProjectCreations";
 import { ProjectPage } from "./ProjectPage";
 import { ProjectPlaceLine, useProjectPlaceWords } from "./ProjectPlaceLine";
+import { ProjectTile } from "./ProjectTile";
 
 const GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-3";
 
@@ -53,7 +62,97 @@ function ProjectCard({ entry, bot, onOpen }: { entry: ProjectEntry; bot: Bot; on
   );
 }
 
+/** A project in the Grok Bot layout's list: its tile, its name over where it works and what it is, its bot, its activity. */
+function ProjectRow({ entry, bot, onOpen }: { entry: ProjectEntry; bot: Bot; onOpen: () => void }) {
+  const words = useProjectPlaceWords(entry.project, bot);
+  const description = entry.project.project?.description;
+  const activity = entry.conversationCount ? projectActivityLine(entry) : t("projects.conversations.none");
+  return (
+    <button type="button" data-project-card={entry.project.id} onClick={onOpen}
+      className="flex min-h-[68px] w-full min-w-0 items-center gap-3.5 rounded-[14px] px-3 py-2.5 text-left transition-colors duration-micro ease-out-quint hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 motion-reduce:transition-none">
+      <ProjectTile project={entry.project} size={44} flat />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-[15px] font-medium leading-[22px] text-ink">{entry.project.name}</span>
+        <span className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-ink-secondary">
+          <ProjectPlaceLine words={words} className="shrink-[2] text-[13px] leading-[18px]" />
+          {description && <span className="min-w-[4em] flex-1 truncate" title={description}>· {description}</span>}
+        </span>
+        {/* no room for the columns: the bot and the activity take a line of their own */}
+        <span className="truncate text-[12px] leading-4 text-ink-tertiary @min-[640px]/projects:hidden">{entry.bot.name} · {activity}</span>
+      </span>
+      <span className="hidden max-w-[140px] shrink-0 items-center gap-1.5 text-[13px] leading-[18px] text-ink-secondary @min-[640px]/projects:flex"><BotAvatar bot={bot} size={22} motion="none" motionKey={0} animated={false} /><span className="truncate">{entry.bot.name}</span></span>
+      <span data-project-card-activity="" className="hidden w-[168px] shrink-0 truncate text-right text-[12px] leading-4 text-ink-tertiary @min-[640px]/projects:block">{activity}</span>
+    </button>
+  );
+}
+
+type Sort = "recent" | "name";
+/** A head control with its word, down to the round icon in a narrow window. */
+const HEAD_CONTROL = cn(CIRCLE_LABEL_BUTTON, "@max-[640px]/chathead:w-9 @max-[640px]/chathead:justify-center @max-[640px]/chathead:px-0");
+
+/** The list of projects in the Grok Bot layout (D-20261220-109, #11368): the layout's floating head with round
+ * controls, the title once, then one row per project in the message column. */
+function ProjectsConversationList({ total, shown, bots, query, onQuery, sort, onSort, onNew, onOpen, dialog }: {
+  total: number; shown: ProjectEntry[]; bots: Bot[]; query: string; onQuery: (next: string) => void; sort: Sort; onSort: (next: Sort) => void;
+  onNew: () => void; onOpen: (botId: string, projectId: string) => void; dialog: ReactNode;
+}) {
+  const controls = useProjectControls("projectList");
+  const column = useChatColumnClass();
+  const [searching, setSearching] = useState(false);
+  const field = searching || query !== "";
+  const drawn = controls.render((id, label) => {
+    if (id === "title") return <h1 className="m-0 text-[26px] font-medium leading-8 tracking-[-0.015em] text-ink">{label}</h1>;
+    if (id === "new" && !total) return <button type="button" data-projects-new="" onClick={onNew} className={PRIMARY_PILL}>{label}</button>;
+    if (id === "new") return <button type="button" data-projects-new="" aria-label={label} title={label} onClick={onNew} className={HEAD_CONTROL}><Plus size={15} aria-hidden="true" /><span className="@max-[640px]/chathead:hidden">{label}</span></button>;
+    if (!total) return null;
+    if (id === "sort") {
+      const by = t(sort === "recent" ? "projects.sort.recent" : "projects.sort.name");
+      return <button type="button" data-projects-sort={sort} aria-label={`${label}: ${by}`} title={`${label}: ${by}`} onClick={() => onSort(sort === "recent" ? "name" : "recent")} className={HEAD_CONTROL}><ArrowUpDown size={15} aria-hidden="true" /><span className="@max-[640px]/chathead:hidden">{by}</span></button>;
+    }
+    if (!field) return <button type="button" data-projects-search-open="" aria-label={label} title={label} onClick={() => setSearching(true)} className={CIRCLE_CLOSE_BUTTON}><Search {...CIRCLE_ICON} aria-hidden="true" /></button>;
+    return (
+      <span className="flex w-[220px] min-w-0 shrink" onBlur={() => setSearching(false)}
+        onKeyDown={(event) => { if (event.key !== "Escape" || event.nativeEvent.isComposing) return; event.preventDefault(); event.stopPropagation(); onQuery(""); setSearching(false); }}>
+        <PageSearch data-projects-search="" autoFocus={searching} value={query} onChange={onQuery} placeholder={label} label={label} />
+      </span>
+    );
+  });
+  const title = drawn.filter((control) => control.key === "title");
+  const others = drawn.filter((control) => control.key !== "title");
+  return (
+    <main data-projects-page="" data-project-look="conversation" className="relative flex h-full min-w-0 flex-1 flex-col bg-app text-ink">
+      <PageTopStrip />
+      <div {...controls.props} className="content-card-body relative flex min-h-0 flex-1 flex-col">
+        <ProjectHead>{total > 0 && others}</ProjectHead>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 pb-6 pt-[72px]">
+          <div className={cn(column, "@container/projects shrink-0", !total && "my-auto")}>
+            {title.length > 0 && <div>{title}</div>}
+            {total === 0 ? (
+              <>
+                <p className="m-0 max-w-[560px] text-[14px] leading-5 text-ink-secondary">{t("projects.empty.body")}</p>
+                <div className="pt-1">{others}</div>
+              </>
+            ) : shown.length === 0 ? (
+              <p role="status" className="m-0 py-6 text-[14px] leading-5 text-ink-secondary">{t("projects.noMatch")}</p>
+            ) : (
+              <ul data-projects-grid="" className="-mx-3 my-0 flex list-none flex-col p-0">
+                {shown.map((entry) => (
+                  <li key={`${entry.bot.id}:${entry.project.id}`} className="[&:not(:first-child)]:before:mx-3 [&:not(:first-child)]:before:block [&:not(:first-child)]:before:h-px [&:not(:first-child)]:before:bg-hairline/40">
+                    <ProjectRow entry={entry} bot={bots.find((candidate) => candidate.id === entry.bot.id)!} onOpen={() => onOpen(entry.bot.id, entry.project.id)} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </div>
+      {dialog}
+    </main>
+  );
+}
+
 function ProjectsList() {
+  const talk = useInterfaceLayout().projectPages === "conversation";
   const { bots, config } = useStoreFields("bots", "config");
   const dispatch = useStoreDispatch();
   const [query, setQuery] = useState("");
@@ -63,6 +162,8 @@ function ProjectsList() {
   const shown = filterProjects(entries, query, sort);
   const open = (botId: string, projectId: string) => dispatch({ type: "showProjects", botId, projectId });
   const newButton = <button type="button" data-projects-new="" onClick={() => setCreating(true)} className={PAGE_PRIMARY_BUTTON}>{t("projects.new")}</button>;
+  const dialog = creating && <NewProjectDialog onClose={() => setCreating(false)} onCreated={(botId, projectId) => { setCreating(false); open(botId, projectId); }} />;
+  if (talk) return <ProjectsConversationList total={entries.length} shown={shown} bots={bots} query={query} onQuery={setQuery} sort={sort} onSort={setSort} onNew={() => setCreating(true)} onOpen={open} dialog={dialog} />;
   return (
     <main data-projects-page="" className="relative flex h-full min-w-0 flex-1 flex-col bg-app text-ink">
       <PageTopStrip />
@@ -90,7 +191,7 @@ function ProjectsList() {
           </div>
         )}
       </PageBody>
-      {creating && <NewProjectDialog onClose={() => setCreating(false)} onCreated={(botId, projectId) => { setCreating(false); open(botId, projectId); }} />}
+      {dialog}
     </main>
   );
 }

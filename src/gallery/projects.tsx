@@ -5,8 +5,10 @@
  * store. It answers /api itself; nothing reaches a server. Every name is
  * made up (Ada, Atlas, Nimbus).
  * ?skin=<id>&lang=en|fr&projects=on|off&view=chat|projects|project|conversation
- * &dialog=new: the New project window over the page. */
-import { StrictMode, useCallback, useMemo, useReducer, useState } from "react";
+ * &dialog=new: the New project window over the page.
+ * &preset=grok: the Grok Bot layout; &state=empty: a new project (list: none);
+ * &customize=1: the Customize mode. */
+import { StrictMode, useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { AppSidebar } from "../components/AppSidebar";
@@ -14,6 +16,8 @@ import { ChatView } from "../components/ChatView";
 import { ConfirmProvider } from "../components/ConfirmProvider";
 import { NewProjectDialog } from "../components/projects/NewProjectDialog";
 import { ProjectsView } from "../components/projects/ProjectsPage";
+import { UiCustomizeChrome } from "../components/ui-customize/UiCustomizeChrome";
+import { UiCustomizeProvider, useUiCustomize } from "../components/ui-customize/UiCustomizeMode";
 import { loadLocale } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot, type InstanceInfo, type Message } from "../state/store";
@@ -27,10 +31,12 @@ const lang = params.get("lang") ?? "en";
 await loadLocale(lang);
 const fr = lang === "fr";
 const view = params.get("view") ?? "chat";
+const empty = params.get("state") === "empty";
 try {
   localStorage.setItem("sagax.interfaceMode.v1", "advanced");
   localStorage.setItem("omb-sidebar-width-v2", "300");
   localStorage.setItem("omb-show-threads", "0");
+  localStorage.setItem("sagax.interfaceLayout.v1", params.get("preset") ?? "sagax");
   localStorage.setItem("sagax.projects.v1", params.get("projects") === "off" ? "off" : "on");
 } catch {
   // the defaults still render
@@ -68,6 +74,9 @@ window.fetch = async (input, init) => {
       fileMaxBytes: 100 * 1024 * 1024,
     });
   }
+  if (url.pathname === "/api/bots/atlas/projects/p-new/content") {
+    return reply({ instructions: { text: "", bytes: 0, lines: 0, maxBytes: 12_000, maxLines: 100, over: false }, files: [], fileMaxBytes: 100 * 1024 * 1024 });
+  }
   if (url.pathname.startsWith("/api/")) return reply({});
   return realFetch(input, init);
 };
@@ -84,7 +93,7 @@ class SilentEventSource {
 (window as unknown as { EventSource: unknown }).EventSource = SilentEventSource;
 
 const line = (id: string, role: Message["role"], text: string, at: number): Message => ({ id, role, kind: "text", text, at }) as Message;
-const projects = [
+const projects = empty ? (view === "projects" ? [] : [{ id: "p-new", name: "Nimbus", project: { place: { where: "auto" }, updatedAt: hours(0) } }]) : [
   { id: "p-nimbus", name: "Nimbus", emoji: "🌀", project: { description: fr ? "Le site du client Nimbus : maquettes, contenu et sauvegardes." : "The Nimbus client site: mockups, copy and backups.", place: { where: "this_computer", device: "ada-mac", folder: "~/projets/nimbus" }, instructions: { bytes: 160, updatedAt: hours(30) }, files: 3, updatedAt: hours(30) } },
   { id: "p-atlas", name: fr ? "Rapports" : "Reports", emoji: "🗺️", project: { description: fr ? "Les rapports hebdomadaires de l'équipe." : "The team's weekly reports.", place: { where: "cloud" }, updatedAt: hours(5) } },
   { id: "p-office", name: fr ? "Inventaire" : "Inventory", emoji: "📦", project: { description: fr ? "Le parc du bureau." : "The office's machines.", place: { where: "this_computer", device: "ada-pc", folder: "C:\\Inventaire" }, updatedAt: hours(70) } },
@@ -93,7 +102,7 @@ const projects = [
 ];
 const conversation = view === "conversation";
 const atlas: Bot = {
-  id: "atlas", threadId: conversation ? "t-quarterly" : "t-atlas", name: "Atlas", title: "", description: "", notifications: true, color: "blue", unread: false,
+  id: "atlas", threadId: conversation ? "t-quarterly" : "t-atlas", name: "Atlas", title: fr ? "Projets web" : "Web projects", description: "", notifications: true, color: "blue", unread: false,
   modelSelection: { instanceId: "gallery", model: "m" },
   messages: conversation
     ? [line("q1", "user", fr ? "Où en est-on avec le rapport trimestriel ?" : "Where are we on the quarterly report?", hours(2)), line("q2", "bot", fr ? "Les chiffres sont prêts, il manque les notes de la réunion." : "The numbers are ready, the meeting notes are missing.", hours(2) + 60_000)]
@@ -119,7 +128,7 @@ const start: AppState = {
   config: { profile: { name: "Ada" } } as AppState["config"],
   bots: [nova, atlas],
   activeView: view === "projects" || view === "project" ? "projects" : "chat",
-  projectsFocus: view === "project" ? { botId: "atlas", projectId: "p-nimbus" } : null,
+  projectsFocus: view === "project" ? { botId: "atlas", projectId: empty ? "p-new" : "p-nimbus" } : null,
   instances: [{ instanceId: "gallery", driverKind: "codex", displayName: "Gallery", snapshot: { state: "available" }, models: { options: [{ id: "m", label: "Gallery model" }] } } as unknown as InstanceInfo],
 } as AppState;
 
@@ -144,6 +153,13 @@ function Main() {
   );
 }
 
+/** The Customize mode, opened by the address (its own gesture is a right click). */
+function Customize() {
+  const { active, begin } = useUiCustomize();
+  useEffect(() => { if (params.get("customize") === "1") begin(null); }, []);
+  return active ? <UiCustomizeChrome /> : null;
+}
+
 function Gallery() {
   const [state, apply] = useReducer(galleryReducer, start);
   const dispatch = useCallback((action: Action) => apply(action), []);
@@ -151,12 +167,15 @@ function Gallery() {
   return (
     <BotEditorStore value={value as never}>
       <ConfirmProvider>
-        <div className="flex h-dvh flex-col" data-app-shell="" data-projects-gallery={view}>
-          <div className="app-shell-row relative flex min-h-0 flex-1">
-            <AppSidebar drawerOpen={false} onDrawerOpenChange={() => {}} composeOpen={false} onCompose={() => {}} />
-            <Main />
+        <UiCustomizeProvider>
+          <div className="flex h-dvh flex-col" data-app-shell="" data-projects-gallery={view}>
+            <div className="app-shell-row relative flex min-h-0 flex-1">
+              <AppSidebar drawerOpen={false} onDrawerOpenChange={() => {}} composeOpen={false} onCompose={() => {}} />
+              <Main />
+            </div>
           </div>
-        </div>
+          <Customize />
+        </UiCustomizeProvider>
       </ConfirmProvider>
     </BotEditorStore>
   );

@@ -327,7 +327,7 @@ export function PageSegment<T extends string | number>({ label, value, options, 
 }
 
 /** A search field of the header row, as tall as its buttons. */
-export function PageSearch({ value, onChange, placeholder, label, compact = false, ...rest }: {
+export function PageSearch({ value, onChange, placeholder, label, compact = false, autoFocus, ...rest }: {
   value: string;
   onChange: (next: string) => void;
   placeholder: string;
@@ -336,6 +336,8 @@ export function PageSearch({ value, onChange, placeholder, label, compact = fals
    * tall, 220 px wide so a French placeholder is read whole; on its own
    * full line under the tabs on a phone */
   compact?: boolean;
+  /** Opened by a round search button: the field takes the focus. */
+  autoFocus?: boolean;
 } & DataAttributes) {
   const framed = useProfileLook();
   return (
@@ -345,7 +347,7 @@ export function PageSearch({ value, onChange, placeholder, label, compact = fals
       ? "ml-auto flex h-9 min-w-[130px] max-w-[260px] flex-1 items-center gap-1.5 rounded-full border border-circle-ring bg-circle px-3.5 text-ink focus-within:ring-2 focus-within:ring-accent/60 @max-[560px]/profile:max-w-none"
       : cn("flex min-w-0 items-center gap-1.5 rounded-full border border-hairline/50 bg-panel px-2.5 text-ink focus-within:ring-2 focus-within:ring-accent/60", compact ? "h-8 shrink-0 grow-0 basis-[220px] max-sm:basis-full" : "h-9 max-w-[260px] flex-1")}>
       <Search size={14} aria-hidden="true" className="shrink-0 text-ink-secondary" />
-      <input {...rest} type="search" value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} aria-label={label}
+      <input {...rest} type="search" autoFocus={autoFocus} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} aria-label={label}
         className={cn("min-w-0 flex-1 bg-transparent text-ink outline-none", framed ? "text-[14px] placeholder:text-ink-secondary" : "text-[13px] placeholder:text-ink-tertiary")} />
     </label>
   );

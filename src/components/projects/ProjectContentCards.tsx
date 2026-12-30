@@ -9,18 +9,28 @@ import { FileText, FolderOpen, Plus, Trash2, Upload, type LucideIcon } from "luc
 
 import { useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { t } from "@/lib/i18n";
 import { addProjectFile, loadProjectContent, projectFileUrl, removeProjectFile, saveProjectInstructions, type ProjectContent } from "@/lib/project-view";
 import type { ProjectFolder } from "@/lib/projects";
 import { readableError } from "@/lib/plain-error";
 import { formatBytes } from "../../../shared/format-bytes";
 import { activeLocale } from "@/lib/i18n";
+import { ProfileCard } from "../profile-card";
 import { FIELD, PILL, PRIMARY_PILL } from "../SettingsPrimitives";
 
 const CARD = "rounded-[14px] border-[0.5px] border-border bg-card px-4 py-3.5";
 const SMALL = "min-h-[30px] px-2.5 text-[12.5px]";
 
 export function ProjectCard({ id, icon: Icon, title, children }: { id: string; icon: LucideIcon; title: string; children: ReactNode }) {
+  // Grok Bot: the bot panel's section, a grey label over a borderless card
+  if (useInterfaceLayout().projectPages === "conversation") {
+    return (
+      <div data-project-card-section={id} className="min-w-0">
+        <ProfileCard title={title} groupId={`project.${id}`}><div className="px-4 py-3">{children}</div></ProfileCard>
+      </div>
+    );
+  }
   return (
     <section data-project-card-section={id} aria-label={title} className={CARD}>
       <h2 className="flex items-center gap-2 pb-2 text-[13.5px] font-medium text-ink"><Icon size={14} className="text-ink-secondary" aria-hidden="true" />{title}</h2>
@@ -48,13 +58,20 @@ function useProjectContent(botId: string, project: ProjectFolder) {
   return { content, error, reload };
 }
 
-export function ProjectInstructionsCard({ botId, project }: { botId: string; project: ProjectFolder }) {
+/** The instructions being written. A page whose card can close (the Grok Bot layout's panel) holds it, so closing the
+ * panel never loses a word. */
+export type InstructionsDraft = [draft: string | null, setDraft: (next: string | null) => void];
+
+export function ProjectInstructionsCard({ botId, project, held, write = false }: { botId: string; project: ProjectFolder; held?: InstructionsDraft; /** Opened by "Add instructions": the editor opens as soon as the project is read, when it has none. */ write?: boolean }) {
   const dispatch = useStoreDispatch();
   const { content, error } = useProjectContent(botId, project);
-  const [draft, setDraft] = useState<string | null>(null);
+  const own = useState<string | null>(null);
+  const [draft, setDraft] = held ?? own;
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const instructions = content?.instructions;
+  const blank = instructions ? !instructions.text.trim() : false;
+  useEffect(() => { if (write && blank && draft === null) setDraft(""); }, [write, blank]); // eslint-disable-line react-hooks/exhaustive-deps
   const maxBytes = instructions?.maxBytes ?? 12_000;
   const bytes = draft === null ? instructions?.bytes ?? project.project?.instructions?.bytes ?? 0 : new TextEncoder().encode(draft).length;
   const over = bytes > maxBytes;

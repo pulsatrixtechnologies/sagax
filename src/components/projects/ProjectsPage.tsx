@@ -20,6 +20,7 @@ import { viewerActorId } from "@/lib/viewer";
 import { BotAvatar } from "../Avatar";
 import { FolderIcon } from "../BotProjects";
 import { PAGE_ACTION_BUTTON, PAGE_PRIMARY_BUTTON, PageBody, PageEmpty, PageHeader, PageSearch, PageTopStrip } from "../content-page";
+import { PillTabCount } from "../PillTabs";
 import { PRIMARY_PILL } from "../SettingsPrimitives";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { ProjectHead } from "./ProjectConversationPage";
@@ -30,9 +31,9 @@ import { ProjectTile } from "./ProjectTile";
 
 const GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-3";
 
-/** "4 conversations · 2 h ago": how much and how recent. */
-export function projectActivityLine(entry: Pick<ProjectEntry, "conversationCount" | "activity">, now = Date.now()): string {
-  const count = t(entry.conversationCount === 1 ? "projects.conversations.one" : "projects.conversations.many", { count: entry.conversationCount });
+/** "4 conversations · 2 h ago": how much and how recent. `none` words an empty project, still dated by its last change. */
+export function projectActivityLine(entry: Pick<ProjectEntry, "conversationCount" | "activity">, now = Date.now(), none?: string): string {
+  const count = !entry.conversationCount && none ? none : t(entry.conversationCount === 1 ? "projects.conversations.one" : "projects.conversations.many", { count: entry.conversationCount });
   return entry.activity > 0 ? `${count} · ${relativeTime(entry.activity, now)}` : count;
 }
 
@@ -66,7 +67,7 @@ function ProjectCard({ entry, bot, onOpen }: { entry: ProjectEntry; bot: Bot; on
 function ProjectRow({ entry, bot, onOpen }: { entry: ProjectEntry; bot: Bot; onOpen: () => void }) {
   const words = useProjectPlaceWords(entry.project, bot);
   const description = entry.project.project?.description;
-  const activity = entry.conversationCount ? projectActivityLine(entry) : t("projects.conversations.none");
+  const activity = projectActivityLine(entry, Date.now(), t("projects.conversations.none"));
   return (
     <button type="button" data-project-card={entry.project.id} onClick={onOpen}
       className="flex min-h-[68px] w-full min-w-0 items-center gap-3.5 rounded-[14px] px-3 py-2.5 text-left transition-colors duration-micro ease-out-quint hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 motion-reduce:transition-none">
@@ -81,7 +82,7 @@ function ProjectRow({ entry, bot, onOpen }: { entry: ProjectEntry; bot: Bot; onO
         <span className="truncate text-[12px] leading-4 text-ink-tertiary @min-[640px]/projects:hidden">{entry.bot.name} · {activity}</span>
       </span>
       <span className="hidden max-w-[140px] shrink-0 items-center gap-1.5 text-[13px] leading-[18px] text-ink-secondary @min-[640px]/projects:flex"><BotAvatar bot={bot} size={22} motion="none" motionKey={0} animated={false} /><span className="truncate">{entry.bot.name}</span></span>
-      <span data-project-card-activity="" className="hidden w-[168px] shrink-0 truncate text-right text-[12px] leading-4 text-ink-tertiary @min-[640px]/projects:block">{activity}</span>
+      <span data-project-card-activity="" className="hidden w-[200px] shrink-0 truncate text-right text-[12px] leading-4 text-ink-tertiary @min-[640px]/projects:block">{activity}</span>
     </button>
   );
 }
@@ -101,7 +102,7 @@ function ProjectsConversationList({ total, shown, bots, query, onQuery, sort, on
   const [searching, setSearching] = useState(false);
   const field = searching || query !== "";
   const drawn = controls.render((id, label) => {
-    if (id === "title") return <h1 className="m-0 text-[26px] font-medium leading-8 tracking-[-0.015em] text-ink">{label}</h1>;
+    if (id === "title") return <h1 className="m-0 text-[26px] font-medium leading-8 tracking-[-0.015em] text-ink">{label}{total > 0 && <>{" "}<PillTabCount count={total} /></>}</h1>;
     if (id === "new" && !total) return <button type="button" data-projects-new="" onClick={onNew} className={PRIMARY_PILL}>{label}</button>;
     if (id === "new") return <button type="button" data-projects-new="" aria-label={label} title={label} onClick={onNew} className={HEAD_CONTROL}><Plus size={15} aria-hidden="true" /><span className="@max-[640px]/chathead:hidden">{label}</span></button>;
     if (!total) return null;

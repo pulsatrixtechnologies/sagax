@@ -18,6 +18,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { Action, Bot } from "@/state/store";
 import { projectPresentation } from "@/lib/project-presentation";
 import { setLocale } from "@/lib/i18n";
+import { relativeTime } from "@/lib/memory";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -644,6 +645,17 @@ describe("the project pages drawn as conversations (#11368)", () => {
     } finally {
       act(() => setUiLayout(defaultUiLayout()));
     }
+  });
+
+  it("counts the projects beside the title and dates a project with no conversation", async () => {
+    const bare = nimbusBot();
+    bare.projects = [{ id: "p-nimbus", name: "Nimbus", project: { place: { where: "auto" }, updatedAt: Date.now() - 3 * 86_400_000 } }, { id: "p-old", name: "Old", project: { updatedAt: 0 } }] as unknown as Bot["projects"];
+    bare.tasks = bare.tasks!.slice(0, 1);
+    await render([bare], (dispatch) => dispatch({ type: "showProjects" }));
+    expect(page().querySelector("h1")!.textContent).toBe("Projects 2");
+    const activity = (id: string) => page().querySelector(`[data-project-card="${id}"] [data-project-card-activity]`)!.textContent;
+    expect(activity("p-nimbus")).toBe(`No conversation yet · ${relativeTime(Date.now() - 3 * 86_400_000)}`);
+    expect(activity("p-old")).toBe("No conversation yet");
   });
 
   it("lists projects as rows, searches behind a round control and clears on Escape", async () => {

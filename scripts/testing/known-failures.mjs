@@ -1,5 +1,5 @@
 // The known-failures list (known-failures.json): the tests that fail on main
-// today. CI uses --strict so every failure counts toward the verdict. The
+// today. A CI run is green when every failure it sees is in that list, and the
 // list can only shrink. A failure that is not listed and is seen in two runs
 // opens one `regression` issue per test, named after the pull request that
 // scripts/stability/bisect.mjs finds; when more than a handful are due in one

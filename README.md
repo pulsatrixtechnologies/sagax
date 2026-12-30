@@ -99,13 +99,15 @@ how you confirm routine changes and how Sagax handles calls and texts.
 [0.8.215](docs/releases/0.8.215.md) made the Sagax theme the default,
 added Apple Watch support and put each project next to its bot.
 
-**[Merged since 0.8.216](ROADMAP.md#shipping-now), still unreleased.**
-On `main`, you can draw together on a page's Shared board, review a bot's
-edits to selected strokes and sync selected pages with GitHub. The inbox
-keeps sign-in requests in view until you handle them. You can also pin a
-bot's comparison as a widget on iPhone or Mac. On iPhone, the Duet layout
-keeps your primary bot at the top. On iPhone and iPad, you can control a
-remote computer from the app.
+The [0.8.217 pre-release](docs/releases/0.8.217.md) updates the web, the
+desktop app and the server. You get context and plan limits as rings in the
+message bar, shortcuts to go back and forward, an unread filter, "My pins" and
+drawing together on a page.
+
+**[Waiting for the next app build](ROADMAP.md#shipping-now).** No new iPhone,
+iPad, Apple Watch or Android build comes with 0.8.217. The Duet layout on
+iPhone, remote control from iPhone and iPad and the pinned comparison widget
+arrive with a later build.
 
 The [full roadmap](ROADMAP.md) shows what is in progress and what comes next.
 
@@ -125,7 +127,7 @@ The [full roadmap](ROADMAP.md) shows what is in progress and what comes next.
 | 9 | [Identities and administration](ROADMAP.md#9-identities-and-administration) | Next |
 | 10 | [Quotas and spending](ROADMAP.md#10-quotas-and-spending) | Next |
 | 11 | [Activity and logs](ROADMAP.md#11-activity-and-logs) | Next |
-| 12 | [Machines and places](ROADMAP.md#12-machines-and-places) | Being built |
+| 12 | [Machines and places](ROADMAP.md#12-machines-and-places) | Next |
 | 13 | [Routines and tasks](ROADMAP.md#13-routines-and-tasks) | Next |
 | 14 | [Delegation and the work queue](ROADMAP.md#14-delegation-and-the-work-queue) | Next |
 | 15 | [Library, projects and long histories](ROADMAP.md#15-library-projects-and-long-histories) | Being built |

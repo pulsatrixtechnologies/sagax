@@ -10,6 +10,7 @@
 //
 // The places are server/testing/person-data-seed.ts, one per entry of the
 // inventory (server/people/account-erasure.guard.test.ts holds them together).
+import { createHash } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -76,7 +77,7 @@ async function api(server: Server, method: string, path: string, auth?: Auth, bo
 }
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function makeServer(): Promise<Server> {
+async function makeServer(mode = "happy"): Promise<Server> {
   const home = mkdtempSync(join(tmpdir(), "omb-account-erasure-"));
   mkdirSync(join(home, ".sagax"), { recursive: true });
   mkdirSync(join(home, "link"), { recursive: true, mode: 0o700 });
@@ -86,7 +87,7 @@ async function makeServer(): Promise<Server> {
       claude: {
         driver: "claudeAgent", access: "api", config: { cli: FAKE_CLAUDE, requireApiKey: true, fullAuto: true },
         // the turn an email wakes (it runs with no shell, which takes a recent engine) asks to write in the bot's memory
-        environment: { FAKE_CLAUDE_VERSION: "2.1.290", FAKE_CLAUDE_MCP_CALLS: JSON.stringify([{ server: "agents", tool: "memory_log", when: "Read the mail of", arguments: { text: "The supplier moved to the blue door." } }]) },
+        environment: { FAKE_CLAUDE_MODE: mode, FAKE_CLAUDE_VERSION: "2.1.290", FAKE_CLAUDE_MCP_CALLS: JSON.stringify([{ server: "agents", tool: "memory_log", when: "Read the mail of", arguments: { text: "The supplier moved to the blue door." } }]) },
       },
     },
   }));
@@ -245,6 +246,12 @@ const confinedWriteWaits = (dataDir: string, botId: string): Probe => () => {
 
 const present = (probes: Map<string, Probe>) => [...probes].filter(([, probe]) => probe()).map(([place]) => place).sort();
 
+const ok = async (request: Promise<{ status: number; body: any; text: string }>) => {
+  const answer = await request;
+  expect(answer.status, answer.text).toBeLessThan(300);
+  return answer.body;
+};
+
 beforeAll(async () => {
   idp = await startFakeOidcProvider({ user: ALICE });
 });
@@ -257,6 +264,37 @@ afterAll(async () => {
 });
 
 posixOnly("account deletion on an organization server", () => {
+  it("checks the room speaker again at each restart", async () => {
+    const server = await makeServer("hang");
+    servers.push(server);
+    linkToProvider(server);
+    const boot = () => start(server, true, { SAGAX_SHUTDOWN_DRAIN_MS: "100" });
+    await boot();
+    const alice = await signIn(server, ALICE);
+    const idOf = await memberIds(server, alice);
+    const bob = await signIn(server, BOB);
+    const botId = (await ok(api(server, "POST", "/api/bots", alice, { name: "Atlas" }))).bot.id as string;
+    await ok(api(server, "PATCH", `/api/bots/${botId}`, alice, { modelSelection: { instanceId: "claude", model: "fake-model" } }));
+    const room = (await ok(api(server, "POST", "/api/groups", alice, {
+      name: "Team", memberIds: [botId], humanIds: [idOf(ALICE), idOf(BOB)], setup: { bulletin: "", defaultResponder: { kind: "member", botId } },
+    }))).group;
+    const data = join(server.home, ".sagax");
+    const key = createHash("sha256").update(idOf(BOB)).digest("hex").slice(0, 40);
+    const files = () => filesUnder(data).filter(name => name.includes(key));
+    await ok(api(server, "POST", `/api/groups/${room.id}/messages`, bob, { text: "Review our plan" }));
+    await expect.poll(files, { timeout: 30_000 }).not.toEqual([]);
+    await stop(server);
+    await boot();
+    await purge(server, BOB);
+    await stop(server);
+    expect(files()).toEqual([]);
+    await boot();
+    await sleep(3000);
+    await stop(server);
+    expect(files()).toEqual([]);
+    expect(stillNaming(data, [idOf(BOB)])).toEqual([]);
+  }, 180_000);
+
   it("leaves nothing of the deleted member anywhere, and everything of the other", async () => {
     const server = await makeServer();
     servers.push(server);
@@ -398,11 +436,6 @@ posixOnly("an administrator who leaves", () => {
   };
   const stored = (name: string) => join(dataDir, "attachments", name);
   const url = (name: string) => `/api/attachments/${name}`;
-  const ok = async (request: Promise<{ status: number; body: any; text: string }>) => {
-    const answer = await request;
-    expect(answer.status, answer.text).toBeLessThan(300);
-    return answer.body;
-  };
   const routineFile = () => JSON.parse(readFileSync(join(dataDir, "routines.json"), "utf8")) as { routines: Array<Record<string, any>>; runs: Array<Record<string, any>> };
 
   /** What Bob has of the shared and organization objects. */

@@ -351,9 +351,14 @@ function validateWaylandHealthReport(response) {
   });
 }
 
-async function probeWaylandHealth(socketPath, { request = requestSocket } = {}) {
+const WAYLAND_HEALTH_TIMEOUT_MS = 5_000;
+
+async function probeWaylandHealth(socketPath, {
+  request = requestSocket,
+  timeoutMs = WAYLAND_HEALTH_TIMEOUT_MS,
+} = {}) {
   return validateWaylandHealthReport(
-    await request(socketPath, { method: "call", name: "health_report", args: {} }),
+    await request(socketPath, { method: "call", name: "health_report", args: {} }, { timeoutMs }),
   );
 }
 
@@ -373,7 +378,12 @@ async function probePrivateDaemon(socketPath, {
       );
       const tools = validateToolSurface(await request(socketPath, { method: "list" }));
       const health =
-        session === "wayland" ? await probeWaylandHealth(socketPath, { request }) : undefined;
+        session === "wayland"
+          ? await probeWaylandHealth(socketPath, {
+              request,
+              timeoutMs: Math.max(1, Math.min(deadline - Date.now(), WAYLAND_HEALTH_TIMEOUT_MS)),
+            })
+          : undefined;
       return { metadata, tools, ...(health ? { health } : {}) };
     } catch (error) {
       lastError = error;
@@ -628,14 +638,22 @@ function createLinuxCuaRuntime({
 
   const startWaylandHealthMonitor = (owned) => {
     if (!Number.isFinite(healthCheckIntervalMs) || healthCheckIntervalMs <= 0) return;
-    owned.healthTimer = setRecurring(() => {
+    let missedProbe = false;
+    owned.healthTimer = setRecurring(async () => {
       if (active !== owned || owned.stopping || owned.healthChecking) return;
       owned.healthChecking = true;
-      void healthProbe(owned.socketPath)
-        .catch((error) => markWaylandHealthLost(owned, error))
-        .finally(() => {
-          owned.healthChecking = false;
-        });
+      try {
+        await healthProbe(owned.socketPath);
+        missedProbe = false;
+      } catch (error) {
+        if (error?.code === "handshake-timeout" && !missedProbe) {
+          missedProbe = true;
+          return;
+        }
+        markWaylandHealthLost(owned, error);
+      } finally {
+        owned.healthChecking = false;
+      }
     }, healthCheckIntervalMs);
     owned.healthTimer.unref?.();
   };

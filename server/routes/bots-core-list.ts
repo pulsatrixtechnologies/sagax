@@ -5,6 +5,7 @@
 import { readOneMessage } from "../messages/message-db.ts";
 import { memberBot, memberGroup } from "../bots/bot-visibility.ts";
 import { peopleDmForViewer } from "../people/people-dms.ts";
+import { readDepartmentPlans } from "../rooms/section-context.ts";
 import { withoutForeignTeamFields } from "../threads/thread-privacy.ts";
 
 import type { BotsCoreRouteDeps } from "./bots-core-deps.ts";
@@ -86,6 +87,9 @@ export function createBotsCoreListRoutes(deps: BotsCoreRouteDeps): RouteHandler 
         // snapshot holds for other people.
         watchCards: (deps.watchCards?.() ?? []).filter((card) => shownBots.some((bot) => bot.id === card.botId)),
         sections: orgVisibleSections(visible.sections(store.sections), viewerId),
+        // Solo: a client that was closed replays the plans it missed. On an
+        // organization server the person's synced preferences hold the layout.
+        ...(visible.everything && !privateThreads() ? { departmentPlans: readDepartmentPlans() } : {}),
         groups: store.groups.filter((g) => visible.group(g.id) && groupVisible(g, viewerId)).map((g) => {
           // A person conversation opens on the thread this person has open
           // (a client that knows threads), else on its default thread.

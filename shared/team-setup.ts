@@ -11,6 +11,8 @@ export interface TeamSetupFields {
   cwd?: string;
   section?: string;
   modelSelection?: ModelSelection;
+  /** Existing bots only. An empty list clears the ordered backups. */
+  fallback?: Array<{ instanceId: string; model: string }>;
   chiefOfStaff?: boolean;
 }
 
@@ -40,6 +42,7 @@ export interface TeamSetupRequest {
   requesterRevision: string;
   operations: TeamSetupOperation[];
   newTeams: string[];
+  departments?: DepartmentPlan;
   deletion?: { botId: string; name: string; expectedRevision: string };
   /** #2669: import a marketplace plugin as a new team (import_plugin_team).
    * `bots` is the preview the card shows: each agent and its model. */
@@ -55,3 +58,34 @@ export interface TeamSetupRequest {
  * its own language (src/lib/team-setup-error-text.ts). */
 export const TEAM_SETUP_ADMIN_REQUIRED = "team_setup_admin_required";
 export const TEAM_SETUP_DESKTOP_ONLY = "team_setup_desktop_only";
+
+export interface DepartmentPlan {
+  renameTeams: Array<{ from: string; to: string }>;
+  deleteEmptyTeams: string[];
+  sectionOrder: string[];
+  undoDepartments?: boolean;
+  /** An undo names the removed departments it creates again. */
+  restoreTeams?: string[];
+  revision: string;
+}
+
+/** What a solo device says about its own layout since the latest plan. */
+export interface DepartmentLayoutReport {
+  at: number;
+  device: string;
+  edited: boolean;
+}
+
+/** A plan the solo server applied. A client replays, in order, those later
+ * than the last one it applied, so one that was closed catches up. */
+export interface AppliedDepartmentPlan {
+  /** Strictly increasing. */
+  at: number;
+  plan: DepartmentPlan;
+  /** Every department after the plan, in order. */
+  sections: string[];
+  /** The plan before this one. A device that never applied it has a gap. */
+  previous?: number;
+  /** Devices whose departments were moved or nested by hand since the plan. */
+  editedBy?: string[];
+}

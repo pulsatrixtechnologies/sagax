@@ -80,6 +80,8 @@ export type GroupMemberTurnHost = {
   computerPrompt: any,
   computerToolsRefusal: any,
   confinedWhy: any,
+  autoVmClaims: any,
+  containerComputerStatus: any,
   containerComputerMcp: any,
   controlIntegration: any,
   coordinator: any,

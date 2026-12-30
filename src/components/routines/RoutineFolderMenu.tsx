@@ -15,7 +15,7 @@ import { PageMenuItem } from "@/components/content-page";
 import { MENU_ROW, MenuDivider } from "@/components/menu-look";
 import { t } from "@/lib/i18n";
 import { postFolderAction } from "@/lib/routine-folder-actions";
-import { deleteFolderAcrossBots, folderReach, ownsRoutine, personFolders, renameFolderAcrossBots, restoreFolders } from "@/lib/routine-folders-across-bots";
+import { deletedFolderText, deleteFolderAcrossBots, folderReach, ownsRoutine, personFolders, renameFolderAcrossBots, restoreFolders } from "@/lib/routine-folders-across-bots";
 import { answerRoutinePrefixOffer } from "@/lib/routine-folder-prefs";
 import type { Routine } from "@/lib/routines";
 import { useServerFeature } from "@/lib/server-features";
@@ -60,7 +60,7 @@ export function useRoutineFolderMenu({ routines, bots, viewerId, onCreated }: {
   };
   const remove = async (folder: string) => {
     const undos = await deleteFolderAcrossBots(dispatch, folder, folderReach(folder, routines, bots, folderOrders, own), folderOrders, routines);
-    if (undos.length) setNotice({ text: t("routineFolders.deleted", { name: folder }), undos });
+    if (undos.length) setNotice({ text: deletedFolderText(folder, undos), undos });
   };
   const sortByPrefix = async () => {
     const undos: RoutineFolderUndo[] = [];

@@ -116,7 +116,7 @@ export function AnswerSheet({
   single,
 }: AnswerSheetProps) {
   return (
-    <QuestionSheet
+    <QuestionSheet question
       ref={sheet}
       ariaLabel={t("question.aria.card")}
       title={title}

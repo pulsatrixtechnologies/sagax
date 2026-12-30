@@ -87,7 +87,7 @@ function Creations({ rows }: { rows: Creation[] }) {
   const filter = tools.list.includes("filters") && filters.list.includes(selected) ? selected : "all";
   const search = tools.list.includes("search") ? query.trim().toLocaleLowerCase() : "";
   const visible = rows.filter(row => (filter === "all" || filter === row.item.kind)
-    && [row.name, row.bot].some(value => value.toLocaleLowerCase().includes(search)));
+    && [row.name, row.bot, row.conversation].some(value => value?.toLocaleLowerCase().includes(search)));
   return <div {...tools.props} className="@container -mt-0.5 flex min-w-0 flex-col gap-2.5">
     {tools.render((id, label) => {
       if (id === "search") return <div className="flex [&>label]:h-11 [&>label]:max-w-none [&>label]:gap-4 [&>label]:rounded-xl [&>label]:bg-hover">

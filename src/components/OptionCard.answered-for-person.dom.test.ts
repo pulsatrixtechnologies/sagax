@@ -3,6 +3,7 @@
 // for a routine's question, or Full access) stays in the conversation with
 // the answer marked and says by what: never a silent answer. The "always"
 // one leads to the routine's settings, where the choice is removed.
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -51,4 +52,14 @@ describe("a card answered for the person stays visible (#4558)", () => {
     expect(host.textContent).toContain("Fermer le billet 1014 ?");
     expect(host.textContent).toContain("Répondu pour toi par Accès complet : Oui.");
   });
+});
+
+it("shows only the person's answer to a flat chat question in the bubble layout", () => {
+  interfaceLayoutChoice.set("grok");
+  try {
+    mount(serverCard({ autoApplied: false }));
+    expect(host.textContent).toBe("Oui");
+  } finally {
+    act(() => interfaceLayoutChoice.set("sagax"));
+  }
 });

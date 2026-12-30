@@ -67,6 +67,17 @@
     font-size: 14px;
   }
 
+  & [data-sidebar-place="library"][aria-current="page"] + [data-places-organize] {
+    opacity: 1;
+  }
+  & button[aria-expanded="true"] > [data-places-more] {
+    outline: 1px solid var(--places-unread);
+    outline-offset: -1px;
+  }
+  & [role="menu"]:has([data-menu-key="edit-sidebar"]) {
+    min-width: min(168px, calc(100vw - 16px));
+  }
+
   /* Search shows its keyboard shortcut. */
   & [data-places-chord] {
     opacity: 0;
@@ -581,14 +592,22 @@
     font-size: 14px;
   }
 
+  /* Keep the controls together below the title, even without filters. */
+  & [data-projects-header]:not([data-page-look]) [data-page-title] {
+    flex-basis: 100%;
+  }
+  & [data-projects-header]:not([data-page-look]) [data-projects-actions] {
+    position: static;
+  }
   & [data-projects-page] [data-page-empty]:has([data-projects-new]) {
     border: 0;
     margin-inline: auto;
-    max-width: 310px;
-    padding: clamp(24px, 6vh, 64px) 16px;
+    max-width: 264px;
+    padding: clamp(16px, 4vh, 40px) 16px;
     font-size: 14px;
   }
   & [data-projects-page] [data-page-empty] > svg {
+    color: var(--color-ink);
     width: 48px;
     height: 48px;
     stroke-width: 1;
@@ -598,6 +617,9 @@
     margin-bottom: 6px;
   }
   & [data-projects-page] [data-page-empty] [data-projects-new] {
+    height: 28px;
+    padding-inline: 10px;
+    font-weight: 400;
     background: color-mix(in srgb, var(--color-ink) 16%, var(--color-app));
     color: var(--color-ink);
   }
@@ -804,6 +826,14 @@
     background: color-mix(in srgb, var(--color-ink) 6%, transparent);
   }
 
+  & [data-plugins-as-page] .grid:has([data-discover-card]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  & [data-plugins-as-page] [data-discover-card] {
+    border-bottom: 1px solid var(--color-hairline);
+    border-radius: 0;
+  }
+
   /* Scheduled: the profile's frame without the person's pill and round buttons */
   & [data-profile-view="routines"] [data-profile-frame-bar] {
     display: none;
@@ -849,6 +879,12 @@
   & [role="alertdialog"] .ui-button:not(.ui-button-primary, [class*="danger"]) {
     border: 0;
     background: color-mix(in srgb, var(--color-ink) 16%, transparent);
+  }
+  & [data-project-dialog="new"] {
+    max-width: 512px;
+  }
+  & [data-project-dialog="new"] [data-project-description-field] {
+    min-height: 76px;
   }
   & [data-dialog-frame] h2 {
     font-size: 19px;

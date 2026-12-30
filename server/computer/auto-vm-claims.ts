@@ -3,6 +3,8 @@
  * claim closure itself lives in index.ts next to the turn state it needs.
  * Kept free of index.ts imports so the fire-once semantics stay unit-testable. */
 
+export const LOCAL_VM_STARTING = "The Local VM is still starting. This call was not performed. Take a fresh screenshot in a moment.";
+
 export interface AutoVmClaimOwner {
   threadId: string;
   generation: string;

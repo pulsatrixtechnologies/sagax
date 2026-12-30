@@ -109,6 +109,7 @@ import { useSidebarWidth } from "./Sidebar.tsx-parts/useSidebarWidth";
 import { useSidebarSections, orgViewerId } from "./Sidebar.tsx-parts/useSidebarSections";
 import { useSidebarSectionDnD } from "./Sidebar.tsx-parts/useSidebarSectionDnD";
 import { useSidebarBotActions } from "./Sidebar.tsx-parts/useSidebarBotActions";
+import { useSidebarUnreadFilter } from "./Sidebar.tsx-parts/useSidebarUnreadFilter";
 import { useSidebarRoster } from "./Sidebar.tsx-parts/useSidebarRoster";
 import { SidebarPinnedGrid } from "./Sidebar.tsx-parts/SidebarPinnedGrid";
 import { SidebarPinnedTileRows } from "./Sidebar.tsx-parts/SidebarPinnedTileRows";
@@ -922,27 +923,21 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   );
   const presentation = projectRosterPresentation(layout.id, projectPresentation.use(), density);
   const showProjects = useProjectsOn() && (density !== "icons" || presentation !== null);
+  const rowDensity = places && density !== "icons" ? "tight" : density;
+  const renderBotRow = (bot: Bot) => <VirtualBotListItem key={`bot:${bot.id}`} bot={bot} density={rowDensity} quiet={quietRows} query={roster.q}
+    onMenu={actions.setMenu} startRename={actions.renameBotId === bot.id} onRenameStarted={() => actions.setRenameBotId(null)}
+    onConversationOpen={open ? onClose : undefined} selection={multi.selectionFor(bot.id)} />;
+  const { unreadFilter, filteredRows } = useSidebarUnreadFilter({
+    roster, hidden: sidebarZone.hidden, places, customizing: uiCustomize.active, density, renderBot: renderBotRow,
+    renderGroup: group => <VirtualGroupListItem key={`group:${group.id}`} group={group} density={rowDensity} quiet={quietRows} query={roster.q} onMenu={actions.setRoomMenu} />,
+  });
   const sectionIdsForList = orderedSidebarSections(sidebarZone, [
-    "pinnedTiles", ...(showProjects ? ["projects"] : []), ...(workBot ? ["dots-work", "dots-roster"] : []), ...roster.sectionIds,
+    "pinnedTiles", ...(unreadFilter ? ["unreadFilter"] : []), ...(showProjects ? ["projects"] : []), ...(workBot ? ["dots-work", "dots-roster"] : []), ...roster.sectionIds,
   ]);
   // #4588: the Primary Bot as an ordinary row (same avatar, name and status
   // line), first in the list, its star on the avatar. Beside the Dots work it
   // waits with the rest of the roster.
-  const primaryRowNode = primaryRow && (
-    <div className="mb-1 pt-1" data-primary-row="">
-      <VirtualBotListItem
-        bot={primaryRow}
-        density={density}
-        quiet={quietRows}
-        query={roster.q}
-        onMenu={actions.setMenu}
-        startRename={actions.renameBotId === primaryRow.id}
-        onRenameStarted={() => actions.setRenameBotId(null)}
-        onConversationOpen={open ? onClose : undefined}
-        selection={multi.selectionFor(primaryRow.id)}
-      />
-    </div>
-  );
+  const primaryRowNode = primaryRow && <div className="mb-1 pt-1" data-primary-row="">{renderBotRow(primaryRow)}</div>;
 
   return (
     <SidebarMascotProvider rootRef={sidebarRef}>
@@ -983,7 +978,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           (Settings > Appearance, off by default) or no title bar, the brand
           row holds them under the inset strip. The whole head is the
           window's drag handle on macOS and Windows, every control opted out. */}
-      {places ? <PlacesSidebar rail={density === "icons"} onNavigate={open ? onClose : undefined} onCollapse={collapseButton ? () => setSidebarCollapsed(true) : null} onCompose={() => onCompose?.()} pinnedBots={roster.pinnedBots} fold={dnd}
+      {places ? <PlacesSidebar unreadFilter={unreadFilter} filteredRows={filteredRows} rail={density === "icons"} onNavigate={open ? onClose : undefined} onCollapse={collapseButton ? () => setSidebarCollapsed(true) : null} onCompose={() => onCompose?.()} pinnedBots={roster.pinnedBots} fold={dnd}
         renderBot={(bot) => <VirtualBotListItem bot={bot} density="tight" threads={false} query="" onMenu={actions.setMenu} startRename={actions.renameBotId === bot.id} onRenameStarted={() => actions.setRenameBotId(null)} onConversationOpen={open ? onClose : undefined} selection={multi.selectionFor(bot.id)} />} /> : <>
       <div data-sidebar-head className="window-drag shrink-0">
         {!railList && (macInset || browser) && (density === "icons" || showLogo) && (
@@ -1033,9 +1028,11 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         onKeyDown={density === "icons" ? moveRailFocus : undefined}
         onContextMenu={sections.orgMode ? (event) => { if (event.target === event.currentTarget || (event.target as HTMLElement).dataset?.sidebarEmpty !== undefined) sections.openOrgMenu(event, null, null); } : undefined}>
         {railLayout && viewport === "phone" && <DotsDrawerPlaces onCompose={() => onCompose?.()} onNavigate={onClose} />}
+        {filteredRows ?? <>
         {!workBot && primaryRowNode}
         <ProjectRosterViewer.Provider value={presentation && sectionIdsForList.includes("projects") ? viewerActorId(state.config) : null}>
         <SidebarSectionList
+          unreadFilter={unreadFilter}
           work={workBot && <DotsWorkList bot={workBot} organization={sections.orgMode} />}
           rosterLead={workBot && primaryRowNode}
           pinnedTiles={pinnedRows ? (
@@ -1050,12 +1047,12 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
                 renameBotId={actions.renameBotId}
                 onRenameStarted={() => actions.setRenameBotId(null)}
                 fold={dnd}
-                renderBot={(bot) => <VirtualBotListItem bot={bot} density={density} quiet={quietRows} query={roster.q} onMenu={actions.setMenu} startRename={actions.renameBotId === bot.id} onRenameStarted={() => actions.setRenameBotId(null)} onConversationOpen={open ? onClose : undefined} selection={multi.selectionFor(bot.id)} />}
+                renderBot={renderBotRow}
               />
             ) : density === "tight" ? (
               // the tight list has no tiles: the pinned bots are its first lines (#7338)
               <SidebarPinnedRows bots={primaryRow ? roster.pinnedBots.filter((bot) => bot.id !== primaryRow.id) : roster.pinnedBots} fold={dnd}
-                renderBot={(bot) => <VirtualBotListItem bot={bot} density={density} quiet={quietRows} query={roster.q} onMenu={actions.setMenu} startRename={actions.renameBotId === bot.id} onRenameStarted={() => actions.setRenameBotId(null)} onConversationOpen={open ? onClose : undefined} selection={multi.selectionFor(bot.id)} />} />
+                renderBot={renderBotRow} />
             ) : <SidebarPinnedGrid
               pinnedBots={primaryRow ? roster.pinnedBots.filter((bot) => bot.id !== primaryRow.id) : roster.pinnedBots}
               density={density}
@@ -1104,6 +1101,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         />
         </ProjectRosterViewer.Provider>
         {railList && <DotsListFolds />}
+        </>}
       </div>
       <SidebarUnreadPillBelow density={density} count={unread.moreUnread.below} onJump={() => unread.jumpToUnread("below")} />
       </>}

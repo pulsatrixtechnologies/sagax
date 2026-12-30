@@ -52,7 +52,7 @@ const named = (tree: ReactElement<Props>[], label: string) => tree.find((node) =
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 
 beforeEach(() => {
-  fixture.values = [[skill()], false, "", "", null, null, "", "", false, "", "bot"];
+  fixture.values = [undefined, [skill()], false, "", "", null, null, "", "", false, "", "bot"];
   fixture.modal.mockClear();
   fixture.request.mockReset();
   vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => response(options?.method === "PATCH" ? {} : url.endsWith("order-audit") ? { text: source } : { skills: [skill()] })));
@@ -62,7 +62,7 @@ describe("A bot's library skills: review before enabling", () => {
   it("requires the same source review before enabling a per-bot library skill", async () => {
     // Seed the remaining count beside assignments so this hook fixture still
     // exercises the shared review dialog before enabling a library skill.
-    fixture.values = [[{ ...skill(), origin: "library" }], ["order-audit"], 29, [], "", [], false, "", "", null, { current: false }];
+    fixture.values = [undefined, [{ ...skill(), origin: "library" }], ["order-audit"], 29, [], "", [], false, "", "", null, { current: false }];
     fixture.request.mockImplementation(async (_url, options) => options?.method ? {} : { text: source, name: "order-audit" });
     named(render(), "Enable order-audit").props.onClick!();
     await flush();

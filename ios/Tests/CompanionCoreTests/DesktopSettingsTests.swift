@@ -367,6 +367,8 @@ final class DesktopLocalComputerTests: XCTestCase {
         let fresh = try status(#"{"ready":false,"daemonUp":false,"image":false,"container":"missing"}"#)
         XCTAssertFalse(fresh.needsRecreate)
         XCTAssertEqual(fresh.setupStep, 1)
+        let noEngine = try status(#"{"ready":false,"daemonUp":false,"image":false,"imageMatches":false,"managed":false,"container":"unknown"}"#)
+        XCTAssertFalse(noEngine.needsRecreate)
         let started = try status(#"{"runtime":"docker","daemonUp":false}"#)
         XCTAssertEqual(started.setupStep, 2)
     }

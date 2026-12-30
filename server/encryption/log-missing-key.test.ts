@@ -3,7 +3,7 @@
 // still being made): the line waits under the workspace's key, and takes its
 // own once that key opens (server/encryption/content-at-rest.ts).
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR, NATIVE_DIR } from "../config.ts";
@@ -186,7 +186,7 @@ describe("the decisions of a conversation, scrubbed while a key is refused", () 
     // rows waiting under the workspace's key: two conversations of one person in one block
     const rows = [decision("t1", "harbor one"), decision("t3", "meadow of another conversation"), decision("t1", "harbor two")].map((row, i) => ({ at: `2026-12-25T12:00:0${i}.000Z`, ...row }));
     const projection = (row: (typeof rows)[number]) => ({ at: row.at, threadId: row.threadId, botId: row.botId, decision: row.decision, source: row.source });
-    writeFileSync(decisions(), `${sealBlock(sealingKey({ owner: WORKSPACE_OWNER })!, `decisions/${decisions().split("/").at(-1)}`, rows.map((row) => JSON.stringify(row)), rows.map(projection)).join("\n")}\n`);
+    writeFileSync(decisions(), `${sealBlock(sealingKey({ owner: WORKSPACE_OWNER })!, `decisions/${basename(decisions())}`, rows.map((row) => JSON.stringify(row)), rows.map(projection)).join("\n")}\n`);
     expect(opened(decisions())).toEqual(rows);
 
     expect(await scrubThreadDecisions(DATA_DIR, "t1")).toBe(2);

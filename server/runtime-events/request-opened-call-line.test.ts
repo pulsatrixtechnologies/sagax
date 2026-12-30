@@ -10,6 +10,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { readDecisions } from "../decision-log.ts";
 import { CALL_LINE_REFUSAL, holdCallLine, type LineOperation } from "../voice/call-line-check.ts";
+import { reviewCustomRules } from "../rules/custom-rules-review.ts";
 import { handleRequestOpened } from "./request-opened.ts";
 import { presentRequestOpened } from "./request-opened-present.ts";
 
@@ -176,7 +177,11 @@ function wholeHarness(threadId: string, said?: { id: string; request: string }) 
   );
   const answers = () => respondToRequest.mock.calls.map((call) => (call as unknown[])[2]);
   const cards = () => pushMessage.mock.calls.filter(([message]) => message.kind !== "activity");
-  return { read, answers, cards };
+  const openPermission = (summary: string) => handleRequestOpened(
+    { type: "request.opened", requestType: "permission", threadId, requestId: "r-flat", tool: "other", summary, allowSession: true },
+    { bot: asker, pushMessage }, host,
+  );
+  return { read, answers, cards, known, openPermission };
 }
 
 describe("a read a call's turn asks for only so the line sees it first, at the bot's own Ask", () => {
@@ -210,4 +215,27 @@ describe("a read a call's turn asks for only so the line sees it first, at the b
     expect(routine.cards()).toHaveLength(1);
     line.letGo();
   });
+});
+
+it("keeps a flattened MCP question on its card under Full access even with a matching allow rule", async () => {
+  const h = wholeHarness("thread-flat");
+  const rule = {
+    id: "allow-other", ownerId: "person-1", botId: null, when: "tool other", behavior: "allow" as const,
+    enabled: true, riskScope: [], createdAt: 1, updatedAt: 1,
+  };
+  const summary = "Run mcp_team_docs_ask_user";
+  expect(reviewCustomRules([rule], { tool: "other", summary }, "bot-1").decision.kind).toBe("allow");
+  h.known.approvalModeForTurn = () => "full";
+  h.known.fullAccessDecision = () => ({ acts: true });
+  h.known.engineMcpServers = () => ({ team_docs: {} });
+  h.known.customRules = { rulesOf: () => [rule] };
+  h.openPermission(summary);
+  await settle();
+  expect(h.answers()).toEqual([]);
+  expect(h.cards()).toHaveLength(1);
+  const card = h.cards()[0]![0].card;
+  expect(card.requestId).toBe("r-flat");
+  for (const key of ["allowKey", "allowSession", "ownerRule", "ownerRuleFolder", "ownerRuleTool", "customRuleCandidate"]) {
+    expect(card[key], key).toBeUndefined();
+  }
 });

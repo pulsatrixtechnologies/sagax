@@ -291,6 +291,8 @@ test("the desktop offers the large local chat and the local media; a server that
   ];
 
   for (const { name, agentSessions, rejected, expected } of [
+    { name: "before exclusive writes", agentSessions: null, rejected: "exclusiveWrite", expected: [create, chat] },
+    { name: "before exclusive writes with sessions", agentSessions: () => {}, rejected: "exclusiveWrite", expected: withSessions.slice(0, 3) },
     { name: "without agent sessions", agentSessions: null, rejected: "localMedia", expected: [create, chat, media, models] },
     { name: "with agent sessions", agentSessions: () => {}, rejected: "localMedia", expected: withSessions },
     { name: "before local models", agentSessions: () => {}, rejected: "localModels", expected: [...withSessions, base] },

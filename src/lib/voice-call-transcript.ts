@@ -6,13 +6,18 @@
 // their results (#4216).
 import type { CollapsedItem, ExchangeRun } from "@/lib/bot-exchange";
 import type { Message } from "@/state/store";
+import { webLinksAsLabels } from "../../shared/plain-text";
 
 export interface SpokenLine {
   id: string;
   role: "user" | "bot";
   /** Room replies name the member. A 1:1 bot line leaves this empty. */
   name?: string;
+  /** What the card shows. */
   text: string;
+  /** What Copy writes: the message as sent, so a link keeps its address, like
+   * the bubble's Copy. A live line, never copied, has none. */
+  source?: string;
 }
 
 export interface VoiceCallCardModel {
@@ -103,16 +108,22 @@ export function foldVoiceMessage(message: Message, plan: VoiceCallPlan, seen: Se
   return { kind: "skip" };
 }
 
+/** What a line of the call says: a person can type during a call, and a link
+ * they pasted reads as its words (#11262). */
+const wordsOf = (message: Message): string | undefined =>
+  message.role === "user" && message.text ? webLinksAsLabels(message.text) : message.text;
+
 /** Spoken lines inside the card. A `continues` turn is the whole sentence,
  * so it replaces the fragment sent just before it. */
 export function spokenLines(messages: readonly Message[]): SpokenLine[] {
   const lines: SpokenLine[] = [];
   for (const message of messages) {
-    const text = message.text?.trim();
-    if (!text || (message.role !== "user" && message.role !== "bot") || message.kind !== "text") continue;
+    const source = message.text?.trim();
+    const text = wordsOf(message)?.trim();
+    if (!source || !text || (message.role !== "user" && message.role !== "bot") || message.kind !== "text") continue;
     if (message.role === "user" && message.voiceCall?.continues && lines.at(-1)?.role === "user") {
       const previous = lines.at(-1)!;
-      lines[lines.length - 1] = { ...previous, id: message.id, text };
+      lines[lines.length - 1] = { ...previous, id: message.id, text, source };
       continue;
     }
     lines.push({
@@ -120,6 +131,7 @@ export function spokenLines(messages: readonly Message[]): SpokenLine[] {
       role: message.role,
       ...(message.role === "bot" && message.from?.name ? { name: message.from.name } : {}),
       text,
+      source,
     });
   }
   return lines;
@@ -140,7 +152,10 @@ export function callBarLines(messages: readonly Message[], limit = 8): Message[]
     }
     lines.push(message);
   }
-  return lines.slice(-limit);
+  return lines.slice(-limit).map((line) => {
+    const text = wordsOf(line);
+    return text === line.text ? line : { ...line, text };
+  });
 }
 
 /** m:ss, minutes padded (`00:34`). An hour or more is h:mm:ss. */
@@ -168,7 +183,7 @@ export function voiceCallDurationMs(
 }
 
 export function voiceCallTranscriptText(lines: readonly SpokenLine[], you: string, bot: string): string {
-  return lines.map((line) => `${line.role === "user" ? you : (line.name || bot)}: ${line.text}`).join("\n");
+  return lines.map((line) => `${line.role === "user" ? you : (line.name || bot)}: ${line.source ?? line.text}`).join("\n");
 }
 
 /** The card's date stamp uses the lines actually on screen. The model still

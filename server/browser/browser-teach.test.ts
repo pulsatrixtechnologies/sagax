@@ -18,7 +18,7 @@ class ResponseFixture extends EventEmitter {
   chunks: string[] = [];
   writeHead() { this.headersSent = true; }
   flushHeaders() {}
-  write(value: string) { this.chunks.push(value); return true; }
+  write(value: string | Buffer) { this.chunks.push(value.toString()); return true; }
   end() { this.writableEnded = true; }
   destroy() { this.destroyed = true; this.emit("close"); }
   get id(): string {

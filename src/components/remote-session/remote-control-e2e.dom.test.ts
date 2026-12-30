@@ -173,7 +173,9 @@ let host: HTMLElement;
 function Viewer(): ReactNode {
   const [granted, setGranted] = useState(false);
   giveControl = setGranted;
-  live = useRemoteControl(BOT, SESSION, { live: true, granted });
+  // The stand-in pipe is the script session. The viewer is told the computer
+  // is Linux, so Command leaves as Control on the way to the agent.
+  live = useRemoteControl(BOT, SESSION, { live: true, granted, os: "linux" });
   return createElement("div", { ref: live.surfaceRef, tabIndex: 0 });
 }
 
@@ -234,7 +236,7 @@ it("carries the screen size and the generated pictures from the agent to the vie
     expect(firstPicture?.slice(0, 2)).toEqual(new Uint8Array([0xff, 0xd8]));
     expect(firstPicture?.slice(-2)).toEqual(new Uint8Array([0xff, 0xd9]));
   } else {
-    expect(meta).toHaveLength(1);
+    expect(meta).toHaveLength(2); // size then negotiated screens
   }
   expect(meta[0]!.detail).toBe(`${JSON.stringify({ w: SIZE.w, h: SIZE.h }).length} bytes`);
   // Every picture the agent drew reached the viewer tagged as a JPEG frame.
@@ -270,6 +272,22 @@ it("sends nothing until control is granted, then the pointer, the wheel and the 
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
   await until(() => agentLines().includes('x "a"'), "the typed letter");
   window.dispatchEvent(new KeyboardEvent("keyup", { key: "a", bubbles: true }));
+
+  // Command itself never arrives (focus landed while it was already held).
+  // Select-all and copy still leave as one Control chord each, and a repeat does not.
+  const chord = (type: "keydown" | "keyup", key: string, repeat = false) => {
+    window.dispatchEvent(new KeyboardEvent(type, { key, code: `Key${key.toUpperCase()}`, metaKey: true, repeat, bubbles: true, cancelable: true }));
+  };
+  chord("keydown", "a");
+  chord("keydown", "a", true);
+  chord("keyup", "a");
+  chord("keydown", "c");
+  chord("keyup", "c");
+  await until(() => agentLines().filter((line) => line.startsWith("k ")).length >= 8, "Control+A and Control+C");
+  expect(agentLines().filter((line) => line.startsWith("k "))).toEqual([
+    "k 17 1", "k 65 1", "k 65 0", "k 17 0",
+    "k 17 1", "k 67 1", "k 67 0", "k 17 0",
+  ]);
 });
 
 it("lifts a held button when the window loses focus", async () => {
@@ -277,6 +295,19 @@ it("lifts a held button when the window loses focus", async () => {
   await until(() => agentLines().at(-1) === "d 0", "the held button");
   window.dispatchEvent(new Event("blur"));
   await until(() => agentLines().at(-1) === "u 0", "the lifted button");
+});
+
+it.skipIf(source)("receives the selected desktop and clicks it through the same session", async () => {
+  expect(live.picker?.screens.map(screen => screen.id)).toEqual(["left", "right"]);
+  expect(live.picker?.current).toBe("left");
+  live.picker!.select("right");
+  await until(() => live.picker?.current === "right" && !live.picker.pending, "the right display");
+  const picture = vi.mocked(URL.createObjectURL).mock.calls.at(-1)![0] as Blob;
+  expect(Buffer.from(await picture.arrayBuffer()).includes(Buffer.from("Screen\0right"))).toBe(true);
+  live.onPointerDown({ clientX: 160, clientY: 50, button: 0, preventDefault() {} });
+  live.onPointerUp({ button: 0, preventDefault() {} });
+  await until(() => transcript.some(entry => entry.kind === "click" && entry.detail === "right 160 50"), "the right desktop click");
+  expect(closed).toEqual([]);
 });
 
 it("ends the agent when the viewer leaves", async () => {

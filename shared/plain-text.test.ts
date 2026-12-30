@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clipAtWord, markdownToPlainText, plainPreviewLine } from "./plain-text.ts";
+import { clipAtWord, markdownToPlainText, plainPreviewLine, shownPlace, typedTextAsShown, webLinksAsLabels } from "./plain-text.ts";
 
 // The push a bot sent on 2026-11-08: a table under two sentences.
 const CAPTURE_MARKDOWN = [
@@ -44,6 +44,19 @@ describe("markdownToPlainText", () => {
   it("drops a rich fence the caller names", () => {
     expect(markdownToPlainText("Voici.\n```widget\n<div>x</div>\n```", { isRichFence: (info) => info.trim() === "widget" })).toBe("Voici.");
   });
+
+  // An empty fence is the opener and its closer on the next line. The closer
+  // is not code, and the sentence after it is what a list shows.
+  it.each([
+    ["```\n```\nThe answer is 42", "The answer is 42"],
+    ["```\n```", ""],
+    ["```ts\n```\n**See** [report](https://example.com/report).", "See report."],
+    ["before\r\n~~~js\r\n  ~~~~\r\n_after_", "before after"],
+    ["~~~\n~~~\n**between**\n~~~\n**literal**\n~~~", "between **literal**"],
+    ["````\n```\n**literal**\n````\n**after**", "``` **literal** after"],
+  ])("closes an empty fence before the next line in %j", (input, expected) => {
+    expect(markdownToPlainText(input)).toBe(expected);
+  });
 });
 
 describe("clipAtWord", () => {
@@ -63,6 +76,10 @@ describe("plainPreviewLine", () => {
     const line = plainPreviewLine(CAPTURE_MARKDOWN, 140);
     expect(line).not.toMatch(/\||---|\*\*/);
     expect(line).toContain("Source : Nova");
+  });
+
+  it("keeps the sentence after an empty code block", () => {
+    expect(plainPreviewLine("```\n```\nThe answer is 42", 80)).toBe("The answer is 42");
   });
 });
 
@@ -95,4 +112,37 @@ it.each([
   ["Keep ``\uE0020\uE003 and `v` here``", "Keep \uE0020\uE003 and `v` here"],
 ])("preserves literal markup inside matching code delimiters in %s", (source, expected) => {
   expect(markdownToPlainText(source)).toBe(expected);
+});
+
+describe("webLinksAsLabels", () => {
+  it("reads links as their labels, everything else as typed", () => {
+    expect(webLinksAsLabels("see [a\\[0\\]](<https://e.test/a_(b)>) and [b](http://e.test \"T\"), 2*3*4")).toBe("see a[0] and b, 2*3*4");
+    for (const typed of ["`[a](https://e.test)`", "![a](https://e.test)", "[a](https://e.test", "[](https://e.test)", "[a](/x)", "\\[a\\[b", "[QA](sagax://thread/q)"]) {
+      expect(webLinksAsLabels(typed)).toBe(typed);
+    }
+    // a bracket run that opens no link does not hide the code or the link after it
+    expect(webLinksAsLabels("[a `b\\[` c [d](https://e.test)")).toBe("[a `b\\[` c d");
+  });
+
+  it("stays quick on a very long text of any one shape", () => {
+    const read = (text: string) => {
+      const start = performance.now();
+      webLinksAsLabels(text);
+      typedTextAsShown(text);
+      shownPlace(text, text.length - 1);
+      return performance.now() - start;
+    };
+    const slow = ["\\[", "[", "`", "[a](", "[a](https://x", "[a](<https://x", "[a](https://x(", "(https://q)[a", "\\[`"]
+      .map((unit) => [unit, read("[" + unit.repeat(200_000 / unit.length))] as const)
+      .filter(([, ms]) => ms > 1_000);
+    expect(slow).toEqual([]);
+  });
+});
+
+it("words a person's line as its bubble does, and finds the words of a hidden address", () => {
+  const typed = 'read [QA](sagax://thread/q?bot=b) in [plan](/api/threads/t/files/f) <attached-file path="/a/plan.pdf" name="p" /> **now**';
+  expect(typedTextAsShown(typed)).toBe("read QA in plan  File  **now**");
+  expect(shownPlace(typed, typed.indexOf("thread/q"))).toBe(typed.indexOf("[QA]"));
+  expect(shownPlace(typed, typed.indexOf("/a/plan.pdf"))).toBe(typed.indexOf("<attached"));
+  expect(shownPlace(typed, typed.indexOf("now"))).toBe(typed.indexOf("now"));
 });

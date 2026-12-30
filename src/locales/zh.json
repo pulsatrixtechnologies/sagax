@@ -1381,7 +1381,7 @@
   "settings.threads.help": "多出的消息会排入队列，直到有名额空出。等待核准的对话也会占用一个名额。调低这个上限不会停止运行中的工作；模型限制与共用电脑的保护机制仍然适用。",
   "settings.threads.saving": "正在保存…",
   "settings.threads.error": "无法保存对话上限。请再试一次。",
-  "settings.recovery.help": "如果 ACP 模型提供方（如 Qwen 或 OpenCode）在启动前失败，会尝试一次备用提供方。可能已经执行过的工作不会重放。",
+  "settings.recovery.help": "如果 ACP 模型提供方（如 Qwen 或 OpenCode）在启动前失败，或达到用量上限、用尽额度，会尝试一次备用提供方。可能已经执行过的工作不会重放。",
   "settings.recovery.charges": "权限保持不变；部分提供方切换需要确认。使用备用提供方可能产生其服务费用。",
   "settings.recovery.error": "无法保存自动恢复设置。请重试。",
   "settings.threadCleanup.title": "事件记录清理",
@@ -2710,5 +2710,7 @@
   "approval.ruleCard.itShould": "应当：{behavior}",
   "approval.ruleCard.confirmSave": "确认后将为你保存这条规则。组织的「先询问」和「拒绝」规则仍然优先。",
   "approval.ruleCard.confirmRemove": "确认后将移除这条规则。组织的「先询问」和「拒绝」规则仍然适用。",
-  "approval.ruleCard.now": "现在：当 {scope} 想要：{sentence}"
+  "approval.ruleCard.now": "现在：当 {scope} 想要：{sentence}",
+  "approval.departments.busy": "请等待进行中的工作完成后再重命名部门",
+  "approval.departments.roomBusy": "请等待房间的工作完成后再重命名其部门"
 }

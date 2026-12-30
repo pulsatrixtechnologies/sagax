@@ -2,6 +2,7 @@
  * Queue delete, parallel-task stop, and steer-into-running-turn (#1388 B3).
  * Never imports server/index.ts.
  */
+import { needsCommandTurn } from "../turns/turn-command.ts";
 import { randomUUID } from "node:crypto";
 import { notePersonWrote } from "../team-work/person-note.ts";
 
@@ -109,7 +110,9 @@ async function handleQueueSteer(deps: BotsMessagesRouteDeps, ctx: RouteContext):
     }
     // What a confined turn drew is answered in a turn of its own: the queue
     // keeps its order and waits (server/index-leaves/botmailConfined.ts).
-    if (currentAtStart?.busy && !held.items.every((item: any) => botmailConfined.mayJoin(bot.threadId, item, item.text))) {
+    if (currentAtStart?.busy && held.items.some((item) =>
+      (!item.peerAsk && !item.unattended && needsCommandTurn(item.text)) ||
+      !botmailConfined.mayJoin(bot.threadId, item, item.text))) {
       restoreHeldSteeredQueue(held);
       return json(res, 200, { ok: true, queued: true, threadId: bot.threadId });
     }

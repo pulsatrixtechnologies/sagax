@@ -130,6 +130,9 @@ export function ComposeToPicker({ onClose, startInGroup = false }: { onClose: ()
   const coverRef = useMarkedRef(rootRef, shellCover);
   const activeRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  // Remember the actual trigger before the search field takes focus. The
+  // sidebar and the rail can each have their own New button.
+  const [opener] = useState(() => typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -221,6 +224,7 @@ export function ComposeToPicker({ onClose, startInGroup = false }: { onClose: ()
           return;
         }
         onCloseRef.current();
+        if (opener?.isConnected) opener.focus({ preventScroll: true });
         return;
       }
       if (!inside) return;
@@ -251,7 +255,7 @@ export function ComposeToPicker({ onClose, startInGroup = false }: { onClose: ()
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [mode, rows, active]);
+  }, [mode, rows, active, opener]);
 
   // A press outside the picker closes it, like the other popovers. The + button
   // is left to its own toggle (pressing it would close, then reopen).

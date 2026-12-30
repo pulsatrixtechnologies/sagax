@@ -999,6 +999,26 @@ describe("OpenCode turns without a sign-in gate", () => {
     expect(events.some((event) => event.type === "runtime.error")).toBe(false);
   });
 
+  it.each(["2.2.9", "2.3.0", "3.0.0"])("blocks only background subagents in OpenCode %s turns", async (version) => {
+    const deny = { action: "subagent", resource: "*", effect: "deny" };
+    const policy = { action: "tool.use", resource: "subagent:*", effect: "deny" };
+    const allow = { action: "*", resource: "*", effect: "allow" };
+    const older = version === "2.2.9";
+    const existing = version === "3.0.0";
+    const config = existing ? { permissions: [deny, allow], policies: [policy, allow] } : {};
+    const fixture = await open("opencode-subagents", (scratch) => ({
+      FAKE_ACP_VERSION: `opencode ${version}`, FAKE_ACP_MODELS: "opencode/big-pickle",
+      FAKE_ACP_DUMP: join(scratch, "dump.json"), OPENCODE_CONFIG_CONTENT: JSON.stringify(config),
+    }));
+    const { done } = await fixture.run("t-subagents", "opencode/big-pickle");
+    expect(done).toMatchObject({ ok: true });
+    const { env } = JSON.parse(readFileSync(join(fixture.scratch, "dump.json"), "utf8"));
+    expect(JSON.parse(env.OPENCODE_CONFIG_CONTENT)).toEqual({
+      automations: false,
+      ...(older ? {} : { permissions: existing ? [allow, deny] : [deny], policies: existing ? [allow, policy] : [policy] }),
+    });
+  });
+
   it("turns off OpenCode 2's built-in automations, and leaves 1.x's configuration alone", async () => {
     const mounted = (scratch: string) =>
       (JSON.parse(readFileSync(join(scratch, "dump.json"), "utf8")) as { env: Record<string, string | undefined> }).env.OPENCODE_CONFIG_CONTENT;
@@ -1381,10 +1401,14 @@ describe("OpenCode session variants", () => {
     { ...variantConfig(ids, currentValue), type: "select", category: "thought_level" },
   ];
   const fixtures: Array<{ scratch: string; instance: ProviderInstance; recorder: EventRecorder }> = [];
-  const fixture = async (variants: Record<string, unknown>, environment: Record<string, string> = {}) => {
+  const fixture = async (
+    variants: Record<string, unknown>,
+    environment: Record<string, string> = {},
+    models = catalog(model, secondModel, plainModel),
+  ) => {
     const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-variants-"));
     const dump = join(scratch, "rpc");
-    const driver = createOpenCodeDriver(async () => catalog(model, secondModel, plainModel));
+    const driver = createOpenCodeDriver(async () => models);
     const instance = await driver.create({
       instanceId: "opencode-variant-test", displayName: "OpenCode", enabled: true,
       config: { cli: FAKE_CLI, fullAuto: false, workspace: scratch },
@@ -1541,10 +1565,39 @@ describe("OpenCode session variants", () => {
     expect(f.prompted()).toBe(false);
   });
 
+  it.each(["opencode/demo-free", secondModel])(
+    "does not send a paid model's prompt to %s when the requested model is missing",
+    async (offered) => {
+      const f = await fixture({}, { FAKE_ACP_MODELS: offered });
+      const { done, events } = await f.run({ model: "opencode-go/demo-paid" });
+      expect(f.prompted()).toBe(false);
+      expect(done).toMatchObject({ ok: false });
+      expect(events.find((event) => event.type === "runtime.error")).toMatchObject({
+        message: expect.stringContaining("opencode-go/demo-paid"),
+      });
+      expect(events.some((event) => event.type === "session.model-fallback")).toBe(false);
+    },
+  );
+
+  it.each([["opencode/preview", 0], ["openrouter/vendor/paid:free", 1]] as const)(
+    "uses the catalog price for %s when the session no longer offers it",
+    async (saved, price) => {
+      const priced = parseOpenCodeModelsOutput([
+        model, JSON.stringify({ cost: { input: 0, output: 0 } }),
+        saved, JSON.stringify({ cost: { input: price, output: price } }),
+      ].join("\n"));
+      const f = await fixture({}, {}, priced!);
+      const { done, events } = await f.run({ model: saved });
+      expect(done).toMatchObject({ ok: price === 0 });
+      expect(f.prompted()).toBe(price === 0);
+      expect(events.some((event) => event.type === "runtime.notice")).toBe(price === 0);
+    },
+  );
+
   // Zen retired x-preview-f-free (and the Ox Alpha preview before it);
   // OpenCode answers -32602 "model not found", so a bot that saved it failed
   // every turn in about half a second.
-  it.each(["opencode/x-preview-f-free", "opencode-go/ox-alpha-free"])(
+  it.each(["opencode/x-preview-f-free", "opencode-go/ox-alpha-free", "openrouter/vendor/model:free"])(
     "runs a retired saved model %s on the catalog default and says so once",
     async (retired) => {
       const f = await fixture({ [model]: variantConfig(["low", "high"]) });

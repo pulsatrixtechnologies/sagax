@@ -47,6 +47,7 @@ const sidebarKnown: ComponentSpec[] = SIDEBAR_KNOWN_COMPONENT_IDS.map((id) => ({
     : id === "placesMore" ? "sidebar.places.more"
     : id === "placesAll" ? "sidebar.places.showAll"
     : id === "placesRecents" ? "sidebar.recents.title"
+    : id === "dots-work-date" ? "approval.fact.date"
     : id === "placesInbox" ? "sidebar.account.inbox" : id === "dots-work" ? "ui.customize.item.dotsWork" : id === "dots-roster" ? "sidebar.dots.roster" : id === "projects" ? "projects.title" : id === "library" ? "botPanel.tab.library" : `ui.customize.item.${id}`,
 }));
 
@@ -91,6 +92,7 @@ export const BOT_PANEL_SECTION_LABEL_KEYS: Record<BotPanelSectionId, string> = {
   routines: "routines.upcoming.title",
   suggestions: "botPanel.suggestions.title",
   computer: "botPanel.tab.computer",
+  desktopFolders: "desktopFolders.title",
   voiceChat: "botPanel.voiceChat.title",
   taskList: "botTasks.title",
   unfinishedWork: "botWork.title",
@@ -114,6 +116,7 @@ export const BOT_PANEL_BUTTON_LABEL_KEYS: Record<BotPanelButtonId, string> = {
   dotsRetry: "botProfile.retry",
   dotsPause: "botPanel.routines.pause",
   dotsResume: "botPanel.routines.resume",
+  dotsDeleteTask: "task.deleteAria",
   dotsPlan: "dots.checkPlan",
   dotsVisit: "dots.visit",
   gear: "botPanel.editPersona",
@@ -211,6 +214,17 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     labelKey: "ui.customize.zone.botPanelButtons",
     components: Object.freeze(botPanelButtonComponents),
   },
+  teamMenu: {
+    id: "teamMenu",
+    labelKey: "teamMap.addAria",
+    components: [
+      { id: "create", labelKey: "team.create", hideable: true, fixed: false },
+      { id: "import", labelKey: "pluginTeam.menu", hideable: true, fixed: false },
+      { id: "computer", labelKey: "teamMap.unattendedComputer", hideable: true, fixed: false },
+      { id: "vm", labelKey: "teamMap.localVm", hideable: true, fixed: false },
+      { id: "removeEmpty", labelKey: "team.removeEmpty", hideable: true, fixed: false },
+    ],
+  },
   routineNotice: {
     id: "routineNotice",
     labelKey: "routines.status.missed",
@@ -245,6 +259,18 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "messages", labelKey: "inbox.tray.read", hideable: true, fixed: false },
       { id: "work", labelKey: "inbox.tray.work", hideable: true, fixed: false },
       { id: "empty", labelKey: "inbox.tray.current", hideable: true, fixed: false },
+    ],
+  },
+  desktopFolderControls: {
+    id: "desktopFolderControls",
+    labelKey: "desktopFolders.title",
+    components: [
+      { id: "heading", labelKey: "desktopFolders.title", fixed: false, hideable: true },
+      { id: "desktop", labelKey: "place.view.vm.short", fixed: false, hideable: true },
+      { id: "folders", labelKey: "vm.sharedFolder.title", fixed: false, hideable: true },
+      { id: "permission", labelKey: "desktopFolders.edit", fixed: false, hideable: true },
+      { id: "revoke", labelKey: "botProfile.share.remove", fixed: false, hideable: true },
+      { id: "shareFolder", labelKey: "desktopFolders.add", fixed: false, hideable: true },
     ],
   },
   appearanceChoices: {
@@ -510,6 +536,15 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     id: "keptRow", labelKey: "kept.keptRow",
     components: ["name", "cause"].map(id => ({ id, labelKey: `kept.${id}`, hideable: true, fixed: false })),
   },
+  pdfTools: {
+    id: "pdfTools",
+    labelKey: "attach.pdfDocument",
+    components: [
+      { id: "print", labelKey: "pdf.print" },
+      { id: "open", labelKey: "pdf.openDefault" },
+      { id: "save", labelKey: "pdf.save" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
   diagramTools: {
     id: "diagramTools",
     labelKey: "diagram.title",
@@ -555,7 +590,10 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
       "new",
       "pinnedTiles",
       "projects",
+      "placesPinned",
+      "unreadFilter",
       "dots-work",
+      "dots-work-date",
       "dots-roster",
       "library",
       GENERAL_SECTION_ID,
@@ -568,6 +606,7 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
   if (zoneId === "botPage") return [...BOT_PAGE_COMPONENT_IDS];
   if (zoneId === "botPanelSections") return [...PANEL_SECTIONS];
   if (zoneId === "botPanelButtons") return [...PANEL_BUTTONS];
+  if (zoneId === "teamMenu") return ZONE_REGISTRY.teamMenu.components.map(item => item.id);
   if (zoneId === "routineNotice") return ZONE_REGISTRY.routineNotice.components.map(item => item.id);
   return ZONE_REGISTRY[zoneId].components.map(item => item.id);
 }

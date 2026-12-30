@@ -4,7 +4,7 @@
 // the kitchen at 8am.
 import { describe, expect, it } from "vitest";
 
-import { DELTA_HOLD_MAX, narrateTool, speakable, speakableDelta, splitHeldDelta, toUtterances } from "./speech-text.ts";
+import { DELTA_HOLD_MAX, flattenTables, narrateTool, speakable, speakableDelta, splitHeldDelta, stripListMarkers, toUtterances } from "./speech-text.ts";
 
 describe("speakable", () => {
   it("names a code block instead of reading it", () => {
@@ -220,5 +220,51 @@ describe("splitHeldDelta", () => {
     const first = splitHeldDelta(" le hash 3f9a2c7");
     const second = splitHeldDelta(`${first.held}e1b04d9 est là `);
     expect(speakableDelta(first.ready) + speakableDelta(second.ready)).not.toMatch(/3f9a|e1b0/);
+  });
+});
+
+describe("a text with many blank lines", () => {
+  it("is prepared for speech quickly", () => {
+    const text = `Hello.${"\n".repeat(5_000)}World.`;
+    const start = performance.now();
+    toUtterances(text);
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+});
+
+/** Seeded, so a failure names the same text on every run. */
+function generatedTexts(count: number): string[] {
+  const units = ["\n", "\n", "\n", " ", " ", "\t", "\r", "|", "-", "*", "+", "_", ":", ">", ".", ")", "#", "`", "1", "23", "a", "word", "é", "- ", "1. ", "> ", "| a |", "---", "\n\n"];
+  let seed = 1;
+  const next = (bound: number) => {
+    seed = (seed * 48_271) % 2_147_483_647;
+    return seed % bound;
+  };
+  return Array.from({ length: count }, () => Array.from({ length: next(40) }, () => units[next(units.length)]).join(""));
+}
+
+describe("the line rules give the same text as their plain forms", () => {
+  const plainTables = (text: string) =>
+    text
+      .replace(/^\s*\|?[\s:-]*\|[\s|:-]*$/gm, "")
+      .replace(/^\s*\|(.+)\|\s*$/gm, (_m, row: string) =>
+        row
+          .split("|")
+          .map((cell) => cell.trim())
+          .filter(Boolean)
+          .join(", "),
+      );
+  const plainMarkers = (text: string) =>
+    text
+      .replace(/^\s*[-*+]\s+/gm, "")
+      .replace(/^\s*\d+[.)]\s+/gm, "")
+      .replace(/^\s*>\s?/gm, "")
+      .replace(/^\s*(?:[-*_]\s*){3,}$/gm, "");
+
+  it("on a few thousand generated texts", () => {
+    for (const text of generatedTexts(5_000)) {
+      expect(flattenTables(text), JSON.stringify(text)).toBe(plainTables(text));
+      expect(stripListMarkers(text), JSON.stringify(text)).toBe(plainMarkers(text));
+    }
   });
 });

@@ -4,6 +4,7 @@
 export type Box = readonly [x: number, y: number, width: number, height: number];
 
 export const boxes = {
+  teamMenu: { create: [6, 6, 214, 32], import: [6, 40, 214, 32], computer: [6, 74, 214, 32], vm: [6, 108, 214, 32], removeEmpty: [6, 142, 214, 32] },
   routineNotice: { count: [0, 4, 51, 16], destination: [59, 0, 158, 24] },
   inbox: { requests: [8, 0, 404, 312], messages: [8, 318, 404, 88], work: [8, 412, 404, 64], empty: [8, 0, 404, 64] },
   appForm: {
@@ -31,6 +32,7 @@ export const boxes = {
   keptTools: { resend: [0, 0, 78, 28], download: [82, 0, 28, 28], remove: [114, 0, 62, 28] },
   keptBulk: { choose: [0, 0, 62, 28], download: [70, 0, 126, 28], resend: [204, 0, 100, 28] },
   keptRow: { name: [0, 0, 430, 20], cause: [0, 20, 430, 18] },
+  pdfTools: { print: [0, 0, 28, 28], open: [32, 0, 140, 28], save: [176, 0, 110, 28] },
   diagramTools: { expand: [0, 0, 70, 20], source: [74, 0, 98, 20], save: [176, 0, 88, 20], copy: [268, 0, 50, 20] },
   composerBar: {
     plus: [9, 9, 28, 28], research: [45, 7, 115, 32], model: [346, 9, 127, 28],
@@ -53,8 +55,8 @@ export const boxes = {
     collapse: [143, 13, 36, 36], search: [187, 13, 36, 36], new: [231, 13, 36, 36],
     "create-project": [37, 130, 234, 36], "create-markdown": [37, 168, 234, 36],
     "create-presentation": [37, 206, 234, 36], "create-design": [37, 244, 234, 36],
-    "dots-work": [13, 148, 254, 170], "dots-roster": [13, 318, 254, 36],
-    pinnedTiles: [13, 61, 254, 35], accountUsage: [191, 846, 78, 36], placesInbox: [12, 852, 32, 32],
+    "dots-work": [13, 148, 254, 170], "dots-work-date": [45, 196, 116, 28], "dots-roster": [13, 318, 254, 36],
+    pinnedTiles: [13, 61, 254, 35], unreadFilter: [13, 100, 254, 36], accountUsage: [191, 846, 78, 36], placesInbox: [12, 852, 32, 32],
     placesPinned: [8, 302, 304, 66], placesRecents: [8, 386, 304, 168],
     placesMore: [8, 556, 304, 32], placesAll: [8, 590, 304, 32],
     projects: [13, 107, 254, 94], library: [13, 207, 254, 38],
@@ -82,6 +84,7 @@ export const boxes = {
     dotsAvatar: [175, 64, 167, 44], dotsCall: [0, 64, 167, 44], dotsChannels: [0, 116, 342, 94],
     dotsWork: [0, 0, 40, 40], dotsName: [48, 0, 94, 40],
     dotsRetry: [12, 158, 115, 44], dotsPause: [131, 158, 151, 44], dotsResume: [12, 158, 115, 44],
+    dotsDeleteTask: [12, 206, 115, 44],
     dotsPlan: [16, 192, 153, 44], dotsVisit: [175, 192, 160, 44],
     dotsMenu: [0, 216, 342, 36], dotsWrite: [0, 260, 342, 48], dotsRead: [0, 316, 167, 36], dotsDictate: [175, 316, 167, 36],
     gear: [0, 0, 36, 36], share: [44, 0, 36, 36], close: [88, 0, 36, 36],
@@ -90,10 +93,16 @@ export const boxes = {
     dotsProfile: [0, 0, 341, 100], dotsContact: [0, 116, 341, 64],
     dotsLibrary: [0, 317, 341, 33], dotsDelete: [0, 366, 65, 20],
     routines: [16, 0, 275, 136], suggestions: [16, 156, 275, 62],
-    computer: [16, 238, 275, 90], voiceChat: [16, 348, 275, 153],
-    taskList: [16, 521, 275, 62], unfinishedWork: [16, 603, 275, 62],
-    coding: [16, 685, 275, 62], remoteSessions: [16, 767, 275, 174],
-    permissions: [16, 961, 275, 62], provenance: [16, 1043, 275, 62],
+    computer: [16, 238, 275, 90], desktopFolders: [16, 348, 275, 228],
+    voiceChat: [16, 596, 275, 153],
+    taskList: [16, 769, 275, 62], unfinishedWork: [16, 851, 275, 62],
+    coding: [16, 933, 275, 62], remoteSessions: [16, 1015, 275, 174],
+    permissions: [16, 1209, 275, 62], provenance: [16, 1291, 275, 62],
+  },
+  desktopFolderControls: {
+    heading: [2, 13, 156, 18], desktop: [181, 0, 94, 44],
+    folders: [12, 68, 251, 92], permission: [12, 116, 115, 44],
+    revoke: [153, 116, 110, 44], shareFolder: [12, 172, 251, 44],
   },
   appearanceChoices: {
     skinMode: [0, 0, 638, 119], chatAccent: [0, 119, 638, 119], botAccent: [0, 237, 638, 44],

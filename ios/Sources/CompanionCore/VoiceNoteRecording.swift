@@ -129,6 +129,46 @@ public enum VoiceNoteRecording {
         return out
     }
 
+    /// IMA ADPCM as in shared/voice-adpcm.ts. The sample count keeps an
+    /// odd final sample distinct from padding in the high nibble.
+    static func compressedTurn(_ wav: Data, onReconstructedSample: ((Int16) -> Void)? = nil) -> Data? {
+        guard wav.count <= maxTranscriptionBytes, let clip = pcm(fromWAV: wav),
+              clip.sampleRate == sampleRate, clip.channels == 1, !clip.samples.isEmpty else { return nil }
+        let steps = [
+            7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37,
+            41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173,
+            190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658,
+            724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066,
+            2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894,
+            6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289,
+            16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767,
+        ]
+        let changes = [-1, -1, -1, -1, 2, 4, 6, 8]
+        let count = clip.samples.count / 2
+        var packed = [UInt8](repeating: 0, count: 4 + (count + 1) / 2)
+        for i in 0..<4 { packed[i] = UInt8(truncatingIfNeeded: count >> (8 * i)) }
+        var prediction = 0
+        var index = 0
+        clip.samples.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+            for i in 0..<count {
+                let value = bytes.loadUnaligned(fromByteOffset: 2 * i, as: Int16.self)
+                let diff = Int(Int16(littleEndian: value)) - prediction
+                let step = steps[index]
+                let magnitude = min(7, abs(diff) * 4 / step)
+                let code = magnitude | (diff < 0 ? 8 : 0)
+                packed[4 + i / 2] |= UInt8(code << ((i % 2) * 4))
+                var delta = step >> 3
+                if magnitude & 4 != 0 { delta += step }
+                if magnitude & 2 != 0 { delta += step >> 1 }
+                if magnitude & 1 != 0 { delta += step >> 2 }
+                prediction = max(-32768, min(32767, prediction + (diff < 0 ? -delta : delta)))
+                onReconstructedSample?(Int16(prediction))
+                index = max(0, min(88, index + changes[magnitude]))
+            }
+        }
+        return Data(packed)
+    }
+
     /// Samples per transcription clip: whole seconds, each WAV under the limit.
     public static func transcriptionChunkSamples(maxBytes: Int = maxTranscriptionBytes, sampleRate: Int = sampleRate) -> Int {
         let fit = (maxBytes - headerBytes) / 2

@@ -12,9 +12,13 @@
 // (openmausbot.remote-voice.v1), the settings cards left open, caches and
 // credentials.
 
+export const DOCK_QUESTIONS_KEY = "sagax.dockQuestions.v1";
 export const FOLLOW_UP_SUGGESTIONS_KEY = "sagax.followUpSuggestions.v1";
 
 export const PALETTE_RECENTS_KEY = "sagax.palette.recent.v1";
+
+export const SIDEBAR_COLLAPSED_SECTIONS_KEY = "openmausbot.sidebarCollapsedSections.v1";
+export const SIDEBAR_SECTION_ORDER_KEY = "openmausbot.sidebarSectionOrder.v1";
 
 export const USER_PREFERENCE_KEYS = [
   // appearance (the Hibou 98 switch goes with the skin it swaps)
@@ -70,8 +74,8 @@ export const USER_PREFERENCE_KEYS = [
   // sidebar layout
   "openmausbot.sidebarDensity",
   "openmausbot.sidebarExpandedDensity.v1",
-  "openmausbot.sidebarCollapsedSections.v1",
-  "openmausbot.sidebarSectionOrder.v1",
+  SIDEBAR_COLLAPSED_SECTIONS_KEY,
+  SIDEBAR_SECTION_ORDER_KEY,
   "openmausbot.sidebarAttentionPinned.v1",
   // what the person hid from their sidebar (src/lib/sidebar-hidden.ts)
   "sagax.sidebarHidden.v1",
@@ -145,17 +149,25 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.searchTiles.v1",
   "sagax.searchDates.v1",
   "sagax.routineSwitches.v1",
+  "sagax.triggerFolders.v1",
   "sagax.routineStatistics.v1",
+  "sagax.routineCalendarView.v1",
+  "sagax.calendarWaits.v1",
+  "sagax.calendarCheckBacks.v1",
   // where Customize placed each of those five pieces, "start" | "end"
   // (src/lib/compact-positions.ts)
   "sagax.searchFilters.position.v1",
   "sagax.searchTiles.position.v1",
   "sagax.searchDates.position.v1",
   "sagax.routineSwitches.position.v1",
+  "sagax.triggerFolders.position.v1",
   "sagax.routineStatistics.position.v1",
   // the pending approval's line over the composer (#9889)
   "sagax.approvalLine.v1",
+  "sagax.bannerDeny.v1",
   "sagax.approvalLine.position.v1",
+  // Dock waiting questions above the message bar or leave them in the conversation.
+  DOCK_QUESTIONS_KEY,
   // the round "jump to latest" button (#9901)
   "sagax.jumpLatest.v1",
   "sagax.jumpLatest.position.v1",
@@ -255,4 +267,16 @@ export function cleanUserPreferences(input: unknown): UserPreferences {
     if (isUserPreferenceKey(key) && typeof value === "string" && value.length <= MAX_PREFERENCE_VALUE) out[key] = value;
   }
   return out;
+}
+
+export function parseStringList(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || !parsed.every((item): item is string =>
+      typeof item === "string" && item.length > 0 && item.length <= 240)) return [];
+    return [...new Set(parsed)].slice(0, 100);
+  } catch {
+    return [];
+  }
 }

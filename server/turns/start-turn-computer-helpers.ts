@@ -1,6 +1,8 @@
 // @ts-nocheck
 // #1388 wave 4 step 3: startTurn computer helpers (skipComputer, local VM claim/attach).
 // Never imports server/index.ts.
+import { stdioMcpWarmUnattended } from "../sandbox/stdio-mcp-warm-unattended.ts";
+import { LOCAL_VM_STARTING } from "../computer/auto-vm-claims.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState } from "./start-turn-state.ts";
 
@@ -153,6 +155,9 @@ export function createComputerHelpersStartTurn(host: StartTurnHost) {
         turnResources.releaseOne(state.resource, state.resourceOwner);
         if (turnComputerResources.get(state.resourceOwner.threadId)?.resource === state.resource) turnComputerResources.delete(state.resourceOwner.threadId);
       };
+      // A queued turn really is waiting for another thread until it owns the lease.
+      const slot = autoVmClaims.get(claimThreadId);
+      if (slot?.owner === state.resourceOwner && slot.localVm) slot.pendingReason = LOCAL_VM_STARTING;
       let localVm: Awaited<ReturnType<typeof readyLocalVmForTurn>>;
       try {
         localVm = await readyLocalVmForTurn(state.bot.id, localVmTarget);
@@ -264,55 +269,53 @@ export function createComputerHelpersStartTurn(host: StartTurnHost) {
         if (!strict) return false;
         throw new Error("this model cannot use the Local VM — choose Claude or an ACP model provider, or select another computer destination");
       }
+      const unattended = stdioMcpWarmUnattended({
+        automationSource: state.opts?.automationSource, unattended: state.opts?.unattended,
+        peerAsk: state.opts?.peerAsk ?? state.userMessage?.peerAsk,
+      });
       if (!strict && localVmMode(cfg) === "pool") {
         // localVmTargetForThread records pool affinity, so a turn the
         // fast path is about to skip must not reserve or refresh a seat.
         // Gate on the side-effect-free candidate assign() would pick —
-        // the automationSource bypass below stays authoritative.
+        // the unattended bypass below stays authoritative.
         const poolCandidate = poolLocalVmTarget(localVmSeatPool.candidate(state.threadId, localVmPoolSeatHolder));
-        if (!localVmSeen.has(poolCandidate.key) && !state.opts?.automationSource) return false;
+        if (!localVmSeen.has(poolCandidate.key) && !unattended) return false;
       }
       state.localVmTarget = { ...localVmTargetForThread(state.bot.id, state.threadId) };
       const localVmTarget = state.localVmTarget;
-      let lazyReadyVm: { runtime: Runtime; boot?: string } | null = null;
-      if (!strict) {
+      let lazyVm: { runtime: Runtime; boot?: string; defer?: boolean } | null = null;
+      if (!strict || unattended) {
         // Nothing this process has ever seen for this target, and nobody is
         // relying on an unattended run: do not pay for a runtime probe.
-        if (!localVmSeen.has(localVmTarget.key) && !state.opts?.automationSource) return false;
+        if (!localVmSeen.has(localVmTarget.key) && !unattended) return false;
         // A desktop already walked on this boot is not walked again before
         // every message: this turn only mounts its tools, and the first
         // screen call walks it before it acts (claimAutoLocalVm).
         const seen = await containerComputerStatus(undefined, undefined, localVmTarget, { sameBootDesktop: true }).catch(() => null);
-        if (!seen || !autoLocalVmAttachable(seen)) return false;
-        if (host.localVmImageBusy || host.localVmModeChangeBusy || localVmLifecycleBusy.has(localVmTarget.key)) return false;
-        if (seen.ready && seen.runtime) lazyReadyVm = { runtime: seen.runtime, ...(seen.started_at ? { boot: seen.started_at } : {}) };
-        else if (state.onCall || (!state.opts?.automationSource && !state.opts?.cardContinuation && !turnResources.blocker(`computer:vm:${localVmTarget.key}`, state.resourceOwner))) {
-          // A person waits for the answer, on a call and in the chat: a
-          // desktop that must be started or recreated first comes up beside
-          // the turn (the same walk, its own fences), and the turns that
-          // follow mount it once it answers. An unattended run has nobody
-          // waiting and one turn to work in: it starts the desktop first.
-          // So does work already under way (a continuation), and a written
-          // turn whose desktop another turn holds waits for it below (it
-          // parks, and resumes with the desktop).
+        if (!strict && (!seen || !autoLocalVmAttachable(seen))) return false;
+        if (!strict && (host.localVmImageBusy || host.localVmModeChangeBusy || localVmLifecycleBusy.has(localVmTarget.key))) return false;
+        if (!seen?.runtime) {
+          if (!strict) return false;
+          throw new Error(seen?.problem ?? "The Local VM runtime is unavailable");
+        }
+        if (seen.ready) lazyVm = { runtime: seen.runtime, ...(seen.started_at ? { boot: seen.started_at } : {}) };
+        else if (unattended) lazyVm = { runtime: seen.runtime, defer: true };
+        else if (state.onCall || (!state.opts?.cardContinuation && !turnResources.blocker(`computer:vm:${localVmTarget.key}`, state.resourceOwner))) {
+          // A person waiting for an answer can use the desktop on a later turn.
           void readyLocalVmForTurn(state.bot.id, localVmTarget).catch(() => undefined);
           return false;
         }
       }
       try {
-        if (lazyReadyVm) {
-          // Lazy exclusivity (issue #1361): a VM that is ready right now
-          // mounts without claiming — screen-less Auto turns never touch
-          // the lease, and the first screen tools/call fires the claim
-          // through the computer-control gate. A VM that must be created
-          // or recreated first keeps the eager claim below: the bridge
-          // child needs the container to exist, and readyLocalVmForTurn
-          // is what boots it.
+        if (lazyVm) {
+          // A stopped desktop has no driver for discovery. Serve its catalog
+          // locally until the first gated call has claimed and started it.
           state.integrations.localComputer = containerComputerMcp(
-            lazyReadyVm.runtime,
-            controlIntegration(state.bot.id, state.threadId, state.dispatchClaimId, lazyReadyVm.boot ? { boot: lazyReadyVm.boot } : {}),
+            lazyVm.runtime,
+            controlIntegration(state.bot.id, state.threadId, state.dispatchClaimId, lazyVm.boot ? { boot: lazyVm.boot } : {}),
             localVmTarget,
-            lazyReadyVm.boot,
+            lazyVm.boot,
+            lazyVm.defer,
           );
           autoVmClaims.set(state.threadId, {
             owner: state.resourceOwner,
@@ -321,7 +324,12 @@ export function createComputerHelpersStartTurn(host: StartTurnHost) {
             localVm: true,
             onRejected: state.surfaceLazyClaimRejection("the Local VM"),
             claim: async () => {
-              await state.claimAutoLocalVm(state.threadId, localVmTarget);
+              try {
+                await state.claimAutoLocalVm(state.threadId, localVmTarget);
+              } catch (error) {
+                if (!state.namedPlace || !state.placeSource) throw error;
+                throw await host.asPlaceFailure(error, state.namedPlace, state.placeSource, state.bot, state.cloudBackend);
+              }
               // The dispatch-site poller start saw a null previewCapture
               // (this lazy mount runs before any claim exists), so this
               // turn would publish no live `screen` events and settle no

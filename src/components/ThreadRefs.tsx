@@ -153,14 +153,16 @@ export function ThreadRefText({ text, peers, everyone = false }: {
   const spans = useMemo(() => splitThreadRefsForDisplay(text, threads, currentBotId), [text, threads, currentBotId]);
   const plain = (run: string, key: number) =>
     peers ? <MentionText key={key} text={run} peers={peers} everyone={everyone} /> : <Fragment key={key}>{run}</Fragment>;
-  if (!spans.some((span) => span.ref || span.documentUrl)) return plain(text, 0);
+  if (!spans.some((span) => span.ref || span.documentUrl || span.href)) return plain(text, 0);
   return (
     <>
       {spans.map((span, index) => (span.ref
         ? <ThreadLink key={index} target={span.ref} ambiguous={span.ref.ambiguous}>{span.text}</ThreadLink>
         : span.documentUrl
           ? <a key={index} href={span.documentUrl} download={span.text} className="underline">{span.text}</a>
-          : plain(span.text, index)))}
+          : span.href
+            ? <a key={index} href={span.href} target="_blank" rel="noreferrer" dir="auto" className="underline">{span.text}</a>
+            : plain(span.text, index)))}
     </>
   );
 }

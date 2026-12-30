@@ -39,10 +39,12 @@ export function messageTitle(hit: SearchHit, role?: string) {
 }
 
 export function SearchPreview({ hit }: { hit: SearchHit }) {
-  const preview = plainPreviewText(hit.snippet);
+  // a person's words stay as typed, as in their bubble (#11262)
+  const preview = hit.role === "user" || hit.role === "outside" ? hit.snippet : plainPreviewText(hit.snippet);
   const match = hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength);
-  const start = preview.toLowerCase().indexOf(match.toLowerCase());
-  if (!match || start < 0) return preview;
+  // found in an address the words hide: nothing to mark, the row still cuts around the place
+  const start = match ? preview.toLowerCase().indexOf(match.toLowerCase()) : preview === hit.snippet ? hit.matchStart : 0;
+  if (start < 0 || (!match && start === 0)) return preview;
   const end = start + match.length;
   return <FittedMatch prefix={preview.slice(0, start)} match={preview.slice(start, end)} suffix={preview.slice(end)} />;
 }
@@ -58,7 +60,7 @@ function FittedMatch({ prefix, match, suffix }: { prefix: string; match: string;
         {/* right to left, so the cut falls at the start; a plain space would move there too */}
         <PreviewSide rtl text={prefix.replace(/\s+$/, "\u00a0")} />
         <span className="w-max max-w-[100cqi] whitespace-pre-wrap [overflow-wrap:anywhere]">
-          <mark className="rounded-sm bg-accent/25 text-ink">{match}</mark>
+          {match && <mark className="rounded-sm bg-accent/25 text-ink">{match}</mark>}
         </span>
         <PreviewSide text={suffix} />
       </span>
@@ -76,10 +78,11 @@ function PreviewSide({ text, rtl }: { text: string; rtl?: boolean }) {
   // ellipsis a gap from the first letter, so plain latin text is not isolated:
   // a left-to-right mark pins its last space beside the last letter in both
   // engines. Text with RTL letters keeps the isolate, which is what keeps its
-  // cut at the start whatever the script.
+  // cut at the start whatever the script. The same mark leads a side that opens
+  // on punctuation (the snippet's own "\u2026"), which would else go to the far end.
   const plain = rtl && !RTL_LETTERS.test(text);
   return <span dir={rtl ? "rtl" : undefined} className={cn("overflow-hidden text-ellipsis", text.length > 6 && "max-w-[calc((100%-1.5em)*999)]")}>
-    {rtl ? (plain ? <>{text}{"\u200E"}</> : <bdi dir="ltr">{text}</bdi>) : text}
+    {rtl ? (plain ? <>{/^[^\p{L}\p{N}]/u.test(text) && "\u200E"}{text}{"\u200E"}</> : <bdi dir="ltr">{text}</bdi>) : text}
   </span>;
 }
 

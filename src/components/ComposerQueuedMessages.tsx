@@ -1,5 +1,6 @@
 import { CornerDownRight, Pencil, Trash2 } from "lucide-react";
 
+import { webLinksAsLabels } from "../../shared/plain-text";
 import type { BotQueuedMessage as QueuedItem } from "../../shared/wire";
 import { t } from "@/lib/i18n";
 import { replySnippet } from "@/lib/replies";
@@ -16,7 +17,7 @@ export function queueNeedsInterrupt(items: readonly { text: string }[], canSteer
 const ATTACHMENT_TAG = /<attached-(?:image|file)\s/;
 
 function queuedMessageLabel(text: string): string {
-  return splitTranscriptCitations(text).citations.length || ATTACHMENT_TAG.test(text) ? replySnippet(text, 500) : text;
+  return splitTranscriptCitations(text).citations.length || ATTACHMENT_TAG.test(text) ? replySnippet(text, 500) : webLinksAsLabels(text);
 }
 
 export function composerCanSteerQueuedMessages(

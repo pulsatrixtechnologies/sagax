@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page, type Request } from "playwright";
-import { createServer, type ViteDevServer } from "vite";
+import { build, preview, type PreviewServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir } from "../../server/testing/cleanup.ts";
@@ -22,7 +22,7 @@ const seven = {
   botPanelSections: { hidden: ["coding", "taskList"] },
 };
 
-// Chrome can lose part of Vite's module graph on a network change.
+// Chrome can lose a local script on a network change.
 // A completed navigation then leaves an empty document. Only repeat that
 // interrupted load, before any interaction or geometry assertions.
 async function loadGallery(page: Page, url: string) {
@@ -72,18 +72,23 @@ function geometry() {
 }
 
 suite("Customize leaves the conversation and account usable (#11356)", () => {
-  let gallery: ViteDevServer;
+  let gallery: PreviewServer;
   let browser: Browser;
   let base: string;
   let cacheDir: string;
   beforeAll(async () => {
     cacheDir = mkdtempSync(join(tmpdir(), "customize-gallery-"));
-    gallery = await createServer({
+    // Bundle the gallery once. Fresh contexts otherwise request thousands
+    // of individual modules before the first control can mount.
+    const config = {
       root, configFile: join(root, "vite.gallery.config.ts"), cacheDir, logLevel: "error",
-      optimizeDeps: { entries: ["src/gallery/desktop-top.html"] },
-      server: { host: "127.0.0.1", port: 0, hmr: false, watch: null },
-    });
-    await gallery.listen();
+      build: {
+        outDir: join(cacheDir, "dist"), minify: false,
+        rollupOptions: { input: join(root, "src/gallery/desktop-top.html") },
+      },
+    } as const;
+    await build(config);
+    gallery = await preview({ ...config, preview: { host: "127.0.0.1", port: 0 } });
     base = gallery.resolvedUrls!.local[0]! + "src/gallery/desktop-top.html?panel=closed";
     browser = await chromium.launch({ headless: true, ...(chrome ? { channel: "chrome" } : { executablePath }) });
     if (out) mkdirSync(out, { recursive: true });

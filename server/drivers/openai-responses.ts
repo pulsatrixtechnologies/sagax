@@ -27,7 +27,9 @@ function inputContent(content: ResponsesSourceMessage["content"]): string | Inpu
   if (typeof content === "string" || content === null) return content ?? "";
   return content.map((part) => part.type === "image_url"
     ? { type: "input_image", image_url: part.image_url.url }
-    : { type: "input_text", text: part.text });
+    : part.type === "input_audio"
+      ? { type: "input_audio", input_audio: part.input_audio }
+      : { type: "input_text", text: part.text });
 }
 
 /** The chat transcript as Responses input items. A tool round becomes the

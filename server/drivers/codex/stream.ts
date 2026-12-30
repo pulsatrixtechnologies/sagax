@@ -2,6 +2,7 @@
 import { describeSpawnFailure } from "../../procs.ts";
 import { appendNative } from "../native.ts";
 import { classifyError } from "../retry.ts";
+import { redactSecretsInText } from "../../redact.ts";
 import { commandSummary, cwToolResult, inputPreviewMax, toolDetailPreview, toolFailurePreview, toolFailureSource } from "../../tools/tool-summary.ts";
 import { foreignMailboxAccessDenied } from "../../../shared/mailbox-user.ts";
 import { isPhoneToolCallName, PHONE_TOOL_OUTPUT_NOT_KEPT } from "../../../shared/phone-tools.ts";
@@ -400,7 +401,7 @@ const close = (code: number | null, signal: NodeJS.Signals | null) => {
   const recentStderr = s.stderrSinceOutput.trim();
   const hadStreamedOutput = s.codexTurnId !== null || s.state.sawStreamDelta;
   const exitMessage = `codex exited ${code}${signal ? ` (signal ${signal})` : ""} before turn/completed${
-    recentStderr ? `: ${recentStderr.slice(-300)}` : hadStreamedOutput && s.stderr.trim() ? "; no stderr after the last app-server output" : ""
+    recentStderr ? `: ${redactSecretsInText(recentStderr).slice(-300)}` : hadStreamedOutput && s.stderr.trim() ? "; no stderr after the last app-server output" : ""
   }`;
   // One unexpected process loss gets a replacement within this logical turn.
   // After acknowledgement or native output, resume history with a continuation

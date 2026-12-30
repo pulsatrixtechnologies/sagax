@@ -3,6 +3,8 @@
 // control), a checklist draws a checkbox per item and its actions as
 // buttons, the answer goes back per row, and the settled card shows what
 // was answered per row, never only "Answer sent".
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
+import { chatBubbleWidthClasses } from "@/lib/chat-bubble-width";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -343,5 +345,48 @@ describe("a connected app's form", () => {
     act(() => decline!.click());
     expect(decides()[0].behavior).toBe("deny");
     expect(decides()[0].message).toBeUndefined();
+  });
+});
+
+describe("question bubbles (#9892)", () => {
+  const questions = [{ question: "Format?", options: [{ id: "doc", label: "Document" }, { label: "Table" }] }];
+  beforeEach(() => { interfaceLayoutChoice.set("grok"); });
+  afterEach(() => { act(() => interfaceLayoutChoice.set("sagax")); });
+
+  it("uses the message measure while waiting and keeps all choices", () => {
+    mount(questions);
+    expect(host.textContent).toContain("Table");
+    expect(host.querySelector("[data-question-sheet]")?.className).toContain(chatBubbleWidthClasses().fit);
+  });
+
+  it("reads back just the chosen label, keeping the question accessible", () => {
+    mount(questions, { answered: "answer", answeredText: "doc" });
+    expect(host.textContent).toBe("Document");
+    expect(host.querySelectorAll("[data-question-sheet]")).toHaveLength(1);
+    expect(host.querySelector('[aria-label="Format?"]')).not.toBeNull();
+    act(() => interfaceLayoutChoice.set("dots"));
+    expect(host.textContent).toContain("Table");
+  });
+
+  it("keeps all picks and typed words in question order", () => {
+    const set = [{ ...questions[0]!, multiSelect: true }, { question: "Notes?", options: [] }];
+    mount(set, { answered: "answer", answeredText: formatQuestionAnswers(set, [["doc", "Table"], ["First line\nSecond line"]]) });
+    expect(host.textContent).toBe("Document, Table · First line\nSecond line");
+  });
+
+  it("keeps formatted values and skips empty form fields", () => {
+    mount(TIME, { answered: "answer", answeredText: formatQuestionAnswers(TIME, [["Done"], ["90 min"], ["4512"], ["45 min"], ["Travel"], ["yes"], ["(left empty)"]]) });
+    expect(host.textContent).toBe("Done · 1 h 30 min · 4512 · 45 min · Travel · Yes");
+  });
+
+  it("keeps the checklist action with the selected items", () => {
+    mount(DRAFTS, { answered: "answer", answeredText: formatQuestionAnswers(DRAFTS, [["Maintenance reminder"]], "Post selected") });
+    expect(host.textContent).toBe("Maintenance reminder · Post selected");
+  });
+
+  it("does not turn expiry into an answer", () => {
+    mount(questions, { expired: true });
+    expect(host.textContent).toContain("Format?");
+    expect(host.textContent).toContain("Table");
   });
 });

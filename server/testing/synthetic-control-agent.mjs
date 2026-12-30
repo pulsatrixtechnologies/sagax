@@ -20,6 +20,11 @@ const FRAME_MS = Number(process.env.SYNTHETIC_AGENT_FRAME_MS ?? 100);
 
 const out = process.stdout;
 let sequence = 0;
+const screens = [{ id: "left", name: "Left" }, { id: "right", name: "Right" }];
+let screen = "left";
+function announce() {
+  frame(0x4d, Buffer.from(JSON.stringify({ w: WIDTH, h: HEIGHT, screens, screen })));
+}
 /** Where the marker sits, in pixels: the pointer's last move, normalized. */
 let markerX = Math.round(WIDTH / 2);
 let markerY = Math.round(HEIGHT / 2);
@@ -61,7 +66,7 @@ function picture(x, y) {
       const near = Math.abs(col - x) <= 12 && Math.abs(row - y) <= 12;
       const band = ((row + col + sequence) % 64) < 32;
       const base = near ? [250, 211, 100] : band ? [38, 42, 48] : [54, 60, 68];
-      raw[at++] = base[0];
+      raw[at++] = screen === "right" ? 120 : base[0];
       raw[at++] = base[1];
       raw[at++] = base[2];
     }
@@ -74,6 +79,7 @@ function picture(x, y) {
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", header),
+    chunk("tEXt", Buffer.from("Screen\0" + screen)),
     chunk("IDAT", deflateSync(raw, { level: 1 })),
     chunk("IEND", Buffer.alloc(0)),
   ]);
@@ -88,6 +94,7 @@ function apply(line) {
   const op = space < 0 ? line : line.slice(0, space);
   const rest = space < 0 ? "" : line.slice(space + 1);
   const parts = rest.split(" ");
+  if (op === "d") console.error("click", screen, markerX, markerY);
   if (op === "m") {
     markerX = Math.round((Number(parts[0]) / 10000) * WIDTH);
     markerY = Math.round((Number(parts[1]) / 10000) * HEIGHT);
@@ -110,6 +117,15 @@ process.stdin.on("data", (chunk) => {
     buffered = buffered.slice(end + 1);
     if (!line) continue;
     if (!started) { started = true; continue; } // the delivered program
+    if (line.startsWith("{")) {
+      const message = JSON.parse(line);
+      if (message.t === "hello" && message.caps.includes("screens")) announce();
+      if (message.t === "screen" && (message.id === "all" || screens.some(s => s.id === message.id))) {
+        screen = message.id;
+        announce();
+        sendPicture();
+      }
+    }
     if (/^[mduwkx] /.test(line)) apply(line);
   }
 });

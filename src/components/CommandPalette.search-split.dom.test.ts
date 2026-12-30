@@ -257,6 +257,25 @@ describe("⌘K goes on into older messages (grok layout)", () => {
     }
   });
 
+  it("draws no mark for a match the words hide, and cuts around its place (#11262)", async () => {
+    const original = HITS[0]!;
+    HITS[0] = { ...original, snippet: "\u2026multiply 2*3*4 and read the docs today", matchStart: 29, matchLength: 0 };
+    try {
+      await mount("grok");
+      await act(async () => { openCommandPalette(); });
+      await settle();
+      await type("e.test");
+      const [spoken, drawn] = host.querySelector("[data-search-preview]")!.children;
+      expect(spoken!.textContent).toBe(HITS[0].snippet);
+      expect(drawn!.querySelector("mark")).toBeNull();
+      expect(drawn!.children[2]!.textContent).toBe("docs today");
+      // the leading ellipsis stays at the start of the right-to-left side
+      expect(drawn!.children[0]!.textContent).toBe("\u200E\u2026multiply 2*3*4 and read the\u00a0\u200E");
+    } finally {
+      HITS[0] = original;
+    }
+  });
+
   it("keeps the isolate on a start side written in RTL letters, so its cut stays at the start", async () => {
     const original = HITS[0]!;
     const prefix = "نص عربي طويل جدا يقص من بدايته ";
@@ -285,6 +304,14 @@ describe("⌘K goes on into older messages (grok layout)", () => {
     expect(snippet.className).toBe("line-clamp-2 pl-10 text-[12.5px] text-ink-secondary");
     expect(snippet.querySelector("mark")!.className).toBe("rounded-sm bg-accent/25 px-0.5 text-ink");
     expect(snippet.textContent).toBe(HITS[0]!.snippet);
+    const original = HITS[0]!;
+    HITS[0] = { ...original, matchLength: 0 };
+    try {
+      await type("hell");
+      expect(host.querySelector('[data-palette-row^="msg:"]')!.querySelector("mark")).toBeNull();
+    } finally {
+      HITS[0] = original;
+    }
   });
 
   it("draws the mascot alone on a message hit and names the role on a sent one", async () => {
@@ -492,7 +519,9 @@ it("filters the current query without losing it and dates plain message previews
   expect.soft(messages[1]?.textContent).toContain("Scout to you");
   expect(host.querySelector("time")).toBeTruthy();
   expect(host.querySelector("mark")?.textContent).toBe("hello");
-  expect(host.textContent).not.toContain("**");
+  // a reply reads without its Markdown; the person's words stay as typed (#11262)
+  expect(messages[1]?.textContent).not.toContain("**");
+  expect(messages[0]?.querySelector("[data-search-preview] .sr-only")?.textContent).toBe("**hello** 1");
   await act(async () => chips[4]!.click());
   expect(rows("")).toEqual(["artifact:art_fav0001", "artifact:art_any0001"]);
   expect(host.querySelector("input")?.value).toBe("hello");

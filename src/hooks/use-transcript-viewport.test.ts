@@ -77,6 +77,7 @@ const react = vi.hoisted(() => {
 vi.mock("react", async (original) => ({ ...await original<typeof import("react")>(), ...react.hooks }));
 
 const store = vi.hoisted(() => ({
+  selectStream: undefined as undefined | ((state: { streaming: Record<string, string> }) => unknown),
   state: {
     focusMessage: null as null | { threadId: string; messageId: string; segment?: true; nonce: number; consumed: boolean },
     loadingOlder: {} as Record<string, true>,
@@ -95,7 +96,7 @@ vi.mock("@/state/store-selector", async () => {
     useStoreDispatch: () => useStore().dispatch,
     // Empty on purpose: this suite checks the instant jump. A glide starts
     // only while a reply is being written, and none of these cases is one.
-    useStreamSelector: () => "",
+    useStreamSelector: (select: NonNullable<typeof store.selectStream>) => { store.selectStream = select; return select({ streaming: {} }); },
   };
 });
 
@@ -1113,4 +1114,12 @@ describe("transcript viewport", () => {
     expect(onLoadOlder).toHaveBeenCalledTimes(1);
     expect(dispatched).toEqual([]);
   });
+});
+
+it("keeps the shell, header, composer and edge fades subscribed only to reply presence", () => {
+  mount();
+  const select = (thread: string) => store.selectStream!({ streaming: { thread, other: "busy" } });
+  expect(select("")).toBe(false);
+  expect(select("a")).toBe(true);
+  expect(select("a second piece")).toBe(select("a"));
 });

@@ -177,6 +177,40 @@ it("Clive reviews multi-provider teams once, continues after each decision, and 
     expect((await setupBots()).filter((bot: any) => bot.name === "Patch")).toHaveLength(1);
     expect(JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")).pid).toBe(previousPid);
 
+    const backups = { reason: "Set each specialist's backup AI", operations: created.map((bot: any) => ({
+      action: "update", botId: bot.id, fields: { fallback: [selection(bot.id === engineer.id ? claude : codex)] },
+    })) };
+    await api("PATCH", `/api/bots/${engineer.id}`, { hidden: true });
+    token = await start("Review backups for the three specialists.");
+    const refusal = await api("POST", "/api/internal/team-setup-requests", { plan: backups }, 403, token);
+    expect(refusal.error).toContain(engineer.id);
+    expect(refusal.error).not.toContain(engineer.name);
+    await finish();
+    await api("PATCH", `/api/bots/${engineer.id}`, { hidden: false });
+    for (const behavior of ["deny", "allow"]) {
+      token = await start("Set the three specialists' backup AIs together.");
+      const review = await api("POST", "/api/internal/team-setup-requests", { plan: backups }, 201, token);
+      const messages = (await state()).find((bot: any) => bot.id === chief.id).messages;
+      const cards = messages.filter((message: any) => message.card?.requestId === review.requestId);
+      expect(cards).toHaveLength(1);
+      for (const bot of created) {
+        const backup = backups.operations.find((op: any) => op.botId === bot.id).fields.fallback[0];
+        expect(cards[0].card.subtitle).toContain(`Update @${bot.name} (${bot.id})`);
+        expect(cards[0].card.subtitle).toContain(`${backup.instanceId}/${backup.model}`);
+      }
+      await finish();
+      await api("POST", `/api/threads/${chief.threadId}/respond`, { requestId: review.requestId, behavior });
+      await continueOnce(review.requestId);
+      const after = await state();
+      for (const bot of created) {
+        const current = after.find((item: any) => item.id === bot.id);
+        expect(current.fallback ?? []).toEqual(behavior === "allow"
+          ? backups.operations.find((op: any) => op.botId === bot.id).fields.fallback : []);
+        expect(current.modelSelection).toEqual(bot.modelSelection);
+        expect(current.approvalMode).toBe(bot.approvalMode);
+      }
+    }
+
     token = await start("Move Patch to Growth and switch its default engine to Claude; retain its existing thread.");
     const updated = await api("POST", "/api/internal/team-setup-requests", { plan: { reason: "Requested default and team change", operations: [
       { action: "update", botId: engineer.id, fields: { section: "Growth", modelSelection: selection(claude) } },

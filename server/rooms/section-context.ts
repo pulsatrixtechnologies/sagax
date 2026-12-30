@@ -10,7 +10,8 @@ import { z } from "zod";
 
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
-import { renamePublishedTeam } from "../pages/published-teams.ts";
+import { readPublishedTeams, renamePublishedTeam, updatePublishedDepartments } from "../pages/published-teams.ts";
+import type { AppliedDepartmentPlan, DepartmentLayoutReport, DepartmentPlan } from "../../shared/team-setup.ts";
 import { EFFORT_LEVELS, type ModelSelection } from "../../shared/model-selection.ts";
 
 export const SECTION_CONTEXT_MAX_BYTES = 24_000;
@@ -37,7 +38,25 @@ interface SectionContextFile {
   contexts: Record<string, SectionContextRecord>;
   /** I2: team model and computer, under the same keys as `contexts`. */
   defaults?: Record<string, TeamDefaultsRecord>;
+  /** The latest department plans, oldest first (solo). */
+  departmentPlans?: AppliedDepartmentPlan[];
 }
+
+const MAX_DEPARTMENT_PLANS = 20;
+const departmentPlansSchema = z.array(z.object({
+  at: z.number().finite(),
+  sections: z.array(z.string()),
+  previous: z.number().finite().optional(),
+  editedBy: z.array(z.string()).optional(),
+  plan: z.object({
+    renameTeams: z.array(z.object({ from: z.string(), to: z.string() })),
+    deleteEmptyTeams: z.array(z.string()),
+    sectionOrder: z.array(z.string()),
+    undoDepartments: z.boolean().optional(),
+    restoreTeams: z.array(z.string()).optional(),
+    revision: z.string(),
+  }),
+}));
 
 const sectionContextRecordSchema = z.object({ text: z.string(), updatedAt: z.number().finite() });
 const sectionContextFileSchema = z.object({
@@ -158,7 +177,8 @@ function loadFile(forWrite = false): SectionContextFile {
         if (record) defaults[sectionContextKey(key)] = record;
       }
     }
-    return { version: 1, sections: [...new Set([
+    const plans = departmentPlansSchema.safeParse((input as { departmentPlans?: unknown }).departmentPlans);
+    return { version: 1, ...(plans.success ? { departmentPlans: plans.data } : {}), sections: [...new Set([
       ...(candidate.data.sections ?? []), ...Object.keys(contexts),
     ].map(sectionContextKey).filter(Boolean))], contexts, defaults };
   } catch {
@@ -319,4 +339,60 @@ export function sectionContextSystemPrompt(section?: string | null, label?: stri
     record.text +
     "\n--- END SHARED SECTION CONTEXT ---"
   );
+}
+
+export function readDepartmentPlans(): AppliedDepartmentPlan[] {
+  return loadFile().departmentPlans ?? [];
+}
+
+/** Remember an applied plan for the clients that are closed now. */
+export function recordDepartmentPlan(plan: DepartmentPlan, now = Date.now()): void {
+  const data = loadFile(true);
+  const plans = data.departmentPlans ?? [];
+  const previous = plans.at(-1)?.at;
+  const at = Math.max(now, (previous ?? 0) + 1);
+  saveFile({ ...data, departmentPlans: [...plans, { at, plan, sections: data.sections, ...(previous === undefined ? {} : { previous }) }].slice(-MAX_DEPARTMENT_PLANS) });
+}
+
+/** A solo device holds its own layout, so it says when a person changed it by
+ * hand after the latest plan, or put it back. A report on an older plan is late. */
+export function reportDepartmentLayout({ at, device, edited }: DepartmentLayoutReport): void {
+  const data = loadFile(true);
+  const plans = data.departmentPlans ?? [];
+  const last = plans.at(-1);
+  if (!last || last.at !== at || Boolean(last.editedBy?.includes(device)) === edited) return;
+  const editedBy = [...(last.editedBy ?? []).filter(id => id !== device), ...(edited ? [device] : [])].slice(-50);
+  saveFile({ ...data, departmentPlans: [...plans.slice(0, -1), { ...last, editedBy }] });
+}
+
+export function departmentLayoutEdited(): boolean {
+  return Boolean(readDepartmentPlans().at(-1)?.editedBy?.length);
+}
+
+/** Solo plans keep briefs and defaults with the department, including on undo. */
+export function departmentRegistry() {
+  const data = loadFile(true);
+  const published = readPublishedTeams();
+  return data.sections.map(name => ({ name, published: published.get(name), context: data.contexts[name], defaults: data.defaults?.[name] }));
+}
+
+export function saveDepartmentRegistry(rows: ReturnType<typeof departmentRegistry>): void {
+  const data = loadFile(true);
+  const before = structuredClone(data);
+  for (const name of data.sections) {
+    delete data.contexts[name];
+    if (data.defaults) delete data.defaults[name];
+  }
+  data.sections = rows.map(row => row.name);
+  for (const row of rows) {
+    if (row.context) data.contexts[row.name] = row.context;
+    if (row.defaults) (data.defaults ??= Object.create(null))[row.name] = row.defaults;
+  }
+  saveFile(data);
+  try {
+    updatePublishedDepartments(before.sections, rows);
+  } catch (error) {
+    saveFile(before);
+    throw error;
+  }
 }

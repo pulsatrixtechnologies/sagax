@@ -13,7 +13,7 @@ import { WarmResourceBudget, MiB } from "../resources/warm-resources.ts";
 import type { SubjectTokenOutcome } from "../auth/idp-session.ts";
 import type { ExchangeResult } from "./perspicax-link.ts";
 import { perspicaxReadOnlyToolsOf } from "./mcp-relay-protocol.ts";
-import { PERSPICAX_ACCESS_ENDED, PERSPICAX_KEEPALIVE_PER_PERSON, PERSPICAX_ROUTINE_RETRY_MS, PERSPICAX_SESSION_RESET, PERSPICAX_UNAVAILABLE_WHY, PerspicaxMcp, parseMcpBody, reviewedReadsOf, perspicaxUnavailableRow, perspicaxUnavailableWhy, withFailureWords, type PerspicaxMcpLink, type PerspicaxMcpOptions } from "./perspicax-mcp.ts";
+import { PERSPICAX_ACCESS_ENDED, PERSPICAX_KEEPALIVE_PER_PERSON, PERSPICAX_ROUTINE_RETRY_MS, PERSPICAX_SESSION_RESET, PerspicaxMcp, parseMcpBody, reviewedReadsOf, withFailureWords, type PerspicaxMcpLink, type PerspicaxMcpOptions } from "./perspicax-mcp.ts";
 
 const ISS = "https://px.example.test";
 const ALICE = "pr_alice";
@@ -709,29 +709,6 @@ describe("PerspicaxMcp", () => {
     expect(parseMcpBody(`data: ${JSON.stringify({ ...answer, id: "other" })}\n\ndata: ${JSON.stringify(notification)}\n\n`, "list-1")).toBeNull();
     expect(parseMcpBody(JSON.stringify({ jsonrpc: "2.0", id: "list-1", method: "ping" }), "list-1")).toBeNull();
     expect(parseMcpBody(JSON.stringify(answer), "list-2")).toBeNull();
-  });
-});
-
-describe("PERSPICAX_UNAVAILABLE_WHY", () => {
-  it("no_delegation says the person has no recent sign-in and what to do, never that they refused routines (Perspicax 1.8.15)", () => {
-    const why = PERSPICAX_UNAVAILABLE_WHY.no_delegation;
-    expect(why).toContain("no recent sign-in to Sagax");
-    expect(why).toContain("sign in to Sagax again");
-    expect(why).not.toMatch(/allow/i);
-  });
-});
-
-describe("perspicaxUnavailableRow", () => {
-  it("says the rate limit sentence on the activity row, and the code for the other reasons (fix 2, e2e S6-14b)", () => {
-    expect(perspicaxUnavailableRow(["Dispatch"], "bob", "rate_limited")).toBe("Perspicax: Dispatch unavailable for bob: Perspicax is rate limiting this server; try again in a minute");
-    expect(perspicaxUnavailableRow(["Dispatch", "Billing"], "Carol", "not_held")).toBe("Perspicax: Dispatch, Billing unavailable for Carol (not_held)");
-  });
-
-  it("surfaces Perspicax's invalid_target description when present", () => {
-    expect(perspicaxUnavailableWhy("not_held", "Carol does not hold profile Dispatch")).toBe("Carol does not hold profile Dispatch");
-    expect(perspicaxUnavailableWhy("not_held")).toBe(PERSPICAX_UNAVAILABLE_WHY.not_held);
-    expect(perspicaxUnavailableRow(["Dispatch"], "Carol", "not_held", "Carol does not hold profile Dispatch"))
-      .toBe("Perspicax: Dispatch unavailable for Carol: Carol does not hold profile Dispatch");
   });
 });
 

@@ -5,6 +5,7 @@ import { formatCallTime } from "@/lib/voice-mode/call-labels";
 import { userBubble } from "@/lib/bubble-colors";
 import { mascotHex } from "@/lib/mascot";
 import { CallWaveDots } from "../voice-mode/CallWaveDots";
+import { webLinksAsLabels } from "../../../shared/plain-text";
 import { BotAvatar } from "../Avatar";
 import { ChatMarkdown } from "../ChatMarkdown";
 import { VoiceAlert } from "./VoiceAlert";
@@ -51,7 +52,7 @@ export function DotPanel({ view, bot, input, draft, setDraft, field, send, trans
     {call && <p className="whitespace-pre-line text-center text-sm">{t("dotPanel.continue")}</p>}
     {answer && !call && <div ref={transcript} role="log" className="max-h-64 space-y-2 overflow-y-auto break-words text-sm">
       {answer.lines.map(line => <div key={line.id} style={line.user ? primary : undefined} className={"w-fit max-w-[92%] rounded-2xl p-3 " + (line.user ? "ml-auto" : "bg-card")}>
-        {line.user ? line.text : <ChatMarkdown text={line.text} inert />}
+        {line.user ? webLinksAsLabels(line.text) : <ChatMarkdown text={line.text} inert />}
       </div>)}
       {answer.error && <p role="alert" className="text-danger">{t("step.sendFailed")}</p>}
     </div>}

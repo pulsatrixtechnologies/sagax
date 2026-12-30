@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type Dispatch, type RefObjec
 import { citationAttachment } from "@/lib/citations";
 import { appendDraftAttachments } from "@/lib/drafts";
 import { startedByNewChat } from "@/lib/fresh-topic";
+import { quotedLineText } from "@/lib/plain-preview";
 import { isStreamSegment, segmentsAbove } from "@/lib/single-stream";
 import { freshTopicCovers, type Bot, type Message } from "@/state/store";
 import { useStoreSelector } from "@/state/store-selector";
@@ -72,7 +73,7 @@ export function useChatViewStream({
   const [streamShownFor, setStreamShownFor] = useState<string | null>(null);
   // Reply on an earlier topic's message quotes it into the live composer.
   const quoteEarlier = useCallback((message: Message, threadId: string) => {
-    const text = (message.text ?? "").trim();
+    const text = quotedLineText(message);
     if (!text) return;
     try {
       const quote = text.slice(0, 2_000);

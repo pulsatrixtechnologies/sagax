@@ -158,6 +158,10 @@ jobs:
         # before Vitest starts so a cold download cannot consume the fixture
         # timeout.
         run: node --input-type=commonjs -e "require('electron')"
+      # System Chrome can refuse Playwright's debugging pipe on Windows.
+      - name: Prepare Playwright headless shell
+        if: runner.os == 'Windows'
+        run: pnpm exec playwright install --only-shell chromium
       - name: Run tests
         # The github-actions reporter turns each failure into an annotation
         # on the PR, so the failing test and its assertion are readable

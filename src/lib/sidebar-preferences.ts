@@ -14,8 +14,8 @@ export const SIDEBAR_DENSITIES: readonly SidebarDensity[] = ["comfortable", "com
 export const SIDEBAR_DENSITY_KEY = "openmausbot.sidebarDensity";
 export const SIDEBAR_WIDTH_KEY = "openmausbot.sidebarWidth";
 export const SIDEBAR_ATTENTION_PINNED_KEY = "openmausbot.sidebarAttentionPinned.v1";
-export const SIDEBAR_COLLAPSED_SECTIONS_KEY = "openmausbot.sidebarCollapsedSections.v1";
-export const SIDEBAR_SECTION_ORDER_KEY = "openmausbot.sidebarSectionOrder.v1";
+import { parseStringList, SIDEBAR_COLLAPSED_SECTIONS_KEY, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences";
+export { SIDEBAR_COLLAPSED_SECTIONS_KEY, SIDEBAR_SECTION_ORDER_KEY };
 /** The density to return to when the collapsed (icons) sidebar is expanded
  * again by dragging or double-clicking its edge. */
 export const SIDEBAR_EXPANDED_DENSITY_KEY = "openmausbot.sidebarExpandedDensity.v1";
@@ -443,18 +443,6 @@ export function useUniversalPins(): boolean {
   return useSyncExternalStore(subscribeUniversalPins, loadUniversalPins, () => false);
 }
 
-function parseStringList(raw: string | null): string[] {
-  if (!raw) return [];
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed) || !parsed.every((item): item is string =>
-      typeof item === "string" && item.length > 0 && item.length <= 240)) return [];
-    return [...new Set(parsed)].slice(0, 100);
-  } catch {
-    return [];
-  }
-}
-
 function loadStringList(
   key: string,
   storage?: Pick<Storage, "getItem"> | null,
@@ -503,9 +491,16 @@ export function loadSectionOrder(storage?: Pick<Storage, "getItem"> | null): str
   return loadStringList(SIDEBAR_SECTION_ORDER_KEY, storage);
 }
 
+const sectionOrderListeners = new Set<() => void>();
+export function onSectionOrderSaved(listener: () => void): () => void {
+  sectionOrderListeners.add(listener);
+  return () => { sectionOrderListeners.delete(listener); };
+}
+
 export function saveSectionOrder(
   ids: string[],
   storage?: Pick<Storage, "setItem"> | null,
 ): void {
   saveStringList(SIDEBAR_SECTION_ORDER_KEY, ids, storage);
+  for (const listener of sectionOrderListeners) listener();
 }

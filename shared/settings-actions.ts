@@ -26,7 +26,7 @@ import { DESKTOP_APPEARANCE_KEYS } from "./desktop-appearance.ts";
 import type { SettingClass } from "./settings-actions-policy.ts";
 import { PROVIDER_KEY_FIELDS, PROVIDER_KEYS, savedKeys } from "./settings-provider-keys.ts";
 import { engineRow, type EngineRow } from "./settings-engine-row.ts";
-import { FOLLOW_UP_SUGGESTIONS_KEY, USER_PREFERENCE_KEYS } from "./user-preferences.ts";
+import { DOCK_QUESTIONS_KEY, FOLLOW_UP_SUGGESTIONS_KEY, USER_PREFERENCE_KEYS } from "./user-preferences.ts";
 import { pageProactiveChoices } from "./proactive-choices-page.ts";
 import { contextUsagePercent } from "./context-usage.ts";
 import { vaultListing } from "./settings-vault-listing.ts";
@@ -812,6 +812,7 @@ pref("appearance.hideSettledThreads", "appearance", "sagax.hideSettledThreads.v1
 pref("appearance.primaryBotStyle", "appearance", "sagax.primaryBotStyle.v1", "enum:tile|row", "Primary Bot in the sidebar (tile, the large tile; row, a regular row)", "Settings > General > Appearance > More appearance > Sidebar");
 pref("appearance.routinesBadge", "appearance", "sagax-show-routines-badge", "boolean", "Routines badge", "Settings > General > Appearance");
 pref("appearance.sidebarDensity", "appearance", "openmausbot.sidebarDensity", "string", "Sidebar density", "Settings > General > Appearance");
+pref("appearance.dockQuestions", "appearance", DOCK_QUESTIONS_KEY, "enum:on|off", "Show waiting questions in the conversation by default (off) or dock them above the message bar (on)", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.followUpSuggestions", "appearance", FOLLOW_UP_SUGGESTIONS_KEY, "enum:on|off", "Show follow-up suggestions after bot replies (on by default)", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.keepAvatarOnFailure", "appearance", "sagax.keepAvatarOnFailure.v1", "enum:on|off", "Keep the avatar when a step fails", "Settings > General > Appearance > More appearance > Sidebar");
 pref("appearance.freshTopicAfter", "appearance", "sagax.freshTopicAfter.v1", "string", "Fresh topic after", "Settings > General > Appearance");
@@ -1247,7 +1248,7 @@ addRemoteAccessSettings(add); addComputerOrderSettings(add); addPersonalizeSetti
   device("device.updateWhenAway", "boolean", "Install a downloaded update while the person is away and no bot works (desktop app)", "Settings > Updates");
   device("device.appIcon", "string", "App icon of the desktop app (an icon's id: sagax for the default, sagax-owl, owl:<skin>, primary...; get gives the one shown)", "Settings > General > Appearance > More appearance > App icon");
   device("device.microphone", "string", "Microphone used for voice on this device (get lists them; set an id, a name, or default)", "Settings > Providers > Voice > Microphone");
-  device("device.keepAwake", "boolean", "Keep this computer awake for scheduled routines (desktop app)", "Settings > Routines > Keep awake");
+  device("device.keepAwake", "boolean", "Keep this computer awake for bots and routines (desktop app)", "Settings > Routines > Keep awake");
   device("device.remoteAccess", "boolean", "Phone access to this computer (the desktop app's companion: on or off; get lists the paired devices)", "Settings > Computer > Devices > Remote access");
   device("device.pairing", "boolean", "Open or close pairing for a new phone (the code stays on the person's screen; get says whether it is open)", "Settings > Phone > Pair a phone");
   device("device.pairedDeviceRemove", "string", "Remove a paired phone (its id, from device.remoteAccess)", "Settings > Phone > paired device > Remove", always("own", "delete"));

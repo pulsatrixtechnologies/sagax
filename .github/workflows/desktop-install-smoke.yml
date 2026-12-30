@@ -29,6 +29,10 @@ jobs:
             arch: x64
           - runner: windows-11-arm
             arch: arm64
+    # CANDIDATE_READ_URL is an environment secret. The environment's deployment
+    # rule must allow pulsa-v* tags and release/* branches, or a dispatch from
+    # a release candidate is refused before the first step. Repository-owner
+    # setting: Environments, desktop-install-smoke, Deployment rules.
     environment: desktop-install-smoke
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25

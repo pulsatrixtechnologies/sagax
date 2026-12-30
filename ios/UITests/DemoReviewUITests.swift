@@ -37,6 +37,19 @@ final class DemoReviewUITests: XCTestCase {
     }
 
     @MainActor
+    func testPadDemoScreenshotOpensWithExitAvailable() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        let app = launch(french: true)
+        let exit = app.buttons["demo-exit"].firstMatch
+        XCTAssertTrue(exit.waitForExistence(timeout: 10))
+        save("ipad-demo-exit-fr")
+        XCTAssertFalse(app.buttons["terms-accept"].exists)
+        XCTAssertTrue(exit.isHittable)
+        XCTAssertEqual(exit.label, "Quitter la démo")
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(exit.frame))
+    }
+
+    @MainActor
     private func openChat(_ id: String, in app: XCUIApplication) {
         let row = app.buttons["chat-row.\(id)"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10), "row \(id)")

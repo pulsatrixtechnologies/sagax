@@ -109,7 +109,7 @@ public extension Message {
     /// The mark over the line's words that says where it came from.
     var provenanceMark: String? {
         switch role {
-        case .bot: relayVia
+        case .bot: relayVia ?? (webhookPost == true ? "webhook" : nil)
         case .user: nil
         case .outside: "telegram"
         }

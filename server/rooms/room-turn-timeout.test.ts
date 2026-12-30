@@ -87,6 +87,38 @@ describe("room turn timeout", () => {
     deadline.stop();
   });
 
+  it("stays held past the budget after one of two cards is answered, and a card opened twice is still one card", async () => {
+    vi.useFakeTimers();
+    const onTimeout = vi.fn();
+    const deadline = new RoomTurnDeadline(5, onTimeout);
+    deadline.start();
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    deadline.requestOpened("card-a");
+    deadline.requestOpened("card-b");
+    deadline.requestSettled("card-a");
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(onTimeout).not.toHaveBeenCalled();
+    deadline.requestSettled("card-b");
+    await vi.advanceTimersByTimeAsync(60_000 - 1);
+    expect(onTimeout).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onTimeout).toHaveBeenCalledOnce();
+    deadline.stop();
+
+    const again = vi.fn();
+    const once = new RoomTurnDeadline(5, again);
+    once.start();
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    once.requestOpened("card-a");
+    once.requestOpened("card-a");
+    once.requestSettled("card-a");
+    await vi.advanceTimersByTimeAsync(60_000 - 1);
+    expect(again).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(again).toHaveBeenCalledOnce();
+    once.stop();
+  });
+
   it("expires immediately when a card opens after the budget already ran out", async () => {
     vi.useFakeTimers();
     const onTimeout = vi.fn();

@@ -124,7 +124,7 @@ describe("durable video lifecycle", () => {
         : { status: "pending" as const, progress: progress++ }) },
     });
     const started = await fixture.manager.generate(scope, input, "stable");
-    await vi.waitFor(() => expect(fixture.manager.status(scope, started.job_id).progress).toBeGreaterThanOrEqual(30));
+    await vi.waitFor(() => expect(fixture.manager.status(scope, started.job_id).progress).toBeGreaterThanOrEqual(30), { timeout: 3_000, interval: 5 });
     // One row update per 5 % step (plus the acknowledgement), never one per poll.
     const pending = rows.filter(row => row.status === "pending").length;
     expect(pending).toBeLessThanOrEqual(Math.floor(fixture.manager.status(scope, started.job_id).progress! / 5));

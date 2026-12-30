@@ -102,6 +102,23 @@ describe("ThreadRefText", () => {
     expect(inProvider(createElement(ThreadRefText, { text: "see [Gone](sagax://thread/dead?bot=scout)" })))
       .toBe("see [Gone](sagax://thread/dead?bot=scout)");
   });
+
+  it("renders a web address as a link and keeps the thread chip beside it", () => {
+    const markup = inProvider(createElement(ThreadRefText, {
+      text: "See [the docs](https://example.test/a) and [QA PR 245](sagax://thread/qa-245?bot=scout)",
+    }));
+    expect(markup).toContain('href="https://example.test/a"');
+    expect(markup).toContain('target="_blank"');
+    expect(markup).toContain('rel="noreferrer"');
+    expect(markup).toContain(">the docs</a>");
+    expect(markup).toContain('data-thread-link="qa-245"');
+    expect(markup).toContain(">QA PR 245</button>");
+  });
+
+  it("leaves an unsafe address as the text it was sent as", () => {
+    expect(inProvider(createElement(ThreadRefText, { text: "see [click](javascript:alert(1))" })))
+      .toBe("see [click](javascript:alert(1))");
+  });
 });
 
 describe("ThreadLink", () => {

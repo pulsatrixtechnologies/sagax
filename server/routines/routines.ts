@@ -1,22 +1,15 @@
+import { type Routine, type RoutineSuspendReason, type RoutineSuspension, type RoutineAdmission, type RoutineInput, type RoutineChangeNote, ROUTINE_CLAIM_ALREADY_OPEN } from "./routine-definition-types.ts";
+export { type Routine, type RoutineSuspendReason, type RoutineSuspension, type RoutineAdmission, type RoutineHandedOutOutcome, type RoutineInput, type RoutineEnabledChange, type RoutineChangeNote, type RoutineClaimedCardContext, ROUTINE_CLAIM_ALREADY_OPEN } from "./routine-definition-types.ts";
+import { type RoutineManagerOptions } from "./routine-manager-options.ts";
+export { type RoutineManagerOptions } from "./routine-manager-options.ts";
+import { routineEndsOnAnnouncement, routineItemGone, routineAnnouncementProblem } from "./routine-announcement.ts";
+export { routineEndsOnAnnouncement, routineItemGone, routineAnnouncementProblem } from "./routine-announcement.ts";
+import { goalPatch, goalOfLines, RoutineInputError, validInput, parseRoutineRequirements } from "./routine-input-validation.ts";
+export { RoutineInputError } from "./routine-input-validation.ts";
 import { spreadScheduledStarts } from "./routine-start-spread.ts";
 import { pastCronEnd } from "../../shared/routine-schedule.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
-import {
-  type RoutineSchedule,
-  type RoutineScheduleInput,
-  RoutineScheduleError,
-  cleanSchedule,
-  loadSchedule,
-  scheduleZone,
-  intervalAllowsOccurrence,
-  isSameLocalDay,
-  nextOccurrence,
-  scheduleRunsOnDay,
-  nextScheduledRun,
-  flexibleDeadline,
-  latestIntervalOccurrence,
-  mergeScheduleUpdate,
-} from "./routine-scheduling.ts";
+import { type RoutineSchedule, loadSchedule, scheduleZone, intervalAllowsOccurrence, isSameLocalDay, nextOccurrence, scheduleRunsOnDay, nextScheduledRun, flexibleDeadline, latestIntervalOccurrence, mergeScheduleUpdate } from "./routine-scheduling.ts";
 import { routineClaimsCard, routineClaimedCardChoices, routineAsksInText } from "./routine-card-claims.ts";
 export {
   type RoutineIntervalWindow,
@@ -34,12 +27,12 @@ export {
 export { routineClaimsCard, routineClaimedCardChoice, routineClaimedCardChoices, routineClaimedCardWaiting, routineAsksInText } from "./routine-card-claims.ts";
 import { routineLoopStopNotice, routinePreflightNotice } from "./loop-stop-notice.ts";
 import { loadRoutineReadiness } from "./routine-readiness.ts";
-import { STORED_RUNS_PER_SLICE, cleanAttachments, cleanTimeoutMinutes, cloneSchedule, finishedOrder, isRoutineRequestAction, loadAttachments, loadGroupId, loadRunAs, loadStoredRun, loadTarget, loadTimeoutMinutes, persistedSourceThreadId } from "./routine-stored-data.ts";
+import { STORED_RUNS_PER_SLICE, cloneSchedule, finishedOrder, isRoutineRequestAction, loadAttachments, loadGroupId, loadRunAs, loadStoredRun, loadTarget, loadTimeoutMinutes, persistedSourceThreadId } from "./routine-stored-data.ts";
 import { noteEngineRefusal, clearEngineRefusal } from "../engines/engine-refusals.ts";
-import type { RoutineRequirements, RoutineReadinessAnswer, RoutineReadinessResult } from "../../shared/routine-readiness.ts";
+import type { RoutineReadinessAnswer } from "../../shared/routine-readiness.ts";
 import type { GroupGoalRunStatus } from "../../shared/group-goal-run.ts";
-import { type RoutineTargetLookup, targetState, targetMissing, missingTargetMessage } from "./routine-target.ts";
-import type { RoutinePackageStamp, RoutineRun, RoutineContextAttachment, RoutineTarget, RoutineRunOn, RoutineRunStatus, RoutineRunProactive, ProactiveDryRunEntry } from "./routine-run-types.ts";
+import { targetState, targetMissing, missingTargetMessage } from "./routine-target.ts";
+import type { RoutinePackageStamp, RoutineRun, RoutineRunOn, RoutineRunStatus, RoutineRunProactive, ProactiveDryRunEntry } from "./routine-run-types.ts";
 export type { RoutinePackageStamp, RoutineRun, RoutineContextAttachment, RoutineTarget, RoutineGoalStatus, RoutineRunOn, RoutineRunStatus, RoutineRunTrigger, RoutineMemoryHint, RoutineRunProactive, ProactiveDryRunEntry } from "./routine-run-types.ts";
 import { randomUUID } from "node:crypto";
 import { readableRoutineProblems } from "../../shared/routine-problems.ts";
@@ -66,35 +59,20 @@ import { stopCause } from "../drivers/engine-errors.ts";
 import { routineFailureText, routineRefusedStepsProblem, routineStepFailure, routineStepProblem } from "./routine-step-failure.ts";
 import { runHeldById } from "./routine-lookup.ts";
 import { startsFrom } from "../messages/work-source.ts";
-import { adoptShownRoutine, noteRoutineApproval, routineAdoptionView, routineDefinitionPrint, routineOriginAtCreate, routineOriginView, routineRunDefinitions, watchRoutineWrite, withholdRoutineSecrets, type RoutineApprovalFacts, type RoutineOrigin, type RoutineWithheld, type RoutineWriteOrigin } from "./routine-origin.ts";
-import {
-  evaluateRoutinePrecheck,
-  isCodePrecheck,
-  isWatchPrecheck,
-  ROUTINE_CODE_CHECK_TIMEOUT_MS,
-  loadRoutinePrecheck,
-  parseRoutinePrecheck,
-  runRoutinePrecheck,
-  precheckFailure,
-  storedRoutinePrecheck,
-  type RoutineCodePrecheck,
-  type RoutinePrecheck,
-  type RoutinePrecheckFacts,
-  type RoutinePrecheckVerdict,
-  type SettledPrecheck,
-} from "./routine-precheck.ts";
+import { adoptShownRoutine, noteRoutineApproval, routineAdoptionView, routineDefinitionPrint, routineOriginAtCreate, routineOriginView, routineRunDefinitions, watchRoutineWrite, withholdRoutineSecrets, type RoutineApprovalFacts, type RoutineWriteOrigin } from "./routine-origin.ts";
+import { evaluateRoutinePrecheck, isCodePrecheck, isWatchPrecheck, ROUTINE_CODE_CHECK_TIMEOUT_MS, loadRoutinePrecheck, runRoutinePrecheck, precheckFailure, storedRoutinePrecheck, type RoutineCodePrecheck, type RoutinePrecheck, type RoutinePrecheckFacts, type RoutinePrecheckVerdict, type SettledPrecheck } from "./routine-precheck.ts";
 import { ROUTINE_WATCH_LIMITS, type RoutineWatchPrecheck } from "../../shared/routine-watch.ts";
-import { parseMailAlias } from "../../shared/routine-mail-alias.ts";
-import { loadRoutineEffort, parseRoutineEffort } from "../../shared/routine-effort.ts";
-import { defaultNextCheck, expireGoal, goalPastDeadline, loadRoutineGoal, parseRoutineGoal, readGoalReport, routineGoalBlock, routineGoalLinesSay, routineGoalOfLines, stepGoal, writeRoutineGoalLines, type RoutineGoal, type RoutineGoalInput } from "../../shared/routine-goal.ts";
-import { loadRoutineModel, parseRoutineModel } from "../../shared/routine-model.ts";
-import { loadRoutineActAs, parseRoutineActAs } from "../../shared/routine-act-as.ts";
+
+import { loadRoutineEffort } from "../../shared/routine-effort.ts";
+import { defaultNextCheck, expireGoal, goalPastDeadline, loadRoutineGoal, readGoalReport, routineGoalBlock, routineGoalLinesSay, stepGoal, writeRoutineGoalLines } from "../../shared/routine-goal.ts";
+import { loadRoutineModel } from "../../shared/routine-model.ts";
+import { loadRoutineActAs } from "../../shared/routine-act-as.ts";
 import { canonicalJson } from "../../shared/canonical-json.ts";
 import { createRunGate } from "./routine-run-gate.ts";
-import { cloneAttachments, cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry, type RoutineStartHooks } from "./routine-start.ts";
+import { cloneAttachments, cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry } from "./routine-start.ts";
 export { cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry } from "./routine-start.ts";
 import { BUSY_START, RoutinePassStarts } from "./routine-pass-commit.ts";
-import { awayDecision, awayReportDue, loadAwaySkips, recordAwaySkip, type AwayVerdict, type RoutineAwaySkips } from "./routine-away.ts";
+import { awayDecision, awayReportDue, loadAwaySkips, recordAwaySkip, type AwayVerdict } from "./routine-away.ts";
 import type { RoutineRequestOperation } from "../../shared/routine-request.ts";
 import {
   cappedWindow,
@@ -102,8 +80,8 @@ import {
   isFlexibleSchedule,
   planFlexibleStart,
 } from "../../shared/routine-timing.ts";
-import { ROUTINE_WAITING_ON_TEAMMATES, waitsOnTeammates, isRoutineProblemRun, isTriggerSchedule, scheduleHasKnownEnd, type RoutineAccess, type RoutineRunHandoff } from "../../shared/routines.ts";
-import { cleanRoutineAutoPauseAfter, routineAutoPauseDue, type RoutineAutoPause } from "../../shared/routine-auto-pause.ts";
+import { ROUTINE_WAITING_ON_TEAMMATES, waitsOnTeammates, isRoutineProblemRun, isTriggerSchedule, scheduleHasKnownEnd, type RoutineAccess } from "../../shared/routines.ts";
+import { routineAutoPauseDue } from "../../shared/routine-auto-pause.ts";
 import {
   canonicalRoutineFolder,
   cleanRoutineFolder,
@@ -140,10 +118,10 @@ import { SignalLedger } from "../proactive/signal-ledger.ts";
 import type { RoutineUsageLimit } from "./routine-limit-words.ts";
 import { routineLimitUnknownEngineText } from "./routine-limit-words.ts";
 import { hostTimeZone } from "../turns/turn-clock.ts";
-import { ROUTINE_DEFERRAL_NOTICE_MS, ROUTINE_FLEXIBLE_WINDOW_CLOSED, ROUTINE_SCHEDULE_STILL_OFF, ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED, ROUTINE_SUPERSEDED_BY_NEW_RUN, ROUTINE_TURN_LOST, ROUTINE_TURN_LOST_MS, ROUTINE_WAITING_FOR_WINDOW, skipNeedsNotice, supersededBy } from "./routine-execution.ts";
+import { ROUTINE_DEFERRAL_NOTICE_MS, ROUTINE_FLEXIBLE_WINDOW_CLOSED, ROUTINE_SCHEDULE_STILL_OFF, ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED, ROUTINE_SUPERSEDED_BY_NEW_RUN, ROUTINE_TURN_LOST, ROUTINE_TURN_LOST_MS, ROUTINE_WAITING_FOR_WINDOW, roomGoalAwaitsPerson, skipNeedsNotice, supersededBy } from "./routine-execution.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { wakeStreakOf } from "./routine-run-card.ts";
-import { cancelUnfinishedRuns, interruptRunTurns, type RoutineRunInterruptions } from "./routine-stops.ts";
+import { cancelUnfinishedRuns, interruptRunTurns } from "./routine-stops.ts";
 import { NATIVE_TOOL_CONTINUE_RETRY_MS, NATIVE_TOOL_CONTINUE_TRIES, ROUTINE_FINAL_MESSAGE_LOST, nativeToolKey, nativeToolMisroute, routineFinalMessagePrompt, routineLoopStopProblem, routineNativeToolPrompt, troubleToolKey, type RunTrouble } from "./routine-run-trouble.ts";
 
 export { troubleToolKey, nativeToolMisroute, routineNativeToolPrompt, routineFinalMessagePrompt, ROUTINE_FINAL_MESSAGE_LOST, routineLoopStopProblem };
@@ -152,132 +130,10 @@ export type { RoutineAccess };
 /** A driver stop reason that is a code, not a sentence (rpc_error, auth_required). */
 const ROUTINE_STOP_CODE = /^[a-z][a-z0-9_]*$/;
 
-export interface Routine {
-  requires?: RoutineRequirements;
-  id: string;
-  name: string;
-  prompt: string;
-  target: RoutineTarget;
-  /** A bot routine's owner, or the lead coordinator for a room goal. */
-  botId: string;
-  groupId?: string;
-  runOn: RoutineRunOn;
-  enabled: boolean;
-  schedule: RoutineSchedule;
-  /** Legacy calendar/display length. Kept for persisted-data compatibility. */
-  durationMinutes: number;
-  /** Optional safety cap for active work. Missing means no timeout. */
-  timeoutMinutes?: number;
-  attachments?: RoutineContextAttachment[];
-  /** Personal text for a successful run's phone alert. */
-  phoneLine?: string;
-  /** Carry the previous run's report into the next run's prompt, so recurring
-   * work builds on itself instead of restarting cold. Optional so existing
-   * files migrate in place. */
-  continuity?: boolean;
-  /** Each run continues this routine's previous run conversation instead of
-   * starting a new one. In Sagax the report still lands in the bot's one chat;
-   * the option reuses the previous run's hidden task thread. */
-  sameConversation?: boolean;
-  /** Webhook schedule only: optional payload field filter copied onto the
-   * owned webhook at create. Edits after that go to the webhook itself. */
-  payloadFilter?: Record<string, string>;
-  /** Default skips overlapping scheduled occurrences. Queue retains at most
-   * one pending scheduled run; manual/webhook requests stay independent. */
-  overlap?: "skip" | "queue";
-  /** Also run once each time Sagax starts, for a computer that is often
-   * off at the scheduled time. Absent means off, so older files load as-is. */
-  runOnStartup?: boolean;
-  skippedRuns?: number;
-  lastSkippedAt?: number;
-  /** Derived from retained terminal receipts, not another persisted authority. */
-  failureStreak?: number;
-  /** 2026-10-26 (shared/routine-auto-pause.ts): failed runs in a row that
-   * pause this routine. Absent: the default (5); 0 never pauses. */
-  autoPauseAfter?: number;
-  /** Set when the routine paused itself after that many failures; cleared
-   * when it is turned back on. */
-  autoPaused?: RoutineAutoPause;
-  /** Failures that finished before this no longer count toward the streak:
-   * turning the routine back on starts the count again from zero. */
-  failuresClearedAt?: number;
-  /** Runs that finished in the last seven days, and how many of them completed. */
-  weekRuns?: { ok: number; total: number };
-  /** Conversation that created this routine in chat. Calendar/import-created
-   * routines intentionally have no source, and older files migrate in place. */
-  sourceThreadId?: string;
-  /** The thread chosen in "Post results to", or a Cloud guest's own
-   * results thread; execution still gets a fresh task. Absent: every run
-   * reports into the bot's main thread as it is when the run is made. */
-  resultsThreadId?: string;
-  /** Server-private: added from the organization's library. Never on the
-   * wire (routineWithHealth drops it); packageStamps() reads it. */
-  installedPackage?: RoutinePackageStamp;
-  /** Slice 6: the principal this routine runs as (who wrote its work).
-   * Absent: the target bot's owner (the coordinator for a room goal). */
-  runAs?: string;
-  /** Server-private, never on the wire: who created it, who else changed it, its definition as the creator left it, the request they last approved on a card, and the write out of the app since which its runs read no saved secret (server/routines/routine-origin.ts). */
-  createdBy?: string; changedBy?: string; registered?: string; approved?: string; withheld?: RoutineWithheld; /** whose words its work is, when not the person's: its runs are so too */ madeFrom?: RoutineOrigin["madeFrom"];
-  /** Slice 6: why the routine creates no runs until its person acts. */
-  suspended?: RoutineSuspension;
-  /** 2026-10-16: runs only while its person is there (server/routines/routine-away.ts).
-   * Absent: runs whether they are there or not. */
-  onlyWhenPresent?: boolean;
-  /** 2026-10-22 post this routine's completed results in the person's
-   * conversation (a visible report, never the prompt). Absent inherits the
-   * installation default (features.routinesInConversation). Approvals,
-   * questions and errors surface whichever this is; a quiet run stays silent. */
-  postResults?: boolean;
-  /** Tag after + on the bot's mail address. Inbound mail with that tag is
-   * marked for this routine. Sends still leave from the connector. */
-  mailAlias?: string;
-  /** Occurrences skipped while the person was away, until dismissed. */
-  awaySkips?: RoutineAwaySkips;
-  /** Deterministic test run before a scheduled run starts any model turn
-   * (server/routines/routine-precheck.ts). Absent: every due run starts a turn. */
-  precheck?: RoutinePrecheck;
-  /** 2026-10-28 (shared/routine-folders.ts): the folder of its bot it sits
-   * in, as the person named it. Absent: no folder. Never part of what runs. */
-  folder?: string;
-  /** #4098 (shared/outcomes.ts): the stored outcome of its bot it serves.
-   * Absent: it is an outcome of its own. Never part of what runs. */
-  outcome?: string;
-  /** Delete once the schedule ends and the last run settles (#1648). */
-  deleteWhenFinished?: boolean;
-  /** 2026-11-04 (shared/routine-model.ts): the model its runs use, on the
-   * bot's own engine. Absent: the bot's model. A model the bot's engine
-   * does not offer is ignored at run start. */
-  model?: string;
-  /** #2038: Claude sub-agent model for its runs (CLAUDE_CODE_SUBAGENT_MODEL).
-   * Overrides the bot's fast model and the routine model for sub-agents only.
-   * Absent: resolveClaudeSubagentModel (fast, else routine model, else none). */
-  subagentModel?: string;
-  /** 2026-11-05 (shared/routine-act-as.ts): the Perspicax role its runs act
-   * as ("Au nom de"); "" is "Moi". Absent: not chosen yet. */
-  actAs?: string;
-  /** Reasoning effort for runs only; absent follows the bot. */
-  effort?: EffortLevel;
-  /** #2696 (shared/routine-goal.ts): the objective the runs pursue; the bot
-   * picks when to check next and the routine stops once it is reached. */
-  goal?: RoutineGoal;
-  /** Confined runs: read Gmail/Calendar and write reply drafts only. */
-  access?: RoutineAccess;
-  nextRunAt: number | null;
-  /** Scheduled slot a flexible routine advances from. Absent for exact timing. */
-  nominalRunAt?: number;
-  /** Nominal slot this routine already consumed. Later placement never chooses it or an earlier slot. */
-  lastFiredNominalAt?: number;
-  createdAt: number;
-  updatedAt: number;
-}
-
-/** Slice 6 (D9): why an organization routine is paused by the server. */
-export type RoutineSuspendReason = "person_out" | "no_right";
 export const ROUTINE_SUSPEND_REASONS: readonly RoutineSuspendReason[] = ["person_out", "no_right"];
 /** Pauses from before 2026-10-08 (a routine always acts in its owner's
  * name): a routine loaded with one of these resumes from now. */
 export const RETIRED_SUSPEND_REASONS: readonly string[] = ["delegation_missing", "delegation_ended", "delegation_revoked"];
-export interface RoutineSuspension { reason: RoutineSuspendReason; at: number }
 /** The reasons a fresh delegation of the person clears. */
 const CONSENT_REASONS: ReadonlySet<RoutineSuspendReason> = new Set(["person_out"]);
 
@@ -288,11 +144,6 @@ function loadSuspension(value: unknown): RoutineSuspension | undefined {
   if (typeof at !== "number" || !Number.isFinite(at) || at < 0) return undefined;
   return { reason: reason as RoutineSuspendReason, at };
 }
-
-/** What admission answers for a run (slice 6). */
-export type RoutineAdmission = { ok: true } | { ok: false; error: string; suspend?: RoutineSuspendReason; retryAfterMs?: number;
-  /** What the run says when its retries are spent (default: the rate limit's words). */
-  skipped?: string };
 
 /** Slice 6, fix 2: a rate-limited admission is retried this many times. */
 export const ROUTINE_ADMIT_MAX_ATTEMPTS = 3;
@@ -315,15 +166,6 @@ export const ROUTINE_UNREACHABLE_SKIPPED = "Perspicax stayed unreachable for sev
  * Retry-After and 60 s doubling per attempt, at most 10 minutes. */
 export function routineAdmitDelayMs(retryAfterMs: number, attempts: number): number {
   return Math.min(ROUTINE_ADMIT_MAX_MS, Math.max(retryAfterMs, ROUTINE_ADMIT_BASE_MS * 2 ** attempts));
-}
-
-export interface RoutineHandedOutOutcome {
-  root: { status: string; outcome?: string; detail: string; result: string };
-  /** Teammates whose work did not complete, by name when known. */
-  failed: Array<{ name: string; outcome: string; detail: string }>;
-  /** 2026-11-03: every teammate the work went to, linked from the run. */
-  handed?: RoutineRunHandoff[];
-  pending: boolean;
 }
 
 /** Where a run stands while it has not started: its place among the runs
@@ -363,66 +205,6 @@ export interface RoutineRequestCommit {
 
 type RoutineRequestCommitFor<Action extends RoutineRequestOperation["action"]> =
   Omit<RoutineRequestCommit, "action"> & { action: Action };
-
-export interface RoutineInput {
-  requires?: RoutineRequirements | null;
-  name: string;
-  prompt: string;
-  target?: RoutineTarget;
-  botId: string;
-  /** `null` deliberately clears a room when changing the target back to a bot. */
-  groupId?: string | null;
-  runOn?: RoutineRunOn;
-  enabled?: boolean;
-  schedule: RoutineScheduleInput;
-  durationMinutes?: number;
-  /** `null` deliberately removes an existing safety cap. */
-  timeoutMinutes?: number | null;
-  attachments?: RoutineContextAttachment[];
-  phoneLine?: string;
-  continuity?: boolean;
-  sameConversation?: boolean;
-  /** Webhook schedule only: optional payload field filter for the owned webhook. */
-  payloadFilter?: Record<string, string> | null;
-  overlap?: "skip" | "queue";
-  /** Only while the person is there (server/routines/routine-away.ts). */
-  onlyWhenPresent?: boolean;
-  runOnStartup?: boolean;
-  /** Post results in the conversation; null clears to the installation default. */
-  postResults?: boolean | null;
-  /** Tag after + on the bot's mail address. Null clears it. */
-  mailAlias?: string | null;
-  /** Omission preserves it; null removes it. */
-  precheck?: RoutinePrecheck | null;
-  /** Failed runs in a row that pause the routine (0 never). Omission
-   * preserves it; null goes back to the default. */
-  autoPauseAfter?: number | null;
-  /** Omission preserves routing; null resets it to the bot's main thread. */
-  resultsThreadId?: string | null;
-  /** 2026-10-28: the bot's folder to put it in; null takes it out of its
-   * folder, omission preserves it. */
-  folder?: string | null;
-  /** #4098: the bot's outcome to put it in; null takes it out (it is its
-   * own again), omission preserves it. */
-  outcome?: string | null;
-  /** Delete once the schedule ends and the last run settles. Off unless true. */
-  deleteWhenFinished?: boolean;
-  /** `null` clears confined access; omission preserves it on updates. */
-  access?: RoutineAccess | null;
-  /** The model its runs use; null or "" goes back to the bot's model,
-   * omission preserves it on updates. */
-  model?: string | null;
-  /** #2038: Claude sub-agent model; null or "" clears; omission preserves. */
-  subagentModel?: string | null;
-  /** The role its runs act as on Perspicax ("" = Moi); null clears the
-   * choice, omission preserves it on updates. */
-  actAs?: string | null;
-  /** null resets to the bot; omission preserves it on updates. */
-  effort?: EffortLevel | null;
-  /** #2696: the goal (a sentence, or { text, deadline }); null removes it,
-   * omission preserves it on updates. */
-  goal?: RoutineGoalInput | RoutineGoal | string | null;
-}
 
 interface RoutineFile {
   version: 1;
@@ -495,223 +277,6 @@ export function runTitleDate(at: number, language?: string, timeZone?: string): 
   }
 }
 
-export interface RoutineManagerOptions extends RoutineRunInterruptions, RoutineStartHooks, RoutineTargetLookup {
-  /** #3990: this run's routine posts each completed result in the chat
-   * (shared/routine-repeat.ts routinePostsEachResult, with the installation
-   * default): its run is not told to say nothing. */
-  postsEachResult?: (run: RoutineRun) => boolean;
-  /** 2026-11-02: a bot's name, for a waiting line that names who a send goes to. */
-  botName?: (botId: string) => string | undefined;
-  file?: string;
-  now?: () => number;
-  /** Keyed frames only: every payload on this bus is `{ kind, … }`, which
-   * is what lets the server number and replay them. */
-  emit?: (payload: Record<string, unknown>) => void;
-  /** A task for one run (it may name who the run is for). `run.runAs`: the
-   * person the run acts for, who owns its thread on an organization server
-   * (server/threads/thread-privacy.ts); else the bot owner. */
-  createTask: (botId: string, title: string, activate?: boolean, run?: RoutineRun) => { threadId: string } | null;
-  /** The zone a routine's daily times, windows and weekdays are read in (the
-   * person's on an organization server), or undefined for the default. */
-  timeZoneFor?: (routine: { botId?: string; runAs?: string }) => string | undefined;
-  /** The language the person a routine runs for reads the app in: a run's
-   * thread title writes its date in it (#1077). Undefined: English. */
-  languageFor?: (routine: { botId?: string; runAs?: string }) => string | undefined;
-  /** A bot routine is due within PREWARM_ENGINE_LEAD_MS: start the engine
-   * of the conversation its run will use, so the run is not a cold start
-   * (server/threads/thread-prewarm.ts). `threadId` is a task this manager reserved
-   * for the run (createTask, below), or the joined conversation. Once per
-   * occurrence, best effort. */
-  prewarmEngine?: (routine: Routine, dueAt: number, threadId: string) => void;
-  /** A hidden task for a scheduled run that has not started yet, so its
-   * engine can be warmed (prewarmEngine). Without it, only a run that joins
-   * a conversation is warmed. */
-  reserveTask?: (botId: string, title: string, run: RoutineRun) => { threadId: string } | null;
-  /** The run took its reserved task: tag it as that run's task. */
-  claimReservedTask?: (botId: string, threadId: string, runId: string) => void;
-  /** A task reserved for a run that did not start in time: remove it if it
-   * is still empty, and close the engine warmed for it. */
-  releaseReservedTask?: (botId: string, threadId: string) => void;
-  /** When set, run this bot's routine in that existing conversation instead of
-   * a new hidden task. Room goals never use it. */
-  joinConversation?: (run: RoutineRun) => string | null;
-  /** Whether that conversation is working right now. A run that joins a
-   * busy conversation waits in the queue (deferred, visible on its card) and
-   * starts once the conversation is free, instead of failing on it. */
-  threadBusy?: (botId: string, threadId: string) => boolean;
-  createGoalTask?: (groupId: string, title: string) => { threadId: string } | null;
-  isResultsThread?: (botId: string, threadId: string) => boolean;
-  /** Reuse a chosen routine.resultsThreadId, else the bot's main thread
-   * (`main`: never saved on the routine, since the next run asks again), else
-   * a Cloud guest's routine allocates its own. `forceNew` ignores the choice. */
-  resolveResultsThread?: (routine: Routine, forceNew: boolean) => { threadId: string; main?: true } | undefined;
-  /** Whether `threadId` can be the thread v0.1.98 to v0.1.107 saved on every
-   * bot routine that had no destination of its own: its bot's oldest open
-   * thread then, saved as if a person had chosen it. A file from then has it
-   * cleared, once (clearFrozenResultsThreads). */
-  frozenResultsThread?: (botId: string, threadId: string) => boolean;
-  /** Compensate an uncommitted allocation, only while still empty. */
-  discardResultsThread?: (botId: string, threadId: string) => void;
-  /** Projects every durable transition into the source conversation. */
-  onRunChanged?: (run: RoutineRun) => void;
-  onRunFailed?: (run: RoutineRun, alert?: RoutineAlert | null) => void;
-  /** #3130: a line the bot's chat with the person shows for this run (a run
-   * blocked or skipped at pre-flight), in the person's language. */
-  onRunNotice?: (run: RoutineRun, notice: { text: string; threadIds: string[] }) => void;
-  /** Raised once when a queued run has waited out the deferral notice window. */
-  onRunDeferred?: (run: RoutineRun, alert?: RoutineAlert) => void;
-  /** Login-engine sign-in already expired ahead of scheduled or proactive
-   * runs: notify the payer once (card + push), and pause those bots' due
-   * runs for reconnect. Claude-shaped `claudeReconnect` stays for older
-   * tests; prefer `engineReconnect`. */
-  engineReconnect?: {
-    /** Login driver of this bot's engine, or null when it is not one. */
-    botDriver: (botId: string) => LoginDriver | string | null | undefined;
-    payer: (botId: string) => string | null | undefined;
-    /** Cheap file-marker check: that person's sign-in for this driver is expired. */
-    /** #2384: with `botId`, the account that bot runs on; without, any of
-     * the person's accounts on this driver. */
-    expired: (principalId: string, driver: string, botId?: string) => boolean;
-    /** Person to notify before due routines fire (once per person+engine). */
-    onAheadNotify?: (principalId: string, detail: string, routineNames: string[], engineName: string, botIds: string[]) => void;
-  };
-  /** @deprecated Prefer engineReconnect. Kept for existing tests. */
-  claudeReconnect?: {
-    usesClaude: (botId: string) => boolean;
-    payer: (botId: string) => string | null | undefined;
-    expired: (principalId: string) => boolean;
-    onAheadNotify?: (principalId: string, detail: string, routineNames: string[]) => void;
-  };
-  /** A failed attempt went back to the queue: what the attempt left pending must not reach its second start. */
-  onRunRequeued?: (run: RoutineRun) => void;
-  /** A bot run's failed turn, read by the usage-limit failover (server/limit-failover-host.ts routineLimit): null
-   * when it is no limit; else the engine that really refused (the model the turn ran on, a wake's fast model
-   * included), its reset, and, when `takeover` allows it, who runs the run now. A routine, a webhook run and a
-   * proactive wake alike go on at once on that engine instead of failing. */
-  usageLimit?: (run: RoutineRun, failure: string, facts: RoutineFailureFacts, takeover: boolean) => RoutineUsageLimit | null;
-  /** A successful provider turn is intermediate while its peer work or
-   * queued continuation still belongs to this detached execution. */
-  hasPendingDelegations?: (threadId: string) => boolean;
-  /** 2026-11-03: the run's thread holds a card only the person can settle
-   * (a question, an approval, a proposal) that outlives the turn, such as
-   * ask_choice raised in a routine run: the waiting line, else null. A turn
-   * that ends on it leaves the run waiting for the person, never Completed. */
-  awaitsPerson?: (threadId: string) => string | null;
-  /** 2026-11-03: whether any card was drawn in the run's thread since it
-   * started. A bot that says it showed a card when none exists fails its run
-   * (routineClaimsCard), so the person is never told to look for nothing. */
-  cardRaisedSince?: (threadId: string, since: number) => boolean;
-  /** 2026-11-08 (QA 0.8.66 F4): the bot said it showed a card and none was
-   * drawn. The host draws it for real (a question card in the run's thread
-   * that carries the bot's words) and answers the run's waiting line, or null
-   * when no card could be drawn (the run then fails as before). #4205: the
-   * same for final words that leave several items to decide as text: one
-   * card per item (routineClaimedCardChoices). #4233: `card.noHold`: the
-   * cards hold nothing (a repeating routine's run, asksHoldNothing); the run
-   * then ends normally and each answer arrives later as its own turn.
-   * #5025: `card` also names the conversations of the routine's
-   * earlier runs and the claim window's start: an ask an open card of the
-   * bot for the person already carries draws nothing new, and when every
-   * ask has one the host answers ROUTINE_CLAIM_ALREADY_OPEN (the run ends
-   * with its words in its log). */
-  raiseClaimedCard?: (threadId: string, claim: string, card?: RoutineClaimedCardContext) => string | null | typeof ROUTINE_CLAIM_ALREADY_OPEN;
-  /** #4205: a run cancelled or superseded leaves none of its own question
-   * cards open: each card drawn in its conversation since `since` (the
-   * run's start) is closed (an answer to it starts nothing). A card drawn
-   * before the run, in a conversation the run joined, stays. #4219:
-   * `roomCards`, the cards it drew in its source room, are closed too,
-   * those exactly. */
-  closeRunCards?: (threadId: string, since: number, roomCards?: ReadonlyArray<{ threadId: string; messageId: string }>) => void;
-  /** The job runtime still holds this run thread's teammate work and goes
-   * on with it after a restart (docs/runtime-contract.md §5): a run waiting
-   * on it stays waiting, and that work's resume completes it. */
-  teammatesContinue?: (threadId: string) => boolean;
-  /** Work this thread handed to another bot is still open, so its wait is not only on the person. */
-  handedOffWorkLive?: (threadId: string) => boolean;
-  /** 2026-11-01: what the work this run's thread handed out since the run
-   * started came to (coordinator.handedOutOutcome, teammates named): the run
-   * ends honestly from it, and a run whose work the runtime ended without a
-   * turn on its thread (a relay, a stalled or expired tree) still settles. */
-  handedOutOutcome?: (threadId: string, since: number) => RoutineHandedOutOutcome | null;
-  /** 2026-11-01: something still works on this run's thread (its turn, a
-   * dispatch, a parked resume, teammates it waits on). A running run with
-   * none of it and no event for ROUTINE_TURN_LOST_MS ends as lost. Absent:
-   * never judged lost. */
-  turnAlive?: (botId: string, threadId: string) => boolean;
-  /** Slice 6: awaited right before a queued run gets its task (organization
-   * mode). A refusal fails the run; with `suspend` the routine is paused. */
-  admit?: (run: RoutineRun, routine: Routine | undefined) => Promise<RoutineAdmission>;
-  /** Slice 6: raised once when a routine becomes suspended. */
-  onSuspended?: (routine: Routine, run: RoutineRun | null, reason: RoutineSuspendReason) => void;
-  /** Slice 6: raised when a suspension is cleared. */
-  onResumed?: (routine: Routine) => void;
-  /** 2026-11-04: why a routine model cannot be saved for this bot (not
-   * offered by its engine, turned off), or null. Absent: any id that reads. */
-  checkModel?: (botId: string, model: string) => string | null;
-  checkEffort?: (botId: string, effort: EffortLevel, model?: string) => string | null;
-  /** Readiness probes run beside the pass, after admission and before createTask. */
-  readiness?: (routine: Routine, run: RoutineRun, mode: "run" | "check") => Promise<RoutineReadinessResult>;
-  /** Replaces the pure pre-check evaluator (tests, later wired checks). It
-   * runs under ROUTINE_PRECHECK_TIMEOUT_MS; a throw or timeout fails the run. */
-  evaluatePrecheck?: (precheck: RoutinePrecheck, facts: RoutinePrecheckFacts) => Promise<RoutinePrecheckVerdict> | RoutinePrecheckVerdict;
-  /** 2026-10-26: reads a watch pre-check (server/routines/routine-watch.ts). Runs
-   * beside the scheduler pass. The evaluator bounds environment startup
-   * separately from the check. Absent: a watch fails its run. */
-  evaluateWatch?: (routine: Routine, watch: RoutineWatchPrecheck, run: RoutineRun) => Promise<RoutinePrecheckVerdict>;
-  /** What this routine works from was left by a confined turn, so a run no check of it starts is confined
-   * (index-leaves/botmailConfined.ts). */
-  startsConfined?: (routine: Pick<Routine, "botId" | "precheck">) => boolean;
-  /** 2026-11-05 (#2018): runs a code pre-check by name (routine-precheck.ts
-   * ROUTINE_CODE_CHECKS), beside the pass like a watch, under
-   * ROUTINE_CODE_CHECK_TIMEOUT_MS. Absent: such a routine fails its run. */
-  evaluateCode?: (routine: Routine, precheck: RoutineCodePrecheck, run: RoutineRun) => Promise<RoutinePrecheckVerdict>;
-  /** A routine with a watch was deleted: its kept state goes too. */
-  forgetWatch?: (routineId: string) => void;
-  /** #4250 (S7): the person's last answers to this routine's keyed cards,
-   * by card kind, as the run's prompt section
-   * (server/proactive/answer-learning.ts answerLearningNote). */
-  answersNote?: (run: RoutineRun) => string | undefined;
-  /** 2026-10-15: a routine turned on or off from a conversation (a routine
-   * card, its Undo, the person's switch while the conversation is open).
-   * Changes made elsewhere (the console, a deleted bot) never call it. */
-  onEnabledChanged?: (routine: Routine, change: RoutineEnabledChange) => void;
-  /** 2026-10-21 a bot created, updated or deleted a routine from a
-   * conversation; its named line goes there (server/routines/routine-chat-events.ts).
-   * `updated` is a definition edit, never a bare on/off flip (onEnabledChanged
-   * carries those). Changes with no conversation (console, API) do not call it. */
-  onRoutineChanged?: (routine: Routine, change: RoutineChangeNote) => void;
-  /** 2026-10-16: whether the routine's person is there now, for a routine
-   * with onlyWhenPresent (server/routines/routine-away.ts). Absent: unknown (runs). */
-  presence?: (routine: Routine) => AwayVerdict;
-  /** 2026-10-16: the person is back; `skips` is what was skipped meanwhile. */
-  onAwaySkipsReported?: (routine: Routine, skips: RoutineAwaySkips) => void;
-  /** #4250: the signal ledger that keeps who was told an engine expired and
-   * a bot's owner notices. Absent: one in memory (the file's own copy still
-   * carries them across a restart). */
-  signals?: SignalLedger;
-  /** #4250: whose ledger a bot's notice goes in (the run's person, else the
-   * bot's owner). */
-  personOf?: (who: { botId: string; runAs?: string }) => string | undefined;
-  /** A routine that starts from a webhook or an email was removed, or its
-   * schedule stopped being a trigger. The owned webhook is deleted with it. */
-  onTriggerRoutineRemoved?: (routine: Routine) => void;
-  /** A trigger routine changed (name, instructions, bot, where it runs, or
-   * whether it is on). The owned webhook follows. Create does not call this:
-   * the confirmation path attaches the webhook itself. */
-  onTriggerRoutineUpdated?: (routine: Routine) => void;
-  /** The desktop app launch this server belongs to. The desktop restarts its
-   * server within one launch (crash recovery, switching back to a workspace),
-   * and that is not the app starting, so startup runs happen once per launch.
-   * Without one, as on a standalone server, every process start counts. */
-  launchId?: string;
-  /** What a run needs before it starts (its cloud computer awake and answering):
-   * null when nothing, else resolves null when ready or with why the run cannot
-   * start. `preparing` is the run's line meanwhile. Only a run nobody started
-   * by hand is held; the signal aborts once the run no longer waits to start. */
-  prepareRun?: import("./routine-run-gate.ts").RunPreparation<RoutineRun>;
-  preparing?: string;
-}
-
 /** The longest a run's start waits for the memory hint. */
 export const ROUTINE_MEMORY_HINT_MAX_MS = 2_000;
 
@@ -725,24 +290,6 @@ export interface RoutineWriteMeta extends RoutineWriteOrigin {
    * switch while it is open, an Undo in it). A routine card's own request
    * names its conversation already. */
   conversation?: { threadId: string; messageId?: string };
-}
-
-/** Where a routine turned on or off was changed from, for its line in that
- * conversation (server/routines/routine-chat-events.ts). */
-export interface RoutineEnabledChange {
-  enabled: boolean;
-  threadId: string;
-  /** the routine card the change was confirmed on, when there is one */
-  messageId?: string;
-}
-
-/** Where a routine's definition was created, updated or deleted, for its
- * named line in that conversation (server/routines/routine-chat-events.ts). */
-export interface RoutineChangeNote {
-  action: "created" | "updated" | "deleted";
-  threadId: string;
-  /** the routine card the change was confirmed on, when there is one */
-  messageId?: string;
 }
 
 /** Slice 6: routine fields whose edit moves runAs to the editor. */
@@ -765,73 +312,8 @@ export function routineRerunStartedBy(prior: Pick<RoutineRun, "startedBy"> | und
   return prior && routineRunStartedByPerson(prior) ? "person" : undefined;
 }
 
-/** #5025: what raiseClaimedCard knows of the run whose claim it draws. */
-export interface RoutineClaimedCardContext {
-  /** #4233: the cards hold nothing (a repeating routine's run). */
-  noHold?: true;
-  /** The conversations of this routine's earlier runs (the one before, and
-   * any still waiting): an open card there that carries the same ask is
-   * the card, never drawn twice. */
-  earlierThreads?: readonly string[];
-  /** The claim window's start (claimWindowStart): a card of the bot for the
-   * person drawn since then, anywhere, is the card its words speak of. */
-  since?: number;
-}
-
-/** #5025: raiseClaimedCard's answer when every ask of the claim
- * already has an open card of the bot for the person (same ask, same
- * ticket, or this trigger's earlier run): nothing new is drawn, and the
- * run ends normally with its words in its log. */
-export const ROUTINE_CLAIM_ALREADY_OPEN: { readonly alreadyOpen: true } = Object.freeze({ alreadyOpen: true as const });
-
 export const ROUTINE_CARD_CLAIM_WITHOUT_CARD = "The bot said it showed you a card, but no card was shown: nothing is waiting for your choice and nothing was written. Run the routine again.";
 
-/** #2635: the run's final words announce what the bot would do ("I'll pull
- * the overdue invoices now", "Je vais vérifier…") and report nothing done.
- * Short, opening on a future form, with no sign of a finished step. */
-export function routineEndsOnAnnouncement(output: string | undefined): boolean {
-  if (!output) return false;
-  const text = output.normalize("NFC").replace(/\s+/g, " ").trim();
-  if (!text || text.length > 300) return false;
-  const opens = /^(?:ok(?:ay)?[,.!]?\s+|d'accord[,.!]?\s+|parfait[,.!]?\s+|sure[,.!]?\s+)?(?:i'll|i will|i'm going to|i am going to|let me|now i'll|next,? i'll|je vais|laisse-moi|laissez-moi|je m'en occupe|je lance|starting|i'm starting|je commence)\b/i;
-  if (!opens.test(text)) return false;
-  // #3990: a bare decision to leave an item ("I'll leave it: nothing
-  // urgent", "je vais le laisser.") is the run's outcome. Only the decision
-  // alone counts, closed by ":", ".", "!" or the end: "I'll let them know",
-  // "I'll let it run" or "je vais laisser un commentaire" still announce work.
-  if (/^(?:\S+[,.!]?\s+)?(?:i'll|i will|i'm going to|i am going to)\s+(?:leave (?:it|this|that|them)(?: (?:alone|as is|there|for now))?|let (?:it|this|that|them) be(?: for now)?)\s*(?:[:.!]|$)|^(?:\S+[,.!]?\s+)?je vais (?:(?:le|la|les) laisser|laisser ça)(?: (?:là|tel quel|telle quelle|comme ça|pour l'instant))?\s*(?:[:.!]|$)/i.test(text)) return false;
-  if (ROUTINE_NO_WORK_DECISION.test(text) || ROUTINE_ASKS_PERSON_TO_SAY.test(text)) return false;
-  return !/\b(?:done|completed|finished|found|sent|created|updated|no (?:issues|problems|items)|nothing to|fait|terminé|complété|envoyé|créé|trouvé|aucun|aucune|rien à)\b/i.test(text);
-}
-
-/** #3990: a run whose bot decided there is nothing to do this run (skip,
- * ignore or pass on an item, keep watching, look again at the next run,
- * wait for the next event, do nothing more), closed by ":", ".", "!", ";"
- * or the end. That is the run's outcome, never an announcement of work left
- * undone: "I'll skip the duplicates and send the rest", "je vais attendre la
- * fin de la copie puis…" or "I'll check the inbox again: nothing urgent so
- * far" (work, whatever words follow it) still announce. */
-const ROUTINE_NO_WORK_DECISION = new RegExp([
-  String.raw`^(?:\S+[,.!]?\s+)?(?:i'll|i will|i'm going to|i am going to)\s+(?:skip|ignore|pass on|not (?:act|reply|answer|respond)|do nothing|stand by|keep (?:watching|monitoring|an eye on it)|check again (?:at|on|in) the next (?:run|pass)|wait for the next (?:message|email|mail|event|run|pass))(?:\s+(?:it|this|that|them|this one|that one|for now|more|further|on it|on this|it for now|this one for now))?\s*(?:[:.!;]|$)`,
-  String.raw`^(?:\S+[,.!]?\s+)?je vais\s+(?:m'abstenir|l'ignorer|les ignorer|ignorer (?:ça|ce message|ce courriel|celui-ci|celle-ci)|passer (?:mon tour|mon chemin)|ne (?:rien faire|pas (?:répondre|agir|intervenir))|continuer à surveiller|garder (?:un|l')œil|revérifier à la prochaine (?:passe|exécution)|attendre (?:la suite|le prochain (?:message|courriel)|la prochaine (?:passe|exécution)))(?:\s+(?:de plus|pour l'instant|pour le moment|là-dessus))?\s*(?:[:.!;]|$)`,
-].join("|"), "i");
-
-/** #3990: "let me know if…", "laisse-moi savoir si…": the bot asks the
- * person to say something, it announces no work of its own. */
-/** #3990: a tool failure that says the item it read is gone (an HTTP 404,
- * "not found", "no longer exists"), never a missing tool ("Tool not found",
- * "unknown tool"). With the bot's own NOTHING_TO_REPORT line, that is the
- * "is gone" of ROUTINE_NOTHING_TO_DO_RULE, not a problem. */
-export function routineItemGone(output: string | undefined): boolean {
-  if (!output) return false;
-  if (/\b(?:tool|function|command|method|server|connector|integration)\s+(?:not found|does not exist|doesn't exist)\b|\b(?:unknown|no such)\s+(?:tool|function|command)\b/i.test(output)) return false;
-  return /\b404\b|\bnot[\s_-]?found\b|\bno longer exists?\b|\bdoes not exist\b|\bn'existe plus\b|\bintrouvable\b/i.test(output);
-}
-
-const ROUTINE_ASKS_PERSON_TO_SAY = /^(?:ok(?:ay)?[,.!]?\s+|d'accord[,.!]?\s+|parfait[,.!]?\s+)?(?:let me know|laisse-moi savoir|laissez-moi savoir)\b/i;
-
-export const routineAnnouncementProblem = (output: string) =>
-  `The run ended on an announcement of what it would do (“${output.replace(/\s+/g, " ").trim().slice(0, 200)}”), with no report of what was done`;
 /** 2026-10-26: a queued run cancelled because its routine paused itself. */
 export const ROUTINE_AUTO_PAUSED_BEFORE_START = "The routine paused itself after failing several times in a row before this run started";
 /** 2026-10-26: back from a restart, a routine runs at most once. */
@@ -883,191 +365,6 @@ function cloneRoutine(routine: Routine): Routine {
 
 /** Continuity reuses the bounded stored report, not the full transcript. */
 const CONTINUITY_CHARS = 2_000;
-
-/** An update's goal: the same words and deadline keep the stored progress. */
-function goalPatch(value: RoutineInput["goal"], previous: RoutineGoal | undefined): RoutineGoal | null {
-  if (value && typeof value === "object" && "status" in value) return loadRoutineGoal(value) ?? null;
-  const parsed = parseRoutineGoal(value, previous);
-  if (!parsed.ok) throw new RoutineInputError(parsed.error);
-  return parsed.goal ?? null;
-}
-
-/** New instructions' goal: the same line keeps the stored progress, wherever
- * the line sits (#4098). */
-function goalOfLines(prompt: string, previous: RoutineGoal | undefined): RoutineGoal | null {
-  const parsed = routineGoalOfLines(prompt, previous);
-  if (!parsed.ok) throw new RoutineInputError(parsed.error);
-  return parsed.goal ?? null;
-}
-
-/** A routine the caller described wrongly (no room for a room goal, no
- * name, a target that no longer exists): a 400, not a server fault. */
-export class RoutineInputError extends Error {
-  readonly status = 400;
-}
-
-function validInput(input: RoutineInput, after: number): ReturnType<typeof sanitizeInput> {
-  try {
-    return sanitizeInput(input, after);
-  } catch (error) {
-    if (error instanceof RoutineScheduleError || error instanceof RoutineInputError || !(error instanceof Error)) throw error;
-    throw new RoutineInputError(error.message);
-  }
-}
-
-function parseRoutineRequirements(value: unknown): RoutineRequirements | undefined {
-  if (value == null) return undefined;
-  const schema = z.object({
-    skills: z.array(z.string().trim().min(1).max(100)).max(20).optional(),
-    mcpServers: z.array(z.string().trim().min(1).max(100)).max(20).optional(),
-    computer: z.boolean().optional(),
-  }).strict();
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) throw new RoutineInputError("Requirements accept at most 20 skill or MCP names, each at most 100 characters, and a computer switch");
-  return parsed.data;
-}
-
-function sanitizeInput(input: RoutineInput, after: number): Omit<Routine, "id" | "createdAt" | "updatedAt" | "nextRunAt"> {
-  const name = String(input.name ?? "").trim().slice(0, 80);
-  const prompt = String(input.prompt ?? "").trim().slice(0, 20_000);
-  const botId = String(input.botId ?? "").trim();
-  if (!name) throw new Error("Give the routine a name");
-  if (!prompt) throw new Error("Tell the bot what to do");
-  if (!botId) throw new Error("Choose a bot");
-  const target = input.target ?? "bot";
-  if (target !== "bot" && target !== "room-goal") throw new Error("Choose a valid routine target");
-  const groupId = typeof input.groupId === "string" ? input.groupId.trim() : "";
-  if (target === "room-goal" && !groupId) throw new Error("Choose a room for this goal");
-  if (target === "room-goal" && (input.schedule?.type === "webhook" || input.schedule?.type === "event")) {
-    throw new Error("A trigger routine runs on a bot, not a room goal");
-  }
-  const runOn = input.runOn ?? "maus";
-  if (runOn !== "maus" && runOn !== "cloud") throw new Error("Choose where this routine runs");
-  const attachments = cleanAttachments(input.attachments);
-  const timeoutMinutes = cleanTimeoutMinutes(input.timeoutMinutes);
-  if (target === "room-goal" && runOn === "cloud") {
-    throw new Error("Room goals can only run on this computer");
-  }
-  if (target === "room-goal" && attachments.length > 0) {
-    throw new Error("Room goals do not support attachments yet");
-  }
-  if (runOn === "cloud" && attachments.length > 0) {
-    throw new Error("Attachments can only run on this computer until cloud file staging is available");
-  }
-  const phoneLine = typeof input.phoneLine === "string" ? input.phoneLine.replace(/\s+/g, " ").trim() : "";
-  const continuity = input.continuity === true;
-  const sameConversation = input.sameConversation === true;
-  if (input.overlap !== undefined && input.overlap !== "skip" && input.overlap !== "queue") {
-    throw new Error("Choose skip or queue for overlapping runs");
-  }
-  if (continuity && target === "room-goal") {
-    throw new Error("Room goals do not carry continuity yet");
-  }
-  if (sameConversation && target === "room-goal") {
-    throw new Error("Room goals do not keep one conversation");
-  }
-  if (sameConversation && (input.schedule as { type?: unknown } | undefined)?.type === "limit_reset") {
-    throw new Error("A limit-reset routine already continues its conversation");
-  }
-  let payloadFilter: Record<string, string> | undefined;
-  if (input.payloadFilter !== undefined && input.payloadFilter !== null) {
-    if ((input.schedule as { type?: unknown } | undefined)?.type !== "webhook") {
-      throw new Error("A payload filter applies only to a webhook trigger");
-    }
-    const entries = Object.entries(input.payloadFilter)
-      .map(([field, value]) => [String(field).trim().slice(0, 200), String(value).trim().slice(0, 200)] as const)
-      .filter(([field, value]) => field && value);
-    if (entries.length > 10) throw new Error("A payload filter takes at most 10 fields");
-    if (entries.length) payloadFilter = Object.fromEntries(entries);
-  }
-  const precheckKind = (input.precheck as { kind?: unknown } | null | undefined)?.kind;
-  if (precheckKind === "watch" || precheckKind === "code") {
-    const kind = (input.schedule as { type?: unknown } | undefined)?.type;
-    if (kind === "once" || kind === "webhook" || kind === "event" || isTriggerSchedule(input.schedule as RoutineSchedule)) {
-      throw new RoutineInputError("A watch checks on a repeating schedule: choose every N minutes, daily or a custom schedule");
-    }
-    if (target === "room-goal") throw new RoutineInputError("Room goals do not watch for changes yet");
-  }
-  const requires = parseRoutineRequirements(input.requires);
-  const schedule = cleanSchedule(input.schedule, after);
-  const precheck = input.precheck == null ? undefined : parseRoutinePrecheck(input.precheck);
-  const autoPauseAfter = cleanRoutineAutoPauseAfter(input.autoPauseAfter);
-  const mailAlias = parseMailAlias(input.mailAlias);
-  if (!mailAlias.ok) throw new RoutineInputError(mailAlias.error);
-  const folder = cleanRoutineFolder(input.folder);
-  const outcome = cleanOutcomeId(input.outcome);
-  const effort = parseRoutineEffort(input.effort);
-  if (!effort.ok) throw new RoutineInputError(effort.error);
-  if (effort.effort && target === "room-goal") throw new RoutineInputError("Choose the effort on a bot routine; room goals follow each bot.");
-  const model = parseRoutineModel(input.model);
-  if (!model.ok) throw new RoutineInputError(model.error);
-  if (model.model && target === "room-goal") throw new RoutineInputError("A room goal runs on each bot's own model: choose the model on a bot routine");
-  const subagentModel = parseRoutineModel(input.subagentModel);
-  if (!subagentModel.ok) throw new RoutineInputError(subagentModel.error);
-  if (subagentModel.model && target === "room-goal") throw new RoutineInputError("A room goal's bots pick their own sub-agent model: choose it on a bot routine");
-  const actAs = parseRoutineActAs(input.actAs);
-  if (!actAs.ok) throw new RoutineInputError(actAs.error);
-  if (actAs.actAs !== undefined && target === "room-goal") throw new RoutineInputError("A room goal's bots act with their own roles: choose \"Au nom de\" on a bot routine");
-  if (input.access != null && input.access !== "read-and-draft") throw new Error("Choose read-and-draft access or none");
-  const goal = goalOfInput(input.goal, prompt, target);
-  return {
-    name,
-    prompt: goal.prompt,
-    target,
-    botId,
-    groupId: target === "room-goal" ? groupId : undefined,
-    runOn,
-    enabled: input.enabled !== false,
-    schedule,
-    durationMinutes: Math.min(240, Math.max(5, Math.round(Number(input.durationMinutes) || 30))),
-    ...(timeoutMinutes === undefined ? {} : { timeoutMinutes }),
-    attachments,
-    ...(phoneLine ? { phoneLine } : {}),
-    ...(continuity ? { continuity: true } : {}),
-    ...(sameConversation ? { sameConversation: true } : {}),
-    ...(payloadFilter ? { payloadFilter } : {}),
-    ...(input.overlap === "queue" ? { overlap: "queue" as const } : {}),
-    ...(input.onlyWhenPresent === true ? { onlyWhenPresent: true } : {}),
-    // A one-time routine has no schedule to keep running beside it.
-    ...(input.runOnStartup === true && schedule.type !== "once" ? { runOnStartup: true } : {}),
-    ...(typeof input.postResults === "boolean" ? { postResults: input.postResults } : {}),
-    ...(mailAlias.alias ? { mailAlias: mailAlias.alias } : {}),
-    ...(precheck ? { precheck } : {}),
-    ...(requires ? { requires } : {}),
-    ...(autoPauseAfter === undefined ? {} : { autoPauseAfter }),
-    ...(folder ? { folder } : {}),
-    ...(outcome ? { outcome } : {}),
-    // Only meaningful on a schedule with a known end; ignore otherwise.
-    ...(input.deleteWhenFinished === true && scheduleHasKnownEnd(input.schedule) ? { deleteWhenFinished: true } : {}),
-    ...(input.access === "read-and-draft" ? { access: "read-and-draft" as const } : {}),
-    ...(model.model ? { model: model.model } : {}),
-    ...(subagentModel.model ? { subagentModel: subagentModel.model } : {}),
-    ...(actAs.actAs !== undefined ? { actAs: actAs.actAs } : {}),
-    ...(effort.effort ? { effort: effort.effort } : {}),
-    ...(goal.goal ? { goal: goal.goal } : {}),
-  };
-}
-
-/**
- * #4098: a bot routine's goal is its `/goal` line (with its `/deadline` line)
- * in the instructions. A `goal` input (released apps, the phone, the bots'
- * tools, an update that kept its stored goal) lands as that line; without
- * one, the line is read. A stored goal (it has a status) keeps its progress.
- */
-function goalOfInput(value: RoutineInput["goal"], prompt: string, target: Routine["target"]): { prompt: string; goal?: RoutineGoal } {
-  if (value === undefined && target === "bot") {
-    const read = routineGoalOfLines(prompt);
-    if (!read.ok) throw new RoutineInputError(read.error);
-    return { prompt, ...(read.goal ? { goal: read.goal } : {}) };
-  }
-  const goal = value && typeof value === "object" && "status" in value
-    ? { ok: true as const, goal: loadRoutineGoal(value) }
-    : parseRoutineGoal(value);
-  if (!goal.ok) throw new RoutineInputError(goal.error);
-  if (goal.goal && target === "room-goal") throw new RoutineInputError("A room goal already has its goal: set a goal on a bot routine");
-  if (target !== "bot") return { prompt };
-  return { prompt: writeRoutineGoalLines(prompt, goal.goal), ...(goal.goal ? { goal: goal.goal } : {}) };
-}
 
 /** The answer of a folder action: the bot's folders in order, the routines
  * it changed, and (for Sort by prefix) what Undo puts back. */
@@ -1412,14 +709,10 @@ export class RoutineManager {
         console.error(`routines: ignoring unreadable ${this.file}: ${reason}`);
       }
     }
-    // A local process cannot still own these turns after a full restart.
-    // A bot run cut once resumes in its own thread (takeRestartResumes); a
-    // run whose teammates' work the job runtime still carries goes on with
-    // it (the runtime's restart policy reruns a cut turn and resumes the run
-    // with the results); a room goal, or a run cut a second time, fails as
-    // before.
+    // After a restart a cut bot run resumes once, and work the runtime still holds goes on. A room goal asking the person, or paused, stays waiting; one still working, or a second cut, fails.
     const recovered: RoutineRun[] = [];
     let resumable = false;
+    let stampedWaits = false;
     // Only live runs change here: the settled history stays as stored.
     const live = this.runList.filter((run) => !this.storedRuns.has(run));
     for (const run of live) {
@@ -1445,6 +738,10 @@ export class RoutineManager {
       // 2026-11-03: a question card survives the restart, and its answer starts the next turn
       if (run.status === "waiting" && isEngineReconnectAttention(run.attention)) continue;
       if (run.status === "waiting" && run.target !== "room-goal" && run.threadId && this.options.awaitsPerson?.(run.threadId)) continue;
+      if ((run.status === "running" || run.status === "waiting") && roomGoalAwaitsPerson(run)) {
+        if (run.status === "waiting" && run.waitingSince === undefined) { this.wait(run, run.attention); stampedWaits = true; }
+        continue;
+      }
       if (run.status === "running" || run.status === "waiting") {
         run.status = "failed";
         if (run.target === "room-goal") run.goalStatus = "failed";
@@ -1475,7 +772,7 @@ export class RoutineManager {
       this.settleRepeatingStreak(run);
       recovered.push(cloneRun(run));
     }
-    if (recovered.length > 0 || resumable) {
+    if (recovered.length > 0 || resumable || stampedWaits) {
       this.saveLater();
       for (const run of recovered) {
         this.notifyRunChanged(run);
@@ -3853,7 +3150,7 @@ export class RoutineManager {
         // not a resume of that run; only the goal lifecycle can change its
         // receipt. In-flight provider approvals have no goalStatus and
         // continue to resolve normally below.
-        run.goalStatus === "needs-input" || run.goalStatus === "paused" ||
+        roomGoalAwaitsPerson(run) ||
         event.type === "turn.completed" || (event.type === "item.completed" && event.itemType === "assistant_text")
       )
     ) return null;
@@ -5239,8 +4536,7 @@ export class RoutineManager {
 
   // ── routine folders (2026-10-28, shared/routine-folders.ts) ─────────────
 
-  /** A bot's folders in order: its saved order, then any folder a routine
-   * names that the order does not. */
+  /** Saved bot order, then any folders only named by routines. */
   foldersOf(botId: string): string[] {
     return orderedRoutineFolders(this.folderOrder.get(botId) ?? [], this.routines.filter((routine) => routine.botId === botId));
   }
@@ -5256,8 +4552,7 @@ export class RoutineManager {
     return out;
   }
 
-  /** The spelling to store for a folder the caller named: the bot's own one
-   * whatever the case, or a new one while the bot has room for it. */
+  /** Keep the bot's spelling regardless of case, or admit a new folder if space permits. */
   private admitFolder(botId: string, name: string): string {
     const folders = this.foldersOf(botId);
     const canonical = canonicalRoutineFolder(folders, name);
@@ -5267,8 +4562,7 @@ export class RoutineManager {
     return canonical;
   }
 
-  /** Write down a bot's folder order as it now is (a new folder goes last).
-   * True when it changed. */
+  /** Save folder order, new folders last. Return true on change. */
   private settleFolders(botId: string): boolean {
     const before = this.folderOrder.get(botId) ?? [];
     const after = this.foldersOf(botId);
@@ -5291,13 +4585,11 @@ export class RoutineManager {
   private folderChange(botId: string, mutate: () => Routine[], undo?: RoutineFolderUndo): RoutineFolderResult {
     this.assertWritable();
     let changed: Routine[] = [];
-    let foldersChanged = false;
-    this.commitMutation(() => {
-      changed = mutate();
-      foldersChanged = this.settleFolders(botId);
-    });
+    // Read before: a change writes the order itself, so settling it finds nothing left to do.
+    const before = JSON.stringify(this.foldersOf(botId));
+    this.commitMutation(() => { changed = mutate(); this.settleFolders(botId); });
     for (const routine of changed) this.emitRoutine(routine);
-    if (foldersChanged) this.emitFolders(botId);
+    if (JSON.stringify(this.foldersOf(botId)) !== before) this.emitFolders(botId);
     return { folders: this.foldersOf(botId), routines: changed.map((routine) => this.routineWithHealth(routine)), ...(undo ? { undo } : {}) };
   }
 
@@ -5317,8 +4609,7 @@ export class RoutineManager {
     });
   }
 
-  /** Rename a folder in place. Renamed onto another folder of the bot, the
-   * two become one, in the other's place. Null when there is no such folder. */
+  /** Rename in place or merge at the target's position. Null for a missing source. */
   renameFolder(botId: string, from: string, to: string): RoutineFolderResult | null {
     const current = this.folderNamed(botId, from);
     if (!current) return null;
@@ -5326,29 +4617,35 @@ export class RoutineManager {
     if (!clean) throw new RoutineInputError("Give the folder a name");
     const other = this.foldersOf(botId).find((folder) => folder !== current && routineFolderKey(folder) === routineFolderKey(clean));
     const target = other ?? clean;
-    return this.folderChange(botId, () => {
+    const result = this.folderChange(botId, () => {
       const order = this.foldersOf(botId);
       this.folderOrder.set(botId, other ? order.filter((folder) => folder !== current) : order.map((folder) => folder === current ? target : folder));
       const moved = this.botRoutines(botId).filter((routine) => routine.folder !== undefined && routineFolderKey(routine.folder) === routineFolderKey(current));
       for (const routine of moved) routine.folder = target;
       return moved;
     });
+    this.options.onFolderChanged?.(botId, current, target);
+    return result;
   }
 
   /** Remove a folder: its routines go back to no folder; none is deleted. */
   deleteFolder(botId: string, name: string): RoutineFolderResult | null {
     const current = this.folderNamed(botId, name);
     if (!current) return null;
-    return this.folderChange(botId, () => {
-      const moved = this.botRoutines(botId).filter((routine) => routine.folder !== undefined && routineFolderKey(routine.folder) === routineFolderKey(current));
+    const folders = this.foldersOf(botId);
+    const moved = this.botRoutines(botId).filter(row => row.folder && routineFolderKey(row.folder) === routineFolderKey(current));
+    const routines = moved.map(({ id, name, folder }) => ({ id, name, folder }));
+    const result = this.folderChange(botId, () => {
       for (const routine of moved) delete routine.folder;
-      this.folderOrder.set(botId, this.foldersOf(botId).filter((folder) => folder !== current));
+      this.folderOrder.set(botId, folders.filter(folder => folder !== current));
       return moved;
-    });
+    }, { botId, folders, routines });
+    const ids = this.options.onFolderChanged?.(botId, current, null);
+    if (ids?.length && result.undo) result.undo.triggers = { folder: current, ids };
+    return result;
   }
 
-  /** The person's order. Names the bot does not have are ignored; folders
-   * left out keep their place after the named ones. */
+  /** Ignore unknown names and keep omitted folders in order after the named ones. */
   reorderFolders(botId: string, order: readonly string[]): RoutineFolderResult {
     return this.folderChange(botId, () => {
       const folders = this.foldersOf(botId);
@@ -5384,18 +4681,14 @@ export class RoutineManager {
    * "[X]" goes in folder X and loses the prefix. Only when the person asks;
    * the answer carries what Undo (restoreFolders) puts back. */
   sortByPrefix(botId: string): RoutineFolderResult {
-    // Oldest first: "[Daily]" and a later "[daily]" become the folder as the
-    // person first spelled it.
+    // Oldest spelling wins when prefixes differ only in case.
     const plan = routinePrefixPlan([...this.botRoutines(botId)].reverse().sort((a, b) => a.createdAt - b.createdAt));
     if (!plan.length) return { folders: this.foldersOf(botId), routines: [] };
-    const undo: RoutineFolderUndo = {
-      botId,
-      folders: this.foldersOf(botId),
-      routines: plan.map(({ id }) => {
-        const routine = this.routines.find((candidate) => candidate.id === id)!;
-        return { id, name: routine.name, ...(routine.folder ? { folder: routine.folder } : {}) };
-      }),
-    };
+    const routines = plan.map(({ id }) => {
+      const { name, folder } = this.routines.find(candidate => candidate.id === id)!;
+      return { id, name, ...(folder ? { folder } : {}) };
+    });
+    const undo: RoutineFolderUndo = { botId, folders: this.foldersOf(botId), routines };
     for (const step of plan) this.admitFolder(botId, step.folder);
     const at = this.now();
     return this.folderChange(botId, () => plan.map((step) => {
@@ -5407,11 +4700,10 @@ export class RoutineManager {
     }), undo);
   }
 
-  /** Undo of a folder action: names, folders and the order as they were.
-   * Routines deleted or moved to another bot since are left alone. */
+  /** Restore names, order and membership for items still on this bot. */
   restoreFolders(botId: string, undo: RoutineFolderUndo): RoutineFolderResult {
     const at = this.now();
-    return this.folderChange(botId, () => {
+    const result = this.folderChange(botId, () => {
       const changed: Routine[] = [];
       for (const entry of undo.routines) {
         const routine = this.routines.find((candidate) => candidate.id === entry.id && candidate.botId === botId);
@@ -5426,17 +4718,17 @@ export class RoutineManager {
         else delete routine.folder;
         changed.push(routine);
       }
-      const saved = undo.folders.flatMap((name) => {
-        const folder = cleanRoutineFolder(name);
-        return folder ? [folder] : [];
-      });
-      // The order as it was, minus a folder Sort by prefix made that nothing
-      // is in any more.
-      const used = new Set(this.botRoutines(botId).flatMap((routine) => routine.folder ? [routineFolderKey(routine.folder)] : []));
-      const kept = orderedRoutineFolders(saved, this.botRoutines(botId)).filter((folder, index) => index < saved.length || used.has(routineFolderKey(folder)));
+      const saved = undo.folders.flatMap((name) => cleanRoutineFolder(name) ?? []);
+      // Drop the folders Sort by prefix made, unless a routine or a trigger is in one.
+      const held = [...this.botRoutines(botId), ...(this.options.triggerFoldersOf?.(botId) ?? []).map((folder) => ({ folder }))];
+      const used = new Set(held.flatMap((item) => item.folder ? [routineFolderKey(item.folder)] : []));
+      const kept = orderedRoutineFolders(saved, held).filter((folder, index) => index < saved.length || used.has(routineFolderKey(folder)));
       this.folderOrder.set(botId, kept.slice(0, ROUTINE_FOLDERS_PER_BOT));
       return changed;
     });
+    const folder = undo.triggers && this.folderNamed(botId, undo.triggers.folder);
+    if (folder && undo.triggers) this.options.onFolderChanged?.(botId, undo.triggers.ids, folder);
+    return result;
   }
 
   // ── routine outcomes (#4098, shared/outcome-records.ts) ─────────────────

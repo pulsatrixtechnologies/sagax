@@ -36,7 +36,7 @@ import { ApiError } from "@/state/store";
 import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { PAGE_PREVIEW_PREFIX, type PublishedPageSummary } from "../../shared/published-pages";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { LibraryConversations, LibraryHead, LibraryMakeNew, LibraryRecents, LibraryScheduled, libraryLook, libraryMatch, useLibraryTabs } from "./LibraryView";
+import { LibraryConversations, LibraryHead, LibraryMakeNew, LibraryProjectRows, useLibraryProjects, LibraryRecents, LibraryScheduled, libraryLook, libraryMatch, useLibraryTabs } from "./LibraryView";
 import { moveToSection } from "./PlacesOrganizer";
 import { PageFrame } from "./PageFrame";
 import { PageBody, PageEmpty, PageHeader, PageMenuItem, PageSection, PageTopStrip, RowMenu } from "./content-page";
@@ -219,6 +219,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
   const { tab } = useLibraryTabs();
   const libraryLayout = libraryLook.use();
   const [query, setQuery] = useState("");
+  const projects = useLibraryProjects(library ? query : "");
   const [managed, setManaged] = useState<Managed | null>(null);
   // the app open in place of the list (its id), or none
   const [openApp, setOpenApp] = useState<string | null>(null);
@@ -300,7 +301,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
     artifacts: [], error: false, reload: () => {},
     patch: (id, change) => setPages((current) => patchFormerArtifact(current, id, change)),
   }, setError);
-  const found = (page: PublishedPageSummary) => !library || libraryMatch(query, page.title, botName(page.botId) ?? undefined, page.sharedBy);
+  const found = (page: PublishedPageSummary) => !library || projects.includes(page) || libraryMatch(query, page.title, botName(page.botId) ?? undefined, page.sharedBy);
   const published = ownPages.filter((page) => online(page) && found(page));
   const unpublished = ownPages.filter((page) => !online(page) && found(page));
   const shared = sharesChecked ? (pages ?? []).filter((page) => page.sharedBy !== undefined && online(page) && found(page)) : [];
@@ -384,12 +385,13 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
         actionsStyle={{ ...noDragStyle, ...controlsShiftStyle }}
       />}
       {library && tab !== "pages" ? <PageBody data-published-pages-body="" data-library-panel={tab}>
-        {tab === "recents" ? <LibraryRecents query={query} pages={[...ownPages, ...shared]} onOpenPage={(page) => (page.sharedBy !== undefined ? page.url && window.open(page.url, "_blank", "noopener,noreferrer") : setOpenApp(page.id))} />
+        {tab === "recents" ? <LibraryRecents projects={projects} query={query} pages={[...ownPages, ...shared]} onOpenPage={(page) => (page.sharedBy !== undefined ? page.url && window.open(page.url, "_blank", "noopener,noreferrer") : setOpenApp(page.id))} />
           : tab === "chats" ? <LibraryConversations query={query} /> : <LibraryScheduled query={query} />}
       </PageBody> : <PageBody data-published-pages-body="" data-library-panel={library ? tab : undefined} data-library-look={library ? libraryLayout : undefined}>
         {library && !query.trim() && <LibraryMakeNew />}
         {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
-        {filtering && pages !== null && gallery.samples !== null && !unpublished.length && !samples.length && !published.length && !shared.length && <p role="status" data-library-no-match="" className="text-[14px] text-ink-secondary">{t("palette.typed.none")}</p>}
+        {projects.entries.length > 0 && <div className="@container/library -mx-2.5 flex flex-col"><LibraryProjectRows entries={projects.entries} /></div>}
+        {filtering && !projects.entries.length && pages !== null && gallery.samples !== null && !unpublished.length && !samples.length && !published.length && !shared.length && <p role="status" data-library-no-match="" className="text-[14px] text-ink-secondary">{t("palette.typed.none")}</p>}
         {(!filtering || unpublished.length + samples.length > 0) && <PageSection title={t("pages.apps.unpublished")} data-pages-section="unpublished">
           <p className="text-[12px] text-ink-secondary">{t("pages.apps.unpublishedHint")}</p>
           {(pages === null || gallery.samples === null) && loading}

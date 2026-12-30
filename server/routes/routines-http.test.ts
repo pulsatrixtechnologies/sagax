@@ -247,6 +247,25 @@ describe("createRoutinesHttpRoutes", () => {
     expect(detail.sent[0]?.body).toMatchObject({ routine: { id: "r1", runPlace: place } });
   });
 
+  it("scopes bots with folders but no routines by owner and team", async () => {
+    const route = createRoutinesHttpRoutes(deps({ listRoutines: () => [],
+      scopeCaller: () => ({ admin: false, viewTeam: true, viewAll: false, teamIds: ["t1"] }) }));
+    for (const [search, expected] of [["?ownerId=pr_owner", ["b1"]], ["?ownerId=pr_other", []],
+      ["?scope=team", ["b1"]], ["?scope=team&teamId=t1", []]] as const) {
+      const { sent, run } = call(route, { path: "/api/routines", search });
+      await run();
+      expect(sent[0]?.body).toMatchObject({ triggerBotIds: expected });
+    }
+  });
+
+  it("lists the bots whose triggers sit in no folder, never one the viewer cannot see", async () => {
+    const route = createRoutinesHttpRoutes(deps({ listRoutines: () => [], listFolders: () => ({}), triggerBots: () => ["b1", "hidden"],
+      visible: () => ({ everything: false, bot: (id: unknown) => id === "b1", group: () => false }) }));
+    const { sent, run } = call(route, { path: "/api/routines", search: "?ownerId=pr_owner" });
+    await run();
+    expect(sent[0]?.body).toMatchObject({ triggerBotIds: ["b1"] });
+  });
+
   it("GET /api/routines happy path returns listing and folders", async () => {
     const route = createRoutinesHttpRoutes(deps());
     const { sent, run } = call(route, { path: "/api/routines" });

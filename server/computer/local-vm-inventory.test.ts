@@ -72,6 +72,12 @@ describe("Local VM inventory", () => {
       { ...status, container: "missing", managed: false, ready: false, shared_folder: "/plans" } as ContainerComputerStatus,
       false,
     )).toMatchObject({ botId: "bot-2", container: "missing", managed: true, sharedFolder: "/plans" });
+    // no answer is not somebody else's container
+    expect(localVmInventoryEntry(
+      { id: "bot-2", name: "Ada" },
+      { ...status, container: "unknown", managed: false, ready: false, shared_folder: "/plans" } as ContainerComputerStatus,
+      false,
+    )).toMatchObject({ container: "unknown", managed: true });
   });
 
   it("arms idle cleanup only for a running container with verified ownership", () => {

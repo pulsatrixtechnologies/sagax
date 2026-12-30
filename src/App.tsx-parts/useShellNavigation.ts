@@ -165,9 +165,12 @@ export function useShellNavigation() {
       }
 
       const chord = appShortcutFor(e);
+      // An open dialog keeps the sidebar where it is. The chord is still
+      // taken, so the browser does not use Cmd+B for its own bar (#11163).
       if (chord === "toggle-sidebar") {
         e.preventDefault();
-        toggleSidebarCollapsed();
+        const covered = document.querySelector("dialog[open], [aria-modal=true]") !== null;
+        if (!covered) toggleSidebarCollapsed();
         return;
       }
       if (chord === "toggle-screen-panel") {

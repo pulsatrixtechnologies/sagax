@@ -45,6 +45,19 @@ it("counts events across months but thresholds distinct sessions per event and v
   ]);
 });
 
+it("counts a shared answer and a taken action under the five-session threshold, never per bot", async () => {
+  const { dir, write } = fixture();
+  write(now, [
+    ...Array.from("abcdef", x => ({ n: "answer.shared", b: "demo", x })),
+    ...Array.from("abc", x => ({ n: "action.taken", b: "demo", x })),
+  ]);
+  expect(await readInsights(dir, "bot", now)).toEqual([]);
+  expect(await readInsights(dir, "product", now)).toEqual([
+    { key: "product", event: "answer.shared", count: 6 },
+    { key: "product", event: "action.taken", count: "fewer than 5" },
+  ]);
+});
+
 it("keeps friction in product totals even when one bot spans five sessions", async () => {
   const { dir, write } = fixture();
   const events = ["turn.stopped", "turn.regenerated", "message.edited", "approval.expired"];

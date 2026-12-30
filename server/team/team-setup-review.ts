@@ -40,7 +40,7 @@ export interface MemberSetupContext {
 
 export type MemberSetupRefusal = { code: typeof TEAM_SETUP_ADMIN_REQUIRED; error: string; permission?: PermissionKey };
 
-const MEMBER_FIELDS = new Set(["name", "title", "description", "soul", "modelSelection", "chiefOfStaff"]);
+const MEMBER_FIELDS = new Set(["name", "title", "description", "soul", "modelSelection", "fallback", "chiefOfStaff"]);
 const FIELD_PERMISSIONS: Record<string, PermissionKey> = { section: "sharing.visibility", cwd: "folders.botWorkingFolder" };
 
 const admin = (): MemberSetupRefusal => ({ code: TEAM_SETUP_ADMIN_REQUIRED, error: TEAM_SETUP_ADMIN_MESSAGE });

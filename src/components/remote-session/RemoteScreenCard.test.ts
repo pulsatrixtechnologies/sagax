@@ -294,7 +294,7 @@ describe("Take control: the bot computer's window over the live control socket",
     expect(socket.url).toBe(`ws://${window.location.host}/api/bots/wren/remote-sessions/${view.id}/control`);
     await act(async () => { socket.open(); });
     // the v4 handshake goes out first, then the grant
-    expect(socket.sent).toEqual([JSON.stringify({ t: "hello", caps: ["typed"] }), JSON.stringify({ t: "grant", on: true })]);
+    expect(socket.sent).toEqual([JSON.stringify({ t: "hello", caps: ["typed", "screens"] }), JSON.stringify({ t: "grant", on: true })]);
     expect($("[data-remote-live-screen]")!.dataset.remoteInput).toBe("none");
     await act(async () => { socket.onmessage?.({ data: new Uint8Array([255, 216]).buffer }); });
     expect($("[data-remote-live-screen]")!.dataset.remoteInput).toBe("control");
@@ -326,7 +326,16 @@ describe("Take control: the bot computer's window over the live control socket",
       socket.open();
       socket.onmessage?.({ data: JSON.stringify({ t: "caps", caps: ["typed", "screens", "clip", "audio"] }) });
     });
+    expect(toolbar.querySelector("[data-remote-screen-picker]")).toBeNull();
+    await act(async () => {
+      socket.onmessage?.({ data: JSON.stringify({
+        t: "meta", w: 800, h: 600, screen: "left",
+        screens: [{ id: "left", name: "Left" }, { id: "right", name: "Right" }],
+      }) });
+    });
     expect(toolbar.querySelector("[data-remote-screen-picker]")).not.toBeNull();
+    await click("[data-remote-screen-picker] button:last-child");
+    expect(socket.sent.at(-1)).toBe(JSON.stringify({ t: "screen", id: "right" }));
     expect(toolbar.querySelector("[data-remote-clipboard-chip]")).not.toBeNull();
     expect(toolbar.querySelector("[data-remote-sound-button]")).not.toBeNull();
   });

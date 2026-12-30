@@ -196,8 +196,8 @@ export function createBeginRoomMemberOutcome(host: GroupMemberTurnHost) {
       // Waiting on a person is not turn work: hold the ceiling while an
       // approval or question card is open, so deciding slowly does not
       // stop the turn underneath the card. Everything else keeps burning it.
-      else if (e.type === "request.opened") deadline.setWaitingOnHuman(true);
-      else if (e.type === "request.resolved") deadline.setWaitingOnHuman(false);
+      else if (e.type === "request.opened") deadline.requestOpened(e.requestId ?? "");
+      else if (e.type === "request.resolved") deadline.requestSettled(e.requestId ?? "");
     });
     deadline.start();
     // Swap the setup latch for the real completion handler. The swap is

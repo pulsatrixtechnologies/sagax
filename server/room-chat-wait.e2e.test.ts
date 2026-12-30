@@ -333,7 +333,8 @@ describe("chat rooms wait for a member busy elsewhere", { timeout: 45_000 }, () 
         const page = await api("GET", `/api/threads/${pen.threadId}/messages?limit=20`);
         return page.body.messages.some((row: { role: string; turnTerminal?: boolean }) => row.role === "bot" && row.turnTerminal);
       }, { timeout: 15_000 }).toBe(true);
-      await expect.poll(() => botBusy(pen.id)).toBe(false);
+      // The terminal message can be visible while the server is still releasing the turn.
+      await expect.poll(() => botBusy(pen.id), { timeout: 15_000 }).toBe(false);
       // A settled turn has no requester engine to resume. The external
       // runtime owns completion and polls the real consultation instead.
       const token = `room-chat-wait-runtime-${randomUUID()}`;

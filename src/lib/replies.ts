@@ -1,4 +1,5 @@
 import type { Message } from "@/state/store";
+import { webLinksAsLabels } from "../../shared/plain-text.ts";
 import { isOutsideLine, lineAuthorName } from "../../shared/outside-line.ts";
 import { t } from "./i18n";
 import { peerLine } from "./peer-message";
@@ -15,7 +16,7 @@ function linkOnlyHost(text: string): string | null {
 }
 
 export function replySnippet(text: string, limit = 160): string {
-  const clean = citationPreviewText(text)
+  const clean = webLinksAsLabels(citationPreviewText(text))
     .replace(
       /<attached-(image|file)\s+path="[^"]*"(?:\s+name="[^"]*")?\s*\/>/g,
       (_tag, kind: "image" | "file") => (kind === "image" ? t("chat.reply.image") : t("chat.reply.file")),

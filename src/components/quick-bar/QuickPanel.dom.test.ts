@@ -100,11 +100,13 @@ it("takes focus, cycles bots, sends once, shows the answer and returns to the bo
     flushSync(() => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     expect(input.mock.calls.filter(([a]) => a.kind === "send")).toEqual([[{ kind: "send", botId: "b", text: "Hello" }]]);
     view.answer = { busy: false, error: false, waiting: false, lines: [
-      { id: "1", text: "Hello", user: true }, { id: "2", text: "Welcome", user: false },
+      { id: "1", text: "[Hello](https://example.com/guide)", user: true }, { id: "2", text: "Welcome", user: false },
     ] };
     draw();
     hints();
     expect(host.querySelector('[role="log"]')?.textContent).toContain("Welcome");
+    // the person's own line reads a web link as its words (#11262)
+    expect(host.querySelector('[role="log"] > div')?.textContent).toBe("Hello");
     host.querySelector<HTMLButtonElement>("header button")!.click();
     expect(input).toHaveBeenCalledWith({ kind: "open", botId: "b" });
     key("Escape");

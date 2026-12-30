@@ -726,6 +726,12 @@ describe("the project pages drawn as conversations (#11368)", () => {
     }
   });
 
+  it("draws its tabs with the layout's own text tab", async () => {
+    await render(undefined, open);
+    const { PILL_TAB } = await import("../PillTabs");
+    for (const tab of page().querySelectorAll("[data-project-tab]")) for (const name of PILL_TAB.split(" ")) expect(tab.classList.contains(name), name).toBe(true);
+  });
+
   it("lists projects as rows, searches behind a round control and clears on Escape", async () => {
     await render(undefined, (dispatch) => dispatch({ type: "showProjects" }));
     const list = host.querySelector("[data-projects-page]")!;

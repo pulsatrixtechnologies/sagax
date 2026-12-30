@@ -16,6 +16,7 @@ import { viewerActorId } from "@/lib/viewer";
 import type { LocaleKey } from "@/locales";
 import { FileGlyph, PageRowGlyph } from "../bot-settings/LibraryGlyph";
 import { PageSearch } from "../content-page";
+import { PILL_TAB } from "../PillTabs";
 import { UiMovable, useUiCustomize, useUiZoneProps } from "../ui-customize";
 import { UiMovableBlock } from "../ui-customize/UiMovableBlock";
 import { ProjectCard } from "./ProjectContentCards";
@@ -71,7 +72,7 @@ function Tabs({ members, viewer, children }: { members: ReturnType<typeof projec
     <div {...tabs.props} className={pills ? cn("flex flex-wrap gap-0.5", !customizing && "-mx-2") : "flex flex-wrap gap-4 border-b border-border"}>
       {tabs.render((id, label) => (
         <button type="button" data-project-tab={id} aria-pressed={tab === id} onClick={() => choose(id)}
-          className={pills ? PILL_TAB : "min-h-11 border-b-2 border-transparent text-[14px] text-ink-secondary hover:text-ink aria-pressed:border-current aria-pressed:font-semibold aria-pressed:text-accent-text motion-safe:transition-colors"}>
+          className={pills ? PRESSED_TAB : "min-h-11 border-b-2 border-transparent text-[14px] text-ink-secondary hover:text-ink aria-pressed:border-current aria-pressed:font-semibold aria-pressed:text-accent-text motion-safe:transition-colors"}>
           {label}{id === "creations" && rows.length > 0 ? ` (${rows.length})` : ""}
         </button>
       ))}
@@ -100,7 +101,8 @@ function CreationsNotice({ plain, children }: { plain: boolean; children: ReactN
     : <ProjectCard id="creations" title={t("projects.creations.title")} icon={Package}>{children}</ProjectCard>;
 }
 
-const PILL_TAB = "inline-flex min-h-[26px] items-center rounded-full px-2 py-1 text-[13px] leading-[18px] text-ink-secondary hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 aria-pressed:bg-hover aria-pressed:text-ink motion-safe:transition-colors touch:min-h-11 touch:px-3";
+/** PillTabs' tab as a pressed button. */
+const PRESSED_TAB = cn(PILL_TAB, "text-ink-secondary hover:text-ink aria-pressed:bg-hover aria-pressed:text-ink motion-reduce:transition-none touch:min-h-11 touch:px-3");
 
 function Creations({ rows }: { rows: Creation[] }) {
   const tools = useProjectControls("creationTools");
@@ -120,7 +122,7 @@ function Creations({ rows }: { rows: Creation[] }) {
       </div>;
       if (id === "filters") return <div {...filters.props} className="flex flex-wrap gap-1.5">
         {filters.render((kind, text) => <button type="button" data-project-filter={kind} aria-pressed={filter === kind}
-          onClick={() => select(kind)} className={pills ? PILL_TAB : "min-h-11 rounded-full bg-hover px-3 text-[13px] text-ink aria-pressed:bg-ink aria-pressed:text-app motion-safe:transition-colors"}>{text}</button>)}
+          onClick={() => select(kind)} className={pills ? PRESSED_TAB : "min-h-11 rounded-full bg-hover px-3 text-[13px] text-ink aria-pressed:bg-ink aria-pressed:text-app motion-safe:transition-colors"}>{text}</button>)}
       </div>;
       if (!actions.list.length) return null;
       if (!visible.length) return <p role="status" className="py-4 text-center text-[13px] text-ink-secondary">{t("chat.find.noResults")}</p>;

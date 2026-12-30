@@ -493,6 +493,15 @@ describe("the menu of a project's row", () => {
     }
   });
 
+  it.each([["a pointer press", 1, false], ["the keyboard", 0, true]])("after %s opens the project, the row's focus is as a bot row's", async (_how, detail, kept) => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "grok");
+    await render();
+    row().focus();
+    await fire(row(), new MouseEvent("click", { bubbles: true, cancelable: true, detail }));
+    expect(row().getAttribute("aria-current")).toBe("page");
+    expect(document.activeElement === row()).toBe(kept);
+  });
+
   it("opens from the row's three dots", async () => {
     localStorage.setItem("sagax.interfaceLayout.v1", "grok");
     await render();

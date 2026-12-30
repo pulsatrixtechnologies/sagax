@@ -155,7 +155,10 @@ function SidebarProjectRow({ cache, entry, bot, latest, waiting, current, onOpen
   });
   return (
     <div className={cn("group relative", rail && "mx-auto", tight && TIGHT_ACTION)}>
-      <button ref={button} type="button" data-sidebar-project-row={entry.project.id} data-long-press-menu="" aria-current={current ? "page" : undefined} onClick={onOpen}
+      <button ref={button} type="button" data-sidebar-project-row={entry.project.id} data-long-press-menu="" aria-current={current ? "page" : undefined}
+        // A bot's row hands the focus to the composer and shows its date again. A project's
+        // page takes no focus: a pressed row lets go of it, a keyboard press keeps its place.
+        onClick={(event) => { onOpen(); if (event.detail > 0) event.currentTarget.blur(); }}
         onContextMenu={(event) => { event.preventDefault(); setPoint({ left: event.clientX, top: event.clientY }); }}
         onKeyDown={(event) => {
           if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;

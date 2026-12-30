@@ -758,3 +758,39 @@ it("retries a failed announcement without sending the file again", async () => {
   expect(made.said[0]?.report.returned).toEqual([maple.path("plan.txt")]);
   expect(bundlesOnServer(made)).toEqual([]);
 });
+
+import { requestOnTurnDesktop } from "./named-mac-tools.ts";
+
+function turnWrite(made: LidWorld, maple: Desk, active = () => true) {
+  return requestOnTurnDesktop(made.bridges, () => undefined, ADA,
+    { action: "write_file", path: maple.path("note.txt"), content: TEXT },
+    active, undefined, { threadId: THREAD, botId: BOT, desktopId: maple.registration.id })
+    .catch((error: Error) => error.message);
+}
+
+it("resumes the same turn's pending write with the verified sibling on wake", async () => {
+  const made = world();
+  const maple = desk(made);
+  maple.connect();
+  const pending = turnWrite(made, maple);
+  maple.sleep(1);
+  writeFileSync(maple.path("note.txt"), "mine");
+  maple.connect();
+  await maple.work();
+  expect(await pending).toEqual({ content: [{ type: "text", text: expect.stringContaining(maple.path("note-2.txt")) }] });
+  expect(maple.text("note-2.txt")).toBe(TEXT);
+  expect(maple.text("note.txt")).toBe("mine");
+});
+
+it("returns a tool error to the waiting turn when the computer refuses the return", async () => {
+  const made = world();
+  const maple = desk(made);
+  maple.connect();
+  const pending = turnWrite(made, maple);
+  maple.sleep(1);
+  mkdirSync(maple.path("note.txt"));
+  maple.connect();
+  await maple.work();
+  expect(await pending).toMatchObject({ isError: true });
+  expect(bundlesOnServer(made)).toHaveLength(1);
+});

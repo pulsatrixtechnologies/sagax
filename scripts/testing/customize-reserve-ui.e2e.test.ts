@@ -100,6 +100,9 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
   async function waitForReserve(page: Page) {
     await page.waitForFunction(() => {
       const stack = document.querySelector<HTMLElement>("[data-ui-customize-chrome]")!;
+      // The stack can stay at its cap while the trays inside it resize.
+      // Wait for their transitions even when no screenshot finishes them.
+      if (stack.getAnimations({ subtree: true }).some(animation => animation instanceof CSSTransition)) return false;
       return parseFloat(getComputedStyle(document.querySelector("#root > :first-child")!).paddingBottom) === stack.offsetHeight;
     });
   }

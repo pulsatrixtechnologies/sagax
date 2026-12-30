@@ -47,7 +47,19 @@ test("a dead lease on a filesystem without working locks names its files, the re
   const lease = await leaseModuleWithoutWorkingLocks(t);
   const leasePath = path.join(dataDir, LEASE_NAME);
   const lockFile = `${leasePath}.lock`;
-  writeFileSync(leasePath, `${JSON.stringify({ ...base, ...OTHER_CONTAINER, pid: await exitedPid(), token: randomUUID(), lock: 1 })}\n`, { mode: 0o600 });
+  // #11349. Keep the legacy instructions below for an unidentified container,
+  // and check the same refusal without manual deletion for a known local ID.
+  const record = { ...base, ...OTHER_CONTAINER, pid: await exitedPid(), token: randomUUID(), lock: 1 };
+  if (base.mid) {
+    writeFileSync(leasePath, JSON.stringify(record), { mode: 0o600 });
+    assert.throws(() => lease.acquireDataDirLease(dataDir), (error) => {
+      assert.match(error.message, /this computer/);
+      assert.doesNotMatch(error.message, /delete/i);
+      return true;
+    });
+    assert.equal(readFileSync(leasePath, "utf8"), JSON.stringify(record));
+  }
+  writeFileSync(leasePath, `${JSON.stringify({ ...record, mid: null })}\n`, { mode: 0o600 });
   const planted = readFileSync(leasePath, "utf8");
 
   assert.throws(() => lease.acquireDataDirLease(dataDir), (error) => {

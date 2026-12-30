@@ -238,3 +238,13 @@ it("moves the active toolbar into a new dialog and back when it closes", async (
   await vi.waitFor(() => expect(document.querySelector(toolbar)?.closest("dialog")).toBeNull());
   expect(document.querySelector(toolbar)).toBeTruthy();
 });
+
+it("names the hidden controls independently of the move handles", async () => {
+  mount();
+  await new Promise(resolve => setTimeout(resolve));
+  for (const [id, label] of [["context", "Context"], ["usage", "Plan's limits"]] as const) {
+    flushSync(() => api.hide("composerBar", id));
+    const row = document.querySelector(`[data-ui-customize-restore="${id}"]`)?.closest("li");
+    expect.soft(row?.querySelector("span")?.firstChild?.textContent).toBe(label);
+  }
+});

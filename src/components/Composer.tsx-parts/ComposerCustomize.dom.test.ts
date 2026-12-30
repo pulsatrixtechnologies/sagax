@@ -174,3 +174,14 @@ describe("nothing is written about the context or the plan until one of them is 
     expect(bar()).toMatchObject({ order: ["plus", "model", "usage", "voice"], left: 1, hidden: ["context"], ringPins: { planStart: true } });
   });
 });
+
+it("removes both drop targets until the plan limits are restored", () => {
+  flushSync(() => ui!.begin());
+  const targets = () => host.querySelectorAll("[data-composer-drop]").length;
+  expect(targets()).toBe(2);
+  flushSync(() => ui!.hide("composerBar", "usage"));
+  expect(targets()).toBe(0);
+  expect(host.querySelector("input")).toBeTruthy();
+  flushSync(() => ui!.restore("composerBar", "usage"));
+  expect(targets()).toBe(2);
+});

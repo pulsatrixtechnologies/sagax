@@ -15,7 +15,7 @@ import { CallOverlay } from "../CallView";
 import { ExportTranscriptMenu, type ExportTranscriptMenuProps } from "../ExportTranscriptMenu";
 import { BREADCRUMB_MENU, BreadcrumbTitle } from "./BreadcrumbTitle";
 import { TaskPicker } from "../TaskPicker";
-import { CallReducedPill, LiveCallChip } from "../LiveCallPill";
+import { CallReducedPill, HeaderCallChips } from "../LiveCallPill";
 import { CallHeaderLock } from "../CallHeaderLock";
 import { LiveCall } from "../voice-mode/LiveCall";
 import { useOnCall } from "@/lib/call";
@@ -270,8 +270,8 @@ export function ChatViewHeader({
   const splitShown = useSplitPaneShown();
 
   const headerZoneProps = useUiZoneProps("conversationHeader");
-  const wrapControl = (id: string, node: ReactNode): ReactNode => {
-    if (!node) return null;
+  const wrapControl = (id: string, node: ReactNode, narrowOnly = false): ReactNode => {
+    if (!node && (uiCustomize.active || id !== "liveCall")) return null;
     // Outside the mode, the span this row always drew, so its gaps stay put
     // (a control that draws nothing still holds its place); it only wears
     // the two ids the right click reads (M-20261129-029).
@@ -282,6 +282,7 @@ export function ChatViewHeader({
         zoneId="conversationHeader"
         id={id}
         label={t(`ui.customize.item.${id}` as LocaleKey)}
+        className={narrowOnly ? "md:hidden" : undefined}
       >
         {node}
       </UiMovable>
@@ -374,28 +375,25 @@ export function ChatViewHeader({
   // Listening stays a narrow-window chip; a voice/Live call with another bot
   // floats next to the header pill on every width (#5982).
   const liveCall = (
-    <>
-      <LiveCallChip variant="listening" currentBotId={bot.id} onOpen={openLiveCall} />
-      <LiveCallChip currentBotId={bot.id} onOpen={openLiveCall} />
-    </>
+    <HeaderCallChips key="liveCall" currentBotId={bot.id} onOpen={openLiveCall}
+      wrap={(chips, narrowOnly) => wrapControl("liveCall", chips, narrowOnly)} />
   );
 
   const watchScreen = (desktop || !narrowHeader) && !side ? (
     <WatchScreenButton messages={messages} liveTools={liveTools} place={place} />
   ) : null;
 
-  const tasks = narrowHeader || breadcrumb ? null : <TaskPicker bot={bot} />;
+  const tasks = narrowHeader || breadcrumb || (uiCustomize.active && !picker) ? null : <TaskPicker bot={bot} />;
 
   const controlById: Record<string, ReactNode> = grouped ? {
     botPanel: (!threadHead || hideName || !titleVisible) && !panelInPane ? botPanelButton : null,
     exportMenu,
-    liveCall,
     tasks: !groupedMenu && picker ? <TaskPicker bot={bot} /> : null,
   } : threadHead
     // Dots (lot D5b): the profile is its panel button; no task picker in its bar
-    ? { botPanel: <DotsProfileButton panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} />, exportMenu, liveCall }
+    ? { botPanel: <DotsProfileButton panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} />, exportMenu }
     // the open page's pane holds it (Claude's layout, lot D3c)
-    : { botPanel: panelInPane ? null : botPanelButton, exportMenu, liveCall, tasks };
+    : { botPanel: panelInPane ? null : botPanelButton, exportMenu, tasks };
   // The rail and reader cover this header at runtime. Their controls share
   // the same order in Customize, with the pin switch as the dividing point.
   if (uiCustomize.active) {
@@ -403,7 +401,7 @@ export function ChatViewHeader({
     controlById.threadReturn = <span className="whitespace-nowrap text-xs">{t("ui.customize.item.threadReturn")}</span>;
   }
   if (!dotsPins) controlById.focusPins = <FocusToggle />;
-  const orderedControls = controlOrder.map((id) => wrapControl(id, controlById[id] ?? null));
+  const orderedControls = controlOrder.map((id) => id === "liveCall" ? liveCall : wrapControl(id, controlById[id] ?? null));
 
   // The title wears its id outside the mode too (no box of its own there), so
   // a right click on it holds the title, not the whole header (M-20261129-029).

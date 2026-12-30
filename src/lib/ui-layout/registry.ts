@@ -32,7 +32,7 @@ const composerComponents: ComponentSpec[] = COMPOSER_BAR_KNOWN_IDS.map((id) => (
   id,
   hideable: true,
   fixed: false,
-  labelKey: `composer.customize.item.${id}`,
+  labelKey: `settings.messageBarLayout.item.${id === "usage" ? "plan" : id}`,
 }));
 
 const sidebarKnown: ComponentSpec[] = SIDEBAR_KNOWN_COMPONENT_IDS.map((id) => ({

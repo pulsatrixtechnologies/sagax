@@ -120,14 +120,14 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       data-ui-jiggle-frame={jiggleFrame ? "1" : undefined}
       className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-center gap-2 px-3 pb-3"
     >
-      <details className="pointer-events-auto max-h-[45vh] overflow-auto rounded-xl border border-hairline bg-panel px-3 py-2 shadow-lg">
+      <details className="pointer-events-auto min-h-10 overflow-auto overscroll-contain rounded-xl border border-hairline bg-panel px-3 py-2 shadow-lg">
         <summary className="cursor-pointer text-[13px] text-ink">{split && <>{t("settings.search")} · </>}{t("routines.title")} · {t("settings.group.conversation")}</summary>
         {layoutPieces(split).map(id => <PiecePosition key={id} id={id} />)}
       </details>
       {hiddenEntries.length > 0 && (
         <div
           data-ui-customize-hidden=""
-          className="pointer-events-auto max-h-[35dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-hairline bg-panel/95 p-3 shadow-lg backdrop-blur"
+          className="pointer-events-auto min-h-0 max-h-[35dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-hairline bg-panel/95 p-3 shadow-lg backdrop-blur"
         >
           <div className="mb-2 text-[12px] font-medium text-ink-secondary">{t("ui.customize.hidden")}</div>
           <ul className="flex flex-col gap-1">
@@ -158,7 +158,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       <div
         data-ui-customize-toolbar=""
         className={cn(
-          "pointer-events-auto flex items-center gap-2 rounded-full border border-hairline bg-panel/95 px-2 py-1.5 shadow-lg backdrop-blur",
+          "pointer-events-auto flex shrink-0 items-center gap-2 rounded-full border border-hairline bg-panel/95 px-2 py-1.5 shadow-lg backdrop-blur",
         )}
       >
         <button

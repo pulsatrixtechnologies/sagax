@@ -44,7 +44,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import { AVATAR_VERSION_REGEX, isPrincipalId } from "../auth/principals.ts";
 import { readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import { principalDir } from "../people/principal-dir.ts";
-import { acceptDeviceLists, checkDevice, deviceDisputeSchema, knownDevicesSchema, type DeviceListAnswer } from "./device-list.ts";
+import { acceptDeviceLists, checkDevice, deviceDisputeSchema, knownDevicesSchema, receiptOf, type DeviceListAnswer } from "./device-list.ts";
 import { devicesStanding, type DeviceVerdict } from "./device-rules.ts";
 
 export const CONTACTS_FILE = "contacts.json";
@@ -181,6 +181,14 @@ function checked<T>(schema: z.ZodType<T>, value: unknown): T {
 const unavailable = () => new ContactError("store_unavailable", "Your contacts could not be read. Nothing was changed.");
 const notFound = () => new ContactError("not_found", "This contact does not exist.");
 
+function assertNew(data: ContactsFile, wanted: NewContact): void {
+  if (data.blockedStrangers.some((entry) => entry.id === wanted.id)) throw new ContactError("blocked", "You blocked this person.");
+  const known = data.contacts.find((entry) => entry.id === wanted.id);
+  if (known?.blockedAt !== undefined) throw new ContactError("blocked", "You blocked this person.");
+  if (known?.removedAt !== undefined) throw new ContactError("removed", "You removed this contact. Restore it instead.");
+  if (known) throw new ContactError("already_contact", "This person is already one of your contacts.");
+}
+
 export class ContactStore {
   private readonly dataDir: string;
   private readonly now: () => number;
@@ -219,6 +227,11 @@ export class ContactStore {
     return found ? contactAccess(found, data.levels, this.rules) : null;
   }
 
+  /** Check local eligibility before sending an offer or acceptance. */
+  checkAdd(ownerId: string, input: NewContact): void {
+    assertNew(this.read(ownerId), checked(newContact, input));
+  }
+
   /** Keeps a new contact, with the access of its level at once
    * (D-20261224-036). Meeting in person is the comparison itself; a link or an
    * introduction stays marked to verify. A key the owner removed or blocked is
@@ -226,11 +239,7 @@ export class ContactStore {
   add(ownerId: string, input: NewContact): Contact {
     const wanted = checked(newContact, input);
     return this.change(ownerId, (data) => {
-      if (data.blockedStrangers.some((entry) => entry.id === wanted.id)) throw new ContactError("blocked", "You blocked this person.");
-      const known = data.contacts.find((entry) => entry.id === wanted.id);
-      if (known?.blockedAt !== undefined) throw new ContactError("blocked", "You blocked this person.");
-      if (known?.removedAt !== undefined) throw new ContactError("removed", "You removed this contact. Restore it instead.");
-      if (known) throw new ContactError("already_contact", "This person is already one of your contacts.");
+      assertNew(data, wanted);
       const addedAt = this.now();
       const added: Contact = { ...wanted, exceptions: {}, addedAt, ...(wanted.origin.via === "in_person" ? { verifiedAt: addedAt } : {}) };
       data.contacts.push(added);
@@ -241,7 +250,11 @@ export class ContactStore {
   /** The owner compared the codes with this contact. */
   markVerified(ownerId: string, contactId: string): Contact {
     return this.edit(ownerId, contactId, (entry) => {
-      if (isActiveContact(entry)) entry.verifiedAt ??= this.now();
+      if (!isActiveContact(entry)) return;
+      entry.verifiedAt ??= this.now();
+      // listReceiptFor now returns {} so the peer resends its list.
+      // Keep their receipt for our list until they report their own reset.
+      delete entry.devices;
     });
   }
 
@@ -310,6 +323,14 @@ export class ContactStore {
     const kept = answer.known;
     if (kept && kept !== known.devices) this.edit(ownerId, contactId, (entry) => { entry.devices = kept; });
     return answer;
+  }
+
+  /** Send before choosing lists, even when neither side has sent a list yet. */
+  listReceiptFor(ownerId: string, contactId: string): DeviceListReceipt {
+    const contact = this.get(ownerId, contactId);
+    if (!contact || !isActiveContact(contact)) throw notFound();
+    const known = contact.devices;
+    return known ? receiptOf({ ok: true, change: "up_to_date", known }) : {};
   }
 
   /** What this contact answered about the owner's own device list

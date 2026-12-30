@@ -148,6 +148,12 @@ export class ContactKeyStore {
     return identityOf(this.read(ownerId) ?? this.create(ownerId));
   }
 
+  /** A pending exchange must never create keys after account erasure. */
+  holdsIdentity(ownerId: string, person: string): boolean {
+    const keys = this.read(ownerId);
+    return keys !== null && !keys.removedBy && keys.person.id === person;
+  }
+
   /** What a contact who gave this answer still needs. No answer yet: the
    * current list. `up_to_date` only for the very list in force here: a version
    * this side never made, or the same version with another content, is a list

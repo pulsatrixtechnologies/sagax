@@ -147,6 +147,12 @@ function ownerPredatesThisBoot(owner) {
  * owner for a dead one. After sameMachine excludes conflicting IDs,
  * lockSeenHere still checks whether this kernel can see the lock.
  *
+ * #7390, #11349. Linux images can bake in /etc/machine-id. Two containers
+ * on different hosts then report the same ID. On a share that does not
+ * forward locks, treating the other boot as a restart let a second server
+ * retire a live lease. Trust the ID alone after a rename on Linux only
+ * when both processes report the initial pid namespace.
+ *
  * The lock file is never unlinked (a new file would be another lock) and never
  * opened outside SQLite: closing any other descriptor on it would drop this
  * process's POSIX lock. Backups skip it like every `openmausbot-server.lease.*`.
@@ -367,12 +373,14 @@ function ownerIsAlive(owner, lock) {
   return settled ?? !ownerProvablyDeadWithoutLock(owner);
 }
 
-// A known pair settles locality in both directions (#7390, #11349).
-// A rename can outlast a reboot. Only missing IDs need the legacy fallback.
+const INITIAL_PID_NAMESPACE = "pid:[4026531836]";
 function sameMachine(record) {
   if (typeof record.mid === "string") {
     const local = machineId();
-    if (local !== null) return local === record.mid;
+    if (local !== null) {
+      if (local !== record.mid) return false;
+      if (process.platform !== "linux" || (record.pidns === INITIAL_PID_NAMESPACE && samePidNamespace(record))) return true;
+    }
   }
   if (record.host === hostname()) return true;
   const boot = bootSession();
@@ -728,7 +736,7 @@ function validateChildDelegation(dataDir, encoded) {
 }
 
 function hasLocalId(owner) {
-  return typeof owner.mid === "string" && owner.mid === machineId();
+  return typeof owner.mid === "string" && owner.mid === machineId() && sameMachine(owner);
 }
 
 function ownerLabel(owner) {
@@ -756,7 +764,7 @@ function busyDirectoryLockError(leasePath) {
 /** A record the lock cannot settle, and its pid could not prove gone. */
 function unsettledLeaseError(leasePath, owner, lock) {
   const local = hasLocalId(owner);
-  const retry = `Close Sagax on this computer and try again. Lease record: ${JSON.stringify(leasePath)}.`;
+  const retry = `Close Sagax on this computer or restart this computer, then try again. Lease record: ${JSON.stringify(leasePath)}.`;
   // No lock can be taken on this filesystem (#5961 point 5): say which files,
   // why the record alone decides, and both ways out.
   if (lock === null && lockFailures.get(leasePath) === FILESYSTEM_WITHOUT_LOCKS) {

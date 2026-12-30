@@ -11,6 +11,7 @@ import { acquireDataDirLease, closeHeldDirectoryLocks } from "./data-dir-lease.t
 import { recordTempDir } from "./testing/temp-dirs.ts";
 
 const MODULE_URL = pathToFileURL(join(process.cwd(), "server", "data-dir-lease.ts")).href;
+const LEASE_NAME = "openmausbot-server.lease";
 const dirs: string[] = [];
 
 function tempDataDir(): string {
@@ -61,7 +62,7 @@ describe("Sagax data-directory lease", () => {
   it("holds one directory until its matching handle releases it", () => {
     const dir = tempDataDir();
     const lease = acquireDataDirLease(dir);
-    const stored = JSON.parse(readFileSync(join(dir, "openmausbot-server.lease"), "utf8"));
+    const stored = JSON.parse(readFileSync(join(dir, LEASE_NAME), "utf8"));
 
     // boot/uptime identify which boot wrote the record, so a pid recycled
     // across a restart cannot be mistaken for a live owner. boot is null on
@@ -103,7 +104,7 @@ describe("Sagax data-directory lease", () => {
 
   it("will not release a lease whose owner token changed", () => {
     const dir = tempDataDir();
-    const path = join(dir, "openmausbot-server.lease");
+    const path = join(dir, LEASE_NAME);
     const lease = acquireDataDirLease(dir);
     const original = JSON.parse(readFileSync(path, "utf8"));
     const replacement = { ...original, token: randomUUID() };
@@ -180,8 +181,13 @@ describe("Sagax data-directory lease", () => {
     `);
     try {
       expect(await workerLine(holder)).toBe("acquired");
+      // #11349 names the holder and marks this computer only when the ID probe succeeded.
+      const record = JSON.parse(readFileSync(join(dir, LEASE_NAME), "utf8"));
+      const host = hostname().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const local = record.mid ? String.raw` \(this computer\)` : "";
+      const expected = new RegExp(String.raw`^Sagax is already using this data directory \(process ${holder.child.pid} on ${host}${local}\)\. Close the other instance first\.$`);
       const started = Date.now();
-      expect(() => acquireDataDirLease(dir)).toThrow(/^Sagax is already using this data directory \(process \d+\)\. Close the other instance first\.$/);
+      expect(() => acquireDataDirLease(dir)).toThrow(expected);
       expect(Date.now() - started).toBeLessThan(5_000);
     } finally {
       holder.child.kill("SIGKILL");
@@ -193,7 +199,7 @@ describe("Sagax data-directory lease", () => {
 
   it("fails closed on a corrupt owner record", () => {
     const dir = tempDataDir();
-    const path = join(dir, "openmausbot-server.lease");
+    const path = join(dir, LEASE_NAME);
     writeFileSync(path, "not-json\n", { mode: 0o600 });
 
     expect(() => acquireDataDirLease(dir)).toThrow(/lease is invalid.*refusing to start/i);

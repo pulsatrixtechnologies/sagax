@@ -161,7 +161,7 @@ function identityProbes(boot, machine = null) {
       return unavailable();
     };
     syncBuiltinESMExports();
-    const { acquireDataDirLease, acquireDataDirLeaseForProcess, dataDirLeaseIsActive } =
+    const { acquireDataDirLease, acquireDataDirLeaseForProcess, dataDirLeaseIsActive, setProcessIdentityProbesForTesting } =
       await import(${JSON.stringify(MODULE_URL)});
   `;
 }
@@ -231,34 +231,73 @@ test("a live parent can delegate to a child with neither identity probe", async 
   assert.equal(dataDirLeaseIsActive(dataDir), true);
 });
 
+// #7390. A shared image can give two live containers the same machine ID.
+const initial = "pid:[4026531836]";
+const container = "pid:[4026532202]";
+for (const [writer, reader] of [[container, container], [initial, container], [container, initial], [null, initial], [initial, null]]) {
+  test(`Linux image ID cannot retire a live remote owner (writer ${writer}, reader ${reader})`, async (t) => {
+    const { dataDir } = temporaryDirectory(t);
+    const sleeper = liveSleeper(t);
+    const result = await runNode(`${identityProbes(randomUUID(), randomUUID())}
+      Object.defineProperty(process, "platform", { value: "linux" });
+      setProcessIdentityProbesForTesting({ pidNamespace: () => ${JSON.stringify(reader)} });
+      const dir = ${JSON.stringify(dataDir)};
+      const lease = acquireDataDirLease(dir);
+      const file = join(dir, fs.readdirSync(dir).find(name => name.endsWith(".lease")));
+      const record = JSON.parse(read(file, "utf8"));
+      assert.ok(record.mid && record.boot);
+      assert.equal(lease.release(), true);
+      // A free local lock stands in for a volume that does not forward locks.
+      const planted = JSON.stringify({ ...record, host: "remote.example", boot: "remote-boot",
+        pid: ${sleeper.pid}, pidns: ${JSON.stringify(writer)} ?? undefined, start: undefined });
+      fs.writeFileSync(file, planted);
+      process.kill(${sleeper.pid}, 0);
+      assert.throws(() => acquireDataDirLease(dir), (error) => {
+        assert.match(error.message, /another machine.*remote[.]example/);
+        assert.doesNotMatch(error.message, /this computer/);
+        assert.match(error.message, /If Sagax is not running on another computer/);
+        return true;
+      });
+      assert.equal(read(file, "utf8"), planted);
+      assert.equal(dataDirLeaseIsActive(dir), true);
+    `);
+    assert.equal(result.code, 0, result.stderr);
+  });
+}
+
 // #11349. A matching boot used to mask the host rename until the next restart.
-for (const child of [false, true]) {
-  for (const reboot of [false, true]) {
-    test(`renamed computer recovers its dead ${child ? "child" : "parent"} lease ${reboot ? "after reboot" : "without boot ID"}`, async (t) => {
-      const { dataDir } = temporaryDirectory(t);
-      const result = await runNode(`${identityProbes(reboot ? randomUUID() : null, randomUUID())}
-        const dir = ${JSON.stringify(dataDir)};
-        const first = acquireDataDirLease(dir);
-        const name = fs.readdirSync(dir).find(name => name.endsWith(".lease"));
-        const delegated = acquireDataDirLeaseForProcess(dir, { ...first.utilityServerLeaseEnvironment() });
-        const subdir = fs.readdirSync(dir, { withFileTypes: true }).find(entry => entry.isDirectory()).name;
-        const file = join(dir, ${child} ? subdir : "", name);
-        const record = JSON.parse(read(file, "utf8"));
-        assert.ok(record.mid);
-        assert.equal(record.lock, 1);
-        assert.equal(delegated.release(), true);
-        assert.equal(first.release(), true);
-        fs.writeFileSync(file, JSON.stringify({ ...record, host: "former.example",
-          boot: ${reboot} ? "previous-boot" : null, pid: ${await exitedPid()} }));
-        assert.equal(dataDirLeaseIsActive(dir), false);
-        const parent = acquireDataDirLease(dir);
-        const next = acquireDataDirLeaseForProcess(dir, { ...parent.utilityServerLeaseEnvironment() });
-        assert.equal(JSON.parse(read(file, "utf8")).pid, process.pid);
-        assert.equal(next.release(), true);
-        assert.equal(parent.release(), true);
-      `);
-      assert.equal(result.code, 0, result.stderr);
-    });
+for (const platform of new Set([process.platform, "linux", "darwin"])) {
+  for (const child of [false, true]) {
+    for (const reboot of [false, true]) {
+      test(`${platform} renamed computer recovers its dead ${child ? "child" : "parent"} lease ${reboot ? "after reboot" : "without boot ID"}`, async (t) => {
+        const { dataDir } = temporaryDirectory(t);
+        const result = await runNode(`${identityProbes(reboot ? randomUUID() : null, randomUUID())}
+          const dir = ${JSON.stringify(dataDir)};
+          // Model a workstation even when CI itself runs in a container.
+          Object.defineProperty(process, "platform", { value: "${platform}" });
+          setProcessIdentityProbesForTesting({ pidNamespace: () => process.platform === "linux" ? "${initial}" : null });
+          const first = acquireDataDirLease(dir);
+          const name = fs.readdirSync(dir).find(name => name.endsWith(".lease"));
+          const delegated = acquireDataDirLeaseForProcess(dir, { ...first.utilityServerLeaseEnvironment() });
+          const subdir = fs.readdirSync(dir, { withFileTypes: true }).find(entry => entry.isDirectory()).name;
+          const file = join(dir, ${child} ? subdir : "", name);
+          const record = JSON.parse(read(file, "utf8"));
+          assert.ok(record.mid);
+          assert.equal(record.lock, 1);
+          assert.equal(delegated.release(), true);
+          assert.equal(first.release(), true);
+          fs.writeFileSync(file, JSON.stringify({ ...record, host: "former.example",
+            boot: ${reboot} ? "previous-boot" : null, pid: ${await exitedPid()} }));
+          assert.equal(dataDirLeaseIsActive(dir), false);
+          const parent = acquireDataDirLease(dir);
+          const next = acquireDataDirLeaseForProcess(dir, { ...parent.utilityServerLeaseEnvironment() });
+          assert.equal(JSON.parse(read(file, "utf8")).pid, process.pid);
+          assert.equal(next.release(), true);
+          assert.equal(parent.release(), true);
+        `);
+        assert.equal(result.code, 0, result.stderr);
+      });
+    }
   }
 }
 

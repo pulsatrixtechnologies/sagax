@@ -204,6 +204,17 @@ export const boxes = {
     boarderror: [300, 580, 460, 56],
     boardretry: [440, 640, 180, 44],
   },
+  achievementJournal: { recent: [0, 0, 856, 229.5], categories: [0, 241.5, 856, 434.5] },
+  achievementFilters: {
+    search: [0, 0, 856, 36], status: [0, 44, 856, 38], reward: [0, 90, 856, 55],
+    reset: [0, 153, 63.453125, 18], cardSettings: [0, 179, 856, 31.5],
+  },
+  achievementCategories: {
+    summary: [1, 1, 854, 39.5],
+    onboarding: [1, 40.5, 854, 39], productivity: [1, 79.5, 854, 39], power: [1, 118.5, 854, 39],
+    voice: [1, 157.5, 854, 39], claude: [1, 196.5, 854, 39], collaboration: [1, 235.5, 854, 39],
+    streaks: [1, 274.5, 854, 39], mastery: [1, 313.5, 854, 39], tiers: [1, 352.5, 854, 39], secrets: [1, 391.5, 854, 38],
+  },
   usageBreakdown: { segments: [303, 14, 299, 24], figures: [14, 86, 588, 58] },
   reviewChoices: {
     reviewMode: [0, 0, 640, 279], exceptions: [0, 291, 640, 278],

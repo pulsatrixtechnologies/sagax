@@ -1,15 +1,12 @@
 // The Achievements tab (My profile v2, lot 5, M-20261207-037, M-20261207-056).
-// Summary first. The category column sits behind one button at the top left
-// of the list and moves only when that button is pressed. No legend, and no
-// total the head already shows.
 import { useEffect, useMemo } from "react";
-import { ChevronRight, Menu } from "lucide-react";
+import { SettingsChoiceBlocks } from "../../settings/SettingsChoiceBlocks";
+import { useUiZoneProps } from "../../ui-customize/UiCustomizeMode";
 import { ACHIEVEMENTS } from "../../../../shared/achievements-catalog";
 import { achievementGroupById } from "../../../../shared/achievements-groups";
 import type { AchievementCategory } from "../../../../shared/achievements";
 import { loadAchievements, localized, reportAchievement, unlocksFromSnapshot, useAchievements } from "@/lib/achievements";
 import { t } from "@/lib/i18n";
-import { cn } from "@/lib/cn";
 import { PAGE_PRIMARY_SMALL_BUTTON, PageEmpty } from "../../content-page";
 import { achievementCategoryLabel } from "../AchievementsPage";
 import {
@@ -46,6 +43,7 @@ export function AchievementJournal({ summary, category, groupId, status, reward,
   onClear: () => void;
   onSettings: () => void;
 }) {
+  const zone = useUiZoneProps("achievementJournal");
   const { status: availability, snapshot } = useAchievements();
   useEffect(() => {
     void loadAchievements();
@@ -81,47 +79,41 @@ export function AchievementJournal({ summary, category, groupId, status, reward,
     .filter((item): item is NonNullable<typeof item> => Boolean(item && (!item.hidden || states.get(item.id)?.unlockedAt)));
 
   return (
-    <div className="achievement-journal" data-achievement-journal="">
-      <button
-        type="button"
-        data-achievement-rail-toggle=""
-        aria-expanded={railOpen}
-        aria-controls="achievement-journal-rail"
-        aria-label={t("achievements.journal.toggle", { place })}
-        onClick={() => onRail(!railOpen)}
-        className="inline-flex max-w-full items-center gap-1.5 self-start rounded-full border border-border bg-card px-3 py-1.5 text-[13px] font-medium text-ink hover:bg-hover"
-      >
-        <Menu size={14} aria-hidden="true" />
-        <span className="max-w-[220px] truncate">{place}</span>
-        <ChevronRight size={14} aria-hidden="true" className={cn("shrink-0 text-ink-secondary transition-transform motion-reduce:transition-none", railOpen && "rotate-90")} />
-      </button>
-      <div className="achievement-journal-layout" data-rail={railOpen ? "open" : "closed"}>
-        <JournalRail
-          open={railOpen}
-          place={place}
-          summary={summary}
-          category={category}
-          groupId={groupId}
-          unlocked={unlocked}
-          counts={counts}
-          status={status}
-          reward={reward}
-          rewardOptions={achievementRewardFilters(unlocks)}
-          search={search}
-          canClear={canClear}
-          onSummary={onSummary}
-          onCategory={onCategory}
-          onGroup={onGroup}
-          onStatus={onStatus}
-          onReward={onReward}
-          onSearch={onSearch}
-          onClear={onClear}
-          onSettings={onSettings}
-        />
+    <div {...zone} className="mt-3 flex min-w-0 flex-col gap-3" data-achievement-journal="" data-achievement-summary={showSummary ? "" : undefined}>
+      <SettingsChoiceBlocks zoneId="achievementJournal" items={{
+        recent: showSummary && recent.length > 0 ? (
+          <JournalSummary recent={recent} states={states} unlocked={unlocked} unlocks={unlocks} onOpen={onOpen} />
+        ) : null,
+        categories: (
+          <JournalRail
+            overview={showSummary}
+            onRail={onRail}
+            open={railOpen}
+            place={place}
+            summary={summary}
+            category={category}
+            groupId={groupId}
+            unlocked={unlocked}
+            counts={counts}
+            status={status}
+            reward={reward}
+            rewardOptions={achievementRewardFilters(unlocks)}
+            search={search}
+            canClear={canClear}
+            onSummary={onSummary}
+            onCategory={onCategory}
+            onGroup={onGroup}
+            onStatus={onStatus}
+            onReward={onReward}
+            onSearch={onSearch}
+            onClear={onClear}
+            onSettings={onSettings}
+          />
+        ),
+      }} />
+      {!showSummary && (
         <div className="min-w-0">
-          {showSummary ? (
-            <JournalSummary recent={recent} states={states} unlocked={unlocked} unlocks={unlocks} counts={counts} onOpen={onOpen} onCategory={onCategory} />
-          ) : shown.length === 0 ? (
+          {shown.length === 0 ? (
             <div data-achievements-empty="">
               <PageEmpty title={t("achievements.empty")} action={<button type="button" className={PAGE_PRIMARY_SMALL_BUTTON} onClick={onClear}>{t("routines.scope.reset")}</button>}>
                 {t("achievements.emptyHint")}
@@ -139,14 +131,14 @@ export function AchievementJournal({ summary, category, groupId, status, reward,
             />
           )}
         </div>
-      </div>
+      )}
       {openId && <AchievementWindow id={openId} state={states.get(openId)} unlocked={unlocked} unlocks={unlocks} onClose={() => onOpen(null)} />}
     </div>
   );
 }
 
 function journalPlace(summary: boolean, category: AchievementsNavCategory, groupId: string | null): string {
-  if (summary || category === "all") return t("achievements.journal.summary");
+  if (summary || category === "all") return t("routineCalendar.filters");
   const name = achievementCategoryLabel(category);
   const group = groupId ? achievementGroupById(groupId) : undefined;
   return group ? t("achievements.journal.place", { category: name, group: localized(group.name) }) : name;

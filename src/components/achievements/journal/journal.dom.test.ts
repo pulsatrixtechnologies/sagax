@@ -7,8 +7,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ACHIEVEMENTS } from "../../../../shared/achievements-catalog";
-import { levelFor, type AchievementSnapshot } from "../../../../shared/achievements";
+import { ACHIEVEMENT_CATEGORIES, levelFor, type AchievementSnapshot } from "../../../../shared/achievements";
 import { resetAchievementsForTests } from "@/lib/achievements";
+import { UiCustomizeProvider, useUiCustomize } from "../../ui-customize/UiCustomizeMode";
+import { resetUiLayoutStoreForTests } from "@/lib/ui-layout/preference";
 import { setLocale } from "@/lib/i18n";
 import { initialState, reducer, type Action, type AppState } from "@/state/store";
 import { createStoreSource, StoreSourceContext, type StoreSource } from "@/state/store-selector";
@@ -37,7 +39,10 @@ const key = (name: string) => act(() => {
   get("[data-profile-frame]").dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
 });
 
+let customize: ReturnType<typeof useUiCustomize>;
+
 function ProfileFixture() {
+  customize = useUiCustomize();
   const current = useStoreSelector(currentProfileView);
   if (current !== "achievements" && current !== "profile-edit") return null;
   return createElement(ProfileViewFrame, {
@@ -56,7 +61,7 @@ function mount() {
   });
   const context = { organization: false, innerBack: { current: null }, close: () => {}, onRoutinesBack: () => {}, onOpenRoom: () => {} };
   act(() => root.render(createElement(StoreSourceContext.Provider, { value: source as unknown as StoreSource<unknown, never> },
-    createElement(ProfileHostContext.Provider, { value: context }, createElement(ProfileFixture)))));
+    createElement(ProfileHostContext.Provider, { value: context }, createElement(UiCustomizeProvider, { children: createElement(ProfileFixture) })))));
 }
 
 beforeEach(() => {
@@ -72,11 +77,48 @@ afterEach(() => {
   host.remove();
   document.querySelectorAll("[data-dialog-layer]").forEach((node) => node.remove());
   resetAchievementsForTests();
+  resetUiLayoutStoreForTests();
   vi.unstubAllGlobals();
 });
 
 describe("achievements journal", () => {
-  it("never closes the column on its own", () => {
+  it("keeps a single set of counts and recent unlocks when opening filters", () => {
+    mount();
+    const categories = () => [...host.querySelectorAll("[data-achievement-category]")].map(row => row.textContent);
+    const before = categories();
+    expect(before).toHaveLength(ACHIEVEMENT_CATEGORIES.length);
+    expect(before.every(text => /\d+\/\d+$/.test(text ?? ""))).toBe(true);
+    const recent = get("[data-recent-achievement]");
+    click("[data-achievement-rail-toggle]");
+    expect(get("[data-recent-achievement]")).toBe(recent);
+    expect(categories()).toEqual(before);
+    expect(get("[data-achievement-journal]").textContent?.match(/Summary/g)).toHaveLength(1);
+    click("[data-achievement-rail-toggle]");
+    expect(get("[data-achievement-rail]").hidden).toBe(true);
+    expect(categories()).toEqual(before);
+  });
+
+  it("applies Customize order and visibility to sections and individual categories", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    act(() => customize.begin());
+    click("[data-ui-movable='recent'] [data-ui-movable-step='down']");
+    click("[data-ui-movable='productivity'] [data-ui-movable-step='up']");
+    click("[data-ui-movable-hide='voice']");
+    click("[data-ui-movable-hide='reward']");
+    act(() => customize.save());
+    expect(get("[data-achievement-category]").dataset.achievementCategory).toBe("productivity");
+    expect(host.querySelector("[data-achievement-category='voice']")).toBeNull();
+    expect(host.querySelector("[data-achievement-reward-select]")).toBeNull();
+    expect(get("[data-ui-zone='achievementJournal']").dataset.uiMovable).toBe("categories");
+    act(() => customize.begin());
+    click("[data-ui-movable-hide='recent']");
+    act(() => customize.save());
+    expect(host.querySelector("[data-recent-achievement]")).toBeNull();
+    expect(get("[data-achievement-category='productivity']")).not.toBeNull();
+  });
+
+  it("never closes the filters on its own", () => {
     mount();
     const toggle = () => get("[data-achievement-rail-toggle]");
     expect(toggle().getAttribute("aria-expanded")).toBe("false");

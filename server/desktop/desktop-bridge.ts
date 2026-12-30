@@ -109,7 +109,7 @@ export type MyDevice = {
  * (D-20261202-014): the first request raises the card, the
  * others wait on that answer and never raise another. The table is the
  * turn's (server/desktop/desktop-model-grant.ts) or a meeting's own. */
-export type DeviceAskContext = { botId: string; threadId: string; answers?: Map<string, Promise<boolean>> };
+export type DeviceAskContext = { waitForReturn?: boolean; botId: string; threadId: string; answers?: Map<string, Promise<boolean>> };
 export type DeviceAskHook = (input: { person: string; device: { id: string; name: string }; context: DeviceAskContext }) => Promise<boolean>;
 /** `app`: which app install last connected this computer, as a one-way tag of
  * its sign-in session (never the session itself), so the rows that one app
@@ -873,9 +873,7 @@ export class DesktopBridges {
     entry.seen = this.now();
     // #8850: the drop rejects the open jobs before power.update confirms the
     // sleep edge, so they are held for that edge of this person and computer.
-    // A return's own requests are not new work.
-    // A job whose turn has ended (the person stopped it) is not held: the
-    // next poll would have ended it, and nothing is written for it later.
+    // Exclude returns and jobs whose turn has already ended.
     if (sleepSequence !== undefined) {
       this.handoffs.hold(entry.person, appTag(session), sleepSequence, [...entry.jobs.values()].filter(job => job.active() && !this.handoffs.isReturn(job.context))
         .map(job => ({ id: job.id, operation: job.operation, platform: entry.registration.platform, sent: job.sent, ...(job.context ? { threadId: job.context.threadId, botId: job.context.botId } : {}) })));
@@ -975,15 +973,17 @@ export class DesktopBridges {
     }
     const timeoutMs = Math.min(660_000, ((operation.timeout_seconds ?? 120) + 60) * 1000);
     const unknown = "Your computer did not answer in time. The action's outcome is unknown; check before repeating it.";
-    return new Promise((resolve, reject) => {
-      const id = randomUUID();
+    const id = randomUUID();
+    const request = new Promise<unknown>((resolve, reject) => {
       const job: Job = { id, operation, active, sent: false, resolve, reject, progress: typeof onProgress === "function" ? onProgress : undefined, chat: typeof onProgress === "object" ? onProgress : undefined, progressCount: 0, cancel: () => {}, ...(context ? { context } : {}) };
       job.cancel = armDesktopDeadline({ timeoutMs, sent: () => job.sent, watching: () => bridge.jobs.has(job.id) && (bridge.polls > 0 || bridge.jobs.size > 1), onNotTaken: () => this.finish(bridge, job, this.accessOf(bridge.person, bridge.registration.name) === "never" ? failure(DESKTOP_BRIDGE_MESSAGES.never, 403, "access_never") : failure("Your computer did not take this action. It looks offline. Nothing ran.", 409, "not_taken")), onUnknown: () => this.finish(bridge, job, failure(unknown)) });
       bridge.jobs.set(id, job); bridge.wake?.();
     });
+    return context?.waitForReturn && operation.action === "write_file" ? this.handoffs.turns.track(id, bridge.person, context.threadId, active, request) : request;
   }
 
   close() {
+    this.handoffs.turns.cancel(() => true);
     for (const [key, entry] of this.bridges) this.drop(key, entry, "The server is stopping. Check any action in flight before repeating it.");
   }
 

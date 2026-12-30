@@ -7,6 +7,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, statSync, sy
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
+import { requestOnTurnDesktop } from "./named-mac-tools.ts";
 import { captureSleepWork } from "./lid-capture.ts";
 import { readLidHandoff } from "../lid-handoff.ts";
 import { ADA, BOT, Desk, THREAD, bundlesOnServer, lidWorld, serverText, type LidWorld } from "../testing/lid-handoff-desk.ts";
@@ -759,8 +760,6 @@ it("retries a failed announcement without sending the file again", async () => {
   expect(bundlesOnServer(made)).toEqual([]);
 });
 
-import { requestOnTurnDesktop } from "./named-mac-tools.ts";
-
 function turnWrite(made: LidWorld, maple: Desk, active = () => true) {
   return requestOnTurnDesktop(made.bridges, () => undefined, ADA,
     { action: "write_file", path: maple.path("note.txt"), content: TEXT },
@@ -793,4 +792,30 @@ it("returns a tool error to the waiting turn when the computer refuses the retur
   await maple.work();
   expect(await pending).toMatchObject({ isError: true });
   expect(bundlesOnServer(made)).toHaveLength(1);
+});
+
+it("keeps the turn waiting across a second disconnect during the return", async () => {
+  const made = world();
+  const maple = desk(made);
+  maple.connect();
+  const pending = turnWrite(made, maple);
+  maple.sleep(1);
+  maple.connect();
+  await maple.work(() => "drop");
+  maple.quit();
+  maple.connect();
+  await maple.work();
+  expect(await pending).toEqual({ content: [{ type: "text", text: expect.stringContaining(maple.path("note.txt")) }] });
+  expect(maple.text("note.txt")).toBe(TEXT);
+});
+
+it("releases a deleted thread without waiting for another wake", async () => {
+  const made = world();
+  const maple = desk(made);
+  maple.connect();
+  const pending = turnWrite(made, maple);
+  maple.sleep(1);
+  made.bridges.forgetThread(THREAD);
+  expect(await pending).toMatchObject({ isError: true });
+  expect(bundlesOnServer(made)).toEqual([]);
 });

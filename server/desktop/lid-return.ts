@@ -98,11 +98,11 @@ export function removeBundle(directory: string): void {
 
 /** A person connected: their bundles whose conversation is gone, or no
  * longer theirs to read, are removed, whichever computer they wait for. */
-export function removeClosedBundles(handoffRoot: string, person: string, host: LidReturnHost): void {
+export function removeClosedBundles(handoffRoot: string, person: string, host: LidReturnHost, removed?: (directory: string) => void): void {
   for (const directory of bundlesOf(handoffRoot, person)) {
     try {
       const bundle = readLidHeader(directory, host.atRest?.read)?.bundle;
-      if (bundle?.person === person && bundle.botId && !host.threadOpen({ person, botId: bundle.botId, threadId: bundle.threadId })) removeBundle(directory);
+      if (bundle?.person === person && bundle.botId && !host.threadOpen({ person, botId: bundle.botId, threadId: bundle.threadId })) { removed?.(directory); removeBundle(directory); }
     } catch {
       // An unreadable folder is not a bundle of this person's to judge.
     }
@@ -136,8 +136,18 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
     save();
   };
   const open = () => !input.host || input.host.threadOpen(where);
-  if (!open()) { removeBundle(directory); return; }
+  const settle = (interrupted = false) => {
+    if (!input.settled) return;
+    const readable = open();
+    for (const file of bundle.returns ?? []) {
+      const state = journal.files[file.path];
+      if (interrupted && readable && !state?.at && !state?.refused && !state?.rule) continue;
+      input.settled(file.to, readable ? state?.at : undefined);
+    }
+  };
+  if (!open()) { settle(); removeBundle(directory); return; }
   if (input.updateRequired) {
+    settle();
     if (!journal.updateTold && bundle.returns.some(file => !journal.files[file.path]?.at)) {
       input.host?.announce({ ...where, report: { computer: input.computer, returned: [], keptBoth: [], refused: [], updateRequired: true } });
       journal.updateTold = true;
@@ -205,10 +215,11 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
       }
       save();
     }
-    else throw error;
+    else { settle(true); throw error; }
   } finally {
     if (!closed && open()) tell(journal, bundle.returns, input, where, save);
   }
+  settle();
   const left = bundle.returns.filter((file) => journal.files[file.path]?.at === undefined);
   if (closed || left.length === 0) { removeBundle(directory); return; }
   if (left.length === bundle.returns.length) return;

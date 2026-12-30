@@ -1,3 +1,4 @@
+import { LidTurns } from "./lid-turns.ts";
 import { readLidHeader } from "../lid-handoff.ts";
 import { keptEntries } from "./kept-files.ts";
 import type { ReturnCards } from "./lid-return-groups.ts";
@@ -24,6 +25,7 @@ export type ReturnBatches = Map<string, Batch>;
 export class LidHandoffs {
   private readonly root: string | undefined;
   private readonly host: LidReturnHost | undefined;
+  readonly turns = new LidTurns();
   private readonly held = new HeldSleepWork();
   /** The returns in flight, by bundle, and the connection that
    * arrived meanwhile: it takes over when the one in flight ends. */
@@ -75,7 +77,7 @@ export class LidHandoffs {
   capture(person: string, computerId: string, sequence: number): void {
     this.wakes.delete(computerId);
     const jobs = this.held.take(person, computerId, sequence);
-    if (this.root && jobs) captureSleepWork({ handoffRoot: this.root, person, computerId, sequence, jobs, atRest: this.host?.atRest });
+    if (this.root && jobs) captureSleepWork({ handoffRoot: this.root, person, computerId, sequence, jobs, captured: (dir, writes) => this.turns.captured(dir, computerId, writes), atRest: this.host?.atRest });
   }
 
   /** Whether a job's context is a return's own request. */
@@ -94,9 +96,12 @@ export class LidHandoffs {
     if (!this.root) return;
     for (const other of computersWithBundles(this.root, person)) {
       const known = other === computerId ? undefined : this.sessions.get(other);
-      if (known !== undefined && ended(known)) removeBundles(this.root, person, other);
+      if (known !== undefined && ended(known)) {
+        this.turns.cancel(call => call.person === person && call.computerId === other);
+        removeBundles(this.root, person, other);
+      }
     }
-    if (this.host) removeClosedBundles(this.root, person, this.host);
+    if (this.host) removeClosedBundles(this.root, person, this.host, dir => this.turns.cancel(call => call.directory === dir));
   }
 
   entries(person: string, threadId: string, device: Parameters<typeof keptEntries>[5]) {
@@ -156,7 +161,7 @@ export class LidHandoffs {
         group.sent = request.then(() => {}, () => {});
         return request;
       };
-      await returnBundle(key, { ...input, send, host: this.host }, answers, group.cards);
+      await returnBundle(key, { ...input, send, host: this.host, settled: (to, at) => this.turns.finish(key, to, at) }, answers, group.cards);
     };
     const finish = (retries: ReturnBatches) => {
       this.running.delete(key);
@@ -171,6 +176,7 @@ export class LidHandoffs {
    * like the rest of what the server kept for it. A return in flight stops
    * at its next file (lid-return.ts). */
   forgetThread(threadId: string): void {
+    this.turns.cancel(call => call.threadId === threadId);
     this.held.forgetThread(threadId);
     if (this.root) removeThreadBundles(this.root, threadId);
   }
@@ -178,6 +184,7 @@ export class LidHandoffs {
   /** Account deletion: this person's bundles and held work. */
   forgetPerson(person: string): void {
     for (const [id, wake] of this.wakes) if (wake.person === person) this.wakes.delete(id);
+    this.turns.cancel(call => call.person === person);
     this.held.forgetPerson(person);
     if (this.root) removeBundles(this.root, person);
   }

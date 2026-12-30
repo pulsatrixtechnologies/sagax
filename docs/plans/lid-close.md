@@ -9,7 +9,9 @@ Refs #8850, #6560. D-20261129-007, D-20261219-002, D-20261219-010 and D-20261219
 3. **Working folders.** Each file has its own destination (`to`) and working folder (`workingDirectory`) in the bundle. The folder comes from that write's path using the desktop's path conventions. For example, two reports with the same name in different folders keep both destinations. A command's working directory never redirects another write. Home-relative paths stay relative to the desktop's home. Older bundles still return by their full destination.
 4. **Wake.** Reconnecting the same computer starts the return through the desktop bridge. Each file goes to its original or intended location. If the name is taken, both files are kept and the conversation reports both paths. Files that could not be returned stay on the server. A later attempt only needs the remaining files.
 
-The open desktop calls end at sleep. Returning files does not restart the turn or generate another reply.
+A live turn waiting on a desktop write stays on the same call when the server captures it. After wake, the verified destination (including a renamed sibling) goes back to that caller. Another disconnect during transfer leaves the call pending. A refused return reports a tool error. Closing the app normally, stopping the turn or deleting the conversation cannot start another turn. Other desktop calls still end at sleep.
+
+The live call belongs to the server process. A restart preserves the files but cannot restore the waiting caller. A return never starts a new conversation or replays a command.
 
 ## Work still planned
 

@@ -50,6 +50,7 @@ export type LidReturnHost = {
 export type Context = { botId: string; threadId: string; answers: Map<string, Promise<boolean>> };
 
 export type LidReturnInput = {
+  settled?(destination: string, at?: string): void;
   chunked?: boolean;
   selected?: Set<string>;
   wakeId: string;

@@ -452,12 +452,12 @@ app.whenReady().then(async () => {
       assert.equal(prompted.model, model);
       const calls = JSON.parse(readFileSync(`${agyDump}.config.json`, "utf8"));
       assert.equal(calls.findLast((call) => call.params.configId === "mode")?.params.value, native);
-      // The same level keeps the live session; a new level gives the
-      // integrations new credentials, so the conversation is resumed.
+      // The same level keeps the live session. A new level gives the
+      // integrations a new bearer, and this provider then starts a fresh
+      // session, never a resumed one that would keep the old bearer (#7523).
       const rpc = JSON.parse(readFileSync(agyRpc, "utf8"));
-      assert.ok(rpc.includes(turn < 2 ? "session/new" : "session/resume"));
-      if (turn < 2) assert.ok(!rpc.includes("session/resume"));
-      console.log(JSON.stringify({ provider: "antigravity", model, mode, native, resumed: turn >= 2, autoApproved: mode !== "ask", humanApproved: mode === "ask" }));
+      assert.ok(rpc.includes("session/new") && !rpc.includes("session/resume"), `turn ${turn} (${mode}) recorded ${JSON.stringify(rpc)}`);
+      console.log(JSON.stringify({ provider: "antigravity", model, mode, native, resumed: false, autoApproved: mode !== "ask", humanApproved: mode === "ask" }));
     }
   }
   const questionBot = (await api("/api/bots", "POST", { modelSelection: { instanceId: "agy-question", model: "gemini-3.8-flash-high" } })).body.bot;

@@ -16,6 +16,7 @@ const route = "/api/pages/sync";
 
 export function failure(code: unknown) {
   switch (code) {
+    case "inactive_file": case "missing_metadata": case "retry_busy":
     case "access_denied": case "repository_not_found": case "github_disconnected":
     case "network_error": case "stale_choice": case "person_only": case "not_found":
       return t(`pageSync.${code}`);
@@ -29,6 +30,12 @@ export function usePageSync(visible: boolean) {
   const [problem, setProblem] = useState("");
   const [readError, setReadError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [cooling, setCooling] = useState(false);
+  useEffect(() => {
+    if (!cooling) return;
+    const timer = setTimeout(() => setCooling(false), 3000);
+    return () => clearTimeout(timer);
+  }, [cooling]);
   const ticket = useRef(0);
   const writing = useRef(false);
 
@@ -89,7 +96,12 @@ export function usePageSync(visible: boolean) {
 
   return {
     status, busy, error: readError || problem, refresh,
-    retry: () => { setProblem(""); void refresh(); },
+    cooling,
+    retry: async () => {
+      if (writing.current || cooling) return;
+      await write("/retry", "POST", {});
+      setCooling(true);
+    },
     repository: (repository: string | null) => write("", "PUT", { repository }),
     all: () => write("/all", "POST", {}),
     change: (id: string, choice: Partial<Choice>) => write("/" + id, "PATCH", choice),

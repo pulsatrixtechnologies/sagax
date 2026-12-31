@@ -10,7 +10,7 @@ import { useLibraryZone } from "./library-tabs";
 import { UiMovable } from "./ui-customize";
 import { PageSyncConflict } from "./PageSyncConflict";
 import { failure, type Sync } from "./usePageSync";
-import { MyGithubConnection } from "./settings/MyConnectionsSettings";
+import { MyGithubConnection, useMyConnections } from "./settings/MyConnectionsSettings";
 
 const card = PLAIN_CARD + " min-w-0 gap-3 border border-hairline p-4! sm:p-5!";
 const button = PAGE_ACTION_BUTTON + " justify-center";
@@ -26,7 +26,7 @@ function Parts({ items }: { items: Record<string, [string, ReactNode]> }) {
 
 export function SyncEntry({ open, make }: { open(): void; make: ReactNode }) {
   return <Parts items={{
-    syncEntry: [t("pageSync.title"), <button data-sync-entry="" className={PAGE_ACTION_BUTTON} onClick={open}><GitBranch size={16} />GitHub<ChevronRight size={14} /></button>],
+    syncEntry: [t("pageSync.title"), <button data-sync-entry="" className={PAGE_ACTION_BUTTON + " mb-4"} onClick={open}><GitBranch size={16} />GitHub<ChevronRight size={14} /></button>],
     ...(make ? { make: [t("library.makeNew"), make] as [string, ReactNode] } : {}),
   }} />;
 }
@@ -37,8 +37,9 @@ function Switches({ sync, id, menu = false }: { sync: Sync; id: string; menu?: b
   return <Parts items={{
     syncPage: [t("pageSync.sync"), <PageMenuSwitch icon={RefreshCw} disabled={disabled} checked={!!choice?.synced}
       onChange={synced => void sync.change(id, { synced })}>{t(menu ? "pageSync.menu" : "pageSync.sync")}</PageMenuSwitch>],
-    syncRecords: [t("pageSync.records"), <PageMenuSwitch icon={Database} disabled={disabled} checked={!!choice?.includeRecords}
-      onChange={includeRecords => void sync.change(id, { includeRecords })}>{t("pageSync.records")}</PageMenuSwitch>],
+    syncRecords: [t("pageSync.records"), <><PageMenuSwitch icon={Database} disabled={disabled} checked={!!choice?.includeRecords}
+      onChange={includeRecords => void sync.change(id, { includeRecords })}>{t("pageSync.records")}</PageMenuSwitch>
+      <p className={hint + (menu ? " max-w-64 px-3 pb-2" : " pb-2")}>{t("pageSync.recordsWarning")}</p></>],
   }} />;
 }
 
@@ -58,6 +59,7 @@ export function SyncMenu({ sync, id, compare, inView }: { sync: Sync; id: string
 
 function Repository({ sync }: { sync: Sync }) {
   const repo = sync.status?.repository;
+  const { data } = useMyConnections(undefined, () => false, !repo);
   const [mode, setMode] = useState<"read" | "edit" | "remove">("read");
   const cancel = <button type="button" disabled={sync.busy} className={button} onClick={() => setMode("read")}>{t("common.cancel")}</button>;
   async function save(value: string | null) {
@@ -74,19 +76,22 @@ function Repository({ sync }: { sync: Sync }) {
     <h2 className={heading}>{t("pageSync.confirm", { repo })}</h2>
     <p>{t("pageSync.stop")}</p>{cancel}{remove}
   </section>;
-  return <form className={card} onSubmit={event => {
+  return <>
+    {!repo && data && data.github.state !== "connected" && <div className={card}><MyGithubConnection initial={data} /></div>}
+    <form className={card} onSubmit={event => {
     event.preventDefault();
     void save(String(new FormData(event.currentTarget).get("repository")).trim());
   }}>
     <h2 className={heading}>{t("pageSync.choose")}</h2>
     <p>{t("pageSync.personal")}</p>
+    {repo && <p>{t("pageSync.move")}</p>}
     <label className="font-medium">{t("pageSync.repository")}
-      <input required name="repository" autoCapitalize="none" spellCheck={false} aria-describedby="repo-help" className={PLAIN_FIELD + " mt-2 border border-hairline"} defaultValue={repo ?? ""} />
+      <input required name="repository" placeholder="atelier/mes-apps" autoCapitalize="none" spellCheck={false} aria-describedby="repo-help" className={PLAIN_FIELD + " mt-2 border border-hairline"} defaultValue={repo ?? ""} />
     </label>
     <div id="repo-help" className={hint}>{t("pageSync.format")}<p>{t("pageSync.warning")}</p></div>
     <button disabled={sync.busy} className={PAGE_PRIMARY_BUTTON}>{t("common.save")}</button>
     {repo && cancel}{remove}
-  </form>;
+  </form></>;
 }
 
 type Menu = (page: Page) => ReactNode;
@@ -109,6 +114,7 @@ function PageList({ sync, pages, selected, select, menu }: Omit<Props, "back">) 
           </button>{menu(page)}
         </li>;
       })}</ul>
+      <p className={hint}>{t("pageSync.warning")}</p>
       <button className={button} disabled={sync.busy} onClick={() => void sync.all()}><RefreshCw size={16} />{t("pageSync.all")}</button>
       <p className={hint}>{t("pageSync.allHint")}</p>
     </>}
@@ -126,7 +132,7 @@ function Detail({ sync, page, menu }: { sync: Sync; page: Page; menu: Menu }) {
         <div className="flex items-center gap-2"><FileText className="shrink-0" size={18} /><h2 className={heading + " flex-1"}>{page.title}</h2>{menu(page)}</div>
         {error ? <div role="alert" className="space-y-3">
           <p className="text-danger">{failure(error)}</p>
-          {error === "github_disconnected" ? <MyGithubConnection /> : <button className={button} onClick={sync.retry}>{t(error === "stale_choice" ? "pageSync.refresh" : "chat.retry")}</button>}
+          {error === "github_disconnected" ? <MyGithubConnection /> : <button className={button} disabled={sync.busy || sync.cooling} onClick={sync.retry}>{t(error === "stale_choice" ? "pageSync.refresh" : "chat.retry")}</button>}
         </div> : !conflicts.length && <p role="status">{t(`pageSync.${state}`)}</p>}
         {conflicts.map(item => <PageSyncConflict key={item.path} conflict={item} sync={sync} />)}
       </section>],
@@ -152,7 +158,7 @@ export function PageSyncView(props: Props) {
     <div ref={root} tabIndex={-1} className="@container/sync mx-auto flex w-full max-w-[1120px] flex-col gap-4 text-[14px] wrap-anywhere outline-none">
       <nav className="flex items-center gap-3 text-ink-secondary"><button className="flex items-center gap-2 hover:text-ink" onClick={back}><ArrowLeft size={16} />{t("settings.section.pages")}</button><ChevronRight size={14} />GitHub</nav>
       <div><h1 className="text-[24px] font-semibold">{t("pageSync.title")}</h1><p className="mt-1 text-ink-secondary">{t("pageSync.intro")}</p></div>
-      {sync.error && <div role="alert" className="flex flex-wrap items-center gap-2 text-danger">{sync.error}<button className={button} onClick={sync.retry}>{t("pageSync.refresh")}</button></div>}
+      {sync.error && <div role="alert" className="flex flex-wrap items-center gap-2 text-danger">{sync.error}<button className={button} disabled={sync.busy || sync.cooling} onClick={sync.retry}>{t("pageSync.refresh")}</button></div>}
       {!status ? !sync.error && <p role="status">{t("botPanel.loading")}</p> : <Parts items={{
         syncRepo: [t("pageSync.repository"), <Repository sync={sync} />],
         syncList: [t("pageSync.mine"), <div className="grid min-w-0 items-start gap-4 @min-[680px]/sync:grid-cols-[minmax(220px,31%)_1fr]">

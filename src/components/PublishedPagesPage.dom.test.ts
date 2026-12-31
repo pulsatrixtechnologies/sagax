@@ -33,16 +33,18 @@ let storeDispatch = dispatch;
 let myPages: unknown[] = [];
 let samples: unknown[] = [];
 let listBarrier: Promise<void> | undefined;
+let repository: string | null;
 let conflict: Record<string, unknown> | undefined;
 let storeConfig: unknown = null;
 
 vi.mock("@/state/store", () => ({
   api: vi.fn(async (path: string, init?: RequestInit) => {
     calls.push({ path, init });
+    if (path === "/api/me/connections") return { github: { state: "none" } };
     if (path.startsWith("/api/pages/sync")) {
       if (path.endsWith("/resolve")) throw new ApiError("Changed", 409);
       return {
-        repository: "example/pages", pages: { livePage01: { synced: true, includeRecords: false } },
+        repository, pages: { livePage01: { synced: true, includeRecords: false } },
         states: Object.fromEntries((myPages as Array<{ id: string }>).map(({ id }) =>
           [id, { state: conflict?.pageId === id ? "conflict" : "local", error: null }])),
         conflicts: conflict ? [conflict] : [],
@@ -102,6 +104,7 @@ let root: Root | null = null;
 let host: HTMLElement;
 
 beforeEach(() => {
+  repository = "example/pages";
   conflict = undefined;
   calls.length = 0;
   dispatch.mockClear();
@@ -146,6 +149,51 @@ const live = () => page("livePage01");
 const draft = () => page("draftPage1", { status: "draft", currentVersion: null, updatedAt: Date.UTC(2026, 10, 20, 15), versions: [{ n: 3, kind: "html", title: "Draft", createdAt: 1, state: "proposed", bytes: 10, botId: "bot1" }] });
 
 describe("the published pages page", () => {
+  it.each([
+    ["😀", "😁", ["😀", "😁"]],
+    ["old word", "new ward", ["old", "word", "new", "ward"]],
+    ["old\n".repeat(5000), "new\n".repeat(5000), ["old\n".repeat(5000), "new\n".repeat(5000)]],
+  ] as const)("keeps whole changes readable %#", async (local, remote, marks) => {
+    myPages = [live()];
+    conflict = { pageId: live().id, path: "page.md", local, remote };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    expect(host.querySelectorAll("mark").length).toBe(marks.length);
+    expect([...host.querySelectorAll("mark")].map(mark => mark.textContent)).toEqual(marks);
+  });
+
+  it.each(["page.md", "records.json", "meta.json"])("omits impossible choices for %s", async path => {
+    myPages = [live()];
+    const meta = path === "meta.json";
+    conflict = { pageId: live().id, path, local: meta ? "{}" : null, remote: meta ? null : "edit" };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const detail = host.querySelector("[data-sync-detail]")!;
+    expect(detail.textContent).not.toContain(meta ? "Keep deletion" : "Keep GitHub");
+    expect(detail.textContent).toContain(meta ? "Recreate the file" : "Delete from GitHub");
+  });
+
+  it("explains repository and data changes before saving", async () => {
+    myPages = [live()];
+    conflict = { pageId: live().id, path: "meta.json", local: "{}", remote: '{"kind":"html"}' };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    expect.soft(host.querySelector("[data-sync-detail]")?.textContent).toContain("title immediately");
+    expect.soft(host.querySelector("[data-page-sync] ul")?.parentElement?.textContent).toContain("People with access");
+    await click([...host.querySelectorAll("[data-page-sync] button")].find(el => el.textContent === "Edit")!);
+    expect.soft(host.querySelector("input[name=repository]")?.getAttribute("placeholder")).toMatch(/.+\/.+/);
+    expect.soft(host.querySelector("form")?.textContent).toContain("old repository");
+    expect.soft(host.textContent).toContain("records.json");
+  });
+
+  it("offers GitHub connection before the first pass", async () => {
+    myPages = [live()];
+    repository = null;
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    expect(host.querySelector("[data-my-github]")).toBeTruthy();
+  });
+
   it("compares both versions from a page menu and shows a stale choice instead of success", async () => {
     myPages = [draft(), live()];
     conflict = { pageId: live().id, folder: "guide", path: "page.md", revision: "v1", local: "Start at 15", remote: "Start at 16" };
@@ -161,13 +209,15 @@ describe("the published pages page", () => {
     const detail = host.querySelector("[data-sync-detail]")!;
     expect(detail.querySelector("h2")?.textContent).toBe(live().title);
     expect([...detail.querySelectorAll("pre")].map(pre => pre.textContent)).toEqual(["Start at 15", "Start at 16"]);
-    expect([...detail.querySelectorAll("mark")].map(mark => mark.textContent)).toEqual(["5", "6"]);
+    expect([...detail.querySelectorAll("mark")].map(mark => mark.textContent)).toEqual(["15", "16"]);
     await click([...detail.querySelectorAll("button")].find(node => node.textContent === "Keep GitHub")!);
     const resolution = calls.find(call => call.path.endsWith("/resolve"))!;
     expect(resolution.path).toBe("/api/pages/sync/livePage01/resolve");
     expect(JSON.parse(String(resolution.init?.body))).toEqual({ revision: "v1", path: "page.md", side: "remote" });
     expect(host.querySelector("[role=alert]")?.textContent).toContain("The page changed");
     expect(host.querySelector("[data-sync-detail]")?.textContent).not.toContain("Synced");
+    await click(host.querySelector("[role=alert] button"));
+    expect(calls.filter(c => c.path.endsWith("/sync/retry") && c.init?.method === "POST")).toHaveLength(1);
   });
 
   it("explains what keeping a deleted file or empty records does before choosing", async () => {

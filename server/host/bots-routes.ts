@@ -35,6 +35,7 @@ export function registerThreadsHttpRoutesGroup({
     defaultPage: DEFAULT_PAGE,
     sseHeartbeatMs: SSE_HEARTBEAT_MS,
     streamId: STREAM_ID,
+    dataDir: DATA_DIR,
     cfg,
     actorPrincipalId,
     requestCwAction,

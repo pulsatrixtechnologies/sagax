@@ -66,7 +66,7 @@ import { installWindowStatePersistence, readWindowState } from "./window-state-p
 import { setWindowFullScreen, windowFullScreenState } from "./window-fullscreen.mjs";
 import { createWindowNudger } from "./window-nudge.mjs";
 import { createBannerDelivery } from "./banner-delivery.mjs";
-import { createDesktopAttention } from "./desktop-attention.mjs";
+import { createDesktopAttention, notificationReceipt } from "./desktop-attention.mjs";
 import { unreadBadgeIcon } from "./color-dot.mjs";
 import { createAllWindowsClosedQuit } from "./window-all-closed.mjs";
 import { createPageContexts, isAccountHome } from "./page-contexts.mjs";
@@ -2450,7 +2450,7 @@ ipcMain.on("desktop:notify", (event, request) => {
   if (!fromMainWindowTop(event)) return;
   rememberNotificationAccount(event, request);
   const origin = pageContexts?.originOf(event.sender) ?? "";
-  desktopAttention.notify(request && typeof request === "object" ? { ...request, origin } : request);
+  desktopAttention.notify(request && typeof request === "object" ? { ...request, origin } : request, notificationReceipt(event.sender, request));
 });
 // Settings > Notifications: whether notifications reach Notification Center,
 // a test notification, and the System Settings pane that allows them.

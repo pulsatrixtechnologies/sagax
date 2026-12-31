@@ -940,6 +940,9 @@ describe("voice mode routes", () => {
 
   it.each([
     ["de", undefined, "Er kommt um acht Uhr", "Er kommt um acht Uhr"],
+    ["fr", undefined, "le, euh, billet", "le billet"],
+    ["fr", undefined, "le,euh,billet", "le billet"],
+    ["fr", undefined, "Oui, euh bonjour", "Oui, bonjour"],
     ["en", undefined, "5 mm", "5 mm"],
     ["auto", "en-US", "Er, take him to the ER.", "Take him to the ER."],
     ["auto&locale=fr-CA", undefined, "Heu, on y va, hum!", "On y va!"],
@@ -953,6 +956,17 @@ describe("voice mode routes", () => {
     const out = await call({ method: "POST", path: `/api/bots/b-quasar/voice/transcribe?language=${query}`, raw: WAV, contentType: "audio/wav" });
     expect(out.status).toBe(200);
     expect(out.body).toMatchObject({ text: expected });
+  });
+
+  it.each([
+    [false, "", "le, euh, billet"],
+    [false, "&removeFillers=1", "le billet"],
+    [true, "&removeFillers=0", "le, euh, billet"],
+  ] as const)("uses the saved choice (%s) unless the upload overrides it (%s)", async (removeFillers, query, expected) => {
+    const { call, xai } = harness({ orgMeansForMembers: () => true, preference: () => ({ removeFillers }) });
+    xai.transcribe.mockResolvedValueOnce({ text: "le, euh, billet" });
+    const out = await call({ method: "POST", path: `/api/bots/b-quasar/voice/transcribe?language=fr${query}`, raw: WAV, contentType: "audio/wav" });
+    expect(out.body.text).toBe(expected);
   });
 
   it("reads auto on a French computer as French with formatting, ignores a malformed locale, and hands back the words without fillers", async () => {

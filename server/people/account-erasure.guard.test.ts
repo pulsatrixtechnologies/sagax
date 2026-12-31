@@ -138,6 +138,7 @@ const LEDGER: Record<string, string> = {
   "server/index-leaves/xPostCard.ts": "bot-leftovers",
   // the server's entry: its own stores are the modules of this list
   "server/index.ts": "deletion",
+  "server/insights/activation-notice.ts": "principal-folder",
   "server/insights/events-store.ts": "nothing",
   "server/lid-handoff.ts": "desktop-computers",
   "server/listening/listening-sessions.ts": "listening",

@@ -276,11 +276,11 @@ describe("Grok voice", () => {
       onTranscript(event) { events.push(event); }, onError() {}, onClose() {},
     }, FakeSocket as unknown as import("./grok.ts").HeaderWebSocket);
     const message = (data: unknown) => sockets[0]!.dispatchEvent(Object.assign(new Event("message"), { data: JSON.stringify(data) }));
-    message({ type: "transcript.partial", text: "peux-tu regarder le billet", is_final: false, end_of_turn_confidence: 0.12 });
+    message({ type: "transcript.partial", text: "peux-tu regarder le billet", language: "fr-CA", is_final: false, end_of_turn_confidence: 0.12 });
     message({ type: "transcript.partial", text: "de CONTOSO", is_final: true, speech_final: false });
     message({ type: "transcript.partial", text: "x", end_of_turn_confidence: 7 });
     stream.close();
-    expect(events[0]).toMatchObject({ text: "peux-tu regarder le billet", endOfTurnConfidence: 0.12 });
+    expect(events[0]).toMatchObject({ text: "peux-tu regarder le billet", language: "fr-CA", endOfTurnConfidence: 0.12 });
     expect(events[1]).not.toHaveProperty("endOfTurnConfidence");
     expect(events[2]!.endOfTurnConfidence).toBe(1);
   });

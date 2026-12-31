@@ -16,9 +16,12 @@ it("keeps readable axis titles inside the chart in a narrow conversation", async
     for (const lang of shots ? ["fr", "en"] : ["fr"]) {
       for (const skin of shots ? ["daylight", "pulsatrix"] : ["daylight"]) {
         const page = await browser.newPage({ viewport: { width: 320, height: 1800 } });
-        await page.goto(`${vite.resolvedUrls!.local[0]}src/gallery/interface-layouts.html?layout=sagax&screen=chat&lang=${lang}&skin=${skin}&set=axes`);
+        // Give a cold gallery build time to render the charts without waiting for unrelated assets.
+        await page.goto(`${vite.resolvedUrls!.local[0]}src/gallery/interface-layouts.html?layout=sagax&screen=chat&lang=${lang}&skin=${skin}&set=axes`, {
+          waitUntil: "commit",
+        });
         const charts = page.locator('svg[role="img"][tabindex="0"]');
-        await charts.nth(2).waitFor();
+        await charts.nth(2).waitFor({ timeout: 120_000 });
         await page.evaluate(() => document.fonts.ready);
         for (const width of [320, 390, 768, 1440]) {
           await page.setViewportSize({ width, height: 1800 });

@@ -4117,7 +4117,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
     gap: min(0.5rem, 0.25rem + var(--customize-extra) / 4);
     padding-bottom: min(0.75rem, 0.25rem + var(--customize-extra) / 2);
   }
-  [data-ui-customize-chrome]:has([data-ui-customize-hidden]) details[open] {
+  [data-ui-customize-chrome] details[open]:has(+ [data-ui-customize-hidden]) {
     /* Restore the usual padding once the gaps reach their normal size. */
     --row-padding: clamp(0.125rem, (var(--customize-extra) - 1rem) / 2, 0.5rem);
     min-height: calc(3.5rem + 2 * var(--row-padding));

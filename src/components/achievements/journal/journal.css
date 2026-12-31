@@ -42,15 +42,7 @@
   gap: 12px;
 }
 
-/* One column: a picked category keeps its row and its sub-categories above
- * the results. Summary brings the other rows back. */
-@container profile (max-width: 799px) {
-  .achievement-browse[data-split][data-picked]:has([data-achievement-summary-pick]) .achievement-categories > span > [data-journal-row]:not([data-current], [data-achievement-summary-pick]) {
-    display: none;
-  }
-}
-
-@container profile (min-width: 800px) {
+@container profile (min-width: 640px) {
   .achievement-browse[data-split] {
     display: grid;
     grid-template-columns: 260px minmax(0, 1fr);
@@ -61,7 +53,14 @@
   .achievement-browse[data-split] > [data-achievement-results] { grid-area: 1 / 2; }
   /* The column has no room for the bar. The count says the same. */
   .achievement-browse[data-split] .achievement-categories .achievement-progress { display: none; }
+}
 
+/* Beside the column the results are as narrow as on a phone. */
+@container profile (min-width: 640px) and (max-width: 799px) {
+  .achievement-browse[data-split] .achievement-journal-date { display: none; }
+}
+
+@container profile (min-width: 800px) {
   .achievement-journal-rail:not([hidden]) {
     flex-direction: row;
     align-items: center;

@@ -23,15 +23,22 @@ import {
 
 // A pick shows the picked row, its sub-categories and the first results
 // together: from the top of the page when they fit there, otherwise from the
-// top of the categories.
+// top of the column beside the results, or from the picked row above them.
 function revealSelection(button: HTMLElement) {
   const scroller = button.closest<HTMLElement>("[data-profile-frame-scroll]");
   if (!scroller) return;
   scroller.scrollTop = 0;
+  const row = button.closest("[data-journal-row]");
+  const column = button.closest("section");
   const results = button.closest("[data-achievement-browse]")?.querySelector("[data-achievement-results]");
-  const low = results && results.getBoundingClientRect().top - scroller.getBoundingClientRect().top > scroller.clientHeight * 0.6;
-  if (low) button.closest("section")?.scrollIntoView({ block: "start" });
-  else button.closest("[data-journal-row]")?.scrollIntoView({ block: "nearest" });
+  if (results && column) {
+    const top = results.getBoundingClientRect().top;
+    if (top - scroller.getBoundingClientRect().top > scroller.clientHeight * 0.6) {
+      const beside = top <= column.getBoundingClientRect().top;
+      (beside ? column : row)?.scrollIntoView({ block: "start" });
+    }
+  }
+  row?.scrollIntoView({ block: "nearest" });
 }
 
 export function JournalRail({ recent, results, overview, onRail, open, place, summary, category, groupId, unlocked, counts, status, reward, rewardOptions, search, canClear, onSummary, onCategory, onGroup, onStatus, onReward, onSearch, onClear, onSettings }: {
@@ -65,6 +72,17 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
   const { active: customizing } = useUiCustomize();
   const order = useUiLayout().zones.achievementJournal.order;
   const picked = useRef<HTMLElement | null>(null);
+  // In one column, the results follow what the person used last: the controls
+  // or the categories. Nothing folds on its own (M-20261207-044).
+  const [filtering, setFiltering] = useState(false);
+  const pick = (button: HTMLElement) => {
+    picked.current = button;
+    setFiltering(false);
+  };
+  const filter = <T,>(apply: (value: T) => void) => (value: T) => {
+    setFiltering(true);
+    apply(value);
+  };
   // After the commit: the rows and the results are at their new place.
   useLayoutEffect(() => {
     const button = picked.current;
@@ -89,7 +107,7 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
     const name = achievementCategoryLabel(id);
     const pressed = !summary && category === id && !groupId;
     return [id, (
-      <div data-journal-row="" data-current={!summary && category === id ? "" : undefined}>
+      <div data-journal-row="" className="scroll-mt-14">
         <button
           type="button"
           data-achievement-category={id}
@@ -97,7 +115,7 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
           aria-pressed={pressed}
           aria-expanded={groups.length > 0 ? isOpen : undefined}
           onClick={(event) => {
-            picked.current = event.currentTarget;
+            pick(event.currentTarget);
             if (groups.length > 0) toggle(id);
             else onCategory(id);
           }}
@@ -119,7 +137,7 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
                 data-achievement-group={group.id}
                 aria-pressed={groupId === group.id}
                 onClick={(event) => {
-                  picked.current = event.currentTarget;
+                  pick(event.currentTarget);
                   onGroup(id, group.id);
                 }}
                 className="rounded-md px-2 py-1 text-start text-[13px] text-ink-secondary hover:bg-hover aria-pressed:bg-panel aria-pressed:text-ink"
@@ -153,13 +171,13 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
       <div {...filters} id="achievement-journal-rail" className="achievement-journal-rail" data-achievement-rail="" hidden={!open}>
         <SettingsChoiceBlocks zoneId="achievementFilters" items={{
           search: (
-            <PageSearch value={search} onChange={onSearch} placeholder={t("achievements.searchLabel")} label={t("achievements.searchLabel")} data-achievement-search="" />
+            <PageSearch value={search} onChange={filter(onSearch)} placeholder={t("achievements.searchLabel")} label={t("achievements.searchLabel")} data-achievement-search="" />
           ),
           status: (
             <PageSegment
               label={t("achievements.filter")}
               value={status}
-              onChange={onStatus}
+              onChange={filter(onStatus)}
               options={[
                 { value: "all", label: t("achievements.category.all") },
                 { value: "unlocked", label: t("achievements.filter.unlocked") },
@@ -170,7 +188,7 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
           reward: (
             <label className="block">
               <span className={PAGE_FIELD_LABEL}>{t("achievements.rewardFilter")}</span>
-              <select aria-label={t("achievements.rewardFilter")} data-achievement-reward-select="" value={reward} onChange={(event) => onReward(event.target.value as AchievementRewardFilter)} className={PAGE_SELECT}>
+              <select aria-label={t("achievements.rewardFilter")} data-achievement-reward-select="" value={reward} onChange={(event) => filter(onReward)(event.target.value as AchievementRewardFilter)} className={PAGE_SELECT}>
                 {rewardOptions.map((id) => <option key={id} value={id}>{achievementRewardFilterLabel(id)}</option>)}
               </select>
             </label>
@@ -193,7 +211,7 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
       <div {...zone} className={cn(GROUPED_CARD, "achievement-categories empty:hidden")} role="group" aria-label={overview ? t("achievements.journal.overview") : t("achievements.categories")}>
         <SettingsChoiceBlocks zoneId="achievementCategories" items={{
           summary: open ? (
-            <button type="button" aria-pressed={summary} data-journal-row="" data-achievement-summary-pick="" onClick={(event) => { picked.current = event.currentTarget; onSummary(); }}
+            <button type="button" aria-pressed={summary} data-journal-row="" data-achievement-summary-pick="" onClick={(event) => { pick(event.currentTarget); onSummary(); }}
               className={cn(GROUPED_ROW, "text-start text-[13px] text-ink-secondary hover:bg-hover aria-pressed:bg-hover aria-pressed:text-ink")}>
               {t("achievements.journal.summary")}
             </button>
@@ -206,8 +224,9 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
 
   // The categories keep one place in the tree, so a pick never takes the
   // keyboard focus from its row. Only the results change side: ahead of the
-  // categories until one is picked, then after its row and sub-categories.
+  // categories after a filter, after them once one is picked.
   // They stay under the controls when Customize puts those last.
+  const resultsFirst = summary || filtering;
   const categoriesAt = order.indexOf("categories");
   const beside = !customizing && categoriesAt >= 0 && order.indexOf("filters") < categoriesAt;
   const list = results ? <div className="min-w-0" data-achievement-results="">{results}</div> : null;
@@ -218,10 +237,10 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
         filters: controls,
         recent,
         categories: categories || (beside && list) ? (
-          <div className="achievement-browse" data-achievement-browse="" data-split={beside && list && categories ? "" : undefined} data-picked={summary ? undefined : ""}>
-            {beside && summary && list}
+          <div className="achievement-browse" data-achievement-browse="" data-split={beside && list && categories ? "" : undefined}>
+            {beside && resultsFirst && list}
             {categories}
-            {beside && !summary && list}
+            {beside && !resultsFirst && list}
           </div>
         ) : null,
       }} />

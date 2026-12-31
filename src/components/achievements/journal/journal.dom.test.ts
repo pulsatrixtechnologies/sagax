@@ -111,6 +111,13 @@ describe("achievements journal", () => {
     const group = get("[data-achievement-group='productivity.routines']");
     act(() => { group.focus(); group.click(); });
     expect(document.activeElement).toBe(group);
+    expect(host.querySelectorAll("[data-achievement-category]")).toHaveLength(ACHIEVEMENT_CATEGORIES.length);
+    // a filter brings the results back under the controls, the group kept
+    const status = get("[data-achievement-rail] [data-page-segment] button:nth-child(2)");
+    act(() => { status.focus(); status.click(); });
+    expect(document.activeElement).toBe(status);
+    expect(get("[data-achievement-group='productivity.routines']")).toBe(group);
+    expect(before(host.querySelector("[data-achievement-results]")!, row)).toBe(true);
     const summary = get("[data-achievement-summary-pick]");
     act(() => { summary.focus(); summary.click(); });
     expect(document.activeElement).toBe(summary);

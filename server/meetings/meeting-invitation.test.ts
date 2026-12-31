@@ -98,7 +98,26 @@ describe("recurrence", () => {
   });
 });
 
+it("confines when a recurrence cannot be fully read", async () => {
+  const rule = "RRULE:FREQ=WEEKLY;BYDAY=" + "TU,".repeat(100_000) + "TU";
+  const team = event("team", "DTSTART:20260303T150000Z", "DURATION:PT1H", rule, `URL:${LINK}`, ...TEAM);
+  expect(await confined(cal(team))).toBe(true);
+});
+
+it.each(["BYDAY=TU;", "BYDAY=TU,", "INTERVAL=0", "COUNT=2;UNTIL=20260310", "BYDAY=1TU", "BYDAY="])(
+  "keeps an ambiguous invitation confined (%s)", async (part) => {
+    const team = event("team", "DTSTART:20260303T150000Z", "DURATION:PT1H", "RRULE:FREQ=WEEKLY;" + part, `URL:${LINK}`, ...TEAM);
+    expect(await confined(cal(team))).toBe(true);
+  },
+);
+
 describe("time zones", () => {
+  it.each(["BST", "CST"])("does not guess the calendar's meaning of %s", async (zone) => {
+    const definition = ["BEGIN:VTIMEZONE", `TZID:${zone}`, "BEGIN:STANDARD", "DTSTART:19700101T000000",
+      "TZOFFSETFROM:-0500", "TZOFFSETTO:-0500", "END:STANDARD", "END:VTIMEZONE"].join("\r\n");
+    expect(await confined(cal(definition, INTERNAL, next(`DTSTART;TZID=${zone}:20260303T103000`, "DURATION:PT1H")))).toBe(true);
+  });
+
   it("does not settle a start in the night the clocks change", async () => {
     // 01:30 comes twice that night in New York: 05:30 and 06:30 UTC.
     const night = event("team", "DTSTART;TZID=America/New_York:20261101T013000", "DURATION:PT1H", `URL:${LINK}`, ...TEAM);
@@ -149,6 +168,7 @@ describe("links that cannot be settled", () => {
   });
 
   it.each([
+    ["empty data", "<d:response><c:calendar-data>  </c:calendar-data><d:status>HTTP/1.1 200 OK</d:status></d:response>"],
     ["a refused entry", "<d:response><d:href>/two</d:href><d:status>HTTP/1.1 403 Forbidden</d:status></d:response>"],
     ["a truncated list", "<d:response><d:href>/</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response>"],
     ["an entry without its data", "<d:response><d:href>/two</d:href><d:propstat><d:prop><c:calendar-data/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat></d:response>"],
@@ -188,21 +208,44 @@ describe("the list of people", () => {
   });
 });
 
-it("settles the links of a Graph calendar the same way", async () => {
+describe("Graph calendar overlaps", async () => {
   const person = (address: string) => ({ emailAddress: { address } });
-  const read = async (content: string) => {
+  const read = async (content: string | null, error?: object, extra: object = {}) => {
     const invited = { isCancelled: false, hideAttendees: false, organizer: person("ada@example.org") };
     const participants = meetingParticipants({
       sources: () => [{ id: "work", enabled: true, botId: "bot-1", source: { type: "calendar", events: [], filters: {}, graph: { connector: "work", account: "mine" } } }],
       owner: () => "p", pollers: { calendarText: async () => "" },
       graph: { signIns: () => [{ connector: "work", account: "mine", scopes: ["Calendars.Read"], issuer: "https://login.microsoftonline.com" }], accessToken: async () => "fixture" },
-      fetch: async () => Response.json({ value: [
+      fetch: async () => Response.json({ error, value: [
         { ...invited, onlineMeeting: { joinUrl: LINK }, body: { content: "" }, attendees: [person("ben@example.org")] },
-        { ...invited, body: { content }, attendees: [person("visitor@example.net")] },
+        { ...invited, body: { content }, ...extra, attendees: [person("visitor@example.net")] },
       ] }),
     });
+    if (error) {
+      const start = vi.fn();
+      await summarizeMeeting(start, outside, participants)("bot-1", "t1", "notes", { ...SESSION, transcript: "Hello" });
+      return start.mock.calls[0]![3].confined !== undefined;
+    }
     return participants(SESSION);
   };
-  expect(await read(`<a href="${ZOOM}">Join</a> <a href="https://zoom.us/u/abc">Dial in</a>`)).toEqual(["ada@example.org", "ben@example.org"]);
-  expect(await read(`<a href="${ZOOM}">Join</a> <a href="https://nam01.safelinks.protection.outlook.com/?url=x">Join</a>`)).toBeUndefined();
+  it.each([
+    ["focus block", {}],
+    ["subject", { subject: LINK }],
+    ["location URI", { location: { locationUri: LINK } }],
+    ["multiple locations", { locations: [{ displayName: LINK }] }],
+    ["attachment", { hasAttachments: true }],
+    ["online meeting", { isOnlineMeeting: true }],
+    ["entities", { body: { content: "https&colon;&sol;&sol;meet.google.com&sol;abc&#45;defg&#45;hij" } }],
+    ["relative URL", { body: { content: "//example.org/join" } }],
+    ["markup", { body: { content: "ht<b>tps:</b>/<i>/meet</i>.google.com<b>/</b>ab<b>c-defg</b>-hij" } }],
+  ] as const)("keeps an unresolved %s confined", async (_, fields) => {
+    expect(await read("Focus", undefined, fields)).toBeUndefined();
+  });
+
+  it("distinguishes a known other meeting from an incomplete reply", async () => {
+    expect(await read(null)).toBeUndefined();
+    expect(await read(ZOOM, { code: "Partial" })).toBe(true);
+    expect(await read(`<a href="${ZOOM}">Join</a> <a href="https://zoom.us/u/abc">Dial in</a>`)).toEqual(["ada@example.org", "ben@example.org"]);
+    expect(await read(`<a href="${ZOOM}">Join</a> <a href="https://nam01.safelinks.protection.outlook.com/?url=x">Join</a>`)).toBeUndefined();
+  });
 });

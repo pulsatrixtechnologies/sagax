@@ -29,7 +29,9 @@ function linkIn(meeting: string, fields: readonly (string | undefined | null)[])
     if (!field) continue;
     if (compact(field).includes(code)) unknown = true;
     for (const word of field.split(/[\s<>"'()[\]]+/)) {
-      const url = word.slice(Math.max(0, word.search(/https?:\/\//i))).replace(/[.,;:!?]+$/, "");
+      let end = word.length;
+      while (end && ".,;:!?".includes(word[end - 1]!)) end -= 1;
+      const url = word.slice(Math.max(0, word.search(/https?:\/\//i)), end);
       const link = parseMeetingUrl(url);
       if (link && meeting === `${link.provider}:${link.code}`) return "same";
       if (link) other = true;
@@ -41,6 +43,7 @@ function linkIn(meeting: string, fields: readonly (string | undefined | null)[])
 
 const recipient = z.object({ emailAddress: z.object({ address: z.string() }) });
 const graphPage = z.object({
+  error: z.never().optional(),
   "@odata.nextLink": z.never().optional(),
   value: z.array(z.object({
     isCancelled: z.boolean(),

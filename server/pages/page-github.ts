@@ -2,6 +2,15 @@ import type { PageRemoteRepository } from "../../shared/page-sync.ts";
 
 export type GithubRequest = (url: string, init: RequestInit) => Promise<Response>;
 
+export class PageRequestError extends Error {
+  readonly code: "network_error" | "access_denied" | "repository_not_found";
+
+  constructor(code: PageRequestError["code"]) {
+    super(code);
+    this.code = code;
+  }
+}
+
 /** A single pass over a page. Read only managed paths, once each. GitHub
  * checks the observed blob SHA on updates and deletes, including resolutions. */
 export class GithubPageFolder implements PageRemoteRepository {
@@ -13,6 +22,8 @@ export class GithubPageFolder implements PageRemoteRepository {
   private readonly current: () => boolean;
 
   constructor(request: GithubRequest, repository: string, folder: string, current: () => boolean) {
+    // Only slugs and page ids produced by assignPageFolders.
+    if (!/^[A-Za-z0-9_\u0080-\uffff-]+$/.test(folder)) throw Error("Invalid page folder");
     this.request = request;
     this.folder = folder;
     this.current = current;
@@ -25,8 +36,10 @@ export class GithubPageFolder implements PageRemoteRepository {
       method, redirect: "error", signal: AbortSignal.timeout(30_000),
       headers: { "Content-Type": "application/json" },
       ...(body ? { body: JSON.stringify(body) } : {}),
-    });
+    }).catch(() => { throw new PageRequestError("network_error"); });
     if (method === "GET" && response.status === 404 && path.startsWith("/contents/")) return null;
+    if (response.status === 401 || response.status === 403) throw new PageRequestError("access_denied");
+    if (response.status === 404 && method === "PUT") throw new PageRequestError("repository_not_found");
     if (!response.ok) throw Error("GitHub request failed");
     const value: unknown = await response.json();
     if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Invalid GitHub response");
@@ -34,6 +47,7 @@ export class GithubPageFolder implements PageRemoteRepository {
   }
 
   private path(name: string) {
+    if (!["page.md", "page.html", "meta.json", "records.json"].includes(name)) throw Error("Invalid page file");
     return "/contents/" + encodeURIComponent(this.folder) + "/" + encodeURIComponent(name);
   }
 

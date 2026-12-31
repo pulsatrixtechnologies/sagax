@@ -372,7 +372,7 @@ const __BUILD_DATE__: string;
       /** Finish capture and emit the recognizer's final transcript. */
       speechFinish?(): Promise<void>;
       onSpeechTranscript(
-        cb: (line: { partial?: boolean; text?: string; error?: string }) => void,
+        cb: (line: { partial?: boolean; text?: string; language?: string; error?: string }) => void,
       ): () => void;
       onSpeechEnd(cb: (info: { code: number | null; reason?: string }) => void): () => void;
       /** Absolute path of a dropped File ("" when the drag carried no
@@ -551,7 +551,12 @@ const __BUILD_DATE__: string;
         actions?: Array<{ type: "button"; text: string }>;
         /** Local file path for the sender avatar when available. */
         icon?: string;
+        /** Ask for onNotificationReceipt. */
+        receipt?: true;
       }): void;
+      /** Whether the system showed a notification sent with `receipt`. Absent
+       * on older shells, and a system may never say. */
+      onNotificationReceipt?(cb: (id: string, shown: boolean) => void): () => void;
       /** Close the shell notifications shown with this withdraw key. */
       withdrawNotification?(withdrawKey: string): void;
       /** Whether notifications reach the OS notification center (macOS can

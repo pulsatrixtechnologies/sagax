@@ -245,3 +245,14 @@ test("the banner bridge forwards only Deny and detaches its listener", () => {
     ["desktop:notification-ready", false],
   ]);
 });
+
+test("the notification receipt reaches the page until it stops listening", () => {
+  const received = [];
+  const stop = exposed.api.onNotificationReceipt((...args) => received.push(args));
+  emit("desktop:notification-receipt", "a", true);
+  emit("desktop:notification-receipt", "b", "yes");
+  emit("desktop:notification-receipt", 3, true);
+  stop();
+  emit("desktop:notification-receipt", "c", true);
+  assert.deepEqual(received, [["a", true], ["b", false]]);
+});

@@ -6,6 +6,9 @@
  * made up (Ada, Atlas, Nimbus).
  * ?skin=<id>&lang=en|fr&projects=on|off&view=chat|projects|project|conversation
  * &dialog=new: the New project window over the page.
+ * &layout=<id>&width=<px>&density=<id>: the left column's layout, width and
+ * density; &roster=1 puts Iris and Lina in a team, so the Projects section
+ * stands beside another section and its bot rows.
  * &preset=grok: the Grok Bot layout; &state=empty: a new project (list: none);
  * &customize=1: the Customize mode. */
 import { StrictMode, useCallback, useEffect, useMemo, useReducer, useState } from "react";
@@ -14,11 +17,13 @@ import { createRoot } from "react-dom/client";
 import { AppSidebar } from "../components/AppSidebar";
 import { ChatView } from "../components/ChatView";
 import { ConfirmProvider } from "../components/ConfirmProvider";
+import { UiCustomizeContextMenu } from "../components/ui-customize";
 import { NewProjectDialog } from "../components/projects/NewProjectDialog";
 import { ProjectsView } from "../components/projects/ProjectsPage";
 import { UiCustomizeChrome } from "../components/ui-customize/UiCustomizeChrome";
 import { UiCustomizeProvider, useUiCustomize } from "../components/ui-customize/UiCustomizeMode";
 import { loadLocale } from "../lib/i18n";
+import { SIDEBAR_DENSITY_KEY } from "../lib/sidebar-preferences";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot, type InstanceInfo, type Message } from "../state/store";
 import { useStoreSelector } from "../state/store-selector";
@@ -34,9 +39,10 @@ const view = params.get("view") ?? "chat";
 const empty = params.get("state") === "empty";
 try {
   localStorage.setItem("sagax.interfaceMode.v1", "advanced");
-  localStorage.setItem("omb-sidebar-width-v2", "300");
+  localStorage.setItem("omb-sidebar-width-v2", params.get("width") ?? "300");
+  localStorage.setItem("sagax.interfaceLayout.v1", params.get("layout") ?? params.get("preset") ?? "sagax");
+  if (params.get("density")) localStorage.setItem(SIDEBAR_DENSITY_KEY, params.get("density")!);
   localStorage.setItem("omb-show-threads", "0");
-  localStorage.setItem("sagax.interfaceLayout.v1", params.get("preset") ?? "sagax");
   localStorage.setItem("sagax.projects.v1", params.get("projects") === "off" ? "off" : "on");
 } catch {
   // the defaults still render
@@ -127,6 +133,13 @@ const atlas: Bot = {
 const nova = { id: "nova", threadId: "t-nova", name: "Nova", title: "", description: "", notifications: true, color: "green", unread: false, pinned: true, chiefOfStaff: true,
   modelSelection: { instanceId: "gallery", model: "m" }, messages: [line("n1", "bot", fr ? "Je coordonne la semaine." : "I'm coordinating the week.", hours(3))],
   tasks: [{ threadId: "t-nova", title: fr ? "Général" : "General", createdAt: hours(100), updatedAt: hours(3) }] } as unknown as Bot;
+const teammate = (id: string, name: string, title: string, color: string, text: string, at: number) => ({ id, threadId: `t-${id}`, name, title, description: "", notifications: true, color, unread: false, section: "Studio",
+  modelSelection: { instanceId: "gallery", model: "m" }, messages: [line(`m-${id}`, "bot", text, at)],
+  tasks: [{ threadId: `t-${id}`, title: fr ? "Général" : "General", createdAt: at, updatedAt: at }] }) as unknown as Bot;
+const roster = params.get("roster") !== "1" ? [] : [
+  teammate("iris", "Iris", fr ? "Recherche" : "Research", "orange", fr ? "J'ai trois sources à te montrer." : "I have three sources to show you.", hours(4)),
+  teammate("lina", "Lina", "Design", "pink", fr ? "La grille est prête." : "The grid is ready.", hours(6)),
+];
 
 const start: AppState = {
   ...initialState,
@@ -134,7 +147,8 @@ const start: AppState = {
   hydrated: true,
   selectedId: "atlas",
   config: { profile: { name: "Ada" } } as AppState["config"],
-  bots: [nova, atlas],
+  bots: [nova, atlas, ...roster],
+  sections: roster.length ? ["Studio"] : [],
   activeView: view === "projects" || view === "project" ? "projects" : "chat",
   projectsFocus: view === "project" ? { botId: "atlas", projectId: empty ? "p-new" : "p-nimbus" } : null,
   instances: [{ instanceId: "gallery", driverKind: "codex", displayName: "Gallery", snapshot: { state: "available" }, models: { options: [{ id: "m", label: "Gallery model" }] } } as unknown as InstanceInfo],
@@ -183,6 +197,7 @@ function Gallery() {
             </div>
           </div>
           <Customize />
+          <UiCustomizeContextMenu />
         </UiCustomizeProvider>
       </ConfirmProvider>
     </BotEditorStore>

@@ -26,7 +26,11 @@ export function nameDateRowPad(showThreads: boolean): string {
 
 /** The last spoken line's date, at the end of the name's line. */
 export function RowDate({ messages, showThreads, hasActions }: { messages: Message[]; showThreads: boolean; hasActions: boolean }) {
-  const at = lastSpokenLine(messages)?.at;
+  return <RowDateAt at={lastSpokenLine(messages)?.at} showThreads={showThreads} hasActions={hasActions} />;
+}
+
+/** The same mark for a row whose date is not a message's (a project, #11369). */
+export function RowDateAt({ at, showThreads, hasActions }: { at: number | undefined; showThreads: boolean; hasActions: boolean }) {
   if (at === undefined) return null;
   return (
     <span

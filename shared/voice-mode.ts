@@ -190,14 +190,17 @@ function closeGap(before: string, after: string, capital: boolean): { before: st
   }
   // its own comma, or the pause it trails into while the sentence goes on
   const rest = after.replace(/^\s*(?:[,;:]+|(?:\.{2,}|\u2026)(?=\s*\p{Ll}))/u, "");
-  const kept = before.trimEnd();
+  // Paired commas belong to the hesitation. Keep a lone preceding comma.
+  const left = before.trimEnd();
+  const paired = left.endsWith(",") && /^\s*,/.test(after);
+  const kept = paired ? left.slice(0, -1).trimEnd() : left;
   // a sentence that ends here leaves no comma behind: "Tu viens, euh?"
   if (/^\s*(?:$|[.!?\u2026])/.test(rest)) return { before: kept.replace(/[\s,;:]+$/, ""), after: rest };
-  const gap = /\s+$/.exec(before)?.[0] ?? /^\s+/.exec(rest)?.[0] ?? "";
+  const gap = /\s+$/.exec(before)?.[0] ?? /^\s+/.exec(rest)?.[0] ?? (paired ? " " : "");
   return { before: kept + gap, after: rest.trimStart() };
 }
 
-/** Remove hesitation sounds from an uploaded transcript.
+/** Remove hesitation sounds from dictated or uploaded text.
  * `language` is the one spoken (`heardLanguage`), undefined when not known for
  * certain: only sounds that are a word nowhere are removed then. */
 export function stripUploadFillers(text: string, language?: string): string {
@@ -244,6 +247,8 @@ export function stripFillers(text: string): string {
 }
 
 export interface VoiceModeSettings {
+  /** Dictation and voice notes omit hesitations unless explicitly disabled. */
+  removeFillers?: boolean;
   /** An xAI voice id; "" is Not set (falls back to ara on the wire). */
   voice: string;
   speed: number;
@@ -330,6 +335,7 @@ export function cleanVoiceModeSettings(input: unknown): VoiceModeSettings {
   // "auto" is the default: kept out, so an untouched preference stays as it was
   return {
     voice, speed, language,
+    ...(record.removeFillers === false ? { removeFillers: false } : {}),
     ...(tts && tts !== "auto" ? { tts } : {}),
     ...(stt && stt !== "auto" ? { stt } : {}),
     ...(ttsBackup ? { ttsBackup } : {}),

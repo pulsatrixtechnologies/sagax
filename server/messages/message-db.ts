@@ -1,4 +1,6 @@
 // SQLite persistence for thread transcripts. The legacy JSON files import on first read.
+import { keysStillNeeded, notifyAtRest, notifyMoved } from "./at-rest-listeners.ts";
+export { onContentAtRest } from "./at-rest-listeners.ts";
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync } from "node:fs";
 import { open as openFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -159,7 +161,8 @@ export type ContentEncryptionMode = "on" | "off";
  * room or an unowned thread), and whether it is confidential (its own key,
  * wrapped under the owner's). Null: not known yet (the store is loading);
  * the row is written plain and the migration seals it later. */
-export type ContentOwnerResolver = (threadId: string) => { owner: string; confidential: boolean } | null;
+/** `gone`: no such thread any more, so nothing of it moves to the workspace. */
+export type ContentOwnerResolver = (threadId: string) => { owner: string; confidential: boolean; gone?: boolean } | null;
 
 export interface ContentEncryptionOptions {
   mode: ContentEncryptionMode;
@@ -169,7 +172,7 @@ export interface ContentEncryptionOptions {
   others?: KekProvider[];
   resolveOwner?: ContentOwnerResolver;
   /** Whose key a bot's memory takes (server/encryption/content-at-rest.ts): its owner
-   * on an organization server, else the workspace. */
+   * on an organization server, else the workspace; null: no such bot any more. */
   resolveBotOwner?: (botId: string) => string | null;
   /** background migration on timers (tests drive it by hand) */
   autoMigrate?: boolean;
@@ -184,15 +187,6 @@ let configured: ContentEncryptionOptions | null = null;
 let ring: ContentKeyring | null = null;
 let ownerOf: ContentOwnerResolver = () => ({ owner: WORKSPACE_OWNER, confidential: false });
 let botOwnerOf: (botId: string) => string | null = () => WORKSPACE_OWNER;
-/** Files and logs sealed outside this database (server/encryption/content-at-rest.ts):
- * told when the settings or a key change, and before an owner's keys go. */
-interface AtRestListener {
-  changed(): void;
-  beforeErase?(owner: string, keyIds: readonly string[]): void;
-  /** threads (and bots) whose content takes another key now */
-  moved?(threadIds: readonly string[], botIds: readonly string[], retired: readonly string[]): void;
-}
-const atRestListeners = new Set<AtRestListener>();
 /** thread id -> the key its new rows are sealed with */
 const bindings = new Map<string, LiveKey>();
 interface PendingIndex {
@@ -225,7 +219,6 @@ function keyring(): ContentKeyring {
 /** Called once at startup (server/index.ts) and by tests. */
 export function configureContentEncryption(options: ContentEncryptionOptions): void {
   configured = options;
-  ring?.reset();
   ring = null;
   bindings.clear();
   if (options.resolveOwner) ownerOf = options.resolveOwner;
@@ -233,18 +226,6 @@ export function configureContentEncryption(options: ContentEncryptionOptions): v
   migration.dirty = true;
   scheduleMigration();
   notifyAtRest();
-}
-
-function notifyAtRest(): void {
-  for (const listener of atRestListeners) {
-    try { listener.changed(); } catch { /* a listener never breaks a key change */ }
-  }
-}
-
-/** server/encryption/content-at-rest.ts registers itself here. */
-export function onContentAtRest(listener: AtRestListener): () => void {
-  atRestListeners.add(listener);
-  return () => atRestListeners.delete(listener);
 }
 
 /** Whether new content is sealed (SAGAX_CONTENT_ENCRYPTION, the server
@@ -270,18 +251,19 @@ export function contentKeyForOwner(owner: string): LiveKey | null {
   try { return keyring().ownerKey(owner); } catch { return null; }
 }
 
-export function journalTransferKey(owner: string): LiveKey {
-  return keyring().journalTransferKey(owner);
-}
-
 /** The key a bot's memory takes: its owner's (organization server), else
  * the workspace's. */
 export function contentKeyForBot(botId: string): LiveKey | null {
-  return contentKeyForOwner(contentOwnerOfBot(botId));
+  let owner: string | null;
+  try { owner = botOwnerOf(botId); } catch { owner = null; }
+  return contentKeyForOwner(owner || WORKSPACE_OWNER);
 }
 
-export function contentOwnerOfBot(botId: string): string {
-  try { return botOwnerOf(botId) || WORKSPACE_OWNER; } catch { return WORKSPACE_OWNER; }
+/** Whose a thread or a bot is now, null once it is gone. Throws while that cannot be told. */
+export function contentPlacedOwner(scope: { thread: string } | { bot: string }): string | null {
+  if ("bot" in scope) return botOwnerOf(scope.bot) || null;
+  const now = ownerOf(scope.thread);
+  return now && !now.gone ? now.owner : null;
 }
 
 /** Whose a thread's content is now (its person, its bot's owner, the
@@ -577,8 +559,10 @@ export function contentOwnerChanged(threadIds: readonly string[], botIds: readon
   }
   const ringNow = keyring();
   flushContentIndex();
-  const retired: string[] = [];
   for (const threadId of threadIds) {
+    // a confidential thread's own key stays readable until nothing needs it, but no longer answers for the thread,
+    // which gets a new one under its new owner. A key that does not open now leaves the thread as it is
+    if (!ringNow.retireThreadKey(threadId)) continue;
     // read everything under the old key first
     const rows = db().prepare("SELECT rowid, json, sealed, key_id, id FROM messages WHERE thread_id = ?").all(threadId) as unknown as Array<StoredRow & { rowid: number }>;
     const messages: Array<{ rowid: number; message: Message }> = [];
@@ -593,13 +577,6 @@ export function contentOwnerChanged(threadIds: readonly string[], botIds: readon
       try { plain = openTextField("followup", row.id, row.payload); } catch { plain = null; }
       if (plain !== null) followups.push({ rowid: row.rowid, id: row.id, plain });
     }
-    // a confidential thread's own key stays readable (in memory) until the end,
-    // but no longer answers for the thread: it gets a new one under its new owner
-    const own = ringNow.threadKeyId(threadId);
-    if (own) {
-      db().prepare("UPDATE content_keys SET thread_id = ? WHERE key_id = ?").run(`retired:${own}`, own);
-      retired.push(own);
-    }
     bindings.delete(threadId);
     db().prepare("DELETE FROM thread_keys WHERE thread_id = ?").run(threadId);
     transaction(() => {
@@ -610,29 +587,33 @@ export function contentOwnerChanged(threadIds: readonly string[], botIds: readon
     });
   }
   flushContentIndex();
-  for (const listener of atRestListeners) {
-    try { listener.moved?.(threadIds, botIds, retired); } catch { /* the migration finishes what this could not */ }
-  }
-  if (retired.length) ringNow.destroyKeys(retired);
+  notifyMoved(threadIds, botIds);
+  destroyRetiredThreadKeys();
   migration.dirty = true;
   scheduleMigration();
   notifyAtRest();
 }
 
+/** The keys threads left behind at a change of hands go once their lines moved; tried again after each at-rest pass. */
+export function destroyRetiredThreadKeys(): void {
+  const keyIds = handle ? keyring().retiredThreadKeyIds() : [];
+  if (!keyIds.length) return;
+  const needed = keyring().withParents(keysStillNeeded(null, keyIds));
+  keyring().destroyKeys(keyIds.filter((id) => !needed.has(id)));
+  checkpointSoon();
+}
+
 /** Cryptographic erasure of a person (Loi 25): their content keys and the
  * confidential-thread keys under them are destroyed, with every row still
  * sealed under one. A thread that is still someone else's (a bot that
- * changed hands) is first re-sealed under its current owner. */
-export function eraseContentOwner(owner: string): { keys: number; rows: number } {
+ * changed hands) is first re-sealed under its current owner. `waiting`: keys
+ * kept because something of someone else's could not be; call it again. */
+export function eraseContentOwner(owner: string): { keys: number; rows: number; waiting: number } {
   const ringNow = keyring();
   const keyIds = ringNow.ownerKeyIds(owner);
-  if (!keyIds.length) return { keys: 0, rows: 0 };
+  // no key yet: only the lines that wait in memory for one
+  if (!keyIds.length) { keysStillNeeded(owner, []); return { keys: 0, rows: 0, waiting: 0 }; }
   flushContentIndex();
-  // files and logs first: what still belongs to someone else is re-sealed
-  // under that key, the rest goes with the key
-  for (const listener of atRestListeners) {
-    try { listener.beforeErase?.(owner, keyIds); } catch { /* erasure goes on: the key still goes */ }
-  }
   const placeholders = keyIds.map(() => "?").join(", ");
   // every thread with something under these keys: rows, a key binding, a queued follow-up
   const threads = new Set((db().prepare(`SELECT DISTINCT thread_id FROM messages WHERE key_id IN (${placeholders}) UNION SELECT thread_id FROM thread_keys WHERE key_id IN (${placeholders})`).all(...keyIds, ...keyIds) as Array<{ thread_id: string }>).map((row) => row.thread_id));
@@ -645,9 +626,12 @@ export function eraseContentOwner(owner: string): { keys: number; rows: number }
   const moved = [...threads].filter((threadId) => {
     let current: ReturnType<ContentOwnerResolver>;
     try { current = ownerOf(threadId); } catch { current = null; }
-    return Boolean(current && current.owner !== owner);
+    return Boolean(current && !current.gone && current.owner !== owner);
   });
   if (moved.length) contentOwnerChanged(moved);
+  // then files and logs, lines waiting in memory included (even with no key yet)
+  const needed = ringNow.withParents(keysStillNeeded(owner, keyIds));
+  const goes = keyIds.filter((id) => !needed.has(id));
   let rows = 0;
   writeFollowups((connection) => {
     connection.exec("PRAGMA secure_delete = ON");
@@ -655,7 +639,7 @@ export function eraseContentOwner(owner: string): { keys: number; rows: number }
       rows = Number(connection.prepare(`DELETE FROM messages WHERE key_id IN (${placeholders})`).run(...keyIds).changes);
       connection.prepare(`DELETE FROM memory_files WHERE key_id IN (${placeholders})`).run(...keyIds);
       connection.prepare(`DELETE FROM thread_keys WHERE key_id IN (${placeholders})`).run(...keyIds);
-      ringNow.destroyKeys(keyIds);
+      ringNow.destroyKeys(goes);
     } finally { connection.exec("PRAGMA secure_delete = OFF"); }
   });
   // rows of many threads went with the key: the next upload-shaped query
@@ -663,7 +647,7 @@ export function eraseContentOwner(owner: string): { keys: number; rows: number }
   attachmentNameIndex.reset();
   for (const [threadId, key] of bindings) if (keyIds.includes(key.keyId)) bindings.delete(threadId);
   checkpointSoon();
-  return { keys: keyIds.length, rows };
+  return { keys: goes.length, rows, waiting: keyIds.length - goes.length };
 }
 
 function rewriteRow(rowid: number, threadId: string, message: Message): void {

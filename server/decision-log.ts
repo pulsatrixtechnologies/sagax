@@ -31,7 +31,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { writeFileAtomic } from "./atomic.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { appendFile, mkdir, readdir, stat, unlink } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import type { AutoVerdictSource } from "./approvals/auto-approve.ts";
 import { DATA_DIR } from "./config.ts";
@@ -202,6 +202,7 @@ registerSealedLog({
   projection: (record) => ({ at: record.at, threadId: record.threadId, botId: record.botId, decision: record.decision, source: record.source }),
   // the chain of hashes holds no content and its readers read it line by line
   plainFiles: ["chain.ndjson"],
+  afterRetry: (file, lines) => linkLanded(dirname(dirname(file)), lines),
 });
 const LEGACY_FILE = "decisions.ndjson";
 const MONTH_FILE = /^(\d{4})-(\d{2})\.ndjson$/;
@@ -303,10 +304,8 @@ export function scrubThreadDecisions(dataDir: string, threadId: string, scrubs: 
         if (changed !== previousCount) {
           // the untouched lines stay as they are, except a block's own lines,
           // which are rewritten with it (every line of a touched block opened)
-          const held: (string | null)[] = [];
-          const out = rewriteScrubbed(file, raw, lines, reader, held);
+          const out = rewriteScrubbed(file, raw, lines, reader);
           writeFileAtomic(file, out.join("\n"), { mode: 0o600 });
-          pendingLog.replaced(file, out, held);
         }
       });
     }
@@ -323,7 +322,7 @@ export function scrubThreadDecisions(dataDir: string, threadId: string, scrubs: 
 /** A month file with some rows scrubbed (`changed[i]`, the plain row, or
  * null to keep line i): a sealed block that holds a scrubbed row is sealed
  * again whole, every other line stays byte for byte. */
-function rewriteScrubbed(file: string, raw: readonly string[], changed: ReadonlyArray<string | null>, reader: LogReader, held: (string | null)[]): string[] {
+function rewriteScrubbed(file: string, raw: readonly string[], changed: ReadonlyArray<string | null>, reader: LogReader): string[] {
   const out: string[] = [];
   for (let i = 0; i < raw.length;) {
     const line = raw[i]!;
@@ -341,12 +340,12 @@ function rewriteScrubbed(file: string, raw: readonly string[], changed: Readonly
         try { original = reader.raw(raw, k) ?? null; } catch { original = null; }
       }
       if (original === null) continue;
-      held[out.length + originals.length] = original;
       originals.push(original);
       try { records.push(JSON.parse(original) as Record<string, unknown>); } catch { records.push({}); }
     }
-    // a row whose own key is missing waits under the workspace's, as an appended one
-    out.push(...sealLogLines(file, records, originals, undefined, { shared: true }));
+    // a row whose own key is missing waits under the workspace's, as an appended one; with that one missing too
+    // the rows keep the key they had. None of them leaves the file
+    out.push(...sealLogLines(file, records, originals, undefined, { shared: true, onDisk: reader.keyIdOf(raw, i) }));
     i = end + 1;
   }
   return out;
@@ -449,16 +448,37 @@ export function sealedDecisionSources(dataDir: string): JournalSealFields[] {
   return sources(dataDir).flatMap((path) => readRows(path).map(decisionSealFields));
 }
 
+/** Rows that waited in memory and are in their file now, not linked yet. */
+const landed = new Map<string, DecisionRow[]>();
+
+/** Link rows into the chain, the ones that waited first: a row is linked once it is in its file. Runs in the write queue. */
+async function linkRows(dataDir: string, written: readonly DecisionRow[]): Promise<void> {
+  const rows = [...(landed.get(dataDir) ?? []), ...written];
+  landed.delete(dataDir);
+  if (!rows.length) return;
+  let prev = lastChainHash(dataDir);
+  const links = rows.map((row) => {
+    const link = sealLink(prev, decisionSealFields(row));
+    prev = link.hash;
+    return `${JSON.stringify(link)}\n`;
+  });
+  await appendFile(chainFile(dataDir), links.join(""), { mode: 0o600 });
+}
+
+function linkLanded(dataDir: string, lines: readonly string[]): void {
+  landed.set(dataDir, [...(landed.get(dataDir) ?? []), ...lines.map((line) => JSON.parse(line) as DecisionRow)]);
+  inWriteQueue(dataDir, () => linkRows(dataDir, []));
+}
+
 async function writeDecision(dataDir: string, record: DecisionRow): Promise<void> {
   const at = new Date(record.at);
   await mkdir(join(dataDir, DIR), { recursive: true, mode: 0o700 });
   const file = decisionFileFor(dataDir, at);
-  const link = sealLink(lastChainHash(dataDir), decisionSealFields(record));
-  // while its conversation's key is missing a row waits under the workspace's
+  // while its conversation's key is missing a row waits under the workspace's, or in memory with that one missing too
   const sealed = prepareLogAppend(file, [record as unknown as Record<string, unknown>]);
   if (!sealed) return;
-  if (sealed?.length) await appendLog(file, sealed.join("\n") + "\n", { mode: 0o600 });
-  await appendFile(chainFile(dataDir), JSON.stringify(link) + "\n", { mode: 0o600 });
+  if (sealed.length) await appendLog(file, sealed.join("\n") + "\n", { mode: 0o600 });
+  await linkRows(dataDir, sealed.length ? [record] : []);
   if (at.getTime() - (lastPrune.get(dataDir) ?? 0) >= PRUNE_EVERY_MS) {
     lastPrune.set(dataDir, at.getTime());
     await pruneDecisions(dataDir, retentionDays(), at);
@@ -480,11 +500,15 @@ export function appendDecision(dataDir: string, row: Omit<DecisionRow, "at">): v
   // Redact now, not when the queue drains: the row is what was true at the
   // moment of the decision.
   const record = redactSecrets({ at: new Date().toISOString(), ...row, ...(actor ? { actor } : {}), ...(via ? { via } : {}) }) as DecisionRow;
+  inWriteQueue(dataDir, () => writeDecision(dataDir, record));
+}
+
+/** Serialize appends (and the occasional prune) per directory, so two
+ * simultaneous approvals keep their decision order. */
+function inWriteQueue(dataDir: string, work: () => Promise<void>): void {
   const previous = writeQueues.get(dataDir) ?? Promise.resolve();
-  // Serialize appends (and the occasional prune) per directory, so two
-  // simultaneous approvals keep their decision order.
   const queued = previous
-    .then(() => writeDecision(dataDir, record))
+    .then(work)
     .catch(() => {
       /* logging must never take down the fold */
     });

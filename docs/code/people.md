@@ -505,6 +505,8 @@ one person. `KEPT_PLACES` there says what stays and why.
   can no longer read them from the roster or from their settings. The file
   names every person whose deletion started: a start goes on with each
   (`eraseAccountsAlreadyErased`, `server/index-leaves/personStores.ts`).
+  When only their content keys wait (someone else's lines are still under
+  them), `finishKeyErasures` there also tries again while the server runs.
 - Work a stop interrupted goes on at the next start only for a person who has
   an account (`server/people/person-gone.ts`, erased or being erased): the
   runtime's rows of before the start (`coordinatorValidate`), cut turns and

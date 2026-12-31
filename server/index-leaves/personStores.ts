@@ -16,6 +16,8 @@ import { forgetPersonSectionContexts } from "../rooms/section-context.ts";
 import { forgetToolKeepPerson } from "../tools/tool-keep.ts";
 import { browserSessionId } from "../browser/browser-engine.ts";
 import { attachmentInUse } from "./attachmentSeenBy.ts";
+import { keysWaiting } from "./erasePersonDataNow.ts";
+import { onKeyWaitRetry } from "../encryption/content-at-rest.ts";
 
 export type Host = Record<string, any>;
 
@@ -93,11 +95,24 @@ export function createPersonStores(getHost: () => Host, serverStores: () => Serv
     };
   }
 
+  /** After an at-rest pass (a key that came back asks for one): the keys a deletion could not destroy yet. Once they
+   * are gone the deletion runs again and finishes. An account in use again is left to the next start. */
+  function finishKeyErasures(): void {
+    const host = getHost();
+    for (const person of keysWaiting) {
+      if (host.personErasures.has(person) || host.principals.byId(person)?.erasedAt === undefined) continue;
+      try { if (host.eraseContentOwner(person).waiting) continue; } catch { continue; }
+      keysWaiting.delete(person);
+      void host.deletePersonData(person).catch(host.reportBackgroundError);
+    }
+  }
+
   /** Once per start: a deletion a stop of the server cut goes on from what it kept
    * (server/people/account-erasure-pending.ts), and an account erased by an earlier release loses what that
    * release left behind (the same deletion again; it finds nothing else). */
   async function eraseAccountsAlreadyErased(): Promise<void> {
     const host = getHost();
+    onKeyWaitRetry(finishKeyErasures);
     for (const person of new PendingErasures(host.DATA_DIR).people()) {
       // marked erased already: the pass below takes it
       if (host.principals.byId(person)?.erasedAt !== undefined) continue;

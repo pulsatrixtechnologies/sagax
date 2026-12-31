@@ -362,8 +362,12 @@ the other rows of its block still wait for.
 
 When neither key is available, the server keeps the serialized rows in
 memory. Retries start after half a second and double up to 30 seconds.
-A key notification resets the delay. A rewrite or partial recovery reserves
-empty lines for rows still waiting, so they keep their position. Across all
+A key notification resets the delay. Only new rows wait there: a row the file
+holds already never leaves it for the queue. In a log of several people, a
+partial recovery reserves empty lines for the rows still waiting, so they keep
+their position. A decision joins the chain of hashes once its row is in the
+file. A row remembers whose it is: once its conversation is deleted it takes
+that person's key only, never the workspace's. Across all
 logs the queue holds at most 4,096 rows and 8 MiB of text (two bytes per
 UTF-16 code unit, including each row's file path). A row that would exceed
 either limit is dropped. Stopping the server loses any rows still waiting.
@@ -383,18 +387,14 @@ queued follow-ups, event and native logs, decision rows, the attachments its
 messages show (under the new owner's key, never a confidential thread's own:
 another thread may show them) and, for a bot that changed owner, its memory
 and its memory journal.
-A confidential thread's old key is destroyed once nothing is under it. A key
-not available at that moment (Key Vault creating the new owner's) leaves
-that content in the clear, never under the old owner's key; its event and
-native logs, its decision rows and a bot's memory journal wait under the
-workspace's key. If neither replacement key opens, existing journal blocks
-stay sealed under their original key across restarts. Before that key is
-destroyed, rows assigned to another person are sealed again if possible.
-If neither key opens at erasure, the keyring generates a separate key
-for the recipient and wraps it with the configured provider. The rows
-stay sealed on disk outside the append queue. Until the provider finishes
-wrapping, the transfer key exists only in memory. A stop in that interval
-can make the blocks unreadable. Deleting a bot clears its queued entries.
+A confidential thread's old key is destroyed once nothing that stays is under
+it. A key not available at that moment (Key Vault creating the new owner's)
+leaves that content in the clear, never under the old owner's key; its event
+and native logs, its decision rows and a bot's memory journal wait under the
+workspace's key. If neither key opens, each line stays in its file as it is:
+sealed under its earlier key, or plain if it dates from before encryption.
+The background pass moves it once a key opens. A line of a conversation or a
+bot that is gone keeps its earlier key, and goes with it.
 
 **Erasure**: a person's erasure destroys their keys, so their bots' memory,
 their uploads and the lines of their threads that are still sealed under
@@ -405,6 +405,19 @@ else under its new owner's key, and an upload another conversation still
 shows under the workspace's. Deleting a bot removes its workspace, journal
 and index rows; deleting a thread removes its logs; a confidential thread's
 own key goes with it.
+
+A key is destroyed only after everything that stays has left it, on the disk:
+the lines, memory or uploads of someone else are re-sealed first. When their
+key and the workspace's are both closed, or the file cannot be written, the
+key is kept and the deletion is not complete (`eraseContentOwner` answers
+`waiting`): the request answers `account_deletion_pending`, the person stays
+in `account-erasures.json`, and the erasure is tried again after a background
+pass when a key changed (or every 5 minutes) and at each start. A key a vault
+reset retired does not hold an erasure back. The person's rows in
+`messages.db` and what waited of theirs in memory go at the first try. Until
+the key goes, the decision rows of their deleted conversations still open for
+the server, and so for an administrator's journal; everything else of theirs
+is removed by the other steps of the deletion.
 
 **Backups**: the archive carries these files and logs in the clear, inside
 its password encryption (`exportPlainCopy`), with the keys the server hands

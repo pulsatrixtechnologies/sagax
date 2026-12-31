@@ -9,6 +9,9 @@ import { setImmediate as yieldLoop } from "node:timers/promises";
 import { erasePersonThreads } from "./erasePersonThreads.ts";
 export type Host = Record<string, any>;
 
+/** People whose deletion waits for their content keys (finishKeyErasures, personStores.ts). */
+export const keysWaiting = new Set<string>();
+
 export function createErasePersonDataNow(getHost: () => Host): any {
 async function erasePersonDataNow(principalId: string): Promise<{ bots: number; threads: number }> {
   const host = getHost();
@@ -96,7 +99,10 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
   try { host.credentialVault.drop(person); } catch (error) { console.warn(`account deletion: credential vault not removed: ${String(error)}`); }
   // their content keys: whatever is still sealed under them never opens again
   // (the inventory below removes the files themselves)
-  try { host.eraseContentOwner(person); } catch (error) { console.warn(`account deletion: content keys not destroyed: ${error instanceof Error ? error.message : "unknown"}`); }
+  // A key someone else's lines are still under waits for them to take another: the deletion is not complete until then
+  let keysLeft = false;
+  try { keysLeft = host.eraseContentOwner(person)?.waiting > 0; } catch (error) { keysLeft = true; console.warn(`account deletion: content keys not destroyed: ${error instanceof Error ? error.message : "unknown"}`); }
+  if (keysLeft) keysWaiting.add(person); else keysWaiting.delete(person);
   step("keys");
   host.presence.forget(principalId);
   host.viewerBotOverrideStore.remove(principalId);
@@ -144,6 +150,7 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
   host.principals.eraseMergedInto(person);
   host.principals.erase(person);
   step("erased");
+  if (keysLeft) failed.push("content-keys");
   if (botsLeft || failed.length) {
     throw new Error(`account deletion is not complete (${botsLeft} bot(s) kept, not erased: ${failed.join(", ") || "none"}); it is tried again`);
   }

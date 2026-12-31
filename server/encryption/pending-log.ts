@@ -3,17 +3,25 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
+import { WORKSPACE_OWNER } from "./content-keys.ts";
 
 const INITIAL_DELAY = 500;
 const MAX_DELAY = 30_000;
 const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_ROWS = 4096;
-type Row = { line: string; index?: number };
+/** `owner`: whose the line was while its conversation or bot was there. */
+type Row = { line: string; owner: string; index?: number };
 type Writer = {
   busy(file: string): boolean;
   forgotten(file: string): boolean;
-  seal(file: string, lines: string[]): string[];
-  written(file: string, lines: string[], data: string): void;
+  /** Whose the line is now; null: its conversation or bot is gone. */
+  owner(file: string, line: string): string | null;
+  /** One physical line per row, empty while its key is missing. */
+  seal(file: string, rows: readonly { line: string; owner: string }[]): string[];
+  /** `data` was appended (an empty line where a row still waits). */
+  appended(file: string, lines: string[], data: string): void;
+  /** These lines are in the file now, appended or in the place kept for them. */
+  landed(file: string, lines: string[]): void;
 };
 const cost = (file: string, line: string) => 2 * (file.length + line.length);
 
@@ -47,8 +55,6 @@ export class PendingLog {
     this.bytes += size;
     this.count++;
     const rows = this.files.get(file) ?? [];
-    // A slice from a rewrite must not retain an entire opened block.
-    if (row.index !== undefined) row.line = Buffer.from(row.line, "utf16le").toString("utf16le");
     rows.push(row);
     this.files.set(file, rows);
     this.schedule();
@@ -62,22 +68,20 @@ export class PendingLog {
       if (!result.includes("")) return result;
     }
     let dropped = false;
-    for (const line of lines) if (!this.hold(file, { line })) dropped = true;
+    for (const line of lines) if (!this.hold(file, { line, owner: this.writer.owner(file, line) ?? WORKSPACE_OWNER })) dropped = true;
     return dropped ? null : [];
   }
 
-  // A rewrite reserves an empty physical line at each waiting row's position.
-  // Register it only after the atomic replacement succeeded.
-  replaced(file: string, output: string[], originals: readonly (string | null)[]): void {
-    output.forEach((line, index) => {
-      const original = originals[index];
-      if (!line && original) this.hold(file, { line: original, index });
-    });
+  /** Something changed hands: a row is its new owner's from now on. */
+  refresh(): void {
+    for (const [file, rows] of this.files) for (const row of rows) row.owner = this.writer.owner(file, row.line) ?? row.owner;
   }
 
-  discard(matches: (file: string, line: string) => boolean): void {
+  /** What waits of an erased person goes, their conversations gone or not. */
+  discard(owner: string): void {
+    this.refresh();
     for (const [file, rows] of this.files) {
-      const removed = rows.filter((row) => matches(file, row.line));
+      const removed = rows.filter((row) => row.owner === owner);
       if (removed.length) this.release(file, removed);
     }
   }
@@ -125,21 +129,21 @@ export class PendingLog {
     if (slots.length) {
       if (!existsSync(file)) return this.forget(file);
       // Slots need independent blocks: intervening rows can belong to other keys.
-      const ready = slots.map((row) => ({ row, sealed: this.writer.seal(file, [row.line])[0] }))
+      const ready = slots.map((row) => ({ row, sealed: this.writer.seal(file, [row])[0] }))
         .filter(({ sealed }) => sealed);
       if (ready.length) {
         const disk = readFileSync(file, "utf8").split("\n");
-        for (const { row, sealed } of ready) {
-          if (disk[row.index!] === "") disk[row.index!] = sealed!;
-        }
+        const placed = ready.filter(({ row }) => disk[row.index!] === "");
+        for (const { row, sealed } of placed) disk[row.index!] = sealed!;
         writeFileAtomic(file, disk.join("\n"), { mode: 0o600 });
         this.release(file, ready.map(({ row }) => row));
+        this.writer.landed(file, placed.map(({ row }) => row.line));
       }
     }
     const appends = rows.filter((row) => row.index === undefined);
     if (!appends.length) return;
     const lines = appends.map((row) => row.line);
-    const sealed = this.writer.seal(file, lines);
+    const sealed = this.writer.seal(file, appends);
     if (!sealed.some(Boolean)) return;
     // Different owners can recover independently in a monthly log. Leave
     // empty slots for those still waiting, preserving the original order.
@@ -149,7 +153,8 @@ export class PendingLog {
     appendFileSync(file, data, { mode: 0o600 });
     appends.forEach((row, i) => { if (!sealed[i]) row.index = first + i; });
     this.release(file, appends.filter((row) => row.index === undefined));
-    this.writer.written(file, partial ? lines.map((line, i) => sealed[i] ? line : "") : lines, data);
+    this.writer.appended(file, lines.map((line, i) => sealed[i] ? line : ""), data);
+    this.writer.landed(file, lines.filter((_line, i) => sealed[i]));
   }
 
   private release(file: string, done: Row[]): void {

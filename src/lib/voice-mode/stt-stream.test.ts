@@ -632,3 +632,58 @@ it.each<[string, string[], string]>([
     transcriber.close();
   }
 });
+
+// Each space can stay inside a chunk, start a chunk, or start a chunk
+// whose first letter the recognizer capitalized.
+function* partitions(words: string[], parts: string[] = []): Generator<string[]> {
+  const [word, ...rest] = words;
+  if (!word) {
+    yield parts;
+    return;
+  }
+  if (parts.length) yield* partitions(rest, [...parts.slice(0, -1), parts.at(-1) + " " + word]);
+  yield* partitions(rest, [...parts, word]);
+  const capital = word[0]!.toUpperCase() + word.slice(1);
+  if (capital !== word) yield* partitions(rest, [...parts, capital]);
+}
+
+it.each([
+  ["en", "the server is, um, down.", "the server is down."],
+  ["en", "the logs and uh, nothing.", "the logs and nothing."],
+  ["en", "Um I think so.", "I think so."],
+  ["en", "Uh I don't know.", "I don't know."],
+  ["en", "Um I'm here.", "I'm here."],
+  ["en", "Uh I’ll go.", "I’ll go."],
+  ["en", "Mr. Um called.", "Mr. Um called."],
+  ["en", "Er Wang joined.", "Er Wang joined."],
+  ["en", "Plan B. Um, we wait.", "Plan B. Um, we wait."],
+  ["en", "Um Ian called.", "Um Ian called."],
+  ["fr", "M. Hum a appelé.", "M. Hum a appelé."],
+  ["fr", "On est 5, euh 6.", "On est 5, 6."],
+  ["fr", "On est 5, euh, 6.", "On est 5, 6."],
+  ["fr", "le, euh… billet", "le billet"],
+  ["fr", "le, euh, billet", "le billet"],
+  ["de", "Er kommt um acht Uhr.", "Er kommt um acht Uhr."],
+  ["nl", "Er komt er een.", "Er komt er een."],
+  ["da", "Han er her.", "Han er her."],
+  ["pt", "Quero um, não dois.", "Quero um, não dois."],
+  ["ca", "Que heu fet avui?", "Que heu fet avui?"],
+])("keeps whole-utterance words and punctuation at every %s split of %s", (language, text, expected) => {
+  const whole = stripDictationFillers([{ text, language }]);
+  expect(whole).toBe(expected);
+  for (const chunks of partitions(text.split(" "))) {
+    const result = stripDictationFillers(chunks.map((part) => ({ text: part, language })));
+    // Read casing in order from the input. A surviving word may have
+    // lost a paired comma, and the same word can occur twice.
+    const input = chunks.join(" ").split(" ");
+    const surviving = whole.split(" ").map((word) => {
+      while (input.length) {
+        const source = input.shift()!;
+        if (source.toLowerCase() === word.toLowerCase()) return source;
+        if (source.toLowerCase() === word.toLowerCase() + ",") return source.slice(0, -1);
+      }
+      throw new Error("Missing word: " + word);
+    });
+    expect(result, JSON.stringify(chunks)).toBe(surviving.join(" "));
+  }
+});

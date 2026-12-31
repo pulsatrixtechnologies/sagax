@@ -174,7 +174,8 @@ function isFiller(word: string, before: string, after: string, language: string 
   const pronoun = language === "en" && /^\s+I(?:['’](?:m|d|ll|ve))?(?=$|[\s,;:.!?…])/.test(after);
   // Providers also capitalize a pause at a chunk boundary. Keep a
   // possible name inside a sentence unless the pause is marked.
-  if (capital && !opens && !(segmentStart && (/^[,…]/.test(after) || pronoun))) return false;
+  const betweenNumbers = /\p{N},\s*$/u.test(before) && /^\s+\p{N}/u.test(after);
+  if (capital && !opens && !(segmentStart && (/^[,…]/.test(after) || pronoun || betweenNumbers))) return false;
   if (capital && (/(?:^|\s)(?:\p{Lu}|Mr|Mrs|Ms|Dr|Prof|Rev|Mme|Mlle|Me|Dre|Pr|St)\.\s*$/u.test(before) || (!pronoun && /^\s+\p{Lu}/u.test(after)))) return false;
   if (UNIT_FILLERS.has(lower)) return capital && opens && /^(?:$|[,.\u2026])/.test(after);
   return FILLER_WORDS.any.has(lower)
@@ -186,7 +187,7 @@ function opensSentence(before: string): boolean {
 }
 
 /** The text around one removed sound, joined with clean punctuation. */
-function closeGap(before: string, after: string, capital: boolean): { before: string; after: string } {
+function closeGap(before: string, after: string, capital: boolean, pauseAtBoundary: boolean): { before: string; after: string } {
   const opens = opensSentence(before);
   if (opens) {
     // its own punctuation goes with it, and it hands its capital on
@@ -194,11 +195,12 @@ function closeGap(before: string, after: string, capital: boolean): { before: st
     return { before, after: capital ? rest.replace(/^\p{Ll}(?!\p{Ll}*\p{Lu})/u, (letter) => letter.toUpperCase()) : rest };
   }
   // its own comma, or the pause it trails into while the sentence goes on
-  const rest = after.replace(/^\s*(?:[,;:]+|(?:\.{2,}|\u2026)(?=\s*\p{Ll}))/u, "");
+  const pause = pauseAtBoundary || /^\s*(?:\.{2,}|…)(?=\s*\p{Ll})/u.test(after);
+  const rest = after.replace(pause ? /^\s*(?:\.{2,}|…)/ : /^\s*[,;:]+/, "");
   // A comma or trailing pause pairs with the preceding comma, except between numbers.
   const left = before.trimEnd();
   const numbers = /\p{N},$/u.test(left) && /^\s*\p{N}/u.test(rest);
-  const paired = left.endsWith(",") && !numbers && /^\s*(?:,|(?:\.{2,}|\u2026)(?=\s*\p{Ll}))/u.test(after);
+  const paired = left.endsWith(",") && !numbers && (pause || /^\s*,/.test(after));
   const kept = paired ? left.slice(0, -1).trimEnd() : left;
   // a sentence that ends here leaves no comma behind: "Tu viens, euh?"
   if (/^\s*(?:$|[.!?\u2026])/.test(rest)) return { before: kept.replace(/[\s,;:]+$/, ""), after: rest };
@@ -236,7 +238,12 @@ export function stripDictationFillers(parts: readonly DictationSegment[]): strin
       if (isFiller(found[0], whole.slice(0, found.index), whole.slice(WORD.lastIndex), parts[index]?.language, offset === start)) break;
     }
     if (!found) return whole.trim();
-    ({ before, after } = closeGap(whole.slice(0, found.index), whole.slice(found.index + found[0].length), found[0] !== found[0].toLowerCase()));
+    const tail = whole.slice(WORD.lastIndex);
+    // A capital on the next chunk need not mean a new sentence.
+    const segmentEnd = start + words[index]!.length;
+    const punctuation = raw.slice(raw.length - tail.length, segmentEnd);
+    const pauseAtBoundary = /^(?:\.{2,}|…)$/.test(punctuation) && /^\s+\p{Lu}/u.test(tail.slice(punctuation.length));
+    ({ before, after } = closeGap(whole.slice(0, found.index), tail, found[0] !== found[0].toLowerCase(), pauseAtBoundary));
   }
 }
 

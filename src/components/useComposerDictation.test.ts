@@ -81,6 +81,7 @@ const KEPT_ON_FRENCH = ["No heu vist que va ploure?", "The servers hum all night
 it.each<{ language: string; prefix?: string; announced?: string; locale?: string; heardPartial: string; heard: string; removeFillers?: boolean; partial: string; final: string }>([
   { language: "en", prefix: "the server is,", heardPartial: "um, do", heard: "um, down", partial: "the server is do", final: "the server is down" },
   { language: "fr", prefix: "On est 5,", heardPartial: "euh, 6", heard: "euh, 6.", partial: "On est 5, 6", final: "On est 5, 6." },
+  { language: "en", prefix: "the server is,", heardPartial: "Um, down", heard: "Um, down.", removeFillers: false, partial: "the server is, Um, down", final: "the server is, Um, down." },
   { ...EN, removeFillers: undefined, partial: "So the", final: "So the server is down." },
   { ...EN, removeFillers: true, partial: "So the", final: "So the server is down." },
   { ...EN, removeFillers: false, partial: "Um so the uh", final: "Um so the uh server is down." },

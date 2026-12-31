@@ -13,7 +13,8 @@ export class GithubPageFolder implements PageRemoteRepository {
   private readonly current: () => boolean;
 
   constructor(request: GithubRequest, repository: string, folder: string, current: () => boolean) {
-    if (!folder || folder === "." || folder === ".." || /[\\/%?#\x00-\x1f]/.test(folder)) throw Error("Invalid page folder");
+    // Only slugs and page ids produced by assignPageFolders.
+    if (!/^[A-Za-z0-9_\u0080-\uffff-]+$/.test(folder)) throw Error("Invalid page folder");
     this.request = request;
     this.folder = folder;
     this.current = current;

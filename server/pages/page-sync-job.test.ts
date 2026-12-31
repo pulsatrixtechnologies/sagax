@@ -1,4 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { GithubPageFolder, type GithubRequest } from "./page-github.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -36,7 +39,7 @@ function setup() {
     else files.set(path, Buffer.from(body.content, "base64").toString());
     return Response.json({});
   });
-  const connect = vi.fn(async (_person: string) => request);
+  const connect = vi.fn(async (_person: string): Promise<GithubRequest | undefined> => request);
   const open = () => new PageSyncJob({ dir, pages, store, connect });
   const job = open();
   job.settings.setRepository("one", "demo/book");
@@ -218,5 +221,122 @@ it("pulls consecutive remote edits without treating local formatting as an edit"
     expect(job.status("one").conflicts).toEqual([]);
     expect(pages.get(id)?.title).toBe("Title " + n);
     expect(store.sharedRows(id)).toEqual({ items: { a: n } });
+  }
+});
+
+it.each(["local", "remote"] as const)("waits for an explicit %s choice before applying a records deletion", async side => {
+  const { job, open, files, id, store } = setup();
+  store.put(id, "items", { id: "a", scope: "shared", by: "one", value: 1 });
+  job.settings.setPageChoice("one", id, { includeRecords: true });
+  await job.tick();
+  files.delete("notes/records.json");
+  await job.run("one");
+  const status = open().status("one");
+  expect(status.states[id].state).toBe("conflict");
+  expect(status.conflicts).toMatchObject([{ path: "records.json", remote: null }]);
+  const original = { items: { a: 1 } };
+  expect(store.sharedRows(id)).toEqual(original);
+  expect(await job.run("one", { ...status.conflicts[0], side })).toBe(true);
+  await open().tick();
+  expect(store.sharedRows(id)).toEqual(side === "local" ? original : {});
+  expect(files.has("notes/records.json")).toBe(side === "local");
+  expect(job.status("one").states[id].state).toBe("synced");
+});
+
+it("keeps both copies safe when a folder or the local page disappears", async () => {
+  const { job, open, files, id, pages, request } = setup();
+  await job.tick();
+  const saved = new Map(files);
+  files.clear();
+  expect(await job.run("one")).toBe(false);
+  expect(open().status("one").states[id].error).toBe("sync_failed");
+  expect(pages.content(id, 1)).toBe("first");
+  expect(files.size).toBe(0);
+  saved.forEach((content, path) => files.set(path, content));
+  pages.remove(id);
+  request.mockClear();
+  await open().tick();
+  expect(request).not.toHaveBeenCalled();
+  expect(files).toEqual(saved);
+});
+
+it("rejects paths outside managed files before any request", async () => {
+  const { request } = setup();
+  for (const folder of ["..", "../outside", "a\\b", "%2e%2e"]) {
+    expect(() => new GithubPageFolder(request, "demo/book", folder, () => true)).toThrow();
+  }
+  const repo = new GithubPageFolder(request, "demo/book", "notes", () => true);
+  await expect(repo.writeFile("notes", "../page.md", "test")).rejects.toThrow();
+  await expect(repo.load([".."])).rejects.toThrow();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("retries a broken HTTP upload, isolates connections and never returns provider errors", async () => {
+  const { job, open, pages, files, id, other, connect, request } = setup();
+  const origin = "https://api.github.com";
+  const seen = new Set<string>();
+  let interrupt = true;
+  let denied = false;
+  const server = createServer(async (req, res) => {
+    const path = req.url!;
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const who = path.startsWith("/repos/demo/book/") ? "one" : "two";
+    if (req.headers.authorization !== "Bearer sample-" + who) {
+      res.writeHead(401).end();
+      return;
+    }
+    seen.add(who);
+    if (denied) {
+      res.writeHead(403).end("sample-one");
+      return;
+    }
+    if (interrupt && req.method === "PUT" && path.endsWith("/page.md")) {
+      req.socket.destroy();
+      return;
+    }
+    const response = await request(origin + path.replace("/contents/notes/", "/contents/" + who + "/"), {
+      method: req.method, body: Buffer.concat(chunks).toString(),
+    });
+    res.writeHead(response.status).end(await response.text());
+  });
+  server.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string") throw Error("Missing address");
+    connect.mockImplementation(async person => (url, init) => {
+      if (!url.startsWith(origin + "/repos/")) throw Error("Unexpected endpoint");
+      return fetch("http://" + address.address + ":" + address.port + new URL(url).pathname, {
+        ...init, headers: { authorization: "Bearer sample-" + person },
+      });
+    });
+    await job.tick();
+    expect([...files.keys()]).toEqual(["one/meta.json"]);
+    expect(open().status("one").states[id].error).toBe("sync_failed");
+    interrupt = false;
+    job.settings.setRepository("two", "demo/second");
+    job.settings.setPageChoice("two", other, { synced: true });
+    await open().tick();
+    expect(seen).toEqual(new Set(["one", "two"]));
+    expect(files.get("one/page.md")).toBe("first");
+    expect(files.get("two/page.md")).toBe("first");
+    files.set("one/page.md", "updated");
+    expect(await job.run("one")).toBe(true);
+    expect(pages.content(id, 2)).toBe("updated");
+    expect(pages.content(other, 1)).toBe("first");
+    denied = true;
+    expect(await job.run("one")).toBe(false);
+    expect(job.status("one").error).toBe("sync_failed");
+    connect.mockRejectedValueOnce(Error("sample-one"));
+    expect(await job.run("one")).toBe(false);
+    expect(JSON.stringify(job.status("one"))).not.toContain("sample-one");
+    connect.mockResolvedValueOnce(undefined);
+    expect(await job.run("one")).toBe(false);
+    expect(open().status("one").error).toBe("github_disconnected");
+    expect(job.status("two").error).toBeNull();
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
   }
 });

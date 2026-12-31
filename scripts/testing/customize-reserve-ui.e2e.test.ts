@@ -319,6 +319,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
       for (const { zone, id } of group) {
         if (drawer) {
           await page.locator("[data-drawer-button]").click();
+          await page.locator("[data-drawer-scrim]").waitFor();
           expect(await page.locator("[data-ui-customize-toolbar]").isVisible()).toBe(false);
         }
         const key = zone + "/" + id;

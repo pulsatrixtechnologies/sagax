@@ -4103,7 +4103,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 }
 /* The open phone drawer owns the viewport. Closing it brings back the
    same trays, including Restore for any item just hidden in the drawer. */
-:root:has([data-drawer-scrim]) [data-ui-customize-chrome] { visibility: hidden; }
+:root:has([data-drawer-scrim]) [data-ui-customize-chrome] { display: none; }
 /* Keep the first Restore and the first open setting in view. At the
    12rem floor, leave 2.5rem for Save and .75rem for gaps and padding. */
 @media (min-height: 500px) {

@@ -16,7 +16,7 @@
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { HELPER_FRAME_JPEG } from "../../shared/remote-control.ts";
 import type { Message, Store } from "../store.ts";
@@ -34,7 +34,6 @@ import type { ControlAuditEvent, ControlProcess } from "./remote-control-session
 
 /** The enrolled computer and the person on the screen (the technician). */
 const HOST = `h_${"ab".repeat(16)}`;
-// This file runs on the machine clock: the enrolled computer's dates follow it, never a fixed calendar day.
 const DAY_MS = 24 * 60 * 60 * 1000;
 const INSTALLED_BY = "sub-installer";
 const PRINCIPAL = "tech";
@@ -46,7 +45,12 @@ const CODE = "K7QMNP";
 const HOUR = 60 * 60_000;
 
 const roots: string[] = [];
+beforeEach(() => {
+  // Keep session dates fixed across restarts while the opening loop uses real timers.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-21T12:00:00Z") });
+});
 afterEach(() => {
+  vi.useRealTimers();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
   delete process.env.SAGAX_TAILCAT_PATH;
 });

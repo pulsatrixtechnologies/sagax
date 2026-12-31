@@ -37,6 +37,8 @@ export interface LiveTranscriberOptions {
   threadId: () => string | undefined;
   /** #4100: what the hearing serves, for the usage ledger (`listening`) */
   purpose?: "listening";
+  /** Only dictation filters socket text. Uploads already use the language reported by the provider. */
+  dictation?: (text: string, language?: string) => string;
   /** injected in tests */
   socket?: (url: string) => WebSocket;
   transcribe?: typeof transcribeVoiceMode;
@@ -54,7 +56,7 @@ export interface LiveTranscriberOptions {
 interface Utterance {
   /** One entry per finalize, in audio order. OpenAI echoes these ids so
    * late results and probes cannot be mistaken for another turn. */
-  requests: Map<string, { text: string; final: boolean }>;
+  requests: Map<string, { text: string; final: boolean; dictated?: string }>;
   frames: Float32Array[];
   /** frames already sent on the socket */
   sent: number;
@@ -69,6 +71,10 @@ interface Utterance {
   lastChunk?: string;
   /** the latest interim, used when finalize never answers */
   interim?: string;
+  // Keep raw text for resend detection and timeouts. Only the composer
+  // sees the filtered chunks, each in its own spoken language.
+  dictated?: string;
+  interimLanguage?: string;
   /** frames already sent when the last finalize went out */
   closedAt?: number;
   /** a finalize is in flight for `closedAt` */
@@ -91,7 +97,7 @@ export interface Heard {
   failed?: boolean;
 }
 
-type Frame = { type: "ready"; key?: unknown; skipped?: unknown } | { type: "reconnected" } | { type: "transcript"; text: string; requestId?: string; final: boolean; speechFinal: boolean; confidence?: number; endOfTurnConfidence?: number } | { type: "error"; message: string };
+type Frame = { type: "ready"; key?: unknown; skipped?: unknown } | { type: "reconnected" } | { type: "transcript"; text: string; language?: string; requestId?: string; final: boolean; speechFinal: boolean; confidence?: number; endOfTurnConfidence?: number } | { type: "error"; message: string };
 
 /** After a finalize xAI can send again a final chunk it had already closed
  * (then the rest). Appended, that resend doubled the sentence ("Yeah, but I
@@ -240,6 +246,8 @@ export class LiveTranscriber {
     utterance.requests.clear();
     utterance.text = "";
     utterance.interim = undefined;
+    utterance.interimLanguage = undefined;
+    utterance.dictated = undefined;
     utterance.lastChunk = undefined;
     utterance.confidence = undefined;
     utterance.closedAt = undefined;
@@ -404,7 +412,10 @@ export class LiveTranscriber {
       }
       const fallback = utterance.text.trim() || utterance.interim?.trim() || "";
       if (fallback) {
-        if (!utterance.text.trim()) utterance.text = fallback;
+        if (!utterance.text.trim()) {
+          utterance.text = fallback;
+          utterance.dictated = this.options.dictation?.(fallback, utterance.interimLanguage);
+        }
         // its last words may still come: they belong to it, not the next turn
         if (!this.identified) this.draining += 1;
         this.settle(utterance);
@@ -463,19 +474,23 @@ export class LiveTranscriber {
       const segment = utterance.requests.get(frame.requestId)!;
       if (segment.final) return;
       segment.text = frame.text.trim();
+      segment.dictated = this.options.dictation?.(segment.text, frame.language);
       segment.final = frame.final && frame.speechFinal;
       // Each identified segment is cumulative; replace its partial, never
       // append it or deduplicate a repeated phrase in another segment.
       const parts: string[] = [];
+      const dictated: string[] = [];
       for (const part of utterance.requests.values()) {
         if (part.text) parts.push(part.text);
+        if (part.dictated) dictated.push(part.dictated);
         if (!part.final) break;
       }
       utterance.text = parts.join(" ");
+      if (this.options.dictation) utterance.dictated = dictated.join(" ");
       const pending = [...utterance.requests.values()].some((part) => !part.final);
       this.forcedFlush = !pending && segment.final && !utterance.discard;
       if (!utterance.discard && (!this.current || this.current === utterance)) {
-        for (const fn of Array.from(this.partialWatchers)) fn(utterance.text);
+        for (const fn of Array.from(this.partialWatchers)) fn(utterance.dictated ?? utterance.text);
       }
       utterance.probing = pending;
       if (pending || utterance.sent !== utterance.closedAt) return;
@@ -493,14 +508,22 @@ export class LiveTranscriber {
     const utterance = this.utterances.find((candidate) => !candidate.uploading);
     if (!utterance) return;
     this.endOfTurnConfidence = typeof frame.endOfTurnConfidence === "number" ? frame.endOfTurnConfidence : undefined;
+    const language = frame.language ?? utterance.interimLanguage;
     if (!frame.final) {
+      utterance.interimLanguage = language;
       utterance.interim = frame.text;
       utterance.forced = false;
       this.forcedFlush = false;
-      if (!utterance.discard) for (const fn of Array.from(this.partialWatchers)) fn(`${utterance.text} ${frame.text}`.trim());
+      const tail = this.options.dictation?.(frame.text, language) ?? frame.text;
+      if (!utterance.discard) for (const fn of Array.from(this.partialWatchers)) fn(`${utterance.dictated ?? utterance.text} ${tail}`.trim());
       return;
     }
+    utterance.interimLanguage = undefined;
     if (frame.text.trim() && !resentChunk(utterance, frame.text)) {
+      if (this.options.dictation) {
+        const chunk = this.options.dictation(frame.text, language);
+        utterance.dictated = `${utterance.dictated ?? ""} ${chunk}`.trim();
+      }
       utterance.lastChunk = frame.text.trim();
       utterance.text = `${utterance.text} ${frame.text.trim()}`.trim();
       if (typeof frame.confidence === "number") utterance.confidence = Math.min(utterance.confidence ?? 1, frame.confidence);
@@ -508,7 +531,7 @@ export class LiveTranscriber {
     const forced = utterance.probing === true;
     if (forced) utterance.forced = true;
     this.forcedFlush = forced && !utterance.discard;
-    if (!utterance.discard) for (const fn of Array.from(this.partialWatchers)) fn(utterance.text);
+    if (!utterance.discard) for (const fn of Array.from(this.partialWatchers)) fn(utterance.dictated ?? utterance.text);
     // A final chunk is one xAI will not revise, not the end of the
     // utterance: after a finalize, xAI can still send the chunk it had
     // already closed, then the rest. Only speech_final (the answer to the
@@ -528,7 +551,8 @@ export class LiveTranscriber {
     const index = this.utterances.indexOf(utterance);
     if (index < 0) return;
     this.utterances.splice(index, 1);
-    utterance.resolve?.(utterance.discard ? { text: "" } : utterance.failed ? { text: "", failed: true } : { text: utterance.text.trim(), ...(utterance.confidence !== undefined ? { confidence: utterance.confidence } : {}) });
+    const text = utterance.uploading ? utterance.text : utterance.dictated ?? utterance.text;
+    utterance.resolve?.(utterance.discard ? { text: "" } : utterance.failed ? { text: "", failed: true } : { text: text.trim(), ...(utterance.confidence !== undefined ? { confidence: utterance.confidence } : {}) });
     utterance.resolve = undefined;
   }
 
@@ -542,7 +566,12 @@ export class LiveTranscriber {
     const transcribe = this.options.transcribe ?? transcribeVoiceMode;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        utterance.text = await transcribe(this.options.botId, new Blob([new Uint8Array(wav)], { type: "audio/wav" }), this.options.language(), this.options.threadId(), undefined, undefined, this.options.provider);
+        // Calls always used the upload filter, independent of the dictation preference.
+        utterance.text = await transcribe(
+          this.options.botId, new Blob([new Uint8Array(wav)], { type: "audio/wav" }),
+          this.options.language(), this.options.threadId(), undefined, undefined, this.options.provider,
+          this.options.dictation ? undefined : true,
+        );
         utterance.failed = false;
         this.uploadError = null;
         break;

@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Volume2 } from "lucide-react";
 
 import { cn } from "@/lib/cn";
+import { desktopCapabilitiesNow } from "@/lib/desktop";
 import { t } from "@/lib/i18n";
 import { providerLabel, shownVoiceName, voiceOptionLabel } from "@/lib/voice-mode/provider-options";
 import { fetchProviderVoices, fetchVoiceProviders, testVoice, type VoiceOption } from "@/lib/voice-mode/api";
@@ -20,6 +21,7 @@ import {
   voiceSettingsForBot,
   writeBotVoiceChoice,
   writeVoiceForBot,
+  writeVoiceModeSettings,
   writeVoiceProviders,
 } from "@/lib/voice-mode/settings";
 import { useStoreOptional } from "@/state/store";
@@ -27,12 +29,13 @@ import { inheritedVoicePreference, type VoiceModeStatus } from "../../../shared/
 import {
   isCatalogVoiceProvider,
   isLocalSpeechVoiceProvider,
+  voiceRoleAvailable,
   type VoiceSttChoice,
   type VoiceSttProvider,
   type VoiceTtsChoice,
   type VoiceTtsProvider,
 } from "../../../shared/voice-providers";
-import { CompactRow, DescribedRow, GROUP_CARD, PILL, PillSelect, SettingsGroup, useSettingsSurface, type PillOption } from "../SettingsPrimitives";
+import { CompactRow, DescribedRow, GROUP_CARD, PILL, PillSelect, SettingsGroup, Switch, useSettingsSurface, type PillOption } from "../SettingsPrimitives";
 import { VoiceBackupLoadingRow, VoiceBackupRow, backupChoice, type BackupValue } from "./VoiceBackupRow";
 import { readableError } from "@/lib/plain-error";
 
@@ -196,6 +199,13 @@ export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: strin
     : undefined;
 
   const none = status !== null && !offeredTts.length && !offeredStt.length && view.tts === "auto" && view.stt === "auto";
+  // #10569: the filler choice is the person's own, not a bot's, and holds for
+  // whatever hears them: a provider, or the Mac's own dictation. With neither
+  // there is nothing to choose, so no row. It waits for the provider rows.
+  const hears = !botId && (status || failed) && (
+    (status && voiceRoleAvailable(status.providers?.stt, view.stt, status.available))
+    || (desktopCapabilitiesNow().dictation.available && Boolean(window.ogb?.speechStart))
+  );
   const body = (
     <>
       {failed && (!status || !currentResolution) && <DescribedRow label={t("voiceProviders.tts")} description={failed} />}
@@ -253,6 +263,19 @@ export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: strin
             onChange={chooseBackup}
           />
         </>
+      )}
+      {hears && (
+        <DescribedRow
+          label={t("voiceProviders.removeFillers")}
+          description={t("voiceProviders.removeFillersHelp")}
+          rowId="dictationFillers"
+        >
+          <Switch
+            checked={settings.removeFillers !== false}
+            aria-label={t("voiceProviders.removeFillers")}
+            onClick={() => writeVoiceModeSettings({ removeFillers: settings.removeFillers === false })}
+          />
+        </DescribedRow>
       )}
       {!status && !failed && <VoiceBackupLoadingRow />}
       {note && <p role="alert" className={cn(plain ? "px-4" : "px-3.5", "pb-2 text-[12px] text-danger")}>{note}</p>}

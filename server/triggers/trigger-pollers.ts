@@ -33,6 +33,7 @@ import {
   POLLER_LEAD_DEFAULT,
   type NormalizedTriggerEvent,
   type TriggerAutomationStatus,
+  type TriggerPollerConfig,
 } from "../../shared/trigger-sources.ts";
 import { instancesBetween, parseIcs } from "../calendar/ics.ts";
 import { blockedAddressReason } from "../media/media-proxy-guard.ts";
@@ -404,6 +405,18 @@ export function caldavCalendarData(xml: string): string {
   return out.join("\n");
 }
 
+/** Whether a multistatus answer holds the data of every entry it names: no entry
+ * refused (403) or left out (507), and nothing cut. */
+export function caldavComplete(xml: string): boolean {
+  const data = /<(?:[\w.-]+:)?calendar-data\b[^>]*(?<!\/)>([\s\S]*?)<\/(?:[\w.-]+:)?calendar-data>/g;
+  const outline = xml.replace(/<!--[\s\S]*?-->/g, "").replace(data, (_, body: string) =>
+    xmlUnescape(body).trim() ? "<data-read/>" : "<empty/>");
+  const entries = outline.split(/<(?:[\w.-]+:)?response(?=[\s>/])/).slice(1);
+  return /<(?:\/(?:[\w.-]+:)?multistatus\s*|(?:[\w.-]+:)?multistatus\b[^>]*\/)>\s*$/.test(outline)
+    && entries.every((entry) => entry.split("<data-read/>").length === 2)
+    && Array.from(outline.matchAll(/<(?:[\w.-]+:)?status\b[^>]*>([^<]*)/g)).every((status) => /^\s*HTTP\/\S+\s+2\d\d\b/.test(status[1]!));
+}
+
 export function calendarEvent(instance: ReturnType<typeof instancesBetween>[number]): NormalizedTriggerEvent {
   const { event, start } = instance;
   const text = [event.location ? `Location: ${event.location}` : "", event.description ?? ""].filter(Boolean).join("\n").slice(0, 1_000);
@@ -519,6 +532,43 @@ export class TriggerPollers {
     await Promise.all(workers);
   }
 
+  /** Read without delivering an event or moving the poller's cursor. A calendar
+   * that answered in part is refused here; poll() keeps what it could read. */
+  async calendarText(id: string, from: number, to: number): Promise<string> {
+    const target = this.options.webhooks.automationTargetFor(id);
+    const poller = target?.source.poller;
+    if (!target?.enabled || target.source.type !== "calendar" || !poller || poller.kind === "imap") throw new PollerError("protocol");
+    const { text, complete } = await this.readCalendar(poller, this.options.credentials.get(id), from, to);
+    if (!complete) throw new PollerError("protocol");
+    return text;
+  }
+
+  private async readCalendar(poller: TriggerPollerConfig, credential: PollerCredential | undefined, from: number, to: number): Promise<{ text: string; complete: boolean }> {
+    let text: string;
+    let complete: boolean;
+    if (poller.kind === "ics") {
+      if (!credential?.url) throw new PollerError("no-credentials");
+      const response = await this.http({ url: credential.url, method: "GET", headers: { accept: "text/calendar" } });
+      if (response.status < 200 || response.status >= 300) throw new PollerError(response.status === 401 || response.status === 403 ? "sign-in-refused" : "http-status");
+      text = response.text;
+      complete = response.status === 200;
+    } else {
+      if (!credential?.password || !poller.url || !poller.username) throw new PollerError("no-credentials");
+      const response = await this.http({
+        url: poller.url,
+        method: "REPORT",
+        headers: { authorization: `Basic ${Buffer.from(`${poller.username}:${credential.password}`, "utf8").toString("base64")}`, depth: "1", "content-type": "application/xml; charset=utf-8" },
+        body: caldavQuery(from, to),
+      });
+      if (response.status === 401 || response.status === 403) throw new PollerError("sign-in-refused");
+      if (response.status !== 207 && (response.status < 200 || response.status >= 300)) throw new PollerError("http-status");
+      text = caldavCalendarData(response.text);
+      complete = response.status === 207 && caldavComplete(response.text);
+    }
+    if (!/BEGIN:VCALENDAR|BEGIN:VEVENT/i.test(text) && poller.kind === "ics") throw new PollerError("protocol");
+    return { text, complete };
+  }
+
   /** One read of one trigger's source. Never throws. */
   async poll(id: string): Promise<TriggerAutomationStatus | null> {
     if (this.inFlight.has(id)) return null;
@@ -567,25 +617,7 @@ export class TriggerPollers {
         const now = this.now();
         const from = now - interval - 60_000;
         const to = now + lead;
-        let text: string;
-        if (poller.kind === "ics") {
-          if (!credential?.url) throw new PollerError("no-credentials");
-          const response = await this.http({ url: credential.url, method: "GET", headers: { accept: "text/calendar" } });
-          if (response.status < 200 || response.status >= 300) throw new PollerError(response.status === 401 || response.status === 403 ? "sign-in-refused" : "http-status");
-          text = response.text;
-        } else {
-          if (!credential?.password || !poller.url || !poller.username) throw new PollerError("no-credentials");
-          const response = await this.http({
-            url: poller.url,
-            method: "REPORT",
-            headers: { authorization: `Basic ${Buffer.from(`${poller.username}:${credential.password}`, "utf8").toString("base64")}`, depth: "1", "content-type": "application/xml; charset=utf-8" },
-            body: caldavQuery(from, to + 60_000),
-          });
-          if (response.status === 401 || response.status === 403) throw new PollerError("sign-in-refused");
-          if (response.status !== 207 && (response.status < 200 || response.status >= 300)) throw new PollerError("http-status");
-          text = caldavCalendarData(response.text);
-        }
-        if (!/BEGIN:VCALENDAR|BEGIN:VEVENT/i.test(text) && poller.kind === "ics") throw new PollerError("protocol");
+        const { text } = await this.readCalendar(poller, credential, from, to + 60_000);
         const veventCount = (text.match(/BEGIN:VEVENT\b/gi) ?? []).length;
         const events = parseIcs(text);
         // parseIcs drops a VEVENT with no UID or no start; count those here (SEC-02).

@@ -204,16 +204,16 @@ export const boxes = {
     boarderror: [300, 580, 460, 56],
     boardretry: [440, 640, 180, 44],
   },
-  achievementJournal: { recent: [0, 0, 856, 229.5], categories: [0, 241.5, 856, 434.5] },
+  achievementJournal: { filters: [0, 0, 856, 38], recent: [0, 50, 856, 229.5], categories: [0, 291.5, 856, 418.5] },
   achievementFilters: {
-    search: [0, 0, 856, 36], status: [0, 44, 856, 38], reward: [0, 90, 856, 55],
-    reset: [0, 153, 63.453125, 18], cardSettings: [0, 179, 856, 31.5],
+    search: [0, 1, 265.828125, 36], status: [273.828125, 0, 213.21875, 38], reward: [495.046875, 2.5, 165, 33],
+    reset: [668.046875, 10, 63.453125, 18], cardSettings: [739.5, 6, 34, 26],
   },
   achievementCategories: {
-    summary: [1, 1, 854, 39.5],
-    onboarding: [1, 40.5, 854, 39], productivity: [1, 79.5, 854, 39], power: [1, 118.5, 854, 39],
-    voice: [1, 157.5, 854, 39], claude: [1, 196.5, 854, 39], collaboration: [1, 235.5, 854, 39],
-    streaks: [1, 274.5, 854, 39], mastery: [1, 313.5, 854, 39], tiers: [1, 352.5, 854, 39], secrets: [1, 391.5, 854, 38],
+    summary: [1, 1, 854, 40.5],
+    onboarding: [1, 41.5, 854, 39], productivity: [1, 80.5, 854, 39], power: [1, 119.5, 854, 39],
+    voice: [1, 158.5, 854, 39], claude: [1, 197.5, 854, 39], collaboration: [1, 236.5, 854, 39],
+    streaks: [1, 275.5, 854, 39], mastery: [1, 314.5, 854, 39], tiers: [1, 353.5, 854, 39], secrets: [1, 392.5, 854, 38],
   },
   usageBreakdown: { segments: [303, 14, 299, 24], figures: [14, 86, 588, 58] },
   reviewChoices: {

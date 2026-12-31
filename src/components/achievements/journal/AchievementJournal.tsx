@@ -1,6 +1,5 @@
 // The Achievements tab (My profile v2, lot 5, M-20261207-037, M-20261207-056).
 import { useEffect, useMemo } from "react";
-import { SettingsChoiceBlocks } from "../../settings/SettingsChoiceBlocks";
 import { useUiZoneProps } from "../../ui-customize/UiCustomizeMode";
 import { ACHIEVEMENTS } from "../../../../shared/achievements-catalog";
 import { achievementGroupById } from "../../../../shared/achievements-groups";
@@ -80,58 +79,54 @@ export function AchievementJournal({ summary, category, groupId, status, reward,
 
   return (
     <div {...zone} className="mt-3 flex min-w-0 flex-col gap-3" data-achievement-journal="" data-achievement-summary={showSummary ? "" : undefined}>
-      <SettingsChoiceBlocks zoneId="achievementJournal" items={{
-        recent: showSummary && recent.length > 0 ? (
+      <JournalRail
+        overview={showSummary}
+        onRail={onRail}
+        open={railOpen}
+        place={place}
+        summary={summary}
+        category={category}
+        groupId={groupId}
+        unlocked={unlocked}
+        counts={counts}
+        status={status}
+        reward={reward}
+        rewardOptions={achievementRewardFilters(unlocks)}
+        search={search}
+        canClear={canClear}
+        onSummary={onSummary}
+        onCategory={onCategory}
+        onGroup={onGroup}
+        onStatus={onStatus}
+        onReward={onReward}
+        onSearch={onSearch}
+        onClear={onClear}
+        onSettings={onSettings}
+        recent={showSummary && recent.length > 0 ? (
           <JournalSummary recent={recent} states={states} unlocked={unlocked} unlocks={unlocks} onOpen={onOpen} />
-        ) : null,
-        categories: (
-          <JournalRail
-            overview={showSummary}
-            onRail={onRail}
-            open={railOpen}
-            place={place}
-            summary={summary}
-            category={category}
-            groupId={groupId}
-            unlocked={unlocked}
-            counts={counts}
-            status={status}
-            reward={reward}
-            rewardOptions={achievementRewardFilters(unlocks)}
-            search={search}
-            canClear={canClear}
-            onSummary={onSummary}
-            onCategory={onCategory}
-            onGroup={onGroup}
-            onStatus={onStatus}
-            onReward={onReward}
-            onSearch={onSearch}
-            onClear={onClear}
-            onSettings={onSettings}
-          />
-        ),
-      }} />
-      {!showSummary && (
-        <div className="min-w-0">
-          {shown.length === 0 ? (
-            <div data-achievements-empty="">
-              <PageEmpty title={t("achievements.empty")} action={<button type="button" className={PAGE_PRIMARY_SMALL_BUTTON} onClick={onClear}>{t("routines.scope.reset")}</button>}>
-                {t("achievements.emptyHint")}
-              </PageEmpty>
-            </div>
-          ) : (
-            <JournalList
-              category={summary ? "all" : category}
-              items={shown}
-              states={states}
-              unlocked={unlocked}
-              unlocks={unlocks}
-              onOpen={onOpen}
-              headings={!summary && category !== "all" && !groupId}
-            />
-          )}
-        </div>
-      )}
+        ) : null}
+        results={!showSummary && (
+          <div className="min-w-0">
+            {shown.length === 0 ? (
+              <div data-achievements-empty="">
+                <PageEmpty title={t("achievements.empty")} action={<button type="button" className={PAGE_PRIMARY_SMALL_BUTTON} onClick={onClear}>{t("routines.scope.reset")}</button>}>
+                  {t("achievements.emptyHint")}
+                </PageEmpty>
+              </div>
+            ) : (
+              <JournalList
+                category={summary ? "all" : category}
+                items={shown}
+                states={states}
+                unlocked={unlocked}
+                unlocks={unlocks}
+                onOpen={onOpen}
+                headings={!summary && category !== "all" && !groupId}
+              />
+            )}
+          </div>
+        )}
+      />
       {openId && <AchievementWindow id={openId} state={states.get(openId)} unlocked={unlocked} unlocks={unlocks} onClose={() => onOpen(null)} />}
     </div>
   );

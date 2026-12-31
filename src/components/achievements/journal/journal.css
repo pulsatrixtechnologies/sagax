@@ -21,6 +21,44 @@
   flex-wrap: wrap;
 }
 
+/* The wrapper is display:contents outside Customize. Only the actual
+ * row gets a divider, including the Summary button. */
+.achievement-categories > [data-ui-movable]:not(:last-child) [data-journal-row] {
+  border-bottom: 1px solid var(--color-hairline-weak);
+}
+
+.achievement-categories button:focus-visible {
+  outline-offset: -3px;
+}
+
+@container profile (min-width: 800px) {
+  .achievement-controls { min-height: 38px; justify-content: center; }
+  .achievement-journal-rail [data-achievement-filter-reset] { align-self: center; }
+  .achievement-controls:has(.achievement-journal-rail:not([hidden])) {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .achievement-journal-rail:not([hidden]) {
+    flex: 1;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .achievement-journal-rail [data-page-search] { flex: 1 1 150px; }
+  .achievement-journal-rail [data-page-segment] { width: auto; }
+  .achievement-journal-rail label:has(select) { width: 165px; }
+  .achievement-journal-rail label:has(select) > span,
+  .achievement-journal-rail [data-achievements-menu-settings] > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 .achievement-journal-subs {
   display: flex;
   flex-direction: column;

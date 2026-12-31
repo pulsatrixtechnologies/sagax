@@ -442,6 +442,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     id: "achievementJournal",
     labelKey: "achievements.menu",
     components: [
+      { id: "filters", labelKey: "routineCalendar.filters", fixed: false, hideable: true },
       { id: "recent", labelKey: "achievements.recent", fixed: false, hideable: true },
       { id: "categories", labelKey: "achievements.categories", fixed: false, hideable: true },
     ],

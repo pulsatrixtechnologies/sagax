@@ -3,13 +3,13 @@
 import { SettingsChoiceBlocks } from "../../settings/SettingsChoiceBlocks";
 import { useUiZoneProps } from "../../ui-customize/UiCustomizeMode";
 import { progressPercent } from "./present";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ChevronRight, Settings } from "lucide-react";
 import { achievementGroups, fileCategory } from "../../../../shared/achievements-groups";
 import { ACHIEVEMENT_CATEGORIES, type AchievementCategory } from "../../../../shared/achievements";
 import { localized } from "@/lib/achievements";
 import { t } from "@/lib/i18n";
-import { GROUPED_CARD, GROUPED_ROW, PANEL_LABEL } from "@/lib/grouped-card";
+import { GROUPED_CARD, GROUPED_ROW } from "@/lib/grouped-card";
 import { cn } from "@/lib/cn";
 import { PAGE_ROW, PAGE_FIELD_LABEL, PAGE_FILTER_RESET, PAGE_SELECT, PageSearch, PageSegment } from "../../content-page";
 import { achievementCategoryLabel } from "../AchievementsPage";
@@ -20,7 +20,9 @@ import {
   type AchievementStatusFilter,
 } from "../achievement-filters";
 
-export function JournalRail({ overview, onRail, open, place, summary, category, groupId, unlocked, counts, status, reward, rewardOptions, search, canClear, onSummary, onCategory, onGroup, onStatus, onReward, onSearch, onClear, onSettings }: {
+export function JournalRail({ recent, results, overview, onRail, open, place, summary, category, groupId, unlocked, counts, status, reward, rewardOptions, search, canClear, onSummary, onCategory, onGroup, onStatus, onReward, onSearch, onClear, onSettings }: {
+  recent: ReactNode;
+  results: ReactNode;
   overview: boolean;
   onRail: (open: boolean) => void;
   open: boolean;
@@ -64,7 +66,7 @@ export function JournalRail({ overview, onRail, open, place, summary, category, 
     const name = achievementCategoryLabel(id);
     const pressed = !summary && category === id && !groupId;
     return [id, (
-      <div className="border-hairline-weak">
+      <div data-journal-row="">
         <button
           type="button"
           data-achievement-category={id}
@@ -72,9 +74,9 @@ export function JournalRail({ overview, onRail, open, place, summary, category, 
           aria-pressed={pressed}
           aria-expanded={groups.length > 0 ? isOpen : undefined}
           onClick={() => (groups.length > 0 ? toggle(id) : onCategory(id))}
-          className={cn(GROUPED_ROW, "flex w-full items-center gap-2 border-b-0 text-start text-[13px] leading-[18px] text-ink hover:bg-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent aria-pressed:bg-hover")}
+          className={cn(GROUPED_ROW, "flex w-full items-center gap-2 border-b-0 text-start text-[13px] leading-[18px] text-ink hover:bg-hover aria-pressed:bg-hover")}
         >
-          {groups.length > 0 && <ChevronRight size={14} aria-hidden="true" className={cn("shrink-0 transition-transform motion-reduce:transition-none", isOpen && "rotate-90")} />}
+          {open && <ChevronRight size={14} aria-hidden="true" className={cn("shrink-0 transition-transform motion-reduce:transition-none", groups.length === 0 && "invisible", isOpen && "rotate-90")} />}
           <span className="min-w-0 flex-1">{name}</span>
           <span className="achievement-progress w-16 shrink-0" role="progressbar" aria-valuemin={0} aria-valuemax={count.total} aria-valuenow={count.unlocked} aria-label={name} style={{ ["--tier" as string]: "var(--color-accent)" }}>
             <span style={{ width: `${progressPercent(count.unlocked, count.total)}%` }} />
@@ -100,22 +102,23 @@ export function JournalRail({ overview, onRail, open, place, summary, category, 
       </div>
     )];
   })) : {};
-  return (
-    <section className="flex min-w-0 flex-col gap-2" data-achievement-overview={overview ? "" : undefined}>
-      <div className="flex items-center justify-between gap-2">
-        <h2 className={PANEL_LABEL}>{t("achievements.categories")}</h2>
+  const filtersLabel = t("routineCalendar.filters");
+  const controls = (
+    <div className="achievement-controls flex min-w-0 flex-col gap-2">
+      <div className="flex items-center justify-start gap-2">
         <button
           type="button"
           data-achievement-rail-toggle=""
           aria-expanded={open}
           aria-controls="achievement-journal-rail"
-          aria-label={t("achievements.journal.toggle", { place })}
+          aria-label={t("achievements.journal.toggle", { place: filtersLabel })}
           onClick={() => onRail(!open)}
           className={cn(PAGE_ROW, "min-w-0 text-[13px] text-ink-secondary focus-visible:ring-2 focus-visible:ring-accent")}
         >
-          <span className="truncate">{place}</span>
+          <span className="truncate">{filtersLabel}</span>
           <ChevronRight size={14} aria-hidden="true" className={cn("shrink-0 transition-transform motion-reduce:transition-none", open && "rotate-90")} />
         </button>
+        {!open && !summary && <span className="truncate text-[13px] text-ink-secondary">{place}</span>}
       </div>
       <div {...filters} id="achievement-journal-rail" className="achievement-journal-rail" data-achievement-rail="" hidden={!open}>
         <SettingsChoiceBlocks zoneId="achievementFilters" items={{
@@ -142,29 +145,46 @@ export function JournalRail({ overview, onRail, open, place, summary, category, 
               </select>
             </label>
           ),
-          reset: canClear ? (
-            <button type="button" data-achievement-filter-reset="" onClick={onClear} className={PAGE_FILTER_RESET}>{t("routines.scope.reset")}</button>
-          ) : null,
+          reset: (
+            <button type="button" data-achievement-filter-reset="" disabled={!canClear} onClick={onClear} className={cn(PAGE_FILTER_RESET, "disabled:invisible")}>{t("routines.scope.reset")}</button>
+          ),
           cardSettings: (
-            <button type="button" data-achievements-menu-settings="" onClick={onSettings} className="inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-[13px] text-ink-secondary hover:bg-hover hover:text-ink">
-              <Settings size={14} aria-hidden="true" />{t("achievements.cardUnlockSettings")}
+            <button type="button" data-achievements-menu-settings="" title={t("achievements.cardUnlockSettings")} onClick={onSettings} className="inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-[13px] text-ink-secondary hover:bg-hover hover:text-ink">
+              <Settings size={14} aria-hidden="true" /><span>{t("achievements.cardUnlockSettings")}</span>
             </button>
           ),
         }} />
       </div>
-      {(overview || open) && (
-        <div {...zone} className={cn(GROUPED_CARD, "empty:hidden [&>[data-ui-movable]:not(:last-child)>div]:border-b")} role="group" aria-label={overview ? t("achievements.journal.overview") : t("achievements.categories")}>
-          <SettingsChoiceBlocks zoneId="achievementCategories" items={{
-            summary: open ? (
-              <button type="button" aria-pressed={summary} data-achievement-summary-pick="" onClick={onSummary}
-                className={cn(GROUPED_ROW, "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent text-start text-[13px] text-ink-secondary hover:bg-hover aria-pressed:bg-hover aria-pressed:text-ink")}>
-                {t("achievements.journal.summary")}
-              </button>
-            ) : null,
-            ...rows,
-          }} />
-        </div>
-      )}
+    </div>
+  );
+  const categories = overview || open ? (
+    <section className="flex min-w-0 flex-col gap-2" data-achievement-overview={overview ? "" : undefined}>
+      <h2 className="text-[13px] text-ink-secondary">{t("achievements.categories")}</h2>
+      <div {...zone} className={cn(GROUPED_CARD, "achievement-categories empty:hidden")} role="group" aria-label={overview ? t("achievements.journal.overview") : t("achievements.categories")}>
+        <SettingsChoiceBlocks zoneId="achievementCategories" items={{
+          summary: open ? (
+            <button type="button" aria-pressed={summary} data-journal-row="" data-achievement-summary-pick="" onClick={onSummary}
+              className={cn(GROUPED_ROW, "text-start text-[13px] text-ink-secondary hover:bg-hover aria-pressed:bg-hover aria-pressed:text-ink")}>
+              {t("achievements.journal.summary")}
+            </button>
+          ) : null,
+          ...rows,
+        }} />
+      </div>
     </section>
+  ) : null;
+
+  return (
+    <>
+      <SettingsChoiceBlocks zoneId="achievementJournal" items={{
+        filters: controls,
+        recent,
+        categories: overview ? categories : null,
+      }} />
+      {results}
+      {!overview && open && (
+        <SettingsChoiceBlocks zoneId="achievementJournal" items={{ categories }} />
+      )}
+    </>
   );
 }

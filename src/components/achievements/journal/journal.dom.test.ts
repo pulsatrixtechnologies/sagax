@@ -82,6 +82,59 @@ afterEach(() => {
 });
 
 describe("achievements journal", () => {
+  it("puts results ahead of category navigation when filtering", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    click("[data-page-segment] button:nth-child(2)");
+    const list = get("[data-achievement-journal-list]");
+    expect(list).toBeTruthy();
+    const row = get("[data-achievement-category]");
+    expect(!row || !!(list.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  });
+
+  it("keeps search ahead of recent unlocks and retains the input while typing", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    const input = get<HTMLInputElement>("[data-achievement-search]");
+    expect(input.compareDocumentPosition(get("[data-recent-achievement]")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "zzz");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(get("[data-achievement-search]")).toBe(input);
+    expect(get("[data-achievements-empty]")).toBeTruthy();
+  });
+
+  it("drags nested categories and controls independently of their containers", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    act(() => customize.begin());
+    const drag = (from: string, to: string) => {
+      const dataTransfer = new DataTransfer();
+      for (const [name, id] of [["dragstart", from], ["dragover", to], ["drop", to]] as const) {
+        act(() => {
+          const event = Object.assign(new Event(name, { bubbles: true, cancelable: true }), { dataTransfer });
+          get(`[data-ui-movable='${id}'] [data-ui-movable-handle]`).dispatchEvent(event);
+        });
+      }
+    };
+    drag("voice", "onboarding");
+    drag("reward", "search");
+    drag("recent", "voice");
+    act(() => customize.save());
+    expect(get("[data-achievement-category]").dataset.achievementCategory).toBe("voice");
+    expect([...host.querySelectorAll("[data-ui-zone='achievementJournal']")].map(node => node.getAttribute("data-ui-movable")))
+      .toEqual(["filters", "categories", "recent"]);
+    expect(get("[data-ui-zone='achievementFilters']").dataset.uiMovable).toBe("reward");
+  });
+
+  it("keeps Filters labelled and removes an empty heading after an overview pick", () => {
+    mount();
+    click("[data-achievement-overview-category='voice']");
+    expect(get("[data-achievement-rail-toggle]").textContent).toBe("Filters");
+    expect([...host.querySelectorAll("[data-achievement-journal] h2")].map(h => h.textContent)).not.toContain("Categories");
+  });
+
   it("keeps a single set of counts and recent unlocks when opening filters", () => {
     mount();
     const categories = () => [...host.querySelectorAll("[data-achievement-category]")].map(row => row.textContent);
@@ -110,7 +163,7 @@ describe("achievements journal", () => {
     expect(get("[data-achievement-category]").dataset.achievementCategory).toBe("productivity");
     expect(host.querySelector("[data-achievement-category='voice']")).toBeNull();
     expect(host.querySelector("[data-achievement-reward-select]")).toBeNull();
-    expect(get("[data-ui-zone='achievementJournal']").dataset.uiMovable).toBe("categories");
+    expect(get("[data-ui-zone='achievementJournal']:not([data-ui-movable='filters'])").dataset.uiMovable).toBe("categories");
     act(() => customize.begin());
     click("[data-ui-movable-hide='recent']");
     act(() => customize.save());

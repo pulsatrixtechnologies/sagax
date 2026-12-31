@@ -16,7 +16,7 @@ export function SettingsChoiceBlocks({ zoneId, items }: {
   const list = zone.order.filter(id => Object.hasOwn(items, id) && items[id] != null);
   return list.map(id => (
     <UiMovableBlock key={id} zoneId={zoneId} id={id} list={list}
-      nestedControls={(zoneId === "achievementJournal" && id === "categories") || (zoneId === "desktopFolderControls" && id === "folders") || (zoneId === "appConnections" && (id === "icloud" || id === "telegram"))}
+      nestedControls={(zoneId === "achievementJournal" && id !== "recent") || (zoneId === "desktopFolderControls" && id === "folders") || (zoneId === "appConnections" && (id === "icloud" || id === "telegram"))}
       label={t(zoneComponent(zoneId, id)!.labelKey as LocaleKey)}>
       {items[id]}
     </UiMovableBlock>

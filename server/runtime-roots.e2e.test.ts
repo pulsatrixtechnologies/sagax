@@ -469,7 +469,9 @@ itHost("T7 queues a root on the computer seat at the wait ceiling and continues 
   const data = join(home, "data");
   const ui = join(home, "static");
   const stateFile = join(home, "vm.json");
-  const dumpFile = join(home, "dump.json");
+  // Every launch is logged: the single dump file keeps only the last writer,
+  // and two bots wait here at once, so one bot's dump could overwrite the other's.
+  const dumpLog = join(home, "dump.jsonl");
   const finishFile = join(home, "finish");
   let output = "";
   let child: ChildProcess | null = null;
@@ -494,8 +496,12 @@ itHost("T7 queues a root on the computer seat at the wait ceiling and continues 
     }
   };
   const dumpFor = (botId: string): Promise<any> => until((): any => {
-    if (!existsSync(dumpFile)) return null;
-    try { const sent = JSON.parse(readFileSync(dumpFile, "utf8")); return sent.mcpConfig?.mcpServers?.computer?.env?.SAGAX_CONTROL_URL?.includes(botId) ? sent : null; } catch { return null; }
+    if (!existsSync(dumpLog)) return null;
+    // the bot's latest launch; a line still being written is read next time
+    for (const line of readFileSync(dumpLog, "utf8").split("\n").reverse()) {
+      try { const sent = JSON.parse(line); if (sent.mcpConfig?.mcpServers?.computer?.env?.SAGAX_CONTROL_URL?.includes(botId)) return sent; } catch { /* partial or empty */ }
+    }
+    return null;
   }, Boolean);
   const gate = (sent: any) => createControlClient({ url: sent.mcpConfig.mcpServers.computer.env.SAGAX_CONTROL_URL, token: sent.mcpConfig.mcpServers.computer.env.SAGAX_CONTROL_TOKEN }).state(true);
   const taskOf = (botId: string, threadId: string) => api("GET", "/api/bots?messages=0").then(({ body }) =>
@@ -511,7 +517,7 @@ itHost("T7 queues a root on the computer seat at the wait ceiling and continues 
     mkdirSync(join(home, "user-data"), { recursive: true });
     writeFileSync(join(data, "config.json"), JSON.stringify({ instances: { claude: {
       driver: "claudeAgent", config: { cli: join(ROOT, "server/testing/fake-claude-cli.ts") },
-      environment: { FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_DUMP: dumpFile, FAKE_CLAUDE_SLOW_FINISH_GATE: finishFile },
+      environment: { FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_DUMP_LOG: dumpLog, FAKE_CLAUDE_SLOW_FINISH_GATE: finishFile },
     } } }));
     const proc = spawn(process.execPath, ["--import", pathToFileURL(join(ROOT, "server/testing/group-local-vm-hooks.mjs")).href, ...DESKTOP_PARENT_IMPORT, join(ROOT, "server/index.ts")], {
       cwd: ROOT, env: {
@@ -589,8 +595,8 @@ itHost("T7 queues a root on the computer seat at the wait ceiling and continues 
       && events.slice(0, index).some((prior) => prior.assignmentId === id && prior.kind === "started"));
     expect(secondStart(root.id)).toBeGreaterThan(-1);
     expect(secondStart(root.id)).toBeLessThan(secondStart(root2.id));
-    // The continued execution opens with the computer line (the last fake
-    // launch is the second waiter's), and the first waiter's conversation
+    // The continued execution opens with the computer line (the second
+    // waiter's latest launch), and the first waiter's conversation
     // has its one parked chip and nothing else about the wait.
     const resumed = await dumpFor(second.id);
     expect(JSON.stringify(resumed.prompt)).toContain(SEAT_FREE);
@@ -603,7 +609,7 @@ itHost("T7 queues a root on the computer seat at the wait ceiling and continues 
       writeFileSync(finishFile, "finish");
       await waitForExit(child, { signal: "SIGTERM" });
     }
-    rmSync(dumpFile, { force: true });
+    rmSync(dumpLog, { force: true });
     await removeTempDir(home);
   }
 }, hostTimeout(120_000));

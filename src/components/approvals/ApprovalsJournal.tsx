@@ -9,7 +9,7 @@
 // before it is saved.
 // Data: GET /api/approvals/journal (server/action-journal.ts).
 import { AlertTriangle, Ban, Check, ChevronDown, Clock, Hand } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { filterJournal, type JournalEntry, type JournalOutcome, type JournalPayload } from "../../../shared/action-journal";
 import { deciderLine, guardLine, journalTitle, OUTCOME_LABEL, OUTCOME_TONE } from "@/lib/action-journal";
@@ -93,7 +93,7 @@ function JournalRow({ entry, open, onToggle, onOpenThread, picked }: { entry: Jo
   const at = new Date(entry.at);
   const guard = guardLine(entry);
   return (
-    <li data-journal-outcome={entry.outcome} data-journal-decider={entry.decider} {...(entry.ruleId ? { "data-journal-has-rule": "" } : {})}>
+    <li data-key={picked === undefined ? undefined : entry.key} data-journal-outcome={entry.outcome} data-journal-decider={entry.decider} {...(entry.ruleId ? { "data-journal-has-rule": "" } : {})}>
       <button type="button" onClick={onToggle} {...(picked === undefined ? { "aria-expanded": open } : { "data-inbox-page-row": "", "aria-current": picked ? "true" as const : undefined })}
         className={cn("flex w-full items-start gap-2.5 px-3 py-[7px] text-start transition-colors hover:bg-ink/[0.05]", picked !== undefined && TRAY_GROUP_PICK, picked && TRAY_GROUP_PICKED)}>
         <Icon size={15} strokeWidth={2.2} aria-label={t(OUTCOME_LABEL[entry.outcome])} className={cn("mt-0.5 shrink-0", TONE[OUTCOME_TONE[entry.outcome]])} />
@@ -127,7 +127,7 @@ export function ApprovalsJournal({ data, loading, days, query, onQuery, onOpenTh
   onOpenThread?: (entry: JournalEntry) => void;
   /** the outcome and the bot picked in the tray head's Filters menu */
   filter?: JournalFilter;
-  page?: PagePick<JournalEntry>;
+  page?: PagePick;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
@@ -138,8 +138,6 @@ export function ApprovalsJournal({ data, loading, days, query, onQuery, onOpenTh
     return [...seen].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
   }, [entries]);
   const shown = useMemo(() => filterJournal(entries, { outcome: filter.outcome, bot: filter.bot, q: query }), [entries, filter, query]);
-  const onShown = page?.onShown;
-  useEffect(() => { onShown?.(shown); }, [onShown, shown]);
 
   return (
     <div className="flex flex-col gap-1.5" data-approvals-journal="">

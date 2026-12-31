@@ -199,7 +199,7 @@ export function useInboxTrayList(request: InboxTrayOpen, page = false): InboxTra
     if (seen.current === request.nonce) return;
     seen.current = request.nonce;
     setFilters(request.filters);
-    if (request.key) setSelected(request.key);
+    if (request.key && request.filters.tab === "pending") setSelected(request.key);
   }, [request]);
 
   const signal = useMemo(() => inboxWaitingSignal(state.bots), [state.bots]);

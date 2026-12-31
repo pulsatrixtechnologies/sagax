@@ -56,7 +56,7 @@ const { InboxTrayHost } = await import("./InboxTrayHost");
 const { SidebarInboxBell } = await import("../SidebarInboxBell");
 const { publishInboxNotices } = await import("@/lib/inbox-notices");
 const { closeInboxTray, inboxTrayOpen, openInboxPage, openInboxTray } = await import("@/lib/inbox-tray");
-const { setLocale } = await import("@/lib/i18n");
+const { loadLocale, setLocale } = await import("@/lib/i18n");
 
 function permission(id: string, botId: string, botName: string, ageMin: number): InboxApproval {
   const at = Date.now() - ageMin * 60_000;
@@ -217,7 +217,38 @@ describe("the Inbox page", () => {
   });
 });
 
+describe("the page's filters", () => {
+  const items = () => [...document.querySelectorAll("[data-item-menu=inbox-filters] button")];
+  it("picks the bot and the kind in the head only; the menu holds the rest", async () => {
+    await mount();
+    expect(host.querySelectorAll(".lucide-list-filter, .lucide-sliders-horizontal")).toHaveLength(1);
+    await click(q("[data-inbox-page] [data-inbox-filters]"));
+    expect(items().some((item) => item.matches("[data-chip=risky]"))).toBe(true);
+    expect(items().filter((item) => item.matches("[data-chip=bot], [data-bot], [data-chip=permission], [data-chip=question]"))).toEqual([]);
+  });
+
+  it("names the Journal's results as results, and leaves the period to its menu", async () => {
+    openInboxPage(() => {}, { filters: { tab: "journal" } });
+    await mount();
+    const select = q("[data-inbox-page-filter=kind]") as HTMLSelectElement;
+    expect(select.getAttribute("aria-label")).toBe("Result");
+    expect(select.options[0]!.textContent).toBe("All results");
+    await click(q("[data-inbox-page] [data-inbox-filters]"));
+    expect(items().length).toBeGreaterThan(0);
+    expect(items().every((item) => item.matches("[data-journal-days]"))).toBe(true);
+    await click(q('[data-page-tab="history"]'));
+    expect((q("[data-inbox-page-filter=kind]") as HTMLSelectElement).options[0]!.textContent).toBe("All types");
+  });
+});
+
 describe("the tray's way to the page", () => {
+  it.each([["en", /(⌘|Ctrl)\+click: full page/], ["fr", /(⌘|Ctrl)\+clic : pleine page/]] as const)("is said on the bell, in its tooltip: %s", async (lang, words) => {
+    if (lang === "fr") await loadLocale("fr");
+    await mount();
+    expect(q("[data-sidebar-inbox-bell]")!.title).toMatch(words);
+    expect(q("[data-sidebar-inbox-bell]")!.getAttribute("aria-label")).not.toMatch(words);
+  });
+
   it("expands with its tab, its filters and its open request, and reads what it shows", async () => {
     fixture.view = "chat";
     await mount();

@@ -3,7 +3,7 @@
 // audit trail the decision log keeps (server/decision-log.ts), read through
 // GET /api/approvals?history=1; the full export stays in Settings > Activity.
 import { Check, MessageSquareText, Phone, Search, Undo2, X } from "lucide-react";
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 
 import { searchInboxHistory, type InboxHistoryEntry } from "../../../shared/approvals-inbox";
 import { approvalAction } from "@/lib/approval-describe";
@@ -55,11 +55,9 @@ export function TraySearch({ value, onChange, label }: { value: string; onChange
 }
 
 /** On the full page (#11389) a row opens beside the list. */
-export interface PagePick<Row> {
+export interface PagePick {
   current: string | null;
   open: (key: string) => void;
-  /** the rows on screen, in order: the page opens the first when none is picked */
-  onShown: (rows: readonly Row[]) => void;
 }
 
 export const historyKey = (row: InboxHistoryEntry): string => `${row.at}:${row.requestId ?? row.threadId}`;
@@ -95,11 +93,9 @@ export function ApprovalsHistory({ rows, query, onQuery, loading, page }: {
   query: string;
   onQuery: (q: string) => void;
   loading: boolean;
-  page?: PagePick<InboxHistoryEntry>;
+  page?: PagePick;
 }) {
   const shown = useMemo(() => searchInboxHistory(rows, query), [rows, query]);
-  const onShown = page?.onShown;
-  useEffect(() => { onShown?.(shown); }, [onShown, shown]);
   const today = new Date();
   const days: Array<{ label: string; rows: InboxHistoryEntry[] }> = [];
   for (const row of shown) {
@@ -126,7 +122,7 @@ export function ApprovalsHistory({ rows, query, onQuery, loading, page }: {
               const key = historyKey(row);
               const Line = page ? "button" : "div";
               return (
-                <li key={`${row.at}:${index}`} data-history-decision={row.decision}>
+                <li key={`${row.at}:${index}`} data-history-decision={row.decision} data-key={page ? key : undefined}>
                   <Line {...(page ? { type: "button" as const, "data-inbox-page-row": "", "aria-current": page.current === key ? "true" as const : undefined, onClick: () => page.open(key) } : {})}
                     className={cn(TRAY_GROUP_ROW, page && TRAY_GROUP_PICK, page?.current === key && TRAY_GROUP_PICKED)}>
                   <view.Icon size={15} strokeWidth={2.2} aria-hidden="true" className={cn("shrink-0", TONE[view.tone])} />

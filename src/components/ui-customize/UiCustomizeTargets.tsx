@@ -113,7 +113,8 @@ export function UiCustomizeTargets({ host, onUndrawn }: { host: Element; onUndra
     const node = nodeOf(spec.zoneId, spec.id, anchor.current?.at);
     if (!node) return;
     if (latest.current.selected?.id === spec.id) hold(node);
-    if (!focus) return;
+    // Enter pressed right after an arrow: the bar has the focus already.
+    if (!focus || enter.current || bar.current?.contains(document.activeElement)) return;
     focusOn(node);
     node.firstElementChild?.scrollIntoView?.({ block: "nearest" });
   }), [focusOn, hold]);

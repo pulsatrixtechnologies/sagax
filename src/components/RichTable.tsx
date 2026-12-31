@@ -223,8 +223,8 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   const query = !large && draft.zones.tableTools.hidden.includes("filter") ? "" : filter;
   const { copied, copy } = useCopyFeedback();
   const scroll = useTableScrollFade();
-  // Both floating tools and keyboard scrolling need the sticky titles' height.
-  const measureHead = revealTools || large || model.rows.length > LONG_TABLE_ROWS;
+  // Floating tools, keyboard scrolling and the hidden-column marks need the sticky titles' height.
+  const measureHead = revealTools || large || model.rows.length > LONG_TABLE_ROWS || scroll.edges.left || scroll.edges.right;
   const headRow = useRef<HTMLTableRowElement>(null);
   // Keep rows still between pressing a link and releasing it, even though
   // the empty filter loses focus on pointer down (#10175).
@@ -444,7 +444,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           <div
             aria-hidden="true"
             data-table-fade="left"
-            className="pointer-events-none absolute inset-y-0 left-0 flex w-8 items-center justify-start bg-gradient-to-r from-panel to-transparent"
+            className="pointer-events-none absolute inset-y-0 left-0 flex w-8 items-center pt-(--table-head-height) justify-start bg-gradient-to-r from-panel to-transparent"
           >
             <ChevronLeft size={16} className="rounded-full bg-panel text-ink" />
           </div>
@@ -453,7 +453,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           <div
             aria-hidden="true"
             data-table-fade="right"
-            className="pointer-events-none absolute inset-y-0 right-0 flex w-8 items-center justify-end bg-gradient-to-l from-panel to-transparent"
+            className="pointer-events-none absolute inset-y-0 right-0 flex w-8 items-center pt-(--table-head-height) justify-end bg-gradient-to-l from-panel to-transparent"
           >
             <ChevronRight size={16} className="rounded-full bg-panel text-ink" />
           </div>

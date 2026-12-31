@@ -92,11 +92,15 @@ it("indicates which side has more columns (#10746)", async () => {
     await act(async () => root.render(createElement(RichTable, { model: tableModelFromDelimited("Item,Count\nBolt,2")! })));
     const box = host.querySelector<HTMLElement>("[data-table-scroll]")!;
     Object.defineProperties(box, { clientWidth: { value: 200 }, scrollWidth: { value: 400 } });
+    Object.defineProperty(host.querySelector("thead tr")!, "offsetHeight", { value: 40 });
     for (const [offset, edge] of [[0, "right"], [200, "left"]] as const) {
       box.scrollLeft = offset;
       await act(async () => { box.dispatchEvent(new Event("scroll")); });
       expect(host.querySelectorAll("[data-table-fade]")).toHaveLength(1);
       expect(host.querySelector(`[data-table-fade="${edge}"] svg`)).not.toBeNull();
+      // Centred over the rows: the sticky titles would cover half of it on a one-row table.
+      expect(host.querySelector(`[data-table-fade="${edge}"]`)!.className).toContain("pt-(--table-head-height)");
+      expect(host.querySelector<HTMLElement>(".rich-table")!.style.getPropertyValue("--table-head-height")).toBe("40px");
     }
   } finally {
     act(() => root.unmount());

@@ -15129,7 +15129,7 @@
   "voiceProviders.none": "Add a key in Providers, or use an installed voice, to choose who speaks and who listens.",
   "voiceProviders.fallbackNote": "Only the providers you have a key for are offered. If one fails or reaches its limit, another one you have takes over by itself, and the conversation's Events tab says so.",
   "voiceProviders.removeFillers": "Dictation without filler words",
-  "voiceProviders.removeFillersHelp": "Remove hesitations like “uh” from dictation and voice notes. Turn this off to keep every word.",
+  "voiceProviders.removeFillersHelp": "Remove hesitations like “uh” from dictation. If the language is unclear, choose English to remove “um” and “er”.",
   "voiceMode.keyLineProvider": "Voice: {provider} with {key}",
   "voiceProviders.localDefault": "Default",
   "voiceProviders.namedDefault": "{voice} (default)",

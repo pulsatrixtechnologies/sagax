@@ -14,13 +14,13 @@ import { t } from "@/lib/i18n";
 import { dictationLevels, frameLevel, joinDictated, type DictationEngine } from "@/lib/composer-dictation";
 import { dictationFrame, DICTATION_RATE } from "@/lib/composer-dictation";
 import { attachVoiceCapture, type CaptureContext, type CaptureSource, type VoiceCapture } from "@/lib/voice-mode/capture-worklet";
-import { voiceFailureKind, voiceLocale } from "@/lib/voice-mode/api";
+import { voiceFailureKind } from "@/lib/voice-mode/api";
 import { LiveTranscriber } from "@/lib/voice-mode/stt-stream";
 import { voiceErrorNote } from "@/lib/voice-mode/failure";
 import { openPreferredMicrophone } from "@/lib/audio-input";
 import { readDictationLanguage } from "@/lib/composer-voice";
 import { readVoiceModeSettings } from "@/lib/voice-mode/settings";
-import { heardLanguage, stripUploadFillers } from "../../shared/voice-mode";
+import { cleanDictation } from "@/lib/dictation-fillers";
 
 export type DictationPhase = "idle" | "recording" | "processing";
 
@@ -32,8 +32,8 @@ interface Microphone {
   stop: () => void;
 }
 
-function dictatedWords(text: string, language: string | undefined): string {
-  return readVoiceModeSettings().removeFillers === false ? text : stripUploadFillers(text, language);
+function dictatedWords(text: string, language?: string): string {
+  return readVoiceModeSettings().removeFillers === false ? text : cleanDictation(text, readDictationLanguage(), language);
 }
 
 /** Opens the microphone: 16 kHz frames for xAI (`onFrame`), loudness for the bars. */
@@ -167,7 +167,7 @@ export function useComposerDictation({
       return;
     }
     const offTranscript = bridge.onSpeechTranscript((line) => {
-      if (typeof line.text === "string" && !discard.current) editRef.current(joinDictated(base.current, dictatedWords(line.text, heardLanguage({ announced: line.language }))));
+      if (typeof line.text === "string" && !discard.current) editRef.current(joinDictated(base.current, dictatedWords(line.text, line.language)));
     });
     const offEnd = bridge.onSpeechEnd(({ code, reason }) => {
       closeMic();
@@ -228,7 +228,7 @@ export function useComposerDictation({
     // socket is ready wait in the utterance and go out once it is
     const transcriber = new LiveTranscriber({
       botId, language: readDictationLanguage, threadId: () => threadId, finalTimeoutMs: DICTATION_FINAL_TIMEOUT_MS,
-      dictation: (text) => dictatedWords(text, heardLanguage({ picked: readDictationLanguage(), locale: voiceLocale() })),
+      dictation: dictatedWords,
     });
     ears.current = transcriber;
     transcriber.onPartial((heard) => {

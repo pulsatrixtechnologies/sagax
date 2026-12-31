@@ -69,7 +69,7 @@ describe("OpenAI speech to text (server/tts/openai-stt.ts)", () => {
       if (frame.type === "input_audio_buffer.commit") {
         send({ type: "input_audio_buffer.committed", item_id: "i1", previous_item_id: null });
         send({ type: "conversation.item.input_audio_transcription.delta", item_id: "i1", delta: "Bon" });
-        send({ type: "conversation.item.input_audio_transcription.delta", item_id: "i1", delta: "jour" });
+        send({ type: "conversation.item.input_audio_transcription.delta", item_id: "i1", delta: "jour", language: "fr" });
         send({ type: "conversation.item.input_audio_transcription.completed", item_id: "i1", transcript: "Bonjour" });
       }
     }, seen);
@@ -92,8 +92,8 @@ describe("OpenAI speech to text (server/tts/openai-stt.ts)", () => {
     expect(Buffer.from(frames[1].audio, "base64").byteLength).toBeGreaterThan(8);
     expect(events).toEqual([
       { text: "Bon", final: false, speechFinal: false, requestId: "page-1" },
-      { text: "Bonjour", final: false, speechFinal: false, requestId: "page-1" },
-      { text: "Bonjour", final: true, speechFinal: true, requestId: "page-1" },
+      { text: "Bonjour", language: "fr", final: false, speechFinal: false, requestId: "page-1" },
+      { text: "Bonjour", language: "fr", final: true, speechFinal: true, requestId: "page-1" },
     ]);
   });
 

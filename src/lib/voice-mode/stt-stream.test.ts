@@ -4,6 +4,7 @@
 // handed to the next turn.
 import { describe, expect, it, vi } from "vitest";
 
+import { cleanDictation } from "../dictation-fillers";
 import { LocalVoiceUnavailable } from "./api";
 import { LiveTranscriber } from "./stt-stream";
 import { VAD_FRAME } from "./vad";
@@ -68,6 +69,39 @@ async function ears(finalTimeoutMs = 300) {
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+it("keeps each chunk's language through revised partials and a language switch", async () => {
+  const socket = new Socket();
+  const hearing = new LiveTranscriber({
+    botId: "quasar", threadId: () => undefined, language: () => "auto",
+    socket: () => socket as unknown as WebSocket,
+    dictation: (text, language) => cleanDictation(text, "auto", language),
+  });
+  const shown: string[] = [];
+  hearing.onPartial((text) => shown.push(text));
+  const say = (text: string, language?: string, final = false) =>
+    socket.fire("message", { data: JSON.stringify({ type: "transcript", text, language, final, speechFinal: false }) });
+  try {
+    await hearing.connect();
+    hearing.begin([new Float32Array(VAD_FRAME).fill(0.05)]);
+    say("Um, hello", "en-US");
+    say("Um");
+    say("Um, hello");
+    say("Um, hello.", undefined, true);
+    say("Er kommt um", "de");
+    say("Er kommt um acht Uhr.", "de", true);
+    say("um casa e um carro", "pt", true);
+    expect(shown).toEqual([
+      "Hello", "Hello", "Hello.", "Hello. Er kommt um", "Hello. Er kommt um acht Uhr.",
+      "Hello. Er kommt um acht Uhr. um casa e um carro",
+    ]);
+    const finished = hearing.finish();
+    socket.transcript("", true, true);
+    expect(await finished).toBe(shown.at(-1));
+  } finally {
+    hearing.close();
+  }
+});
 
 it.each([true, false])("uses the upload result once when the socket fails (dictation=%s)", async (dictation) => {
   const transcribe = vi.fn().mockResolvedValue("Er kommt um acht Uhr");

@@ -1,3 +1,4 @@
+import { cleanVoiceLocale } from "../../shared/voice-mode.ts";
 import { transcriptWords } from "../../shared/voice-note-words.ts";
 // xAI TTS runs on the harness with the xAI key (one key for bots on Grok and Grok voice since 2026-10-14).
 // A connected Grok account (subscription) speaks on the same xAI API root
@@ -407,6 +408,7 @@ export async function synthesizeStream(
 
 /** One event of xAI's streaming speech to text (wss://api.x.ai/v1/stt). */
 export interface TranscriptEvent {
+  language?: string;
   text: string;
   /** Client finalize that owns this result, when the provider exposes
    * committed item ids (OpenAI). xAI keeps its ordered chunk protocol. */
@@ -572,8 +574,10 @@ export function openTranscriptionStream(
     else if (frame.type === "transcript.partial" || frame.type === "transcript.done") {
       const confidence = transcriptConfidence(frame);
       const endOfTurn = frame.end_of_turn_confidence;
+      const language = cleanVoiceLocale(frame.language);
       handlers.onTranscript({
         text: typeof frame.text === "string" ? frame.text : "",
+        ...(language ? { language } : {}),
         final: frame.type === "transcript.done" || frame.is_final === true,
         speechFinal: frame.type === "transcript.done" || frame.speech_final === true,
         ...(confidence !== undefined ? { confidence } : {}),

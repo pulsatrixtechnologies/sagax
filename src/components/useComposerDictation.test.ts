@@ -67,14 +67,21 @@ it.each([
   { ...EN, removeFillers: undefined, partial: "So the", final: "So the server is down." },
   { ...EN, removeFillers: true, partial: "So the", final: "So the server is down." },
   { ...EN, removeFillers: false, partial: "Um so the uh", final: "Um so the uh server is down." },
-  // the language is not known: "um" may be a word, "uh" never is
-  { ...EN, language: "auto", removeFillers: undefined, partial: "Um so the", final: "Um so the server is down." },
+  // Only the longer hypothesis has enough evidence to identify English.
+  { ...EN, language: "auto", removeFillers: undefined, partial: "Um so the", final: "So the server is down." },
+  { language: "auto", heardPartial: "So, um, the server is, er, down.", heard: "So, um, the server is, er, down. We restart it.", removeFillers: true, partial: "So the server is down.", final: "So the server is down. We restart it." },
+  { language: "auto", heardPartial: "Heu, tu viens", heard: "Heu, tu viens, hum, demain?", removeFillers: true, partial: "Tu viens", final: "Tu viens demain?" },
+  { language: "auto", heardPartial: "Er kommt um", heard: "Er kommt um acht Uhr", removeFillers: true, partial: "Er kommt um", final: "Er kommt um acht Uhr" },
+  { language: "auto", heardPartial: "um casa", heard: "um casa e um carro", removeFillers: true, partial: "um casa", final: "um casa e um carro" },
+  { language: "auto", heardPartial: "um", heard: "um er", removeFillers: true, partial: "um", final: "um er" },
+  { language: "auto", heardPartial: "Um, can you help?", heard: "Um, can you help? Er kommt um acht Uhr", removeFillers: true, partial: "Can you help?", final: "Can you help? Er kommt um acht Uhr" },
   { language: "auto", heardPartial: "Tu viens, eu", heard: "Tu viens, euh?", removeFillers: undefined, partial: "Tu viens, eu", final: "Tu viens?" },
   { language: "auto", heardPartial: "Tu viens, eu", heard: "Tu viens, euh?", removeFillers: false, partial: "Tu viens, eu", final: "Tu viens, euh?" },
   { language: "de", heardPartial: "Er kommt um", heard: "Er kommt um acht Uhr", removeFillers: true, partial: "Er kommt um", final: "Er kommt um acht Uhr" },
   { language: "fr", heardPartial: "le, euh,", heard: "le, euh, billet", removeFillers: true, partial: "le", final: "le billet" },
 ])("writes the streamed words by the person's filler choice ($language, removeFillers=$removeFillers): $heard", async ({ language, heardPartial, heard, removeFillers, partial, final }) => {
   localStorage.clear();
+  vi.stubGlobal("navigator", { language: "en-US" });
   setDictationLanguage(language);
   if (removeFillers !== undefined) writeVoiceModeSettings({ removeFillers });
   vi.mocked(openPreferredMicrophone).mockResolvedValueOnce({ getTracks: () => [] } as unknown as MediaStream);

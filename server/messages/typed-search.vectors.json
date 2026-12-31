@@ -56,19 +56,19 @@
   {
     "text": "see the [docs](https://example.test/guide) today",
     "needle": "example.test/guide",
-    "snippet": "see the docs today",
-    "marked": ""
+    "snippet": "https://example.test/guide",
+    "marked": "example.test/guide"
   },
   {
     "text": "the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. then see the [docs](https://example.test/guide) today. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. ",
     "needle": "example.test/guide",
-    "snippet": "…the quick review covers many things in order. then see the docs today. the quick review covers many things in order. the quick review covers many thi…",
-    "marked": ""
+    "snippet": "https://example.test/guide",
+    "marked": "example.test/guide"
   },
   {
     "text": "the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. open [QA notes](sagax://thread/qa-77?bot=b1) please",
     "needle": "thread/qa-77",
-    "snippet": "…n order. the quick review covers many things in order. open QA notes please",
-    "marked": ""
+    "snippet": "sagax://thread/qa-77?bot=b1",
+    "marked": "thread/qa-77"
   }
 ]

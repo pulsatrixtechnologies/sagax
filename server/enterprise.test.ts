@@ -157,12 +157,13 @@ describe("enterprise hook point", () => {
     }`);
     const status = await loadEnterpriseLayer({ dir, licenseKey: "good" });
     expect(status).toEqual({ edition: "enterprise", customer: "Acme", features: ["sso", "whitelabel"], expiresAt: "2027-01-01" });
-    expect(editionStatus(new Date("2026-09-23T12:00:00Z").getTime())).toEqual({ ...status, expiresInDays: 100 });
-    expect(entitled("whitelabel")).toBe(true);
+    const now = Date.parse("2026-09-23T12:00:00Z");
+    expect(editionStatus(now)).toEqual({ ...status, expiresInDays: 100 });
+    expect(entitled("whitelabel", now)).toBe(true);
     // a present layer alone decides, even about what the source-available edition has on
-    expect(entitled("budgets")).toBe(false);
-    expect(entitled("admin")).toBe(false);
-    expect(hostedAccessEntitled()).toBe(false);
+    expect(entitled("budgets", now)).toBe(false);
+    expect(entitled("admin", now)).toBe(false);
+    expect(hostedAccessEntitled(now)).toBe(false);
     expect(describeEdition(status)).toBe("Sagax enterprise edition for Acme until 2027-01-01: sso, whitelabel");
   });
 

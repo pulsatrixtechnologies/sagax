@@ -403,6 +403,16 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
             expect.soft(exit.frames, name).toEqual(before.frames);
             expect(await input.inputValue()).toBe(draft);
             await enter();
+            if (!draft) {
+              // Start on the glyph itself. A draggable parent alone does not
+              // prove that a person can grab the visible handle.
+              const grip = page.locator('[data-composer-box] [data-composer-movable="usage"] [data-ui-movable-handle]');
+              const above = page.locator('[data-composer-drop="above"]');
+              await grip.dragTo(above);
+              await above.locator('[data-ui-movable="usage"]').waitFor();
+              await page.locator("[data-ui-customize-cancel]").click();
+              await enter();
+            }
             const clicked = await exerciseHide(page);
             if (out) writeFileSync(join(out, name + ".json"), JSON.stringify({ before, after, exit, clicked }));
           } finally {

@@ -414,7 +414,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
           read.dataset.readAt = String(read.getBoundingClientRect().top);
         });
         const moved = () => thread.evaluate(node => {
-          const read = node.querySelector<HTMLElement>("[data-read-at]")!;
+          const read = [...node.querySelectorAll<HTMLElement>("[data-chat-bubble]")].find(row => row.dataset.readAt !== undefined)!;
           const by = Math.abs(read.getBoundingClientRect().top - Number(read.dataset.readAt));
           delete read.dataset.readAt;
           return by;

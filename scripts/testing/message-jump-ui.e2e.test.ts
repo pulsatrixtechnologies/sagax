@@ -43,8 +43,10 @@ suite("a jump lands on its message (#11475)", () => {
     return page;
   }
 
-  /** Pixels of the message hidden above the thread's top or under the message box, once the thread is at rest. */
-  async function hidden(page: Page, id: string) {
+  /** Once the thread is at rest: the pixels of the message hidden above the thread's top or under
+   * the message box, and how far its middle is from the middle of what shows. */
+  async function landed(page: Page, id: string) {
+    await page.evaluate(() => { delete (window as unknown as { __still?: number }).__still; });
     await page.waitForFunction(() => {
       const state = window as unknown as { __top?: number; __still?: number };
       const top = document.querySelector("[data-transcript-viewport]")!.scrollTop;
@@ -57,7 +59,11 @@ suite("a jump lands on its message (#11475)", () => {
       const header = document.querySelector("[data-chat-header-bar]")!.getBoundingClientRect();
       const box = document.querySelector("[data-composer-box]")!.getBoundingClientRect();
       const message = document.querySelector(`[data-mid="${mid}"] [data-chat-bubble]`)!.getBoundingClientRect();
-      return Math.round(Math.max(0, Math.max(pane.top, header.bottom) - message.top) + Math.max(0, message.bottom - box.top));
+      const top = Math.max(pane.top, header.bottom);
+      return {
+        hidden: Math.round(Math.max(0, top - message.top) + Math.max(0, message.bottom - box.top)),
+        offCentre: Math.round(Math.abs((message.top + message.bottom) / 2 - (top + box.top) / 2)),
+      };
     }, id);
   }
 
@@ -68,9 +74,15 @@ suite("a jump lands on its message (#11475)", () => {
           const page = await open(width, layout, motion);
           try {
             await page.locator('[data-mid="q11"] button[title="Jump to original message"]').click();
-            expect.soft(await hidden(page, "a6"), "px of the quoted message out of view").toBe(0);
+            const quoted = await landed(page, "a6");
+            expect.soft(quoted.hidden, "px of the quoted message out of view").toBe(0);
+            // 40: the thread's own paddings are not the header's and the box's exact edges
+            expect.soft(quoted.offCentre, "px from the quoted message to the middle").toBeLessThanOrEqual(40);
             await page.locator('button[title="Jump to the pinned message"]').click();
-            expect.soft(await hidden(page, "a2"), "px of the pinned message out of view").toBe(0);
+            const pinned = await landed(page, "a2");
+            expect.soft(pinned.hidden, "px of the pinned message out of view").toBe(0);
+            // 40: the thread's own paddings are not the header's and the box's exact edges
+            expect.soft(pinned.offCentre, "px from the pinned message to the middle").toBeLessThanOrEqual(40);
           } finally {
             await page.close();
           }
@@ -85,7 +97,7 @@ suite("a jump lands on its message (#11475)", () => {
       await page.locator('button[title="Jump to the pinned message"]').click();
       await page.mouse.move(900, 450);
       await page.mouse.wheel(0, 700);
-      expect(await hidden(page, "a2"), "the wheel moved the thread away").toBeGreaterThan(0);
+      expect((await landed(page, "a2")).offCentre, "the wheel moved the thread away").toBeGreaterThan(200);
     } finally {
       await page.close();
     }

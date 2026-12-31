@@ -57,6 +57,15 @@ describe("a jump holds its target in the middle until the thread rests", () => {
     expect(scroller.scrollTop).toBe(2_550);
   });
 
+  it("centres the words found, not the whole message", () => {
+    const target = row();
+    const range = { getBoundingClientRect: () => rect(offset + 300 - scroller.scrollTop, 20) } as Range;
+    centerWithin(target, "instant");
+    release = holdCentered(() => ({ target, range }));
+    tick(8);
+    expect(scroller.scrollTop).toBe(2_110);
+  });
+
   it("follows a message that a re-render replaced", () => {
     const jump = land();
     offset = 2_300;

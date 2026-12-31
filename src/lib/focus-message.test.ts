@@ -29,7 +29,7 @@ beforeEach(() => {
   highlights = new Map();
   const node = { data: "alpha\nbeta a.b", length: 14 };
   target = { scrollIntoView: vi.fn(), classList: { add: vi.fn(), remove: vi.fn() }, querySelector: () => target, querySelectorAll: () => ({ item: () => target, length: 1 }) };
-  vi.stubGlobal("window", { matchMedia: () => ({ matches: true }) });
+  vi.stubGlobal("window", { matchMedia: () => ({ matches: true }), addEventListener: vi.fn(), removeEventListener: vi.fn() });
   vi.stubGlobal("NodeFilter", { SHOW_TEXT: 4 });
   vi.stubGlobal("CSS", { escape: (value: string) => value, highlights });
   vi.stubGlobal("Highlight", class { constructor(readonly range: unknown) {} });
@@ -71,7 +71,6 @@ describe("search match highlighting", () => {
     focus(text as string);
     expect(ranges).toMatchObject([{ start, end }]);
     expect(highlights.has("search-result-text")).toBe(true);
-    expect(requestAnimationFrame).toHaveBeenCalledOnce();
   });
 });
 
@@ -83,4 +82,6 @@ it("centers only in the transcript, accounting for space reserved for the compos
   focus("");
   expect(target.scrollIntoView).not.toHaveBeenCalled();
   expect(scrollTo).toHaveBeenCalledWith({ top: 285, behavior: "auto" });
+  // and stays with it until the thread rests (scroll-within.test.ts)
+  expect(requestAnimationFrame).toHaveBeenCalledOnce();
 });

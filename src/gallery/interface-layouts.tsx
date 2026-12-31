@@ -422,7 +422,7 @@ createRoot(document.getElementById("root")!).render(
   <UiCustomizeProvider>
     <UiCustomizeContextMenu />
     <CustomizeBegin />
-    {params.get("tools") === "1" && <UiCustomizeChrome />}
+    <UiCustomizeChrome />
     <Gallery />
   </UiCustomizeProvider>,
 );

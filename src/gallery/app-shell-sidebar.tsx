@@ -57,7 +57,7 @@ import { inboxSceneAsked, inboxSceneRoute, startInboxScene } from "./inbox-tray-
 import { ChatView } from "../components/ChatView";
 import { BotChatWindow } from "../components/BotChatWindow";
 import { BotSettingsDialog } from "../components/BotSettingsDialog";
-import { UiCustomizeContextMenu, UiCustomizeProvider } from "../components/ui-customize";
+import { UiCustomizeChrome, UiCustomizeContextMenu, UiCustomizeProvider } from "../components/ui-customize";
 import { loadLocale } from "../lib/i18n";
 import { loadAchievements } from "../lib/achievements";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
@@ -487,6 +487,7 @@ function SceneStreamRoot({ streamRef, children }: { streamRef: { current: SceneS
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <UiCustomizeProvider>
+      <UiCustomizeChrome />
       <UiCustomizeContextMenu />
       <Gallery />
     </UiCustomizeProvider>

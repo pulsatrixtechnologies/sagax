@@ -19,6 +19,8 @@ export class EditStops {
     this.observer = new MutationObserver((records) => this.read(records));
     this.observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["tabindex", "disabled", "hidden", "data-ui-edit"] });
     this.pass();
+    // What the page draws after this one in the tree is known a moment later.
+    this.frame = requestAnimationFrame(() => { this.frame = 0; this.pass(); });
   }
 
   /** The app changed an attribute itself: that is the value to give back. */
@@ -87,7 +89,7 @@ export class EditStops {
       if (stop.tabIndex !== 0 || !stop.hasAttribute("tabindex")) this.put(stop, "tabindex", "0");
       if (!stop.matches("a, button, input, select, textarea, [role]")) {
         this.put(stop, "role", "group");
-        if (!stop.hasAttribute("aria-label")) this.put(stop, "aria-label", specOf(node)!.label);
+        if (!stop.hasAttribute("aria-label")) this.put(stop, "aria-label", specOf(node)?.label ?? null);
       }
       for (const inner of node.querySelectorAll<HTMLElement>(FOCUSABLE)) {
         if (!taken.has(inner)) this.put(inner, "tabindex", "-1");

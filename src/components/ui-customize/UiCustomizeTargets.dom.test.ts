@@ -145,7 +145,7 @@ describe("the element being set", () => {
     expect(drawn()).toEqual(["search", "create", "view", "make"]);
     key("view", "Enter");
     await frame();
-    expect(document.activeElement).toBe(barButton("grip"));
+    await vi.waitFor(() => expect(document.activeElement).toBe(barButton("grip")));
     act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })); });
     expect(drawn()).toEqual(["search", "view", "create", "make"]);
     // the first Escape closes the bar, on its element; the next one leaves
@@ -174,6 +174,13 @@ describe("the element being set", () => {
     tap();
     expect(bar()!.dataset.uiCustomizeBar).toBe("search");
   });
+});
+
+it("finds the element when the page draws it after the mode's own layer", async () => {
+  act(() => root.render(h(ConfirmProvider, null, h(UiCustomizeProvider, null, h(Probe), h(UiCustomizeChrome), h("div", { "data-app": "" }, h(Library))))));
+  act(() => api.begin({ zoneId: "library", id: "search" }));
+  await vi.waitFor(() => expect(bar()?.dataset.uiCustomizeBar).toBe("search"));
+  expect(app().querySelector('[data-ui-movable="search"] [data-ui-target="selected"]')).toBeTruthy();
 });
 
 describe("what the page does not draw now", () => {

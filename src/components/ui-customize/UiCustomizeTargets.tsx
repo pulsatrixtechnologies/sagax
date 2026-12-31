@@ -173,13 +173,19 @@ export function UiCustomizeTargets({ host, onUndrawn }: { host: Element; onUndra
     let known = "";
     const place = () => {
       frame = requestAnimationFrame(place);
-      const node = bar.current;
-      if (!node) return;
       let held = anchor.current;
       if (!held?.node.isConnected || !specOf(held.node)) {
-        const again = nodeOf(zoneId, id, held?.at);
-        if (again) { hold(again); held = anchor.current; stops.current?.mark(again, "selected"); }
+        const by = pointedNode();
+        const again = by?.isConnected && specOf(by)?.zoneId === zoneId && specOf(by)?.id === id ? by : nodeOf(zoneId, id, held?.at);
+        if (again) {
+          hold(again);
+          held = anchor.current;
+          stops.current?.mark(again, "selected");
+          drew((n) => n + 1);
+        }
       }
+      const node = bar.current;
+      if (!node) return;
       // The element says something else now (its own switch, its neighbours): so does the bar.
       const said = specOf(held?.node);
       const now = said ? JSON.stringify([said.label, said.list, said.slot, said.visibility?.shown]) : known;

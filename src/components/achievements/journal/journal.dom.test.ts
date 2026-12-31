@@ -181,6 +181,51 @@ describe("achievements journal", () => {
     style.remove();
   });
 
+  it("keeps the categories ahead of the results after a round trip through Customize, and still measures (#11429)", () => {
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent = ".achievement-browse[data-split] { display: grid; }";
+    const measured: { run: () => void; nodes: Element[] }[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      nodes: Element[] = [];
+      constructor(run: () => void) { measured.push({ run, nodes: this.nodes }); }
+      observe(node: Element) { this.nodes.push(node); }
+      unobserve() {}
+      disconnect() { this.nodes.length = 0; }
+    });
+    mount();
+    click("[data-achievement-rail-toggle]");
+    click("[data-achievement-rail] [data-page-segment] button:nth-child(2)");
+    const first = () => get("[data-achievement-category='voice']").compareDocumentPosition(get("[data-achievement-results]")) & Node.DOCUMENT_POSITION_FOLLOWING ? "categories" : "results";
+    expect(first()).toBe("categories");
+    act(() => customize.begin());
+    expect(first()).toBe("categories");
+    act(() => customize.cancel());
+    expect(first()).toBe("categories");
+    // One column again: the element on screen is still the one measured.
+    style.remove();
+    const browse = get("[data-achievement-browse]");
+    act(() => measured.filter(({ nodes }) => nodes.includes(browse)).forEach(({ run }) => run()));
+    expect(first()).toBe("results");
+  });
+
+  it("offers a way back in the area itself once every block is hidden (#11438)", async () => {
+    mount();
+    const back = () => host.querySelector<HTMLElement>("[data-ui-all-hidden=achievementJournal]");
+    act(() => customize.begin());
+    press("recent", "eye");
+    press("categories", "eye");
+    expect(back()).toBeNull();
+    press("filters", "eye");
+    act(() => customize.save());
+    expect(back()!.closest("[data-ui-customize-zone]")?.getAttribute("data-ui-customize-zone")).toBe("achievementJournal");
+    act(() => back()!.querySelector("button")!.click());
+    expect(customize.active).toBe(true);
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("data-ui-customize-restore-zone")).toBe("achievementJournal"));
+    act(() => (document.activeElement as HTMLElement).click());
+    act(() => customize.save());
+    expect(back()).toBeNull();
+  });
+
   it("keeps the categories and Summary beside the results when Customize hides Filters", () => {
     mount();
     act(() => customize.begin());

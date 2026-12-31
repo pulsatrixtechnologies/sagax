@@ -6,7 +6,7 @@ import { ConfirmProvider } from "../../src/components/ConfirmProvider";
 import { AppearanceThemeRows } from "../../src/components/settings/AppearanceSettings";
 import { ApprovalRulesSections } from "../../src/components/settings/ApprovalRulesSections";
 import { SettingsGroup } from "../../src/components/SettingsPrimitives";
-import { UiCustomizeProvider, useUiCustomize } from "../../src/components/ui-customize/UiCustomizeMode";
+import { UiCustomizeChrome, UiCustomizeProvider, useUiCustomize } from "../../src/components/ui-customize";
 import { interfaceLayoutChoice } from "../../src/lib/interface-layout";
 import { loadLocale } from "../../src/lib/i18n";
 import { applySettingsSearch } from "../../src/lib/settings-search";
@@ -32,6 +32,7 @@ createRoot(document.getElementById("root")!).render(
         <SettingsGroup title="Appearance" groupId="generalAppearance"><AppearanceThemeRows /></SettingsGroup>
         <ApprovalRulesSections />
       </main>
+      <UiCustomizeChrome />
     </UiCustomizeProvider>
   </ConfirmProvider>,
 );

@@ -322,6 +322,7 @@ describe("the published pages page", () => {
     };
     expect(drag("syncRepo", "syncDetail")).toEqual(["syncList", "syncOptions", "syncDetail", "syncRepo"]);
     expect(drag("syncDetail", "syncOptions")).toEqual(["syncList", "syncDetail", "syncOptions", "syncRepo"]);
+    expect(drag("syncRepo", "syncOptions")).toEqual(["syncRepo", "syncList", "syncDetail", "syncOptions"]);
     await click(host.querySelector('[data-ui-movable-hide="syncDetail"]'));
     expect(host.querySelector("[data-sync-detail]")).toBeNull();
     act(() => customize.cancel());

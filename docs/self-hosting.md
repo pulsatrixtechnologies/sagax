@@ -809,15 +809,31 @@ What changes:
   or later) remove these records automatically.
 
   For optional manual cleanup, an administrator can look up the person's
-  IDs in a backup from before the deletion. Open the backup's
-  `bot-registry.db` read-only in SQLite. `bots.json` is a marker. In the
-  `records` table, rows with an empty `thread` hold bots. Match
-  `ownerUserId` in the JSON `body` to the person's local ID and note the
-  `bot` column and the main `threadId` in `body`. For conversation rows,
-  check `ownerPrincipalId` in `body` and note the matching `thread` values,
-  including conversations on other people's bots. A missing
-  bot alone is not proof of ownership. Deleting just a bot can leave its
-  routines and triggers disabled on purpose. Leave uncertain matches alone.
+  IDs in a backup from before the deletion:
+
+  1. **The person's local ID.** Open the backup's `principals.json`. In
+     `principals`, find the entry whose `email` or `subject.sub` is the
+     person's. Its `id` is the local ID.
+  2. **The list of bots.** Open the backup's `bots.json`. If it holds a
+     list, the bots are there: each entry is a bot, with its conversations
+     in `tasks`. This is always so with 0.8.204 or earlier, and with a
+     later workspace backup. If it holds a single object instead, it is
+     only a marker: open `bot-registry.db` read-only in SQLite. In its
+     `records` table, a row with an empty `thread` is a bot, the other rows
+     are the conversations of the bot in the `bot` column, and `body` is
+     the JSON of each.
+  3. **Their bots.** Note the `id` of each bot whose `ownerUserId` is the
+     local ID, in upper or lower case. A missing bot alone is not proof of
+     ownership.
+  4. **Their conversations.** On the bots of step 3, note the `threadId` of
+     every conversation whose `ownerPrincipalId` is absent or is the local
+     ID, not only the bot's main one. If the bot's own `threadId` has no
+     conversation entry, note it too. On every other bot, note only the
+     conversations whose `ownerPrincipalId` is the local ID: one without it
+     is not the person's.
+
+  Deleting just a bot can leave its routines and triggers disabled on
+  purpose. Leave uncertain matches alone.
 
   Stop the server and back up its data directory before editing it. Remove
   only confirmed matches, keeping the other entries in each JSON file intact:

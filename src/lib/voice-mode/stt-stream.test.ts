@@ -4,7 +4,7 @@
 // handed to the next turn.
 import { describe, expect, it, vi } from "vitest";
 
-import { heardLanguage, stripUploadFillers } from "../../../shared/voice-mode";
+import { heardLanguage, stripDictationFillers } from "../../../shared/voice-mode";
 import { LocalVoiceUnavailable } from "./api";
 import { LiveTranscriber } from "./stt-stream";
 import { VAD_FRAME } from "./vad";
@@ -49,7 +49,7 @@ class Socket {
   close() {}
 }
 
-async function ears(finalTimeoutMs = 300, dictation?: typeof stripUploadFillers) {
+async function ears(finalTimeoutMs = 300, dictation?: typeof stripDictationFillers) {
   const socket = new Socket();
   const uploads: Blob[] = [];
   const transcriber = new LiveTranscriber({
@@ -75,7 +75,7 @@ it("keeps each chunk's language through revised partials and a language switch",
   const hearing = new LiveTranscriber({
     botId: "quasar", threadId: () => undefined, language: () => "auto",
     socket: () => socket as unknown as WebSocket,
-    dictation: (text, language, prefix) => stripUploadFillers(text, heardLanguage({ announced: language }), prefix),
+    dictation: (parts) => stripDictationFillers(parts.map(({ text, language }) => ({ text, language: heardLanguage({ announced: language }) }))),
   });
   const shown: string[] = [];
   hearing.onPartial((text) => shown.push(text));
@@ -109,7 +109,7 @@ it.each([true, false])("uses the upload result once when the socket fails (dicta
   const hearing = new LiveTranscriber({
     botId: "quasar", threadId: () => undefined, language: () => "en",
     socket: () => new Socket(true) as unknown as WebSocket, transcribe, backoffMs: [],
-    dictation: dictation ? (text) => text.replace("um ", "") : undefined,
+    dictation: dictation ? stripDictationFillers : undefined,
   });
   try {
     await hearing.connect();
@@ -196,7 +196,7 @@ describe("LiveTranscriber finalize", () => {
   });
 
   it("joins a hesitation to the preceding comma even when the second probe arrives first", async () => {
-    const { socket, transcriber, speak } = await ears(300, stripUploadFillers);
+    const { socket, transcriber, speak } = await ears(300, stripDictationFillers);
     try {
       speak();
       transcriber.probe();
@@ -617,7 +617,7 @@ it.each<[string, string[], string]>([
   ["en", ["Um I think so."], "I think so."],
   ["en", ["Uh I don't know."], "I don't know."],
 ])("shows and commits the same %s dictation for %j", async (language, parts, expected) => {
-  const { socket, transcriber, speak } = await ears(300, (text, _, prefix) => stripUploadFillers(text, language, prefix));
+  const { socket, transcriber, speak } = await ears(300, (chunks) => stripDictationFillers(chunks.map(({ text }) => ({ text, language }))));
   let shown = "";
   transcriber.onPartial((text) => { shown = text; });
   try {

@@ -17,6 +17,7 @@
 // replaced xAI's side behind the same page socket: the same resync. An
 // upload that fails is tried once more, then the turn reports `failed` so
 // the call tells the person; a turn is never dropped silently.
+import type { DictationSegment } from "../../../shared/voice-mode";
 import { encodeWav, TARGET_RATE, toPcm16 } from "./audio";
 import { LocalVoiceUnavailable, noteVoiceKeyFrame, transcribeVoiceMode, VoiceModeRefused, voiceModeListenUrl } from "./api";
 import { normalizedWords } from "./latency";
@@ -37,8 +38,8 @@ export interface LiveTranscriberOptions {
   threadId: () => string | undefined;
   /** #4100: what the hearing serves, for the usage ledger (`listening`) */
   purpose?: "listening";
-  /** Append a segment to the filtered prefix using this segment’s language. */
-  dictation?: (text: string, language?: string, prefix?: string) => string;
+  /** Render the raw segments of one dictation in audio order. */
+  dictation?: (parts: readonly DictationSegment[]) => string;
   /** injected in tests */
   socket?: (url: string) => WebSocket;
   transcribe?: typeof transcribeVoiceMode;
@@ -56,7 +57,8 @@ export interface LiveTranscriberOptions {
 interface Utterance {
   /** One entry per finalize, in audio order. OpenAI echoes these ids so
    * late results and probes cannot be mistaken for another turn. */
-  requests: Map<string, { text: string; final: boolean; language?: string }>;
+  requests: Map<string, DictationSegment & { final: boolean }>;
+  chunks?: DictationSegment[];
   frames: Float32Array[];
   /** frames already sent on the socket */
   sent: number;
@@ -248,6 +250,7 @@ export class LiveTranscriber {
     utterance.interim = undefined;
     utterance.interimLanguage = undefined;
     utterance.dictated = undefined;
+    utterance.chunks = undefined;
     utterance.lastChunk = undefined;
     utterance.confidence = undefined;
     utterance.closedAt = undefined;
@@ -414,7 +417,7 @@ export class LiveTranscriber {
       if (fallback) {
         if (!utterance.text.trim()) {
           utterance.text = fallback;
-          utterance.dictated = this.options.dictation?.(fallback, utterance.interimLanguage);
+          utterance.dictated = this.options.dictation?.([{ text: fallback, language: utterance.interimLanguage }]);
         }
         // its last words may still come: they belong to it, not the next turn
         if (!this.identified) this.draining += 1;
@@ -478,15 +481,13 @@ export class LiveTranscriber {
       segment.final = frame.final && frame.speechFinal;
       // Each identified segment is cumulative; replace its partial, never
       // append it or deduplicate a repeated phrase in another segment.
-      const parts: string[] = [];
-      let dictated = "";
+      const parts: DictationSegment[] = [];
       for (const part of utterance.requests.values()) {
-        if (part.text) parts.push(part.text);
-        if (part.text && this.options.dictation) dictated = this.options.dictation(part.text, part.language, dictated);
+        if (part.text) parts.push(part);
         if (!part.final) break;
       }
-      utterance.text = parts.join(" ");
-      if (this.options.dictation) utterance.dictated = dictated;
+      utterance.text = parts.map((part) => part.text).join(" ");
+      utterance.dictated = this.options.dictation?.(parts);
       const pending = [...utterance.requests.values()].some((part) => !part.final);
       this.forcedFlush = !pending && segment.final && !utterance.discard;
       if (!utterance.discard && (!this.current || this.current === utterance)) {
@@ -514,14 +515,15 @@ export class LiveTranscriber {
       utterance.interim = frame.text;
       utterance.forced = false;
       this.forcedFlush = false;
-      const preview = this.options.dictation?.(frame.text, language, utterance.dictated) ?? `${utterance.text} ${frame.text}`.trim();
+      const preview = this.options.dictation?.([...(utterance.chunks ?? []), { text: frame.text, language }]) ?? `${utterance.text} ${frame.text}`.trim();
       if (!utterance.discard) for (const fn of Array.from(this.partialWatchers)) fn(preview);
       return;
     }
     utterance.interimLanguage = undefined;
     if (frame.text.trim() && !resentChunk(utterance, frame.text)) {
       if (this.options.dictation) {
-        utterance.dictated = this.options.dictation(frame.text, language, utterance.dictated);
+        (utterance.chunks ??= []).push({ text: frame.text, language });
+        utterance.dictated = this.options.dictation(utterance.chunks);
       }
       utterance.lastChunk = frame.text.trim();
       utterance.text = `${utterance.text} ${frame.text.trim()}`.trim();

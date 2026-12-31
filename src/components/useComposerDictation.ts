@@ -20,7 +20,7 @@ import { voiceErrorNote } from "@/lib/voice-mode/failure";
 import { openPreferredMicrophone } from "@/lib/audio-input";
 import { readDictationLanguage } from "@/lib/composer-voice";
 import { readVoiceModeSettings } from "@/lib/voice-mode/settings";
-import { heardLanguage, stripUploadFillers } from "../../shared/voice-mode";
+import { type DictationSegment, heardLanguage, stripDictationFillers } from "../../shared/voice-mode";
 
 export type DictationPhase = "idle" | "recording" | "processing";
 
@@ -34,8 +34,9 @@ interface Microphone {
 
 /** The browser's locale is left out on purpose: French there says nothing of
  * the words said, and it would erase "heu" in Catalan or "hum" in English. */
-function dictatedWords(text: string, language: string | undefined, prefix = ""): string {
-  return readVoiceModeSettings().removeFillers === false ? `${prefix} ${text}`.trim() : stripUploadFillers(text, language, prefix);
+function dictatedWords(parts: readonly DictationSegment[], picked?: string): string {
+  if (readVoiceModeSettings().removeFillers === false) return parts.map(({ text }) => text.trim()).join(" ").trim();
+  return stripDictationFillers(parts.map(({ text, language }) => ({ text, language: heardLanguage({ picked, announced: language }) })));
 }
 
 /** Opens the microphone: 16 kHz frames for xAI (`onFrame`), loudness for the bars. */
@@ -169,7 +170,7 @@ export function useComposerDictation({
       return;
     }
     const offTranscript = bridge.onSpeechTranscript((line) => {
-      if (typeof line.text === "string" && !discard.current) editRef.current(joinDictated(base.current, dictatedWords(line.text, heardLanguage({ announced: line.language }))));
+      if (typeof line.text === "string" && !discard.current) editRef.current(joinDictated(base.current, dictatedWords([{ text: line.text, language: line.language }])));
     });
     const offEnd = bridge.onSpeechEnd(({ code, reason }) => {
       closeMic();
@@ -230,7 +231,7 @@ export function useComposerDictation({
     // socket is ready wait in the utterance and go out once it is
     const transcriber = new LiveTranscriber({
       botId, language: readDictationLanguage, threadId: () => threadId, finalTimeoutMs: DICTATION_FINAL_TIMEOUT_MS,
-      dictation: (text, announced, prefix) => dictatedWords(text, heardLanguage({ picked: readDictationLanguage(), announced }), prefix),
+      dictation: (parts) => dictatedWords(parts, readDictationLanguage()),
     });
     ears.current = transcriber;
     transcriber.onPartial((heard) => {

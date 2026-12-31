@@ -163,7 +163,7 @@ const UNIT_FILLERS: ReadonlySet<string> = new Set(["mm", "hm"]);
 const WORD_BREAK = "\\s,;:.!?\u2026";
 const WORD = new RegExp(`(?<=^|[${WORD_BREAK}])\\p{L}+(?=$|[${WORD_BREAK}])`, "gu");
 
-function isFiller(word: string, before: string, after: string, language: string | undefined): boolean {
+function isFiller(word: string, before: string, after: string, language: string | undefined, segmentStart: boolean): boolean {
   const lower = word.toLowerCase();
   // an acronym ("the ER"), or what follows a number ("5 mm")
   if (/^\p{Lu}+$/u.test(word) || /\p{N}\s*$/u.test(before)) return false;
@@ -171,8 +171,11 @@ function isFiller(word: string, before: string, after: string, language: string 
   const capital = word !== lower;
   // A period can end a title or initial. Two adjacent capitals can
   // also start a name ("Er Wang") at the beginning of a sentence.
-  if (capital && !opens) return false;
-  if (capital && (/(?:^|\s)(?:\p{Lu}|Mr|Mrs|Ms|Dr|Prof|Rev|Mme|Mlle|Me|Dre|Pr|St)\.\s*$/u.test(before) || /^\s+\p{Lu}/u.test(after))) return false;
+  const pronoun = language === "en" && /^\s+I(?:['’](?:m|d|ll|ve))?(?=$|[\s,;:.!?…])/.test(after);
+  // Providers also capitalize a pause at a chunk boundary. Keep a
+  // possible name inside a sentence unless the pause is marked.
+  if (capital && !opens && !(segmentStart && (/^[,…]/.test(after) || pronoun))) return false;
+  if (capital && (/(?:^|\s)(?:\p{Lu}|Mr|Mrs|Ms|Dr|Prof|Rev|Mme|Mlle|Me|Dre|Pr|St)\.\s*$/u.test(before) || (!pronoun && /^\s+\p{Lu}/u.test(after)))) return false;
   if (UNIT_FILLERS.has(lower)) return capital && opens && /^(?:$|[,.\u2026])/.test(after);
   return FILLER_WORDS.any.has(lower)
     || (language === "en" || language === "fr" ? (FILLER_WORDS[language] as ReadonlySet<string>).has(lower) : false);
@@ -206,17 +209,32 @@ function closeGap(before: string, after: string, capital: boolean): { before: st
 /** Remove hesitation sounds from dictated or uploaded text.
  * `language` is the one spoken (`heardLanguage`), undefined when not known for
  * certain: only sounds that are a word nowhere are removed then. */
-export function stripUploadFillers(text: string, language?: string, prefix = ""): string {
-  // Only scan the new segment. Its punctuation can still affect the
-  // previous one, whose words may have been spoken in another language.
-  let before = prefix ? prefix + " " : "";
-  let after = text.trim();
+export function stripUploadFillers(text: string, language?: string): string {
+  return stripDictationFillers([{ text, language }]);
+}
+
+export interface DictationSegment { text: string; language?: string }
+
+/** Rebuild only this utterance. The remaining suffix locates each word
+ * in the raw segments even after removing punctuation to its left. */
+export function stripDictationFillers(parts: readonly DictationSegment[]): string {
+  const words = parts.map((part) => part.text.trim());
+  const raw = words.join(" ");
+  let before = "";
+  let after = raw;
+  let index = 0;
+  let start = 0;
   for (;;) {
     const whole = before + after;
     WORD.lastIndex = before.length;
     let found: RegExpExecArray | null;
-    do found = WORD.exec(whole);
-    while (found && !isFiller(found[0], whole.slice(0, found.index), whole.slice(found.index + found[0].length), language));
+    while ((found = WORD.exec(whole))) {
+      const offset = raw.length - whole.length + found.index;
+      while (index < parts.length - 1 && offset >= start + words[index]!.length) {
+        start += words[index++]!.length + 1;
+      }
+      if (isFiller(found[0], whole.slice(0, found.index), whole.slice(WORD.lastIndex), parts[index]?.language, offset === start)) break;
+    }
     if (!found) return whole.trim();
     ({ before, after } = closeGap(whole.slice(0, found.index), whole.slice(found.index + found[0].length), found[0] !== found[0].toLowerCase()));
   }

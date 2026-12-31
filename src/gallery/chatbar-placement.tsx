@@ -168,7 +168,6 @@ createRoot(document.getElementById("root")!).render(
     <div
       className="min-h-screen bg-app p-8 text-ink"
       data-gallery-placement={place}
-      data-gallery-dragging={draggingParam ?? ""}
     >
       <p className="mb-4 text-[13px] text-ink-secondary">
         {t("settings.usagePill.placement.title")}: {t(`settings.usagePill.placement.${place}`)}

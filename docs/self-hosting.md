@@ -286,7 +286,10 @@ docker compose build --build-arg CHROME_CACHE_TAG=$(date +%F) omb && docker comp
 
 ## Write the first welcome
 
-Put `welcome.json` in the server data directory or set `SAGAX_WELCOME_FILE` to a file path. Restart the server to read it.
+Put `welcome.json` in the server data directory or set `SAGAX_WELCOME_FILE` to a file path. With Compose, set the variable to a path inside the container. With Helm, set
+`welcomeFile` to that path. Make the file available there before restarting
+the server. The reader accepts a UTF-8 byte order mark and reports the first
+invalid field without logging greeting text.
 
 ```json
 {
@@ -1764,7 +1767,9 @@ on its stdin, one line of JSON: the real model and engine, the per-model
 token and cost split, who asked, how long it ran, how it ended. No message
 text. A missing or failing program does not interrupt the turn. At
 `timeoutMs` (default 10 s), the server stops the program and its children.
-Serialization and launch errors go to the background error log.
+The background error log records serialization and launch errors, nonzero
+exit statuses, termination signals and timeouts. A timeout is logged once,
+even when stopping the program also produces a signal.
 Without the file, the hook is off. The usage ledger remains the durable
 record and the hook forwards the same row. On a shared server only the
 administrator can write that file, since it runs a program there. The data

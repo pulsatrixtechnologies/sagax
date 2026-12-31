@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { updateDiscoveryCatalog } from "./opencode-discovery-cache.ts";
 import { MODEL_ACCESS_DISABLED_MESSAGE } from "../../../shared/model-access-disabled.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -21,6 +22,7 @@ import {
   createOpenCodeDriver,
   describeOpenCodeAccountError,
   discoverOpenCodeModels,
+  isFreeOpenCodeModel,
   openCodeOwnedDirectories,
   openCodeProviderKeysAllowed,
   opencodeApplyAccess,
@@ -847,6 +849,18 @@ describe("OpenCode catalog discovery from the ACP session", () => {
     expect(preferredOpenCodeModel([], null)).toBe("");
   });
 
+  it("remembers retired prices per instance and honors later prices", () => {
+    const model = "opencode/preview";
+    const priced = (price: number) => parseOpenCodeModelsOutput([model, JSON.stringify({ cost: { input: price, output: price } })].join("\n"))!;
+    const retired = (key: string) => updateDiscoveryCatalog(key, { default: "other", options: [{ id: "other", label: "Other" }] })!;
+    updateDiscoveryCatalog("first", priced(0));
+    retired("first");
+    expect(isFreeOpenCodeModel(model, retired("second"))).toBe(false);
+    expect(isFreeOpenCodeModel(model, retired("first"))).toBe(true);
+    updateDiscoveryCatalog("first", priced(1));
+    expect(isFreeOpenCodeModel(model, retired("first"))).toBe(false);
+  });
+
   it("holds a free-model usage limit to that model, not the whole OpenCode account", () => {
     const said = "AI_APICallError: Free usage limit reached. Free models work in OpenCode; subscribe to OpenCode Go to keep going";
     expect(openCodeLimitFacts(said, "opencode/deepseek-v4.1-flash-free")).toEqual({ limit: "model" });
@@ -1593,6 +1607,34 @@ describe("OpenCode session variants", () => {
       expect(events.some((event) => event.type === "runtime.notice")).toBe(price === 0);
     },
   );
+
+  it("never moves a retired free pick to a paid default while a free model is offered (#11275)", async () => {
+    const [paid, saved, free] = ["opencode/claude-paid", "opencode/old-preview", "opencode/big-pickle"];
+    const priced = (id: string, cost: number) => `${id}\n${JSON.stringify({ cost: { input: cost, output: cost } })}`;
+    const key = "retired-preview-paid-default";
+    updateDiscoveryCatalog(key, parseOpenCodeModelsOutput([priced(paid, 5), priced(saved, 0), priced(free, 0)].join("\n")));
+    // The next discovery returns no prices, and OpenCode's own pick is paid.
+    const current = updateDiscoveryCatalog(key, { default: paid, options: [paid, free].map((id) => ({ id, label: id })) });
+    const f = await fixture({}, { FAKE_ACP_MODELS: [paid, free].join(",") }, current!);
+    const turn = await f.run({ model: saved });
+    expect(turn.done).toMatchObject({ ok: true });
+    const notices = turn.events.filter((event) => event.type === "runtime.notice");
+    expect(JSON.stringify(notices)).toContain(free);
+    expect(JSON.stringify(notices)).not.toContain(paid);
+  });
+
+  it("runs a retired unsuffixed free pick on the default with one notice", async () => {
+    const saved = "opencode/old-preview";
+    const key = "retired-preview";
+    updateDiscoveryCatalog(key, parseOpenCodeModelsOutput([saved, JSON.stringify({ cost: { input: 0, output: 0 } })].join("\n")));
+    const current = updateDiscoveryCatalog(key, { default: model, options: [{ id: model, label: model }] });
+    const f = await fixture({}, {}, current!);
+    const first = await f.run({ model: saved });
+    expect(first.done).toMatchObject({ ok: true });
+    expect(first.events.filter(event => event.type === "runtime.notice")).toHaveLength(1);
+    const second = await f.run({ model: saved });
+    expect(second.events.some(event => event.type === "runtime.notice")).toBe(false);
+  });
 
   // Zen retired x-preview-f-free (and the Ox Alpha preview before it);
   // OpenCode answers -32602 "model not found", so a bot that saved it failed

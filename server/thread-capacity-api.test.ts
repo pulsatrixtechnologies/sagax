@@ -609,7 +609,11 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
     expect(() => process.kill(launchedFirst.pid, 0)).not.toThrow();
     expect(() => process.kill(launchedSecond.pid, 0)).not.toThrow();
     finish(second);
-    await expect.poll(() => busyThreads(botId)).toEqual([first]);
+    // Named, so a failure says which thread was busy: "second" still ending,
+    // or "third" started above the lowered limit (#11354). The second one's
+    // process can take more than the default second to end on Windows.
+    const names = new Map([[first, "first"], [second, "second"], [third, "third"], [fourth, "fourth"]]);
+    await expect.poll(async () => (await busyThreads(botId)).map((threadId) => `${names.get(threadId) ?? "?"} ${threadId}`), { timeout: 15_000 }).toEqual([`first ${first}`]);
     expect(existsSync(threadFile(third, "json"))).toBe(false);
     expect((await messages(third)).filter((message) => message.role === "user")).toEqual([]);
     expect(answers).toEqual([]);

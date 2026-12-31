@@ -52,6 +52,14 @@ export interface OutboundTranscriptLine {
   text: string;
 }
 
+/** WireMessage.roomWork: the row of an action in a room wakes the bot later,
+ * for the person whose work it was: what the turn that posted it answered
+ * (server/turns/room-work-asker.ts). Ids, never a person. */
+export interface OutboundRoomWork {
+  askedIn?: string;
+  askedUnder?: string;
+}
+
 /** The card of an outward action (WireMessage.outbound). Never a card
  * number, never a security code, never an id in its words. */
 export interface OutboundCard {

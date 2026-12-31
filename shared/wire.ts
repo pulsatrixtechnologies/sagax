@@ -93,7 +93,7 @@ import type { SendReceipt } from "./send-receipt.ts";
 import type { WireBotDesk } from "./wire-desk.ts";
 export type { LiveClient, LiveCallStatus, LiveEndReason, LiveCallState, LiveCallRecord, LiveSettings } from "./wire-live.ts";
 import type { WireAttachment } from "./wire-attachments.ts";
-import type { OutboundCard } from "./wire-outbound.ts";
+import type { OutboundCard, OutboundRoomWork } from "./wire-outbound.ts";
 export type { PurchaseLine, PurchaseFlight, OutboundCallResult, OutboundTranscriptLine, OutboundCard } from "./wire-outbound.ts";
 import type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
 export type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
@@ -1391,10 +1391,7 @@ export interface WireMessage extends WaitLineField, CallerRowFields {
    * approval card (parité the reference design V4, 59, 83): a phone call
    * (business/server/outbound/outbound-calls.ts) or a purchase (server/vault/credential-vault.ts).
    * `text` is the fallback line. */
-  outbound?: OutboundCard;
-  /** A row that wakes a bot of a room later: what the turn that posted it
-   * answered (server/turns/room-work-asker.ts). Ids, never a person. */
-  roomWork?: { askedIn?: string; askedUnder?: string };
+  outbound?: OutboundCard; roomWork?: OutboundRoomWork;
   /** A published Data result, linked to its bot's main viewer. */
   dataResult?: { botId: string; cardId: string; title: string; kind: "table" | "chart" | "text"; sql?: string };
   /** user messages: the Data result, or the page (`page`, 2026-10-28: the

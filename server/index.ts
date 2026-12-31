@@ -1783,7 +1783,7 @@ import { createScopeChannelApproval } from "./index-leaves/scopeChannelApproval.
 import { createJournalRowsFor } from "./index-leaves/journalRowsFor.ts";
 import { createUpdateInstallationPlugin } from "./index-leaves/updateInstallationPlugin.ts";
 import { createSaveOwnerRuleFromCard } from "./index-leaves/saveOwnerRuleFromCard.ts";
-import { createDispatchSecretResume, createWakeFromOutbound } from "./index-leaves/dispatchSecretResume.ts";
+import { createDispatchSecretResume, createWakeFromOutbound, outboundRows } from "./index-leaves/dispatchSecretResume.ts";
 import { createReadyLocalVmForTurn } from "./index-leaves/readyLocalVmForTurn.ts";
 import { createSelectableComputers } from "./index-leaves/selectableComputers.ts";
 import { createIngestEngineHook } from "./index-leaves/ingestEngineHook.ts";
@@ -18317,9 +18317,7 @@ async function runClaimedGroupMemberTurn(
   // fresh bot rather than mixing a stale adapter with fresh permissions.
   setupRetry = 0,
   /** Transcript or handoff id of this call. Absent means this call is not a held turn. */
-  heldTurnId?: string,
-  /** What the turn this one goes on for answered (turns/room-work-asker.ts). */
-  work?: RoomWork,
+  heldTurnId?: string, work?: RoomWork, // what the turn this one goes on for answered (turns/room-work-asker.ts)
 ): Promise<boolean> {
   // Capture the admitted round, never the latest line in a busy room. The
   // runtime persists its id on the root before the round ends or hands on.
@@ -26296,15 +26294,7 @@ console.log(describeEdition(await loadEnterpriseLayer()));
 const PERSPICAX_LINKED = "Perspicax is not linked on this server";
 await loadOutboundFeatures(SERVER_ROOT, {
   dataDir: DATA_DIR,
-  // the row of a call or a purchase keeps what its room turn answers: it wakes the bot later, for the same person
-  store: {
-    messagesFor: (threadId) => store.messagesFor(threadId),
-    patchMessage: (threadId, messageId, patch) => store.patchMessage(threadId, messageId, patch),
-    appendMessage: (threadId, message) => {
-      const work = store.groupByThread(threadId) && !message.outbound?.result ? roomTurnWork.get(threadId) : undefined;
-      return store.appendMessage(threadId, { ...message, ...(work ? { roomWork: work } : {}) });
-    },
-  } as OutboundLayerHooks["store"],
+  store: outboundRows(store as OutboundLayerHooks["store"], (threadId) => store.groupByThread(threadId) ? roomTurnWork.get(threadId) : undefined),
   botName: (botId) => store.bot(botId)?.name || "Bot",
   // on whose behalf the call says it is made: the person, else the organization
   personName: (botId, threadId) => {

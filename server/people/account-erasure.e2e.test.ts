@@ -362,6 +362,8 @@ posixOnly("account deletion on an organization server", () => {
     await ok(api(server, "POST", `/api/bots/${atlas.bot.id}/messages`, alice, { text: "Please hand the budget on" }));
     await expect.poll(done, { timeout: 30_000 }).toBe(1);
     expect(turnsKeptFor(nimbus.bot.id)).toEqual(["Alice"]);
+    // Atlas has read the result: the next message opens a turn of its own, never joins that one
+    await expect.poll(async () => (await lines(atlas.bot.threadId)).filter((line) => line.kind === "digest").length, { timeout: 30_000 }).toBe(2);
     // the same once his account is gone
     await purge(server, BOB);
     await ok(api(server, "POST", `/api/bots/${atlas.bot.id}/messages`, alice, { text: "Please hand the budget on again" }));

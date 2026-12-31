@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { roomTurnAsker, type RoomWork } from "../turns/room-work-asker.ts";
 import { createDispatchComputerResume } from "./dispatchComputerResume.ts";
-import { createDispatchSecretResume, createWakeFromOutbound } from "./dispatchSecretResume.ts";
+import { createDispatchSecretResume, createWakeFromOutbound, outboundRows } from "./dispatchSecretResume.ts";
 
 function room(call: Record<string, unknown> = {}) {
   const rows = [
@@ -38,7 +38,11 @@ describe("a room turn started again", () => {
   });
 
   it("when a call it placed ends", async () => {
-    const { host, asker } = room({ roomWork: { askedIn: "m1" } });
+    const append = vi.fn((_thread: string, message: any) => message);
+    const rows = outboundRows({ appendMessage: append } as any, () => ({ askedIn: "m1" }));
+    const { roomWork } = rows.appendMessage("room", { role: "bot", kind: "text", outbound: { kind: "call" } } as any);
+    expect(rows.appendMessage("room", { role: "bot", kind: "text", outbound: { kind: "call", result: {} } } as any).roomWork).toBeUndefined();
+    const { host, asker } = room({ roomWork });
     createWakeFromOutbound(() => host, (() => undefined) as any)("b1", "room", "call", "The call ended.");
     expect((await asker()).speaker).toEqual(ada);
   });

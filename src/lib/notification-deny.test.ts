@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { notificationDenyAction } from "./notification-deny";
 
@@ -9,6 +9,20 @@ const open = {
 const target = { threadId: "t1", requestId: "r1", botId: "scout" };
 
 describe("notificationDenyAction", () => {
+  it("reports a failed denial to the desktop without another action", () => {
+    const notify = vi.fn();
+    vi.stubGlobal("window", { ogb: { notify } });
+    try {
+      const action = notificationDenyAction(open, target)!;
+      action.onError?.("Internal detail");
+      expect(notify).toHaveBeenCalledOnce();
+      expect(notify.mock.calls[0]![0]).toMatchObject({ target, body: expect.stringContaining("not denied") });
+      expect(notify.mock.calls[0]![0]).not.toHaveProperty("actions");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("denies an open approval and never offers allow or always", () => {
     expect(notificationDenyAction(open, target)).toMatchObject({
       type: "decideRequest",

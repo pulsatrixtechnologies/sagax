@@ -2007,8 +2007,13 @@
       "approval.ruleCard.confirmRemove": "e30f89e315db534b88604a6d09f8c56367f55774dca50aa4c593f9030545cb2f",
       "approval.ruleCard.now": "e320e6d825e2164520329bce5a091473f1d5a905c37bebb33c64daadb970e787",
       "approval.departments.busy": "8fca64ef7e751a34bbab5fffadf2ebf7b232aae011932507ff345252618103e7",
-      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b",
-      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989"
+      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989",
+      "team.deleteKeepBotsDescription": "240cb0bb60d46c5e007bcc519fe4654174791daec8b9db74cdfe14e57e7db767",
+      "approval.bannerDenyFailed": "90fe1cdc118fa71500f1b8a071ab93a62b2f1d012024041dca5e1ba1285b7f67",
+      "appConnections.calendarHint": "6496b3fa6ee988436a812ae9825938d5dc2bb1c293c93d9d1199cfa5146bb27b",
+      "appConnections.calendarInfo": "d05f74cf9fc1ceff03c844dc6447de2f19f6b9bf2577c38233ded5408d28e65e",
+      "appConnections.calendarActive": "17d917c00eff98fb0e859ac84aa18cf1c1a39ed9034b9e7dfc8667d6b19cc535",
+      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b"
     },
     "es": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -3998,8 +4003,13 @@
       "approval.ruleCard.confirmRemove": "e30f89e315db534b88604a6d09f8c56367f55774dca50aa4c593f9030545cb2f",
       "approval.ruleCard.now": "e320e6d825e2164520329bce5a091473f1d5a905c37bebb33c64daadb970e787",
       "approval.departments.busy": "8fca64ef7e751a34bbab5fffadf2ebf7b232aae011932507ff345252618103e7",
-      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b",
-      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989"
+      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989",
+      "team.deleteKeepBotsDescription": "240cb0bb60d46c5e007bcc519fe4654174791daec8b9db74cdfe14e57e7db767",
+      "approval.bannerDenyFailed": "90fe1cdc118fa71500f1b8a071ab93a62b2f1d012024041dca5e1ba1285b7f67",
+      "appConnections.calendarHint": "6496b3fa6ee988436a812ae9825938d5dc2bb1c293c93d9d1199cfa5146bb27b",
+      "appConnections.calendarInfo": "d05f74cf9fc1ceff03c844dc6447de2f19f6b9bf2577c38233ded5408d28e65e",
+      "appConnections.calendarActive": "17d917c00eff98fb0e859ac84aa18cf1c1a39ed9034b9e7dfc8667d6b19cc535",
+      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b"
     },
     "fr": {
       "kept.keptParts": "9f5f6392ac78a02836703fa46236ebe052689f4effe716cdc6ceeac2139c11a0",
@@ -4070,10 +4080,10 @@
       "appConnections.team": "b774f9902ba01e8b13135de7559d65828f40ab46feac13990da6fbe8ba72df63",
       "appConnections.teamName": "e2f22e30086a7792b0fe271bc6972c565eca139fb9b3445e11a632e419a8c0e1",
       "appConnections.icloud": "86a3029a21b6ebc8b699b50672a3aef74634559df4a6dd8df482e9184a95c290",
-      "appConnections.calendarHint": "8ce3aefa0b05957ea1ab15ce8324d80c87ba96012e0dbb5bcee85210fa6ca81b",
+      "appConnections.calendarHint": "6496b3fa6ee988436a812ae9825938d5dc2bb1c293c93d9d1199cfa5146bb27b",
       "appConnections.telegramHint": "85248e191509a72413f72ea210cd28ed11e5d1e4e375fa8f6a0561e5c2e5d54e",
       "appConnections.calendarTitle": "9bcb1c92bdaae6e3d83d80f8b810f1f2c78aae306197935f22f4a0994c2eaa62",
-      "appConnections.calendarInfo": "8ae6ebbe3c457a707e1cbfc2034ed68e104050fd77813e1da204af2ca578a558",
+      "appConnections.calendarInfo": "d05f74cf9fc1ceff03c844dc6447de2f19f6b9bf2577c38233ded5408d28e65e",
       "appConnections.email": "955f2595f3ebc761e7d970dd76513f88b0e7190710f8fb524b488376eda59c85",
       "appConnections.password": "ffcc8f7733b71077913b8765f16667c84417ef65fa5ed0891483b40fe8d55281",
       "appConnections.placeholder": "5d5a29fe2f8b102457f7dcddea705618f644f56b12bbb91ced827e562fb1d3e0",
@@ -4086,7 +4096,7 @@
       "appConnections.groupError": "f0760c29faba0facdfaed2c87d2dc186511f75774efc39bf2567322a5e0cef21",
       "appConnections.link": "554cda478d83a59e3073d1bd72d7d9ca788af917a3f41a62fdc34818c945206d",
       "appConnections.linked": "41be9e02ef09367abd3efa0d6078f0ad6102a55500d86e5a1baae21919b2607a",
-      "appConnections.calendarActive": "688e0293f2216d392845b805508484d1eac87dd0686c58d6c4cdeaeeb4564a64",
+      "appConnections.calendarActive": "17d917c00eff98fb0e859ac84aa18cf1c1a39ed9034b9e7dfc8667d6b19cc535",
       "appConnections.groupActive": "17579a337ef5c7e5d116359b6d1a27ee33f93e1fbb808b9b9715bb278ae095fc",
       "appConnections.manage": "a90527b63530c6123075393625b3c2f7b11096a4a82864106f5395de6e185653",
       "appConnections.change": "b4a3d4941b8cf181d3beca963190b8b4aed0ed16ece5eca5ddc7483e8ceae832",
@@ -10264,7 +10274,7 @@
       "task.updated.yesterday": "9523d9fbe79bcf3ee5f9f664a8041fa3cdba4b6b8bb902cb5ec335a5bf1ca769",
       "task.waiting": "6e293a8c009e001103199768f7bcbea1729c59f9fc1ef2748958757f47ab99ed",
       "task.waitingOnTeammate": "97dffe504e26056ea772ba83e53dd6b19f7d87c968f8135a8fb76f80e48b9d98",
-      "team.deleteKeepBotsDescription": "e02be46a1749ff1b818aa24810b875ed3002914d29392d9deb151947b6ee142d",
+      "team.deleteKeepBotsDescription": "240cb0bb60d46c5e007bcc519fe4654174791daec8b9db74cdfe14e57e7db767",
       "team.manageIntro": "892e7deb9f6011b78c02b4335a52ac0e3db8c62c8b8007a389bc67262b43680a",
       "teamLibrary.general": "14d33bd014e6b4e7c3590a8a12e1ec4951d777593d6d6aef9ebe5faac9c8dac0",
       "teamShare.part.leader": "e87ae03eb0b6e0c503595b70738639d6d293e8dd4f102fa9b485a64658c2197c",
@@ -22697,7 +22707,8 @@
       "pageSync.fieldTitle": "7e8cd2056da73a7fefb6cd91f4e5d199d08d9058c517b9a2476b1b520324d674",
       "pageSync.fieldFormat": "2f343666aaa88c44430b12e6ab8a29591a069de76541125e83ff1b5acc367bf2",
       "pageSync.proposal": "cd8a76eec212dd9fcc96fba32e9f520372e19804279b9ae0319c1145660ea1ce",
-      "pageSync.openProposal": "7376180daa2e7627041fa4e685a86f936bd9bdb5821f91ce3f46b12c0cc01beb"
+      "pageSync.openProposal": "7376180daa2e7627041fa4e685a86f936bd9bdb5821f91ce3f46b12c0cc01beb",
+      "approval.bannerDenyFailed": "90fe1cdc118fa71500f1b8a071ab93a62b2f1d012024041dca5e1ba1285b7f67"
     },
     "hi": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -24677,8 +24688,13 @@
       "approval.ruleCard.confirmRemove": "e30f89e315db534b88604a6d09f8c56367f55774dca50aa4c593f9030545cb2f",
       "approval.ruleCard.now": "e320e6d825e2164520329bce5a091473f1d5a905c37bebb33c64daadb970e787",
       "approval.departments.busy": "8fca64ef7e751a34bbab5fffadf2ebf7b232aae011932507ff345252618103e7",
-      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b",
-      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989"
+      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989",
+      "team.deleteKeepBotsDescription": "240cb0bb60d46c5e007bcc519fe4654174791daec8b9db74cdfe14e57e7db767",
+      "approval.bannerDenyFailed": "90fe1cdc118fa71500f1b8a071ab93a62b2f1d012024041dca5e1ba1285b7f67",
+      "appConnections.calendarHint": "6496b3fa6ee988436a812ae9825938d5dc2bb1c293c93d9d1199cfa5146bb27b",
+      "appConnections.calendarInfo": "d05f74cf9fc1ceff03c844dc6447de2f19f6b9bf2577c38233ded5408d28e65e",
+      "appConnections.calendarActive": "17d917c00eff98fb0e859ac84aa18cf1c1a39ed9034b9e7dfc8667d6b19cc535",
+      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b"
     },
     "ja": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -28428,8 +28444,13 @@
       "approval.ruleCard.confirmRemove": "e30f89e315db534b88604a6d09f8c56367f55774dca50aa4c593f9030545cb2f",
       "approval.ruleCard.now": "e320e6d825e2164520329bce5a091473f1d5a905c37bebb33c64daadb970e787",
       "approval.departments.busy": "8fca64ef7e751a34bbab5fffadf2ebf7b232aae011932507ff345252618103e7",
-      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b",
-      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989"
+      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989",
+      "team.deleteKeepBotsDescription": "240cb0bb60d46c5e007bcc519fe4654174791daec8b9db74cdfe14e57e7db767",
+      "approval.bannerDenyFailed": "90fe1cdc118fa71500f1b8a071ab93a62b2f1d012024041dca5e1ba1285b7f67",
+      "appConnections.calendarHint": "6496b3fa6ee988436a812ae9825938d5dc2bb1c293c93d9d1199cfa5146bb27b",
+      "appConnections.calendarInfo": "d05f74cf9fc1ceff03c844dc6447de2f19f6b9bf2577c38233ded5408d28e65e",
+      "appConnections.calendarActive": "17d917c00eff98fb0e859ac84aa18cf1c1a39ed9034b9e7dfc8667d6b19cc535",
+      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b"
     },
     "pt-br": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -31341,8 +31362,13 @@
       "botModel.photos.textOnlyHeld": "cddbb15ad24880f465f9e3664096f3c6f775e0e32be92c55fa5c0be5cf6eabd5",
       "composer.error.roomTextOnly": "aebec9fb2444783133e2de2fdee8415195f3c307f74ebd770acdbda8ee5722b9",
       "approval.departments.busy": "8fca64ef7e751a34bbab5fffadf2ebf7b232aae011932507ff345252618103e7",
-      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b",
-      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989"
+      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989",
+      "team.deleteKeepBotsDescription": "240cb0bb60d46c5e007bcc519fe4654174791daec8b9db74cdfe14e57e7db767",
+      "approval.bannerDenyFailed": "90fe1cdc118fa71500f1b8a071ab93a62b2f1d012024041dca5e1ba1285b7f67",
+      "appConnections.calendarHint": "6496b3fa6ee988436a812ae9825938d5dc2bb1c293c93d9d1199cfa5146bb27b",
+      "appConnections.calendarInfo": "d05f74cf9fc1ceff03c844dc6447de2f19f6b9bf2577c38233ded5408d28e65e",
+      "appConnections.calendarActive": "17d917c00eff98fb0e859ac84aa18cf1c1a39ed9034b9e7dfc8667d6b19cc535",
+      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b"
     },
     "uk": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -33804,8 +33830,13 @@
       "approval.ruleCard.confirmRemove": "e30f89e315db534b88604a6d09f8c56367f55774dca50aa4c593f9030545cb2f",
       "approval.ruleCard.now": "e320e6d825e2164520329bce5a091473f1d5a905c37bebb33c64daadb970e787",
       "approval.departments.busy": "8fca64ef7e751a34bbab5fffadf2ebf7b232aae011932507ff345252618103e7",
-      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b",
-      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989"
+      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989",
+      "team.deleteKeepBotsDescription": "240cb0bb60d46c5e007bcc519fe4654174791daec8b9db74cdfe14e57e7db767",
+      "approval.bannerDenyFailed": "90fe1cdc118fa71500f1b8a071ab93a62b2f1d012024041dca5e1ba1285b7f67",
+      "appConnections.calendarHint": "6496b3fa6ee988436a812ae9825938d5dc2bb1c293c93d9d1199cfa5146bb27b",
+      "appConnections.calendarInfo": "d05f74cf9fc1ceff03c844dc6447de2f19f6b9bf2577c38233ded5408d28e65e",
+      "appConnections.calendarActive": "17d917c00eff98fb0e859ac84aa18cf1c1a39ed9034b9e7dfc8667d6b19cc535",
+      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b"
     },
     "zh": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -36521,8 +36552,13 @@
       "approval.ruleCard.confirmRemove": "e30f89e315db534b88604a6d09f8c56367f55774dca50aa4c593f9030545cb2f",
       "approval.ruleCard.now": "e320e6d825e2164520329bce5a091473f1d5a905c37bebb33c64daadb970e787",
       "approval.departments.busy": "8fca64ef7e751a34bbab5fffadf2ebf7b232aae011932507ff345252618103e7",
-      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b",
-      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989"
+      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989",
+      "team.deleteKeepBotsDescription": "240cb0bb60d46c5e007bcc519fe4654174791daec8b9db74cdfe14e57e7db767",
+      "approval.bannerDenyFailed": "90fe1cdc118fa71500f1b8a071ab93a62b2f1d012024041dca5e1ba1285b7f67",
+      "appConnections.calendarHint": "6496b3fa6ee988436a812ae9825938d5dc2bb1c293c93d9d1199cfa5146bb27b",
+      "appConnections.calendarInfo": "d05f74cf9fc1ceff03c844dc6447de2f19f6b9bf2577c38233ded5408d28e65e",
+      "appConnections.calendarActive": "17d917c00eff98fb0e859ac84aa18cf1c1a39ed9034b9e7dfc8667d6b19cc535",
+      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b"
     },
     "zh-tw": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -39015,7 +39051,7 @@
       "team.manageBotsIn": "a279ac7d993f6b3211c669d3855885da2fda7f1db76d447eba094a23e7433aa3",
       "team.manageIntro": "892e7deb9f6011b78c02b4335a52ac0e3db8c62c8b8007a389bc67262b43680a",
       "team.rename": "df507267d9ad8a4485a85e5f8e95f980b6749b513c14a6ffb036d62a82ca9a74",
-      "team.deleteKeepBotsDescription": "e02be46a1749ff1b818aa24810b875ed3002914d29392d9deb151947b6ee142d",
+      "team.deleteKeepBotsDescription": "240cb0bb60d46c5e007bcc519fe4654174791daec8b9db74cdfe14e57e7db767",
       "team.share": "53d059e2422cae9d82310ee1dcd8d932cccb2d44508e637d202ca802f8b6f768",
       "teamShare.title": "2d3c925f1e0c3efcb8c25024a95b0d5b0690a34aa6c2bdd2c336ac64225457b6",
       "teamShare.intro": "9f67bc1d01357caedc57d33c7ae57958a0693077da69f95a4e5fc72d850dc4e0",
@@ -40156,8 +40192,12 @@
       "approval.ruleCard.confirmRemove": "e30f89e315db534b88604a6d09f8c56367f55774dca50aa4c593f9030545cb2f",
       "approval.ruleCard.now": "e320e6d825e2164520329bce5a091473f1d5a905c37bebb33c64daadb970e787",
       "approval.departments.busy": "8fca64ef7e751a34bbab5fffadf2ebf7b232aae011932507ff345252618103e7",
-      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b",
-      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989"
+      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989",
+      "approval.bannerDenyFailed": "90fe1cdc118fa71500f1b8a071ab93a62b2f1d012024041dca5e1ba1285b7f67",
+      "appConnections.calendarHint": "6496b3fa6ee988436a812ae9825938d5dc2bb1c293c93d9d1199cfa5146bb27b",
+      "appConnections.calendarInfo": "d05f74cf9fc1ceff03c844dc6447de2f19f6b9bf2577c38233ded5408d28e65e",
+      "appConnections.calendarActive": "17d917c00eff98fb0e859ac84aa18cf1c1a39ed9034b9e7dfc8667d6b19cc535",
+      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b"
     }
   }
 }

@@ -67,10 +67,10 @@
   "appConnections.team": "Pour l’équipe {name}",
   "appConnections.teamName": "Équipe {name}",
   "appConnections.icloud": "Calendrier iCloud",
-  "appConnections.calendarHint": "Choisis les calendriers que ton bot peut consulter",
+  "appConnections.calendarHint": "Connecte ton calendrier maintenant. Les bots pourront le lire dans une prochaine version.",
   "appConnections.telegramHint": "Recevoir les messages d’un groupe dans ton équipe",
   "appConnections.calendarTitle": "Connecter ton calendrier",
-  "appConnections.calendarInfo": "Ton bot pourra consulter les calendriers choisis et modifier seulement les événements que tu autorises.",
+  "appConnections.calendarInfo": "Tu peux connecter ton calendrier. Les bots pourront le lire dans une prochaine version.",
   "appConnections.email": "Adresse du compte Apple",
   "appConnections.password": "Mot de passe propre à l’app",
   "appConnections.placeholder": "Entre le mot de passe créé pour Sagax",
@@ -83,7 +83,7 @@
   "appConnections.groupError": "Telegram ne répond pas. Réessaie pour voir tes groupes.",
   "appConnections.link": "Lier le groupe",
   "appConnections.linked": "Groupe lié",
-  "appConnections.calendarActive": "Ton bot peut consulter ce calendrier et modifier les événements que tu autorises.",
+  "appConnections.calendarActive": "Ton calendrier est connecté. Les bots pourront le lire dans une prochaine version.",
   "appConnections.groupActive": "Les nouveaux messages arrivent dans l’équipe {name}. Retire le lien pour arrêter de les recevoir.",
   "appConnections.manage": "Gérer les accès",
   "appConnections.change": "Changer de groupe",
@@ -6261,7 +6261,7 @@
   "task.updated.yesterday": "hier",
   "task.waiting": "En attente",
   "task.waitingOnTeammate": "En attente d'un coéquipier",
-  "team.deleteKeepBotsDescription": "Les bots et les discussions de groupe passent dans Non assigné, avec leurs conversations intactes. L'équipe et ses instructions partagées sont supprimées. Cette action est irréversible.",
+  "team.deleteKeepBotsDescription": "Les bots et les discussions de groupe passent dans Non assigné et gardent leurs conversations. Tu supprimes l’équipe, ses instructions partagées et ses réglages de modèle et d’ordinateur. Cette action est irréversible.",
   "team.manageIntro": "Les bots cochés font partie de cette équipe. Décoche un bot pour le déplacer vers Non assigné.",
   "teamLibrary.general": "Non assigné",
   "teamShare.part.leader": "Bot principal",
@@ -18694,5 +18694,6 @@
   "pageSync.fieldTitle": "Titre",
   "pageSync.fieldFormat": "Format",
   "pageSync.proposal": "La version GitHub a été ajoutée à cette page comme proposition.",
-  "pageSync.openProposal": "Ouvrir la proposition"
+  "pageSync.openProposal": "Ouvrir la proposition",
+  "approval.bannerDenyFailed": "La demande n’a pas été refusée. Ouvre-la et réessaie."
 }

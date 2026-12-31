@@ -26,6 +26,7 @@ import { PILL, PRIMARY_PILL } from "./SettingsPrimitives";
 import { t, activeLocale } from "@/lib/i18n";
 import { AddComputerDialog } from "./remote-session/AddComputerDialog";
 import { fetchRemoteHosts, type RemoteHostCard } from "./remote-session/remote-hosts-client";
+import { moveMenuFocus } from "@/lib/menu-keys";
 import { PAGE_HEADER_BUTTON, PAGE_MENU_IN_PAGE, PageHeader, useDismissMenus, usePageActionButton, useProfileLook } from "./content-page";
 import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE, MenuGlyph } from "./menu-look";
 import { MarkdownEditor } from "./markdown/MarkdownEditor";
@@ -234,7 +235,14 @@ function TeamMapAdd({ canEditTeams, ownComputers, localVm, onCreate, onImport, o
   };
   return (
     <details ref={menu} data-team-map-add="" onToggle={event => { if (event.currentTarget.open) onOpen(); }} className="relative" onBlur={(event) => { if (!customize.active && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.removeAttribute("open"); }}
-      onKeyDown={profile ? undefined : (event) => { if (event.key === "Escape") close(); }}>
+      onKeyDown={(event) => {
+        if (!event.currentTarget.open || event.defaultPrevented) return;
+        const list = event.currentTarget.querySelector<HTMLElement>('[role="menu"]');
+        if (event.key === "Escape") close();
+        else if (!list || !moveMenuFocus(list, event.key, document.activeElement)) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}>
       <summary aria-label={t("teamMap.addAria")} className={action}><Plus size={15} /> {t("common.add")}</summary>
       <div {...zone} role="menu" aria-label={t("teamMap.addAria")} className={profile ? PAGE_MENU_IN_PAGE : cn(MENU_SURFACE, MENU_FIT_ROW, "absolute right-0 top-full z-40 mt-1.5")}>
         {visible.map(id => {
@@ -346,6 +354,9 @@ export function TeamMapPage() {
       })
       .sort((a, b) => order(a) - order(b));
   }, [bots, personal, sectionParents, state.sections, state.groups, viewerId, orgMode]);
+  useEffect(() => {
+    if (contextEditor && !sections.some(team => team.key === contextEditor.section)) setContextEditor(null);
+  }, [contextEditor, sections]);
   const cleanup = useTeamCleanup(canEditTeams, state.sections);
   const names = personal ? personal.sections.map(row => row.name) : state.sections ?? [];
   const shared = cleanup.occupancy ? Object.keys(cleanup.occupancy) : state.sections ?? [];
@@ -411,6 +422,7 @@ export function TeamMapPage() {
       {!profile && (macInset || browser) && <div className="content-topbar-strip" />}
       <PageHeader
         name="team-map"
+        className="has-[[data-team-map-add][open]]:z-50"
         icon={Network}
         title={t("sidebar.nav.teamMap")}
         count={teamMapBotCount(bots.length)}

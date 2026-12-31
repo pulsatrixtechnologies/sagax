@@ -129,8 +129,8 @@ export function MyApprovalRules() {
                 ) : (
                   <div className="max-h-[360px] overflow-y-auto divide-y divide-hairline/40">
                     {shown.map((rule) => (
-                      <div key={rule.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-3 px-0.5 py-2" data-my-rule-row={rule.behavior}>
-                        <div className="min-w-0">
+                      <div key={rule.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto_auto] px-0.5 py-2" data-my-rule-row={rule.behavior}>
+                        <div className="min-w-0 max-sm:col-span-full">
                           <div className="break-words text-[13px] leading-[18px] text-ink">{rule.description}</div>
                           <div className="mt-0.5 text-[11.5px] text-ink-tertiary">
                             {rule.botId === null ? t("botPanel.rules.allBots") : botName(rule.botId)}

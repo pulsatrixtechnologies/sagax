@@ -4161,16 +4161,14 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
     & :is([data-composer-model-chevron], button > .truncate) { display: none; }
   }
 }
-[data-composer-under-row] .ui-movable > :is(.ui-movable-handle, .ui-movable-hide),
-[data-composer-box] .composer-movable > .composer-movable-handle,
-[data-composer-box] .composer-movable > .ui-movable-hide {
+/* Anchor both affordances to the draggable pill, even over a long draft. */
+[data-composer-box] .composer-movable > :is(.composer-movable-handle, .ui-movable-hide) {
   position: absolute;
-  bottom: 100%;
   background: var(--color-panel);
   border-radius: 100%;
 }
-[data-composer-box] .composer-movable > .composer-movable-handle { left: 0; }
-[data-composer-box] .composer-movable > .ui-movable-hide { right: 0; }
+[data-composer-box] .composer-movable > .composer-movable-handle { left: 0; top: 0; }
+[data-composer-box] .composer-movable > .ui-movable-hide { right: 0; bottom: 0; }
 [data-composer-customize="1"] .composer-movable,
 [data-ui-customize="1"] .ui-movable {
   position: relative;
@@ -4256,8 +4254,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 [data-ui-customize="1"] .ui-movable-hide {
   pointer-events: auto;
 }
-[data-composer-under-row] .ui-movable > .ui-movable-handle { top: 100%; bottom: auto; left: 0; }
-[data-composer-under-row] .ui-movable > .ui-movable-hide { top: 100%; bottom: auto; right: 0; }
+[data-composer-under-row] .ui-movable > .ui-movable-handle { pointer-events: auto; }
 /* Reduced motion (system or Apparence > Mouvement Réduit): no tremble,
    dashed outline so the movable set still reads as rearrangeable. */
 @media (prefers-reduced-motion: reduce) {

@@ -483,24 +483,26 @@
   /* the box is taller by its drop zones */
   &[data-ui-customize="1"],
   & [data-ui-customize="1"] {
-    /* The dock includes its opaque bottom fade, even below the last chip. */
-    & [data-chat-column] {
-      --home-under: max(15.4rem, var(--home-dock-pad, 0px));
+    /* The header has the chat background even with a navy sidebar. */
+    & [data-chat-header-bar] {
+      --color-ink: inherit;
+      --color-ink-secondary: inherit;
+      --color-ink-tertiary: inherit;
+      --color-panel: inherit;
+      color: var(--color-ink);
     }
+    /* Grips and eyes share the chips' normal 28px line. A long name
+       can scroll with the row without pushing the editor up. */
     & [data-composer-under-row] > div {
-      flex-wrap: wrap;
+      overflow-x: auto;
+      scroll-padding-inline: 8px;
     }
     & [data-composer-context] {
       flex: none;
-      max-width: 100%;
-      flex-wrap: wrap;
+      gap: 6px;
     }
-    & [data-composer-under-model] {
-      margin-inline-start: auto;
-    }
-    @media (width < 960px) {
-      --home-line: max(9rem, 28%);
-    }
+    & [data-composer-context] .ui-movable { max-width: 12rem; }
+    & [data-composer-under-model] { gap: 6px; }
   }
 
   /* ── The pages: Projects, the library, Plugins, Scheduled ─────────── */

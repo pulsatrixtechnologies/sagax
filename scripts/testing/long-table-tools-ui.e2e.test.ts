@@ -162,6 +162,25 @@ suite("a long message table keeps its rows clear of the tools held open", () => 
     }
   };
 
+  it("keeps links clear of sticky titles with tools closed (#11269)", async () => {
+    await table().waitFor({ timeout: 30_000 });
+    const box = table().locator("[data-table-scroll]");
+    await scrollTo(100_000);
+    await box.getByRole("link", { name: "Ticket 60", exact: true }).focus();
+    for (let step = 0; step < 25; step += 1) {
+      await page.keyboard.press("Shift+Tab");
+      const gap = await box.evaluate((element) =>
+        document.activeElement!.getBoundingClientRect().top - element.querySelector("th")!.getBoundingClientRect().bottom);
+      expect(gap).toBeGreaterThanOrEqual(0);
+    }
+    await box.focus();
+    await scrollTo(1500);
+    await page.keyboard.press("Tab");
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await page.evaluate(() => document.activeElement!.closest("th")?.textContent)).toBe("Ticket");
+    expect(await box.evaluate((element) => element.scrollTop)).toBe(1500);
+  }, 60_000);
+
   it("after scrolling with a tool focused from the keyboard", async () => {
     await table().waitFor({ timeout: 30_000 });
     await table().getByRole("button", { name: "Copy as CSV" }).focus();

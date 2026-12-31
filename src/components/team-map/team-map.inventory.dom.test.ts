@@ -10,6 +10,7 @@ import { PageLookProvider } from "../content-page";
 
 const fixture = vi.hoisted(() => ({
   bots: [] as Bot[],
+  sections: ["Research", "Studio"],
   width: 856,
   fail: false,
   noHandoffs: false,
@@ -30,8 +31,9 @@ vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return {
     ...original,
-    useStore: () => ({ state: { ...original.initialState, bots: fixture.bots, sections: ["Research", "Studio"] }, dispatch: fixture.dispatch }),
+    useStore: () => ({ state: { ...original.initialState, bots: fixture.bots, sections: fixture.sections }, dispatch: fixture.dispatch }),
     api: vi.fn(async (path: string) => {
+      if (path.startsWith("/api/section-context?")) return { text: "", maxBytes: 5000 };
       if (path === "/api/remote-hosts") return { available: true, hosts: [{ section: "Research", name: "Studio computer", hostname: "Studio computer", state: "enrolled" }] };
       if (path === "/api/team-map") {
         if (fixture.fail) throw new Error("Team map unavailable");
@@ -96,6 +98,7 @@ describe("Team map inventory in My profile", () => {
   beforeEach(() => {
     setLocale("en");
     fixture.width = 856;
+    fixture.sections = ["Research", "Studio"];
     fixture.fail = fixture.noHandoffs = false;
     fixture.admin = true;
     fixture.dispatch.mockClear();
@@ -114,6 +117,32 @@ describe("Team map inventory in My profile", () => {
     await act(async () => root.unmount());
     host.remove();
     vi.unstubAllGlobals();
+  });
+
+  it("moves through Add with arrows and returns focus on Escape", async () => {
+    await mount();
+    const menu = query<HTMLDetailsElement>("[data-team-map-add]")!;
+    const trigger = menu.querySelector("summary")!;
+    trigger.focus();
+    menu.open = true;
+    const key = async (key: string) => act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    });
+    await key("ArrowDown");
+    expect(document.activeElement === menu.querySelector("[role=menuitem]")).toBe(true);
+    await key("Escape");
+    expect(menu.open).toBe(false);
+    expect(document.activeElement === trigger).toBe(true);
+  });
+
+  it("closes shared instructions when the team disappears", async () => {
+    await mount();
+    await click("[data-team-key='Studio'] [data-team-map-team-more]");
+    await clickText("Shared instructions");
+    expect(query("[data-section-context-panel]")).toBeTruthy();
+    fixture.sections = ["Research"];
+    await mount();
+    expect(query("[data-section-context-panel]")).toBeNull();
   });
 
   it("keeps the counts, the single Add menu, and the same enrollment dialog", async () => {

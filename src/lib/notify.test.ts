@@ -28,6 +28,7 @@ import {
   DESKTOP_CONTEXT_MAX,
   requestNotificationPermission,
   listenForBannerDenials,
+  notifyDenyFailure,
   resetNotificationPendingCounts,
   showNotification,
   type NotifyFrame,
@@ -341,6 +342,8 @@ describe("notifications that stay", () => {
       showNotification({ ...frame, kind: "approval", requestId: "hidden" }, vi.fn(), null);
       expect(notify).toHaveBeenCalledOnce();
       expect(notify.mock.calls[0]![0].actions).toBeUndefined();
+      notifyDenyFailure({ botId: "atlas", threadId: "t1", requestId: "hidden" });
+      expect(notify).toHaveBeenCalledOnce();
     } finally {
       bannerDeny.set("on");
     }

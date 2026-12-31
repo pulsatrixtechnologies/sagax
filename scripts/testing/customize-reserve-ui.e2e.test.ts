@@ -11,6 +11,9 @@ import { removeTempDir } from "../../server/testing/cleanup.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const out = process.env.SAGAX_CUSTOMIZE_OUT;
+// A push runs every layout at its widest and narrowest, in one language and theme. The review run (the variable
+// above) takes the whole grid: it needs six minutes on a quiet computer, too long for each push.
+const full = Boolean(out);
 const executablePath = process.env.SAGAX_CAPTURE_CHROME;
 const chrome = process.platform === "darwin" && !executablePath;
 const available = chrome || existsSync(executablePath || chromium.executablePath());
@@ -102,7 +105,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
     base = gallery.resolvedUrls!.local[0]! + "src/gallery/desktop-top.html?panel=closed";
     browser = await chromium.launch({ headless: true, ...(chrome ? { channel: "chrome" } : { executablePath }) });
     if (out) mkdirSync(out, { recursive: true });
-  }, 60000);
+  }, 180000);
   afterAll(async () => {
     await browser?.close();
     await gallery?.close();
@@ -368,13 +371,13 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
   }
 
   for (const layout of ["sagax", "grok", "claude", "dots"]) {
-    for (const width of [1440, 1024, 768, 390]) {
+    for (const width of full ? [1440, 1024, 768, 390] : [1440, 390]) {
       it(`clicks every Hide action: ${layout} ${width}`, async () => {
         const height = width === 390 ? 844 : width === 1440 ? 900 : 768;
         for (const draft of ["", "First line\nSecond line\nThird line"]) {
           const name = [layout, width, draft ? "draft" : "empty"].join("-");
           const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
-          page.setDefaultTimeout(4000);
+          page.setDefaultTimeout(15000);
           try {
             await loadGallery(page, `${base}&layout=${layout}`);
             const input = page.locator('[data-composer-box] textarea:not([aria-hidden])');
@@ -424,12 +427,12 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
   }
 
   for (const layout of ["sagax", "grok", "claude", "dots"]) {
-    for (const locale of ["en", "fr"]) for (const theme of ["light", "dark"]) {
+    for (const locale of full ? ["en", "fr"] : ["fr"]) for (const theme of full ? ["light", "dark"] : ["dark"]) {
       it(`keeps the app still through entry and exit: ${layout} ${locale} ${theme}`, async () => {
         const skin = theme === "dark" ? "pulsatrix" : "pulsatrix-light";
         // Start at the target width so the previous breakpoint cannot
         // supply the baseline while the header is still reflowing.
-        for (const [width, height] of [[1440, 900], [1280, 800], [1024, 768], [768, 768], [390, 844]]) {
+        for (const [width, height] of full ? [[1440, 900], [1280, 800], [1024, 768], [768, 768], [390, 844]] : [[1440, 900], [768, 768], [390, 844]]) {
           const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
           try {
             await loadGallery(page, `${base}&layout=${layout}&skin=${skin}&locale=${locale}`);

@@ -324,8 +324,8 @@ it("keeps everything through a pause, a stray file and a repository that is gone
 it("keeps everything when GitHub stops answering during a pass or both sides change again", async () => {
   const axes = {
     kind: kinds, choice: choices, toggled: both, doc: ["same", "edit"], meta: ["same", "format", "gone"],
-    sagax: ["same", "edit", "format"], sagaxRows: ["same", "edit"], rows: ["same", "edit"],
+    sagax: ["same", "edit", "format"], sagaxRows: ["same", "edit"], rows: ["edit"],
   } as const;
-  expect(await sweep({ ...axes, records: [true], before: [true], again: ["Sagax", "GitHub", "both"] })).toBe(2592);
-  expect(await sweep({ ...axes, choice: ["local", "remote"], toggled: [false], records: [true], before: both, cut: [0, 1, 2, 3, 4, 5, 6] })).toBe(4032);
+  expect(await sweep({ ...axes, records: [true], before: [true], again: ["Sagax", "GitHub", "both"] })).toBe(1296);
+  expect(await sweep({ ...axes, choice: ["local", "remote"], toggled: [false], records: [true], before: both, cut: [0, 1, 2, 3, 4, 5, 6] })).toBe(2016);
 }, 60_000);

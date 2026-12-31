@@ -271,11 +271,13 @@ export function UiCustomizeContextMenu() {
 export function useCustomizeMenu(
   menu: CustomizeMenu | null,
   dismiss: () => void,
-  { liftUntil, actions, label, opener }: {
+  { liftUntil, actions, label, opener, tabReturns = false }: {
     liftUntil?: RefObject<number>;
     actions?: ReactNode;
     label?: string;
     opener?: HTMLElement;
+    /** Tab and Shift+Tab close the menu and the opener keeps the focus, as in the column's other menus. */
+    tabReturns?: boolean;
   },
 ) {
   const ui = useUiCustomize();
@@ -303,9 +305,9 @@ export function useCustomizeMenu(
     };
     const onKey = (event: globalThis.KeyboardEvent) => {
       // Tab leaves a menu of one row: it closes, and Tab goes on from the opener.
-      const leaves = event.key === "Tab" && opener && onlyCustomize;
+      const leaves = event.key === "Tab" && opener && (onlyCustomize || tabReturns);
       if (event.key !== "Escape" && !leaves) return;
-      if (!leaves) event.preventDefault();
+      if (!leaves || tabReturns) event.preventDefault();
       event.stopPropagation();
       opener?.focus();
       if (opener && document.activeElement !== opener) {
@@ -321,7 +323,7 @@ export function useCustomizeMenu(
       window.removeEventListener("mousedown", close, true);
       window.removeEventListener("keydown", onKey, true);
     };
-  }, [menu, opener, liftUntil, onlyCustomize]);
+  }, [menu, opener, liftUntil, onlyCustomize, tabReturns]);
 
   if (!menu) return null;
   if (typeof document === "undefined" || !document.body) return null;

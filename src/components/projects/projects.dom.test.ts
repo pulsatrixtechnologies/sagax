@@ -468,6 +468,21 @@ describe("the menu of a project's row", () => {
     expect(document.activeElement).toBe(row());
   });
 
+  it.each(["grok", "sagax", "dots"].flatMap(layout => [[layout, false], [layout, true]] as const))("Tab from any row of the menu closes it and gives the row its focus back (%s, Shift: %s)", async (layout, shiftKey) => {
+    localStorage.setItem("sagax.interfaceLayout.v1", layout);
+    await render();
+    for (const [index, label] of ROWS.entries()) {
+      row().focus();
+      await fire(row(), new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
+      for (let step = 0; step < index; step++) await fire(document.activeElement!, new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+      expect(document.activeElement?.textContent).toBe(label);
+      // Prevented: the browser must not move on from the row.
+      expect((await fire(document.activeElement!, new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true }))).defaultPrevented).toBe(true);
+      expect(menus()).toHaveLength(0);
+      expect(document.activeElement).toBe(row());
+    }
+  });
+
   it("opens under a finger held down, and the lift neither closes it nor opens the project", async () => {
     localStorage.setItem("sagax.interfaceLayout.v1", "grok");
     await render();

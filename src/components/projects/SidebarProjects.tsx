@@ -152,6 +152,7 @@ function SidebarProjectRow({ cache, entry, bot, latest, waiting, current, onOpen
   const menu = useCustomizeMenu(point && { ...point, target: { zoneId: "sidebar", id: "projects" } }, close, {
     label: t("sidebar.bot.actions", { name: entry.project.name }),
     opener: button.current ?? undefined,
+    tabReturns: true,
     actions: <ProjectMenuItems actions={actions} close={() => { close(); focusRow(); }} place />,
   });
   return (

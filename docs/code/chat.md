@@ -73,7 +73,8 @@ While the switch is on:
 - a right click, the menu key, Shift+F10 or a long press on the row opens Edit,
   Change where it lives and Delete (`ProjectActions.tsx`, shared with the
   project's page), then Customize. `data-long-press-menu` asks the long press
-  for the row's own menu where the platform sends none (iOS);
+  for the row's own menu where the platform sends none (iOS). Tab and Shift+Tab
+  close that menu and give the row its focus back (`tabReturns`);
 - the section folds like the others, remembered in the same list;
 - the Projects page (activeView `projects`, action `showProjects`) is a grid of
   cards; New project is one window with the place as a radio list; a project's

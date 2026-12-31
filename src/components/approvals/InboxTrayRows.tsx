@@ -19,10 +19,10 @@ import { TRAY_CARD, TRAY_ICON_BUTTON, TRAY_OPEN_FOCUS, TRAY_PILL, TrayTick } fro
 import { bulkable, type InboxTrayList } from "./useInboxTrayList";
 
 /** A folded line: the card's fill, one click opens it. */
-const TRAY_ROW = cn(TRAY_CARD, "flex min-h-[52px] w-full items-center gap-2.5 px-3 py-[9px] text-start transition-colors hover:bg-ink/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus");
+const TRAY_ROW = cn(TRAY_CARD, "flex min-h-[52px] w-full min-w-0 items-center gap-2.5 px-3 py-[9px] text-start transition-colors hover:bg-ink/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus");
 
 /** A row of the full page (#11389): no fill until it is pointed at or open. */
-const TRAY_PAGE_ROW = "flex w-full items-center gap-3 rounded-[14px] px-3 py-3 text-start transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none";
+const TRAY_PAGE_ROW = "flex w-full min-w-0 items-center gap-3 rounded-[14px] px-3 py-3 text-start transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none";
 
 /** The family's tile and chip, from the skin's own tones. */
 const NOTICE_TILE = {

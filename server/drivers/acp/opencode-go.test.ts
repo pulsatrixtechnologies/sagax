@@ -1608,6 +1608,21 @@ describe("OpenCode session variants", () => {
     },
   );
 
+  it("never moves a retired free pick to a paid default while a free model is offered (#11275)", async () => {
+    const [paid, saved, free] = ["opencode/claude-paid", "opencode/old-preview", "opencode/big-pickle"];
+    const priced = (id: string, cost: number) => `${id}\n${JSON.stringify({ cost: { input: cost, output: cost } })}`;
+    const key = "retired-preview-paid-default";
+    updateDiscoveryCatalog(key, parseOpenCodeModelsOutput([priced(paid, 5), priced(saved, 0), priced(free, 0)].join("\n")));
+    // The next discovery returns no prices, and OpenCode's own pick is paid.
+    const current = updateDiscoveryCatalog(key, { default: paid, options: [paid, free].map((id) => ({ id, label: id })) });
+    const f = await fixture({}, { FAKE_ACP_MODELS: [paid, free].join(",") }, current!);
+    const turn = await f.run({ model: saved });
+    expect(turn.done).toMatchObject({ ok: true });
+    const notices = turn.events.filter((event) => event.type === "runtime.notice");
+    expect(JSON.stringify(notices)).toContain(free);
+    expect(JSON.stringify(notices)).not.toContain(paid);
+  });
+
   it("runs a retired unsuffixed free pick on the default with one notice", async () => {
     const saved = "opencode/old-preview";
     const key = "retired-preview";

@@ -905,7 +905,9 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   fallbackModel: (sessionConfig, catalogDefault, wanted, catalog) => {
     if (wanted && !isFreeOpenCodeModel(wanted, catalog)) return null;
     const offered = offeredModels(sessionConfig, "model");
-    if (catalogDefault && offered.includes(catalogDefault)) return catalogDefault;
+    // A discovery without prices can name a paid default: a retired free pick
+    // takes it only when it is known to be free.
+    if (catalogDefault && offered.includes(catalogDefault) && (!wanted || isFreeOpenCodeModel(catalogDefault, catalog))) return catalogDefault;
     return preferredOpenCodeModel(offered, catalogFromOpenCodeSession(sessionConfig)?.current, catalog) || null;
   },
   modelVariants: true,

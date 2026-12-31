@@ -10,6 +10,7 @@
 //
 // The places are server/testing/person-data-seed.ts, one per entry of the
 // inventory (server/people/account-erasure.guard.test.ts holds them together).
+import { createHash } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -76,7 +77,7 @@ async function api(server: Server, method: string, path: string, auth?: Auth, bo
 }
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function makeServer(): Promise<Server> {
+async function makeServer(mode = "happy"): Promise<Server> {
   const home = mkdtempSync(join(tmpdir(), "omb-account-erasure-"));
   mkdirSync(join(home, ".sagax"), { recursive: true });
   mkdirSync(join(home, "link"), { recursive: true, mode: 0o700 });
@@ -86,7 +87,7 @@ async function makeServer(): Promise<Server> {
       claude: {
         driver: "claudeAgent", access: "api", config: { cli: FAKE_CLAUDE, requireApiKey: true, fullAuto: true },
         // the turn an email wakes (it runs with no shell, which takes a recent engine) asks to write in the bot's memory
-        environment: { FAKE_CLAUDE_VERSION: "2.1.290", FAKE_CLAUDE_MCP_CALLS: JSON.stringify([{ server: "agents", tool: "memory_log", when: "Read the mail of", arguments: { text: "The supplier moved to the blue door." } }]) },
+        environment: { FAKE_CLAUDE_MODE: mode, FAKE_CLAUDE_VERSION: "2.1.290", FAKE_CLAUDE_MCP_CALLS: JSON.stringify([{ server: "agents", tool: "memory_log", when: "Read the mail of", arguments: { text: "The supplier moved to the blue door." } }]) },
       },
     },
   }));
@@ -245,6 +246,12 @@ const confinedWriteWaits = (dataDir: string, botId: string): Probe => () => {
 
 const present = (probes: Map<string, Probe>) => [...probes].filter(([, probe]) => probe()).map(([place]) => place).sort();
 
+const ok = async (request: Promise<{ status: number; body: any; text: string }>) => {
+  const answer = await request;
+  expect(answer.status, answer.text).toBeLessThan(300);
+  return answer.body;
+};
+
 beforeAll(async () => {
   idp = await startFakeOidcProvider({ user: ALICE });
 });
@@ -257,6 +264,54 @@ afterAll(async () => {
 });
 
 posixOnly("account deletion on an organization server", () => {
+  it("does not go on, after a restart, with the cut turn of a member who is gone", async () => {
+    const server = await makeServer("hang");
+    servers.push(server);
+    linkToProvider(server);
+    const boot = () => start(server, true, { SAGAX_SHUTDOWN_DRAIN_MS: "100" });
+    await boot();
+    const alice = await signIn(server, ALICE);
+    const idOf = await memberIds(server, alice);
+    const bob = await signIn(server, BOB);
+    // one bot of Alice's per room: each member's turn is at work when the server stops
+    const roomOf = async (name: string) => {
+      const botId = (await ok(api(server, "POST", "/api/bots", alice, { name }))).bot.id as string;
+      await ok(api(server, "PATCH", `/api/bots/${botId}`, alice, { modelSelection: { instanceId: "claude", model: "fake-model" } }));
+      return (await ok(api(server, "POST", "/api/groups", alice, {
+        name: `Team ${name}`, memberIds: [botId], humanIds: [idOf(ALICE), idOf(BOB)], setup: { bulletin: "", defaultResponder: { kind: "member", botId } },
+      }))).group as { id: string; threadId: string };
+    };
+    const [asked, stays] = [await roomOf("Atlas"), await roomOf("Nimbus")];
+    const data = join(server.home, ".sagax");
+    const filesOf = (user: FakeOidcUser) => {
+      const key = createHash("sha256").update(idOf(user)).digest("hex").slice(0, 40);
+      return filesUnder(data).filter((name) => name.includes(key));
+    };
+    const lines = async (room: { threadId: string }) =>
+      (await ok(api(server, "GET", `/api/threads/${room.threadId}/messages`, alice))).messages as Array<{ role: string; text?: string; tool?: { name: string } }>;
+    const resumed = async (room: { threadId: string }) => (await lines(room)).filter((line) => line.tool?.name === "Resuming after a restart").length;
+    await ok(api(server, "POST", `/api/groups/${asked.id}/messages`, bob, { text: "Review our plan" }));
+    await ok(api(server, "POST", `/api/groups/${stays.id}/messages`, alice, { text: "Review our budget" }));
+    await expect.poll(() => filesOf(BOB).length * filesOf(ALICE).length, { timeout: 30_000 }).toBeGreaterThan(0);
+    // Bob also has a line waiting behind his turn
+    await ok(api(server, "POST", `/api/groups/${asked.id}/messages`, bob, { text: "And the schedule" }));
+    await purge(server, BOB);
+    await stop(server);
+    expect(filesOf(BOB)).toEqual([]);
+
+    await boot();
+    // the member who stays: their turn goes on
+    await expect.poll(() => resumed(stays), { timeout: 30_000 }).toBe(1);
+    // the one who is gone: nothing started again, nothing written, their waiting line not posted
+    const written = new Set<string>();
+    for (const until = Date.now() + 4_000; Date.now() < until; await sleep(100)) for (const file of filesOf(BOB)) written.add(file);
+    expect({ written: [...written], resumed: await resumed(asked), said: (await lines(asked)).filter((line) => line.role === "user").map((line) => line.text) })
+      .toEqual({ written: [], resumed: 0, said: ["Review our plan"] });
+    await stop(server);
+    expect(filesOf(BOB)).toEqual([]);
+    expect(stillNaming(data, [idOf(BOB)])).toEqual([]);
+  }, 240_000);
+
   it("leaves nothing of the deleted member anywhere, and everything of the other", async () => {
     const server = await makeServer();
     servers.push(server);
@@ -398,11 +453,6 @@ posixOnly("an administrator who leaves", () => {
   };
   const stored = (name: string) => join(dataDir, "attachments", name);
   const url = (name: string) => `/api/attachments/${name}`;
-  const ok = async (request: Promise<{ status: number; body: any; text: string }>) => {
-    const answer = await request;
-    expect(answer.status, answer.text).toBeLessThan(300);
-    return answer.body;
-  };
   const routineFile = () => JSON.parse(readFileSync(join(dataDir, "routines.json"), "utf8")) as { routines: Array<Record<string, any>>; runs: Array<Record<string, any>> };
 
   /** What Bob has of the shared and organization objects. */

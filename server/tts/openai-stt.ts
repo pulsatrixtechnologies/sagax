@@ -1,4 +1,4 @@
-import { cleanVoiceLocale } from "../../shared/voice-mode.ts";
+import { cleanVoiceLocale, transcriptLanguage } from "../../shared/voice-mode.ts";
 import { transcriptWords } from "../../shared/voice-note-words.ts";
 // OpenAI as the ears of voice mode (2026-10-29): a live call's and the
 // dictation's streaming speech to text (Realtime transcription,
@@ -85,7 +85,7 @@ export function createOpenAiStt(options: OpenAiSttOptions = {}) {
   return {
     /** One recorded turn (WAV or WebM; OpenAI takes no Ogg, which then
      * goes to another provider). `keyterms` go in the prompt. */
-    async transcribe(audio: Uint8Array, mime: string, key: string, language?: string, keyterms: readonly string[] = []): Promise<{ text: string } & ReturnType<typeof transcriptWords>> {
+    async transcribe(audio: Uint8Array, mime: string, key: string, language?: string, keyterms: readonly string[] = []): Promise<{ text: string; language?: string } & ReturnType<typeof transcriptWords>> {
       if (mime !== "audio/wav" && mime !== "audio/webm" && !(options.catalog && mime === "audio/ogg")) throw new Error("OpenAI speech to text failed (HTTP 415). Try again later.");
       const form = new FormData();
       form.append("model", fileModel());
@@ -111,9 +111,10 @@ export function createOpenAiStt(options: OpenAiSttOptions = {}) {
         return { text: await response.text() };
       }
       // Both JSON and verbose JSON carry the complete transcript in text.
-      const body = (await response.json().catch(() => null)) as { text?: unknown; words?: unknown } | null;
+      const body = (await response.json().catch(() => null)) as { text?: unknown; words?: unknown; language?: unknown } | null;
       if (!body || typeof body.text !== "string") throw new Error(options.catalog ? catalogVoiceWord("invalidTranscript") : "OpenAI returned an invalid transcript. Try again later.");
-      return { text: body.text, ...transcriptWords(body.words) };
+      const announced = transcriptLanguage(body.language);
+      return { text: body.text, ...transcriptWords(body.words), ...(announced ? { language: announced } : {}) };
     },
 
     /** A live call's streaming speech to text: one socket per call, a

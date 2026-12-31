@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import {
   assignPageFolders, pageFolderFiles, pullPage, pushPage,
@@ -109,7 +109,7 @@ export class PageSyncJob {
     if (this.running.has(person) || this.retries.has(person)) return false;
     this.retries.add(person);
     try {
-      await this.run(person);
+      await this.run(person, undefined, true);
       // A completed pass can report per-page failures in status.
       return true;
     } finally {
@@ -129,12 +129,21 @@ export class PageSyncJob {
   }
 
   // Lives with the versions so page removal also removes both sides of a conflict.
-  private file(id: string) {
-    return join(this.deps.dir, "published-pages", id, "sync.json");
+  private file(id: string, person: string, repository: string, writing = false) {
+    // Keep the original checkpoint in place. Each additional destination
+    // gets its own comparison base and stable folder across restarts.
+    const dir = join(this.deps.dir, "published-pages", id);
+    const scoped = join(dir, "sync-" + digest(JSON.stringify([person, repository])) + ".json");
+    if (existsSync(scoped)) return scoped;
+    const original = join(dir, "sync.json");
+    if (!writing || !existsSync(original)) return original;
+    const saved: Saved = JSON.parse(readFileSync(original, "utf8"));
+    if (saved.repository !== repository || saved.person !== person) return scoped;
+    return original;
   }
 
   private saved(id: string, person: string, repository: string) {
-    const path = this.file(id);
+    const path = this.file(id, person, repository);
     if (!existsSync(path)) return undefined;
     const saved: Saved = JSON.parse(readFileSync(path, "utf8"));
     if (typeof saved.repository !== "string" || typeof saved.folder !== "string" || !Array.isArray(saved.conflicts)) {
@@ -180,7 +189,7 @@ export class PageSyncJob {
   }
 
   private save(id: string, state: Saved) {
-    writeFileAtomicIfChanged(this.file(id), JSON.stringify(state), { mode: 0o600 });
+    writeFileAtomicIfChanged(this.file(id, state.person, state.repository, true), JSON.stringify(state), { mode: 0o600 });
     this.errors.delete(id);
   }
 
@@ -211,7 +220,7 @@ export class PageSyncJob {
     }
   }
 
-  async run(person: string, resolution?: Resolution) {
+  async run(person: string, resolution?: Resolution, retry = false) {
     if (this.running.has(person)) return false;
     this.running.add(person);
     try {
@@ -227,6 +236,15 @@ export class PageSyncJob {
           const state = this.saved(page.id, person, repository);
           if (state) saved.set(page.id, state);
         } catch {
+          // Only an explicit retry can set aside a broken checkpoint.
+          // Without a base, competing edits still require a choice.
+          if (retry && pages[page.id]?.synced) {
+            const path = this.file(page.id, person, repository);
+            try {
+              renameSync(path, path + ".broken-" + Date.now());
+              continue;
+            } catch { /* Keep reporting the failure until recovery succeeds. */ }
+          }
           unreadable.add(page.id);
         }
       }
@@ -273,11 +291,8 @@ export class PageSyncJob {
     const fresh = this.deps.pages.get(page.id);
     if (!fresh || fresh.ownerId !== page.ownerId || this.settings.repository(state.person) !== state.repository) return;
     try {
-      // A failed first pass must not take over another repository's checkpoint.
-      if (!existsSync(this.file(page.id)) || this.saved(page.id, state.person, state.repository)) {
-        this.save(page.id, { ...state, error });
-        return;
-      }
+      this.save(page.id, { ...state, error });
+      return;
     } catch {
       // Report the failure even if the checkpoint cannot be written.
     }
@@ -316,6 +331,7 @@ export class PageSyncJob {
       const uploaded = { ...state.synced };
       setFile(uploaded, path, content);
       state.synced = uploaded;
+      if (state.imported) delete state.imported[path];
     });
     await repo.open(base, [...Object.keys(base), ...state.conflicts.filter(item => item.remote !== null).map(item => item.path)]);
     if (resolution) {

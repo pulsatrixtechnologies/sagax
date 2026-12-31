@@ -42,6 +42,7 @@ function linkIn(meeting: string, fields: readonly (string | undefined | null)[])
 }
 
 const recipient = z.object({ emailAddress: z.object({ address: z.string() }) });
+const graphLocation = z.object({ displayName: z.string().nullish(), locationUri: z.string().nullish() });
 const graphPage = z.object({
   error: z.never().optional(),
   "@odata.nextLink": z.never().optional(),
@@ -51,7 +52,11 @@ const graphPage = z.object({
     body: z.object({ content: z.string().nullish() }).nullish(),
     onlineMeeting: z.object({ joinUrl: z.string().nullish() }).nullish(),
     onlineMeetingUrl: z.string().nullish(),
-    location: z.object({ displayName: z.string().nullish() }).nullish(),
+    location: graphLocation.nullish(),
+    locations: z.array(graphLocation).optional(),
+    subject: z.string().optional(),
+    isOnlineMeeting: z.boolean().optional(),
+    hasAttachments: z.boolean().optional(),
     organizer: recipient.nullish(),
     attendees: z.array(recipient).nullish(),
   })),
@@ -67,7 +72,7 @@ async function graphInvitations(deps: CalendarDeps, graph: TriggerGraphConfig, o
   const query = new URLSearchParams({
     startDateTime: new Date(occurrence.startedAt).toISOString(),
     endDateTime: new Date(occurrence.endedAt).toISOString(),
-    $select: "isCancelled,hideAttendees,body,onlineMeeting,onlineMeetingUrl,location,organizer,attendees",
+    $select: "isCancelled,hideAttendees,body,onlineMeeting,onlineMeetingUrl,location,locations,subject,isOnlineMeeting,hasAttachments,organizer,attendees",
   });
   const response = await (deps.fetch ?? fetch)(`${GRAPH_API}/me/calendarView?${query}`, {
     headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(15_000),
@@ -80,6 +85,15 @@ async function graphInvitations(deps: CalendarDeps, graph: TriggerGraphConfig, o
         event.location?.displayName, event.body?.content]);
       // calendarView already limits the results to overlapping events.
       if (link === "other" && event.body?.content != null) return [];
+      if (link === "none" && event.body?.content != null && event.subject != null && event.locations
+        && event.hasAttachments === false && event.isOnlineMeeting === false && !event.onlineMeeting && !event.onlineMeetingUrl) {
+        // Only plain, fully read text can rule out a link. Markup, encoded
+        // characters and relative URLs can conceal one.
+        const text = event.body.content.replace(/<\/?(?:html|body|p|div|span|br)\s*\/?>/gi, "");
+        const fields = [event.subject, text, ...[event.location, ...event.locations]
+          .flatMap(place => [place?.displayName, place?.locationUri])];
+        if (!fields.some(field => field && /[<>&]|\/\//.test(field)) && linkIn(occurrence.meeting, fields) === "none") return [];
+      }
       if (link !== "same" || event.hideAttendees || !event.organizer || !event.attendees?.length) return [undefined];
       return [[event.organizer, ...event.attendees].map((person) => person.emailAddress.address)];
     });

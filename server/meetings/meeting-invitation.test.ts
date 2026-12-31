@@ -228,8 +228,20 @@ describe("Graph calendar overlaps", async () => {
     }
     return participants(SESSION);
   };
+  const focus = {
+    subject: "Writing", hasAttachments: false, isOnlineMeeting: false, locations: [],
+    location: null, onlineMeeting: null, onlineMeetingUrl: null,
+  };
+  it.each(["Focus", "", "<html><body><p>Focus</p></body></html>"])("ignores a fully read focus block (%s)", async content => {
+    expect(await read(content, undefined, focus)).toEqual(["ada@example.org", "ben@example.org"]);
+  });
+
+  it("keeps incomplete focus blocks confined", async () => {
+    expect(await read("Focus")).toBeUndefined();
+    expect(await read(null, undefined, focus)).toBeUndefined();
+  });
+
   it.each([
-    ["focus block", {}],
     ["subject", { subject: LINK }],
     ["location URI", { location: { locationUri: LINK } }],
     ["multiple locations", { locations: [{ displayName: LINK }] }],
@@ -239,7 +251,7 @@ describe("Graph calendar overlaps", async () => {
     ["relative URL", { body: { content: "//example.org/join" } }],
     ["markup", { body: { content: "ht<b>tps:</b>/<i>/meet</i>.google.com<b>/</b>ab<b>c-defg</b>-hij" } }],
   ] as const)("keeps an unresolved %s confined", async (_, fields) => {
-    expect(await read("Focus", undefined, fields)).toBeUndefined();
+    expect(await read("Focus", undefined, { ...focus, ...fields })).toBeUndefined();
   });
 
   it("distinguishes a known other meeting from an incomplete reply", async () => {

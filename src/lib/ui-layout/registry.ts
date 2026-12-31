@@ -173,8 +173,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     ].map(item => ({ ...item, hideable: true, fixed: false })),
   },
   // Claude's library (LibraryView.tsx, #10941): its tools, the first beside the
-  // title and the others at the end of the tabs, then the tabs. "Make
-  // something new" has one place: it hides, it does not move.
+  // title and the others at the end of the tabs, then the tabs and My apps.
   library: {
     id: "library",
     labelKey: "botPanel.tab.library",
@@ -186,6 +185,13 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "pages", labelKey: "palette.typed.pages" },
       { id: "chats", labelKey: "sidebar.places.conversations" },
       { id: "scheduled", labelKey: "sidebar.places.scheduled" },
+      { id: "syncEntry", labelKey: "pageSync.title" },
+      { id: "syncRepo", labelKey: "pageSync.repository" },
+      { id: "syncList", labelKey: "pageSync.mine" },
+      { id: "syncDetail", labelKey: "pageSync.compare" },
+      { id: "syncOptions", labelKey: "pageSync.menu" },
+      { id: "syncPage", labelKey: "pageSync.sync" },
+      { id: "syncRecords", labelKey: "pageSync.records" },
       { id: "make", labelKey: "library.makeNew" },
     ].map(item => ({ ...item, hideable: true, fixed: false })),
   },

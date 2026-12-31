@@ -250,8 +250,9 @@ it("keeps both copies safe when a folder or the local page disappears", async ()
   await job.tick();
   const saved = new Map(files);
   files.clear();
-  expect(await job.run("one")).toBe(false);
-  expect(open().status("one").states[id].error).toBe("sync_failed");
+  expect(await job.run("one")).toBe(true);
+  expect(open().status("one").states[id]).toEqual({ state: "conflict", error: null });
+  expect(open().status("one").conflicts.map(item => item.path).sort()).toEqual(["meta.json", "page.md"]);
   expect(pages.content(id, 1)).toBe("first");
   expect(files.size).toBe(0);
   saved.forEach((content, path) => files.set(path, content));
@@ -442,5 +443,50 @@ it.each(["local", "remote"] as const)("requires the %s choice for empty shared r
   const expected = side === "local" ? { items: { a: 1 } } : {};
   expect(store.sharedRows(id)).toEqual(expected);
   expect(JSON.parse(files.get("notes/records.json")!)).toEqual(expected);
+  expect(job.status("one").states[id].state).toBe("synced");
+});
+
+it.each(["records.json", "page.md"])("preserves a GitHub edit to inactive %s across retries", async path => {
+  const { job, files, id, pages, store, open } = setup();
+  const records = path === "records.json";
+  job.settings.setPageChoice("one", id, { includeRecords: records });
+  await job.run("one");
+  const remote = records ? '{"items":{"a":3}}' : "remote";
+  files.set("notes/" + path, remote);
+  if (records) {
+    store.put(id, "items", { id: "a", scope: "shared", by: "one", value: 2 });
+    await job.run("one");
+    job.settings.setPageChoice("one", id, { includeRecords: false });
+  } else pages.edit(id, { kind: "html", content: "<p>local</p>" });
+  await job.run("one");
+  const choice = job.status("one").conflicts.find(item => item.path === path)!;
+  expect(choice.local).toBeNull();
+  expect.soft(await job.run("one", { ...choice, side: "remote" })).toBe(false);
+  expect.soft(job.status("one").states[id].error).toBe("inactive_file");
+  await open().tick();
+  expect.soft(files.get("notes/" + path)).toBe(remote);
+  expect(job.status("one").states[id].state).toBe("conflict");
+  if (records) expect(store.sharedRows(id)).toEqual({ items: { a: 2 } });
+  expect(await job.run("one", { ...choice, side: "local" })).toBe(true);
+  expect(files.has("notes/" + path)).toBe(false);
+});
+
+it.each(["metadata", "folder", "renamed page"])("offers restoration after deleting the %s", async scenario => {
+  const { job, files, id, pages, open } = setup();
+  await job.tick();
+  files.delete("notes/meta.json");
+  if (scenario === "folder") files.clear();
+  if (scenario === "renamed page") pages.rename(id, "New title", "one");
+  await job.run("one");
+  const meta = job.status("one").conflicts.find(item => item.path === "meta.json");
+  expect(meta).toMatchObject({ remote: null });
+  expect(await job.run("one", { ...meta!, side: "remote" })).toBe(false);
+  expect(job.status("one").states[id].error).toBe("missing_metadata");
+  expect(files.has("notes/meta.json")).toBe(false);
+  expect(await job.run("one", { ...meta!, side: "local" })).toBe(true);
+  expect(files.has("notes/meta.json")).toBe(true);
+  for (const item of job.status("one").conflicts) expect(await job.run("one", { ...item, side: "local" })).toBe(true);
+  await open().tick();
+  expect(files.get("notes/page.md")).toBe("first");
   expect(job.status("one").states[id].state).toBe("synced");
 });

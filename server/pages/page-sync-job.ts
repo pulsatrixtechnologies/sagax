@@ -27,8 +27,12 @@ function revision(repository: string, conflict: SyncConflict) {
   return digest(JSON.stringify([repository, conflict]));
 }
 
-type Failure = PageRequestError["code"] | "busy" | "github_disconnected" | "sync_failed" | "stale_choice";
-class StaleChoice extends Error {}
+type Failure = PageRequestError["code"] | "busy" | "github_disconnected" | "sync_failed" | ChoiceError["code"];
+class ChoiceError extends Error {
+  constructor(readonly code: "stale_choice" | "missing_metadata" | "inactive_file") {
+    super(code);
+  }
+}
 
 interface Saved extends PageSyncState {
   error?: Failure;
@@ -62,6 +66,19 @@ export class PageSyncJob {
   private readonly running = new Set<string>();
   private readonly errors = new Map<string, { repository: string; person: string; error: Failure }>();
   private next = 0;
+  private readonly retries = new Set<string>();
+
+  async retry(person: string) {
+    if (this.running.has(person) || this.retries.has(person)) return false;
+    this.retries.add(person);
+    try {
+      await this.run(person);
+      // A completed pass can report per-page failures in status.
+      return true;
+    } finally {
+      setTimeout(() => this.retries.delete(person), 3000).unref();
+    }
+  }
 
   constructor(deps: Dependencies) {
     this.deps = deps;
@@ -184,7 +201,7 @@ export class PageSyncJob {
           } else this.recordFailure(page, state, failure);
         } catch (error) {
           const reason = error instanceof PageRequestError ? error.code
-            : error instanceof StaleChoice ? "stale_choice" : this.deps.busy?.(page.id) ? "busy" : "sync_failed";
+            : error instanceof ChoiceError ? error.code : this.deps.busy?.(page.id) ? "busy" : "sync_failed";
           this.recordFailure(page, state, reason);
         }
         ok = false;
@@ -250,7 +267,10 @@ export class PageSyncJob {
     if (resolution) {
       const { path, side } = resolution;
       const conflict = state.conflicts.find(item => item.path === path);
-      if (!conflict || resolution.revision !== revision(repository, conflict) || conflict.local !== (local[path] ?? null) || conflict.remote !== await repo.readFile(folder, path)) throw new StaleChoice();
+      if (!conflict || resolution.revision !== revision(repository, conflict) || conflict.local !== (local[path] ?? null) || conflict.remote !== await repo.readFile(folder, path)) throw new ChoiceError("stale_choice");
+      // Never advance the checkpoint for a version we cannot import.
+      if (side === "remote" && path === "meta.json" && conflict.remote === null) throw new ChoiceError("missing_metadata");
+      if (side === "remote" && conflict.local === null) throw new ChoiceError("inactive_file");
       delete imported[path];
       setFile(comparable, path, local[path]);
       setFile(base, path, conflict[side === "local" ? "remote" : "local"]);
@@ -275,7 +295,10 @@ export class PageSyncJob {
       pull.pulled = pull.pulled.filter(item => item !== path);
       pull.synced[path] = base[path];
     };
-    if (pull.removed.includes("meta.json")) throw Error("Missing metadata");
+    if (resolution?.side === "remote" && resolution.path.startsWith("page.") && resolution.path !== document) {
+      throw new ChoiceError("inactive_file");
+    }
+    if (pull.removed.includes("meta.json")) confirm("meta.json");
     if (pull.removed.includes(document)) confirm(document);
     const records = "records.json";
     if (includeRecords && (pull.removed.includes(records) ||

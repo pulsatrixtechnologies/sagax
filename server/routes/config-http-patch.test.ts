@@ -81,14 +81,15 @@ describe("createApplyConfigHttpPatch", () => {
 });
 
 describe("the product insights activation notice (#9353, C7)", () => {
-  it("pushes one notice across two devices when a write turns features.productInsights on", async () => {
+  it("reaches both devices before either confirms display when a write turns features.productInsights on", async () => {
     const { host, broadcast, notices } = patchHost({ productInsights: false });
     const calls = await writeFeatures(host, { productInsights: true });
     expect(savedFlag()).toBe(true);
     expect(calls).toContain(200);
     expect(notifyFrames(broadcast)).toHaveLength(0);
-    expect(notices).toHaveLength(1);
-    expect(notices[0]).toEqual({ kind: "notify", notification: productInsightsActivationNotice() });
+    expect(notices).toHaveLength(2);
+    expect(notices[1]).toEqual(notices[0]);
+    expect(notices[0]).toEqual({ kind: "notify", insightsNotice: true, notification: productInsightsActivationNotice() });
     // The config status frame still goes out next to it.
     expect(broadcast.mock.calls.map(([frame]) => frame.kind)).toContain("config");
   });

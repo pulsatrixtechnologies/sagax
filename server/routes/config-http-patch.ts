@@ -26,7 +26,7 @@ import {
   vpsSshAlias,
 } from "../config.ts";
 import { deciderIncludedHere, deciderSavePatch } from "../decider/index.ts";
-import { sendInsightsNoticeOnce } from "../insights/activation-notice.ts";
+import { sendPendingInsightsNotice } from "../insights/activation-notice.ts";
 import { parseSkillMd } from "../../shared/skill-md.ts";
 import type { ConfigWriteContext } from "./config-http.ts";
 
@@ -228,7 +228,7 @@ async function applyCommittedConfigEffects(host: ConfigHttpPatchHost, step: any)
       const status = host.configStatus();
       host.broadcast({ kind: "config", ...status });
       if (step.insightsActivation) {
-        for (const client of host.sseClients) sendInsightsNoticeOnce(host.DATA_DIR, client);
+        for (const client of host.sseClients) sendPendingInsightsNotice(host.DATA_DIR, client);
       }
       if (patch.threads !== undefined) {
         host.drainQueuedSends();

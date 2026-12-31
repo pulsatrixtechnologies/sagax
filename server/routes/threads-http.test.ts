@@ -213,11 +213,14 @@ function call(
 describe("createThreadsHttpRoutes", () => {
   it("delivers the existing notice on first connection per account until account erasure", async () => {
     const dataDir = mkdtempSync(join(tmpdir(), "insights-"));
-    const connect = async (id: string, enabled = true) => {
+    const confirm = async (id: string) => (await call(baseDeps({
+      dataDir, channelViewerId: () => id, cfg: { features: { productInsights: true } },
+    }), { path: "/api/insights/notice-shown", method: "POST" })).sent;
+    const connect = async (id: string, enabled = true, capable = true) => {
       const deps = baseDeps({ dataDir, cfg: { features: { productInsights: enabled } }, channelViewerId: () => id });
       const frames: string[] = [];
       try {
-        await call(deps, { path: "/api/events", res: {
+        await call(deps, { path: capable ? "/api/events?insightsNotice=1" : "/api/events", res: {
           write: ((chunk: Buffer | string) => { frames.push(String(chunk)); return true; }) as ServerResponse["write"],
         } });
         return frames.slice(1).map((frame) => JSON.parse(frame.slice(6)));
@@ -225,13 +228,19 @@ describe("createThreadsHttpRoutes", () => {
         for (const client of deps.sseClients) client.close();
       }
     };
-    const notice = [{ kind: "notify", notification: productInsightsActivationNotice() }];
+    const notice = [{ kind: "notify", insightsNotice: true, notification: productInsightsActivationNotice() }];
     try {
       expect(await connect("ada", false)).toEqual([]);
       expect(await connect("anon:device")).toEqual([]);
       expect(await connect("ada")).toEqual(notice);
+      expect(await connect("ada")).toEqual(notice);
+      const replies = await Promise.all([confirm("ada"), confirm("ada")]);
+      expect(replies.map((reply) => reply.body)).toEqual([{ recorded: true }, { recorded: false }]);
       expect(await connect("ada")).toEqual([]);
+      expect(await connect("sam", true, false)).toEqual([]);
+      expect(await connect("sam", true, false)).toEqual([]);
       expect(await connect("sam")).toEqual(notice);
+      expect((await confirm("sam")).status).toBe(200);
       const folder = PERSON_PLACES.find((place) => place.id === "principal-folder")!;
       await folder.erase({ id: "ada" } as ErasedPerson, { dataDir } as PersonStores);
       expect(await connect("ada")).toEqual(notice);

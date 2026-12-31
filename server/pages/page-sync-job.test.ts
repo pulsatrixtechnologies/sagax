@@ -697,3 +697,62 @@ it.each([true, false])("reports a token GitHub refused on a one-person server on
     vi.unstubAllGlobals();
   }
 });
+
+it("reuses the first repository folder across a rename and a successful switch", async () => {
+  const { job, files, pages, id, open } = setup();
+  await job.tick();
+  const first = new Map(files);
+  files.clear();
+  job.settings.setRepository("one", "demo/other");
+  pages.rename(id, "Updated", "one");
+  expect(await job.run("one")).toBe(true);
+  files.clear();
+  for (const [name, value] of first) files.set(name, value);
+  files.set("notes/page.md", "edited remotely");
+  job.settings.setRepository("one", "demo/book");
+  expect(await open().run("one")).toBe(true);
+  expect(pages.content(id, 2)).toBe("edited remotely");
+  expect(files.has("updated/page.md")).toBe(false);
+});
+
+it("starts again on explicit retry with a broken checkpoint and preserves competing edits", async () => {
+  const { job, files, dir, id } = setup();
+  await job.tick();
+  writeFileSync(join(dir, "published-pages", id, "sync.json"), "{");
+  files.set("notes/page.md", "remote");
+  await job.retry("one");
+  expect(job.status("one").conflicts).toMatchObject([{ path: "page.md", remote: "remote", local: "first" }]);
+  expect(files.get("notes/page.md")).toBe("remote");
+});
+
+it.each([
+  [429, {}], [403, { "retry-after": "30" }], [403, { "x-ratelimit-remaining": "0" }],
+] as const)("recognizes a rate limit (%s, %j)", async (status, headers) => {
+  const { job, request } = setup();
+  request.mockResolvedValueOnce(new Response(null, { status, headers }));
+  await job.run("one");
+  expect(job.status("one").error).toBe("rate_limited");
+});
+
+it("uploads a restored import when shared data changes back during upload", async () => {
+  const { job, files, id, store, request, open } = setup();
+  const put = (value: number) => store.put(id, "items", { id: "a", scope: "shared", by: "one", value });
+  job.settings.setPageChoice("one", id, { includeRecords: true });
+  await job.tick();
+  files.set("notes/records.json", '{"items":{"a":1}}');
+  await job.run("one");
+  expect(store.sharedRows(id)).toEqual({ items: { a: 1 } });
+  put(2);
+  const normal = request.getMockImplementation()!;
+  request.mockImplementation(async (url, init) => {
+    const response = await normal(url, init);
+    if (init.method === "PUT" && url.endsWith("/records.json")) put(1);
+    return response;
+  });
+  await job.run("one");
+  expect(JSON.parse(files.get("notes/records.json")!)).toEqual({ items: { a: 2 } });
+  request.mockImplementation(normal);
+  await open().run("one");
+  expect(job.status("one").states[id].state).toBe("synced");
+  expect(JSON.parse(files.get("notes/records.json")!)).toEqual({ items: { a: 1 } });
+});

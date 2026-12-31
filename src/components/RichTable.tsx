@@ -79,6 +79,7 @@ export interface TableModel {
 
 /** Tables with more rows than this get a filter box. */
 export const FILTER_THRESHOLD = 8;
+const LONG_TABLE_ROWS = 80;
 
 interface HastLike {
   type?: string;
@@ -222,7 +223,8 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   const query = !large && draft.zones.tableTools.hidden.includes("filter") ? "" : filter;
   const { copied, copy } = useCopyFeedback();
   const scroll = useTableScrollFade();
-  // The floating tools sit under the column titles, however tall they are.
+  // Both floating tools and keyboard scrolling need the sticky titles' height.
+  const measureHead = revealTools || large || model.rows.length > LONG_TABLE_ROWS;
   const headRow = useRef<HTMLTableRowElement>(null);
   // Keep rows still between pressing a link and releasing it, even though
   // the empty filter loses focus on pointer down (#10175).
@@ -230,14 +232,14 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   const [headHeight, setHeadHeight] = useState(0);
   useEffect(() => {
     const row = headRow.current;
-    if (!revealTools || !row) return;
+    if (!measureHead || !row) return;
     const measure = () => setHeadHeight(row.offsetHeight);
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(row);
     return () => observer.disconnect();
-  }, [revealTools]);
+  }, [measureHead]);
   const width = model.header.length;
   const texts = useMemo(() => model.rows.map((row) => row.text), [model]);
   const numeric = useMemo(() => numericColumns(texts, width), [texts, width]);
@@ -263,7 +265,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
     return () => observer.disconnect();
   }, [scroll.ref]);
   // A short message table shares the bubble when its columns can sit at their floors. A long one keeps a scroll box.
-  const long = order.length > 80;
+  const long = order.length > LONG_TABLE_ROWS;
   const fit = fitsColumns({ wrap: true, virtual: long, minimums, available });
 
   return (
@@ -275,7 +277,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
         if (!event.currentTarget.contains(event.relatedTarget)) setToolsPinned(false);
       } : undefined}
       data-filtered={revealTools && query.trim() ? "" : undefined}
-      style={revealTools && headHeight ? { "--table-head-height": `${headHeight}px` } as CSSProperties : undefined}
+      style={measureHead && headHeight ? { "--table-head-height": `${headHeight}px` } as CSSProperties : undefined}
       className="group/table rich-table my-2 w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-lg border border-hairline/50 bg-panel text-ink">
       <div data-block-tools="" onFocus={revealTools ? (event) => {
         if (event.target.matches("input, :focus-visible")) setToolsPinned(true);
@@ -566,7 +568,7 @@ function TableViewport({ columns, rows, order, name, wrap, large, sort, onSort, 
     observer.observe(heading.current);
     return () => observer.disconnect();
   }, []);
-  const virtual = order.length > 80;
+  const virtual = order.length > LONG_TABLE_ROWS;
   const minimums = useMemo(() => columnMinimums(columns.map((column) => column.text), rows.map((row) => row.map((cell) => cell.text))), [columns, rows]);
   const [available, setAvailable] = useState<number | null>(null);
   useEffect(() => {

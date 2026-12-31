@@ -4,7 +4,7 @@
 // list with a drop zone and Add. Both read GET .../content and write the
 // project's own routes (src/lib/project-view.ts); each change comes back
 // with the bot, so the summary on every device follows.
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { FileText, FolderOpen, Plus, Trash2, Upload, type LucideIcon } from "lucide-react";
 
 import { useStoreDispatch } from "@/state/store-selector";
@@ -90,6 +90,34 @@ function useLoaded(loaded: boolean, onLoaded?: () => void) {
   useEffect(() => { if (loaded) onLoaded?.(); }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+/** How long a notice is on screen before a press can answer it. */
+export const NOTICE_READ_MS = 400;
+
+/** Whether a press answers `notice`: one begun before the notice was on screen, or just as it
+ * appeared, was meant for what the button said until then (#11462). */
+function usePressAnswers(notice: string | undefined) {
+  const shownAt = useRef(Infinity);
+  const pressedAt = useRef<number | null>(null);
+  useEffect(() => {
+    shownAt.current = Infinity;
+    if (notice === undefined) return;
+    const frame = requestAnimationFrame(() => { shownAt.current = performance.now(); });
+    return () => cancelAnimationFrame(frame);
+  }, [notice]);
+  const begin = () => { pressedAt.current = performance.now(); };
+  return {
+    press: {
+      onPointerDown: begin,
+      onKeyDown: (event: KeyboardEvent) => { if (!event.repeat && (event.key === "Enter" || event.key === " ")) begin(); },
+    },
+    answers: () => {
+      const begun = pressedAt.current ?? performance.now();
+      pressedAt.current = null;
+      return notice === undefined || begun - shownAt.current >= NOTICE_READ_MS;
+    },
+  };
+}
+
 export function ProjectInstructionsCard({ botId, project, write, onLoaded }: { botId: string; project: ProjectFolder; /** "Add instructions" was pressed, a new object each time: the editor opens as soon as the project is read, when it has none. */ write?: object; onLoaded?: () => void }) {
   const dispatch = useStoreDispatch();
   const { content, setContent, error } = useProjectContent(botId, project);
@@ -125,6 +153,7 @@ export function ProjectInstructionsCard({ botId, project, write, onLoaded }: { b
   const maxBytes = instructions?.maxBytes ?? 12_000;
   const bytes = text === null ? instructions?.bytes ?? project.project?.instructions?.bytes ?? 0 : new TextEncoder().encode(text).length;
   const over = bytes > maxBytes;
+  const { press, answers } = usePressAnswers(draft?.theirs);
   const save = async () => {
     if (!draft || over || saving) return;
     setSaving(true);
@@ -177,7 +206,7 @@ export function ProjectInstructionsCard({ botId, project, write, onLoaded }: { b
           {saveError && <p role="alert" className="mt-1 text-[12px] text-danger">{saveError}</p>}
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {/* not disabled while it saves: a disabled button drops the focus, and Escape with it */}
-            <button type="button" data-project-instructions-save="" disabled={over} aria-disabled={saving || undefined} onClick={() => void save()} className={cn(PRIMARY_PILL, SMALL, "aria-disabled:opacity-50")}>{t(draft.theirs === undefined ? "common.save" : "projects.instructions.saveMine")}</button>
+            <button type="button" data-project-instructions-save="" disabled={over} aria-disabled={saving || undefined} {...press} onClick={() => { if (answers()) void save(); }} className={cn(PRIMARY_PILL, SMALL, "aria-disabled:opacity-50")}>{t(draft.theirs === undefined ? "common.save" : "projects.instructions.saveMine")}</button>
             <button type="button" data-project-instructions-cancel="" disabled={saving} onClick={() => { holdDraft(key, null); setSaveError(null); }} className={cn(PILL, SMALL)}>{t(draft.theirs === undefined ? "common.cancel" : "projects.instructions.useSaved")}</button>
             <span className="ml-auto">{size}</span>
           </div>

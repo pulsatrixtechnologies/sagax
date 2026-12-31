@@ -181,12 +181,14 @@ function SidebarProjectRow({ cache, entry, bot, latest, waiting, current, onOpen
             {waiting && <WaitingDot sizeClassName={rail ? "size-3" : tight ? TIGHT_DOT : "size-2.5"} />}
           </span>
         ) : <FolderIcon emoji={entry.project.emoji} size={14} />}
-        {!rail && <span className={cn("flex min-w-0 flex-1 flex-col", nameDate && NAME_DATE_COLUMN)}>
+        {!rail && <span className={cn("flex min-w-0 flex-1 flex-col", nameDate && NAME_DATE_COLUMN, nameDate && !compact && !latest && "mr-6")}>
           {roster ? (
             <span className={cn("flex min-w-0 items-center text-[14px]", compact ? "leading-4" : "leading-5")}>
-              <span className="truncate font-medium">{entry.project.name}</span>
-              {/* beside a date the bot's name gives way first: a narrow column still reads the project's */}
-              <span className={cn("truncate whitespace-pre text-sidebar-ink-secondary", nameDate ? "min-w-0 shrink-[999]" : "max-w-[45%] shrink-0")}> · {entry.bot.name}</span>
+              {/* Reserve the date first. Only the bot shrinks until the project fills the remaining width. */}
+              <span className={nameDate ? "flex min-w-0 flex-1" : "contents"}>
+                <span className={cn("truncate font-medium", nameDate && "max-w-full shrink-0")}>{entry.project.name}</span>
+                <span className={cn("truncate whitespace-pre text-sidebar-ink-secondary", !nameDate && "max-w-[45%] shrink-0")}> · {entry.bot.name}</span>
+              </span>
               {nameDate && <RowDateAt at={latest && (latest.updatedAt ?? latest.createdAt)} hasActions showThreads={showThreads} />}
             </span>
           ) : <span className="truncate text-[13px] font-semibold leading-[18px]">{entry.project.name}</span>}

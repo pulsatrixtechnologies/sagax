@@ -7,7 +7,7 @@
 // and are left out. Input is untrusted: sizes are capped, nothing is
 // evaluated.
 
-import { DAYS, RecurrenceBudget, recurrenceRule } from "./ics-recurrence.ts";
+import { DAYS, RecurrenceBudget } from "./ics-recurrence.ts";
 
 const MAX_EVENTS = 5_000;
 const MAX_TEXT = 1_000;
@@ -109,15 +109,21 @@ export function unescapeText(value: string, limit = MAX_TEXT): string {
   return value.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1").slice(0, limit);
 }
 
+const knownZones = new Map<string, string | undefined>();
+
 /** The zone a TZID names, or undefined when this server does not know it. */
 export function knownZone(tzid: string): string | undefined {
   const clean = tzid.replace(/^\//, "").trim();
   const windows = clean.toLowerCase();
   if (Object.hasOwn(WINDOWS_ZONES, windows)) return WINDOWS_ZONES[windows];
+  if (knownZones.has(clean)) return knownZones.get(clean);
+  if (knownZones.size >= 256) knownZones.clear();
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: clean });
+    knownZones.set(clean, clean);
     return clean;
   } catch {
+    knownZones.set(clean, undefined);
     return undefined;
   }
 }
@@ -206,9 +212,12 @@ function buildEvent(props: Property[]): IcsEvent | null {
   if (!parsed) return null;
   const exdates: number[] = [];
   for (const prop of props.filter((entry) => entry.name === "EXDATE")) {
+    let previous: string | undefined;
+    let utc: number | undefined;
     for (const value of prop.value.split(",")) {
-      const date = parseDateValue({ ...prop, value });
-      if (date?.utc !== undefined) exdates.push(date.utc);
+      if (value !== previous) utc = parseDateValue({ ...prop, value })?.utc;
+      previous = value;
+      if (utc !== undefined) exdates.push(utc);
     }
   }
   const recurrence = get("RECURRENCE-ID");
@@ -248,20 +257,38 @@ function daysInMonth(year: number, month: number): number {
 function expand(event: IcsEvent, from: number, to: number, budget: RecurrenceBudget): number[] | undefined {
   if (event.start === undefined || !event.local) return [];
   if (!event.rrule) return event.start >= from && event.start <= to ? [event.start] : [];
-  const parsed = recurrenceRule(event.rrule);
-  if (!parsed) return;
-  const rule = Object.fromEntries(parsed);
+  // Reminders accept partial rules. Only invitation evidence requires a strict parse.
+  if (event.rrule.length > 16_384) return;
+  const rule = new Map<string, string>();
+  for (const part of event.rrule.toUpperCase().split(";")) {
+    const [key, value] = part.split("=");
+    if (key && value) rule.set(key, value);
+  }
   const spend = budget.forEvent();
-  const freq = rule.FREQ;
-  const interval = Math.max(1, Math.min(1_000, Number(rule.INTERVAL) || 1));
-  const count = rule.COUNT ? Math.max(1, Number(rule.COUNT) || 1) : Infinity;
-  const until = rule.UNTIL ? parseDateValue({ name: "UNTIL", params: {}, value: rule.UNTIL }) : null;
+  const freq = rule.get("FREQ");
+  const interval = Math.max(1, Math.min(1_000, Number(rule.get("INTERVAL")) || 1));
+  const count = rule.get("COUNT") ? Math.max(1, Number(rule.get("COUNT")) || 1) : Infinity;
+  const until = rule.get("UNTIL") ? parseDateValue({ name: "UNTIL", params: {}, value: rule.get("UNTIL")! }) : null;
   const untilMs = until ? until.utc ?? Date.UTC(until.wall!.year, until.wall!.month - 1, until.wall!.day, 23, 59, 59) : Infinity;
   const zone = event.local.zone;
   const base = event.local.parts;
-  const days = [...new Set(rule.BYDAY?.split(",").map((day) => DAYS.indexOf(day.slice(-2))) ?? [weekday(base)])].sort((a, b) => a - b);
+  const firstDay = weekday(base);
+  const byDay = (rule.get("BYDAY") ?? "").split(",")
+    .map((day) => DAYS.indexOf(day.replace(/^[+-]?\d+/, ""))).filter((day) => day >= 0);
+  const days = byDay.length ? [...new Set(byDay)].sort((a, b) => a - b) : [firstDay];
   const out: number[] = [];
+  // Leave a full period for the partial first week and time zone transitions.
+  // COUNT includes skipped occurrences, even those suppressed by EXDATE.
+  let initial = 0;
   let produced = 0;
+  if ((freq === "DAILY" || freq === "WEEKLY") && Number.isInteger(interval)) {
+    const period = interval * (freq === "WEEKLY" ? 7 : 1) * 86_400_000;
+    initial = Math.max(0, Math.floor((from - event.start) / period) - 1);
+    if (initial && rule.has("COUNT")) {
+      produced = freq === "DAILY" ? initial : initial * days.length - days.filter((day) => day < firstDay).length;
+      if (produced >= count) return [];
+    }
+  }
   const exdates = new Set(event.exdates);
   const emit = (wall: WallClock): boolean => {
     const utc = wallToUtc(wall, zone);
@@ -271,12 +298,12 @@ function expand(event: IcsEvent, from: number, to: number, budget: RecurrenceBud
     if (utc >= from && !exdates.has(utc)) out.push(utc);
     return produced < count && utc < to && utc < untilMs;
   };
-  for (let step = 0; ; step += 1) {
+  for (let step = initial; ; step += 1) {
     if (freq !== "WEEKLY" && !spend()) return;
     if (freq === "DAILY") {
       if (!emit(addDays(base, step * interval))) break;
     } else if (freq === "WEEKLY") {
-      const weekStart = addDays(base, step * 7 * interval - weekday(base));
+      const weekStart = addDays(base, step * 7 * interval - firstDay);
       let going = true;
       for (const day of days) {
         if (!spend()) return;

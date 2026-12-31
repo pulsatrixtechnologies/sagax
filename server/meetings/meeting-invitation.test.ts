@@ -104,6 +104,13 @@ it("confines when a recurrence cannot be fully read", async () => {
   expect(await confined(cal(team))).toBe(true);
 });
 
+it.each(["BYDAY=TU;", "BYDAY=TU,", "INTERVAL=0", "COUNT=2;UNTIL=20260310", "BYDAY=1TU", "BYDAY="])(
+  "keeps an ambiguous invitation confined (%s)", async (part) => {
+    const team = event("team", "DTSTART:20260303T150000Z", "DURATION:PT1H", "RRULE:FREQ=WEEKLY;" + part, `URL:${LINK}`, ...TEAM);
+    expect(await confined(cal(team))).toBe(true);
+  },
+);
+
 describe("time zones", () => {
   it.each(["BST", "CST"])("does not guess the calendar's meaning of %s", async (zone) => {
     const definition = ["BEGIN:VTIMEZONE", `TZID:${zone}`, "BEGIN:STANDARD", "DTSTART:19700101T000000",
@@ -201,9 +208,9 @@ describe("the list of people", () => {
   });
 });
 
-it("settles the links of a Graph calendar the same way", async () => {
+describe("Graph calendar overlaps", async () => {
   const person = (address: string) => ({ emailAddress: { address } });
-  const read = async (content: string | null, error?: object) => {
+  const read = async (content: string | null, error?: object, extra: object = {}) => {
     const invited = { isCancelled: false, hideAttendees: false, organizer: person("ada@example.org") };
     const participants = meetingParticipants({
       sources: () => [{ id: "work", enabled: true, botId: "bot-1", source: { type: "calendar", events: [], filters: {}, graph: { connector: "work", account: "mine" } } }],
@@ -211,7 +218,7 @@ it("settles the links of a Graph calendar the same way", async () => {
       graph: { signIns: () => [{ connector: "work", account: "mine", scopes: ["Calendars.Read"], issuer: "https://login.microsoftonline.com" }], accessToken: async () => "fixture" },
       fetch: async () => Response.json({ error, value: [
         { ...invited, onlineMeeting: { joinUrl: LINK }, body: { content: "" }, attendees: [person("ben@example.org")] },
-        { ...invited, body: { content }, attendees: [person("visitor@example.net")] },
+        { ...invited, body: { content }, ...extra, attendees: [person("visitor@example.net")] },
       ] }),
     });
     if (error) {
@@ -221,9 +228,24 @@ it("settles the links of a Graph calendar the same way", async () => {
     }
     return participants(SESSION);
   };
-  expect(await read("Focus")).toEqual(["ada@example.org", "ben@example.org"]);
-  expect(await read(null)).toBeUndefined();
-  expect(await read(ZOOM, { code: "Partial" })).toBe(true);
-  expect(await read(`<a href="${ZOOM}">Join</a> <a href="https://zoom.us/u/abc">Dial in</a>`)).toEqual(["ada@example.org", "ben@example.org"]);
-  expect(await read(`<a href="${ZOOM}">Join</a> <a href="https://nam01.safelinks.protection.outlook.com/?url=x">Join</a>`)).toBeUndefined();
+  it.each([
+    ["focus block", {}],
+    ["subject", { subject: LINK }],
+    ["location URI", { location: { locationUri: LINK } }],
+    ["multiple locations", { locations: [{ displayName: LINK }] }],
+    ["attachment", { hasAttachments: true }],
+    ["online meeting", { isOnlineMeeting: true }],
+    ["entities", { body: { content: "https&colon;&sol;&sol;meet.google.com&sol;abc&#45;defg&#45;hij" } }],
+    ["relative URL", { body: { content: "//example.org/join" } }],
+    ["markup", { body: { content: "ht<b>tps:</b>/<i>/meet</i>.google.com<b>/</b>ab<b>c-defg</b>-hij" } }],
+  ] as const)("keeps an unresolved %s confined", async (_, fields) => {
+    expect(await read("Focus", undefined, fields)).toBeUndefined();
+  });
+
+  it("distinguishes a known other meeting from an incomplete reply", async () => {
+    expect(await read(null)).toBeUndefined();
+    expect(await read(ZOOM, { code: "Partial" })).toBe(true);
+    expect(await read(`<a href="${ZOOM}">Join</a> <a href="https://zoom.us/u/abc">Dial in</a>`)).toEqual(["ada@example.org", "ben@example.org"]);
+    expect(await read(`<a href="${ZOOM}">Join</a> <a href="https://nam01.safelinks.protection.outlook.com/?url=x">Join</a>`)).toBeUndefined();
+  });
 });

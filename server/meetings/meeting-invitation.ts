@@ -29,7 +29,9 @@ function linkIn(meeting: string, fields: readonly (string | undefined | null)[])
     if (!field) continue;
     if (compact(field).includes(code)) unknown = true;
     for (const word of field.split(/[\s<>"'()[\]]+/)) {
-      const url = word.slice(Math.max(0, word.search(/https?:\/\//i))).replace(/[.,;:!?]+$/, "");
+      let end = word.length;
+      while (end && ".,;:!?".includes(word[end - 1]!)) end -= 1;
+      const url = word.slice(Math.max(0, word.search(/https?:\/\//i)), end);
       const link = parseMeetingUrl(url);
       if (link && meeting === `${link.provider}:${link.code}`) return "same";
       if (link) other = true;
@@ -77,7 +79,7 @@ async function graphInvitations(deps: CalendarDeps, graph: TriggerGraphConfig, o
       const link = linkIn(occurrence.meeting, [event.onlineMeeting?.joinUrl, event.onlineMeetingUrl,
         event.location?.displayName, event.body?.content]);
       // calendarView already limits the results to overlapping events.
-      if ((link === "other" || link === "none") && event.body?.content != null) return [];
+      if (link === "other" && event.body?.content != null) return [];
       if (link !== "same" || event.hideAttendees || !event.organizer || !event.attendees?.length) return [undefined];
       return [[event.organizer, ...event.attendees].map((person) => person.emailAddress.address)];
     });

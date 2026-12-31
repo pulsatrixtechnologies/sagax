@@ -19,6 +19,7 @@ import { useHeldMenuMotion } from "@/components/MenuMotion";
 import { PillTabCount, PillTabs } from "@/components/PillTabs";
 import { PAGE_ACTION_BUTTON, PageHeader, PageTopStrip } from "@/components/content-page";
 import { useProjectControls } from "@/components/projects/ProjectCreations";
+import { useUiCustomize } from "@/components/ui-customize";
 import { OUTCOME_LABEL } from "@/lib/action-journal";
 import { noteInboxChanged, withoutIds } from "@/lib/approvals-inbox";
 import { cn } from "@/lib/cn";
@@ -41,7 +42,8 @@ import { unreadOfRequest, useReadNotification } from "./useReadNotification";
 
 /** The page is wide enough for the list and the request side by side. */
 const WIDE = 736;
-const SELECT = "h-8 min-w-0 max-w-[180px] cursor-pointer truncate rounded-[9px] bg-inset px-2.5 text-[13px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-focus";
+// the head is the skin's navy band on Pulsatrix Light: its fill follows the ink, its list the system's own colours
+const SELECT = "h-8 min-w-0 max-w-[180px] cursor-pointer truncate rounded-[9px] bg-ink/[0.06] px-2.5 text-[13px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-focus [&_option]:bg-[Canvas] [&_option]:text-[CanvasText]";
 /** The places of the head's controls: each moves among its own. */
 const HEAD_SLOTS = [["back", "title"], ["subtitle"], ["tabs"], ["bot", "kind", "filters", "options"]];
 const DETAIL = "[data-inbox-page-detail-pane]";
@@ -112,6 +114,8 @@ export function InboxPage() {
   const [historyKind, setHistoryKind] = useState<InboxKindFilter | "">("");
   const head = useProjectControls("inboxPage", HEAD_SLOTS);
   const panes = useProjectControls("inboxPanes");
+  // in the Customize mode each pane sits in its frame, and the frames share the width
+  const customizing = useUiCustomize().active;
 
   // ── what stands beside the list ───────────────────────────────────────
   // On a narrow page nothing does until a row is opened; `opened` is that row.
@@ -123,7 +127,8 @@ export function InboxPage() {
     setOpened(request.key);
   }, [request]);
   // the History's and the Journal's rows, and the one picked in each
-  const [pastRows, setPastRows] = useState<readonly (InboxHistoryEntry | JournalEntry)[]>([]);
+  const [historyRows, setHistoryRows] = useState<readonly InboxHistoryEntry[]>([]);
+  const [journalRows, setJournalRows] = useState<readonly JournalEntry[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
   const lastTab = useRef(tab);
   useEffect(() => {
@@ -133,11 +138,11 @@ export function InboxPage() {
     setPicked(null);
     setOpened(null);
   }, [tab]);
-  const keyOf = (row: InboxHistoryEntry | JournalEntry) => ("key" in row ? row.key : historyKey(row));
-  const pastRow = tab === "pending" ? undefined
-    : pastRows.find((row) => keyOf(row) === picked) ?? (wide ? pastRows[0] : undefined);
+  const historyRow = tab === "history" ? historyRows.find((row) => historyKey(row) === picked) ?? (wide ? historyRows[0] : undefined) : undefined;
+  const journalRow = tab === "journal" ? journalRows.find((row) => row.key === picked) ?? (wide ? journalRows[0] : undefined) : undefined;
   const notice = tab === "pending" && selected ? list.stack.find((item) => item.kind === "notice" && item.key === selected) : undefined;
-  const beside = tab === "pending" ? (list.viewingIgnored ? null : list.current?.key ?? notice?.key ?? null) : pastRow ? keyOf(pastRow) : null;
+  const beside = tab === "pending" ? (list.viewingIgnored ? null : list.current?.key ?? notice?.key ?? null)
+    : historyRow ? historyKey(historyRow) : journalRow?.key ?? null;
   // answered, ignored or gone elsewhere: the selection moved on, so the narrow page is the list again
   const shown = beside !== null && panes.list.includes("detail") && (wide || opened === beside) ? beside : null;
   const stacked = !wide && shown !== null;
@@ -253,9 +258,12 @@ export function InboxPage() {
     else if (tab === "history") setHistoryKind(value as InboxKindFilter | "");
     else setJournalFilter((was) => ({ ...was, outcome: value as JournalOutcomeFilter }));
   };
+  const failed = tab === "journal" ? list.journalError : list.error;
+  const loaded = tab === "journal" ? Boolean(list.journal.data) : list.loaded;
+  const calm = tab === "pending" && loaded && !failed && !list.stack.length && !list.messages.length && !list.held.shown.length && !list.filtered;
   const words = tab === "history" ? t("inbox.page.history") : tab === "journal" ? t("inbox.page.journal")
-    : said === 0 ? t("inbox.tray.empty") : t("inbox.page.needsReply");
-  const scope = [words, bots.find(([id]) => id === bot)?.[1] ?? t("approvals.filter.allBots"), kinds.find(([id]) => id === kind)?.[1]].filter(Boolean).join(" · ");
+    : said === null ? "" : said === 0 ? t("inbox.tray.empty") : t("inbox.page.needsReply");
+  const scope = calm ? words : [words, bots.find(([id]) => id === bot)?.[1] ?? t("approvals.filter.allBots"), kinds.find(([id]) => id === kind)?.[1]].filter(Boolean).join(" · ");
 
   const drawn = head.render((id, label) => {
     switch (id) {
@@ -297,34 +305,32 @@ export function InboxPage() {
   const controls = slot(HEAD_SLOTS[3]!);
 
   // ── the body ──────────────────────────────────────────────────────────
-  const failed = tab === "journal" ? list.journalError : list.error;
-  const loaded = tab === "journal" ? Boolean(list.journal.data) : list.loaded;
-  const calm = tab === "pending" && loaded && !failed && !list.stack.length && !list.messages.length && !list.held.shown.length && !list.filtered;
   const rows: InboxPageRows = {
-    current: wide ? shown : selected,
+    current: wide ? shown : null,
+    cursor: wide ? null : selected,
     open,
     unread: (entry) => unreadOfRequest(entry, owners).length > 0,
   };
-  const pick = { current: wide ? shown : null, open, onShown: setPastRows };
+  const pick = { current: wide ? shown : null, open };
   const detail = shown && (tab === "pending"
     ? list.current ? <InboxOpenCard entry={list.current} list={list} />
       : notice?.kind === "notice" ? <InboxNoticeItem notice={notice.notice} open onOpen={() => {}} /> : null
-    : tab === "history" ? <HistoryDetail row={pastRow as InboxHistoryEntry} onOpenChat={list.historyOpener(pastRow as InboxHistoryEntry)} />
-      : <JournalDetail entry={pastRow as JournalEntry} onOpenThread={list.openJournalThread} />);
+    : historyRow ? <HistoryDetail row={historyRow} onOpenChat={list.historyOpener(historyRow)} />
+      : journalRow ? <JournalDetail entry={journalRow} onOpenThread={list.openJournalThread} /> : null);
 
   const body = panes.render((id) => {
     if (id === "list") {
       if (stacked) return null;
       return (
         <section data-inbox-page-list="" aria-label={t(TAB_LABEL[tab])}
-          className={cn("relative flex min-h-0 min-w-0 flex-col", detail ? "w-[36%] min-w-[310px] max-w-[460px] shrink-0 border-hairline/40 not-last:border-r" : "flex-1")}>
+          className={cn("relative flex min-h-0 min-w-0 flex-col", detail && !customizing ? "w-[36%] min-w-[310px] max-w-[460px] shrink-0 border-hairline/40" : "flex-1", detail && !customizing && (panes.list[0] === "list" ? "border-e" : "border-s"))}>
           <div className={cn("flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-3 pb-6 pt-3 sm:px-4", !detail && "mx-auto w-full max-w-[820px]", list.bulk.selecting && tab === "pending" && "pb-16")}>
             {failed && <p role="alert" className="px-1 text-[12.5px] leading-5 text-danger">{t("approvals.error")}</p>}
             {list.note && <div role="status" className="px-1 text-[12.5px] leading-5 text-ink-secondary">{list.note}</div>}
             {tab === "journal" ? (
-              <ApprovalsJournal data={list.journal.data} loading={!list.journal.data} days={list.journalDays} query={filters.q} onQuery={(q) => patch({ q })} onOpenThread={list.openJournalThread} filter={journalFilter} page={pick} />
+              <ApprovalsJournal data={list.journal.data} loading={!list.journal.data} days={list.journalDays} query={filters.q} onQuery={(q) => patch({ q })} onOpenThread={list.openJournalThread} filter={journalFilter} page={{ ...pick, onShown: setJournalRows }} />
             ) : tab === "history" ? (
-              <ApprovalsHistory rows={history} query={filters.q} onQuery={(q) => patch({ q })} loading={list.loading} page={pick} />
+              <ApprovalsHistory rows={history} query={filters.q} onQuery={(q) => patch({ q })} loading={list.loading} page={{ ...pick, onShown: setHistoryRows }} />
             ) : (
               <InboxTrayWaiting list={list} page={rows} />
             )}
@@ -357,7 +363,7 @@ export function InboxPage() {
           heading={<><div className="flex min-w-0 items-center gap-2">{slot(HEAD_SLOTS[0]!)}</div>{slot(HEAD_SLOTS[1]!)}</>}
           primary={<>{slot(HEAD_SLOTS[2]!)}<div className="ms-auto flex min-w-0 flex-wrap items-center gap-1.5 max-sm:ms-0">{controls.length > 0 && <ListFilter size={15} aria-hidden="true" className="me-0.5 shrink-0 text-ink-secondary" />}{controls}</div></>} />
       </div>
-      <div id={`inbox-page-panel-${tab}`} role="tabpanel" aria-labelledby={`inbox-page-tab-${tab}`} {...panes.props} className="content-card-body flex min-h-0 flex-1">
+      <div id={`inbox-page-panel-${tab}`} role="tabpanel" aria-labelledby={`inbox-page-tab-${tab}`} {...panes.props} className={cn("content-card-body flex min-h-0 flex-1", customizing && "*:min-w-0 *:flex-1 *:overflow-y-auto")}>
         {failed && !loaded ? (
           <PageState state="error" icon={Inbox} title={t("approvals.error")} action={<button type="button" data-inbox-page-retry="" onClick={list.retry} className={PAGE_ACTION_BUTTON}>{t("chat.retry")}</button>} />
         ) : calm ? (

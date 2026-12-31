@@ -40,7 +40,7 @@ function dayLabel(at: Date, today: Date): string {
 /** The tray's search field: one line, the menu surface's field fill. */
 export function TraySearch({ value, onChange, label }: { value: string; onChange: (q: string) => void; label: string }) {
   return (
-    <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-full bg-inset px-3 focus-within:ring-2 focus-within:ring-accent/60">
+    <label className="flex h-8 min-h-8 min-w-0 flex-1 items-center gap-2 rounded-full bg-inset px-3 focus-within:ring-2 focus-within:ring-accent/60">
       <Search size={14} aria-hidden="true" className="shrink-0 text-ink-tertiary" />
       <input
         type="search"

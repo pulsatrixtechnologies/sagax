@@ -2842,8 +2842,9 @@ are sidebar cards, so the bell does not count them. Tests:
 
 #### Inbox tray (D-20261212-052, D-20261212-005, M-20261212-001)
 
-The Inbox is a tray that opens above the bell, over the conversation, never
-a screen of its own (`approvals/InboxTray.tsx`, mounted once in the shell by
+The Inbox is a tray that opens above the bell, over the conversation; its
+Expand opens the same list as a full page (#11389, below)
+(`approvals/InboxTray.tsx`, mounted once in the shell by
 `InboxTrayHost.tsx`; its open state is `src/lib/inbox-tray.ts`). It is the
 app's menu surface (`popover-surface menu-surface`), placed by
 `AnchoredPopover` over the foot row (over the bell on the rail, at the
@@ -2855,7 +2856,7 @@ windows (Settings, a confirmation). A closing tray is inert.
 - Head: no title and no sentence. Three text tabs (`PillTabs`: Waiting with
   its count as a grey figure, History, Journal), then three quiet icon
   buttons (`ui-icon-button`): Filters (a dot when a filter is on; absent on History, which
-  only searches), More options, Close.
+  only searches), More options, Close; Expand comes before them.
 - Waiting: the requests stacked oldest first, one open at a time. The open
   one is a 14px card in the surface's inset fill: a row naming the bot,
   where and since when, with "See in the conversation" (an arrow), Ignore
@@ -2887,6 +2888,29 @@ Tests: `approvals/InboxTray.dom.test.ts`, `approvals/InboxTray.keys.dom.test.ts`
 `src/lib/inbox-tray.test.ts`, `src/lib/view-hash.dom.test.ts`. Gallery:
 `app-shell-sidebar.html?tray=three|one|none|closed|history|journal|ignored`
 (the tray in the real shell) and `approvals-page.html` (the tray alone).
+
+#### Inbox page (#11389, M-20261230-086, M-20261230-087)
+
+The tray's own list on a page of the content frame (`approvals/InboxPage.tsx`,
+activeView `inbox`): same data, rows, cards, menus and keys, never a second
+store. Reached from the tray's Expand, from the bell with Cmd or Ctrl held, and
+at `#inbox/page?tab=…&bot=…&kind=…&open=…` (`src/lib/inbox-page.ts`), an address
+that stays while the page is shown: reload, link, browser Back and Forward.
+
+- Head: Back, the title at 23px, one grey line (what the tab holds, the bot,
+  the kind), the three tabs with a line under them, then Bot, Type, Filters and
+  More options.
+- From 736px of page, the list (36%, 310 to 460px) and the open request side by
+  side, every bot together, oldest first. Under it, two steps: a row opens the
+  request in the list's place, and an answer returns to the list.
+- A row: who and what kind, where in 15px, what it asks, its age, and the blue
+  dot of a conversation not read yet.
+- Reading: the request on screen, in the tray or on the page, reads its
+  conversation (`useReadNotification.ts`), so its dot leaves the sidebar. The
+  bell's red number counts what still waits for an answer.
+- Every element is in the Customize zones `inboxPage` and `inboxPanes`.
+
+Tests: `approvals/InboxPage.dom.test.ts`, `src/lib/inbox-page.test.ts`.
 
 ### 8.3 Mascottes, formes et bots flottants
 
@@ -5148,7 +5172,7 @@ ce sont des sections de Mon profil.
 
 ### Today inbox
 
-The Inbox is the tray at the sidebar's bell (section 8.2, "Inbox tray"). Keep
+The Inbox is the tray at the sidebar's bell and its full page (section 8.2). Keep
 Waiting, History and Journal as its three text tabs. Waiting lists the
 requests the person can answer; the Organization, Team and bot filters and
 the Ignored view are in its Filters menu. Ignore is the eye-off control of

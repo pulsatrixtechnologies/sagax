@@ -43,6 +43,7 @@ vi.mock("@/state/store", async (importOriginal) => {
     api: async (path: string) => {
       fixture.calls.push(path);
       if (fixture.fails) throw new Error("down");
+      if (path.startsWith("/api/approvals/journal")) return { days: 7, entries: [{ key: "e1", at: new Date().toISOString(), botId: "b1", botName: "Nova", threadId: "t-a", tool: "Bash", summary: "npm run lint", outcome: "allowed", decider: "no-card" }] };
       if (path === "/api/approvals?count=1") return { count: fixture.payload.pending.length };
       if (path.startsWith("/api/approvals")) return { ...fixture.payload, ignored: [] };
       throw new Error(`unexpected ${path}`);
@@ -204,6 +205,15 @@ describe("the Inbox page", () => {
     expect(q("[data-inbox-page-detail=history]")?.textContent).toContain("pnpm test");
     await click(q("[data-inbox-history-chat]"));
     expect(fixture.dispatch.map((action) => action.type)).toContain("select");
+  });
+
+  it("goes from the History to the Journal without carrying a row over", async () => {
+    const at = new Date().toISOString();
+    fixture.payload = { ...fixture.payload, history: [{ at, decision: "user-approved", who: "Ada", botName: "Nova", tool: "Bash", summary: "pnpm test", threadId: "t-a", requestId: "r1" }] };
+    openInboxPage(() => {}, { filters: { tab: "history" } });
+    await mount();
+    await click(q('[data-page-tab="journal"]'));
+    expect(q("[data-inbox-page-detail=journal]")?.textContent).toContain("npm run lint");
   });
 });
 

@@ -22,8 +22,7 @@ import { bulkable, type InboxTrayList } from "./useInboxTrayList";
 const TRAY_ROW = cn(TRAY_CARD, "flex min-h-[52px] w-full items-center gap-2.5 px-3 py-[9px] text-start transition-colors hover:bg-ink/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus");
 
 /** A row of the full page (#11389): no fill until it is pointed at or open. */
-export const TRAY_PAGE_ROW = "flex w-full items-center gap-3 rounded-[14px] px-3 py-3 text-start transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none";
-export const TRAY_PAGE_ROW_ON = cn("bg-inset hover:bg-inset", TRAY_OPEN_FOCUS);
+const TRAY_PAGE_ROW = "flex w-full items-center gap-3 rounded-[14px] px-3 py-3 text-start transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none";
 
 /** The family's tile and chip, from the skin's own tones. */
 const NOTICE_TILE = {
@@ -85,6 +84,8 @@ export function InboxRequestRow({ entry, list }: { entry: InboxApproval; list: I
 export interface InboxPageRows {
   /** the row whose request stands beside the list */
   current: string | null;
+  /** the row Enter would open, where nothing stands beside the list */
+  cursor: string | null;
   open: (key: string) => void;
   unread: (entry: InboxApproval) => boolean;
 }
@@ -109,7 +110,7 @@ export function InboxPageRequestRow({ entry, list, page }: { entry: InboxApprova
     <div className="flex items-center gap-2" data-key={entry.key}>
       {list.bulk.selecting && bulkable(entry) && <TrayTick checked={list.bulk.checked.has(entry.key)} label={t("approvals.select", { title })} onToggle={() => list.bulk.toggle(entry.key)} />}
       <button type="button" data-approval-row={entry.kind} data-inbox-page-row="" aria-current={current ? "true" : undefined} onClick={() => page.open(entry.key)}
-        className={cn(TRAY_PAGE_ROW, current && TRAY_PAGE_ROW_ON, list.arrived.has(entry.key) && "approval-row-enter")}>
+        className={cn(TRAY_PAGE_ROW, current && "bg-inset hover:bg-inset", page.cursor === entry.key && TRAY_OPEN_FOCUS, list.arrived.has(entry.key) && "approval-row-enter")}>
         <InboxAvatar bot={list.bots.get(entry.botId)} name={entry.botName} size={32} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-ink-secondary">

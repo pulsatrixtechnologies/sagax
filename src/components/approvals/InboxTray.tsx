@@ -117,7 +117,7 @@ function TrayHead({ list, menu, onMenu, filterAnchor, optionsAnchor, journalFilt
   const expand = useProjectControls("inboxPage", [["expand"]]);
   const filtered = tab === "journal" ? journalFiltered : tab === "pending" && list.filtered;
   return (
-    <header className="flex shrink-0 items-center gap-1 pb-[5px] pe-2 ps-[9px] pt-[9px]" data-inbox-tray-head="">
+    <header className="flex shrink-0 flex-wrap items-center gap-1 pb-[5px] pe-2 ps-[9px] pt-[9px]" data-inbox-tray-head="">
       <PillTabs
         tabs={TABS}
         tab={tab}
@@ -125,38 +125,40 @@ function TrayHead({ list, menu, onMenu, filterAnchor, optionsAnchor, journalFilt
         ariaLabel={t("sidebar.account.inbox")}
         idPrefix="inbox-tray"
         data-approvals-tabs=""
-        className="flex-nowrap"
+        className="shrink-0 flex-nowrap"
         label={(id) => t(TAB_LABEL[id])}
         after={(id) => (id === "pending" && list.pendingCount > 0 ? <PillTabCount count={list.pendingCount} /> : null)}
         tabAttributes={(id) => ({ "data-page-tab": id })}
       />
-      <span className="min-w-1 flex-1" />
-      <span {...expand.props} className="contents">
-        {expand.render((id) => id === "expand" && (
-          <button type="button" data-inbox-expand="" aria-label={expandLabel} title={expandLabel} className={TRAY_ICON_BUTTON} onClick={onExpand}>
-            <Maximize2 size={16} aria-hidden="true" />
-          </button>
-        ))}
-      </span>
-      {/* the History has words to search and nothing to filter: no control that does nothing */}
-      {tab !== "history" && (
-        <span ref={filterAnchor} className="flex">
-          <button type="button" data-inbox-filters="" aria-haspopup="menu" aria-expanded={menu === "filters"} aria-label={filtersLabel} title={filtersLabel}
-            className={cn(TRAY_ICON_BUTTON, menu === "filters" && "bg-menu-active text-ink")} onClick={() => onMenu("filters")}>
-            <SlidersHorizontal size={17} aria-hidden="true" />
-            {filtered && <span data-inbox-filtered="" aria-hidden="true" className="absolute right-px top-px size-2 rounded-full bg-accent" />}
+      {/* one group: with long words on a phone it takes a line of its own, never the tabs' room */}
+      <div className="ms-auto flex shrink-0 items-center gap-1">
+        <span {...expand.props} className="contents">
+          {expand.render((id) => id === "expand" && (
+            <button type="button" data-inbox-expand="" aria-label={expandLabel} title={expandLabel} className={TRAY_ICON_BUTTON} onClick={onExpand}>
+              <Maximize2 size={16} aria-hidden="true" />
+            </button>
+          ))}
+        </span>
+        {/* the History has words to search and nothing to filter: no control that does nothing */}
+        {tab !== "history" && (
+          <span ref={filterAnchor} className="flex">
+            <button type="button" data-inbox-filters="" aria-haspopup="menu" aria-expanded={menu === "filters"} aria-label={filtersLabel} title={filtersLabel}
+              className={cn(TRAY_ICON_BUTTON, menu === "filters" && "bg-menu-active text-ink")} onClick={() => onMenu("filters")}>
+              <SlidersHorizontal size={17} aria-hidden="true" />
+              {filtered && <span data-inbox-filtered="" aria-hidden="true" className="absolute right-px top-px size-2 rounded-full bg-accent" />}
+            </button>
+          </span>
+        )}
+        <span ref={optionsAnchor} className="flex">
+          <button type="button" data-inbox-options="" aria-haspopup="menu" aria-expanded={menu === "options" || menu === "keys"} aria-label={optionsLabel} title={optionsLabel}
+            className={cn(TRAY_ICON_BUTTON, (menu === "options" || menu === "keys") && "bg-menu-active text-ink")} onClick={() => onMenu("options")}>
+            <MoreHorizontal size={18} aria-hidden="true" />
           </button>
         </span>
-      )}
-      <span ref={optionsAnchor} className="flex">
-        <button type="button" data-inbox-options="" aria-haspopup="menu" aria-expanded={menu === "options" || menu === "keys"} aria-label={optionsLabel} title={optionsLabel}
-          className={cn(TRAY_ICON_BUTTON, (menu === "options" || menu === "keys") && "bg-menu-active text-ink")} onClick={() => onMenu("options")}>
-          <MoreHorizontal size={18} aria-hidden="true" />
+        <button type="button" data-approvals-close="" aria-label={closeLabel} title={closeLabel} className={TRAY_ICON_BUTTON} onClick={onClose}>
+          <X size={18} aria-hidden="true" />
         </button>
-      </span>
-      <button type="button" data-approvals-close="" aria-label={closeLabel} title={closeLabel} className={TRAY_ICON_BUTTON} onClick={onClose}>
-        <X size={18} aria-hidden="true" />
-      </button>
+      </div>
     </header>
   );
 }

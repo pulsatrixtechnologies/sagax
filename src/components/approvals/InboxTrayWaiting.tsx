@@ -211,7 +211,7 @@ export function InboxTrayWaiting({ list, page }: { list: InboxTrayList; page?: I
         })}
       </div>
       {list.stack.map(item => item.kind === "notice" &&
-        <InboxNoticeItem key={item.key} notice={item.notice} bot={item.notice.botId ? list.bots.get(item.notice.botId) : undefined} open={!page && list.selected === item.key} current={page?.current === item.key} onOpen={() => (page ? page.open(item.key) : list.setSelected(item.key))} />)}
+        <InboxNoticeItem key={item.key} notice={item.notice} bot={item.notice.botId ? list.bots.get(item.notice.botId) : undefined} open={!page && list.selected === item.key} current={(page?.current ?? page?.cursor) === item.key} onOpen={() => (page ? page.open(item.key) : list.setSelected(item.key))} />)}
       {list.filtered && list.shown.length === 0 && <EmptyCalm filtered onClear={clear} onHistory={history} />}
       {held}
     </>

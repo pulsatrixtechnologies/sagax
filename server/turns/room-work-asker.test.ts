@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import type { TurnSpeaker } from "../engines/engine-access.ts";
+import { createCardRequesterKey } from "../index-leaves/cardRequesterKey.ts";
 import { createThreadPersonKey } from "../index-leaves/threadPersonKey.ts";
-import { handedSpeaker, roomCardAsker, roomTurnAsker, roomWorkThreads, workSpeaker } from "./room-work-asker.ts";
+import { handedSpeaker, roomCardAsker, roomTurnAsker, roomWorkThreads, withRoomWork, workSpeaker } from "./room-work-asker.ts";
 
 const DATA_DIR = mkdtempSync(join(tmpdir(), "room-asker-"));
 afterAll(() => rmSync(DATA_DIR, { recursive: true, force: true }));
@@ -20,7 +21,7 @@ function world(input: { room?: unknown[]; nodes?: Array<Record<string, any>>; sp
   const host: Record<string, any> = {
     DATA_DIR, IDENTITY: { kind: input.solo ? "solo" : "perspicax" },
     principals: { byId: (id: string) => ({ id, ...(id === "gone" ? { erasedAt: 1 } : {}) }) },
-    coordinator: { node: (id: string) => nodes.get(id), active: () => [...nodes.values()], runningIn: () => [...nodes.values()].filter((node) => node.status === "running") },
+    coordinator: { node: (id: string) => nodes.get(id), active: () => [...nodes.values()], all: () => [...nodes.values()], runningIn: () => [...nodes.values()].filter((node) => node.status === "running") },
     activeInternalGenerationByThread: new Map(), directCoordinationSettlers: new Map(),
     turnSpeakers: speakers,
     turnSpeakerPrincipals: { get: (threadId: string) => (speakers.get(threadId) as { principalId?: string } | undefined)?.principalId },
@@ -116,8 +117,19 @@ describe("a turn that goes on for an earlier one", () => {
     for (const id of ["resumed", "next"]) expect(workSpeaker(host, node(id))).toEqual(person("ada"));
   });
 
+  it("a row of an earlier release is the work of the one person who had written there, when nothing was handed in", () => {
+    const row = { id: "row", role: "bot", parentId: "m2" };
+    const from = (room: unknown[], nodes?: Array<Record<string, any>>) => roomTurnAsker(world({ room, nodes }).host, { ...turn, cardId: "row" });
+    expect(from([line("m1", "ada"), line("m2", "ada"), row, line("m3", "ben")])).toEqual({ speaker: person("ada"), work: { askedIn: "m2" }, gone: false });
+    expect(from([line("m1", "ada"), line("m2", "ben"), row]).unknown).toBe(true);
+    expect(from([line("m1", "ada"), line("auto"), row]).unknown).toBe(true);
+    expect(from([line("m1", "ada"), row], [{ id: "handed", groupId: "g", parentId: "root", status: "completed" }]).unknown).toBe(true);
+    // written by this release after the turn, on purpose with nobody
+    expect(from([line("m1", "ada"), { ...row, roomWork: {} }]).unknown).toBe(true);
+  });
+
   it("does not run on an organization server when nothing says who asked", () => {
-    const rows = [line("m2", "ben"), { id: "card", role: "bot", parentId: "m2" }];
+    const rows = [line("m1", "ada"), line("m2", "ben"), { id: "card", role: "bot", parentId: "m2" }];
     const { host } = world({ room: rows });
     const unknown = { speaker: { origin: "person" }, work: {}, gone: false, unknown: true };
     expect(roomTurnAsker(host, { ...turn, askedIn: "removed" })).toEqual(unknown);
@@ -155,14 +167,43 @@ describe("what a room's work reaches next", () => {
     expect(handedSpeaker(host, node("asked"), "b1")).toEqual({ origin: "peer", fromBotId: "b1", principalId: "ada" });
   });
 
-  it("an open card asks the person whose work it holds, a parked one included", () => {
-    const { host } = world({ room: [line("m1", "ada"), line("m2", "ben")], nodes: [
+  const card = (id: string, more = {}, row = {}) => ({ id, role: "bot", kind: "options", from: { botId: "b1" }, card: { requestId: id, ...more }, ...row }) as any;
+
+  it.each([
+    ["a permission or a question", { card: { requestId: "r" } }], ["a key", { kind: "secret", secret: { target: "ttsKey" } }], ["a sign-in", { kind: "signin", signIn: { site: "example.com" } }],
+  ])("%s keeps what the turn that posts it answers", (_what, fields) => {
+    const { host } = world({ room: [line("m1", "ada"), line("m2", "ben")], nodes: [{ id: "now", groupId: "g", askedIn: "m1", status: "running" }] });
+    const posted = { id: "c", role: "bot", from: { botId: "b1" }, ...fields } as any;
+    expect(withRoomWork(host, "room", posted).roomWork).toEqual({ askedIn: "m1" });
+    expect(withRoomWork(host, "own", posted)).toBe(posted);
+    // another bot's card is not this turn's
+    expect(withRoomWork(host, "room", { ...posted, from: { botId: "b2" } }).roomWork).toBeUndefined();
+    const text = { id: "t", role: "bot", kind: "text", from: { botId: "b1" } } as any;
+    expect(withRoomWork(host, "room", text)).toBe(text);
+  });
+
+  it("an open card stays with the person whose work posted it, whichever turn runs now", () => {
+    const { host } = world({ room: [line("m1", "ada"), line("m2", "ben")], speakers: { own: { origin: "person", principalId: "ada" } }, nodes: [
       { id: "parked", groupId: "g", askedIn: "m1", status: "waiting", cards: ["c1"] }, { id: "now", groupId: "g", askedIn: "m2", status: "running" },
+      { id: "root", threadId: "own" }, { id: "handed", rootId: "root", parentId: "root", groupId: "g", status: "completed" },
     ] });
-    const card = (id: string, more = {}) => ({ id, role: "bot", kind: "options", from: { botId: "b1" }, card: { requestId: id, ...more } }) as any;
     expect(roomCardAsker(host, "room", card("c1"))).toBe("ada");
-    expect(roomCardAsker(host, "room", card("c2"))).toBe("ben");
-    expect(roomCardAsker(host, "room", card("c2", { answered: "allow" }))).toBeUndefined();
+    expect(roomCardAsker(host, "room", card("c2", {}, { roomWork: { askedIn: "m1" } }))).toBe("ada");
+    expect(roomCardAsker(host, "room", card("c2", {}, { roomWork: { askedUnder: "handed" } }))).toBe("ada");
+    // it kept its work, and no person can be named
+    for (const roomWork of [{ askedIn: "" }, { askedIn: "removed" }, { askedUnder: "removed" }, {}]) expect(roomCardAsker(host, "room", card("c2", {}, { roomWork }))).toBeNull();
+    // it kept nothing: the running turn says nothing of it
+    expect(roomCardAsker(host, "room", card("c2"))).toBeUndefined();
+    expect(roomCardAsker(host, "room", card("c2", { answered: "allow" }, { roomWork: { askedIn: "m1" } }))).toBeUndefined();
     expect(roomCardAsker(host, "own", card("c2"))).toBeUndefined();
+  });
+
+  it("the requester a card names is that same person, else whoever wrote before it", () => {
+    const requester = (row: any) => {
+      const { host } = world({ room: [line("m1", "ada"), line("m2", "ben"), row, line("m3", "cleo")], nodes: [{ id: "now", groupId: "g", askedIn: "m3", status: "running" }] });
+      return createCardRequesterKey(() => ({ ...host, linePersonKey: (message: any) => message?.sender?.id }))("room", "c2");
+    };
+    expect(requester(card("c2", {}, { roomWork: { askedIn: "m1" } }))).toBe("ada");
+    expect(requester(card("c2"))).toBe("ben");
   });
 });

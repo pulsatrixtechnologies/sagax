@@ -522,6 +522,12 @@ one person. `KEPT_PLACES` there says what stays and why.
   `askedUnder`, the node whose tree it goes on for). A conversation a room turn
   opens belongs to that same person (`threadPersonKey`), and `delegate_bot`
   keeps one work thread per person there.
+- A card a bot posts in a room (permission, question, key, sign-in, review)
+  keeps the same ids (`WireMessage.roomWork`, `withRoomWork`): the person it is
+  for (the inbox, "requested by") is read from them, never from the turn that
+  runs now (`roomCardAsker`). A card of an earlier release has none: it is for
+  the last person who wrote before it. The row of a call or a purchase of an
+  earlier release goes on only for the one person who had written there.
 - A deletion that is not complete also holds the person's queued routine runs
   (`routineAdmission`) and drops their waits (`server/routines/readiness-deps.ts`).
 - The steps on a person's conversations

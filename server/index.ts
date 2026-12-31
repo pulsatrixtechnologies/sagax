@@ -1761,7 +1761,7 @@ import { settlePersonRequestCard } from "./approvals/today-rows.ts";
 import type { PersonRequestSettle } from "./approvals/waiting-card-skip.ts";
 import { handedWaits, waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
 import { createProvideSecretFromPhone } from "./index-leaves/provideSecretFromPhone.ts";
-import { roomReadable } from "./index-leaves/roomIncidentAudience.ts"; import { handedSpeaker, roomTurnAsker as resolveRoomTurnAsker, type RoomTurn, type RoomWork } from "./turns/room-work-asker.ts";
+import { roomReadable } from "./index-leaves/roomIncidentAudience.ts"; import { handedSpeaker, withRoomWork, roomTurnAsker as resolveRoomTurnAsker, type RoomTurn, type RoomWork } from "./turns/room-work-asker.ts";
 import { createReportIncident } from "./index-leaves/reportIncident.ts";
 import { createBotZipAccess } from "./index-leaves/botZipAccess.ts";
 import { createRespondToCard } from "./index-leaves/respondToCard.ts";
@@ -17635,7 +17635,7 @@ const {
 } = createRoutineReadinessArea(getLeafHost);
 routines = routinesArea;
 // from here the runs can be read: the store marks what a confined conversation draws for the person (botmailConfined.ts)
-store.confinedMark = botmailConfined.mark;
+store.confinedMark = (threadId, message, before) => botmailConfined.mark(threadId, before ? message : withRoomWork(getLeafHost(), threadId, message), before); // a room's card also keeps its work
 const { createBotWaitPanel } = await import("./index-leaves/botWaitPanel.ts"); const botWaitPanel = createBotWaitPanel(getLeafHost); botWaitPanel.wire();
 resumeEngineReconnectForPerson = (person, engineName) => {
   const botIds = store.bots
@@ -26294,7 +26294,7 @@ console.log(describeEdition(await loadEnterpriseLayer()));
 const PERSPICAX_LINKED = "Perspicax is not linked on this server";
 await loadOutboundFeatures(SERVER_ROOT, {
   dataDir: DATA_DIR,
-  store: outboundRows(store as OutboundLayerHooks["store"], (threadId) => store.groupByThread(threadId) ? roomTurnWork.get(threadId) : undefined),
+  store: outboundRows(store as OutboundLayerHooks["store"], (threadId) => store.groupByThread(threadId) ? roomTurnWork.get(threadId) ?? {} : undefined),
   botName: (botId) => store.bot(botId)?.name || "Bot",
   // on whose behalf the call says it is made: the person, else the organization
   personName: (botId, threadId) => {

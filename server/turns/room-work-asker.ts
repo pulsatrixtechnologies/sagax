@@ -100,15 +100,47 @@ export function handedSpeaker(host: Host, parent: HandoffView, fromBotId: string
   return speakerPerson(latest)?.toLowerCase() === principalId && !routineLineage(latest) ? latest : { origin: "peer", fromBotId, principalId };
 }
 
-/** The person whose work an open card of a room holds. A parked card names
- * its node; any other belongs to the turn its bot is running now. */
-export function roomCardAsker(host: Host, threadId: string, card: Message): string | undefined {
-  const botId = card.from?.botId;
-  if (!botId || card.card?.answered || !host.store.groupByThread?.(threadId)) return undefined;
+/** A card a bot posts in a room keeps what the turn that posts it answers
+ * (WireMessage.roomWork): the card stays that work's, whichever turn runs
+ * there later. Every row the store writes for the first time passes here. */
+export function withRoomWork<T extends Message>(host: Host, threadId: string, message: T): T {
+  const botId = message.from?.botId;
+  if (!botId || message.role !== "bot" || message.roomWork || !(message.card || message.secret || message.signIn)) return message;
+  const group = host.store.groupByThread(threadId);
+  const node = group && host.coordinator ? roomTurnNode(host, threadId, botId) : undefined;
+  return node ? { ...message, roomWork: roomTurnAsker(host, { threadId, groupId: group.id, nodeId: node.id }).work } : message;
+}
+
+/** The person whose work an open card of a room holds, by what the card kept
+ * when it was posted, never by the turn that runs now. Null: it kept that,
+ * and no person can be named. Undefined: it kept nothing (a card of an earlier
+ * release that no parked work names), or it is not an open card of a room. */
+export function roomCardAsker(host: Host, threadId: string, card: Message): string | null | undefined {
+  if (card.card?.answered || !host.store.groupByThread?.(threadId)) return undefined;
   const coordinator: Coordinator | undefined = host.coordinator;
-  const node = coordinator?.active().find((row) => row.threadId === threadId && row.cards?.includes(card.id)) ?? (coordinator ? roomTurnNode(host, threadId, botId) : undefined);
-  const speaker = node && workSpeaker(host, node);
+  if (card.roomWork) {
+    const { askedIn, askedUnder } = card.roomWork;
+    const node = askedIn === undefined && askedUnder ? coordinator?.node(askedUnder) : undefined;
+    // no person's line asked: what automation runs in that room now says nothing of this card
+    if (node && rootOf(host, node).askedIn !== "") return speakerPerson(workSpeaker(host, node)) ?? null;
+    return (askedIn && personOf(host.store.messageById(threadId, askedIn))) || null;
+  }
+  const parked = coordinator?.active().find((row) => row.threadId === threadId && row.cards?.includes(card.id));
+  const speaker = parked && workSpeaker(host, parked);
   return speaker?.origin === "person" ? speakerPerson(speaker) : undefined;
+}
+
+/** A row an earlier release wrote says nothing of its work. When one person
+ * alone wrote in the room before it, and no work was handed there, it can only
+ * be theirs; otherwise nobody is named. */
+function workBefore(host: Host, threadId: string, row: Message): RoomWork | undefined {
+  const path: Message[] = host.store.activePath(threadId);
+  const lines = path.slice(0, Math.max(0, path.findIndex((message) => message.id === row.id))).filter((message) => message.role === "user");
+  const last = lines.at(-1);
+  const person = personOf(last);
+  if (!person || lines.some((line) => personOf(line) !== person)) return undefined;
+  const handed = (host.coordinator as Coordinator | undefined)?.all().some((node) => node.threadId === threadId && node.parentId);
+  return handed ? undefined : { askedIn: last!.id };
 }
 
 /** The person the turn of a room thread works for, on an organization server:
@@ -162,8 +194,9 @@ export function roomTurnAsker(host: Host, turn: RoomTurn): RoomTurnAsker {
   const { threadId, groupId } = turn;
   const goneNow = (speaker: TurnSpeaker) => personGone(host as Parameters<typeof personGone>[0], speakerPerson(speaker));
   const unknown: RoomTurnAsker = { speaker: NOBODY_KNOWN, work: {}, gone: false, unknown: true };
+  const row: Message | null = turn.cardId ? host.store.messageById(threadId, turn.cardId) : null;
   const work: RoomWork = turn.work ?? (turn.askedIn !== undefined ? { askedIn: turn.askedIn }
-    : (turn.cardId && (host.store.messageById(threadId, turn.cardId) as Message | null)?.roomWork) || {});
+    : row?.roomWork ?? (row?.role === "bot" ? workBefore(host, threadId, row) : undefined) ?? {});
   const under = turn.nodeId ?? work.askedUnder;
   const node = under ? (host.coordinator as Coordinator | undefined)?.node(under) : undefined;
   if (node) {

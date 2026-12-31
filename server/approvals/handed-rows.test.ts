@@ -73,6 +73,14 @@ describe("work handed to a person", () => {
     expect(handedRows(deps([asked("ada", 5), asked("grace", 10), key()], over, "grace"), [])).toEqual([]);
   });
 
+  it("in a room, a card whose person cannot be named is for the bot's owner, never whoever wrote last", () => {
+    const path = [asked("grace"), key()];
+    expect(handedRows(deps(path, { roomAsker: () => null }, "ada"), [])).toHaveLength(1);
+    expect(handedRows(deps(path, { roomAsker: () => null }, "grace"), [])).toEqual([]);
+    // a card that says nothing keeps the last person who wrote before it
+    expect(handedRows(deps(path, { roomAsker: () => undefined }, "grace"), [])).toHaveLength(1);
+  });
+
   it("reads past a bot's line to the person, else the conversation's starter, else the owner", () => {
     const peer = { id: "peer", at: 15, role: "user", peerAsk: { name: "Echo" } } as HandedMessage;
     expect(handedRows(deps([asked("grace"), peer, signIn()], {}, "grace"), [])).toHaveLength(1);

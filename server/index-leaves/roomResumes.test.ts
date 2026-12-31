@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { roomTurnAsker, type RoomWork } from "../turns/room-work-asker.ts";
 import { createDispatchComputerResume } from "./dispatchComputerResume.ts";
+import { createDispatchTeamSetupResume } from "./dispatchTeamSetupResume.ts";
 import { createDispatchSecretResume, createWakeFromOutbound, outboundRows } from "./dispatchSecretResume.ts";
 
 function room(call: Record<string, unknown> = {}) {
@@ -41,9 +42,17 @@ describe("a room turn started again", () => {
     const append = vi.fn((_thread: string, message: any) => message);
     const rows = outboundRows({ appendMessage: append } as any, () => ({ askedIn: "m1" }));
     const { roomWork } = rows.appendMessage("room", { role: "bot", kind: "text", outbound: { kind: "call" } } as any);
-    expect(rows.appendMessage("room", { role: "bot", kind: "text", outbound: { kind: "call", result: {} } } as any).roomWork).toBeUndefined();
+    expect(rows.appendMessage("room", { role: "bot", kind: "text", outbound: { kind: "call", result: {} } } as any).roomWork).toEqual({});
+    expect(outboundRows({ appendMessage: append } as any, () => undefined).appendMessage("own", { role: "bot", kind: "text", outbound: { kind: "call" } } as any)).not.toHaveProperty("roomWork");
     const { host, asker } = room({ roomWork });
     createWakeFromOutbound(() => host, (() => undefined) as any)("b1", "room", "call", "The call ended.");
+    expect((await asker()).speaker).toEqual(ada);
+  });
+
+  it("when its team setup is decided", async () => {
+    const { host, asker } = room({ card: { teamSetupRequest: { result: { state: "denied" } } }, roomWork: { askedIn: "m1" } });
+    Object.assign(host, { teamSetupResumeGenerations: new Map(), pendingTeamSetupResumes: new Map(), groupProviderHandshakeStarted: () => {}, groupProviderHandshakeSettled: () => {} });
+    createDispatchTeamSetupResume(() => host)({ request: { requestId: "r", botId: "b1", threadId: "room", result: { state: "denied" } }, messageId: "call", generation: 0 });
     expect((await asker()).speaker).toEqual(ada);
   });
 

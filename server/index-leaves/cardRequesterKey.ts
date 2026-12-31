@@ -11,6 +11,7 @@ function cardRequesterKey(threadId: string, requestId: string) {
   const index = thread.findIndex((message) => message.card?.requestId === requestId);
   if (index < 0) return undefined;
   const card = thread[index]!;
+  // the card's own work, else (it names nobody) the last person who wrote before it
   const asker = roomCardAsker(host, threadId, card);
   if (asker) return asker;
   return host.linePersonKey(card.requestMessageId

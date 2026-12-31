@@ -103,14 +103,15 @@ export function createWakeFromOutbound(getHost: () => Host, outsideVoice: Outsid
 }
 
 /** The rows of calls and purchases as they are written: one posted by a room's turn keeps what that turn answers, so
- * its end wakes the bot for the same person. A row written with its result comes after the turn: it keeps nothing. */
+ * its end wakes the bot for the same person. A row written with its result comes after the turn: it keeps an empty
+ * one, which names nobody, where a row of an earlier release has none. `workOf`: undefined outside a room. */
 export function outboundRows(store: OutboundLayerStore, workOf: (threadId: string) => RoomWork | undefined): OutboundLayerStore {
   return {
     messagesFor: (threadId) => store.messagesFor(threadId),
     patchMessage: (threadId, messageId, patch) => store.patchMessage(threadId, messageId, patch),
     appendMessage: (threadId, message) => {
-      const roomWork = message.outbound?.result ? undefined : workOf(threadId);
-      return store.appendMessage(threadId, roomWork ? { ...message, roomWork } : message);
+      const work = workOf(threadId);
+      return store.appendMessage(threadId, work ? { ...message, roomWork: message.outbound?.result ? {} : work } : message);
     },
   };
 }

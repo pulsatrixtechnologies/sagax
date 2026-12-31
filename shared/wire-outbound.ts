@@ -52,8 +52,8 @@ export interface OutboundTranscriptLine {
   text: string;
 }
 
-/** WireMessage.roomWork: the row of an action in a room wakes the bot later,
- * for the person whose work it was: what the turn that posted it answered
+/** WireMessage.roomWork: a card of a room, or the row of an action there that
+ * wakes the bot later, is the work of one person: what the turn that posted it answered
  * (server/turns/room-work-asker.ts). Ids, never a person. */
 export interface OutboundRoomWork {
   askedIn?: string;

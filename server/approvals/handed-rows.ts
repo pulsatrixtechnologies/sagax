@@ -33,8 +33,9 @@ export interface HandedDeps {
   isViewer(person: string): boolean;
   /** Check a candidate, or the current viewer when omitted. */
   mayAnswer(threadId: string, person?: string): boolean;
-  /** A room's card: the person whose work it holds. */
-  roomAsker?(threadId: string, message: HandedMessage): string | undefined;
+  /** A room's card: the person whose work it holds, null when nobody can be
+   * named, undefined when the card does not say. */
+  roomAsker?(threadId: string, message: HandedMessage): string | null | undefined;
   place(bot: HandedBot, threadId: string): { roomName?: string; threadTitle?: string; routineName?: string };
   project(threadId: string, message: HandedMessage): unknown;
 }
@@ -51,7 +52,10 @@ function recipient(deps: HandedDeps, bot: HandedBot, threadId: string, before: r
   const saved = card.secret?.vault?.principalId || card.secret?.product?.for || card.secret?.savedFor;
   if (saved && deps.mayAnswer(threadId, saved)) return saved;
   // a bot's line, a routine or a webhook names nobody
-  const asker = deps.roomAsker?.(threadId, card) ?? before.findLast((line) => line.role === "user" && !line.peerAsk && line.sender?.id)?.sender?.id;
+  const kept = deps.roomAsker?.(threadId, card);
+  // whoever wrote last did not ask for it: the bot's owner, when they are in the room
+  if (kept === null && deps.mayAnswer(threadId, deps.ownerId(bot, threadId))) return deps.ownerId(bot, threadId);
+  const asker = kept !== undefined ? kept : before.findLast((line) => line.role === "user" && !line.peerAsk && line.sender?.id)?.sender?.id;
   if (asker && deps.mayAnswer(threadId, asker)) return asker;
   const person = deps.conversationPerson(bot, threadId);
   return person && deps.mayAnswer(threadId, person) ? person : deps.ownerId(bot, threadId);

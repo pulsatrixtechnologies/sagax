@@ -1,9 +1,11 @@
 // A conversation a bot opens while it works in a room belongs to the person who
-// asked for that work, whoever wrote in the room since (server/turns/room-work-asker.ts).
+// asked for that work, whoever wrote in the room since, and so do the cards it
+// leaves open (server/turns/room-work-asker.ts).
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -24,7 +26,7 @@ let log = "";
 let idp: FakeOidcProvider;
 
 type Auth = { cookie: string };
-type Row = { id: string; role: string; kind?: string; text?: string; secret?: { dismissed?: boolean }; threadRef?: { botId: string; threadId: string } };
+type Row = { id: string; role: string; kind?: string; text?: string; secret?: { target?: string; dismissed?: boolean }; roomWork?: unknown; goalRun?: { status: string }; threadRef?: { botId: string; threadId: string } };
 const api = async (method: string, path: string, auth: Auth, body?: unknown): Promise<{ status: number; body: any; text: string }> => {
   const res = await fetch(`${base}${path}`, {
     method,
@@ -72,6 +74,7 @@ async function start(port: number): Promise<void> {
       SAGAX_IDENTITY: "perspicax", SAGAX_PERSPICAX_ISSUER: idp.issuer, SAGAX_PUBLIC_URL: base,
       SAGAX_PERSPICAX_LINK_FILE: join(home, "link", "pulsabot.json"), SAGAX_PERSPICAX_DIRECTORY_SECONDS: "3600",
       SAGAX_ANTHROPIC_API_KEY: "sk-ant-test-org-key-000000", SAGAX_ORG_NAME: "Acme",
+      SAGAX_CONTENT_ENCRYPTION: "off", // one test rewrites a stored row
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -80,7 +83,8 @@ async function start(port: number): Promise<void> {
   await waitFor("the server", async () => (await fetch(`${base}/api/health`).catch(() => null))?.ok);
 }
 
-posixOnly("Organization: a conversation opened from a room", () => {
+posixOnly("Organization: what a room's work opens and asks", () => {
+  let port = 0;
   let ada: Auth;
   let ben: Auth;
   let atlas: { id: string };
@@ -91,7 +95,7 @@ posixOnly("Organization: a conversation opened from a room", () => {
     chmodSync(FAKE_CLAUDE, 0o755);
     idp = await startFakeOidcProvider({ user: ADA });
     idp.directoryPeople = [ADA, BEN].map((user) => idp.personOf(user));
-    const port = await freePortBlock([0, 1]);
+    port = await freePortBlock([0, 1]);
     base = `http://127.0.0.1:${port}`;
     home = mkdtempSync(join(tmpdir(), "org-room-work-owner-"));
     mkdirSync(join(home, ".sagax"), { recursive: true });
@@ -122,10 +126,15 @@ posixOnly("Organization: a conversation opened from a room", () => {
     await waitForExit(child!);
     const file = join(home, ".sagax", "config.json");
     const config = JSON.parse(readFileSync(file, "utf8"));
-    // asked for the report, Atlas asks for a key and ends its turn; told of the answer, it sends the work on
-    config.instances.claude.environment = { ...config.instances.claude.environment, FAKE_CLAUDE_MCP_CALLS: JSON.stringify([
+    // asked for the report, Atlas asks for a key and ends its turn; told of the answer, it sends the work on;
+    // asked for the voices, it asks for two keys; asked to take its time, its turn lasts
+    config.instances.claude.environment = { ...config.instances.claude.environment, FAKE_CLAUDE_MCP_PAUSE_MS: "2500", FAKE_CLAUDE_MCP_CALLS: JSON.stringify([
       { server: "agents", tool: "request_credential", when: "File the report", arguments: { credential_id: "ttsKey", reason: "The report is read aloud." } },
-      { server: "agents", tool: "send_to_bot", when: "declined to provide", arguments: { bot_id: nimbus.id, title: "Monthly report", message: "Prepare the monthly figures." } },
+      { server: "agents", tool: "send_to_bot", when: "declined to provide ElevenLabs", arguments: { bot_id: nimbus.id, title: "Monthly report", message: "Prepare the monthly figures." } },
+      { server: "agents", tool: "request_credential", when: "Set up the voices", unless: ["Take your time", "declined to provide"], arguments: { credential_id: "ttsKey", reason: "The first voice." } },
+      { server: "agents", tool: "request_credential", when: "Set up the voices", unless: ["Take your time", "declined to provide"], arguments: { credential_id: "fishAudioKey", reason: "The second voice." } },
+      { server: "agents", tool: "request_credential", when: "Read the launch aloud", unless: ["Take your time", "declined to provide"], arguments: { credential_id: "ttsKey", reason: "The launch is read aloud." } },
+      ...[1, 2, 3].map(() => ({ server: "agents", tool: "list_bots", when: "Take your time", arguments: {} })),
     ]) };
     writeFileSync(file, JSON.stringify(config));
     await start(port);
@@ -181,4 +190,67 @@ posixOnly("Organization: a conversation opened from a room", () => {
     expect({ ada: await reads(ada, first), ben: await reads(ben, first) }).toEqual({ ada: 200, ben: 404 });
     expect({ ada: await reads(ada, second), ben: await reads(ben, second) }).toEqual({ ada: 404, ben: 200 });
   }, 120_000);
+
+  /** The open key cards of this room that Atlas posted. */
+  const keys = async (room: { threadId: string }) => (await rows(room)).filter((row) => row.secret && !row.secret.dismissed && !(row.secret as { superseded?: boolean }).superseded);
+  const idle = (room: { id: string }) => waitFor("the room to be free", async () => {
+    const state = (await ok(api("GET", "/api/bots?messages=0", ada)));
+    return !state.groups.find((group: { id: string }) => group.id === room.id)?.working && !state.bots.find((bot: { id: string }) => bot.id === atlas.id)?.busy;
+  });
+  const listed = async (who: Auth, cardId: string) => ((await ok(api("GET", "/api/approvals", who))).pending as Array<{ messageId?: string }>).some((row) => row.messageId === cardId);
+  const inbox = async (cardId: string) => ({ ada: await listed(ada, cardId), ben: await listed(ben, cardId) });
+  /** Whose inbox has this card while a turn Ada asked for runs, and after it. */
+  async function whileAdaAsks(room: { id: string; threadId: string }, cardId: string) {
+    const told = (await rows(room)).length;
+    await say(room, ada, "@Atlas Take your time");
+    await waitFor("Ada's turn", async () => (await ok(api("GET", "/api/bots?messages=0", ada))).bots.find((bot: { id: string }) => bot.id === atlas.id)?.busy);
+    const seen: Array<{ ada: boolean; ben: boolean }> = [];
+    // read until her turn has answered
+    await waitFor("her answer", async () => {
+      const done = (await rows(room)).slice(told).some((row) => row.role === "bot" && row.kind === "text" && row.text?.includes("mcp:list_bots"));
+      if (!done) seen.push(await inbox(cardId));
+      return done;
+    });
+    expect(seen.length).toBeGreaterThan(3);
+    await idle(room);
+    return { during: [...new Set(seen.map((one) => JSON.stringify(one)))].map((one) => JSON.parse(one)), after: await inbox(cardId) };
+  }
+
+  it("a second card of a finished request stays with the member who asked, also after an update", async () => {
+    const room = await newRoom("Voices");
+    await say(room, ben, "@Atlas Set up the voices");
+    const cards = await waitFor("both cards", async () => { const open = await keys(room); return open.length === 2 && open; });
+    await idle(room);
+    const [left, answered] = ["ttsKey", "fishAudioKey"].map((target) => cards.find((card) => card.secret!.target === target)!);
+    const before = (await rows(room)).length;
+    await ok(api("POST", `/api/bots/${atlas.id}/secret-cards/${answered!.id}/dismiss`, ben, { threadId: room.threadId }));
+    await waitFor("the work to go on", async () => (await rows(room)).slice(before).some((row) => row.role === "bot" && row.kind === "text"));
+    await idle(room);
+    expect(left!.roomWork).toEqual({ askedIn: expect.any(String) });
+    expect(await inbox(left!.id)).toEqual({ ada: false, ben: true });
+    expect(await whileAdaAsks(room, left!.id)).toEqual({ during: [{ ada: false, ben: true }], after: { ada: false, ben: true } });
+
+    // the same card, as a release before this one wrote it
+    child!.kill("SIGTERM");
+    await waitForExit(child!);
+    const db = new DatabaseSync(join(home, ".sagax", "messages.db"));
+    const { changes } = db.prepare("UPDATE messages SET json = json_remove(json, '$.roomWork') WHERE thread_id = ? AND id = ? AND json_extract(json, '$.roomWork') IS NOT NULL").run(room.threadId, left!.id);
+    db.close();
+    expect(changes).toBe(1);
+    await start(port);
+    expect(await whileAdaAsks(room, left!.id)).toEqual({ during: [{ ada: false, ben: true }], after: { ada: false, ben: true } });
+  }, 180_000);
+
+  it("a card a goal's step leaves open stays with the member who asked for the goal", async () => {
+    const room = await newRoom("Launch");
+    await ok(api("POST", `/api/groups/${room.id}/messages`, ben, { text: "@Atlas Read the launch aloud", mode: "goal" }));
+    await waitFor("the goal to end", async () => {
+      const goal = (await rows(room)).find((row) => row.kind === "goal.run")?.goalRun;
+      return goal && goal.status !== "working";
+    }, 60_000);
+    await idle(room);
+    const card = (await keys(room)).at(-1)!;
+    expect(await inbox(card.id)).toEqual({ ada: false, ben: true });
+    expect(await whileAdaAsks(room, card.id)).toEqual({ during: [{ ada: false, ben: true }], after: { ada: false, ben: true } });
+  }, 180_000);
 });

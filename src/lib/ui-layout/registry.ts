@@ -278,9 +278,9 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     id: "appearanceChoices",
     labelKey: "settings.group.appearance",
     components: [
-      { id: "skinMode", labelKey: "settings.theme.mode", fixed: false, hideable: true },
+      { id: "skinMode", labelKey: "settings.theme.title", fixed: false, hideable: true },
       { id: "chatAccent", labelKey: "settings.chatAccent.title", fixed: false, hideable: true },
-      { id: "botAccent", labelKey: "settings.botAccent.title", fixed: false, hideable: true },
+      { id: "botAccent", labelKey: "settings.accent.app", fixed: false, hideable: true },
       { id: "interfacePresets", labelKey: "settings.group.themeColors", fixed: false, hideable: true },
       { id: "classicPalette", labelKey: "settings.presets.classic", fixed: false, hideable: true },
     ],

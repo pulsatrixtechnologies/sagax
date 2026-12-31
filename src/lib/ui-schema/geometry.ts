@@ -105,8 +105,8 @@ export const boxes = {
     revoke: [153, 116, 110, 44], shareFolder: [12, 172, 251, 44],
   },
   appearanceChoices: {
-    skinMode: [0, 0, 638, 119], chatAccent: [0, 119, 638, 119], botAccent: [0, 237, 638, 44],
-    interfacePresets: [0, 281, 638, 280], classicPalette: [0, 561, 638, 56],
+    skinMode: [0, 0, 616, 56], chatAccent: [0, 56, 616, 56], botAccent: [0, 112, 616, 56],
+    interfacePresets: [0, 168, 638, 280], classicPalette: [0, 448, 638, 56],
   },
   projectTabs: { conversations: [0, 0, 97, 44], creations: [113, 0, 89, 44] },
   creationTools: { search: [0, 0, 748, 44], filters: [0, 54, 280, 44], results: [0, 108, 748, 315] },

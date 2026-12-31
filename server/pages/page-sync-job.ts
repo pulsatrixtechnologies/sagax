@@ -49,6 +49,13 @@ function setFile(files: PageFolder, path: string, value: string | null | undefin
   else files[path] = value;
 }
 
+function emptyRows(content: string) {
+  const rows: unknown = JSON.parse(content);
+  return rows !== null && typeof rows === "object" && !Array.isArray(rows)
+    && Object.values(rows).every(group => group !== null && typeof group === "object"
+      && !Array.isArray(group) && Object.keys(group).length === 0);
+}
+
 export class PageSyncJob {
   private readonly deps: Dependencies;
   readonly settings;
@@ -253,26 +260,36 @@ export class PageSyncJob {
       if ((comparable[path] ?? null) === await repo.readFile(folder, path)) setFile(base, path, comparable[path]);
     }
     const pull = await pullPage(repo, folder, id, comparable, { synced: base, conflicts: [] });
-    // A missing records file is never consent to erase shared rows. Keep
-    // the old base until the owner explicitly accepts the deletion.
-    const records = "records.json";
-    if (includeRecords && pull.removed.includes(records) && resolution?.path !== records) {
-      pull.removed = pull.removed.filter(path => path !== records);
-      pull.conflicts.push({ pageId: id, folder, path: records, local: local[records], remote: null, base: base[records] });
-      pull.synced[records] = base[records];
-    }
-    // Only push local-only changes. A pulled or conflicting path is already
-    // accounted for by pullPage, including a remote deletion.
-    const skip = [...Object.keys(imported), ...pull.pulled, ...pull.removed, ...pull.conflicts.map(item => item.path)];
-    for (const path of skip) setFile(base, path, local[path]);
     const merged = { ...local };
     for (const path of pull.pulled) merged[path] = pull.synced[path];
     const metadata = JSON.parse(merged["meta.json"]);
     const title = parsePageTitle(metadata.title);
     if (!title || !PAGE_KINDS.includes(metadata.kind)) throw Error("Invalid metadata");
     const document = metadata.kind === "html" || metadata.kind === "design" ? "page.html" : "page.md";
-    const content = merged[document];
-    if (content === undefined || pull.removed.some(path => path === document || path === "meta.json")) throw Error("Missing document");
+    // Keep the comparison base until a choice is made. A kind change may
+    // remove the old document while providing a different active document.
+    const confirm = (path: string) => {
+      if (resolution?.path === path) return;
+      pull.conflicts.push({ pageId: id, folder, path, local: local[path], remote: pull.synced[path] ?? null, base: base[path] });
+      pull.removed = pull.removed.filter(item => item !== path);
+      pull.pulled = pull.pulled.filter(item => item !== path);
+      pull.synced[path] = base[path];
+    };
+    if (pull.removed.includes("meta.json")) throw Error("Missing metadata");
+    if (pull.removed.includes(document)) confirm(document);
+    const records = "records.json";
+    if (includeRecords && (pull.removed.includes(records) ||
+      (pull.pulled.includes(records) && Object.keys(source.records as object).length && emptyRows(merged[records])))) {
+      confirm(records);
+    }
+    // Accept a deletion as an unpublished empty version. Remember its
+    // representation so the next pass does not upload an empty file.
+    const content = pull.removed.includes(document) ? "" : merged[document];
+    if (content === undefined) throw Error("Missing document");
+    // Only push local-only changes. A pulled or conflicting path is already
+    // accounted for by pullPage, including a remote deletion.
+    const skip = [...Object.keys(imported), ...pull.pulled, ...pull.removed, ...pull.conflicts.map(item => item.path)];
+    for (const path of skip) setFile(base, path, local[path]);
     await pushPage(repo, folder, source, { synced: base, conflicts: [] }, { includeRecords });
     if (!current()) throw Error("Page changed");
     if (content !== source.content || metadata.kind !== source.kind || title !== source.title) {
@@ -286,7 +303,7 @@ export class PageSyncJob {
     }
     if (pull.pulled.length || pull.removed.length) {
       const after = pageFolderFiles(this.snapshot(pages.get(id)!, includeRecords), { includeRecords });
-      for (const path of ["meta.json", "records.json"]) {
+      for (const path of ["meta.json", "records.json", document]) {
         if (after[path] !== undefined && after[path] !== pull.synced[path]
           && !pull.conflicts.some(item => item.path === path)) imported[path] = digest(after[path]);
         else delete imported[path];

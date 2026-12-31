@@ -411,3 +411,36 @@ it("retains a pending deletion across a failed repository switch", async () => {
   job.settings.setRepository("one", "demo/book");
   expect(open().status("one").conflicts).toEqual(pending);
 });
+
+it.each(["local", "remote"] as const)("offers the %s choice for a missing document", async side => {
+  const { open, job, files, id, pages } = setup();
+  await job.tick();
+  files.delete("notes/page.md");
+  await job.run("one");
+  const status = open().status("one");
+  expect(status.conflicts).toMatchObject([{ path: "page.md", local: "first", remote: null }]);
+  expect(await job.run("one", { ...status.conflicts[0], side })).toBe(true);
+  await open().tick();
+  expect(files.has("notes/page.md")).toBe(side === "local");
+  if (side === "remote") expect(pages.content(id, 2)).toBe("");
+  expect(pages.content(id, 1)).toBe("first");
+  expect(job.status("one").conflicts).toEqual([]);
+});
+
+it.each(["local", "remote"] as const)("requires the %s choice for empty shared records", async side => {
+  const { job, files, id, store, open } = setup();
+  store.put(id, "items", { id: "a", scope: "shared", by: "one", value: 1 });
+  job.settings.setPageChoice("one", id, { includeRecords: true });
+  await job.tick();
+  files.set("notes/records.json", "{}");
+  await job.run("one");
+  expect(store.sharedRows(id)).toEqual({ items: { a: 1 } });
+  const choice = open().status("one").conflicts[0];
+  expect(choice.remote).toBe("{}");
+  expect(await job.run("one", { ...choice, side })).toBe(true);
+  await open().tick();
+  const expected = side === "local" ? { items: { a: 1 } } : {};
+  expect(store.sharedRows(id)).toEqual(expected);
+  expect(JSON.parse(files.get("notes/records.json")!)).toEqual(expected);
+  expect(job.status("one").states[id].state).toBe("synced");
+});

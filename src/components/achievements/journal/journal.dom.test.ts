@@ -127,8 +127,8 @@ describe("achievements journal", () => {
     mount();
     click("[data-achievement-rail-toggle]");
     act(() => customize.begin());
-    click("[data-ui-movable='categories'] [data-ui-movable-step='up']");
-    click("[data-ui-movable='categories'] [data-ui-movable-step='up']");
+    click("[data-ui-movable='categories'] > [data-ui-movable-bar] [data-ui-movable-step='up']");
+    click("[data-ui-movable='categories'] > [data-ui-movable-bar] [data-ui-movable-step='up']");
     act(() => customize.save());
     const row = get("[data-achievement-category='productivity']");
     act(() => { row.focus(); row.click(); });

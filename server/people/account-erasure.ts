@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 import { join, sep } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
+import { forgetInsightsDisplay } from "../insights/activation-notice.ts";
 import { AttachmentUploaders } from "../attachments/attachment-uploaders.ts";
 import { browserProfileDirectory, browserSessionId } from "../browser/browser-engine.ts";
 import { removePersonProjectFolders } from "../computer/project-folder.ts";
@@ -411,7 +412,7 @@ export const PERSON_PLACES: readonly PersonPlace[] = [
   { id: "engine-sign-ins", path: "principals/<id>/ (engines)", erase: (person, stores) => stores.signIns.forgetPerson(person.id) },
 
   // ── last: their own folder, whole ──
-  { id: "principal-folder", path: "principals/<id>/", erase: (person, stores) => gone(principalDir(stores.dataDir, person.id)) },
+  { id: "principal-folder", path: "principals/<id>/", erase: (person, stores) => { forgetInsightsDisplay(stores.dataDir, person.id); return gone(principalDir(stores.dataDir, person.id)); } },
 ];
 
 /** What keeps a person's id, or words of theirs, after their account is

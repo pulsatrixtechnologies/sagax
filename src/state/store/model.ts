@@ -1502,6 +1502,8 @@ export interface AppState {
   notice: { kind: "thread-gone" | "bot-gone" | "steer-images"; botName: string | null }
     | { kind: "note"; botName: string | null; text: string }
     | null;
+  /** a line that stays until the person closes it; `text` follows the interface language */
+  standingNotice: { text: () => string; dismiss: () => void } | null;
   /** a thread the person asked to open (chip or #Title link): the sidebar
    * expands its bot and scrolls the row into view once it is current */
   revealThread: { threadId: string; nonce: number } | null;
@@ -1839,7 +1841,8 @@ export type Action =
   | { type: "interrupt"; botId: string; threadId?: string; expectedUtteranceId?: string; onError?: () => void }
   | { type: "connected"; value: boolean }
   | { type: "error"; message: string | null }
-  | { type: "notice"; notice: AppState["notice"] }
+  | { type: "notice"; notice: AppState["notice"]; only?: AppState["notice"] }
+  | { type: "standingNotice"; notice: AppState["standingNotice"] }
   | { type: "revealThread"; threadId: string }
   | { type: "setThreadReturn"; threadReturn: AppState["threadReturn"] }
   | { type: "toggleSettings"; dotsWork?: boolean; open?: boolean; section?: BotSettingsSection; botId?: string; groupId?: string; owner?: PanelOwner | null }
@@ -2652,7 +2655,7 @@ export const initialState: AppState = {
   everConnected: false,
   disconnectedAt: null,
   error: null,
-  notice: null,
+  notice: null, standingNotice: null,
   revealThread: null,
   threadReturn: null,
   mascotMotion: null,

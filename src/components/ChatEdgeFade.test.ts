@@ -55,6 +55,10 @@ describe("ChatEdgeFade", () => {
     expect(banners).toContain("BANNERS_TOP_PAD");
     expect(banners).toMatch(/52 \+ CHAT_EDGE_FADE_PX\.top/);
     expect(banners).not.toContain("pt-[52px]");
+    // the room's stack starts at the same place
+    const room = readFileSync(new URL("./GroupView.tsx", import.meta.url), "utf8");
+    expect(room).toContain('!pane && "pt-(--banners-top-pad)"');
+    expect(room).toContain('"--banners-top-pad": `${BANNERS_TOP_PAD}px`');
   });
 
   it("stays off the chat and page headers in Pulsatrix Light (#3039)", () => {

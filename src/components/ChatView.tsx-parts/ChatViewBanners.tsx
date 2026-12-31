@@ -1,6 +1,6 @@
 import type { Dispatch } from "react";
 import { segmentsAbove } from "@/lib/single-stream";
-import { ChatErrorBanner, ChatNotice, ChatReconnectBanner, ChatStaleBanner } from "../ChatErrorBanner";
+import { ChatErrorBanner, ChatNotice, ChatReconnectBanner, ChatStaleBanner, ChatStandingNotice } from "../ChatErrorBanner";
 import { CHAT_EDGE_FADE_PX } from "../ChatEdgeFade";
 import { ChatFindBar } from "../ChatFindBar";
 import { ConfidentialBanner } from "../ConfidentialBanner";
@@ -11,14 +11,14 @@ import { ListeningCard } from "../ListeningCard";
 import { ThreadReturnLink } from "../TaskPicker";
 import { TurnTimingLine } from "../TurnTimingLine";
 import { t } from "@/lib/i18n";
-import type { Action, Bot, Message } from "@/state/store";
+import type { Action, AppState, Bot, Message } from "@/state/store";
 import { PinnedBanner } from "./PinnedBanner";
 import { RoutineRunRow } from "./chips";
 import type { SideChat } from "./sideChat";
 
 /** Header bar (52px) plus the top edge fade past it (#5359): banners start
  * below the fade so a notice is not half hidden. */
-const BANNERS_TOP_PAD = 52 + CHAT_EDGE_FADE_PX.top;
+export const BANNERS_TOP_PAD = 52 + CHAT_EDGE_FADE_PX.top;
 
 /** Banner stack under the floating header (timing, confidential, notices, pin). */
 export function ChatViewBanners({
@@ -44,6 +44,7 @@ export function ChatViewBanners({
   state: {
     error: string | null | undefined;
     notice: unknown;
+    standingNotice: AppState["standingNotice"];
     connected: boolean;
     everConnected: boolean;
     disconnectedAt: number | null | undefined;
@@ -90,6 +91,7 @@ export function ChatViewBanners({
       {findOpen && <ChatFindBar threadId={bot.threadId} {...(streamOn ? { threadIds: [bot.threadId, ...segmentsAbove(bot.tasks, bot.threadId).map((task) => task.threadId)] } : {})} onClose={() => setFindOpen(false)} />}
 
       {!side && <ChatErrorBanner message={state.error ?? null} onDismiss={() => dispatch({ type: "error", message: null })} />}
+      {!side && <ChatStandingNotice notice={state.standingNotice} />}
       {!side && <ChatNotice notice={state.notice as never} />}
       {!side && <ChatReconnectBanner connected={state.connected} everConnected={state.everConnected} disconnectedAt={state.disconnectedAt ?? null} />}
       {!side && <TransientNotice messages={messages} settled={autoPauseSettled} render={(m, close) => m.kind === "access" && m.access ? (

@@ -108,6 +108,9 @@ describe("ChatNotice", () => {
   it("shows in the room as well as the chat", () => {
     expect([source("components/ChatView.tsx"), source("components/ChatView.tsx-parts/ChatViewBanners.tsx")].join("\n")).toMatch(/<ChatNotice notice=\{state\.notice(?: as never)?\} \/>/);
     expect(source("components/GroupView.tsx")).toMatch(/<ChatNotice notice=\{state\.notice(?: as never)?\} \/>/);
+    for (const file of ["components/ChatView.tsx-parts/ChatViewBanners.tsx", "components/GroupView.tsx", "App.tsx-parts/ShellLayout.tsx"]) {
+      expect(source(file), file).toContain("<ChatStandingNotice notice={state.standingNotice} />");
+    }
   });
 });
 

@@ -86,6 +86,7 @@ it("keeps each chunk's language through revised partials and a language switch",
     hearing.begin([new Float32Array(VAD_FRAME).fill(0.05)]);
     say("Um, hello", "en-US");
     say("Um");
+    say("Um, he");
     say("Um, hello");
     say("Um, hello.", undefined, true);
     say("Er kommt um", "de");

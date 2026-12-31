@@ -71,6 +71,7 @@ it.each([
   { ...EN, language: "auto", removeFillers: undefined, partial: "Um so the", final: "So the server is down." },
   { language: "auto", heardPartial: "So, um, the server is, er, down.", heard: "So, um, the server is, er, down. We restart it.", removeFillers: true, partial: "So the server is down.", final: "So the server is down. We restart it." },
   { language: "auto", heardPartial: "Heu, tu viens", heard: "Heu, tu viens, hum, demain?", removeFillers: true, partial: "Tu viens", final: "Tu viens demain?" },
+  { language: "auto", heardPartial: "Was will er", heard: "Was will er um acht Uhr?", removeFillers: true, partial: "Was will er", final: "Was will er um acht Uhr?" },
   { language: "auto", heardPartial: "Er kommt um", heard: "Er kommt um acht Uhr", removeFillers: true, partial: "Er kommt um", final: "Er kommt um acht Uhr" },
   { language: "auto", heardPartial: "um casa", heard: "um casa e um carro", removeFillers: true, partial: "um casa", final: "um casa e um carro" },
   { language: "auto", heardPartial: "um", heard: "um er", removeFillers: true, partial: "um", final: "um er" },

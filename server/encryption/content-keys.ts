@@ -178,6 +178,8 @@ export class ContentKeyring {
   private readonly active: KekProvider;
   private readonly providers: Map<string, KekProvider>;
   private readonly cache = new Map<string, LiveKey>();
+  private readonly retryTransfer = new Set<LiveKey>();
+  private readonly transfers = new Map<string, LiveKey>();
   private readonly creating = new Map<string, Promise<void>>();
   private readonly statements = new WeakMap<DatabaseSync, Map<string, StatementSync>>();
   private readonly onReady: () => void;
@@ -195,6 +197,8 @@ export class ContentKeyring {
 
   /** Forget every unwrapped key (the database was replaced or closed). */
   reset(): void {
+    this.retryTransfer.clear();
+    this.transfers.clear();
     this.cache.clear();
   }
 
@@ -287,6 +291,40 @@ export class ContentKeyring {
     return run;
   }
 
+  /** The last readable key of a transferred journal is being destroyed.
+   * Use a fresh key for the recipient, wrapped by the configured provider.
+   * A reserved non-thread id keeps it distinct from the normal owner key.
+   * Until wrapping completes only the key, never the rows, needs memory. */
+  journalTransferKey(owner: string): LiveKey {
+    const existing = this.transfers.get(owner);
+    if (existing) return existing;
+    const id = randomBytes(8).toString("hex");
+    const row = { key_id: id, owner, thread_id: `journal-transfer:${id}`, parent_id: null };
+    const key = live(row, newContentKey());
+    this.cache.set(id, key);
+    this.transfers.set(owner, key);
+    this.wrapTransfer(key);
+    return key;
+  }
+
+  private wrapTransfer(key: LiveKey): void {
+    const { keyId, owner, threadId } = key;
+    const save = (wrapped: WrappedKey) => {
+      if (this.transfers.get(owner) !== key) return;
+      this.insert({ key_id: keyId, owner, thread_id: threadId, parent_id: null, ...this.columns(wrapped) });
+    };
+    const failed = () => {
+      if (this.transfers.get(owner) !== key) return;
+      this.retryTransfer.add(key);
+      reportBackgroundError("The journal transfer key is still only in memory. Wrapping will retry at unlock.");
+    };
+    const aad = keyAad(keyId, owner, threadId);
+    try {
+      if (this.active.wrapSync) save(this.active.wrapSync(key.raw, aad));
+      else void this.active.wrap(key.raw, aad).then(save).catch(failed);
+    } catch { failed(); }
+  }
+
   /** A confidential thread's own key, wrapped under its owner's. */
   threadKey(owner: string, threadId: string): LiveKey | null {
     const row = this.row("thread_id = ?", threadId);
@@ -348,6 +386,10 @@ export class ContentKeyring {
       if (done++ % UNLOCK_BATCH === UNLOCK_BATCH - 1) await yieldToLoop();
       this.key(row.key_id);
     }
+    for (const key of [...this.retryTransfer]) {
+      this.retryTransfer.delete(key);
+      this.wrapTransfer(key);
+    }
     if (unlocked) this.onReady();
     return { unlocked, failed, rewrapped };
   }
@@ -355,7 +397,10 @@ export class ContentKeyring {
   /** Key ids of an owner: their own key and every thread key under it. */
   ownerKeyIds(owner: string): string[] {
     // a retired key is still the owner's: erasing the owner erases it too
-    return (this.database().prepare("SELECT key_id FROM content_keys WHERE owner = ? UNION SELECT key_id FROM content_keys_retired WHERE owner = ?").all(owner, owner) as Array<{ key_id: string }>).map((row) => row.key_id);
+    const ids = (this.database().prepare("SELECT key_id FROM content_keys WHERE owner = ? UNION SELECT key_id FROM content_keys_retired WHERE owner = ?").all(owner, owner) as Array<{ key_id: string }>).map((row) => row.key_id);
+    const pending = this.transfers.get(owner);
+    if (pending && !ids.includes(pending.keyId)) ids.push(pending.keyId);
+    return ids;
   }
 
   threadKeyId(threadId: string): string | null {
@@ -373,8 +418,12 @@ export class ContentKeyring {
       const removeRetired = db.prepare("DELETE FROM content_keys_retired WHERE key_id = ? OR parent_id = ?");
       for (const keyId of keyIds) { remove.run(keyId, keyId); removeRetired.run(keyId, keyId); }
       const gone = new Set(keyIds);
+      for (const [owner, key] of this.transfers) if (gone.has(key.keyId)) {
+        this.transfers.delete(owner);
+        this.retryTransfer.delete(key);
+      }
       // and the thread keys that were wrapped under a destroyed owner key
-      for (const [id, key] of this.cache) if (gone.has(id) || (key.threadId !== null && !this.row("key_id = ?", id))) this.cache.delete(id);
+      for (const [id, key] of this.cache) if (gone.has(id) || (key.threadId !== null && this.transfers.get(key.owner) !== key && !this.row("key_id = ?", id))) this.cache.delete(id);
     } finally { db.exec("PRAGMA secure_delete = OFF"); }
   }
 

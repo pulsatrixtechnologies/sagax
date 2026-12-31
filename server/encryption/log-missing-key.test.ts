@@ -464,3 +464,47 @@ it("does not adopt an unassigned journal as workspace content during erasure", a
   expectSealed(journalFile("b1"));
   expect(opened(journalFile("b1")).filter(Boolean)).toEqual([]);
 });
+
+it("keeps 6000 transferred rows through erasure and restart once wrapping completes", async () => {
+  await launch(["p1", "p2"], [WORKSPACE_OWNER, "p2"]);
+  const file = join(NATIVE_DIR, "t1.ndjson");
+  for (let msg = 0; msg < 6000; msg++) appendNative("t1", { dir: "in", source: "test", msg });
+  flushNativeLogs();
+  const before = opened(file);
+  owners.t1 = { owner: "p2", confidential: false };
+  contentOwnerChanged(["t1"]);
+  expect(eraseContentOwner("p1").keys).toBe(1);
+  await new Promise((resolve) => setImmediate(resolve));
+  expectSealed(file);
+  expect(physical(file).length).toBe(6000);
+  closeMessageDb();
+  resetAtRestState();
+  configure();
+  await reopen();
+  await runAtRestMigration({ sliceMs: Infinity });
+  expectSealed(file);
+  expect(keyIds(file)).toEqual(new Set([sealingKey({ thread: "t1" })!.keyId]));
+  expect(opened(file)).toEqual(before);
+});
+
+it("never saves a late transfer key after the recipient has been erased", async () => {
+  await launch(["p1", "p2"], [WORKSPACE_OWNER, "p2"]);
+  const file = join(NATIVE_DIR, "t1.ndjson");
+  appendNative("t1", { dir: "in", source: "test", msg: "harbor" });
+  flushNativeLogs();
+  owners.t1 = { owner: "p2", confidential: false };
+  contentOwnerChanged(["t1"]);
+  let release = () => {};
+  making = new Promise((resolve) => { release = resolve; });
+  eraseContentOwner("p1");
+  expect(opened(file)).toMatchObject([{ msg: "harbor" }]);
+  eraseContentOwner("p2");
+  release();
+  await new Promise((resolve) => setImmediate(resolve));
+  closeMessageDb();
+  resetAtRestState();
+  configure();
+  await reopen();
+  expectSealed(file);
+  expect(opened(file).filter(Boolean)).toEqual([]);
+});

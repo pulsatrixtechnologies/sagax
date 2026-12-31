@@ -225,6 +225,7 @@ function keyring(): ContentKeyring {
 /** Called once at startup (server/index.ts) and by tests. */
 export function configureContentEncryption(options: ContentEncryptionOptions): void {
   configured = options;
+  ring?.reset();
   ring = null;
   bindings.clear();
   if (options.resolveOwner) ownerOf = options.resolveOwner;
@@ -267,6 +268,10 @@ export function contentKeyForThread(threadId: string): LiveKey | null {
 export function contentKeyForOwner(owner: string): LiveKey | null {
   if (encryptionMode() !== "on") return null;
   try { return keyring().ownerKey(owner); } catch { return null; }
+}
+
+export function journalTransferKey(owner: string): LiveKey {
+  return keyring().journalTransferKey(owner);
 }
 
 /** The key a bot's memory takes: its owner's (organization server), else

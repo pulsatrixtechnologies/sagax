@@ -78,3 +78,15 @@ export function transferredItems(lines: string[], doomed: ReadonlySet<string>, r
   }
   return changed ? items : null;
 }
+
+// Key notifications also reach servers where periodic migration is off.
+export class TransferredLogs extends Set<string> {
+  retry(migrate: (file: string, on: boolean) => Promise<{ plainLeft: boolean }>): void {
+    for (const file of this) {
+      this.delete(file);
+      void migrate(file, true).then(({ plainLeft }) => {
+        if (plainLeft) this.add(file);
+      }).catch(() => this.add(file));
+    }
+  }
+}

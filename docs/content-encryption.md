@@ -390,8 +390,11 @@ native logs, its decision rows and a bot's memory journal wait under the
 workspace's key. If neither replacement key opens, existing journal blocks
 stay sealed under their original key across restarts. Before that key is
 destroyed, rows assigned to another person are sealed again if possible.
-Only then do rows without a replacement key enter the bounded memory queue
-described above. Deleting a bot clears its queued journal entries.
+If neither key opens at erasure, the keyring generates a separate key
+for the recipient and wraps it with the configured provider. The rows
+stay sealed on disk outside the append queue. Until the provider finishes
+wrapping, the transfer key exists only in memory. A stop in that interval
+can make the blocks unreadable. Deleting a bot clears its queued entries.
 
 **Erasure**: a person's erasure destroys their keys, so their bots' memory,
 their uploads and the lines of their threads that are still sealed under

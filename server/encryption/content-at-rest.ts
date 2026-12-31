@@ -76,9 +76,9 @@ import {
   type FileKey,
   type SealedHeader,
 } from "./content-file-crypto.ts";
-import { contentAutoMigrate, contentEncryptionOn, contentKeyById, contentKeyForBot, contentKeyForOwner, contentKeyForThread, contentOwnerOfBot, contentOwnerOfThread, onContentAtRest } from "../messages/message-db.ts";
+import { contentAutoMigrate, contentEncryptionOn, contentKeyById, contentKeyForBot, contentKeyForOwner, contentKeyForThread, contentOwnerOfBot, contentOwnerOfThread, journalTransferKey, onContentAtRest } from "../messages/message-db.ts";
 import { reportBackgroundError } from "../background-error.ts";
-import { transferredItems, visitExpiringLogs, visitTransferredLogs } from "./log-handover.ts";
+import { TransferredLogs, transferredItems, visitExpiringLogs, visitTransferredLogs } from "./log-handover.ts";
 import { PendingLog } from "./pending-log.ts";
 import { threadLogsForgotten } from "../threads/forgotten-threads.ts";
 import { lineCountAppended } from "../threads/log-line-count.ts";
@@ -1032,6 +1032,7 @@ export function logAppended(file: string, originals: readonly string[], data: st
 
 /** A log removed (its thread deleted): what memory kept of it goes too. */
 export function forgetLogMemory(file: string): void {
+  transferredLogs.delete(file);
   pendingLog.forget(file);
   forgetCachedBlocks(file);
 }
@@ -1047,7 +1048,7 @@ export function prepareLogAppend(file: string, records: readonly Record<string, 
   return pendingLog.append(file, lines, () => sealLogLines(file, records, lines, undefined, { shared: true }));
 }
 
-export function sealLogLines(file: string, records: readonly Record<string, unknown>[], lines: readonly string[], blockMax = BLOCK_MAX, options: { remember?: boolean; shared?: boolean } = {}): string[] {
+export function sealLogLines(file: string, records: readonly Record<string, unknown>[], lines: readonly string[], blockMax = BLOCK_MAX, options: { remember?: boolean; shared?: boolean; transfer?: boolean } = {}): string[] {
   const spec = logOf(file);
   if (!spec || staysPlain(spec, file)) return [...lines];
   const out: string[] = [];
@@ -1073,6 +1074,10 @@ export function sealLogLines(file: string, records: readonly Record<string, unkn
     if (!key) {
       if (contentEncryptionOn()) scheduleAtRest(graceMs + 50);
       key = waitingKey();
+      if (!key && options.transfer) {
+        key = journalTransferKey(logOwner(spec.scope(record, file)));
+        transferredLogs.add(file);
+      }
     }
     if (!key) {
       flush();
@@ -1334,7 +1339,8 @@ function rewriteLines(spec: SealedLogSpec, file: string, items: readonly LogItem
       const ready = (item: (typeof run)[number]) => { const own = sealingKeySafe(spec.scope(item.record, file)); return own !== null && own.keyId !== shared.keyId; };
       if (spec.perFile || !part.some(ready)) return raws;
     } else if (!handover) return raws[0]!.startsWith(BLOCK_PREFIX) ? raws : lines;
-    return sealLogLines(file, part.map((item) => item.record), part.map((item) => item.original), BLOCK_COMPACT, { shared: true });
+    return sealLogLines(file, part.map((item) => item.record), part.map((item) => item.original), BLOCK_COMPACT,
+      { shared: true, transfer: !!doomed?.size && (!source || doomed.has(source)) });
   };
   const flush = () => {
     if (!run.length) return;
@@ -1612,9 +1618,10 @@ function scheduleAtRest(delay = PAUSE_MS): void {
   timer.unref?.();
 }
 
+const transferredLogs = new TransferredLogs();
 onContentAtRest({
   // a key changed or goes: nothing opened under the old ones stays in memory
-  changed: () => { pendingLog.wake(); seen.clear(); logSeen.clear(); forgetCachedBlocks(); scheduleAtRest(); },
+  changed: () => { if (contentEncryptionOn()) transferredLogs.retry(migrateLogFile); pendingLog.wake(); seen.clear(); logSeen.clear(); forgetCachedBlocks(); scheduleAtRest(); },
   beforeErase: (owner, keyIds) => { forgetCachedBlocks(); resealBeforeErase(owner, keyIds); },
   moved: (threadIds, botIds, retired) => {
     forgetCachedBlocks();
@@ -2019,6 +2026,7 @@ export function atRestStatus(): { sealedFiles: number; plainFiles: number } {
 
 /** Test seam: forget holds, hints and what the migration saw. */
 export function resetAtRestState(): void {
+  transferredLogs.clear();
   pendingLog.clear();
   holders.clear();
   holderSince.clear();

@@ -9,18 +9,23 @@
 // While the reader follows the bottom, bottom-follow already pins the end,
 // so nothing is done.
 import { useEffect, type RefObject } from "react";
+import { moveReadingPlace, readingTop, returnToHeldPlace, settleReadingPlace } from "@/lib/reading-place";
 
 export const TRANSCRIPT_ROW_SELECTOR = ".transcript-row";
 
-/** Pure: the scrollTop change for rows that resized above the viewport. */
+/** Pure: the scrollTop change for rows that resized above the viewport. `top`
+ * is measured after the change, so it already moved with the rows above it that
+ * changed at the same time: without them, a row being read counted as above. */
 export function offscreenAnchorShift(
   changes: ReadonlyArray<{ top: number; previousHeight: number; height: number }>,
   scrollTop: number,
 ): number {
   let shift = 0;
-  for (const change of changes) {
+  let moved = 0;
+  for (const change of [...changes].sort((a, b) => a.top - b.top)) {
     // the row's bottom, as it was laid out before the change
-    if (change.top + change.previousHeight <= scrollTop) shift += change.height - change.previousHeight;
+    if (change.top - moved + change.previousHeight <= scrollTop) shift += change.height - change.previousHeight;
+    moved += change.height - change.previousHeight;
   }
   return shift;
 }
@@ -45,16 +50,17 @@ export function useOffscreenRowAnchor(
         if (followRef.current || previousHeight === undefined || previousHeight === height) continue;
         resized.push({ target: entry.target, previousHeight, height });
       }
-      if (!resized.length) return;
-      const scrollTop = scroller.scrollTop;
-      const origin = scroller.getBoundingClientRect().top - scrollTop;
+      if (returnToHeldPlace(scroller) || !resized.length) return;
+      const top = readingTop(scroller);
+      const origin = scroller.getBoundingClientRect().top - scroller.scrollTop;
       const changes = resized.map(({ target, previousHeight, height }) => ({
         top: target.getBoundingClientRect().top - origin,
         previousHeight,
         height,
       }));
-      const shift = offscreenAnchorShift(changes, scrollTop);
-      if (shift) scroller.scrollTop = scrollTop + shift;
+      const shift = offscreenAnchorShift(changes, top);
+      if (shift) moveReadingPlace(scroller, top + shift);
+      settleReadingPlace(scroller);
     });
     const watch = (node: Node) => {
       if (node instanceof Element && node.matches(TRANSCRIPT_ROW_SELECTOR)) resize.observe(node);

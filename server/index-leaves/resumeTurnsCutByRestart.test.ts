@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { failedTurnTool } from "../../shared/failed-turn.ts";
-import { RESTART_TURN_NOTE } from "../../shared/restart-words.ts";
+import { RESTART_TURN_NOTE, TURN_CUT_BY_RESTART } from "../../shared/restart-words.ts";
 import { repeatedOutward, RUNTIME_RESUME_GRACE_MS, saveInterruptedTurns, TURN_NOT_RESUMED } from "../turns/interrupted-turns.ts";
 import { ENGINE_EXITED_SENTENCE } from "../../shared/engine-exit-words.ts";
 import { createResumeTurnsCutByRestart, watchDirectResumes } from "./resumeTurnsCutByRestart.ts";
+import { createResumeHeldSteersAfterCrash } from "./resumeHeldSteersAfterCrash.ts";
+import { recordHeldSteer } from "../turns/held-steers.ts";
 import { isPersonOwnLine } from "../turns/start-turn-prepare-admit.ts";
 import { buildNotification, notificationInterrupts } from "../notify.ts";
 
@@ -203,6 +205,29 @@ describe("resumeTurnsCutByRestart (#3217)", () => {
     expect(prompt).toContain("Steps that turn already completed");
     expect(prompt).toContain("read_setting");
     expect(messages.filter((m) => m.tool?.name === "Resuming after a restart")).toHaveLength(1);
+  });
+
+  it("nothing goes on for a person whose account is gone: a chat turn, one the runtime holds, a routine run, held words", async () => {
+    const messages = cutConversation({ name: "read_setting" });
+    saveInterruptedTurns(dataDir, [{ botId: "b1", threadId: "t1", at: 95_000 }, { botId: "b1", threadId: "t2", at: 95_000, runtimeHeld: true }]);
+    recordHeldSteer(dataDir, { botId: "b1", threadId: "t3", messageId: "u1", text: "Et le reste", at: 94_000 });
+    const failRunById = vi.fn();
+    const host: Record<string, any> = {
+      ...bootHost(messages), DATA_DIR: dataDir,
+      principals: { byId: (id: string) => ({ id, ...(id === "p1" ? { erasedAt: 96_000 } : {}) }) },
+      routines: { takeRestartResumes: () => [{ id: "run1", botId: "b1", threadId: "t4", runAs: "p1" }], failRunById },
+      effectiveRunAs: (run: { runAs?: string }) => run.runAs,
+    };
+    host.store.activePath = () => messages;
+    for (const threadId of ["t1", "t2", "t3"]) host.turnSpeakers.set(threadId, { origin: "person", principalId: "p1" });
+    host.threadContinuationSpeaker = (threadId: string) => host.turnSpeakers.get(threadId);
+    host.resumeHeldSteersAfterCrash = createResumeHeldSteersAfterCrash(() => host);
+    createResumeTurnsCutByRestart(() => host)();
+    await vi.advanceTimersByTimeAsync(RUNTIME_RESUME_GRACE_MS * 20);
+    expect(host.startTurn).not.toHaveBeenCalled();
+    expect(failRunById).toHaveBeenCalledWith("run1", expect.any(String));
+    // the two cut conversations say the turn stopped; nothing else is written
+    expect(messages.slice(4).map((m) => m.tool)).toEqual([failedTurnTool(TURN_CUT_BY_RESTART), failedTurnTool(TURN_CUT_BY_RESTART)]);
   });
 
   it("a cut turn that already sent something resumes once and does not send it again", async () => {

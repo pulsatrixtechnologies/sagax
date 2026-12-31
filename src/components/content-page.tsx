@@ -23,10 +23,11 @@ import { CIRCLE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
 import { showFocusedTab, TAB_ROW, useTabRow } from "@/lib/tab-wheel-scroll";
 import { t } from "@/lib/i18n";
+import { focusFirstMenuItem, moveMenuFocus } from "@/lib/menu-keys";
 import { shellTopbar } from "@/lib/shell-facts";
 import { AnchoredMenu, useAnchoredDismiss } from "./AnchoredMenu";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
-import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider } from "./menu-look";
+import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider, useMenuInWindow, type MenuPoint } from "./menu-look";
 import { SEGMENT_ITEM, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from "./SegmentedChoice";
 import { Switch } from "./SettingsPrimitives";
 
@@ -327,7 +328,7 @@ export function PageSegment<T extends string | number>({ label, value, options, 
 }
 
 /** A search field of the header row, as tall as its buttons. */
-export function PageSearch({ value, onChange, placeholder, label, compact = false, ...rest }: {
+export function PageSearch({ value, onChange, placeholder, label, compact = false, autoFocus, ...rest }: {
   value: string;
   onChange: (next: string) => void;
   placeholder: string;
@@ -336,6 +337,8 @@ export function PageSearch({ value, onChange, placeholder, label, compact = fals
    * tall, 220 px wide so a French placeholder is read whole; on its own
    * full line under the tabs on a phone */
   compact?: boolean;
+  /** Opened by a round search button: the field takes the focus. */
+  autoFocus?: boolean;
 } & DataAttributes) {
   const framed = useProfileLook();
   return (
@@ -345,7 +348,7 @@ export function PageSearch({ value, onChange, placeholder, label, compact = fals
       ? "ml-auto flex h-9 min-w-[130px] max-w-[260px] flex-1 items-center gap-1.5 rounded-full border border-circle-ring bg-circle px-3.5 text-ink focus-within:ring-2 focus-within:ring-accent/60 @max-[560px]/profile:max-w-none"
       : cn("flex min-w-0 items-center gap-1.5 rounded-full border border-hairline/50 bg-panel px-2.5 text-ink focus-within:ring-2 focus-within:ring-accent/60", compact ? "h-8 shrink-0 grow-0 basis-[220px] max-sm:basis-full" : "h-9 max-w-[260px] flex-1")}>
       <Search size={14} aria-hidden="true" className="shrink-0 text-ink-secondary" />
-      <input {...rest} type="search" value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} aria-label={label}
+      <input {...rest} type="search" autoFocus={autoFocus} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} aria-label={label}
         className={cn("min-w-0 flex-1 bg-transparent text-ink outline-none", framed ? "text-[14px] placeholder:text-ink-secondary" : "text-[13px] placeholder:text-ink-tertiary")} />
     </label>
   );
@@ -509,23 +512,57 @@ export type RowMenuSpec = { name: string; items: (close: () => void) => ReactNod
  * (CIRCLE_BUTTON) and the menu is anchored (AnchoredMenu): drawn over the page, never clipped, kept 8px inside the
  * window, so it stays on screen at 390px. `kind` names the data attribute the tests find it by (`data-<kind>-more`).
  */
-export function RowMenu({ kind, menu }: { kind: string; menu: RowMenuSpec }) {
+export function RowMenu({ kind, menu, fit = false, manageFocus = false }: { kind: string; menu: RowMenuSpec; fit?: boolean; manageFocus?: boolean }) {
   const framed = useProfileLook();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const anchored = useRef<HTMLDivElement>(null);
-  const close = () => setOpen(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [point, setPoint] = useState<MenuPoint>();
+  useMenuInWindow(anchored, !framed && open && point);
+  useEffect(() => {
+    if (open && manageFocus) focusFirstMenuItem(anchored.current);
+  }, [open, manageFocus]);
+  const close = () => {
+    if (manageFocus || (fit && anchored.current?.contains(document.activeElement))) trigger.current?.focus({ preventScroll: true });
+    setOpen(false);
+  };
   useAnchoredDismiss(open, root, anchored, close);
+  const place = () => {
+    const box = root.current?.querySelector("button")?.getBoundingClientRect();
+    if (box) setPoint({ left: box.right, top: box.bottom + 4, right: true });
+  };
+  // A fixed menu follows its button when the page scrolls under it.
+  useEffect(() => {
+    if (!fit || !open) return;
+    const follow = (event: Event) => { if (!(event.target instanceof Node && anchored.current?.contains(event.target))) place(); };
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", follow);
+    return () => {
+      window.removeEventListener("scroll", follow, true);
+      window.removeEventListener("resize", follow);
+    };
+  }, [fit, open]);
   return (
-    <div ref={root} className="relative">
-      <button type="button" {...{ [`data-${kind}-more`]: "" }} aria-haspopup="menu" aria-expanded={open} aria-label={t("myDevices.more", { name: menu.name })}
-        onClick={() => setOpen((value) => !value)}
+    <div ref={root} className="relative" onKeyDown={(event) => {
+      if (!manageFocus || !anchored.current) return;
+      if (event.key === "Tab") close();
+      else if (moveMenuFocus(anchored.current, event.key, document.activeElement)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }}>
+      <button ref={trigger} type="button" {...{ [`data-${kind}-more`]: "" }} aria-haspopup="menu" aria-expanded={open} aria-label={t("myDevices.more", { name: menu.name })}
+        onClick={() => {
+          if (fit && !open) place();
+          setOpen(value => !value);
+        }}
         className={framed ? cn(CIRCLE_BUTTON, "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60", open && "bg-circle-hover") : ROW_MENU_BUTTON}>
         <MoreHorizontal {...(framed ? CIRCLE_ICON : { size: 16 })} aria-hidden="true" />
       </button>
       {open && (framed
         ? <AnchoredMenu anchor={root} menuRef={anchored} role="menu" aria-label={menu.name} className={cn(MENU_SURFACE, MENU_FIT_ROW)}>{menu.items(close)}</AnchoredMenu>
-        : <div role="menu" className={cn(PAGE_MENU, MENU_FIT_ROW)}>{menu.items(close)}</div>)}
+        : <div ref={anchored} role="menu" aria-label={menu.name} className={cn(fit ? [MENU_SURFACE, "fixed z-40 max-h-[calc(100dvh-16px)] overflow-y-auto"] : PAGE_MENU, MENU_FIT_ROW)}>{menu.items(close)}</div>)}
     </div>
   );
 }

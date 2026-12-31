@@ -96,6 +96,7 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"GET","kind":"exact","route":"/api/health","tier":"read","readOnly":true,"scope":"health:read","defaultEnabled":true},
   {"method":"GET","kind":"exact","route":"/api/health/hosted","tier":"read","readOnly":true,"scope":"health:read","defaultEnabled":true},
   {"method":"GET","kind":"exact","route":"/api/insights","tier":"admin","readOnly":true,"scope":"insights:admin","defaultEnabled":false},
+  {"method":"POST","kind":"exact","route":"/api/insights/notice-shown","tier":"write","readOnly":false,"scope":"insights:write","defaultEnabled":true},
   {"method":"GET","kind":"exact","route":"/api/instances","tier":"read","readOnly":true,"scope":"instances:read","defaultEnabled":true},
   {"method":"ANY","kind":"prefix","route":"/api/instances/","tier":"write","readOnly":false,"scope":"instances:write","defaultEnabled":true},
   {"method":"GET","kind":"prefix","route":"/api/instances/","tier":"read","readOnly":true,"scope":"instances:read","defaultEnabled":true},

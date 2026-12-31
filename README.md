@@ -99,13 +99,14 @@ how you confirm routine changes and how Sagax handles calls and texts.
 [0.8.215](docs/releases/0.8.215.md) made the Sagax theme the default,
 added Apple Watch support and put each project next to its bot.
 
-The [0.8.217 pre-release](docs/releases/0.8.217.md) updates the web, the
-desktop app and the server. You get context and plan limits as rings in the
-message bar, shortcuts to go back and forward, an unread filter, "My pins" and
-drawing together on a page.
+The [0.8.218 pre-release](docs/releases/0.8.218.md) updates the web, the
+desktop app and the server. The desktop app starts again after a computer
+restart, and you get everything 0.8.217 brought: context and plan limits as
+rings in the message bar, shortcuts to go back and forward, an unread filter,
+"My pins" and drawing together on a page.
 
 **[Waiting for the next app build](ROADMAP.md#shipping-now).** No new iPhone,
-iPad, Apple Watch or Android build comes with 0.8.217. The Duet layout on
+iPad, Apple Watch or Android build comes with 0.8.218. The Duet layout on
 iPhone, remote control from iPhone and iPad and the pinned comparison widget
 arrive with a later build.
 

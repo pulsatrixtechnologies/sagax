@@ -2,6 +2,8 @@
 /** dispatchSecretResume (#1388). Pure move from server/index.ts. */
 import { isCustomSecret, savedSecretText } from "../host/custom-secrets.ts";
 import { isTurnAdmissionBlocked } from "../turns/turn-dispatch-guard.ts";
+import type { OutboundLayerStore } from "../outbound-features.ts";
+import type { RoomWork } from "../turns/room-work-asker.ts";
 import { PRODUCT_KEY_TARGET } from "../../shared/credential-request.ts";
 type OutsideVoice = ReturnType<typeof import("./outsideVoice.ts").createOutsideVoice>;
 export type Host = Record<string, any>;
@@ -97,5 +99,19 @@ export function createWakeFromOutbound(getHost: () => Host, outsideVoice: Outsid
     const confined = called === undefined ? undefined : outsideVoice({ from: called, numbers: [called] });
     const row = host.store.messageById(threadId, messageId);
     host.dispatchSecretResume({ botId, threadId, messageId, label: "outbound", outcome: "provided", prompt, provenance: "unproven", ...host.botmailConfined.setOff({ ...(row ? { messages: [row] } : { threadId }), ...(confined ? { confined } : {}) }) });
+  };
+}
+
+/** The rows of calls and purchases as they are written: one posted by a room's turn keeps what that turn answers, so
+ * its end wakes the bot for the same person. A row written with its result comes after the turn: it keeps an empty
+ * one, which names nobody, where a row of an earlier release has none. `workOf`: undefined outside a room. */
+export function outboundRows(store: OutboundLayerStore, workOf: (threadId: string) => RoomWork | undefined): OutboundLayerStore {
+  return {
+    messagesFor: (threadId) => store.messagesFor(threadId),
+    patchMessage: (threadId, messageId, patch) => store.patchMessage(threadId, messageId, patch),
+    appendMessage: (threadId, message) => {
+      const work = workOf(threadId);
+      return store.appendMessage(threadId, work ? { ...message, roomWork: message.outbound?.result ? {} : work } : message);
+    },
   };
 }

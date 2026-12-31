@@ -3,6 +3,7 @@
 // the bot panel's sections and head buttons (M-20261203-037); a layout's
 // list of places (#8300).
 
+import { ACHIEVEMENT_CATEGORIES } from "../../../shared/achievements";
 import {
   BOT_CHATS_SECTION_ID,
   BOTS_SECTION_ID,
@@ -173,8 +174,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     ].map(item => ({ ...item, hideable: true, fixed: false })),
   },
   // Claude's library (LibraryView.tsx, #10941): its tools, the first beside the
-  // title and the others at the end of the tabs, then the tabs. "Make
-  // something new" has one place: it hides, it does not move.
+  // title and the others at the end of the tabs, then the tabs and My apps.
   library: {
     id: "library",
     labelKey: "botPanel.tab.library",
@@ -186,6 +186,13 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "pages", labelKey: "palette.typed.pages" },
       { id: "chats", labelKey: "sidebar.places.conversations" },
       { id: "scheduled", labelKey: "sidebar.places.scheduled" },
+      { id: "syncEntry", labelKey: "pageSync.title" },
+      { id: "syncRepo", labelKey: "pageSync.repository" },
+      { id: "syncList", labelKey: "pageSync.mine" },
+      { id: "syncDetail", labelKey: "pageSync.compare" },
+      { id: "syncOptions", labelKey: "pageSync.menu" },
+      { id: "syncPage", labelKey: "pageSync.sync" },
+      { id: "syncRecords", labelKey: "pageSync.records" },
       { id: "make", labelKey: "library.makeNew" },
     ].map(item => ({ ...item, hideable: true, fixed: false })),
   },
@@ -277,9 +284,9 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     id: "appearanceChoices",
     labelKey: "settings.group.appearance",
     components: [
-      { id: "skinMode", labelKey: "settings.theme.mode", fixed: false, hideable: true },
+      { id: "skinMode", labelKey: "settings.theme.title", fixed: false, hideable: true },
       { id: "chatAccent", labelKey: "settings.chatAccent.title", fixed: false, hideable: true },
-      { id: "botAccent", labelKey: "settings.botAccent.title", fixed: false, hideable: true },
+      { id: "botAccent", labelKey: "settings.accent.app", fixed: false, hideable: true },
       { id: "interfacePresets", labelKey: "settings.group.themeColors", fixed: false, hideable: true },
       { id: "classicPalette", labelKey: "settings.presets.classic", fixed: false, hideable: true },
     ],
@@ -317,6 +324,55 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     components: [
       { id: "open", labelKey: "projects.creations", fixed: false, hideable: true },
       { id: "source", labelKey: "projects.conversations", fixed: false, hideable: true },
+    ],
+  },
+  // the project pages of the Grok Bot layout (#11368)
+  projectHead: {
+    id: "projectHead",
+    labelKey: "projects.title",
+    components: [
+      { id: "back", labelKey: "projects.back", fixed: false, hideable: true },
+      { id: "bot", labelKey: "projects.field.bot", fixed: false, hideable: true },
+      { id: "details", labelKey: "projects.details", fixed: false, hideable: true },
+      { id: "more", labelKey: "chat.moreMenu.aria", fixed: false, hideable: true },
+    ],
+  },
+  projectPage: {
+    id: "projectPage",
+    labelKey: "projects.title",
+    components: [
+      { id: "identity", labelKey: "projects.field.name", fixed: false, hideable: true },
+      { id: "facts", labelKey: "projects.facts", fixed: false, hideable: true },
+      { id: "content", labelKey: "projects.conversations", fixed: false, hideable: true },
+      { id: "start", labelKey: "projects.startSend", fixed: false, hideable: true },
+    ],
+  },
+  projectFacts: {
+    id: "projectFacts",
+    labelKey: "projects.facts",
+    components: [
+      { id: "place", labelKey: "projects.place.title", fixed: false, hideable: true },
+      { id: "instructions", labelKey: "projects.instructions", fixed: false, hideable: true },
+      { id: "files", labelKey: "projects.files", fixed: false, hideable: true },
+      { id: "edit", labelKey: "projects.edit", fixed: false, hideable: true },
+    ],
+  },
+  projectDetails: {
+    id: "projectDetails",
+    labelKey: "projects.details",
+    components: [
+      { id: "instructions", labelKey: "projects.instructions", fixed: false, hideable: true },
+      { id: "files", labelKey: "projects.files", fixed: false, hideable: true },
+    ],
+  },
+  projectList: {
+    id: "projectList",
+    labelKey: "projects.all",
+    components: [
+      { id: "title", labelKey: "projects.title", fixed: false, hideable: true },
+      { id: "search", labelKey: "projects.search", fixed: false, hideable: true },
+      { id: "sort", labelKey: "projects.sort", fixed: false, hideable: true },
+      { id: "new", labelKey: "projects.new", fixed: false, hideable: true },
     ],
   },
   applicationGrant: {
@@ -435,6 +491,34 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "boarderror", labelKey: "pages.board.error", fixed: false, hideable: true },
       { id: "boardagain", labelKey: "pages.board.again", fixed: false, hideable: true },
       { id: "boardretry", labelKey: "pages.panel.retry", fixed: false, hideable: true },
+    ],
+  },
+  achievementJournal: {
+    id: "achievementJournal",
+    labelKey: "achievements.menu",
+    components: [
+      { id: "filters", labelKey: "routineCalendar.filters", fixed: false, hideable: true },
+      { id: "recent", labelKey: "achievements.recent", fixed: false, hideable: true },
+      { id: "categories", labelKey: "achievements.categories", fixed: false, hideable: true },
+    ],
+  },
+  achievementCategories: {
+    id: "achievementCategories",
+    labelKey: "achievements.categories",
+    components: [
+      { id: "summary", labelKey: "achievements.journal.summary", fixed: false, hideable: true },
+      ...ACHIEVEMENT_CATEGORIES.map(id => ({ id, labelKey: `achievements.category.${id}`, fixed: false, hideable: true })),
+    ],
+  },
+  achievementFilters: {
+    id: "achievementFilters",
+    labelKey: "routineCalendar.filters",
+    components: [
+      { id: "search", labelKey: "achievements.searchLabel", fixed: false, hideable: true },
+      { id: "status", labelKey: "achievements.filter.status", fixed: false, hideable: true },
+      { id: "reward", labelKey: "achievements.rewardFilter", fixed: false, hideable: true },
+      { id: "reset", labelKey: "routines.scope.reset", fixed: false, hideable: true },
+      { id: "cardSettings", labelKey: "achievements.cardUnlockSettings", fixed: false, hideable: true },
     ],
   },
   usageBreakdown: {

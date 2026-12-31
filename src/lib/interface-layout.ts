@@ -26,7 +26,8 @@ export interface InterfaceLayout {
   id: InterfaceLayoutId;
   /** The left column: the bots sidebar, the places list (Claude), the icon rail and its list (Dots). */
   left: "bots" | "places" | "rail";
-  settingsChoices?: "tiles";
+  /** General > Appearance and the approval choices as movable rows, in the reference's order and words (Grok Bot, #9899, #11365). */
+  settingsChoices?: "rows";
   confirmActions?: "equal";
   /** The approval that floats over the composer once its card left the screen: the whole card, or one compact line no wider than a bubble that opens into it (Grok Bot, #9889). */
   floatingApproval?: "line";
@@ -40,6 +41,9 @@ export interface InterfaceLayout {
   roomSpeaker?: "beside";
   /** The person's points under their name in the sidebar footer: with the trophy, or as words alone (#9901). */
   footerPoints?: "words";
+  /** A project's page and the list of projects: as the Tools pages (two columns, cards), or as a conversation of the
+   * layout, its place, instructions and files one press away (Grok Bot, D-20261220-109, D-20261220-113, #11368). */
+  projectPages?: "conversation";
   /** The bots sidebar's pinned bots: tiles in a grid, or the primary bot's tile and the others as rows (Grok Bot). */
   pinnedAs: "grid" | "rows";
   /** Over the conversation: the centred pill, "bot / thread" at the top left (Claude), the bot at the head of its thread (Dots). */
@@ -180,7 +184,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     questionBubble: true,
     runEnd: "hover",
     pinnedAs: "rows",
-    settingsChoices: "tiles",
+    settingsChoices: "rows",
     confirmActions: "equal",
     floatingApproval: "line",
     jumpToLatest: "round",
@@ -188,6 +192,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     repeatedCalls: "counted",
     roomSpeaker: "beside",
     footerPoints: "words",
+    projectPages: "conversation",
     panelIcon: "gear",
     composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", model: "none", hideZeroContext: true },
     richBlockTools: "reveal",

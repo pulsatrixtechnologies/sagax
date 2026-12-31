@@ -246,6 +246,7 @@ function startGroupTurn(
     threadId,
     goalCoordinator || autoRoute ? [] : responders.map((responder) => responder.id),
   );
+  operation.askedIn = message.id;
   if ((options.trigger?.kind === "user" || options.trigger?.kind === "owner") && workOrigin(message).kind === "user") {
     operation.humanRequestMessageId = message.id;
   }

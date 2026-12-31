@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.107",
   "baseVersion": "0.1.107",
-  "forkVersion": "0.8.218",
+  "forkVersion": "0.8.220",
   "description": "Pulsatrix Sagax: a local-first chat app for running a team of AI agents.",
   "homepage": "https://github.com/pulsatrixtechnologies/sagax",
   "repository": {
@@ -174,7 +174,7 @@
     "remark-math": "^6.0.0",
     "shiki": "^4.6.0",
     "tailwind-merge": "^3.7.2",
-    "tar": "8.1.12",
+    "tar": "8.2.3",
     "vega": "6.4.0",
     "vega-embed": "7.4.0",
     "vega-lite": "6.5.0",
@@ -212,6 +212,6 @@
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2",
-    "ws": "8.23.1"
+    "ws": "8.23.4"
   }
 }

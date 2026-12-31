@@ -3383,7 +3383,14 @@ page is `appSettingsSubPage` in the store (`toggleAppSettings` with
 `subPage`; any other navigation clears it); register a page in `SUB_PAGES`
 in `SettingsModal.tsx`. About me was the first; it left the settings on
 2026-11-17 (the owner: the person's bots keep it, `sagax_settings`
-`account.aboutMe`). General keeps Mode and Accent as rows. More appearance
+`account.aboutMe`). General keeps Mode and Accent as rows. In the Grok Bot
+layout the rows read as the reference desktop app draws them (1.15.0, and again
+in 1.17.0, #11365): Theme
+(Follow system, Light, Dark), then the accent of the messages (Black, Bot
+color), each a row with an outlined menu, never a tile; Sagax's own accent
+follows as App accent. The rows never stack: a long label wraps. Measured in 1.17.0:
+rows 56px tall, 14px side margins, 20px between label and control, menus 32px
+tall; this card follows them, the window's other rows keep their 60px. More appearance
 holds the theme gallery and its customizations (M-20261208-042). Advanced
 follows Backups and storage inside System (D-20261208-043). The Mascots
 entry is hidden and its existing sub-page is available (M-20261208-049).
@@ -4746,12 +4753,22 @@ The Tools page stays the grid in `AchievementsPage`.
   and one bar per category. The head already shows the points, the streak
   and the overall count, so the journal does not repeat that total. There
   is no legend of the tiers.
-- One button at the top left of the list opens and closes the category
-  column. Only that button moves it. A pick never closes it, and a category
-  the person opened stays open.
-- A category that has sub-categories unfolds into them. Search, All /
-  Unlocked / Locked, and the reward filter sit in the column, with Card
-  and unlock settings. The header keeps Card settings.
+- Filters come first. Results replace recent unlocks directly below the
+  controls. With Filters open, the categories stand in a column beside the
+  results from 640 px of page width. Narrower, the results stand under the
+  controls after a filter and under the categories after a pick. A pick
+  keeps the keyboard focus on its row, shows it with its sub-categories,
+  and folds nothing.
+  Recent unlocks keep their width. Below them, the Categories panel
+  groups the counts and progress bars in one card (#11391). Customize
+  can move or hide either section, each category and the filter controls.
+- Filters opens and closes the inline controls. A pick leaves them open
+  and preserves expanded subcategories. Summary returns to the start of the
+  recent unlocks, with the keyboard focus on their heading. When Customize
+  hides Filters, the categories stay beside the results with Summary; when
+  it hides those too, Clear filters stands above the results.
+  Search, All / Unlocked / Locked, the reward filter and Card and unlock
+  settings stay together. The header keeps Card settings.
 - A row keeps the existing achievement row. `data-tier` colours the badge
   and the points from the points tier already in `achievements.css` (common,
   rare, epic, legendary). A count still short of its target is that same

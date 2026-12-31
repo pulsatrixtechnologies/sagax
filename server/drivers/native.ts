@@ -7,7 +7,7 @@ import { appendFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import { NATIVE_DIR } from "../config.ts";
-import { logAppended, registerSealedLog, sealLogLines } from "../encryption/content-at-rest.ts";
+import { logAppended, registerSealedLog, prepareLogAppend } from "../encryption/content-at-rest.ts";
 import { redactSecrets } from "../redact.ts";
 import { threadLogsForgotten } from "../threads/forgotten-threads.ts";
 import { capThreadLog, currentThreadLogCap } from "../threads/thread-log-rotation.ts";
@@ -83,6 +83,7 @@ registerSealedLog({
   scope: (_record, file) => ({ thread: basename(file, ".ndjson") }),
   projection: (record) => ({ at: record.at, dir: record.dir }),
   perFile: true,
+  afterRetry: (file) => capThreadLog(file, currentThreadLogCap()),
 });
 
 export function appendNative(threadId: string, entry: { dir: "in" | "out"; source: string; msg: unknown }) {
@@ -121,11 +122,10 @@ export function flushNativeLog(threadId: string): void {
   const file = join(NATIVE_DIR, `${threadId}.ndjson`);
   try {
     // sealed at rest under the thread's key (server/encryption/content-at-rest.ts), or
-    // under the workspace's while that key is missing, on disk when this
-    // returns, as before; the migration gathers the lines into blocks once the
-    // log is quiet
+    // under the workspace key, or held while both are unavailable.
     const originals = items.map((item) => item.line);
-    const sealed = sealLogLines(file, items.map((item) => item.record), originals, undefined, { shared: true });
+    const sealed = prepareLogAppend(file, items.map((item) => item.record), originals);
+    if (!sealed?.length) return;
     const data = `${sealed.join("\n")}\n`;
     appendFileSync(file, data, { mode: 0o600 });
     logAppended(file, originals, data);

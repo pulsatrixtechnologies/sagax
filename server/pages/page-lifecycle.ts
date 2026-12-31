@@ -16,6 +16,10 @@ import type { PageRecord, PublishedPages } from "./published-pages.ts";
 export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChange">, publishedPages: PublishedPages, alwaysAllow: () => boolean, live?: PageLive, github?: {
   freshPersonGithub(person: string): Promise<{ token: string } | undefined>;
   localPrincipalId(): string;
+  /** GitHub still accepts this person's saved account. */
+  githubAccepted(person: string): Promise<boolean>;
+  /** GitHub answered 401 to this token: the account must be connected again. */
+  githubRefused(person: string, token: string): void;
   pageOwnerActive(page: PageRecord): boolean;
 }) {
   // Ask first answers of page data reads: "Always allow" kept on disk per person
@@ -66,11 +70,20 @@ export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChang
   const pageSync = new PageSyncJob({
     dir: dataDir, pages: publishedPages, store: pageStore, active: github?.pageOwnerActive,
     busy: (id) => pageSessions.holds(id),
+    ...(github ? { connected: () => github.githubAccepted(github.localPrincipalId()) } : {}),
     connect: async (person) => {
       if (!github) return undefined;
       const principal = publishedPages.organizationServer() ? person : github.localPrincipalId();
       const connection = await github.freshPersonGithub(principal);
-      return connection?.token ? githubAuthorizedFetch(connection.token) : undefined;
+      if (!connection?.token) return undefined;
+      const request = githubAuthorizedFetch(connection.token);
+      if (publishedPages.organizationServer()) return request;
+      // Said at once, so the screen and connect_github both offer a new sign-in.
+      return async (url, init) => {
+        const response = await request(url, init);
+        if (response.status === 401) github.githubRefused(principal, connection.token);
+        return response;
+      };
     },
   });
   return { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions, pageBoards, pageSync };

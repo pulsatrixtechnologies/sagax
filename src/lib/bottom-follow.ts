@@ -1,4 +1,5 @@
 import { useLayoutEffect, type RefObject } from "react";
+import { moveReadingPlace } from "@/lib/reading-place";
 
 /** Subpixel slack for "at the rest position" — not a magnet zone. A larger
  * value used to re-pin follow ~48px early and then jump the pane to the end. */
@@ -241,7 +242,7 @@ export function useBottomFollowResize(
           const before = scroller.scrollTop;
           scroller.scrollTo({ top: scroller.scrollHeight });
           if (keptEndRef && scroller.scrollTop !== before) keptEndRef.current = scroller.scrollTop;
-        } else if (shift) scroller.scrollTop += shift;
+        } else if (shift) moveReadingPlace(scroller, scroller.scrollTop + shift);
       }
       if (paneChanged()) {
         framesLeft = RESIZE_FRAMES;

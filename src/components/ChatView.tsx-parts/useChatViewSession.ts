@@ -64,6 +64,7 @@ export function useChatViewSession(stored: Bot, side?: SideChat) {
     everConnected: current.everConnected,
     inspectorOpen: current.inspectorOpen,
     notice: current.notice,
+    standingNotice: current.standingNotice,
     panelOwner: current.panelOwner,
     settingsOpen: current.settingsOpen,
   }), shallowEqual);

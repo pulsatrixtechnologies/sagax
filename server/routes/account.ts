@@ -57,7 +57,8 @@ export interface AccountRouteDeps {
    * absolute address to open, or why not. */
   reauthStart?: (input: { principalId: string; sessionId: string; client: "web" | "phone" }) => { url: string; expiresAt: number } | { error: string };
   /** Deletes the person's data on this server (see the header). */
-  deletePersonData: (principalId: string) => Promise<{ bots: number; threads: number }>;
+  /** `keysWaiting`: everything is erased but earlier content keys, which the server destroys by itself. */
+  deletePersonData: (principalId: string) => Promise<{ bots: number; threads: number; keysWaiting?: true }>;
 }
 
 const FAILED = "Perspicax did not delete the account; nothing was deleted here.";
@@ -142,7 +143,7 @@ export function createAccountRoutes(deps: AccountRouteDeps): RouteHandler {
           return json(res, 502, { error: FAILED, code: "perspicax_deletion_failed" });
       }
     }
-    let removed: { bots: number; threads: number };
+    let removed: { bots: number; threads: number; keysWaiting?: true };
     try {
       removed = await deps.deletePersonData(principalId);
     } catch {

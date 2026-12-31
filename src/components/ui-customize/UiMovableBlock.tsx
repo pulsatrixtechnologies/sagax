@@ -51,13 +51,13 @@ export function UiMovableBlock({ zoneId, id, label, list, visibility, nestedCont
       tabIndex={-1}
       style={{ "--jiggle-phase": jigglePhase(api.draft.zones[zoneId].order.indexOf(id)) } as CSSProperties}
       className="ui-movable ui-movable-block relative flex min-h-9 flex-col rounded-2xl border border-dashed border-hairline p-1.5 outline-none"
-      {...movableDragProps(api, zoneId, id)}
+      {...movableDragProps(api, zoneId, id, list)}
     >
       <div inert={!nestedControls} data-ui-movable-body="" className="flex flex-col">{children}</div>
       <span data-ui-movable-empty="" className="px-1 py-1 text-[13px] leading-[18px] text-ink-tertiary">{label}</span>
       <div data-ui-movable-bar="" className={zoneId === "sidebar"
         ? "order-first flex flex-wrap items-center justify-end gap-0.5 [&>*]:text-sidebar-ink! [&>button:enabled:hover]:bg-sidebar-hover!"
-        : zoneId === "desktopFolderControls" || zoneId === "keptParts" || zoneId === "keptRow" || zoneId === "inbox" || zoneId === "appearanceChoices" || zoneId === "reviewChoices" || zoneId === "accountEmail" || zoneId === "usageBreakdown" || zoneId === "appAccess" || zoneId === "appForm" || zoneId === "appConnections" || zoneId === "applicationGrant"
+        : zoneId === "achievementJournal" || zoneId === "achievementFilters" || zoneId === "achievementCategories" || zoneId === "desktopFolderControls" || zoneId === "keptParts" || zoneId === "keptRow" || zoneId === "inbox" || zoneId === "appearanceChoices" || zoneId === "reviewChoices" || zoneId === "accountEmail" || zoneId === "usageBreakdown" || zoneId === "appAccess" || zoneId === "appForm" || zoneId === "appConnections" || zoneId === "applicationGrant" || zoneId === "projectPage"
           ? "order-first flex flex-wrap items-center justify-end gap-0.5"
           : "absolute right-1 top-1 flex items-center gap-0.5 rounded-full bg-[var(--bot-panel-bg)] pl-1.5 shadow-sm"}>
         <GripVertical size={14} strokeWidth={2} aria-hidden="true" data-ui-movable-handle="" className="ui-movable-handle shrink-0" />

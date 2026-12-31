@@ -63,7 +63,7 @@ export interface VoiceUsage {
 export interface VoiceProviderAdapter {
   listVoices?(key: string): Promise<Voice[]>;
   synthesize?(text: string, voice: string | undefined, key: string, options: SynthesizeOptions): Promise<Audio>;
-  transcribe?(audio: Uint8Array, mime: string, key: string, language?: string, keyterms?: readonly string[], options?: { format?: boolean }): Promise<{ text: string }>;
+  transcribe?(audio: Uint8Array, mime: string, key: string, language?: string, keyterms?: readonly string[], options?: { format?: boolean }): Promise<{ text: string; language?: string }>;
   synthesizeStream?(text: string, voice: string | undefined, key: string, options: SynthesizeOptions, signal?: AbortSignal): Promise<{ body: ReadableStream<Uint8Array>; sampleRate: number }>;
   /** a provider's own streaming voice socket (xAI); without it a live
    * call's voice runs over synthesizeStream (tts/http-speech-stream.ts) */
@@ -114,7 +114,7 @@ export interface VoiceModeDeps {
   xai: {
     listVoices(key: string): Promise<Voice[]>;
     synthesize(text: string, voice: string | undefined, key: string, options: SynthesizeOptions): Promise<Audio>;
-    transcribe(audio: Uint8Array, mime: string, key: string, language?: string, keyterms?: readonly string[], options?: { format?: boolean }): Promise<{ text: string }>;
+    transcribe(audio: Uint8Array, mime: string, key: string, language?: string, keyterms?: readonly string[], options?: { format?: boolean }): Promise<{ text: string; language?: string }>;
     /** POST /v1/tts with raw PCM out, streamed as xAI produces it. */
     synthesizeStream?(text: string, voice: string | undefined, key: string, options: SynthesizeOptions, signal?: AbortSignal): Promise<{ body: ReadableStream<Uint8Array>; sampleRate: number }>;
     /** wss://api.x.ai/v1/tts: streaming text to speech for one call. */

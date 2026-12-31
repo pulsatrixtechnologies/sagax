@@ -38,7 +38,7 @@ import {
   writeMemoryDoc,
 } from "./memory-store.ts";
 import { redactSecretsInText } from "../redact.ts";
-import { appendLog, LogReader, registerSealedLog, sealLogLine } from "../encryption/content-at-rest.ts";
+import { appendLog, forgetLogMemory, LogReader, registerSealedLog, prepareLogAppend } from "../encryption/content-at-rest.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { capThreadLog } from "../threads/thread-log-rotation.ts";
 import { lineEdits, type LineEdit } from "../../shared/line-diff.ts";
@@ -105,6 +105,7 @@ registerSealedLog({
   scope: (_record, file) => ({ bot: basename(file, ".ndjson") }),
   projection: (record) => ({ id: record.id, at: record.at, kind: record.kind }),
   perFile: true,
+  afterRetry: (file) => capThreadLog(file, journalMaxBytes()),
 });
 
 // ── unified diff ──────────────────────────────────────────────────────
@@ -232,7 +233,9 @@ function enqueue(botId: string, entry: MemoryJournalEntry): void {
       mkdirSync(JOURNAL_DIR, { recursive: true, mode: 0o700 });
       const file = journalFile(botId);
       // while the bot's key is missing the row waits under the workspace's
-      await appendLog(file, `${sealLogLine(file, entry as unknown as Record<string, unknown>, undefined, { shared: true })}\n`, { mode: 0o600 });
+      const sealed = prepareLogAppend(file, [entry as unknown as Record<string, unknown>]);
+      if (!sealed?.length) return;
+      await appendLog(file, sealed.join("\n") + "\n", { mode: 0o600 });
       trimMemoryJournal(botId);
     })
     .catch((error: unknown) => {
@@ -643,6 +646,7 @@ export function resetMemoryJournalState(): void {
  * already gone. A baseline left behind would journal those deletions the
  * next time a turn looked, and would write the journal file back. */
 export function forgetBotMemoryJournal(botId: string): void {
+  forgetLogMemory(journalFile(botId));
   baselines.delete(botId);
   baselineStats.delete(botId);
   for (const [threadId, bots] of turnBots) {

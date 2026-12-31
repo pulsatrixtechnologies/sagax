@@ -1,4 +1,7 @@
 // SQLite persistence for thread transcripts. The legacy JSON files import on first read.
+import { createKeysSetAside } from "./keys-set-aside.ts";
+import { keysStillNeeded, notifyAtRest, notifyMoved } from "./at-rest-listeners.ts";
+export { onContentAtRest } from "./at-rest-listeners.ts";
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync } from "node:fs";
 import { open as openFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -14,7 +17,7 @@ import { provideContentKeys, type ExportedContentKey } from "../content-export.t
 import { ContentKeyring, ContentKeyUnavailable, localKekProvider, WORKSPACE_OWNER, type KekProvider, type LiveKey } from "../encryption/content-keys.ts";
 import { resolveVaultKey } from "../mcp/mcp-oauth.ts";
 import { setAsideStoresSealedBeforeReset } from "../vault/vault-key-reset.ts";
-import { blindSnippet, indexColumns, indexSourcesOf, recallHolds, recallMatch, recallTermsFor, skeletonOf, SKELETON_VERSION, type RecallTerm } from "../encryption/message-sealing.ts";
+import { blindSnippet, indexColumns, indexSourcesOf, recallHolds, recallMatch, recallTermsFor, reprojectedSkeleton, skeletonOf, SKELETON_VERSION, type RecallTerm } from "../encryption/message-sealing.ts";
 import { peerProvenanceAuthor, WEBHOOK_AUTHOR, type WorkOrigin } from "../peers/peer-provenance.ts";
 import type { ResolvedSender, SteerQueueReason, WireMessage as Message } from "../../shared/wire.ts";
 import { readMessageRole, type MessageRole } from "../../shared/outside-line.ts";
@@ -159,7 +162,8 @@ export type ContentEncryptionMode = "on" | "off";
  * room or an unowned thread), and whether it is confidential (its own key,
  * wrapped under the owner's). Null: not known yet (the store is loading);
  * the row is written plain and the migration seals it later. */
-export type ContentOwnerResolver = (threadId: string) => { owner: string; confidential: boolean } | null;
+/** `gone`: no such thread any more, so nothing of it moves to the workspace. */
+export type ContentOwnerResolver = (threadId: string) => { owner: string; confidential: boolean; gone?: boolean } | null;
 
 export interface ContentEncryptionOptions {
   mode: ContentEncryptionMode;
@@ -169,7 +173,7 @@ export interface ContentEncryptionOptions {
   others?: KekProvider[];
   resolveOwner?: ContentOwnerResolver;
   /** Whose key a bot's memory takes (server/encryption/content-at-rest.ts): its owner
-   * on an organization server, else the workspace. */
+   * on an organization server, else the workspace; null: no such bot any more. */
   resolveBotOwner?: (botId: string) => string | null;
   /** background migration on timers (tests drive it by hand) */
   autoMigrate?: boolean;
@@ -184,15 +188,6 @@ let configured: ContentEncryptionOptions | null = null;
 let ring: ContentKeyring | null = null;
 let ownerOf: ContentOwnerResolver = () => ({ owner: WORKSPACE_OWNER, confidential: false });
 let botOwnerOf: (botId: string) => string | null = () => WORKSPACE_OWNER;
-/** Files and logs sealed outside this database (server/encryption/content-at-rest.ts):
- * told when the settings or a key change, and before an owner's keys go. */
-interface AtRestListener {
-  changed(): void;
-  beforeErase?(owner: string, keyIds: readonly string[]): void;
-  /** threads (and bots) whose content takes another key now */
-  moved?(threadIds: readonly string[], botIds: readonly string[]): void;
-}
-const atRestListeners = new Set<AtRestListener>();
 /** thread id -> the key its new rows are sealed with */
 const bindings = new Map<string, LiveKey>();
 interface PendingIndex {
@@ -218,7 +213,7 @@ function keyring(): ContentKeyring {
   const local = localKekProvider(() => resolveVaultKey(DATA_DIR));
   const active = configured?.provider ?? local;
   const others = [...(configured?.others ?? []), ...(active.id === "local" ? [] : [local])];
-  ring = new ContentKeyring(db, active, others, () => { scheduleMigration(); notifyAtRest(); });
+  ring = new ContentKeyring(db, active, others, () => { scheduleMigration(); notifyAtRest(true); });
   return ring;
 }
 
@@ -231,19 +226,7 @@ export function configureContentEncryption(options: ContentEncryptionOptions): v
   if (options.resolveBotOwner) botOwnerOf = options.resolveBotOwner;
   migration.dirty = true;
   scheduleMigration();
-  notifyAtRest();
-}
-
-function notifyAtRest(): void {
-  for (const listener of atRestListeners) {
-    try { listener.changed(); } catch { /* a listener never breaks a key change */ }
-  }
-}
-
-/** server/encryption/content-at-rest.ts registers itself here. */
-export function onContentAtRest(listener: AtRestListener): () => void {
-  atRestListeners.add(listener);
-  return () => atRestListeners.delete(listener);
+  notifyAtRest(true);
 }
 
 /** Whether new content is sealed (SAGAX_CONTENT_ENCRYPTION, the server
@@ -275,6 +258,13 @@ export function contentKeyForBot(botId: string): LiveKey | null {
   let owner: string | null;
   try { owner = botOwnerOf(botId); } catch { owner = null; }
   return contentKeyForOwner(owner || WORKSPACE_OWNER);
+}
+
+/** Whose a thread or a bot is now, null once it is gone. Throws while that cannot be told. */
+export function contentPlacedOwner(scope: { thread: string } | { bot: string }): string | null {
+  if ("bot" in scope) return botOwnerOf(scope.bot) || null;
+  const now = ownerOf(scope.thread);
+  return now && !now.gone ? now.owner : null;
 }
 
 /** Whose a thread's content is now (its person, its bot's owner, the
@@ -406,7 +396,7 @@ export function onMessageChange(listener: MessageListener): () => void {
 
 const autoPlaces = createAutoPlaceCache(cached, decodeRow);
 onMessageChange(autoPlaces.invalidate);
-export const { readLastAutoPlace } = autoPlaces;
+export const { readLastAutoPlace, takeSettledAutoPlaces } = autoPlaces;
 
 function tellMessageListeners(threadId: string, messageId: string | null): void {
   for (const listener of messageListeners) {
@@ -551,7 +541,7 @@ export function contentKeyChanged(threadId: string): void {
   cached("DELETE FROM thread_keys WHERE thread_id = ?").run(threadId);
   migration.dirty = true;
   scheduleMigration();
-  notifyAtRest();
+  notifyAtRest(false);
 }
 
 /** A thread changed hands (its owner, its bot's owner) or turned
@@ -560,7 +550,7 @@ export function contentKeyChanged(threadId: string): void {
  * follow-ups, and (server/encryption/content-at-rest.ts) its event logs, decision rows,
  * attachments and its bots' memory (`botIds`: bots that changed owner). A
  * confidential thread's old key, under its old owner, is destroyed once
- * nothing is sealed under it any more. A key not available right now (Key
+ * nothing that stays is sealed under it any more. A key not available right now (Key
  * Vault creating the new owner's) leaves the content in the clear, never
  * under the old owner's key; the migration seals it later. */
 export function contentOwnerChanged(threadIds: readonly string[], botIds: readonly string[] = []): void {
@@ -570,93 +560,95 @@ export function contentOwnerChanged(threadIds: readonly string[], botIds: readon
   }
   const ringNow = keyring();
   flushContentIndex();
-  const retired: string[] = [];
   for (const threadId of threadIds) {
-    // read everything under the old key first
-    const rows = db().prepare("SELECT rowid, json, sealed, key_id, id FROM messages WHERE thread_id = ?").all(threadId) as unknown as Array<StoredRow & { rowid: number }>;
-    const messages: Array<{ rowid: number; message: Message }> = [];
-    for (const row of rows) {
-      let message: Message | null;
-      try { message = decodeRow(row, threadId); } catch { message = null; }
-      if (message) messages.push({ rowid: row.rowid, message });
-    }
-    const followups: Array<{ rowid: number; id: string; plain: string }> = [];
-    for (const row of db().prepare("SELECT rowid AS rowid, id, payload FROM chat_followups WHERE thread_id = ?").all(threadId) as Array<{ rowid: number; id: string; payload: string }>) {
-      let plain: string | null;
-      try { plain = openTextField("followup", row.id, row.payload); } catch { plain = null; }
-      if (plain !== null) followups.push({ rowid: row.rowid, id: row.id, plain });
-    }
-    // a confidential thread's own key stays readable (in memory) until the end,
-    // but no longer answers for the thread: it gets a new one under its new owner
-    const own = ringNow.threadKeyId(threadId);
-    if (own) {
-      db().prepare("UPDATE content_keys SET thread_id = ? WHERE key_id = ?").run(`retired:${own}`, own);
-      retired.push(own);
-    }
-    bindings.delete(threadId);
-    db().prepare("DELETE FROM thread_keys WHERE thread_id = ?").run(threadId);
-    transaction(() => {
-      for (const { rowid, message } of messages) rewriteRow(rowid, threadId, message);
-    });
-    writeFollowups((connection) => {
-      for (const followup of followups) connection.prepare("UPDATE chat_followups SET payload = ? WHERE rowid = ?").run(sealText(threadId, "followup", followup.id, followup.plain), followup.rowid);
-    });
+    // a confidential thread's own key stays readable until nothing needs it, but no longer answers for the thread,
+    // which gets a new one under its new owner, also when the earlier one is closed right now
+    ringNow.setThreadKeyAside(threadId);
+    resealThreadRows(threadId);
   }
   flushContentIndex();
-  for (const listener of atRestListeners) {
-    try { listener.moved?.(threadIds, botIds); } catch { /* the migration finishes what this could not */ }
-  }
-  if (retired.length) ringNow.destroyKeys(retired);
+  notifyMoved(threadIds, botIds);
+  destroyKeysSetAside(threadIds);
   migration.dirty = true;
   scheduleMigration();
-  notifyAtRest();
+  notifyAtRest(false);
+}
+
+/** A thread's rows and queued follow-ups, sealed again under the key it takes now. One that does not open stays as it is. */
+function resealThreadRows(threadId: string): void {
+  // read everything under the old key first
+  const rows = db().prepare("SELECT rowid, json, sealed, key_id, id FROM messages WHERE thread_id = ?").all(threadId) as unknown as Array<StoredRow & { rowid: number }>;
+  const messages: Array<{ rowid: number; message: Message }> = [];
+  for (const row of rows) {
+    let message: Message | null;
+    try { message = decodeRow(row, threadId); } catch { message = null; }
+    if (message) messages.push({ rowid: row.rowid, message });
+  }
+  const followups: Array<{ rowid: number; id: string; plain: string }> = [];
+  for (const row of db().prepare("SELECT rowid AS rowid, id, payload FROM chat_followups WHERE thread_id = ?").all(threadId) as Array<{ rowid: number; id: string; payload: string }>) {
+    let plain: string | null;
+    try { plain = openTextField("followup", row.id, row.payload); } catch { plain = null; }
+    if (plain !== null) followups.push({ rowid: row.rowid, id: row.id, plain });
+  }
+  bindings.delete(threadId);
+  db().prepare("DELETE FROM thread_keys WHERE thread_id = ?").run(threadId);
+  transaction(() => {
+    for (const { rowid, message } of messages) rewriteRow(rowid, threadId, message);
+  });
+  writeFollowups((connection) => {
+    for (const followup of followups) connection.prepare("UPDATE chat_followups SET payload = ? WHERE rowid = ?").run(sealText(threadId, "followup", followup.id, followup.plain), followup.rowid);
+  });
+}
+
+const setAside = createKeysSetAside({
+  opened: () => Boolean(handle), db, keyring, writeFollowups, resealThreadRows,
+  placedOwner: (threadId) => contentPlacedOwner({ thread: threadId }),
+  sealable: (keyId, threadId) => contentKeyById(keyId) !== null && sealingKey(threadId) !== null,
+  dropped: (keyIds, rows) => {
+    // rows of many threads went with the key: the next upload-shaped query
+    // rebuilds the name index from the rows that are left
+    if (rows) attachmentNameIndex.reset();
+    for (const [threadId, key] of bindings) if (keyIds.includes(key.keyId)) bindings.delete(threadId);
+    checkpointSoon();
+  },
+});
+const { threadsUnder, rowsHolding, dropKeys } = setAside;
+export const { anyKeySetAside, destroyKeysSetAside } = setAside;
+
+/** Whether this person's content keys exist, or (`erased`) wait to be destroyed. */
+export function contentKeysOf(owner: string, erased = false): boolean {
+  return erased ? keyring().erasedKeysLeft(owner) : keyring().ownerKeyIds(owner).length > 0;
 }
 
 /** Cryptographic erasure of a person (Loi 25): their content keys and the
  * confidential-thread keys under them are destroyed, with every row still
  * sealed under one. A thread that is still someone else's (a bot that
- * changed hands) is first re-sealed under its current owner. */
-export function eraseContentOwner(owner: string): { keys: number; rows: number } {
+ * changed hands) is first re-sealed under its current owner. `waiting`: keys
+ * kept because something of someone else's could not be; they are set aside,
+ * and destroyKeysSetAside finishes. */
+export function eraseContentOwner(owner: string): { keys: number; rows: number; waiting: number } {
   const ringNow = keyring();
   const keyIds = ringNow.ownerKeyIds(owner);
-  if (!keyIds.length) return { keys: 0, rows: 0 };
+  // no key yet: only the lines that wait in memory for one
+  if (!keyIds.length) { keysStillNeeded([], { owner }); return { keys: 0, rows: 0, waiting: 0 }; }
   flushContentIndex();
-  // files and logs first: what still belongs to someone else is re-sealed
-  // under that key, the rest goes with the key
-  for (const listener of atRestListeners) {
-    try { listener.beforeErase?.(owner, keyIds); } catch { /* erasure goes on: the key still goes */ }
-  }
-  const placeholders = keyIds.map(() => "?").join(", ");
-  // every thread with something under these keys: rows, a key binding, a queued follow-up
-  const threads = new Set((db().prepare(`SELECT DISTINCT thread_id FROM messages WHERE key_id IN (${placeholders}) UNION SELECT thread_id FROM thread_keys WHERE key_id IN (${placeholders})`).all(...keyIds, ...keyIds) as Array<{ thread_id: string }>).map((row) => row.thread_id));
-  for (const row of db().prepare("SELECT thread_id, payload FROM chat_followups").all() as Array<{ thread_id: string; payload: string }>) {
-    const keyId = sealedFieldKeyId(row.payload);
-    if (keyId && keyIds.includes(keyId)) threads.add(row.thread_id);
-  }
+  ringNow.setOwnerKeysAside(owner);
+  // every thread with something under these keys: rows, a queued follow-up, a key binding
+  const threads = new Set([...threadsUnder(keyIds).values()].flatMap((under) => [...under]));
+  for (const row of db().prepare(`SELECT thread_id FROM thread_keys WHERE key_id IN (${keyIds.map(() => "?").join(", ")})`).all(...keyIds) as Array<{ thread_id: string }>) threads.add(row.thread_id);
   // what now belongs to someone else (a thread or a bot that changed hands)
   // is re-sealed under that key first, whole; the rest goes with the key
   const moved = [...threads].filter((threadId) => {
     let current: ReturnType<ContentOwnerResolver>;
     try { current = ownerOf(threadId); } catch { current = null; }
-    return Boolean(current && current.owner !== owner);
+    return Boolean(current && !current.gone && current.owner !== owner);
   });
   if (moved.length) contentOwnerChanged(moved);
-  let rows = 0;
-  writeFollowups((connection) => {
-    connection.exec("PRAGMA secure_delete = ON");
-    try {
-      rows = Number(connection.prepare(`DELETE FROM messages WHERE key_id IN (${placeholders})`).run(...keyIds).changes);
-      connection.prepare(`DELETE FROM memory_files WHERE key_id IN (${placeholders})`).run(...keyIds);
-      connection.prepare(`DELETE FROM thread_keys WHERE key_id IN (${placeholders})`).run(...keyIds);
-      ringNow.destroyKeys(keyIds);
-    } finally { connection.exec("PRAGMA secure_delete = OFF"); }
-  });
-  // rows of many threads went with the key: the next upload-shaped query
-  // rebuilds the name index from the rows that are left
-  attachmentNameIndex.reset();
-  for (const [threadId, key] of bindings) if (keyIds.includes(key.keyId)) bindings.delete(threadId);
-  checkpointSoon();
-  return { keys: keyIds.length, rows };
+  const held = rowsHolding(keyIds, owner);
+  // then files and logs, lines waiting in memory included (even with no key yet)
+  const needed = ringNow.withParents([...held.keys, ...keysStillNeeded(keyIds, { owner })]);
+  const gone = dropKeys(keyIds, needed, held.threads);
+  return { ...gone, waiting: keyIds.length - gone.keys };
 }
 
 function rewriteRow(rowid: number, threadId: string, message: Message): void {
@@ -1434,20 +1426,27 @@ export function hasUnprojectedSealedRows(): boolean {
 }
 
 /** One batch of reprojectSealedRows: rewrites the projection of up to
- * `limit` sealed rows after `after` (rowid). The row's sealed copy and key
+ * `limit` sealed rows after `after`, for `budgetMs` at most (#11380: a store
+ * may hold many, large activity rows). It walks messages_sealed_unprojected_v4
+ * in its own order, so a batch never scans or sorts what is left. The row's sealed copy and key
  * stay as they are. A row whose key is locked is passed over (the next
  * pass tries again); one whose key was destroyed only takes the version.
- * Returns the rowid to go on after and how many were rewritten, or null
+ * Returns the row to go on after and how many were rewritten, or null
  * when none is left. */
-export function reprojectSealedBatch(after: number, limit = 64): { next: number; rewritten: number } | null {
+type RowPlace = { threadId: string; rowid: number };
+function reprojectSealedBatch(after: RowPlace, limit = 64, budgetMs = 8): { next: RowPlace; rewritten: number } | null {
+  const started = performance.now();
   const rows = cached(
-    `SELECT rowid, thread_id, id, json, sealed, key_id FROM messages WHERE ${SEALED_UNPROJECTED} AND rowid > ? ORDER BY rowid LIMIT ?`,
-  ).all(after, limit) as unknown as Array<StoredRow & { rowid: number; thread_id: string; id: string }>;
+    `SELECT rowid, thread_id, id, json, sealed, key_id FROM messages INDEXED BY messages_sealed_unprojected_v4 WHERE ${SEALED_UNPROJECTED} AND (thread_id, rowid) > (?, ?) ORDER BY thread_id, rowid LIMIT ?`,
+  ).all(after.threadId, after.rowid, limit) as unknown as Array<StoredRow & { rowid: number; thread_id: string; id: string }>;
   if (!rows.length) return null;
   let rewritten = 0;
+  let next = after;
   transaction(() => {
     const update = cached("UPDATE messages SET json = ? WHERE rowid = ?");
     for (const row of rows) {
+      if (next !== after && performance.now() - started > budgetMs) break;
+      next = { threadId: row.thread_id, rowid: Number(row.rowid) };
       let message: Message | null;
       try {
         message = decodeRow(row, row.thread_id);
@@ -1456,7 +1455,7 @@ export function reprojectSealedBatch(after: number, limit = 64): { next: number;
         throw error;
       }
       let json: string;
-      if (message) json = skeletonOf(message, JSON.stringify(message));
+      if (message) json = reprojectedSkeleton(row.json, message);
       else {
         try { json = JSON.stringify({ ...(JSON.parse(row.json) as Record<string, unknown>), v: SKELETON_VERSION }); }
         catch { continue; }
@@ -1466,20 +1465,21 @@ export function reprojectSealedBatch(after: number, limit = 64): { next: number;
       rewritten += 1;
     }
   });
-  return { next: Number(rows[rows.length - 1]!.rowid), rewritten };
+  return { next, rewritten };
 }
 
 let reprojecting: Promise<number> | null = null;
 
 /** #3517, once per store: the sealed rows written before the projection
  * carried the waiting flags get them, a small batch at a time with the
- * event loop given back between two (a store may hold many sealed rows).
+ * event loop given back between two (a store may hold many sealed rows) for
+ * as long as a batch takes, so the pass keeps to about half of one core.
  * Resolves with how many were rewritten; a second call while one runs
  * joins it. */
-export function reprojectSealedRows(pause: () => Promise<void> = () => new Promise((resolve) => setImmediate(resolve))): Promise<number> {
+export function reprojectSealedRows(pause: () => Promise<void> = () => new Promise((resolve) => { setTimeout(resolve, 8).unref(); })): Promise<number> {
   if (reprojecting) return reprojecting;
   const run = (async () => {
-    let after = 0;
+    let after: RowPlace = { threadId: "", rowid: 0 };
     let rewritten = 0;
     for (;;) {
       const batch = reprojectSealedBatch(after);

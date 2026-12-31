@@ -157,8 +157,11 @@
       border: 0;
       border-radius: 8px;
       background: var(--color-app);
-      box-shadow: none;
       color: var(--color-ink);
+    }
+    /* flat at rest only: the keyboard's focus ring is a shadow too */
+    & [data-drawer-button]:not(:focus-visible) {
+      box-shadow: none;
     }
     & [data-drawer-button]::after {
       content: "";

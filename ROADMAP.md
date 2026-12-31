@@ -5,7 +5,7 @@ This page is the detail behind the
 [roadmap overview in the README](README.md#what-is-on-the-roadmap): the same
 themes, in the same order, with the same states.
 
-Last updated: 2026-12-30, after pre-release 0.8.217.
+Last updated: 2026-12-30, after pre-release 0.8.218.
 
 - [How to read this page](#how-to-read-this-page)
 - [Where the product stands](#where-the-product-stands)
@@ -48,12 +48,13 @@ how you confirm routine changes and how Sagax handles calls and texts.
 [0.8.215](docs/releases/0.8.215.md) made the Sagax theme the default,
 added Apple Watch support and put each project next to its bot.
 
-The [0.8.217 pre-release](docs/releases/0.8.217.md) updates the web, the
-desktop app and the server. You get context and plan limits as rings in the
-message bar, shortcuts to go back and forward, an unread filter, "My pins" and
-drawing together on a page. No new iPhone, iPad, Apple Watch or Android build
+The [0.8.218 pre-release](docs/releases/0.8.218.md) updates the web, the
+desktop app and the server. The desktop app starts again after a computer
+restart, and you get everything 0.8.217 brought: context and plan limits as
+rings in the message bar, shortcuts to go back and forward, an unread filter,
+"My pins" and drawing together on a page. No new iPhone, iPad, Apple Watch or Android build
 comes with it: those changes are [waiting for the next build](#shipping-now).
-Work now goes into 0.8.218.
+Work now goes into 0.8.219.
 
 ## Overview
 
@@ -102,7 +103,7 @@ Separate trackers cover [opening projects](https://github.com/pulsatrixtechnolog
 ## Shipping now
 
 Merged on `main`, in no app build yet. The web, desktop and server changes
-merged since 0.8.216 are in the 0.8.217 pre-release. The lines below arrive
+merged since 0.8.216 are in the 0.8.218 pre-release. The lines below arrive
 with the next build of the iPhone and iPad app, or of the Android app.
 
 | Line | Theme |
@@ -479,6 +480,7 @@ update.
 
 | Release | Date | In one line |
 |---|---|---|
+| [0.8.218](docs/releases/0.8.218.md) | 2026-12-30 | Pre-release. The desktop app starts again after a computer restart when the computer's network name changed, and Customize trays stay clear of the conversation. Carries everything in 0.8.217. Web, desktop and server only. |
 | [0.8.217](docs/releases/0.8.217.md) | 2026-12-30 | Pre-release. Context and plan limits as rings, back and forward shortcuts, an unread filter, "My pins" and drawing together on a page. Web, desktop and server only. |
 | [0.8.216](docs/releases/0.8.216.md) | 2026-12-23 | A fix release: cards and routines, calls and texts, and outside content that loads only when you ask. |
 | [0.8.215](docs/releases/0.8.215.md) | 2026-12-22 | The Sagax theme as the default, Apple Watch, filters in the command palette and each project with its bot. |

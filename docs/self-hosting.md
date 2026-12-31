@@ -797,10 +797,78 @@ What changes:
   their bots, conversations and browser profiles and, for each conversation,
   the names of its stored files, what finds its engine files and the paths of
   the files staged for its sends) waits in `account-erasures.json` until the
-  deletion is complete. Every try does every step again, so a deletion that
+  deletion is complete. When only content keys are left to destroy, the answer
+  is a success (`keysWaiting: true` from the app): the server's log says so and
+  the server destroys them by itself. Every try does every step again, so a deletion that
   stopped at any step leaves what a deletion in one go leaves. At each start,
   a deletion that a stop of the server cut goes on, and accounts erased
   earlier go through the same deletion.
+- **Accounts erased before Sagax 0.8.217.** Older versions removed the link
+  between the person and their bots and conversations. Even after an upgrade,
+  the server cannot tell which routines, webhooks, bot settings or turn files
+  belonged to that person. These can still contain prompts or conversation
+  text. Account deletions completed with the December 24, 2026 fix (0.8.217
+  or later) remove these records automatically.
+
+  For optional manual cleanup, an administrator can look up the person's
+  IDs in a backup from before the deletion:
+
+  1. **The person's local ID.** Open the backup's `principals.json`. In
+     `principals`, ignore every entry that has `mergedInto`. Find the entry
+     whose `subject.sub` is the person's ID at the identity provider; if the
+     entries name more than one `subject.iss`, that must match too. Use
+     `email` only for an entry with no `subject`: two accounts may have used
+     the same address. The `id` of that entry is the local ID. If several
+     entries still match, or you cannot tell which one is the person's, stop
+     here and change nothing.
+  2. **The list of bots.** Open the backup's `bots.json`. If it holds a
+     list, the bots are there: each entry is a bot, with its conversations
+     in `tasks`. This is always so with 0.8.204 or earlier, and with a
+     later workspace backup. If it holds a single object instead, it is
+     only a marker: open `bot-registry.db` read-only in SQLite. In its
+     `records` table, a row with an empty `thread` is a bot, the other rows
+     are the conversations of the bot in the `bot` column, and `body` is
+     the JSON of each.
+  3. **Their bots.** Note the `id` of each bot whose `ownerUserId` is the
+     local ID, in upper or lower case. A missing bot alone is not proof of
+     ownership.
+  4. **Their conversations.** On the bots of step 3, note the `threadId` of
+     every conversation whose `ownerPrincipalId` is absent or is the local
+     ID, not only the bot's main one. If the bot's own `threadId` has no
+     conversation entry, note it too. On every other bot, note only the
+     conversations whose `ownerPrincipalId` is the local ID: one without it
+     is not the person's.
+
+  Deleting just a bot can leave its routines and triggers disabled on
+  purpose. Leave uncertain matches alone.
+
+  Stop the server and back up its data directory before editing it. Remove
+  only confirmed matches, keeping the other entries in each JSON file intact:
+
+  - In `routines.json`, remove rows whose `botId` matches an owned bot in
+    both `routines` and `runs`. Delete that bot's key from `outcomes` and
+    `folders` if present. For each removed routine, use its `id` to delete
+    `routine-watch/<routineId>.json` if present.
+  - In `webhooks.json`, find every entry with a matching `botId` in
+    `webhooks` and `webhooksNext`. Before deleting each entry, remove
+    `attempts` whose `webhookId` equals its `id` and `deliveries` whose
+    `key` starts with its `endpointId` followed by a colon. Attempts can
+    contain received text. Include the colon to avoid matching another
+    endpoint with a similar ID.
+  - If a bot was already gone when the server checked the account, its
+    automatic memory for this person may remain. For each confirmed bot
+    and person pair, delete only `claude-auto-memory/<hash>/`. To find
+    `<hash>`, join the exact bot ID, one zero byte and the person's local
+    ID (trimmed and lowercased). Hash those UTF-8 bytes with SHA-256 and
+    take the first 32 lowercase hexadecimal characters. Leave other
+    people's directories intact.
+  - Remove entries for the owned bot IDs in `bot-preferences.json`,
+    `background-brief.json` and `x-accounts.json`.
+  - For each conversation ID, remove `held-steers/<id>.json`,
+    `booking-watches/<id>.json` and any Markdown file in `handoffs/` whose
+    `- Thread: <id>` line matches that ID exactly.
+
+  Check that the edited JSON files still parse, then restart the server.
 - The person is found by the Perspicax account (`iss` + `sub`), never by
   email: the address, name and login are attributes refreshed at each
   sign-in. `GET /api/auth/session` shows `principalId`, `email`, `name`,

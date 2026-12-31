@@ -1,6 +1,7 @@
 // #1388 wave 4 step 3: runGroupMemberTurn orchestrator (prepare/launch/stream/finish).
 // Never imports server/index.ts.
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
+import type { RoomWork } from "./room-work-asker.ts";
 import { createPrepareGroupMemberTurn, roomAutoText } from "./group-member-turn-prepare.ts";
 import { createLaunchGroupMemberTurn } from "./group-member-turn-launch.ts";
 import { createStreamGroupMemberTurn } from "./group-member-turn-stream.ts";
@@ -31,11 +32,12 @@ export function createRunGroupMemberTurn(host: GroupMemberTurnHost) {
     operation?: any,
     setupRetry = 0,
     heldTurnId?: string,
+    work?: RoomWork,
   ): Promise<boolean> {
     const ctx: any = {
       groupId, threadId, botId, hop, spoken, cardContinuation, onDispatchError,
       isCancelled, onProviderHandshakeStarted, onProviderHandshakeSettled,
-      skillAuthoringClaim, orchestration, operation, setupRetry, heldTurnId,
+      skillAuthoringClaim, orchestration, operation, setupRetry, heldTurnId, work,
       runGroupMemberTurn,
     };
     // #8129 [D-20261215-035]: a member on Auto with words to read (a goal, work

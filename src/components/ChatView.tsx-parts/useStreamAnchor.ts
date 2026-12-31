@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { offscreenAnchorShift } from "@/hooks/use-offscreen-row-anchor";
+import { moveReadingPlace } from "@/lib/reading-place";
 
 /** How far above its end a topic may grow and still move the reader with
  * it: a reader whose view starts within this band of the topic's end (the
@@ -36,7 +37,7 @@ export function useStreamAnchor(
       }
       if (!changes.length || followRef.current) return;
       const shift = offscreenAnchorShift(changes, scroller.scrollTop + STREAM_ANCHOR_BAND);
-      if (shift) scroller.scrollTop += shift;
+      if (shift) moveReadingPlace(scroller, scroller.scrollTop + shift);
     });
     const watch = (node: Node) => {
       if (node instanceof Element && node.matches("[data-stream-segment], [data-stream-earlier]")) resize.observe(node);

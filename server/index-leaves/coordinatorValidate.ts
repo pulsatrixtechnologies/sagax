@@ -1,11 +1,27 @@
 // @ts-nocheck
 /** coordinatorValidate (#1388). Pure move from server/index.ts. */
+import { ROUTE_REFUSAL } from "../../shared/route-refusals.ts";
+import { personGone } from "../people/person-gone.ts";
+import { roomWorkAbandoned } from "../turns/room-work-asker.ts";
 export type Host = Record<string, any>;
+
+/** Work about to go on for a person whose account is gone. In a room, whoever
+ * asked for it, whenever that was: who wrote there since says nothing
+ * (server/turns/room-work-asker.ts). Elsewhere, work of before this start: the
+ * person its tree was opened for, or its root's conversation speaks for. */
+function askedByPersonGone(host: Host, node: HandoffView): boolean {
+  if (node.status === "running" || node.status === "source") return false;
+  const root = node.parentId ? host.coordinator?.node(node.rootId) ?? node : node;
+  if (roomWorkAbandoned(host, node)) return true;
+  if (root.groupId || !(root.createdAt < host.SERVER_STARTED_AT)) return false;
+  return [host.joinPerson(root.threadId), host.turnSpeakers.get(root.threadId)?.principalId].some((person) => personGone(host, person));
+}
 
 export function createCoordinatorValidate(getHost: () => Host): any {
 function coordinatorValidate(node: HandoffView, parent?: HandoffView) {
   const host = getHost();
 
+  if (askedByPersonGone(host, node)) return ROUTE_REFUSAL.sourceGone;
   // A one-way notice that started belongs to its recipient (send_to_bot
   // moves ownership): a later change to the sender's peers or review does
   // not take it back. Its thread and bot must still exist.

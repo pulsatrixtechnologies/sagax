@@ -43,7 +43,10 @@ export const boxes = {
   library: {
     search: [716, 3, 240, 28], view: [792, 48, 56, 28], create: [860, 48, 96, 28],
     recents: [0, 46, 52, 32], pages: [78, 46, 40, 32], chats: [144, 46, 92, 32], scheduled: [262, 46, 48, 32],
-    make: [0, 108, 956, 134],
+    syncEntry: [0, 108, 108, 36], make: [0, 176, 956, 134],
+    syncRepo: [0, 114, 1120, 83], syncList: [0, 213, 1120, 546],
+    syncDetail: [363, 213, 757, 381], syncOptions: [363, 609, 757, 150],
+    syncPage: [384, 630, 715, 32], syncRecords: [384, 674, 715, 32],
   },
   conversationHeader: {
     historyArrows: [20, 10, 76, 36],
@@ -105,13 +108,18 @@ export const boxes = {
     revoke: [153, 116, 110, 44], shareFolder: [12, 172, 251, 44],
   },
   appearanceChoices: {
-    skinMode: [0, 0, 638, 119], chatAccent: [0, 119, 638, 119], botAccent: [0, 237, 638, 44],
-    interfacePresets: [0, 281, 638, 280], classicPalette: [0, 561, 638, 56],
+    skinMode: [0, 0, 616, 56], chatAccent: [0, 56, 616, 56], botAccent: [0, 112, 616, 56],
+    interfacePresets: [0, 168, 638, 280], classicPalette: [0, 448, 638, 56],
   },
   projectTabs: { conversations: [0, 0, 97, 44], creations: [113, 0, 89, 44] },
   creationTools: { search: [0, 0, 748, 44], filters: [0, 54, 280, 44], results: [0, 108, 748, 315] },
   creationFilters: { all: [0, 0, 38, 44], artifact: [44, 0, 93, 44], file: [143, 0, 54, 44], page: [203, 0, 61, 44] },
   creationRow: { open: [0, 0, 560, 62], source: [572, 0, 176, 62] },
+  projectHead: { back: [20, 10, 36, 36], bot: [480, 8, 180, 40], details: [1040, 10, 36, 36], more: [1084, 10, 36, 36] },
+  projectPage: { identity: [0, 0, 960, 120], facts: [0, 132, 960, 24], content: [0, 168, 960, 190], start: [0, 740, 960, 44] },
+  projectFacts: { place: [0, 0, 220, 24], instructions: [226, 0, 100, 24], files: [332, 0, 70, 24], edit: [408, 0, 110, 28] },
+  projectDetails: { instructions: [12, 16, 456, 180], files: [12, 216, 456, 250] },
+  projectList: { title: [0, 0, 960, 32], search: [780, 10, 36, 36], sort: [824, 10, 146, 36], new: [978, 10, 122, 36] },
   applicationGrant: {
     permissions: [32, 12, 86, 44], heading: [32, 64, 638, 32],
     success: [47, 131, 608, 24],
@@ -203,6 +211,17 @@ export const boxes = {
     boardagain: [440, 640, 180, 44],
     boarderror: [300, 580, 460, 56],
     boardretry: [440, 640, 180, 44],
+  },
+  achievementJournal: { filters: [0, 0, 856, 35.5], recent: [0, 47.5, 856, 229.5], categories: [0, 289, 856, 418.5] },
+  achievementFilters: {
+    search: [0, 1, 249.46875, 36], status: [257.46875, 0, 213.21875, 38], reward: [478.6875, 2.5, 108, 33],
+    reset: [594.6875, 10, 63.453125, 18], cardSettings: [666.140625, 3.25, 189.859375, 31.5],
+  },
+  achievementCategories: {
+    summary: [1, 1, 854, 40.5],
+    onboarding: [1, 41.5, 854, 39], productivity: [1, 80.5, 854, 39], power: [1, 119.5, 854, 39],
+    voice: [1, 158.5, 854, 39], claude: [1, 197.5, 854, 39], collaboration: [1, 236.5, 854, 39],
+    streaks: [1, 275.5, 854, 39], mastery: [1, 314.5, 854, 39], tiers: [1, 353.5, 854, 39], secrets: [1, 392.5, 854, 38],
   },
   usageBreakdown: { segments: [303, 14, 299, 24], figures: [14, 86, 588, 58] },
   reviewChoices: {

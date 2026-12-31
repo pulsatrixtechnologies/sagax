@@ -31,6 +31,9 @@ export const ZONE_IDS = [
   "reviewChoices",
   "drawing",
   "projectTabs", "creationTools", "creationFilters", "creationRow",
+  // the project pages of the Grok Bot layout (#11368)
+  "projectHead", "projectPage", "projectFacts", "projectDetails", "projectList",
+  "achievementJournal", "achievementFilters", "achievementCategories",
   "accountEmail", "usageBreakdown", "appAccess", "applicationGrant",
   "appConnections",
 ] as const;

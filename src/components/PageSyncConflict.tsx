@@ -79,7 +79,7 @@ function metaRows(local: string | null, remote: string | null) {
 function MetaFields({ rows, side, name }: { rows: NonNullable<ReturnType<typeof metaRows>>; side: "local" | "remote"; name: string }) {
   return <dl tabIndex={0} aria-label={name} className="max-h-72 flex-1 space-y-3 overflow-auto">{rows.map(row => <div key={row.key}>
     <dt className="text-[13px] text-ink-secondary">{row.key === "title" ? t("pageSync.fieldTitle") : row.key === "kind" ? t("pageSync.fieldFormat") : row.key}</dt>
-    <dd>{!row[side] ? "—" : row.key === "title" ? comparison(row.local, row.remote)(side === "local")
+    <dd>{!row[side] ? <span className="text-ink-secondary">{t("pageSync.fieldEmpty")}</span> : row.key === "title" ? comparison(row.local, row.remote)(side === "local")
       : row.local === row.remote ? row[side] : <mark className={tone(side === "local")}>{row[side]}</mark>}</dd>
   </div>)}</dl>;
 }

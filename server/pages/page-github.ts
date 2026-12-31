@@ -50,8 +50,8 @@ export class GithubPageFolder implements PageRemoteRepository {
     }).catch(() => { throw new PageRequestError("network_error"); });
     if (method === "GET" && response.status === 404 && path.startsWith("/contents/")) return null;
     if (response.status === 401 || response.status === 403) throw new PageRequestError("access_denied");
-    // GitHub redirects a renamed repository. Never follow: the person chose
-    // this name, and another one may take it.
+    // GitHub redirects a renamed repository. Never follow: the setting
+    // holds this name, and another repository may take it.
     if ((response.status >= 300 && response.status < 400) || (response.status === 404 && (method === "PUT" || !path))) {
       throw new PageRequestError("repository_not_found");
     }

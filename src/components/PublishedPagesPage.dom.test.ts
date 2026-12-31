@@ -312,6 +312,16 @@ describe("the published pages page", () => {
     const parts = () => customize.draft.zones.library.order.filter(id => ["syncRepo", "syncList", "syncDetail", "syncOptions"].includes(id));
     act(() => { host.querySelector('[data-ui-movable="syncOptions"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })); });
     expect(parts()).toEqual(["syncRepo", "syncList", "syncOptions", "syncDetail"]);
+    // a card dropped on the comparison goes to its column; an inner card stays in it
+    const drag = (from: string, to: string) => {
+      const dataTransfer = new DataTransfer();
+      for (const [type, id] of [["dragstart", from], ["dragover", to], ["drop", to], ["dragend", from]]) {
+        act(() => { host.querySelector(`[data-ui-movable="${id}"]`)!.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer })); });
+      }
+      return [...host.querySelectorAll("[data-ui-movable^=sync]")].map(node => node.getAttribute("data-ui-movable")).filter(id => parts().includes(id!));
+    };
+    expect(drag("syncRepo", "syncDetail")).toEqual(["syncList", "syncOptions", "syncDetail", "syncRepo"]);
+    expect(drag("syncDetail", "syncOptions")).toEqual(["syncList", "syncDetail", "syncOptions", "syncRepo"]);
     await click(host.querySelector('[data-ui-movable-hide="syncDetail"]'));
     expect(host.querySelector("[data-sync-detail]")).toBeNull();
     act(() => customize.cancel());
@@ -371,6 +381,14 @@ describe("the published pages page", () => {
       ["Title", "List for Monday", "Format", "Text (Markdown)"], ["Title", "List for Friday", "Format", "Presentation"],
     ]);
     expect(fields.map(list => [...list.querySelectorAll("mark")].map(mark => mark.textContent))).toEqual([["Monday", "Text (Markdown)"], ["Friday", "Presentation"]]);
+  });
+
+  it("says in a word that an entry is empty", async () => {
+    myPages = [live()];
+    conflict = { pageId: live().id, path: "meta.json", local: '{"title":"List","kind":"markdown"}', remote: '{"kind":"markdown"}' };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    expect([...host.querySelectorAll("[data-sync-detail] dl")].map(list => list.querySelector("dd")!.textContent)).toEqual(["List", "Empty"]);
   });
 
   it.each([

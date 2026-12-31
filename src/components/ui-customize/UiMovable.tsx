@@ -67,8 +67,10 @@ export function stepMovable(api: UiCustomizeApi, zoneId: ZoneId, id: string, del
 }
 
 /** Drag and drop inside one zone: the dragged item takes the place of the
- * one it is dropped on. */
-export function movableDragProps(api: UiCustomizeApi, zoneId: ZoneId, id: string) {
+ * one it is dropped on. `list` holds the ids drawn beside this one: a drop
+ * from that list ends here. Any other one also reaches the block around it,
+ * which holds the dragged item in its own list. */
+export function movableDragProps(api: UiCustomizeApi, zoneId: ZoneId, id: string, list?: readonly string[]) {
   return {
     draggable: true,
     onDragStart: (event: DragEvent) => {
@@ -93,8 +95,7 @@ export function movableDragProps(api: UiCustomizeApi, zoneId: ZoneId, id: string
         : (api.dragging?.zoneId === zoneId ? api.dragging.id : null);
       api.setDragging(null);
       if (!fullFrom) return;
-      // taken here: a parent of the same zone must not move it again
-      event.stopPropagation();
+      if (fullFrom === id || list?.includes(fullFrom)) event.stopPropagation();
       if (fullFrom === id) return;
       const toIndex = api.draft.zones[zoneId].order.indexOf(id);
       if (toIndex < 0) return;
@@ -159,7 +160,7 @@ export function UiMovable({
     }
   };
 
-  const dragProps = movableDragProps(api, zoneId, id);
+  const dragProps = movableDragProps(api, zoneId, id, list);
 
   return (
     <span

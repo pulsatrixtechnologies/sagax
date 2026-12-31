@@ -29,8 +29,11 @@ function revision(repository: string, conflict: SyncConflict) {
 
 type Failure = PageRequestError["code"] | "busy" | "github_disconnected" | "sync_failed" | ChoiceError["code"];
 class ChoiceError extends Error {
-  constructor(readonly code: "stale_choice" | "missing_metadata" | "inactive_file") {
+  readonly code: "stale_choice" | "missing_metadata" | "inactive_file";
+
+  constructor(code: ChoiceError["code"]) {
     super(code);
+    this.code = code;
   }
 }
 

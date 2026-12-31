@@ -3085,9 +3085,10 @@
   flex: none;
   background: var(--color-sidebar);
 }
-/* A header on several rows in Customize sits on the light chat ground
-   (#9989), so it keeps the page's inks. The Claude layout is #11450. */
-[data-skin="pulsatrix-light"] .content-topbar:where(:not([data-title-second-row]), [data-interface-layout="claude"] *) {
+/* A header on the light page ground keeps the page's inks: one on several
+   rows in Customize (#9989), and the Claude layout's, whose bar is light
+   (layout-claude.css) except on a page header (#11450). */
+[data-skin="pulsatrix-light"] .content-topbar:where([data-page-header], :not([data-title-second-row], [data-interface-layout="claude"] *)) {
   --color-ink: var(--color-sidebar-ink);
   --color-ink-secondary: var(--color-sidebar-ink-secondary);
   --color-ink-tertiary: var(--color-sidebar-ink-secondary);

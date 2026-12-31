@@ -483,16 +483,30 @@
   /* Customize: the line under the box wraps between its grips and eyes */
   &[data-ui-customize="1"],
   & [data-ui-customize="1"] {
+    & .content-topbar[data-chat-header-bar][data-title-second-row] {
+      padding-block: 8px;
+    }
+    & [data-retro-role="bot"] [data-message-bar]:not(.basis-full) {
+      margin-top: 0;
+    }
+    /* the home: its title shows, and what is under the box clears its rows */
+    & [data-greeting-host] [data-chat-breadcrumb] {
+      opacity: 1;
+    }
+    & [data-chat-column] {
+      --home-under: max(13.4rem, var(--home-dock-pad, 0px));
+    }
     /* A second line hangs in the free space at the window's foot, so the
        box above it stays where it was. */
-    & [data-composer-under-row] {
-      --under-spare: max(0px, var(--composer-bottom-space, 39px) - 8px);
+    & :is([data-composer-drop="below"]:has(> [data-composer-under-row]), [data-composer-customize] > [data-composer-under-row]) {
+      --under-spare: max(0px, var(--composer-bottom-space, 39px) - 4px);
       min-height: calc(34px + var(--under-spare));
       margin-bottom: calc(-1 * var(--under-spare));
+      align-items: flex-start;
     }
     & [data-composer-under-row] > div {
       flex-wrap: wrap;
-      row-gap: 2px;
+      row-gap: 6px;
     }
     & [data-composer-context] {
       flex: none;

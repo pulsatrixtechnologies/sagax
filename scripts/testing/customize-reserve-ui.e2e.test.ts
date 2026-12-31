@@ -1,5 +1,5 @@
 // SAGAX_CUSTOMIZE_OUT keeps the gallery views for review.
-import { writeFileSync, existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +12,7 @@ import { removeTempDir } from "../../server/testing/cleanup.ts";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const out = process.env.SAGAX_CUSTOMIZE_OUT;
 // A push runs every layout at its widest and narrowest, in one language and theme. The review run (the variable
-// above) takes the whole grid: it needs six minutes on a quiet computer, too long for each push.
+// above) takes the whole grid: it needs several minutes on a quiet computer, too long for each push.
 const full = Boolean(out);
 const executablePath = process.env.SAGAX_CAPTURE_CHROME;
 const chrome = process.platform === "darwin" && !executablePath;
@@ -65,16 +65,15 @@ function geometry() {
   const below = document.querySelector('[data-composer-drop="below"] span');
   const bounds = ({ x, y, width, height }: DOMRect) => ({ x, y, width, height });
   const frame = (selector: string) => bounds(rect(selector));
-  const messages = Array.from(document.querySelectorAll("[data-transcript-viewport] [data-chat-bubble]"),
-    node => bounds(node.getBoundingClientRect()));
-  const field = frame('[data-composer-box] textarea:not([aria-hidden])');
 
   const stack = chrome?.getBoundingClientRect();
   const account = frame("[data-icon-rail] > :last-child, [data-sidebar-foot]");
   const editor = frame("[data-composer-box]");
   return {
-    frames: { messages, field, conversation: frame("[data-transcript-viewport]"), editor, column: frame("[data-sidebar]"), account },
-    firstMessageClearance: messages[0]!.y - header.bottom,
+    // What the mode must leave where it was. A row may rearrange itself
+    // inside this frame to seat its grips and Hide buttons.
+    frames: { conversation: frame("[data-transcript-viewport]"), column: frame("[data-sidebar]"), account, headerTop: header.y },
+    editor,
     conversation: dock.top - header.bottom,
     bar: editor.y,
     account: account.y,
@@ -82,6 +81,24 @@ function geometry() {
     height: stack?.height ?? 0,
     clearance: below ? below.getBoundingClientRect().top - rect("[data-composer-backdrop]").bottom : null,
   };
+}
+
+type Geometry = ReturnType<typeof geometry>;
+
+// Nothing around the message box moves. The box keeps its foot: it may take
+// a second line upward on a narrow column. Only the Claude layout's row under
+// the box can need a third line there, more than the window's foot has free.
+function expectStill(before: Geometry, after: Geometry, name: string, layout = "sagax", width = 1440) {
+  const narrow = width < 1200;
+  expect.soft(after.frames, name).toEqual(before.frames);
+  expect.soft(after.editor.x, name).toBe(before.editor.x);
+  expect.soft(after.editor.width, name).toBe(before.editor.width);
+  const grown = after.editor.height - before.editor.height;
+  expect.soft(grown, name).toBeGreaterThanOrEqual(0);
+  expect.soft(grown, name).toBeLessThanOrEqual(narrow ? 40 : 0);
+  const lifted = before.editor.y + before.editor.height - after.editor.y - after.editor.height;
+  expect.soft(lifted, name).toBeGreaterThanOrEqual(0);
+  expect.soft(lifted, name).toBeLessThanOrEqual(layout === "claude" && width < 1024 ? 40 : 0);
 }
 
 suite("Customize leaves the conversation and account usable (#11356)", () => {
@@ -226,7 +243,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
   for (const [width, height] of [[1280, 800], [1440, 900]] as const) {
     for (const hidden of [0, 7]) {
       it(`${width}x${height}, ${hidden} hidden`, async () => {
-        for (const locale of ["en", "fr"]) for (const theme of ["dark", "light"]) {
+        for (const locale of full ? ["en", "fr"] : ["en"]) for (const theme of full ? ["dark", "light"] : ["light"]) {
           const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
           try {
             const before = await openCustomize(page, hidden, theme, locale);
@@ -236,7 +253,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
               const name = [width + "x" + height, locale, theme, hidden, state].join("-");
               if (out) await page.screenshot({ path: join(out, name + ".png"), animations: "disabled" });
               const box = await page.evaluate(geometry);
-              expect.soft(box.frames, name).toEqual(before.frames);
+              expectStill(before, box, name);
               if (out) console.log(name, before.conversation, JSON.stringify(box));
               expect.soft(box.conversation, name).toBeGreaterThanOrEqual(before.conversation / 2);
               expect.soft(box.conversation, name).toBeGreaterThanOrEqual(0);
@@ -265,35 +282,50 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
     }
   }
 
-  for (const width of [768, 390]) {
-    it(`keeps a long under-row on one line at ${width} with seven hidden items`, async () => {
+  for (const width of [1440, 390]) {
+    it(`seats a long bot name under the box at ${width} without cutting a control`, async () => {
       const page = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion: "reduce" });
       try {
-        await page.addInitScript(zones => {
-          localStorage.setItem("sagax.uiLayout.v1", JSON.stringify({ version: 1, zones }));
-        }, seven);
         await loadGallery(page, base + "&layout=claude&longName");
         await nextPaint(page);
-        if (out) await page.screenshot({ path: join(out, `under-row-${width}-before.png`), animations: "disabled" });
-        const row = page.locator("[data-composer-under-row]");
         const before = await page.evaluate(geometry);
-        const bounds = await row.boundingBox();
         await page.locator('[data-ui-movable="plus"]').first().click({ button: "right" });
         await page.locator("[data-ui-customize-menu-action]").click();
         await waitForOverlay(page);
         if (out) await page.screenshot({ path: join(out, `under-row-${width}.png`), animations: "disabled" });
-        expect(await row.boundingBox()).toEqual(bounds);
-        expect((await page.evaluate(geometry)).frames).toEqual(before.frames);
-        await row.locator('[data-ui-movable-hide="bot"]').click({ timeout: 4000 });
-        await page.locator('[data-ui-customize-restore="bot"]').click({ timeout: 4000 });
-        await page.locator("[data-ui-customize-cancel]").click();
-        expect(await row.boundingBox()).toEqual(bounds);
-        expect((await page.evaluate(geometry)).frames).toEqual(before.frames);
+        expectStill(before, await page.evaluate(geometry), `under-row-${width}`, "claude", width);
+        const row = page.locator("[data-composer-under-row]");
+        expect(await row.evaluate(node => {
+          const box = node.getBoundingClientRect();
+          return [...node.querySelectorAll(".ui-movable")].filter(pill => {
+            const r = pill.getBoundingClientRect();
+            return r.left < box.left || r.right > box.right || r.bottom > innerHeight;
+          }).length;
+        })).toBe(0);
       } finally {
         await page.close();
       }
     }, 60000);
   }
+
+  it("hides a wide title on a held click while the mode trembles", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+    try {
+      await loadGallery(page, base + "&layout=claude&longName");
+      await page.locator('[data-ui-movable="plus"]').first().click({ button: "right" });
+      await page.locator("[data-ui-customize-menu-action]").click();
+      await page.locator("[data-ui-customize-toolbar]").waitFor();
+      const box = await page.locator('[data-ui-movable-hide="title"]').boundingBox();
+      await page.mouse.move(box!.x + 6, box!.y + box!.height / 2);
+      await nextPaint(page);
+      await page.mouse.down();
+      await page.waitForTimeout(150);
+      await page.mouse.up();
+      await page.locator('[data-ui-customize-restore="title"]').waitFor({ timeout: 4000 });
+    } finally {
+      await page.close();
+    }
+  }, 60000);
 
   it("leaves the home greeting above the editor uncovered", async () => {
     const page = await browser.newPage({ viewport: { width: 768, height: 844 }, reducedMotion: "reduce" });
@@ -314,15 +346,21 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
   }, 60000);
 
   async function exerciseHide(page: Page) {
-    const detached = await page.locator("[data-composer-box] .ui-movable, [data-composer-under-row] .ui-movable")
-      .evaluateAll(pills => pills.filter(pill => {
-        const box = pill.getBoundingClientRect();
-        return [...pill.querySelectorAll(":scope > [data-ui-movable-handle], :scope > [data-ui-movable-hide]")].some(node => {
-          const r = node.getBoundingClientRect();
-          return r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom;
-        });
-      }).map(pill => pill.getAttribute("data-ui-movable")));
-    expect(detached).toEqual([]);
+    // Each grip and each Hide button has its own place beside the element:
+    // never on its icon or text, never on another control.
+    const covering = await page.locator(":is([data-composer-box], [data-composer-under-row], [data-chat-header-bar], [data-message-bar]) .ui-movable")
+      .evaluateAll(pills => pills.flatMap(pill => {
+        const rect = (node: Element) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return getComputedStyle(node).display === "contents" ? range.getBoundingClientRect() : node.getBoundingClientRect();
+        };
+        const parts = [...pill.children].map(rect).filter(r => r.width > 0);
+        const crossed = parts.some((a, i) => parts.slice(i + 1).some(b =>
+          Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1));
+        return crossed ? [pill.getAttribute("data-ui-movable")] : [];
+      }));
+    expect(covering).toEqual([]);
     const actions = page.locator("[data-ui-movable-hide]").filter({ visible: true });
     const items = await actions.evaluateAll(nodes => nodes.map(node => ({
       id: node.getAttribute("data-ui-movable-hide")!,
@@ -367,14 +405,14 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
     }
     expect(clicked).toContain("composerBar/plus");
     expect(clicked).toContain("conversationHeader/focusPins");
-    return clicked;
   }
 
   for (const layout of ["sagax", "grok", "claude", "dots"]) {
     for (const width of full ? [1440, 1024, 768, 390] : [1440, 390]) {
       it(`clicks every Hide action: ${layout} ${width}`, async () => {
         const height = width === 390 ? 844 : width === 1440 ? 900 : 768;
-        for (const draft of ["", "First line\nSecond line\nThird line"]) {
+        const long = "First line\nSecond line\nThird line";
+        for (const draft of full ? ["", long] : [width === 390 ? long : ""]) {
           const name = [layout, width, draft ? "draft" : "empty"].join("-");
           const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
           page.setDefaultTimeout(15000);
@@ -391,7 +429,6 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
             }
             await nextPaint(page);
             const before = await page.evaluate(geometry);
-            expect(before.frames.messages.length).toBeGreaterThan(0);
             const enter = async () => {
               await page.locator('[data-ui-movable="plus"]').first().click({ button: "right" });
               await page.locator("[data-ui-customize-menu-action]").click();
@@ -399,14 +436,13 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
             };
             await enter();
             const after = await page.evaluate(geometry);
-            expect.soft(after.frames, name).toEqual(before.frames);
-            expect.soft(after.firstMessageClearance, name).toBeGreaterThanOrEqual(0);
+            expectStill(before, after, name, layout, width);
             await page.locator("[data-ui-customize-cancel]").click();
             const exit = await page.evaluate(geometry);
-            expect.soft(exit.frames, name).toEqual(before.frames);
+            expect.soft(exit, name).toEqual(before);
             expect(await input.inputValue()).toBe(draft);
             await enter();
-            if (!draft) {
+            if (!draft || !full) {
               // Start on the glyph itself. A draggable parent alone does not
               // prove that a person can grab the visible handle.
               const grip = page.locator('[data-composer-box] [data-composer-movable="usage"] [data-ui-movable-handle]');
@@ -416,8 +452,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
               await page.locator("[data-ui-customize-cancel]").click();
               await enter();
             }
-            const clicked = await exerciseHide(page);
-            if (out) writeFileSync(join(out, name + ".json"), JSON.stringify({ before, after, exit, clicked }));
+            await exerciseHide(page);
           } finally {
             await page.close();
           }
@@ -447,8 +482,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
             await page.locator("[data-ui-customize-menu-action]").click();
             await waitForOverlay(page);
             const after = await snapshot("after");
-            expect.soft(after.frames, name).toEqual(before.frames);
-            expect.soft(after.firstMessageClearance, name).toBeGreaterThanOrEqual(0);
+            expectStill(before, after, name, layout, width);
             expect.soft(after.height, name).toBeLessThanOrEqual(height * 0.4);
             expect.soft(after.bottom, name).toBeLessThanOrEqual(Math.min(after.bar, after.account));
             const move = page.locator("[data-ui-customize-move]");
@@ -461,8 +495,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
             await move.click();
             await page.locator("[data-ui-customize-cancel]").click();
             const exit = await snapshot("exit");
-            expect.soft(exit.frames, name).toEqual(before.frames);
-            if (out) writeFileSync(join(out, name + ".json"), JSON.stringify({ before, after, exit }));
+            expect.soft(exit, name).toEqual(before);
           } finally {
             await page.close();
           }

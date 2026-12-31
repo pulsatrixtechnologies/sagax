@@ -92,6 +92,19 @@ function useChatHeaderFit({
     const element = headerRef.current;
     if (!element) return;
     const start = element.querySelector<HTMLElement>("[data-chat-header-start]");
+    // The rows the bar gains float over the thread. A bar in the flow takes
+    // them back with a margin; the thread gets as much room above its first
+    // message, already scrolled past, so nothing moves and the messages
+    // under the rows can still be reached by scrolling.
+    const float = (extra = customizeActive ? element.offsetHeight - normalHeight.current : 0) => {
+      const thread = element.parentElement?.querySelector("[data-transcript-viewport]");
+      const before = parseFloat(element.style.marginBottom || "0");
+      if (before === -extra) return;
+      const top = (thread?.scrollTop ?? 0) + Math.max(0, extra) - Math.max(0, -before);
+      element.style.marginBottom = extra ? `${-extra}px` : "";
+      element.parentElement?.style.setProperty("--header-extra-rows", `${Math.max(0, extra)}px`);
+      if (thread) thread.scrollTop = top;
+    };
     const publish = () => {
       const width = element.clientWidth;
       // #8498: at narrow widths the centered pill covered the right controls
@@ -146,9 +159,7 @@ function useChatHeaderFit({
       } else {
         clearTitleInsets(centerEl);
       }
-      // Where the bar is in the flow, whatever it gains or loses in the
-      // mode is taken back here, so the thread under it stays put.
-      element.style.marginBottom = customizeActive ? `${normalHeight.current - element.offsetHeight}px` : "";
+      float();
     };
     publish();
     if (typeof ResizeObserver === "undefined") return;
@@ -156,6 +167,7 @@ function useChatHeaderFit({
     // observer delivery so the resize cannot feed back into the same frame.
     let frame = 0;
     const observer = new ResizeObserver(() => {
+      float(); // before this frame paints: it changes no observed size
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(publish);
     });
@@ -168,7 +180,7 @@ function useChatHeaderFit({
       observer.disconnect();
       element.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
       element.removeAttribute("data-title-second-row");
-      element.style.marginBottom = "";
+      float(0);
       const centerEl = element.querySelector<HTMLElement>("[data-chat-header-center]");
       if (centerEl) clearTitleInsets(centerEl);
     };

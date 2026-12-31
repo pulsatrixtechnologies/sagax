@@ -47,7 +47,7 @@ import { viewerBotsReadOnly, viewerCanCreateBots } from "@/lib/viewer";
 import { isProfilePage } from "@/lib/profile-views";
 import { botsReadOnlyText } from "@/lib/permissions";
 import { ModelWindowHost } from "@/components/ModelWindowHost";
-import { ChatNotice } from "@/components/ChatErrorBanner";
+import { ChatNotice, ChatStandingNotice } from "@/components/ChatErrorBanner";
 import { TeamBotFromThreadHost } from "@/components/TeamBotFromThreadDialog";
 import { ProfileRoomPanel } from "@/components/GroupView.tsx-parts/ProfileRoomPanel";
 import { ForeignRoutinePanel } from "@/components/routines/ScopedRoutinePanel";
@@ -211,7 +211,7 @@ export function ShellLayout(shell: ShellNavigation) {
           <main className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-app text-ink-secondary">
             <WindowDragStrip />
             {/* a chat link opened with no bots here still says it found nothing */}
-            <div className="w-full max-w-md"><ChatNotice notice={state.notice} /></div>
+            <div className="w-full max-w-md"><ChatStandingNotice notice={state.standingNotice} /><ChatNotice notice={state.notice} /></div>
             <BotIcon size={28} aria-hidden />
             <div className="text-center">
               <div className="text-[15px] text-ink">{t("app.empty.title")}</div>

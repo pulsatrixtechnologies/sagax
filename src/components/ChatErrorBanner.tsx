@@ -1,7 +1,9 @@
 import { X } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { useNetworkOnline } from "@/lib/drafts";
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
+import { useChatColumnClass } from "@/lib/chat-bubble-width";
+import { cn } from "@/lib/cn";
 import { connectionNotices } from "@/lib/notification-preferences";
 import { isDeployOutageQuiet } from "@/lib/deploy-reconnect";
 import { plainErrorLine } from "@/lib/plain-error";
@@ -11,25 +13,32 @@ import type { AppState } from "@/state/store";
 // conversation. The messages show as they are; being offline has its own
 // line (ChatStaleBanner).
 
-function observeNotice(element: HTMLDivElement | null, shown?: () => void) {
-  if (!element || !shown) return;
-  let inView = false;
-  const check = () => {
-    if (!inView || document.hidden || !element.isConnected) return;
-    cleanup();
-    shown();
-  };
-  const observer = new IntersectionObserver(([entry]) => {
-    inView = entry.isIntersecting;
-    check();
-  });
-  const cleanup = () => {
-    observer.disconnect();
-    document.removeEventListener("visibilitychange", check);
-  };
-  document.addEventListener("visibilitychange", check);
-  observer.observe(element);
-  return cleanup;
+/** One notice, as wide as the conversation's own column. */
+function NoticeLine({ children, onDismiss }: { children: ReactNode; onDismiss?: () => void }) {
+  return (
+    <div className="w-full px-5">
+      <div className={useChatColumnClass()}>
+        <div role="status" className="mb-2 flex items-start gap-2 rounded-lg border border-hairline/40 bg-panel px-3 py-2 text-[13px] text-ink-secondary">
+          <div className="min-w-0 flex-1 break-words">{children}</div>
+          {onDismiss && <DismissButton onDismiss={onDismiss} className="hover:text-ink" />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DismissButton({ onDismiss, className }: { onDismiss: () => void; className: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onDismiss}
+      aria-label={t("chat.error.dismiss")}
+      title={t("chat.error.dismiss")}
+      className={cn("relative shrink-0 rounded p-0.5 touch:after:absolute touch:after:-inset-3.5", className)}
+    >
+      <X size={13} />
+    </button>
+  );
 }
 
 /** The chat and room notice line: a thread or bot reference that no longer
@@ -37,19 +46,22 @@ function observeNotice(element: HTMLDivElement | null, shown?: () => void) {
 export function ChatNotice({ notice }: { notice: AppState["notice"] }) {
   if (!notice) return null;
   return (
-    <div className="w-full px-5" ref={notice.kind === "note" && notice.onShown
-      ? (element) => observeNotice(element, notice.onShown) : undefined}>
-      <div role="status" className="mb-2 rounded-lg border border-hairline/40 bg-panel px-3 py-2 text-[13px] text-ink-secondary">
-        {notice.kind === "steer-images"
-          ? t("composer.queued.steerImagesHeld")
-          : notice.kind === "note"
-            ? notice.text
-            : notice.kind === "bot-gone"
-              ? t("thread.botGone")
-              : notice.botName ? t("thread.goneShowing", { name: notice.botName }) : t("thread.gone")}
-      </div>
-    </div>
+    <NoticeLine>
+      {notice.kind === "steer-images"
+        ? t("composer.queued.steerImagesHeld")
+        : notice.kind === "note"
+          ? notice.text
+          : notice.kind === "bot-gone"
+            ? t("thread.botGone")
+            : notice.botName ? t("thread.goneShowing", { name: notice.botName }) : t("thread.gone")}
+    </NoticeLine>
   );
+}
+
+/** The same line for a notice the person must close. It has its own place in
+ * the store, so a passing notice shows beside it and neither is lost. */
+export function ChatStandingNotice({ notice }: { notice: AppState["standingNotice"] }) {
+  return notice && <NoticeLine onDismiss={notice.dismiss}>{notice.text()}</NoticeLine>;
 }
 
 /** Calm line while the live stream is down for a short deploy restart.
@@ -102,15 +114,7 @@ export function ChatErrorBanner({ message, onDismiss }: { message: string | null
           <p>{plain ?? message}</p>
           {plain && <details className="mt-1 text-[12px] text-ink-secondary"><summary className="cursor-pointer">{t("chat.error.details")}</summary><p dir="auto" className="mt-1 break-words">{message}</p></details>}
         </div>
-        <button
-          type="button"
-          onClick={onDismiss}
-          aria-label={t("chat.error.dismiss")}
-          title={t("chat.error.dismiss")}
-          className="shrink-0 rounded p-0.5 hover:bg-danger/10"
-        >
-          <X size={13} />
-        </button>
+        <DismissButton onDismiss={onDismiss} className="hover:bg-danger/10" />
       </div>
     </div>
   );

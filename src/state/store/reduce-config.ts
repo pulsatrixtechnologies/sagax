@@ -46,8 +46,11 @@ export function reduceConfig(state: AppState, action: Action, _reduce: ReduceFn)
       };
     // bot settings, the computer panel, and app settings share the right slot
     case "notice":
+      // `only`: a timer takes down its own notice, never the one that replaced it
       if (action.only && state.notice !== action.only) return state;
       return { ...state, notice: action.notice };
+    case "standingNotice":
+      return { ...state, standingNotice: action.notice };
   }
   return undefined;
 }

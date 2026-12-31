@@ -2,7 +2,6 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ChatNotice } from "@/components/ChatErrorBanner";
 import type { FoldLiveFrameCtx } from "./fold-live-frame";
 import { productInsightsActivationNotice } from "../../../server/insights/events-store";
 import type { DispatchEnv } from "./dispatch-types";
@@ -17,20 +16,15 @@ const frame = {
 const RECEIPT = ["/api/insights/notice-shown", { method: "POST" }];
 
 let post: ReturnType<typeof vi.fn>;
-let visible: (value: boolean) => void;
+let unmount: (() => void) | undefined;
 beforeEach(() => {
   vi.useFakeTimers();
   post = vi.fn().mockResolvedValue({});
   vi.stubGlobal("fetch", post);
-  vi.stubGlobal("IntersectionObserver", class {
-    constructor(cb: (entries: { isIntersecting: boolean }[]) => void) {
-      visible = (value) => cb([{ isIntersecting: value }]);
-    }
-    observe() {}
-    disconnect() {}
-  });
 });
 afterEach(() => {
+  unmount?.();
+  unmount = undefined;
   delete (window as { ogb?: unknown }).ogb;
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -61,19 +55,34 @@ function webBanner() {
   return made;
 }
 
-/** Draws the line the page dispatched, scrolls it into view, and cleans up. */
-function look(action: Action | undefined, check: () => void) {
-  if (action?.type !== "notice" || !action.notice) throw new Error("No in-app notice");
+/** The page with the store's own notice state and timers behind it, drawn as
+ * the chat draws it. */
+async function store() {
+  vi.stubGlobal("Notification", { permission: "denied" });
+  const { dispatch, receive } = await page();
+  const { dispatchRoutinesEffects } = await import("./dispatch-routines");
+  const { reduceConfig } = await import("./reduce-config");
+  const { ChatNotice, ChatStandingNotice } = await import("@/components/ChatErrorBanner");
+  let state = { notice: null, standingNotice: null } as AppState;
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
-  try {
-    act(() => root.render(createElement(ChatNotice, { notice: action.notice as AppState["notice"] })));
-    expect(host.querySelector('[role="status"]')?.textContent).toContain("Usage is recorded.");
-    check();
-  } finally {
-    act(() => root.unmount());
-    host.remove();
-  }
+  unmount = () => { act(() => root.unmount()); host.remove(); };
+  const rawDispatch = (action: Action) => {
+    state = reduceConfig(state, action, (same) => same) ?? state;
+    act(() => root.render(createElement("div", null,
+      createElement(ChatStandingNotice, { notice: state.standingNotice }),
+      createElement(ChatNotice, { notice: state.notice }))));
+  };
+  dispatch.mockImplementation((action) => {
+    rawDispatch(action);
+    dispatchRoutinesEffects(action, { rawDispatch } as unknown as DispatchEnv);
+  });
+  return {
+    dispatch, receive, redraw: () => rawDispatch({ type: "error", message: null }),
+    lines: () => [...host.querySelectorAll('[role="status"]')].map((line) => line.textContent),
+    button: () => host.querySelector("button"),
+    close: () => act(() => host.querySelector("button")!.click()),
+  };
 }
 
 it("in the desktop app, goes through the shell and confirms only once the system showed it", async () => {
@@ -91,28 +100,48 @@ it("in the desktop app, goes through the shell and confirms only once the system
   expect(dispatch).not.toHaveBeenCalled();
 });
 
-it("a banner the system refused becomes the in-app line, unconfirmed until it is in view", async () => {
+const line = { type: "standingNotice", notice: { text: expect.any(Function), dismiss: expect.any(Function) } };
+
+it("a banner the system refused becomes the in-app line, unconfirmed", async () => {
   const { answer } = shell();
   const { dispatch, receive } = await page();
   receive();
   answer(false);
-  expect(dispatch).toHaveBeenCalledTimes(1);
+  expect(dispatch.mock.calls).toEqual([[line]]);
   expect(post).not.toHaveBeenCalled();
-  look(dispatch.mock.calls[0]![0], () => {
-    visible(false);
-    vi.advanceTimersByTime(60_000);
-    expect(post).not.toHaveBeenCalled();
-    expect(dispatch).toHaveBeenCalledTimes(1);
-    visible(true);
-    visible(true);
-    expect(post.mock.calls).toEqual([RECEIPT]);
-    vi.advanceTimersByTime(5_999);
-    expect(dispatch).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(1);
-    expect(dispatch.mock.calls.slice(1)).toEqual([[
-      { type: "notice", notice: null, only: (dispatch.mock.calls[0]![0] as { notice: unknown }).notice },
-    ]]);
-  });
+});
+
+it("the line stays, unconfirmed, until the person closes it: closing confirms and it never comes back", async () => {
+  const { receive, lines, button, close } = await store();
+  receive();
+  vi.advanceTimersByTime(3_600_000);
+  receive(); // a reconnect while it is up draws no second one
+  expect(lines()).toEqual(["Insights. Usage is recorded."]);
+  expect(post).not.toHaveBeenCalled();
+  expect(button()!.type).toBe("button");
+  expect(button()!.getAttribute("aria-label")).toBe("Dismiss");
+  close();
+  expect(lines()).toEqual([]);
+  expect(post.mock.calls).toEqual([RECEIPT]);
+  receive();
+  expect(lines()).toEqual([]);
+});
+
+it.each([
+  ["the server cannot be reached", () => Promise.reject(new Error("offline"))],
+  ["the server could not save it (503)", async () => ({ ok: false, status: 503 })],
+  ["a device with no account (403)", async () => ({ ok: false, status: 403 })],
+])("closing works when %s: no error, and the receipt goes again at the next repeat", async (_name, answer) => {
+  const { dispatch, receive, lines, close } = await store();
+  post.mockImplementationOnce(answer);
+  receive();
+  close();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(lines()).toEqual([]);
+  expect(dispatch.mock.calls.filter(([action]) => action.type === "error")).toEqual([]);
+  receive();
+  expect(lines()).toEqual([]);
+  expect(post.mock.calls).toEqual([RECEIPT, RECEIPT]);
 });
 
 it.each([
@@ -130,12 +159,8 @@ it.each([
   // unseen: a reconnect brings the line back, never a second banner
   receive();
   expect(banners()).toBe(1);
-  expect(dispatch).toHaveBeenCalledTimes(2);
+  expect(dispatch.mock.calls).toEqual([[line], [line]]);
   expect(post).not.toHaveBeenCalled();
-  look(dispatch.mock.calls[1]![0], () => {
-    visible(true);
-    expect(post.mock.calls).toEqual([RECEIPT]);
-  });
 });
 
 it("a lost receipt is sent again at the next repeat, without showing the notice again", async () => {
@@ -152,71 +177,39 @@ it("a lost receipt is sent again at the next repeat, without showing the notice 
   expect(dispatch).not.toHaveBeenCalled();
 });
 
-it("with permission denied, uses the in-app line at once", async () => {
-  vi.stubGlobal("Notification", { permission: "denied" });
-  const { dispatch, receive } = await page();
-  receive();
-  expect(dispatch).toHaveBeenCalledTimes(1);
-  look(dispatch.mock.calls[0]![0], () => {
-    visible(true);
-    expect(post).toHaveBeenCalledTimes(1);
-  });
-});
-
-it("says the notice in the interface language, and a text this page does not know as the server wrote it", async () => {
-  vi.stubGlobal("Notification", { permission: "denied" });
-  const { dispatch, receive } = await page();
+it("says the notice in the interface language, also when it changes, and a text this page does not know as the server wrote it", async () => {
+  const { receive, lines, button, redraw } = await store();
   const { loadLocale } = await import("@/lib/i18n");
   const known = { ...frame, notification: productInsightsActivationNotice() };
-  const lastText = () => {
-    const action = dispatch.mock.lastCall![0];
-    return action.type === "notice" && action.notice?.kind === "note" ? action.notice.text : undefined;
-  };
   try {
     receive(known);
-    expect(lastText()).toBe(`${known.notification.title}. ${known.notification.body}`);
+    expect(lines()).toEqual([`${known.notification.title}. ${known.notification.body}`]);
     await loadLocale("fr");
-    receive(known);
-    expect(lastText()).toMatch(/^L'analytique produit est activée\. Des événements .* après 7 jours\.$/);
+    redraw();
+    expect(lines()[0]).toMatch(/^L'analytique produit est activée\. Des événements .* après 7 jours\.$/);
+    expect(button()!.getAttribute("aria-label")).toBe("Fermer");
     receive({ ...known, notification: { ...known.notification, body: "Something else is recorded." } });
-    expect(lastText()).toBe("Product insights are on. Something else is recorded.");
+    expect(lines()).toEqual(["Product insights are on. Something else is recorded."]);
   } finally {
     await loadLocale("en");
   }
 });
 
-/** The page with the store's own notice state and timers behind it. */
-async function store() {
-  vi.stubGlobal("Notification", { permission: "denied" });
-  const { dispatch, receive } = await page();
-  const { dispatchRoutinesEffects } = await import("./dispatch-routines");
-  const { reduceConfig } = await import("./reduce-config");
-  let state = { notice: null } as AppState;
-  const rawDispatch = (action: Action) => { state = reduceConfig(state, action, (same) => same) ?? state; };
-  dispatch.mockImplementation((action) => {
-    rawDispatch(action);
-    dispatchRoutinesEffects(action, { rawDispatch } as unknown as DispatchEnv);
-  });
-  return { dispatch, receive, notice: () => state.notice };
-}
-
-it("an earlier notice's timer leaves the unseen line in place", async () => {
-  const { dispatch, receive, notice } = await store();
-  dispatch({ type: "notice", notice: { kind: "note", botName: null, text: "Earlier" } });
+it("shows beside a passing notice, before or after it: neither is lost", async () => {
+  const { dispatch, receive, lines, close } = await store();
+  const note = (text: string) => dispatch({ type: "notice", notice: { kind: "note", botName: null, text } });
+  note("Earlier");
   vi.advanceTimersByTime(3_000);
   receive();
-  vi.advanceTimersByTime(60_000);
-  expect(notice()).toMatchObject({ text: "Insights. Usage is recorded." });
-});
-
-it("the line's timer leaves a newer notice its own six seconds", async () => {
-  const { dispatch, receive, notice } = await store();
-  receive();
-  look(dispatch.mock.lastCall![0], () => visible(true));
-  vi.advanceTimersByTime(3_000);
-  dispatch({ type: "notice", notice: { kind: "note", botName: null, text: "Newer" } });
-  vi.advanceTimersByTime(5_999);
-  expect(notice()).toMatchObject({ text: "Newer" });
-  vi.advanceTimersByTime(1);
-  expect(notice()).toBeNull();
+  expect(lines()).toEqual(["Insights. Usage is recorded.", "Earlier"]);
+  vi.advanceTimersByTime(2_000);
+  note("Newer");
+  // the earlier notice's timer ends here and takes down neither
+  vi.advanceTimersByTime(1_000);
+  expect(lines()).toEqual(["Insights. Usage is recorded.", "Newer"]);
+  vi.advanceTimersByTime(5_000);
+  expect(lines()).toEqual(["Insights. Usage is recorded."]);
+  note("Last");
+  close();
+  expect(lines()).toEqual(["Last"]);
 });

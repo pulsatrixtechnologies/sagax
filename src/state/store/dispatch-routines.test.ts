@@ -21,14 +21,11 @@ it.each([
   });
 });
 
-it("clears a notice after six seconds, except one that waits to be seen", () => {
+it("clears a notice, and only that one, after six seconds", () => {
   vi.useFakeTimers();
   try {
     const rawDispatch = vi.fn();
     const env = { rawDispatch } as unknown as DispatchEnv;
-    dispatchRoutinesEffects({ type: "notice", notice: { kind: "note", botName: null, text: "Kept", onShown: () => {} } }, env);
-    vi.advanceTimersByTime(60_000);
-    expect(rawDispatch).not.toHaveBeenCalled();
     const brief = { kind: "note", botName: null, text: "Brief" } as const;
     dispatchRoutinesEffects({ type: "notice", notice: brief }, env);
     vi.advanceTimersByTime(6_000);

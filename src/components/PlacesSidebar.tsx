@@ -37,7 +37,7 @@ type Fold = Parameters<typeof SidebarPinnedRows>[0]["fold"];
 
 export function PlacesSidebar(props: Parameters<typeof PlacesColumn>[0]) {
   const viewer = useStoreSelector(state => viewerActorId(state.config));
-  return <PlacesOrganizer key={viewer} viewer={viewer}><PlacesColumn {...props} /></PlacesOrganizer>;
+  return <PlacesOrganizer key={viewer} viewer={viewer} onNavigate={props.onNavigate}><PlacesColumn {...props} /></PlacesOrganizer>;
 }
 
 function PlacesColumn({ unreadFilter, filteredRows, rail, onNavigate, onCollapse, onCompose, pinnedBots, renderBot, fold }: {

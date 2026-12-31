@@ -326,6 +326,15 @@ export function stripDictationFillers(parts: readonly DictationSegment[], open =
   }
 }
 
+/** Upload providers can return a locale tag or an English language name. */
+export function transcriptLanguage(value: unknown): string | undefined {
+  const tag = cleanVoiceLocale(value);
+  if (tag || typeof value !== "string") return tag;
+  const name = value.trim().toLowerCase();
+  return VOICE_MODE_LANGUAGES.find(({ code, label }) =>
+    code !== "auto" && label.split(" (")[0]!.toLowerCase() === name)?.code.split("-")[0];
+}
+
 /** The language of heard words when it is certain, else undefined: the one the
  * person picked, the one speech to text was asked for ("auto" on a French
  * computer, `sttRequest`), or the one the provider announced. A provider that
@@ -334,7 +343,7 @@ export function heardLanguage(source: { picked?: string; locale?: string; announ
   const base = (tag: string | undefined) => cleanVoiceLocale(tag)?.split("-")[0]!.toLowerCase();
   const picked = source.picked ?? "auto";
   const asked = picked === "auto" ? sttRequest(picked, source.locale).language : base(picked);
-  const announced = base(source.announced);
+  const announced = base(transcriptLanguage(source.announced));
   return asked && announced && asked !== announced ? undefined : asked ?? announced;
 }
 

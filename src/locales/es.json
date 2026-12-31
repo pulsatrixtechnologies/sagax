@@ -1988,5 +1988,8 @@
   "approval.departments.busy": "Espera a que termine el trabajo en curso antes de renombrar un departamento",
   "approval.departments.roomBusy": "Espera a que la sala termine antes de renombrar su departamento",
   "team.deleteKeepBotsDescription": "Los bots y los chats de grupo pasan a Sin asignar y conservan sus conversaciones. Se eliminan el equipo, sus instrucciones compartidas y sus ajustes de modelo y computadora. Esta acción no se puede deshacer.",
-  "approval.bannerDenyFailed": "No se rechazó la solicitud. Ábrela y vuelve a intentarlo."
+  "approval.bannerDenyFailed": "No se rechazó la solicitud. Ábrela y vuelve a intentarlo.",
+  "appConnections.calendarHint": "Conecta tu calendario ahora. Los bots podrán leerlo en una versión posterior.",
+  "appConnections.calendarInfo": "Aquí puedes conectar tu calendario. Los bots podrán leerlo en una versión posterior.",
+  "appConnections.calendarActive": "Tu calendario está conectado. Los bots podrán leerlo en una versión posterior."
 }

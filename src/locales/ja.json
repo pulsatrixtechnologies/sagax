@@ -3748,5 +3748,8 @@
   "approval.departments.busy": "進行中の作業が終わってから部門の名前を変更してください",
   "approval.departments.roomBusy": "ルームの作業が終わってから部門の名前を変更してください",
   "team.deleteKeepBotsDescription": "ボットとグループチャットは会話を残したまま「未割り当て」に移動します。チーム、共有指示、チームのモデルとコンピューターの設定は削除されます。元に戻せません。",
-  "approval.bannerDenyFailed": "リクエストを拒否できませんでした。開いてもう一度お試しください。"
+  "approval.bannerDenyFailed": "リクエストを拒否できませんでした。開いてもう一度お試しください。",
+  "appConnections.calendarHint": "今すぐカレンダーを接続できます。ボットが読めるようになるのは今後のバージョンです。",
+  "appConnections.calendarInfo": "ここでカレンダーを接続します。今後のバージョンでボットが読めるようになります。",
+  "appConnections.calendarActive": "カレンダーは接続済みです。今後のバージョンでボットが読めるようになります。"
 }

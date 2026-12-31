@@ -2714,5 +2714,8 @@
   "approval.departments.busy": "请等待进行中的工作完成后再重命名部门",
   "approval.departments.roomBusy": "请等待房间的工作完成后再重命名其部门",
   "team.deleteKeepBotsDescription": "机器人和群聊将移至“未分配”，所有对话都会保留。团队、共享指令以及团队的模型和电脑设置将被删除。此操作无法撤销。",
-  "approval.bannerDenyFailed": "未能拒绝请求。请打开请求并重试。"
+  "approval.bannerDenyFailed": "未能拒绝请求。请打开请求并重试。",
+  "appConnections.calendarHint": "现在就可以连接日历。机器人将在后续版本中支持读取日历。",
+  "appConnections.calendarInfo": "在这里连接日历。机器人将在后续版本中支持读取日历。",
+  "appConnections.calendarActive": "日历已连接。机器人将在后续版本中支持读取日历。"
 }

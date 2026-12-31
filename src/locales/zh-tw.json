@@ -3631,5 +3631,8 @@
   "approval.ruleCard.now": "現在：當 {scope} 想要：{sentence}",
   "approval.departments.busy": "請等待進行中的工作完成後再重新命名部門",
   "approval.departments.roomBusy": "請等待聊天室的工作完成後再重新命名其部門",
-  "approval.bannerDenyFailed": "未能拒絕要求。請開啟要求後再試一次。"
+  "approval.bannerDenyFailed": "未能拒絕要求。請開啟要求後再試一次。",
+  "appConnections.calendarHint": "現在就能連結行事曆。機器人將在後續版本中支援讀取行事曆。",
+  "appConnections.calendarInfo": "在這裡連結行事曆。機器人將在後續版本中支援讀取行事曆。",
+  "appConnections.calendarActive": "行事曆已連結。機器人將在後續版本中支援讀取行事曆。"
 }

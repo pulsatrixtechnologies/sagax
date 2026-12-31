@@ -7360,6 +7360,10 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   & [data-message-bar] .ui-movable-handle { left: 0; top: 0; }
   & [data-message-bar] .ui-movable-hide { right: 0; bottom: 85%; }
   & [data-message-bar] [data-ui-movable-hide="time"] { bottom: 0; }
+  /* When actions sit below a bubble, keep Hide off its last line. */
+  @media (max-width: 767.98px), (hover: none), (pointer: coarse) {
+    & [data-message-bar] [data-hover-actions] .ui-movable-hide { bottom: auto; top: 60%; }
+  }
 }
 
 /* The composer's controls share the voice preview's touch target. */

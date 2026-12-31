@@ -42,7 +42,6 @@ let solo = false;
 vi.mock("@/state/store", () => ({
   api: vi.fn(async (path: string, init?: RequestInit) => {
     calls.push({ path, init });
-    if (path === "/api/me/connections" && solo) throw new ApiError("Not here", 404, { code: "not_organization" });
     if (path === "/api/me/connections") return { github: { state: "none" } };
     if (path.startsWith("/api/pages/sync")) {
       if (init?.method === "PUT") {
@@ -52,7 +51,7 @@ vi.mock("@/state/store", () => ({
       }
       if (path.endsWith("/resolve")) throw new ApiError("Changed", 409);
       return {
-        repository, pages: { livePage01: { synced: true, includeRecords } },
+        repository, connectable: !solo, pages: { livePage01: { synced: true, includeRecords } },
         states: Object.fromEntries((myPages as Array<{ id: string }>).map(({ id }) =>
           [id, { state: conflict?.pageId === id ? "conflict" : "local", error: null }])),
         conflicts: conflict ? [conflict] : [],
@@ -194,7 +193,6 @@ describe("the published pages page", () => {
     await click([...host.querySelectorAll("[data-page-sync] button")].find(el => el.textContent === "Edit")!);
     expect.soft(host.querySelector("input[name=repository]")?.getAttribute("placeholder")).toMatch(/.+\/.+/);
     expect.soft(host.querySelector("form")?.textContent).toContain("old repository");
-    expect.soft(host.textContent).toContain("records.json");
   });
 
   it("withholds both obsolete choices immediately after excluding records", async () => {
@@ -223,6 +221,9 @@ describe("the published pages page", () => {
     await click(host.querySelector("[data-sync-entry]"));
     expect(host.textContent).toContain("needs an organization server");
     expect(host.querySelector("[data-my-github]")).toBeNull();
+    // Nothing there can work: only a saved repository can still be removed.
+    expect(host.querySelector('[data-page-sync] [role="switch"], [data-page-sync] ul')).toBeNull();
+    expect(host.querySelector("[data-page-sync]")!.textContent).toContain("example/pages");
   });
 
   it("keeps the repository form, its error and the focus together", async () => {
@@ -243,6 +244,22 @@ describe("the published pages page", () => {
     await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
     expect(host.querySelector("[data-page-sync]")).toBeTruthy();
     expect(document.activeElement).toBe(edit());
+  });
+
+  it("warns about records.json only while it is included", async () => {
+    myPages = [live()];
+    includeRecords = true;
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    expect(host.textContent).toContain("records.json");
+  });
+
+  it("puts the focus on the comparison opened from a card", async () => {
+    myPages = [live()];
+    await mount();
+    const menu = await more(host.querySelector('[data-page-app="livePage01"]')!);
+    await click([...menu.querySelectorAll("button")].find(node => node.textContent === "Compare versions")!);
+    expect(document.activeElement).toBe(host.querySelector("[data-sync-detail]"));
   });
 
   it("gives the focus back after a switch", async () => {

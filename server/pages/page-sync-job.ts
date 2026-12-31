@@ -145,11 +145,13 @@ export class PageSyncJob {
       const error = pending?.repository === repository && pending.person === person ? pending.error : saved?.error ?? null;
       if (saved) conflicts.push(...saved.conflicts);
       if (error === "busy") return [id, { state: "busy", error: null }] as const;
-      const state = error ? "error" : saved?.conflicts.length ? "conflict" : saved?.synced && !saved.waiting ? "synced" : "pending";
+      // A refused choice leaves the question open: it is not a failed sync.
+      const state = error && !(error === "stale_choice" && saved?.conflicts.length) ? "error" : saved?.conflicts.length ? "conflict" : saved?.synced && !saved.waiting ? "synced" : "pending";
       return [id, { state, error }] as const;
     });
     const selected = states.filter(([id]) => Object.hasOwn(pages, id));
-    return { repository, pages: Object.fromEntries(selected.map(([id]) => [id, pages[id]])),
+    // Only an organization server keeps a person's GitHub connection.
+    return { repository, connectable: this.deps.pages.organizationServer(), pages: Object.fromEntries(selected.map(([id]) => [id, pages[id]])),
       states: Object.fromEntries(states), error: states.find(([, entry]) => entry.error)?.[1].error ?? null,
       conflicts: conflicts.map(item => ({ ...item, revision: revision(repository!, item) })) };
   }

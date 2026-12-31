@@ -10,9 +10,7 @@ import { useLibraryZone } from "./library-tabs";
 import { UiMovable } from "./ui-customize";
 import { PageSyncConflict } from "./PageSyncConflict";
 import { failure, type Sync } from "./usePageSync";
-import { ApiError } from "@/state/store";
-import { loadMyConnections, type MyConnections } from "@/lib/my-connections";
-import { MyGithubConnection } from "./settings/MyConnectionsSettings";
+import { MyGithubConnection, useMyConnections } from "./settings/MyConnectionsSettings";
 
 const card = PLAIN_CARD + " min-w-0 gap-3 border border-hairline p-4! sm:p-5!";
 const button = PAGE_ACTION_BUTTON + " justify-center";
@@ -41,43 +39,27 @@ function Switches({ sync, id, menu = false }: { sync: Sync; id: string; menu?: b
       onChange={synced => void sync.change(id, { synced })}>{t(menu ? "pageSync.menu" : "pageSync.sync")}</PageMenuSwitch>],
     syncRecords: [t("pageSync.records"), <><PageMenuSwitch icon={Database} disabled={disabled} checked={!!choice?.includeRecords}
       onChange={includeRecords => void sync.change(id, { includeRecords })}>{t("pageSync.records")}</PageMenuSwitch>
-      <p className={hint + (menu ? " max-w-64 px-3 pb-2" : " pb-2")}>{t("pageSync.recordsWarning")}</p></>],
+      {choice?.includeRecords && <p className={hint + (menu ? " max-w-64 px-3 pb-2" : " pb-2")}>{t("pageSync.recordsWarning")}</p>}</>],
   }} />;
 }
 
 export function SyncMenu({ sync, id, compare, inView }: { sync: Sync; id: string; compare(): void; inView: boolean }) {
   const { refresh } = sync;
   useEffect(() => { if (!inView) void refresh(); }, [refresh, inView]);
-  if (sync.status && !Object.hasOwn(sync.status.states, id)) return null;
+  if (sync.status && (!sync.status.connectable || !Object.hasOwn(sync.status.states, id))) return null;
   return <>
     <PageMenuSeparator />
     <Switches sync={sync} id={id} menu />
-    <PageMenuItem icon={GitCompare} onClick={compare}>{t("pageSync.compare")}</PageMenuItem>
-    {!inView && sync.status && !sync.status.repository && <p className={hint + " px-3"}>{t("pageSync.choose")}</p>}
+    <PageMenuItem icon={GitCompare} onClick={compare}>{t(sync.status && !sync.status.repository ? "pageSync.choose" : "pageSync.compare")}</PageMenuItem>
     {!inView && sync.error && <p role="alert" className="max-w-64 px-3 text-danger">{sync.error}</p>}
     <PageMenuSeparator />
   </>;
 }
 
-/** The person's connections, or "solo" on a server that keeps none: there,
- * no control can connect GitHub, and the view says so. */
-type Github = MyConnections | "solo" | undefined;
-function useGithub() {
-  const [github, setGithub] = useState<Github>();
-  useEffect(() => {
-    let alive = true;
-    void loadMyConnections().then(data => { if (alive) setGithub(data); }, cause => {
-      if (alive && cause instanceof ApiError && cause.body?.code === "not_organization") setGithub("solo");
-    });
-    return () => { alive = false; };
-  }, []);
-  return github;
-}
-
-function Connection({ github }: { github: Github }) {
-  if (github === "solo") return <p role="status" className={card + " mb-4"}>{t("pageSync.solo")}</p>;
-  if (!github || github.github.state === "connected") return null;
-  return <div className={card + " mb-4"}><MyGithubConnection initial={github} /></div>;
+function Connection() {
+  const { data } = useMyConnections(undefined, () => false);
+  if (!data || data.github.state === "connected") return null;
+  return <div className={card}><MyGithubConnection initial={data} /></div>;
 }
 
 function Repository({ sync }: { sync: Sync }) {
@@ -164,7 +146,7 @@ function PageList({ sync, pages, selected, select, menu }: Omit<Props, "back" | 
   </section>;
 }
 
-function Detail({ sync, page, menu, github }: { sync: Sync; page: Page; menu: Menu; github: Github }) {
+function Detail({ sync, page, menu }: { sync: Sync; page: Page; menu: Menu }) {
   const { id } = page;
   const { state, error } = sync.status!.states[id];
   const conflicts = sync.status!.conflicts.filter(item => item.pageId === id);
@@ -173,7 +155,7 @@ function Detail({ sync, page, menu, github }: { sync: Sync; page: Page; menu: Me
     <Parts items={{
       syncDetail: [t("pageSync.compare"), <section data-sync-detail="" tabIndex={-1} className={card}>
         <div className="flex items-center gap-2"><FileText className="shrink-0" size={18} /><h2 className={heading + " flex-1"}>{page.title}</h2>{menu(page)}</div>
-        {error === "github_disconnected" && github === "solo" ? <p role="alert" className="text-danger">{t("pageSync.solo")}</p> : error ? <div role="alert" className="space-y-3">
+        {error ? <div role="alert" className="space-y-3">
           <p className="text-danger">{failure(error)}</p>
           {error === "github_disconnected" ? <MyGithubConnection /> : <button className={button} disabled={sync.busy || sync.cooling} onClick={sync.retry}>{t(error === "stale_choice" ? "pageSync.refresh" : "chat.retry")}</button>}
         </div> : !conflicts.length && <p role="status">{t(`pageSync.${state}`)}</p>}
@@ -195,7 +177,6 @@ function Detail({ sync, page, menu, github }: { sync: Sync; page: Page; menu: Me
 
 export function PageSyncView(props: Props) {
   const { sync, selected, menu, back, home } = props;
-  const github = useGithub();
   const { status } = sync;
   const root = useRef<HTMLDivElement>(null);
   const pages = props.pages.filter(page => status && Object.hasOwn(status.states, page.id));
@@ -204,20 +185,27 @@ export function PageSyncView(props: Props) {
   useEffect(() => {
     if (current && current.id !== selected) props.select(current.id);
   }, [current, selected, props.select]);
-  useEffect(() => { root.current?.focus({ preventScroll: true }); }, []);
+  useEffect(() => {
+    // Opened on one page: its comparison, not a ring around the whole view.
+    const detail = selected ? root.current?.querySelector<HTMLElement>("[data-sync-detail]") : null;
+    (detail ?? root.current)?.focus({ preventScroll: true });
+  }, []);
   return <PageBody data-page-sync="">
     <div ref={root} tabIndex={-1} className="@container/sync mx-auto flex w-full max-w-[1120px] flex-col gap-4 text-[14px] wrap-anywhere outline-none">
       <nav className="flex max-sm:pt-6 items-center gap-3 text-ink-secondary"><button className="flex items-center gap-2 hover:text-ink" onClick={back}><ArrowLeft size={16} />{home}</button><ChevronRight size={14} />GitHub</nav>
       <div><h1 className="text-[24px] font-semibold">{t("pageSync.title")}</h1><p className="mt-1 text-ink-secondary">{t("pageSync.intro")}</p></div>
       {sync.error && <div role="alert" className="flex flex-wrap items-center gap-2 text-danger">{sync.error}<button className={button} disabled={sync.busy || sync.cooling} onClick={sync.retry}>{t("pageSync.refresh")}</button></div>}
-      {!status ? !sync.error && <p role="status">{t("botPanel.loading")}</p> : <Parts items={{
+      {!status ? !sync.error && <p role="status">{t("botPanel.loading")}</p> : !status.connectable ? <>
+        <p role="status" className={card}>{t("pageSync.solo")}</p>
+        {status.repository && <Repository sync={sync} />}
+      </> : <Parts items={{
         syncRepo: [t("pageSync.repository"), <>
-          {(!current || status.states[current.id].error !== "github_disconnected") && <Connection github={github} />}
+          {(!current || status.states[current.id].error !== "github_disconnected") && <Connection />}
           <Repository sync={sync} />
         </>],
         syncList: [t("pageSync.mine"), <div className="grid min-w-0 items-start gap-4 @min-[680px]/sync:grid-cols-[minmax(220px,31%)_1fr]">
           <div className="min-w-0 @max-[680px]/sync:order-last"><PageList {...props} pages={pages} /></div>
-          {current && <Detail github={github} page={current} sync={sync} menu={menu} />}
+          {current && <Detail page={current} sync={sync} menu={menu} />}
         </div>],
       }} />}
     </div>

@@ -210,7 +210,7 @@ it("rejects a choice from before a background refresh replaced the conflict", as
   await job.run("one");
   expect(await job.run("one", choice)).toBe(false);
   expect(files.get("notes/page.md")).toBe("second remote");
-  expect(job.status("one").states[id].error).toBe("stale_choice");
+  expect(job.status("one").states[id]).toEqual({ state: "conflict", error: "stale_choice" });
 });
 
 it("pulls consecutive remote edits without treating local formatting as an edit", async () => {

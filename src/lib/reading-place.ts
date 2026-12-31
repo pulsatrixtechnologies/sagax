@@ -22,29 +22,30 @@ export function pulledToEnd(scroller: Element): boolean {
 
 /** The scroller rests where it is now. */
 export function settleReadingPlace(scroller: Element): void {
+  heldPlace(scroller);
   places.set(scroller, scroller.scrollTop);
 }
 
-/** Move the scroller with a change of the content above the reader. The place
- * is kept even when the content is still too short to show it. */
+/** Move the scroller with a change of the layout around the reader: the only
+ * moves that go through here. The place is kept even when the content is still
+ * too short to show it. */
 export function moveReadingPlace(scroller: Element, top: number): void {
+  heldPlace(scroller);
   scroller.scrollTop = top;
-  places.set(scroller, top);
+  places.set(scroller, Math.max(top, 0) - scroller.scrollTop >= 1 ? top : scroller.scrollTop);
 }
 
 // Customize redraws every message and puts it back on the way out: a long
 // reply can wrap to another height, and the place is then lost on the way in.
-// The message read on entry is kept and given back on exit. A reader who
-// scrolls meanwhile drops it: the one they read just before leaving counts.
+// The message read on entry is kept and given back on exit, unless the thread
+// went somewhere else meanwhile: the place read just before leaving counts.
 interface Hold {
   position: TranscriptPosition;
   message: Element;
   offset: number;
   returning: boolean;
-  release: () => void;
 }
 const holds = new Map<Element, Hold>();
-const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
 /** Frames the messages take to get their own size back. */
 const RETURN_FRAMES = 20;
 
@@ -54,38 +55,39 @@ const TOP_FADE = 60;
 const offsetOf = (scroller: Element, message: Element) =>
   message.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
 
+/** The place kept for a scroller. Any move that is not a layout's drops it, by
+ * where the thread is and not by what moved it: a jump, a search result, a
+ * message sent, the scrollbar, a key. A layout moves the thread only through
+ * moveReadingPlace, or by pulling it to a shorter end. */
+function heldPlace(scroller: Element): Hold | undefined {
+  const hold = holds.get(scroller);
+  if (!hold) return undefined;
+  const moved = Math.abs(scroller.scrollTop - (places.get(scroller) ?? scroller.scrollTop)) >= 0.5 && !pulledToEnd(scroller);
+  if (!moved && hold.message.isConnected && !captureTranscriptPosition(scroller)?.following) return hold;
+  holds.delete(scroller);
+  return undefined;
+}
+
 /** Keep the message each open conversation is read at, unless one is still kept. */
 export function holdReadingPlaces(): void {
   for (const scroller of document.querySelectorAll("[data-transcript-viewport]")) {
-    const kept = holds.get(scroller);
+    const kept = heldPlace(scroller);
     if (kept && !kept.returning) continue;
-    kept?.release();
+    holds.delete(scroller);
     const position = captureTranscriptPosition(scroller);
     const edge = scroller.getBoundingClientRect().top;
     const message = [...scroller.querySelectorAll("[data-chat-bubble]")].find((node) => node.getBoundingClientRect().bottom > edge + TOP_FADE);
     // A reader who follows the end is kept there by bottom-follow.
     if (!position || position.following || !message) continue;
-    const release = () => {
-      holds.delete(scroller);
-      for (const type of ["wheel", "touchmove", "pointerdown"]) scroller.removeEventListener(type, scrolled);
-      window.removeEventListener("keydown", scrolled);
-    };
-    const scrolled = (event: Event) => {
-      if (event instanceof KeyboardEvent && (event.defaultPrevented || !SCROLL_KEYS.has(event.key))) return;
-      // On the pane itself, a press takes the scrollbar.
-      if (event.type === "pointerdown" && event.target !== scroller) return;
-      release();
-    };
-    for (const type of ["wheel", "touchmove", "pointerdown"]) scroller.addEventListener(type, scrolled, { passive: true });
-    window.addEventListener("keydown", scrolled);
-    holds.set(scroller, { position, message, offset: offsetOf(scroller, message), returning: false, release });
+    settleReadingPlace(scroller);
+    holds.set(scroller, { position, message, offset: offsetOf(scroller, message), returning: false });
   }
 }
 
 /** While a kept place is being given back, put its message where it was. */
 export function returnToHeldPlace(scroller: Element): boolean {
-  const hold = holds.get(scroller);
-  if (!hold?.returning || !hold.message.isConnected) return false;
+  const hold = heldPlace(scroller);
+  if (!hold?.returning) return false;
   const by = offsetOf(scroller, hold.message) - hold.offset;
   if (Math.abs(by) >= 0.5) moveReadingPlace(scroller, scroller.scrollTop + by);
   return true;
@@ -96,9 +98,9 @@ export function returnHeldPlaces(): void {
   for (const [scroller, hold] of holds) {
     hold.returning = true;
     // The place is found first, so the restored position is already the right one.
-    returnToHeldPlace(scroller);
-    if (!scroller.isConnected || !restoreTranscriptPosition(scroller, { ...hold.position, top: scroller.scrollTop })) {
-      hold.release();
+    if (!returnToHeldPlace(scroller)) continue;
+    if (!restoreTranscriptPosition(scroller, { ...hold.position, top: scroller.scrollTop })) {
+      holds.delete(scroller);
       continue;
     }
     let frames = RETURN_FRAMES;
@@ -106,9 +108,8 @@ export function returnHeldPlaces(): void {
       if (holds.get(scroller) !== hold) return;
       // Dropped at the start of a frame, never after a move in it: the rows
       // measured at the end of that frame would count the same change again.
-      if (frames-- === 0) return hold.release();
-      returnToHeldPlace(scroller);
-      requestAnimationFrame(step);
+      if (frames-- === 0) holds.delete(scroller);
+      else if (returnToHeldPlace(scroller)) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   }

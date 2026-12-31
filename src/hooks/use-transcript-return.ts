@@ -3,6 +3,7 @@
 // place when the reader comes back (#7036). Moved out of
 // use-transcript-viewport.ts unchanged (function-size guard, #7050).
 import { useLayoutEffect, useState, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from "react";
+import { moveReadingPlace } from "@/lib/reading-place";
 import { registerTranscriptPosition, type TranscriptPosition } from "@/lib/transcript-position";
 
 export type TranscriptWindowState = { key: string; start: number; end: number | null };
@@ -42,7 +43,7 @@ export function useTranscriptReturn({
   useLayoutEffect(() => {
     const element = scrollRef.current;
     if (!element || returnPosition?.key !== transcriptKey) return;
-    element.scrollTop = returnPosition.top;
+    moveReadingPlace(element, returnPosition.top);
     previousScrollTop.current = element.scrollTop;
     setReturnPosition(null);
   }, [returnPosition, transcriptKey]);

@@ -26,6 +26,7 @@ import {
 import { transcriptScrollHandlers, AUTO_EXPAND_TOP_THRESHOLD } from "@/hooks/transcript-scroll-handlers";
 import { useTranscriptReturn } from "@/hooks/use-transcript-return";
 import { readPlaceKept } from "@/lib/kept-read-place";
+import { moveReadingPlace } from "@/lib/reading-place";
 import { useStoreDispatch, useStoreSelector, useStreamSelector } from "@/state/store-selector";
 
 export { AUTO_EXPAND_TOP_THRESHOLD };
@@ -266,7 +267,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
       expandingRef.current = false;
       return;
     }
-    el.scrollTop += el.scrollHeight - captured.height;
+    moveReadingPlace(el, el.scrollTop + el.scrollHeight - captured.height);
     // keep the resume-follow heuristic from reading the restore as a
     // downward user scroll
     previousScrollTop.current = el.scrollTop;

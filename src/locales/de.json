@@ -2004,5 +2004,6 @@
   "approval.ruleCard.confirmRemove": "Bestätigen entfernt diese Regel. Die Org-Regeln „Zuerst fragen“ und „Ablehnen“ gelten weiterhin.",
   "approval.ruleCard.now": "Jetzt: Wenn {scope} möchte: {sentence}",
   "approval.departments.busy": "Warte, bis die laufende Arbeit beendet ist, bevor du eine Abteilung umbenennst",
+  "approval.departments.full": "Das Limit für Abteilungseinstellungen ist erreicht",
   "approval.departments.roomBusy": "Warte, bis der Raum fertig ist, bevor du seine Abteilung umbenennst"
 }

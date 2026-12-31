@@ -1976,5 +1976,6 @@
   "approval.ruleCard.confirmRemove": "पुष्टि इस नियम को हटाती है। संगठन के «पहले पूछें» और «अस्वीकार» नियम अब भी लागू रहते हैं।",
   "approval.ruleCard.now": "अब: जब {scope} यह करना चाहे: {sentence}",
   "approval.departments.busy": "विभाग का नाम बदलने से पहले चल रहे काम के पूरा होने की प्रतीक्षा करें",
+  "approval.departments.full": "विभाग की प्राथमिकताओं की सीमा पूरी हो गई है",
   "approval.departments.roomBusy": "विभाग का नाम बदलने से पहले उसके रूम का काम पूरा होने की प्रतीक्षा करें"
 }

@@ -1,3 +1,4 @@
+import en from "../../src/locales/en.json" with { type: "json" };
 import { fitsPreference, parsePersonalSections, PERSONAL_SECTIONS_KEY, seedPersonalSections, serializePersonalSections } from "../../shared/personal-sections.ts";
 import { parseSectionParents, SECTION_PARENTS_KEY } from "../../shared/section-tree.ts";
 import { SIDEBAR_COLLAPSED_SECTIONS_KEY, parseStringList, MAX_PREFERENCE_VALUE, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences.ts";
@@ -103,7 +104,7 @@ export function createDepartmentAdapter(deps: {
         ...(next.tree && { [SECTION_PARENTS_KEY]: JSON.stringify(next.tree) }),
         ...(next.collapsed && { [SIDEBAR_COLLAPSED_SECTIONS_KEY]: JSON.stringify(next.collapsed) }),
       };
-      if (!fitsPreference(personal) || [order, ...Object.values(layout)].some(value => value.length > MAX_PREFERENCE_VALUE)) throw new Error("Department preferences are full");
+      if (!fitsPreference(personal) || [order, ...Object.values(layout)].some(value => value.length > MAX_PREFERENCE_VALUE)) throw new Error(en["approval.departments.full"]);
       preferences.merge(deps.owner(chief), {
         ...layout, [PERSONAL_SECTIONS_KEY]: serializePersonalSections(personal), [SIDEBAR_SECTION_ORDER_KEY]: order,
       }, []);

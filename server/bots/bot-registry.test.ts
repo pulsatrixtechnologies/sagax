@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { flushOwnedFilesSync } from "../atomic.ts";
-import { botRegistry, REGISTRY_DB, registrySnapshot } from "./bot-registry.ts";
+import { botRegistry, REGISTRY_DB, registryHasBots, registrySnapshot } from "./bot-registry.ts";
 import { REGISTRY_MARKER_TEXT, REGISTRY_VERSION } from "./bot-registry-fence.ts";
 
 let root: string;
@@ -205,4 +205,33 @@ it("refuses an index of a newer user_version: nothing read, nothing imported, no
   newer.close();
   expect(readFileSync(path)).toEqual(bytes);
   expect(readFileSync(file, "utf8")).toBe(JSON.stringify([{ id: "ivy" }]));
+});
+
+it("reads a snapshot without parsing a second copy of the entire roster", () => {
+  botRegistry(file).read();
+  const parse = vi.spyOn(JSON, "parse");
+  try {
+    const bots = registrySnapshot(root);
+    expect(parse.mock.calls.some(([text]) => text.startsWith("["))).toBe(false);
+    expect(bots).toEqual(seed);
+  } finally {
+    parse.mockRestore();
+  }
+});
+
+it("checks presence without decoding bodies or taking over a pending save", () => {
+  expect(registryHasBots(root)).toBeUndefined();
+  const owner = botRegistry(file);
+  expect(owner.loadBots()).toEqual(seed);
+  owner.writeSoon(() => "[]");
+  const parse = vi.spyOn(JSON, "parse");
+  try {
+    const present = registryHasBots(root);
+    expect(parse).not.toHaveBeenCalled();
+    expect(present).toBe(true);
+  } finally {
+    parse.mockRestore();
+  }
+  expect(botRegistry(file).loadBots()).toEqual([]);
+  expect(registryHasBots(root)).toBe(false);
 });

@@ -69,7 +69,8 @@ app.whenReady().then(async () => {
   // keeps a pooled child's first session/new, so it cannot show a new one.
   const agyRpcAll = join(home, "agy-rpc-all.jsonl");
   writeFileSync(agyRpcAll, "");
-  const newSessions = () => readFileSync(agyRpcAll, "utf8").split("\n").filter((line) => line.includes('"method":"session/new"')).length;
+  const sessionStarts = () => readFileSync(agyRpcAll, "utf8").split("\n").filter(Boolean)
+    .map((line) => JSON.parse(line)).filter((rpc) => rpc.method === "session/new");
   // what the latest Antigravity chat prompt ran under (mode and model), from
   // any chat process: a background one-shot of the same CLI logs its own
   // prompt too, so the launch trace keeps only chat processes.
@@ -416,13 +417,14 @@ app.whenReady().then(async () => {
     // through the private channel the desktop app uses.
     assert.equal((await api(`/api/bots/${agyBot.id}`, "PATCH", { approvalMode: "full", acknowledgeFullAccess: true })).status, 200);
     assert.equal((await api(`/api/bots/${agyBot.id}`, "PATCH", { approvalMode: "ask" })).status, 200);
-    for (const [turn, mode] of ["full", "full", "ask", "auto"].entries()) {
+    const levels = ["full", "full", "ask", "auto"];
+    for (const [turn, mode] of levels.entries()) {
       await coordinator.request(child, agyBot.id, mode);
       await until(async () => (await api("/api/bots?messages=0")).body.bots.find((bot) => bot.id === agyBot.id)?.approvalMode === mode);
       // The first thread follows the bot's level, live (#1169).
       assert.equal(threadLevel((await api("/api/bots?messages=0")).body.bots.find((bot) => bot.id === agyBot.id), agyBot.threadId), mode);
       const before = (await api("/api/bots")).body.bots.find((bot) => bot.id === agyBot.id).messages.length;
-      const opened = newSessions();
+      const opened = sessionStarts().length;
       assert.equal((await api(`/api/bots/${agyBot.id}/messages`, "POST", { text: `Verify ${model} ${mode} turn ${turn}` })).status, 202);
       if (mode === "full") {
         const settled = await until(async () => {
@@ -464,7 +466,11 @@ app.whenReady().then(async () => {
       const rpc = JSON.parse(readFileSync(agyRpc, "utf8"));
       assert.ok(rpc.includes("session/new") && !rpc.includes("session/resume"), `turn ${turn} (${mode}) recorded ${JSON.stringify(rpc)}`);
       // The first turn and the first turn on a new level must really open one.
-      if (turn === 0 || turn === 2) assert.ok(newSessions() > opened, `turn ${turn} (${mode}) opened no new session`);
+      // Only the chat process that served this prompt can satisfy the check.
+      if (mode !== levels[turn - 1]) {
+        assert.ok(sessionStarts().slice(opened).some((start) => start.pid === prompted.pid),
+          `turn ${turn} (${mode}) opened no new session`);
+      }
       console.log(JSON.stringify({ provider: "antigravity", model, mode, native, resumed: false, autoApproved: mode !== "ask", humanApproved: mode === "ask" }));
     }
   }

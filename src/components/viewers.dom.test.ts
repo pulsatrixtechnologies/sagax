@@ -221,6 +221,7 @@ it("marks contextual table tools while a filter is active, even after blur", asy
     link.href = "#guide";
     act(() => input.focus());
     expect(table.hasAttribute("data-tools-pinned")).toBe(true);
+    expect(table.querySelector("thead[data-block-head]")).not.toBeNull();
     act(() => link.focus());
     expect(table.hasAttribute("data-tools-pinned")).toBe(true);
     act(() => link.blur());

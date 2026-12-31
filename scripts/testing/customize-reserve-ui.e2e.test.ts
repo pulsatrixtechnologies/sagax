@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, type Browser, type Page, type Request } from "playwright";
+import { chromium, type Browser, type Locator, type Page, type Request } from "playwright";
 import { build, preview, type PreviewServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -70,8 +70,7 @@ function geometry() {
   const account = frame("[data-icon-rail] > :last-child, [data-sidebar-foot]");
   const editor = frame("[data-composer-box]");
   return {
-    // What the mode must leave where it was. A row may rearrange itself
-    // inside this frame to seat its grips and Hide buttons.
+    // What the mode must leave where it was.
     frames: { conversation: frame("[data-transcript-viewport]"), column: frame("[data-sidebar]"), account, headerTop: header.y },
     editor,
     conversation: dock.top - header.bottom,
@@ -85,20 +84,26 @@ function geometry() {
 
 type Geometry = ReturnType<typeof geometry>;
 
-// Nothing around the message box moves. The box keeps its foot: it may take
-// a second line upward on a narrow column. Only the Claude layout's row under
-// the box can need a third line there, more than the window's foot has free.
-function expectStill(before: Geometry, after: Geometry, name: string, layout = "sagax", width = 1440) {
-  const narrow = width < 1200;
+function expectStill(before: Geometry, after: Geometry, name: string) {
   expect.soft(after.frames, name).toEqual(before.frames);
-  expect.soft(after.editor.x, name).toBe(before.editor.x);
-  expect.soft(after.editor.width, name).toBe(before.editor.width);
-  const grown = after.editor.height - before.editor.height;
-  expect.soft(grown, name).toBeGreaterThanOrEqual(0);
-  expect.soft(grown, name).toBeLessThanOrEqual(narrow ? 40 : 0);
-  const lifted = before.editor.y + before.editor.height - after.editor.y - after.editor.height;
-  expect.soft(lifted, name).toBeGreaterThanOrEqual(0);
-  expect.soft(lifted, name).toBeLessThanOrEqual(layout === "claude" && width < 1024 ? 40 : 0);
+  expect.soft(after.editor, name).toEqual(before.editor);
+}
+
+/** The place of every element of the app. What the mode draws over it is left out. */
+function everything() {
+  const own = "[data-ui-customize-chrome], [data-ui-customize-bar], [data-ui-customize-line], [data-ui-customize-menu], [data-composer-drop], script, style";
+  return [...document.body.querySelectorAll("*")].filter(node => !node.closest(own)).map(node => {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    return `${node.tagName} ${[x, y, width, height].map(value => Math.round(value * 10) / 10)}`;
+  });
+}
+
+/** Touch an element and wait for its bar. */
+async function setElement(page: Page, target: Locator, id: string) {
+  await target.click({ position: { x: 4, y: 4 }, timeout: 5000 });
+  const bar = page.locator(`[data-ui-customize-bar="${id}"]`);
+  await bar.waitFor();
+  return bar;
 }
 
 suite("Customize leaves the conversation and account usable (#11356)", () => {
@@ -136,13 +141,14 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
       await page.locator('[data-ui-movable="focusPins"]').first().click({ button: "right" });
       await page.locator("[data-ui-customize-menu-action]").click();
       const slot = page.locator('[data-ui-movable="liveCall"]');
-      await slot.locator("[data-ui-movable-handle]").waitFor();
       expect(await slot.locator("[data-live-chip]").isVisible()).toBe(true);
       const index = () => slot.evaluate(node => Array.from(node.parentElement!.children).indexOf(node));
       const start = await index();
-      await slot.press("ArrowLeft");
+      const bar = await setElement(page, slot.locator("[data-ui-target]"), "liveCall");
+      expect(await slot.locator("[data-live-chip]").isVisible()).toBe(true);
+      await bar.locator('[data-ui-movable-step="up"]').click();
       expect(await index()).toBeLessThan(start);
-      await slot.locator("[data-ui-movable-hide]").click();
+      await bar.locator("[data-ui-movable-hide]").click();
       await page.locator('[data-ui-customize-restore="liveCall"]').click();
       await slot.locator("[data-live-chip]").waitFor();
     } finally {
@@ -181,16 +187,16 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
       await openCustomize(page, 7, "light", "en");
       await page.locator("[data-ui-customize-chrome] summary").click();
       await waitForOverlay(page);
-      const actions = page.locator("[data-transcript-viewport] [data-ui-movable-hide]");
+      const actions = page.locator("[data-transcript-viewport] [data-ui-zone=messageActions] [data-ui-target]");
       const index = await actions.evaluateAll(nodes => nodes.findIndex(node => {
         const r = node.getBoundingClientRect();
         return r.width && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("[data-ui-customize-chrome]");
       }));
       expect(index).toBeGreaterThanOrEqual(0);
       const action = actions.nth(index);
-      const id = await action.getAttribute("data-ui-movable-hide");
+      const id = await action.evaluate(node => node.closest("[data-ui-movable]")!.getAttribute("data-ui-movable")!);
       await page.locator("[data-ui-customize-move]").click();
-      await action.click({ timeout: 5000 });
+      await (await setElement(page, action, id)).locator("[data-ui-movable-hide]").click({ timeout: 5000 });
       expect(await page.locator(`[data-ui-customize-restore="${id}"]`).count()).toBe(1);
     } finally {
       await page.close();
@@ -260,8 +266,8 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
               expect.soft(box.height, name).toBeLessThanOrEqual(height * 0.4);
               expect.soft(box.bottom, name).toBeLessThanOrEqual(box.bar);
               expect.soft(box.bottom, name).toBeLessThanOrEqual(box.account);
-              if (!hidden) expect.soft(box.clearance, name).toBeGreaterThanOrEqual(0);
-              else expect.soft(await page.locator("[data-composer-drop]").count(), name).toBe(0);
+              // The plan's two free places show while it is the element being set.
+              expect.soft(await page.locator("[data-composer-drop]").count(), name).toBe(0);
             }
             // The last setting and Restore button must be reachable without
             // shifting the Save bar or scrolling the app behind the trays.
@@ -293,11 +299,11 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
         await page.locator("[data-ui-customize-menu-action]").click();
         await waitForOverlay(page);
         if (out) await page.screenshot({ path: join(out, `under-row-${width}.png`), animations: "disabled" });
-        expectStill(before, await page.evaluate(geometry), `under-row-${width}`, "claude", width);
+        expectStill(before, await page.evaluate(geometry), `under-row-${width}`);
         const row = page.locator("[data-composer-under-row]");
         expect(await row.evaluate(node => {
           const box = node.getBoundingClientRect();
-          return [...node.querySelectorAll(".ui-movable")].filter(pill => {
+          return [...node.querySelectorAll("[data-ui-target]")].filter(pill => {
             const r = pill.getBoundingClientRect();
             return r.left < box.left || r.right > box.right || r.bottom > innerHeight;
           }).length;
@@ -308,13 +314,12 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
     }, 60000);
   }
 
-  it("hides a wide title on a held click while the mode trembles", async () => {
+  it("hides a wide title on a held click", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
     try {
       await loadGallery(page, base + "&layout=claude&longName");
-      await page.locator('[data-ui-movable="plus"]').first().click({ button: "right" });
+      await page.locator('[data-ui-movable="title"] [data-crumb-name]').click({ button: "right" });
       await page.locator("[data-ui-customize-menu-action]").click();
-      await page.locator("[data-ui-customize-toolbar]").waitFor();
       const box = await page.locator('[data-ui-movable-hide="title"]').boundingBox();
       await page.mouse.move(box!.x + 6, box!.y + box!.height / 2);
       await nextPaint(page);
@@ -393,7 +398,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
       return [await gap(), await thread.evaluate(node => node.scrollHeight) - height];
     }, { timeout: 8000 }).toEqual([above, 0]);
     /** What a server does to the conversation (src/gallery/desktop-top.tsx). */
-    const drive = (detail: { send?: string; write?: string; find?: { messageId: string; matchText?: string } }) =>
+    const drive = (detail: { send?: string; write?: string; offline?: boolean; find?: { messageId: string; matchText?: string } }) =>
       page.evaluate(detail => { window.dispatchEvent(new CustomEvent("gallery-thread", { detail })); }, detail);
     return { thread, scroll, still, gap, enter, rest, drive };
   }
@@ -603,48 +608,75 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
     }
   }, 60000);
 
-  it("keeps the last Hide button inside the narrowest message box", async () => {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
-    try {
-      await openCustomize(page, 0, "light", "en");
-      await waitForOverlay(page);
-      const over = await page.locator("[data-composer-row]").evaluate(row => {
-        const edge = row.getBoundingClientRect().right;
-        return Math.max(...[...row.querySelectorAll("[data-ui-movable-hide]")].map(node => node.getBoundingClientRect().right - edge));
-      });
-      expect(over).toBeLessThanOrEqual(0.5);
-    } finally {
-      await page.close();
-    }
-  }, 60000);
-
-  // Pulsatrix Blue Light has a navy band. The rows sit on the chat ground, with the page's inks.
-  for (const layout of ["sagax", "grok", "dots"]) {
-    it(`keeps the header readable on its extra rows: ${layout}`, async () => {
-      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  // #11473: the notice moves the top of the pane, not the message read.
+  for (const [layout, width, height] of [["claude", 1440, 900], ["sagax", 1440, 900], ["sagax", 390, 844], ["claude", 390, 844]] as const) {
+    it(`keeps the message read when a notice comes or goes in the mode: ${layout} ${width}`, async () => {
+      const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
       try {
-        await openCustomize(page, layout === "dots" ? 1 : 0, "light", "en", `&layout=${layout}`);
-        await nextPaint(page);
-        const low = await page.locator("[data-chat-header-bar][data-title-second-row]").evaluate(bar => {
-          const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-          const light = (color: string) => {
-            canvas.fillStyle = color;
-            canvas.fillRect(0, 0, 1, 1);
-            const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].map(v => v / 255)
-              .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-            return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-          };
-          const ground = light(getComputedStyle(bar).backgroundColor);
-          return ["pinRail", "threadReturn"].flatMap(id => [...bar.querySelectorAll(`[data-ui-movable="${id}"] > *`)]).map(node => {
-            const ink = light(getComputedStyle(node).color);
-            return { node: node.outerHTML.slice(0, 80), ratio: (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05) };
-          }).filter(item => item.ratio < 4.5);
-        });
-        expect(low).toEqual([]);
+        await loadGallery(page, `${base}&layout=${layout}&skin=pulsatrix-light&longThread=40`);
+        const { thread, still, enter, rest, drive } = reader(page);
+        const notice = page.locator(".chat-banners > *").first();
+        for (const offline of [true, false]) {
+          await rest(700);
+          await enter();
+          const read = await thread.evaluate(node => {
+            const top = node.getBoundingClientRect().top;
+            const row = [...node.querySelectorAll<HTMLElement>("[data-chat-bubble]")].find(row => row.getBoundingClientRect().top > top + 160)!;
+            row.dataset.readHere = "";
+            return row.getBoundingClientRect().top;
+          });
+          await drive({ offline });
+          await notice.waitFor({ state: offline ? "visible" : "detached" });
+          await still();
+          await page.locator(cancel).click();
+          await page.locator("[data-ui-customize-toolbar]").waitFor({ state: "detached" });
+          await still();
+          const now = await thread.evaluate(node => {
+            const row = node.querySelector<HTMLElement>("[data-read-here]")!;
+            delete row.dataset.readHere;
+            return row.getBoundingClientRect().top;
+          });
+          expect.soft(Math.abs(now - read), offline ? "a notice came" : "the notice left").toBeLessThan(1);
+        }
       } finally {
         await page.close();
       }
     }, 60000);
+  }
+
+  // #11474: the header keeps its one row, so nothing floats over what stands under it.
+  for (const layout of ["sagax", "grok", "claude", "dots"]) {
+    for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]] as const) {
+      it(`leaves the pinned bar and a notice readable and in reach: ${layout} ${width}`, async () => {
+        const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+        try {
+          await loadGallery(page, `${base}&layout=${layout}&longThread&pin`);
+          const { enter, drive } = reader(page);
+          await drive({ offline: true });
+          const rows = page.locator(".chat-banners > *");
+          await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(2);
+          await nextPaint(page);
+          const before = await page.evaluate(everything);
+          await enter();
+          await page.locator("[data-drawer-button], [data-composer-box]").first().waitFor({ state: "attached" });
+          expect(await page.evaluate(everything)).toEqual(before);
+          await page.keyboard.press("Tab");
+          // The bar that opened with the mode is beside the element pointed at: close it to read the page.
+          await page.evaluate(() => document.querySelector<HTMLElement>("[data-ui-customize-grip]")?.focus());
+          await page.keyboard.press("Escape");
+          const covered = await rows.evaluateAll(nodes => nodes.flatMap(node => [...node.querySelectorAll("button, p, span")]
+            .filter(part => part.getClientRects().length && part.textContent!.trim())
+            .filter(part => {
+              const r = part.getBoundingClientRect();
+              const over = document.elementFromPoint(r.x + Math.min(r.width / 2, 40), r.y + r.height / 2);
+              return !over || !(node.contains(over));
+            }).map(part => part.textContent)));
+          expect(covered).toEqual([]);
+        } finally {
+          await page.close();
+        }
+      }, 60000);
+    }
   }
 
   it("leaves the home greeting above the editor uncovered", async () => {
@@ -658,73 +690,81 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
       const trays = await page.locator("[data-ui-customize-chrome]").boundingBox();
       if (out) await page.screenshot({ path: join(out, "home.png"), animations: "disabled" });
       expect(greeting!.y + greeting!.height).toBeLessThanOrEqual(trays!.y);
-      const drop = await page.locator('[data-composer-drop="above"]').boundingBox();
-      expect(drop!.y + drop!.height).toBeLessThanOrEqual(greeting!.y);
     } finally {
       await page.close();
     }
   }, 60000);
 
   async function exerciseHide(page: Page) {
-    // Each grip and each Hide button has its own place beside the element:
-    // never on its icon or text, never on another control.
-    const covering = await page.locator(":is([data-composer-box], [data-composer-under-row], [data-chat-header-bar], [data-message-bar]) .ui-movable")
-      .evaluateAll(pills => pills.flatMap(pill => {
-        const rect = (node: Element) => {
-          const range = document.createRange();
-          range.selectNodeContents(node);
-          return getComputedStyle(node).display === "contents" ? range.getBoundingClientRect() : node.getBoundingClientRect();
-        };
-        const parts = [...pill.children].map(rect).filter(r => r.width > 0);
-        const crossed = parts.some((a, i) => parts.slice(i + 1).some(b =>
-          Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1));
-        return crossed ? [pill.getAttribute("data-ui-movable")] : [];
-      }));
-    expect(covering).toEqual([]);
-    const actions = page.locator("[data-ui-movable-hide]").filter({ visible: true });
-    const items = await actions.evaluateAll(nodes => nodes.map(node => ({
-      id: node.getAttribute("data-ui-movable-hide")!,
-      zone: node.closest("[data-ui-zone]")!.getAttribute("data-ui-zone")!,
-      drawer: !!node.closest('[data-sidebar-layout="drawer"]'),
-    })));
+    // Every element, once: its bar opens beside it, whole, in the window and off
+    // the trays; Hide takes it away and Restore brings it back.
+    const items = await page.locator("[data-ui-edit]:not([data-ui-customize-chrome] *)").evaluateAll(nodes => {
+      const seen = new Set<string>();
+      return nodes.flatMap(node => {
+        const box = node.matches("[data-ui-target]") ? node : node.querySelector("[data-ui-target]");
+        const id = node.getAttribute("data-ui-movable")!;
+        const zone = node.getAttribute("data-ui-zone")!;
+        if (!box?.getClientRects().length || seen.has(zone + id)) return [];
+        seen.add(zone + id);
+        return [{ id, zone, drawer: !!node.closest('[data-sidebar-layout="drawer"]') }];
+      });
+    });
     const clicked: string[] = [];
-    for (const drawer of [false, true]) {
-      const group = items.filter(item => item.drawer === drawer);
-      const seen = new Map<string, number>();
-      for (const { zone, id } of group) {
-        if (drawer) {
-          await page.locator("[data-drawer-button]").click();
-          await page.locator("[data-drawer-scrim]").waitFor();
-          expect(await page.locator("[data-ui-customize-toolbar]").isVisible()).toBe(false);
-        }
-        const key = zone + "/" + id;
-        const index = seen.get(key) ?? 0;
-        seen.set(key, index + 1);
-        const hide = page.locator(`[data-ui-zone="${zone}"][data-ui-movable="${id}"] [data-ui-movable-hide="${id}"]`)
-          .filter({ visible: true }).nth(index);
-        await hide.scrollIntoViewIfNeeded();
-        const covered = await hide.evaluate(node => {
-          const r = node.getBoundingClientRect();
-          return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("[data-ui-customize-chrome]");
-        });
-        if (covered) await page.locator("[data-ui-customize-move]").click();
-        const restore = page.locator(`[data-ui-customize-restore="${id}"]`);
-        const count = await restore.count();
-        await hide.click();
-        expect(await restore.count(), key).toBe(count + 1);
-        if (drawer) {
-          const scrim = page.locator("[data-drawer-scrim]");
-          const bounds = await scrim.boundingBox();
-          await scrim.click({ position: { x: bounds!.width - 8, y: bounds!.height / 2 } });
-        }
-        await restore.last().click();
-        expect(await restore.count(), key).toBe(count);
-        await hide.waitFor();
-        clicked.push(key);
+    for (const { id, zone, drawer } of items) {
+      const key = zone + "/" + id;
+      if (drawer) {
+        await page.locator("[data-drawer-button]").click();
+        await page.locator("[data-drawer-scrim]").waitFor();
+        expect(await page.locator("[data-ui-customize-toolbar]").isVisible()).toBe(false);
       }
+      const element = page.locator(`[data-ui-zone="${zone}"][data-ui-movable="${id}"][data-ui-edit]`).filter({ visible: true }).first();
+      const target = element.locator("[data-ui-target]").or(page.locator(`[data-ui-zone="${zone}"][data-ui-movable="${id}"][data-ui-target]`)).first();
+      await target.scrollIntoViewIfNeeded();
+      const covered = () => target.evaluate(node => {
+        const r = node.getBoundingClientRect();
+        return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("[data-ui-customize-chrome]");
+      });
+      if (await covered()) await page.locator("[data-ui-customize-move]").click();
+      const bar = page.locator(`[data-ui-customize-bar="${id}"][data-ui-customize-bar-zone="${zone}"]`);
+      // A block holds other elements: a point of its own, or a second touch, selects it.
+      const point = await target.evaluate((node, id) => {
+        const r = node.getBoundingClientRect();
+        for (const y of [3, r.height / 2, r.height - 3]) for (const x of [3, r.width / 2, r.width - 3]) {
+          const at = document.elementFromPoint(r.x + x, r.y + y)?.closest("[data-ui-edit]");
+          if (at?.getAttribute("data-ui-movable") === id) return { x, y };
+        }
+        return { x: r.width / 2, y: r.height / 2 };
+      }, id);
+      await target.click({ position: point, force: true });
+      if (!(await bar.isVisible())) {
+        await nextPaint(page);
+        if (!(await bar.isVisible())) await target.click({ position: point, force: true });
+      }
+      await bar.waitFor({ timeout: 5000 });
+      await nextPaint(page);
+      const shown = await bar.evaluate(node => {
+        const r = node.getBoundingClientRect();
+        const reached = [...node.querySelectorAll("button")].every(button => {
+          const b = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+        });
+        return { reached, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight };
+      });
+      expect.soft(shown, key).toEqual({ reached: true, inside: true });
+      const restore = page.locator(`[data-ui-customize-restore="${id}"][data-ui-customize-restore-zone="${zone}"]`);
+      await bar.locator("[data-ui-movable-hide]").click();
+      expect(await restore.count(), key).toBe(1);
+      if (drawer) {
+        const scrim = page.locator("[data-drawer-scrim]");
+        const bounds = await scrim.boundingBox();
+        await scrim.click({ position: { x: bounds!.width - 8, y: bounds!.height / 2 } });
+      }
+      await restore.click();
+      expect(await restore.count(), key).toBe(0);
+      clicked.push(key);
     }
     expect(clicked).toContain("composerBar/plus");
-    expect(clicked).toContain("conversationHeader/focusPins");
+    expect(clicked).toContain("messageActions/more");
   }
 
   for (const layout of ["sagax", "grok", "claude", "dots"]) {
@@ -756,19 +796,27 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
             };
             await enter();
             const after = await page.evaluate(geometry);
-            expectStill(before, after, name, layout, width);
+            expectStill(before, after, name);
             await page.locator("[data-ui-customize-cancel]").click();
             const exit = await page.evaluate(geometry);
             expect.soft(exit, name).toEqual(before);
             expect(await input.inputValue()).toBe(draft);
             await enter();
             if (!draft || !full) {
-              // Start on the glyph itself. A draggable parent alone does not
-              // prove that a person can grab the visible handle.
-              const grip = page.locator('[data-composer-box] [data-composer-movable="usage"] [data-ui-movable-handle]');
-              const above = page.locator('[data-composer-drop="above"]');
-              await grip.dragTo(above);
-              await above.locator('[data-ui-movable="usage"]').waitFor();
+              // A real drag, from the grip of the bar to the free place above the box.
+              const plan = page.locator('[data-composer-box] [data-ui-movable="usage"] [data-ui-target], [data-composer-box] [data-ui-movable="usage"][data-ui-target]').first();
+              if (await plan.count()) {
+                const bar = await setElement(page, plan, "usage");
+                const above = page.locator('[data-composer-drop="above"]');
+                await above.waitFor();
+                const from = (await bar.locator("[data-ui-customize-grip]").boundingBox())!;
+                const to = (await above.boundingBox())!;
+                await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+                await page.mouse.down();
+                await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+                await page.mouse.up();
+                await page.locator('[data-composer-above-row] [data-ui-movable="usage"]').waitFor();
+              }
               await page.locator("[data-ui-customize-cancel]").click();
               await enter();
             }
@@ -795,14 +843,18 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
             const snapshot = async (state: string) => {
               await nextPaint(page);
               if (out && state !== "exit") await page.screenshot({ path: join(out, name + "-" + state + ".png"), animations: "disabled" });
-              return page.evaluate(geometry);
+              return { ...(await page.evaluate(geometry)), all: await page.evaluate(everything) };
             };
             const before = await snapshot("before");
             await page.locator('[data-ui-movable="focusPins"], [data-ui-movable="plus"]').filter({ visible: true }).first().click({ button: "right" });
             await page.locator("[data-ui-customize-menu-action]").click();
             await waitForOverlay(page);
             const after = await snapshot("after");
-            expectStill(before, after, name, layout, width);
+            expectStill(before, after, name);
+            // Not one element of the app moves on the way in, nor when one is set.
+            expect.soft(after.all, name).toEqual(before.all);
+            await setElement(page, page.locator('[data-ui-movable="plus"] [data-ui-target]').first(), "plus");
+            expect.soft((await snapshot("set")).all, name).toEqual(before.all);
             expect.soft(after.height, name).toBeLessThanOrEqual(height * 0.4);
             expect.soft(after.bottom, name).toBeLessThanOrEqual(Math.min(after.bar, after.account));
             const move = page.locator("[data-ui-customize-move]");

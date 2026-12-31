@@ -5,7 +5,7 @@
  * &order=model,usage,voice,plus&left=0 seeds a saved message bar (the
  * order and how many controls sit left of the text).
  */
-import { StrictMode, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { StrictMode, useEffect, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowUp,
@@ -141,7 +141,7 @@ function RealVoiceButton() {
   );
 }
 
-function ComposerZone({ customizing }: { customizing: boolean }) {
+function ComposerZone() {
   // The message box's own reading: the saved layout while the mode is closed
   // (the chat), the draft once it is open (the editor).
   const { layout, placement } = useComposerCustomizeLayout();
@@ -370,7 +370,7 @@ function Gallery() {
   const customizing = ui.active || customize;
   return (
     <div className="flex flex-col gap-6" data-gallery-ui-customize="" data-gallery-zone={zone}>
-      {zone === "composerBar" ? <ComposerZone customizing={customizing} />
+      {zone === "composerBar" ? <ComposerZone />
         : zone === "sidebar" ? <SidebarZone customizing={customizing} />
           : zone === "conversationHeader" ? <HeaderZone customizing={customizing} />
             : <BotPageZone customizing={customizing} />}

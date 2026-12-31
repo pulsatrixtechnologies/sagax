@@ -2,6 +2,8 @@
 // The journal's own rules (M-20261207-039, M-20261207-044, M-20261207-045):
 // the column moves only when its button is pressed, Escape closes the window
 // before it leaves the tab, and a locked secret stays masked.
+import { drag, press } from "../../ui-customize/customize-driver.fixture";
+import { UiCustomizeChrome, UiCustomizeContextMenu } from "../../ui-customize";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -61,7 +63,7 @@ function mount() {
   });
   const context = { organization: false, innerBack: { current: null }, close: () => {}, onRoutinesBack: () => {}, onOpenRoom: () => {} };
   act(() => root.render(createElement(StoreSourceContext.Provider, { value: source as unknown as StoreSource<unknown, never> },
-    createElement(ProfileHostContext.Provider, { value: context }, createElement(UiCustomizeProvider, { children: createElement(ProfileFixture) })))));
+    createElement(ProfileHostContext.Provider, { value: context }, createElement(UiCustomizeProvider, null, createElement(ProfileFixture), createElement(UiCustomizeChrome), createElement(UiCustomizeContextMenu))))));
 }
 
 beforeEach(() => {
@@ -182,7 +184,7 @@ describe("achievements journal", () => {
   it("keeps the categories and Summary beside the results when Customize hides Filters", () => {
     mount();
     act(() => customize.begin());
-    click("[data-ui-movable-hide='filters']");
+    press("filters", "eye");
     act(() => customize.save());
     expect(host.querySelector("[data-achievement-rail-toggle]")).toBeNull();
     const row = get("[data-achievement-category='productivity']");
@@ -201,8 +203,8 @@ describe("achievements journal", () => {
     click("[data-achievement-category='voice']");
     expect(host.querySelector("[data-achievement-way-back]")).toBeNull();
     act(() => customize.begin());
-    click("[data-ui-movable-hide='filters']");
-    click("[data-ui-movable-hide='categories']");
+    press("filters", "eye");
+    press("categories", "eye");
     act(() => customize.save());
     click("[data-achievement-way-back]");
     expect(document.activeElement).toBe(get("[data-achievement-recent-title]"));
@@ -213,8 +215,8 @@ describe("achievements journal", () => {
     mount();
     click("[data-achievement-rail-toggle]");
     act(() => customize.begin());
-    click("[data-ui-movable='categories'] > [data-ui-movable-bar] [data-ui-movable-step='up']");
-    click("[data-ui-movable='categories'] > [data-ui-movable-bar] [data-ui-movable-step='up']");
+    press("categories", "up");
+    press("categories", "up");
     act(() => customize.save());
     const row = get("[data-achievement-category='productivity']");
     act(() => { row.focus(); row.click(); });
@@ -241,15 +243,6 @@ describe("achievements journal", () => {
     mount();
     click("[data-achievement-rail-toggle]");
     act(() => customize.begin());
-    const drag = (from: string, to: string) => {
-      const dataTransfer = new DataTransfer();
-      for (const [name, id] of [["dragstart", from], ["dragover", to], ["drop", to]] as const) {
-        act(() => {
-          const event = Object.assign(new Event(name, { bubbles: true, cancelable: true }), { dataTransfer });
-          get(`[data-ui-movable='${id}'] [data-ui-movable-handle]`).dispatchEvent(event);
-        });
-      }
-    };
     drag("voice", "onboarding");
     drag("reward", "search");
     drag("recent", "voice");
@@ -288,17 +281,17 @@ describe("achievements journal", () => {
     mount();
     click("[data-achievement-rail-toggle]");
     act(() => customize.begin());
-    click("[data-ui-movable='recent'] [data-ui-movable-step='down']");
-    click("[data-ui-movable='productivity'] [data-ui-movable-step='up']");
-    click("[data-ui-movable-hide='voice']");
-    click("[data-ui-movable-hide='reward']");
+    press("recent", "down");
+    press("productivity", "up");
+    press("voice", "eye");
+    press("reward", "eye");
     act(() => customize.save());
     expect(get("[data-achievement-category]").dataset.achievementCategory).toBe("productivity");
     expect(host.querySelector("[data-achievement-category='voice']")).toBeNull();
     expect(host.querySelector("[data-achievement-reward-select]")).toBeNull();
     expect(get("[data-ui-zone='achievementJournal']:not([data-ui-movable='filters'])").dataset.uiMovable).toBe("categories");
     act(() => customize.begin());
-    click("[data-ui-movable-hide='recent']");
+    press("recent", "eye");
     act(() => customize.save());
     expect(host.querySelector("[data-recent-achievement]")).toBeNull();
     expect(get("[data-achievement-category='productivity']")).not.toBeNull();

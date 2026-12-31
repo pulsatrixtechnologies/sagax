@@ -10,7 +10,8 @@ import { bulkPlan, type InboxApproval, type InboxBulkRefusal } from "../../../sh
 import { ConfirmDialog } from "../ConfirmDialog";
 import { WaitingCardFold } from "../WaitingCardFold";
 import { UiMovable, useUiCustomize, useUiZoneProps } from "../ui-customize";
-import { zoneComponent } from "@/lib/ui-layout/registry";
+import { defaultZoneOrder, zoneComponent } from "@/lib/ui-layout/registry";
+import { UiAllHidden } from "../ui-customize/UiAllHidden";
 import { DeliveryRow, isFileDelivery, RoomDelivery } from "./InboxDelivery";
 import { SkeletonInbox } from "../Skeleton";
 import { inboxTitle } from "@/lib/approvals-inbox";
@@ -154,6 +155,8 @@ function InboxRequest({ item, list }: { item: Extract<InboxStackItem, { kind: "r
   );
 }
 
+const INBOX_IDS = defaultZoneOrder("inbox");
+
 export function InboxTrayWaiting({ list }: { list: InboxTrayList }) {
   const zone = useUiZoneProps("inbox");
   const customize = useUiCustomize();
@@ -205,6 +208,7 @@ export function InboxTrayWaiting({ list }: { list: InboxTrayList }) {
           if (!spec || (!content[id] && !customize.active)) return null;
           return <UiMovable key={id} zoneId="inbox" id={id} list={list.sections} label={t(spec.labelKey as Parameters<typeof t>[0])}>{content[id]}</UiMovable>;
         })}
+        {!list.sections.length && <UiAllHidden zoneId="inbox" ids={INBOX_IDS} />}
       </div>
       {list.stack.map(item => item.kind === "notice" &&
         <InboxNoticeItem key={item.key} notice={item.notice} bot={item.notice.botId ? list.bots.get(item.notice.botId) : undefined} open={list.selected === item.key} onOpen={() => list.setSelected(item.key)} />)}

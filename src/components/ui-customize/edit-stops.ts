@@ -45,6 +45,11 @@ export class EditStops {
     else node.setAttribute(name, set);
   }
 
+  private clear(box: HTMLElement) {
+    box.removeAttribute("data-ui-target");
+    box.removeAttribute("data-ui-target-tight");
+  }
+
   private give(node: HTMLElement) {
     for (const [name, { value, set }] of Object.entries(this.kept.get(node) ?? {})) {
       if (node.getAttribute(name) !== set) continue;
@@ -88,8 +93,11 @@ export class EditStops {
         if (!taken.has(inner)) this.put(inner, "tabindex", "-1");
       }
     }
-    for (const old of this.targets) if (!targets.has(old)) old.removeAttribute("data-ui-target");
-    for (const box of targets) if (!box.hasAttribute("data-ui-target")) box.setAttribute("data-ui-target", "");
+    for (const old of this.targets) if (!targets.has(old)) this.clear(old);
+    for (const box of targets) if (!box.hasAttribute("data-ui-target")) {
+      box.setAttribute("data-ui-target", "");
+      box.toggleAttribute("data-ui-target-tight", parseFloat(getComputedStyle(box).paddingInlineStart) < 3 && !box.matches("button, img, svg"));
+    }
     for (const node of [...this.kept.keys()]) if (!node.isConnected || !node.closest(EDIT)) this.give(node);
     this.targets = targets;
     this.stops = stops;
@@ -110,6 +118,6 @@ export class EditStops {
     cancelAnimationFrame(this.frame);
     this.observer.disconnect();
     for (const node of [...this.kept.keys()]) this.give(node);
-    for (const box of this.targets) box.removeAttribute("data-ui-target");
+    for (const box of this.targets) this.clear(box);
   }
 }

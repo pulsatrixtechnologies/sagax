@@ -8,7 +8,8 @@ import { t } from "@/lib/i18n";
 import { cacheDesktopCapabilities, initialDesktopCapabilities } from "@/lib/desktop";
 import { BotEditorStore, initialState } from "@/state/store";
 import { DesktopCapabilitiesProvider } from "./DesktopCapabilities";
-import { UiCustomizeProvider, useUiCustomize } from "./ui-customize";
+import { UiCustomizeChrome, UiCustomizeProvider, useUiCustomize } from "./ui-customize";
+import { key, press } from "./ui-customize/customize-driver.fixture";
 
 let root: Root;
 function Customize() {
@@ -26,7 +27,7 @@ async function mount(connected: boolean, everConnected = false, hydrated = true)
   const shell = { state, captionChrome: {}, dispatch: vi.fn(), capabilities: initialDesktopCapabilities(), org: null } as unknown as ShellNavigation;
   root = createRoot(document.body.appendChild(document.createElement("div")));
   const content = h(BotEditorStore, { value: shell as never, children: h(Fragment, null, h(Customize), h(ShellLayout, shell)) });
-  const children = h(UiCustomizeProvider, { children: content });
+  const children = h(UiCustomizeProvider, null, content, h(UiCustomizeChrome));
   await act(async () => root.render(h(DesktopCapabilitiesProvider, { children })));
 }
 
@@ -50,16 +51,17 @@ it("never says there is no bot before the bots are in", async () => {
   expect(document.querySelector("main")!.textContent).toContain(t("app.empty.title"));
 });
 
-it("keeps the Mac toggle in the same ordered row as Search while customizing", async () => {
+it("keeps the Mac toggle where it stands while customizing, and still moves and hides it", async () => {
   await mount(true);
+  const place = () => document.querySelector<HTMLElement>('[data-ui-movable="collapse"]')?.parentElement;
+  const before = place()!;
+  const at = before.style.marginLeft;
   act(() => document.getElementById("customize")!.click());
-  const toggle = document.querySelector<HTMLElement>('[data-ui-movable="collapse"]')!;
-  const search = document.querySelector('[data-ui-movable="search"]')!;
-  expect(toggle.parentElement).toBe(search.parentElement);
-  expect(toggle.nextElementSibling).toBe(search);
-  act(() => { toggle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); });
-  expect(search.nextElementSibling).toBe(toggle);
-  act(() => toggle.querySelector<HTMLButtonElement>("[data-ui-movable-hide]")!.click());
-  expect(document.querySelector('[data-ui-movable="collapse"]')).toBeNull();
-  expect(search.isConnected).toBe(true);
+  expect(place()).toBe(before);
+  expect(before.style.marginLeft).toBe(at);
+  key("collapse", "ArrowRight");
+  expect(place()!.style.marginLeft).not.toBe(at);
+  press("collapse", "eye");
+  expect(place()).toBeUndefined();
+  expect(document.querySelector('[data-ui-movable="search"]')).toBeTruthy();
 });

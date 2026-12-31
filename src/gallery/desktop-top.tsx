@@ -67,6 +67,7 @@ if (params.has("longThread")) {
   }));
   reef.activeLeafId = "long"+(count - 1);
 }
+if (params.has("pin")) reef.pinnedMessageId = reef.messages[0]!.id;
 if (params.has("active")) {
   reef.visibility = { people: ["demo"] };
   const callState: CallState = { phase: "listening", muted: false, botBusy: false, botAudible: false, ducked: false, duplex: false, backgroundWork: false };
@@ -96,16 +97,18 @@ function DesktopGallery() {
   const [kept, dispatch] = useReducer(reducer, store.state as unknown as AppState);
   const [bot, setBot] = useState(reef);
   const [reply, setReply] = useState("");
-  const state = { ...kept, bots: kept.bots.map(item => item.id === bot.id ? bot : item) };
+  const [offline, setOffline] = useState(false);
+  const state = { ...kept, connected: !offline, everConnected: true, disconnectedAt: offline ? at : null, bots: kept.bots.map(item => item.id === bot.id ? bot : item) };
   // What a server would do to the open conversation, for the browser suites.
   useEffect(() => {
     const drive = (event: Event) => {
-      const { send, write, find } = (event as CustomEvent<{ send?: string; write?: string; find?: { messageId: string; matchText?: string } }>).detail;
+      const { send, write, find, offline } = (event as CustomEvent<{ send?: string; write?: string; offline?: boolean; find?: { messageId: string; matchText?: string } }>).detail;
       if (send) setBot(current => {
         const id = "sent"+current.messages.length;
         return { ...current, activeLeafId: id, messages: [...current.messages, { id, parentId: current.activeLeafId, role: "user", kind: "text", text: send, at: Date.now() }] } as Bot;
       });
       if (write !== undefined) setReply(write);
+      if (offline !== undefined) setOffline(offline);
       if (find) dispatch({ type: "focusMessage", threadId: bot.threadId, ...find });
     };
     window.addEventListener("gallery-thread", drive);

@@ -25,6 +25,8 @@ import { COMPOSER_PILL } from "../Composer.tsx-parts/ComposerEditor";
 import { ComposerSendButton } from "../ComposerControls";
 import { PageLookProvider, PageTopStrip } from "../content-page";
 import { DetailPanel } from "../DetailPanel";
+import { defaultZoneOrder } from "@/lib/ui-layout/registry";
+import { UiAllHidden } from "../ui-customize/UiAllHidden";
 import { ProjectFilesCard, ProjectInstructionsCard } from "./ProjectContentCards";
 import { useProjectControls } from "./ProjectCreations";
 import { ProjectPlaceLine } from "./ProjectPlaceLine";
@@ -52,6 +54,9 @@ export function ProjectBack({ onBack }: { onBack: () => void }) {
 type Section = "instructions" | "files";
 /** What opened the panel: a chip's section (none from the gear), and whether the person asked to write. */
 type PanelRequest = { section?: Section; write?: boolean };
+
+const PAGE_IDS = defaultZoneOrder("projectPage");
+const DETAIL_IDS = defaultZoneOrder("projectDetails");
 
 /** Where the head draws its controls: its left end, its centre, its right end. */
 const HEAD_SLOTS = [["back"], ["bot"], ["details", "more"]];
@@ -185,7 +190,7 @@ export function ProjectConversationPage({ bot, project, words, menu, content, fr
           </ProjectHead>
           <div {...page.props} className="flex min-h-0 flex-1 flex-col">
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 pb-6 pt-[72px]">
-              <div data-project-column="" className={cn(column, "shrink-0", fresh && "mt-auto")}>{flow}</div>
+              <div data-project-column="" className={cn(column, "shrink-0", fresh && "mt-auto")}>{flow}{!blocks.length && <UiAllHidden zoneId="projectPage" ids={PAGE_IDS} />}</div>
             </div>
             {docked && <ChatBottomEdge><div className={dock}><div className="pointer-events-auto">{docked}</div></div></ChatBottomEdge>}
           </div>
@@ -244,6 +249,7 @@ function ProjectDetails({ bot, project, at, returnFocus, onClose }: {
       <div ref={body} {...sections.props} className="flex flex-col gap-5 px-3 py-4">
         {asked && card(asked)}
         {sections.render(card)}
+        {!asked && <UiAllHidden zoneId="projectDetails" ids={DETAIL_IDS} />}
       </div>
     </DetailPanel>
   );

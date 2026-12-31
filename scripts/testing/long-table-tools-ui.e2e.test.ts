@@ -208,15 +208,21 @@ suite("a long message table keeps its rows clear of the tools held open", () => 
     expect(positions).toEqual([1500, 1500]);
   }, 60_000);
 
-  it("keeps no room in Customize mode, where the tools have their own row", async () => {
+  it("stays exactly as it was in Customize mode", async () => {
+    const seen = async () => {
+      const rows: unknown[] = [];
+      for (const top of [0, 580, 600]) {
+        await scrollTo(top);
+        rows.push((await look()).rowsFrom);
+      }
+      return rows;
+    };
+    const before = await seen();
     await table().getByRole("button", { name: "Copy as CSV" }).click({ button: "right" });
     await page.locator("[data-ui-customize-menu] [data-ui-customize-menu-action]").click();
-    await table().locator(".ui-movable").first().waitFor();
+    await table().locator("[data-ui-edit]").first().waitFor({ state: "attached" });
     expect(await table().getAttribute("data-filtered")).toBe("");
-    for (const top of [0, 580, 600]) {
-      await scrollTo(top);
-      await capture(`customize-${top}`);
-      expect.soft((await look()).rowsFrom, `customize at ${top}`).toBeLessThanOrEqual(1);
-    }
+    expect(await seen()).toEqual(before);
+    await capture("customize");
   }, 60_000);
 });

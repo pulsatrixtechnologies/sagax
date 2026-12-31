@@ -1,6 +1,7 @@
 // The summary and the expanded navigation share the same category rows.
 // Only the disclosure changes the visibility of filters and subcategories.
 import { SettingsChoiceBlocks } from "../../settings/SettingsChoiceBlocks";
+import { UiAllHidden } from "../../ui-customize/UiAllHidden";
 import { useUiCustomize, useUiZoneProps } from "../../ui-customize/UiCustomizeMode";
 import { progressPercent } from "./present";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -299,6 +300,7 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
         ) : null,
       }} />
       {!beside && list}
+      <UiAllHidden zoneId="achievementJournal" ids={["filters", "recent", "categories"]} />
     </>
   );
 }

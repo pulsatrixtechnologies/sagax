@@ -10,6 +10,7 @@
 // person's own app opens it in place of the list, through the conversation's
 // page surface and bar, and its X comes back to the list where it was left
 // (M-20261207-004, M-20261207-006, D-20261207-004, D-20261207-005).
+import { barButton, drag, key, press, touch } from "./ui-customize/customize-driver.fixture";
 import { createElement } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -97,7 +98,7 @@ vi.mock("@/lib/open-page", async (importOriginal) => ({ ...await importOriginal<
 vi.mock("@/lib/perspicax-org", () => ({ usePerspicaxOrg: () => null }));
 
 import { openPage } from "@/lib/open-page";
-import { UiCustomizeProvider, useUiCustomize } from "./ui-customize";
+import { UiCustomizeChrome, UiCustomizeProvider, useUiCustomize } from "./ui-customize";
 import { PublishedPagesSettings } from "./PublishedPages";
 import { resetInstalledApps } from "@/lib/installed-apps";
 import { pageTileLine, PublishedPagesPage } from "./PublishedPagesPage";
@@ -296,37 +297,31 @@ describe("the published pages page", () => {
     expect(document.activeElement?.closest("[data-sync-detail]")).toBeTruthy();
   });
 
-  it("keeps every part a full card within reach in Customize", async () => {
+  it("sets every part in Customize, and drags each one", async () => {
     myPages = [live()];
     let customize: ReturnType<typeof useUiCustomize>;
     const Probe = () => { customize = useUiCustomize(); return null; };
-    act(() => root!.render(createElement(UiCustomizeProvider, null, createElement(Probe), createElement(PublishedPagesPage))));
+    act(() => root!.render(createElement(UiCustomizeProvider, null, createElement(Probe), createElement(PublishedPagesPage), createElement(UiCustomizeChrome))));
     await flush();
     await click(host.querySelector("[data-sync-entry]"));
     act(() => customize.begin());
     for (const id of ["syncRepo", "syncList", "syncDetail", "syncOptions", "syncPage", "syncRecords"]) {
-      const part = host.querySelector(`[data-ui-movable="${id}"]`)!;
-      expect(part.className, id).toContain("rounded-2xl!");
-      expect(part.className, id).not.toContain("inline-flex");
-      expect(part.querySelector("[inert] [data-ui-movable-hide]"), id).toBeNull();
-      expect(part.closest("[inert]"), id).toBeNull();
+      touch(id);
+      expect(barButton("grip") || barButton("eye"), id).not.toBeNull();
     }
     // a step moves the part that has the focus, not the one around it
     const parts = () => customize.draft.zones.library.order.filter(id => ["syncRepo", "syncList", "syncDetail", "syncOptions"].includes(id));
-    act(() => { host.querySelector('[data-ui-movable="syncOptions"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })); });
+    key("syncOptions", "ArrowUp");
     expect(parts()).toEqual(["syncRepo", "syncList", "syncOptions", "syncDetail"]);
     // a card dropped on the comparison goes to its column; an inner card stays in it
-    const drag = (from: string, to: string) => {
-      const dataTransfer = new DataTransfer();
-      for (const [type, id] of [["dragstart", from], ["dragover", to], ["drop", to], ["dragend", from]]) {
-        act(() => { host.querySelector(`[data-ui-movable="${id}"]`)!.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer })); });
-      }
+    const drop = (from: string, to: string) => {
+      drag(from, to);
       return [...host.querySelectorAll("[data-ui-movable^=sync]")].map(node => node.getAttribute("data-ui-movable")).filter(id => parts().includes(id!));
     };
-    expect(drag("syncRepo", "syncDetail")).toEqual(["syncList", "syncOptions", "syncDetail", "syncRepo"]);
-    expect(drag("syncDetail", "syncOptions")).toEqual(["syncList", "syncDetail", "syncOptions", "syncRepo"]);
-    expect(drag("syncRepo", "syncOptions")).toEqual(["syncRepo", "syncList", "syncDetail", "syncOptions"]);
-    await click(host.querySelector('[data-ui-movable-hide="syncDetail"]'));
+    expect(drop("syncRepo", "syncDetail")).toEqual(["syncList", "syncOptions", "syncDetail", "syncRepo"]);
+    expect(drop("syncDetail", "syncOptions")).toEqual(["syncList", "syncDetail", "syncOptions", "syncRepo"]);
+    expect(drop("syncRepo", "syncOptions")).toEqual(["syncRepo", "syncList", "syncDetail", "syncOptions"]);
+    press("syncDetail", "eye");
     expect(host.querySelector("[data-sync-detail]")).toBeNull();
     act(() => customize.cancel());
   });

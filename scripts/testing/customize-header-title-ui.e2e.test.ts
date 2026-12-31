@@ -1,6 +1,6 @@
 // #9989: the conversation header in Customize mode, laid out by a real
-// browser. happy-dom has no layout, so it cannot see a title squeezed to one
-// letter, a Hide button under its neighbour or a name cut short.
+// browser: the title is drawn as in the chat and hides from the bar beside it.
+// happy-dom has no layout, so it cannot see a name squeezed or cut short.
 import { existsSync } from "node:fs";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -29,7 +29,6 @@ suite("conversation header title in Customize mode (#9989)", () => {
   });
 
   async function open(width: number, layout: string, name: "short" | "long", customize: boolean): Promise<Page> {
-    // Reduced motion stills the mode's tremble, so a click finds a stable button.
     const page = await browser!.newPage({ viewport: { width, height: 700 }, reducedMotion: "reduce" });
     const query = new URLSearchParams({ layout, name, lang: "en", page: "closed", ...(customize ? { customize: "1" } : {}) });
     const url = `${gallery!.base.replace("record-window.html", "interface-layouts.html")}?${query}`;
@@ -55,10 +54,10 @@ suite("conversation header title in Customize mode (#9989)", () => {
               const pill = document.querySelector<HTMLElement>(title)!;
               const bar = pill.closest<HTMLElement>("[data-chat-header-bar]")!;
               const label = pill.querySelector<HTMLElement>("[data-bot-header-name],[data-crumb-name],[data-dots-thread-head]")!;
-              const a = pill.getBoundingClientRect();
+              const a = pill.querySelector("[data-ui-target]")!.getBoundingClientRect();
               const b = bar.querySelector("[data-chathead-controls]")!.getBoundingClientRect();
               const thread = document.querySelector("[data-transcript-viewport]")!;
-              // The extra rows float. Scrolled to its top, the thread still clears them.
+              // Scrolled to its top, the thread clears the header.
               thread.scrollTop = 0;
               const log = getComputedStyle(thread.firstElementChild!);
               const firstLine = thread.getBoundingClientRect().top + parseFloat(log.borderTopWidth) + parseFloat(log.paddingTop);
@@ -66,42 +65,16 @@ suite("conversation header title in Customize mode (#9989)", () => {
                 labelWidth: label.clientWidth,
                 labelFull: label.scrollWidth,
                 overControls: a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom,
-                spill: pill.scrollWidth - pill.clientWidth,
                 underBar: firstLine - bar.getBoundingClientRect().bottom,
               };
             }, TITLE);
             expect(shown.labelWidth, "px of the name shown").toBeGreaterThanOrEqual(Math.min(shown.labelFull, 100));
             expect(shown.overControls).toBe(false);
-            expect(shown.spill).toBeLessThanOrEqual(1);
-            // The dashed outlines sit 3px outside each row. A 4px row gap lets
-            // them cross, and the Dots mascot (pulled up by its own margin)
-            // sits on the controls' outline. The painted edges must clear.
-            const clearance = await page.evaluate((title) => {
-              const outline = (el: Element) => {
-                const style = getComputedStyle(el);
-                return (parseFloat(style.outlineWidth) || 0) + (parseFloat(style.outlineOffset) || 0);
-              };
-              const pill = document.querySelector<HTMLElement>(title)!;
-              const bar = pill.closest<HTMLElement>("[data-chat-header-bar]")!;
-              if (!bar.hasAttribute("data-title-second-row")) return null;
-              const controls = [...bar.querySelectorAll<HTMLElement>("[data-chathead-controls] .ui-movable")];
-              const controlBottom = Math.max(...controls.map((el) => el.getBoundingClientRect().bottom + outline(el)));
-              const head = bar.querySelector<HTMLElement>("[data-dots-thread-head]");
-              return {
-                outlineGap: pill.getBoundingClientRect().top - outline(pill) - controlBottom,
-                mascotGap: head ? head.getBoundingClientRect().top - controlBottom : null,
-              };
-            }, TITLE);
-            if (clearance) {
-              expect(clearance.outlineGap, "px between the title outline and the controls' outlines").toBeGreaterThanOrEqual(2);
-              if (clearance.mascotGap != null) {
-                expect(clearance.mascotGap, "px between the mascot and the controls' outlines").toBeGreaterThanOrEqual(2);
-              }
-            }
             // -4: a 60px bar over the thread's 56px of top padding, as outside the mode.
             expect(shown.underBar, "the thread can scroll clear of the header").toBeGreaterThanOrEqual(-4);
             // A real mouse click: fails when another element covers the button.
-            await page.locator(`${TITLE} > [data-ui-movable-hide]`).click({ timeout: 5_000 });
+            await page.locator(`${TITLE} [data-ui-target]`).first().click({ timeout: 5_000 });
+            await page.locator('[data-ui-customize-bar="title"] [data-ui-movable-hide]').click({ timeout: 5_000 });
             await page.locator(TITLE).waitFor({ state: "detached", timeout: 5_000 });
             expect(await page.locator("html[data-ui-customize]").count()).toBe(1);
           } finally {

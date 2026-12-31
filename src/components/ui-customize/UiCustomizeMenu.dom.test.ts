@@ -206,20 +206,19 @@ describe("the right-click entry (M-20261129-029)", () => {
     click(action()!);
     expect(api?.active).toBe(true);
     expect(document.documentElement.getAttribute("data-ui-customize")).toBe("1");
-    expect(el("[data-el-search]")?.closest("[data-ui-movable]")?.hasAttribute("data-ui-selected")).toBe(true);
-    expect(el("[data-el-new]")?.closest("[data-ui-movable]")?.hasAttribute("data-ui-selected")).toBe(false);
+    expect(api?.selected).toEqual({ zoneId: "sidebar", id: "search" });
     expect(menu()).toBeNull();
   });
 
   it("leaves the mode on Escape and drops the highlight with it", () => {
     rightClick(el("[data-el-new]")!);
     click(action()!);
-    expect(el("[data-el-new]")?.closest("[data-ui-movable]")?.hasAttribute("data-ui-selected")).toBe(true);
+    expect(api?.selected).toEqual({ zoneId: "sidebar", id: "new" });
     flushSync(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     expect(api?.active).toBe(false);
-    expect(el("[data-ui-movable='new']")?.hasAttribute("data-ui-selected")).toBe(false);
+    expect(api?.selected).toBeNull();
   });
 
   it("a second Customize while in the mode moves the highlight and keeps the draft", () => {

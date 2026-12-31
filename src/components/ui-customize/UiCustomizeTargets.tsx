@@ -163,6 +163,7 @@ export function UiCustomizeTargets({ host, onUndrawn }: { host: Element; onUndra
     if (!id || !zoneId) return;
     let frame = 0;
     let last = "";
+    let known = "";
     const place = () => {
       frame = requestAnimationFrame(place);
       const node = bar.current;
@@ -172,6 +173,11 @@ export function UiCustomizeTargets({ host, onUndrawn }: { host: Element; onUndra
         const again = nodeOf(zoneId, id, held?.at);
         if (again) { hold(again); held = anchor.current; stops.current?.mark(again, "selected"); }
       }
+      // The element says something else now (its own switch, its neighbours): so does the bar.
+      const said = specOf(held?.node);
+      const now = said ? JSON.stringify([said.label, said.list, said.slot, said.visibility?.shown]) : known;
+      if (known && now !== known) drew((n) => n + 1);
+      known = now;
       const rect = held?.node.isConnected ? rectOf(held.node) : null;
       if (held && rect) held.at = rect;
       const shown = held && seen(rect, held.panes);

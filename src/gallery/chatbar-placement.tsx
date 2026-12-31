@@ -1,8 +1,7 @@
-/** Gallery for headless captures of usage pill placement and customize mode
- * (D-20261127-001, D-20261126-014). Uses the real model chip (ModelPickerTrigger
+/** Gallery for headless captures of usage pill placement (D-20261127-001). Uses the real model chip (ModelPickerTrigger
  * with mode glyph + "Heavy · High") and the real ComposerVoiceButton, same as
  * the mode-menu gallery. Synthetic data only.
- * ?skin=&lang=&place=inBar|above|below&customize=1&dragging=usage
+ * ?skin=&lang=&place=inBar|above|below
  */
 import { StrictMode, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -35,8 +34,6 @@ const skinParam = params.get("skin") as SkinId | null;
 applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
 await loadLocale(params.get("lang") ?? "en");
 const place = parseUsagePillPlacement(params.get("place"));
-const customize = params.get("customize") === "1";
-const draggingParam = params.get("dragging") === "usage" ? "usage" as const : null;
 
 const accounts: UsageAccount[] = [
   {
@@ -102,21 +99,10 @@ function RealVoiceButton() {
   );
 }
 
-function Bar({
-  placement,
-  customizing,
-  dragging,
-}: {
-  placement: UsagePillPlacement;
-  customizing: boolean;
-  dragging: ComposerBarItem | null;
-}) {
+function Bar({ placement }: { placement: UsagePillPlacement }) {
   const [layout] = useState<ComposerBarLayout>(DEFAULT_COMPOSER_BAR_LAYOUT);
   const slots = useMemo(() => composerBarSlots(layout, placement), [layout, placement]);
   const meter = <Meter />;
-  const api = customizing
-    ? buildApi(dragging)
-    : { ...buildApi(null), customizing: false, dragging: null };
   const render = (id: ComposerBarItem): ReactNode => {
     const node =
       id === "plus" ? (
@@ -182,13 +168,12 @@ createRoot(document.getElementById("root")!).render(
     <div
       className="min-h-screen bg-app p-8 text-ink"
       data-gallery-placement={place}
-      data-gallery-customize={customize ? "1" : "0"}
       data-gallery-dragging={draggingParam ?? ""}
     >
       <p className="mb-4 text-[13px] text-ink-secondary">
         {t("settings.usagePill.placement.title")}: {t(`settings.usagePill.placement.${place}`)}
       </p>
-      <Bar placement={place} customizing={customize} dragging={draggingParam} />
+      <Bar placement={place} />
     </div>
   </StrictMode>,
 );

@@ -4132,18 +4132,20 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   from { outline-color: transparent; }
 }
 :root[data-ui-customize="1"] [data-ui-target] {
-  outline: 1px dashed color-mix(in oklab, var(--color-ink) 45%, transparent) !important;
+  outline: 1px dashed color-mix(in oklab, currentColor 50%, transparent) !important;
   outline-offset: -1px !important;
+  /* Words with no room around them keep the line off their letters. */
+  &[data-ui-target-tight] { outline-offset: 2px !important; }
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
   animation: ui-target-in 120ms var(--ease-standard);
   &:not([class*="rounded"]) { border-radius: 8px; }
   @media (hover: hover) {
-    &:hover { outline-color: var(--color-ink) !important; }
+    &:hover { outline-color: currentColor !important; }
   }
   &:focus-visible, &[data-ui-target="selected"], &[data-ui-target="dragging"] {
-    outline: 2px solid var(--color-ink) !important;
+    outline: 2px solid currentColor !important;
   }
   &[data-ui-target="dragging"] { opacity: 0.5; }
 }

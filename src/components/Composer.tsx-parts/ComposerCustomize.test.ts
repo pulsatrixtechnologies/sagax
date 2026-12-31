@@ -46,13 +46,11 @@ describe("composer customize behaviours (D-20261126-014, D-20261127-001)", () =>
   it("Escape leaves customize mode (handler is registered while customizing)", async () => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
-    // Escape cancel lives on the whole-app mode (UiCustomizeMode); composer begin() enters it.
+    // Escape cancel lives on the whole-app mode (UiCustomizeMode).
     const mode = readFileSync(join(import.meta.dirname, "../ui-customize/UiCustomizeMode.tsx"), "utf8");
     expect(mode).toMatch(/key !== "Escape"/);
     expect(mode).toMatch(/setActive\(false\)/);
     expect(mode).toMatch(/addEventListener\("keydown"/);
-    const src = readFileSync(join(import.meta.dirname, "ComposerCustomize.tsx"), "utf8");
-    expect(src).toMatch(/ui\.begin\(\)/);
   });
 
   it("the Customize menu is the app's one shared menu, placed with useMenuInWindow (D-20261127-005, M-20261129-029)", async () => {

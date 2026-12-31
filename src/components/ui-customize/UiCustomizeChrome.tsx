@@ -185,6 +185,7 @@ export function UiCustomizeChrome() {
                 <button
                   type="button"
                   data-ui-customize-restore={row.id}
+                  data-ui-customize-restore-zone={row.zoneId}
                   onClick={event => {
                     api.restore(row.zoneId, row.id);
                     if (row.zoneId === "teamMenu" && event.detail === 0) {

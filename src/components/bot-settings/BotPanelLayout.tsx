@@ -14,7 +14,7 @@ import { useUiLayout } from "@/lib/ui-layout/preference";
 import { BOT_PANEL_BUTTON_LABEL_KEYS, BOT_PANEL_SECTION_LABEL_KEYS } from "@/lib/ui-layout/registry";
 import type { BotPanelButtonId, BotPanelSectionId, ZoneId } from "@/lib/ui-layout/types";
 import type { LocaleKey } from "@/locales";
-import { UiMovable, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
+import { UiAllHidden, UiMovable, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 
 /** What a surface offers for this bot: a node per id it can draw (the node
  * may still draw nothing, as an empty section does); an id it leaves out
@@ -57,6 +57,7 @@ export function BotPanelSections({ offered, className, workReview }: { workRevie
           {offered[id]}
         </UiMovable>
       ))}
+      <UiAllHidden zoneId="botPanelSections" ids={PANEL_SECTIONS.filter((id) => offered[id] !== undefined && !visibility[id])} />
     </div>
   );
 }

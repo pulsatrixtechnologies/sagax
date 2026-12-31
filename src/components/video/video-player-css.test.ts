@@ -34,10 +34,6 @@ it("keeps a column's title over its values on a touch screen (#10177)", () => {
   for (const [, , body] of rules) expect(body).not.toContain("justify-content");
 });
 
-it("leaves every tool of the bar in reach while customizing (#10177)", () => {
-  expect(rule(".vpc-stage:has(.vpc-controls .ui-movable) .vpc-play")).toContain("display: none");
-});
-
 it("keeps the menu scrollable inside the stage and above Play (#10744)", () => {
   expect(rule(".vpc-stage")).toContain("container-type: size");
   expect(rule(".vpc-menu")).toMatch(/max-height: calc\(100cqh - \d+px\)/);

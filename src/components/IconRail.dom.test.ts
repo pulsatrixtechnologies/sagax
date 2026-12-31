@@ -6,6 +6,7 @@
 // with the selected bot's work grouped by place under its head (New, Search)
 // and the roster folded under it.
 // The default layout and a phone-width window draw what they drew.
+import { bar, barButton, press, touch } from "./ui-customize/customize-driver.fixture";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -48,7 +49,7 @@ const bot = (id: string, name: string, extra: Partial<Bot>): Bot => ({
 let state: AppState, dispatched: Action[], root: Root, host: HTMLDivElement;
 const compose = vi.fn();
 
-const { UiCustomizeProvider, useUiCustomize } = await import("./ui-customize");
+const { UiCustomizeChrome, UiCustomizeProvider, useUiCustomize } = await import("./ui-customize");
 const { projectsSwitch } = await import("@/lib/project-view");
 let customize: ReturnType<typeof useUiCustomize>;
 function Probe() {
@@ -58,7 +59,7 @@ function Probe() {
 async function draw() {
   const dispatch = (action: Action) => { dispatched.push(action); try { state = reducer(state, action); } catch { /* not held here */ } };
   const value = { state, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
-  await act(async () => { root.render(createElement(BotEditorStore, { value: value as never, children: createElement(UiCustomizeProvider, null, createElement(AppSidebar, { drawerOpen: false, onDrawerOpenChange: () => {}, composeOpen: false, onCompose: compose }), createElement(Probe)) })); });
+  await act(async () => { root.render(createElement(BotEditorStore, { value: value as never, children: createElement(UiCustomizeProvider, null, createElement(AppSidebar, { drawerOpen: false, onDrawerOpenChange: () => {}, composeOpen: false, onCompose: compose }), createElement(Probe), createElement(UiCustomizeChrome)) })); });
 }
 async function resize(width: number) {
   viewport.width = width;
@@ -195,9 +196,9 @@ describe("the Dots layout's left column", () => {
     await draw();
     act(() => customize.begin());
     const drawn = ["projects", "unreadFilter", "dots-work"].filter(id => unread || id !== "unreadFilter");
-    const blocks = () => [...host.querySelectorAll<HTMLElement>("[data-ui-movable-block]")]
+    const blocks = () => [...host.querySelectorAll<HTMLElement>("[data-ui-zone=sidebar][data-ui-edit]")]
       .map(node => node.dataset.uiMovable!).filter(id => ["projects", "unreadFilter", "dots-work"].includes(id));
-    const moveWorkUp = () => act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable="dots-work"] > [data-ui-movable-bar] [data-ui-movable-step="up"]')!.click());
+    const moveWorkUp = () => press("dots-work", "up");
     expect(blocks()).toEqual(drawn);
     // One press passes one drawn neighbour, the Unread row included.
     if (unread) {
@@ -206,11 +207,11 @@ describe("the Dots layout's left column", () => {
     }
     moveWorkUp();
     expect(blocks()).toEqual(["dots-work", ...drawn.filter(id => id !== "dots-work")]);
-    act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable-hide="dots-work"]')!.click());
+    press("dots-work", "eye");
     expect(host.querySelector("[data-dots-work]")).toBeNull();
     expect(host.querySelector("[data-sidebar-projects]")).not.toBeNull();
     if (!unread) return;
-    act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable-hide="unreadFilter"]')!.click());
+    press("unreadFilter", "eye");
     expect(blocks()).toEqual(["projects"]);
   });
 
@@ -234,13 +235,13 @@ describe("the Dots layout's left column", () => {
     interfaceLayoutChoice.set("dots");
     await draw();
     act(() => customize.begin());
-    const label = (id: string) => host.querySelector(`[data-ui-movable-block][data-ui-movable="${id}"]`)?.getAttribute("aria-label");
+    const label = (id: string) => { touch(id); return bar()?.getAttribute("aria-label"); };
     expect(label("dots-work")).toBe("Computer and cloud conversations");
     expect(label("dots-roster")).toBe("Bots and rooms");
-    const blocks = () => [...host.querySelectorAll<HTMLElement>("[data-ui-movable-block]")].map(node => node.dataset.uiMovable);
-    act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable="dots-roster"] > [data-ui-movable-bar] [data-ui-movable-step="up"]')!.click());
+    const blocks = () => [...host.querySelectorAll<HTMLElement>("[data-ui-zone=sidebar][data-ui-edit]")].map(node => node.dataset.uiMovable);
+    press("dots-roster", "up");
     expect(blocks().indexOf("dots-roster")).toBeLessThan(blocks().indexOf("dots-work"));
-    act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable-hide="dots-roster"]')!.click());
+    press("dots-roster", "eye");
     expect(host.querySelector("[data-dots-roster], [data-sidebar-bot-row]")).toBeNull();
   });
 
@@ -292,7 +293,7 @@ describe("the Dots layout's left column", () => {
     const dates = [...host.querySelectorAll("[data-dots-work] time")];
     expect(dates.map(date => date.textContent)).toEqual(["Apr 12, 2026", "Mar 9, 2026"]);
     act(() => customize.begin());
-    act(() => host.querySelector<HTMLButtonElement>('[data-ui-movable-hide="dots-work-date"]')!.click());
+    press("dots-work-date", "eye");
     expect(host.querySelector("[data-dots-work] time")).toBeNull();
     expect(host.querySelector('[data-dots-work="cloud"]')?.textContent).toContain("Server move");
   });
@@ -452,12 +453,11 @@ describe("the Dots layout's left column", () => {
     interfaceLayoutChoice.set("dots");
     await draw();
     act(() => customize.begin());
-    const hide = (id: string) => host.querySelector<HTMLButtonElement>(`[data-ui-movable-hide="${id}"]`)!;
-    for (const id of ["pages", "routines", "capabilities", "new", "search"]) expect(hide(id), id).not.toBeNull();
+    for (const id of ["pages", "routines", "capabilities", "new", "search"]) { touch(id); expect(barButton("eye"), id).not.toBeNull(); }
     expect(host.querySelector('[data-ui-movable="home"]')).toBeNull();
-    act(() => hide("pages").click());
+    press("pages", "eye");
     expect(places(rail())).toEqual(["home", "routines"]);
-    act(() => hide("search").click());
+    press("search", "eye");
     expect(host.querySelector("[data-dots-list-search]")).toBeNull();
   });
 

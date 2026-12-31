@@ -1500,7 +1500,7 @@ export interface AppState {
   error: string | null;
   /** a quiet, non-error line above the transcript; clears itself */
   notice: { kind: "thread-gone" | "bot-gone" | "steer-images"; botName: string | null }
-    | { kind: "note"; botName: string | null; text: string }
+    | { kind: "note"; botName: string | null; text: string; onShown?: () => void }
     | null;
   /** a thread the person asked to open (chip or #Title link): the sidebar
    * expands its bot and scrolls the row into view once it is current */

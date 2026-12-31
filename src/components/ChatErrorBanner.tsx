@@ -11,12 +11,34 @@ import type { AppState } from "@/state/store";
 // conversation. The messages show as they are; being offline has its own
 // line (ChatStaleBanner).
 
+function observeNotice(element: HTMLDivElement | null, shown?: () => void) {
+  if (!element || !shown) return;
+  let inView = false;
+  const check = () => {
+    if (!inView || document.hidden || !element.isConnected) return;
+    cleanup();
+    shown();
+  };
+  const observer = new IntersectionObserver(([entry]) => {
+    inView = entry.isIntersecting;
+    check();
+  });
+  const cleanup = () => {
+    observer.disconnect();
+    document.removeEventListener("visibilitychange", check);
+  };
+  document.addEventListener("visibilitychange", check);
+  observer.observe(element);
+  return cleanup;
+}
+
 /** The chat and room notice line: a thread or bot reference that no longer
  * resolves. Quiet, not an error; the store clears it after a few seconds. */
 export function ChatNotice({ notice }: { notice: AppState["notice"] }) {
   if (!notice) return null;
   return (
-    <div className="w-full px-5">
+    <div className="w-full px-5" ref={notice.kind === "note" && notice.onShown
+      ? (element) => observeNotice(element, notice.onShown) : undefined}>
       <div role="status" className="mb-2 rounded-lg border border-hairline/40 bg-panel px-3 py-2 text-[13px] text-ink-secondary">
         {notice.kind === "steer-images"
           ? t("composer.queued.steerImagesHeld")

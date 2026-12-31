@@ -84,6 +84,9 @@ export type GroupTurnOperation = {
   providerHandshakePending: boolean;
   /** Exact client message whose room round this is, only for approval routing. */
   humanRequestMessageId?: string;
+  /** The line that opened this round, whoever or whatever wrote it: its turns
+   * speak for its author (server/turns/room-work-asker.ts). */
+  askedIn?: string;
   /** The coalesced burst that started this turn (M2): member turns recover
    * every burst line from the transcript by these stable queueIds, so each
    * line's context text and attachments survive the fold into one turn. */

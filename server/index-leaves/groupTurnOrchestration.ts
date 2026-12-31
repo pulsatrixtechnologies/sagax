@@ -31,6 +31,8 @@ export type GroupTurnOrchestration = {
   /** A goal run's step: recorded on the step's root, which the run routes
    * (it neither parks nor continues, and is not rerun after a restart). */
   goalRunId?: string;
+  /** A goal run's step: the line that asked for the goal (GroupTurnOperation.askedIn). */
+  askedIn?: string;
 };
 
 /** The central runtime fold uses this to hide a coordinator's private

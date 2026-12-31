@@ -294,7 +294,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     ...mcpPromptParts(Object.keys(integrations.custom ?? {}), { off: mcpServersOff(bot), leftOut: roomMcpLeftOut ?? [], starting: roomMcpStarting, notes: githubWithheldPrompt(roomGithubWithheld) + mcpStartingPrompt(roomMcpStarting) }),
     { id: "perspicax", label: "Perspicax", text: roomPerspicaxPrompt },
     // #3351: the one connector list, the same text as the person's direct turn
-    { id: "claude-ai", label: "Connectors", text: engineConnectorsPromptFor(readyBot, instance, roomSpeakerId ? { origin: "person", principalId: roomSpeakerId, groupId } : roomRoutineSpeaker(threadId) ?? { origin: "operator" }, { level: roomPromptLevel, perspicaxConventions: hasPerspicaxConventions(roomPerspicaxPrompt), agents: Boolean(integrations.agents), toolScope: roomToolScope, ...(ctx.roomConnectorPlan ? { plan: ctx.roomConnectorPlan } : {}) }) },
+    { id: "claude-ai", label: "Connectors", text: engineConnectorsPromptFor(readyBot, instance, ctx.roomAccessSpeaker, { level: roomPromptLevel, perspicaxConventions: hasPerspicaxConventions(roomPerspicaxPrompt), agents: Boolean(integrations.agents), toolScope: roomToolScope, ...(ctx.roomConnectorPlan ? { plan: ctx.roomConnectorPlan } : {}) }) },
     { id: "approval-level", label: "Approval level", text: approvalLevelPrompt(roomPromptLevel) },
     // #10416: what the server says of security.triage for the person this room turn acts for
     securityTriagePart(misuseTurnTriage(threadId), IDENTITY.kind === "perspicax"),
@@ -363,7 +363,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
   const { leftOut: roomLeftOut, ...roomCompactForBot } = compactPromptFor(readyBot, roomToolKeepPerson, {
     threadId,
     compaction: roomCompaction,
-    routine: Boolean(roomRoutineSpeaker(threadId)),
+    routine: ctx.roomRoutine || Boolean(roomRoutineSpeaker(threadId)),
     prompt: true,
     context: { named: namedByToolScope(roomToolScope), namedText: toolKeepNamedText(roomSystem, text, ruleTextsFor(readyBot.id, roomToolKeepPerson)) },
   });

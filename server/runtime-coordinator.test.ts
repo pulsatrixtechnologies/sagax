@@ -146,6 +146,8 @@ describe("view: an Assignment as the legacy node", () => {
     });
     const plain = view(base);
     expect(view(row({ request: "human-room-message" })).request).toBe("human-room-message");
+    expect(view(row({ askedIn: "line" })).askedIn).toBe("line");
+    expect(view(row({ askedUnder: "handed" })).askedUnder).toBe("handed");
     expect(plain).toMatchObject({ reported: false, approvalGranted: false, restarts: 0, lastProgressAt: 2_000 });
     for (const absent of ["startedAt", "restart", "requestBatchKey", "groupId"]) expect(absent in plain).toBe(false);
   });

@@ -39,10 +39,14 @@ const QUIET_ACTION = cn(ACTION, "bg-transparent text-ink-secondary hover:bg-hove
 
 /** The head of a page of this layout: the floating bar of its conversations over the page. */
 export function ProjectHead({ onBack, center, children }: { onBack?: ReactNode; center?: ReactNode; children?: ReactNode }) {
-  // the Customize mode adds a handle and an eye to each control
-  const reserve = useUiCustomize().active ? "188px" : "108px";
+  // On narrow headers let the bot shrink in the space between the actual controls.
+  const customizing = useUiCustomize().active;
+  const reserve = customizing ? "188px" : "108px";
   return (
-    <ChatHeaderBar data-project-header="" start={onBack} center={center} style={{ [HEADER_CONTROLS_RESERVE_VAR]: reserve } as CSSProperties}>
+    <ChatHeaderBar data-project-header="" start={onBack} center={center}
+      startClassName={customizing ? "shrink-0 max-w-none" : undefined}
+      centerClassName={customizing && center ? "min-w-0 [&>.ui-movable]:min-w-0 @max-[600px]/chathead:static @max-[600px]/chathead:max-w-none!" : undefined}
+      style={{ [HEADER_CONTROLS_RESERVE_VAR]: reserve } as CSSProperties}>
       {children}
     </ChatHeaderBar>
   );
@@ -161,7 +165,7 @@ export function ProjectConversationPage({ bot, project, words, menu, content, fr
     return (
       <div className="flex min-w-0 flex-col gap-2">
         {error && <p role="alert" className="m-0 px-2 text-[13px] leading-[18px] text-danger">{error}</p>}
-        <form data-project-start="" className={cn(COMPOSER_PILL, "pointer-events-auto flex items-center gap-1")} onSubmit={(event) => { event.preventDefault(); onStart(); }}>
+        <form data-project-start="" className={cn(COMPOSER_PILL, "pointer-events-auto flex items-center gap-1 focus-within:outline-2 focus-within:outline-focus")} onSubmit={(event) => { event.preventDefault(); onStart(); }}>
           <input value={draft} disabled={sending} onChange={(event) => onDraft(event.target.value)} placeholder={startPlaceholder} aria-label={startPlaceholder}
             className="h-8 min-w-0 flex-1 text-ellipsis bg-transparent px-2 text-[15px] leading-[22px] text-ink outline-none placeholder:text-ink-tertiary" />
           {draft.trim() && <ComposerSendButton onClick={onStart} disabled={sending} queued={false} label={t("projects.startSend")} title={t("projects.startSend")} />}
@@ -212,7 +216,14 @@ function ProjectDetails({ bot, project, at, draft, onClose }: {
     : <ProjectFilesCard botId={bot.id} project={project} />;
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (at.section) body.current?.querySelector(`[data-project-card-section="${at.section}"]`)?.scrollIntoView({ block: "nearest" });
+    if (!at.section) return;
+    const panel = body.current?.closest<HTMLElement>("[data-detail-panel-body]");
+    const section = body.current?.querySelector(`[data-project-card-section="${at.section}"]`);
+    if (!panel || !section) return;
+    // The panel slides in. Scrolling ancestors here would move the window too.
+    const target = section.getBoundingClientRect();
+    const viewport = panel.getBoundingClientRect();
+    panel.scrollTop += Math.min(target.top - viewport.top, Math.max(0, target.bottom - viewport.bottom));
   }, [at]);
   return (
     <DetailPanel label={t("projects.details")} title={t("projects.details")} onClose={onClose} data-project-details="">

@@ -23,6 +23,7 @@ import { CIRCLE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
 import { showFocusedTab, TAB_ROW, useTabRow } from "@/lib/tab-wheel-scroll";
 import { t } from "@/lib/i18n";
+import { focusFirstMenuItem, moveMenuFocus } from "@/lib/menu-keys";
 import { shellTopbar } from "@/lib/shell-facts";
 import { AnchoredMenu, useAnchoredDismiss } from "./AnchoredMenu";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
@@ -511,16 +512,30 @@ export type RowMenuSpec = { name: string; items: (close: () => void) => ReactNod
  * (CIRCLE_BUTTON) and the menu is anchored (AnchoredMenu): drawn over the page, never clipped, kept 8px inside the
  * window, so it stays on screen at 390px. `kind` names the data attribute the tests find it by (`data-<kind>-more`).
  */
-export function RowMenu({ kind, menu }: { kind: string; menu: RowMenuSpec }) {
+export function RowMenu({ kind, menu, manageFocus = false }: { kind: string; menu: RowMenuSpec; manageFocus?: boolean }) {
   const framed = useProfileLook();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const anchored = useRef<HTMLDivElement>(null);
-  const close = () => setOpen(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (open && manageFocus) focusFirstMenuItem(anchored.current);
+  }, [open, manageFocus]);
+  const close = () => {
+    if (manageFocus) trigger.current?.focus({ preventScroll: true });
+    setOpen(false);
+  };
   useAnchoredDismiss(open, root, anchored, close);
   return (
-    <div ref={root} className="relative">
-      <button type="button" {...{ [`data-${kind}-more`]: "" }} aria-haspopup="menu" aria-expanded={open} aria-label={t("myDevices.more", { name: menu.name })}
+    <div ref={root} className="relative" onKeyDown={(event) => {
+      if (!manageFocus || !anchored.current) return;
+      if (event.key === "Tab") close();
+      else if (moveMenuFocus(anchored.current, event.key, document.activeElement)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }}>
+      <button ref={trigger} type="button" {...{ [`data-${kind}-more`]: "" }} aria-haspopup="menu" aria-expanded={open} aria-label={t("myDevices.more", { name: menu.name })}
         onClick={() => setOpen((value) => !value)}
         className={framed ? cn(CIRCLE_BUTTON, "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60", open && "bg-circle-hover") : ROW_MENU_BUTTON}>
         <MoreHorizontal {...(framed ? CIRCLE_ICON : { size: 16 })} aria-hidden="true" />

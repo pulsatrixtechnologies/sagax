@@ -90,7 +90,7 @@ export function ProjectPage({ botId, projectId }: { botId: string; projectId: st
     if (ok) dispatch({ type: "deleteProject", botId: bot.id, projectId: project.id, onDeleted: back });
   };
   const menu = (
-    <RowMenu kind="project" menu={{
+    <RowMenu kind="project" manageFocus={talk} menu={{
       name: project.name,
       items: (close) => (
         <>

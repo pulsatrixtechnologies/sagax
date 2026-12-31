@@ -72,6 +72,8 @@ export function movableDragProps(api: UiCustomizeApi, zoneId: ZoneId, id: string
   return {
     draggable: true,
     onDragStart: (event: DragEvent) => {
+      // A nested draggable owns its payload. A parent may still accept a drop over a child.
+      event.stopPropagation();
       api.setDragging({ zoneId, id });
       event.dataTransfer.setData("text/sagax-ui-item", `${zoneId}:${id}`);
       event.dataTransfer.effectAllowed = "move";

@@ -604,6 +604,24 @@ describe("the project pages drawn as conversations (#11368)", () => {
     expect(document.querySelector('[data-project-dialog="place"]')).toBeTruthy();
   });
 
+  it("navigates the project menu and returns focus to its trigger on Escape", async () => {
+    await render(undefined, open);
+    const trigger = page().querySelector<HTMLButtonElement>("[data-project-more]")!;
+    const press = async (key: string) => {
+      await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+    };
+    trigger.focus();
+    await click(trigger);
+    expect(document.activeElement).toBe(document.querySelector("[data-project-edit]"));
+    await press("ArrowDown");
+    expect(document.activeElement).toBe(document.querySelector("[data-project-delete]"));
+    await press("ArrowUp");
+    expect(document.activeElement).toBe(document.querySelector("[data-project-edit]"));
+    await press("Escape");
+    expect(document.querySelector("[data-project-edit]")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it("starts a conversation from the message box", async () => {
     await render(undefined, open);
     await type(page().querySelector("[data-project-start] input"), "Draft the copy");

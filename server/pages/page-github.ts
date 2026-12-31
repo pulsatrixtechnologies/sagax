@@ -29,13 +29,15 @@ export class GithubPageFolder implements PageRemoteRepository {
   private readonly request: GithubRequest;
   private readonly folder: string;
   private readonly current: () => boolean;
+  private readonly wrote: (name: string, content: string | null) => void;
 
-  constructor(request: GithubRequest, repository: string, folder: string, current: () => boolean) {
+  constructor(request: GithubRequest, repository: string, folder: string, current: () => boolean, wrote: (name: string, content: string | null) => void = () => {}) {
     // Only slugs and page ids produced by assignPageFolders.
     if (!/^[A-Za-z0-9_\u0080-\uffff-]+$/.test(folder)) throw Error("Invalid page folder");
     this.request = request;
     this.folder = folder;
     this.current = current;
+    this.wrote = wrote;
     this.root = "https://api.github.com/repos/" + repository;
   }
 
@@ -113,6 +115,7 @@ export class GithubPageFolder implements PageRemoteRepository {
       sha: this.files.get(name)?.sha, content: Buffer.from(content).toString("base64"),
     });
     this.files.set(name, { sha: blobSha(content), content });
+    this.wrote(name, content);
   }
 
   async removeFile(_folder: string, name: string) {
@@ -120,5 +123,6 @@ export class GithubPageFolder implements PageRemoteRepository {
       message: "Remove " + this.folder + "/" + name, sha: this.files.get(name)!.sha,
     });
     this.files.delete(name);
+    this.wrote(name, null);
   }
 }

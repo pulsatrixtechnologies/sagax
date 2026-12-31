@@ -7,8 +7,8 @@ import type { SyncConflict } from "../../shared/page-sync";
 export type Conflict = SyncConflict & { revision: string };
 type Choice = { synced: boolean; includeRecords: boolean };
 type Status = {
-  /** False on a server that keeps no personal GitHub connection. */
-  connectable: boolean;
+  /** One-person server only: a bot connects the account from a chat. */
+  github?: "connected" | "none";
   repository: string | null;
   pages: Record<string, Choice>;
   states: Record<string, { state: "local" | "pending" | "synced" | "busy" | "conflict" | "error"; error: string | null }>;

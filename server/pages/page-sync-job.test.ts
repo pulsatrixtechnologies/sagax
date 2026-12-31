@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { githubAuthorizedFetch } from "../github/github-connect.ts";
+import { attachPageLifecycle } from "./page-lifecycle.ts";
 import { PublishedPages } from "./published-pages.ts";
 import { PageStore } from "./page-store.ts";
 import { PageSyncJob } from "./page-sync-job.ts";
@@ -575,4 +576,124 @@ it.each(["edit", "deletion"])("accepts the meta.json choice right after keeping 
   expect(await job.run("one", { ...pick("meta.json"), side: "remote" })).toBe(true);
   expect(pages.get(id)?.title).toBe("Theirs");
   expect(job.status("one").states[id].state).toBe("synced");
+});
+
+it.each(["meta.json", "page.md"])("asks nothing about its own upload when the page changes while sending %s", async during => {
+  vi.useFakeTimers({ toFake: ["Date"], now: 1_000 });
+  const { job, pages, files, id, request } = setup();
+  await job.run("one");
+  vi.setSystemTime(5_000);
+  pages.edit(id, { kind: "markdown", content: "second" });
+  const normal = request.getMockImplementation()!;
+  let edited = false;
+  request.mockImplementation((url, init) => {
+    if (init.method === "PUT" && url.endsWith(during) && !edited) {
+      edited = true;
+      vi.setSystemTime(9_000);
+      pages.edit(id, { kind: "markdown", content: "third" });
+    }
+    return normal(url, init);
+  });
+  await job.run("one");
+  await job.run("one");
+  vi.useRealTimers();
+  expect(edited).toBe(true);
+  expect(job.status("one")).toMatchObject({ conflicts: [], states: { [id]: { state: "synced", error: null } } });
+  expect(files.get("notes/page.md")).toBe("third");
+});
+
+it("asks nothing when only the date of meta.json differs", async () => {
+  const { job, pages, files, id } = setup();
+  await job.run("one");
+  pages.edit(id, { kind: "markdown", content: "second" });
+  const metadata = JSON.parse(files.get("notes/meta.json")!);
+  files.set("notes/meta.json", JSON.stringify({ ...metadata, updatedAt: 1 }));
+  await job.run("one");
+  expect(job.status("one").conflicts).toEqual([]);
+  expect(files.get("notes/page.md")).toBe("second");
+  pages.rename(id, "Ours");
+  files.set("notes/meta.json", JSON.stringify({ ...metadata, title: "Theirs", updatedAt: 2 }));
+  await job.run("one");
+  expect(job.status("one").conflicts).toMatchObject([{ path: "meta.json" }]);
+});
+
+it("reads pending as soon as the page or its shared data changes in Sagax", async () => {
+  const { job, pages, store, id } = setup();
+  const state = () => job.status("one").states[id].state;
+  const settle = async () => {
+    await job.run("one");
+    expect(state()).toBe("synced");
+  };
+  await settle();
+  pages.edit(id, { kind: "markdown", content: "second" });
+  expect(state()).toBe("pending");
+  await settle();
+  pages.rename(id, "Renamed");
+  expect(state()).toBe("pending");
+  await settle();
+  store.put(id, "items", { scope: "shared", by: "one", id: "a", value: 1 });
+  expect(state()).toBe("synced");
+  job.settings.setPageChoice("one", id, { includeRecords: true });
+  expect(state()).toBe("pending");
+  await settle();
+  store.put(id, "items", { scope: "shared", by: "one", id: "a", value: 2 });
+  expect(state()).toBe("pending");
+});
+
+it.each(["{broken", "[]", '{"items":[]}', '{"bad name!":{}}'])("does not offer shared data it cannot import (%s)", async remote => {
+  const { job, store, id, files } = setup();
+  store.put(id, "items", { scope: "shared", by: "one", id: "a", value: 1 });
+  job.settings.setPageChoice("one", id, { includeRecords: true });
+  await job.run("one");
+  store.put(id, "items", { scope: "shared", by: "one", id: "a", value: 2 });
+  files.set("notes/records.json", remote);
+  await job.run("one");
+  expect(job.status("one").conflicts).toMatchObject([{ path: "records.json", remote, blocked: "invalid_file" }]);
+  files.set("notes/records.json", '{"items":{"a":3}}');
+  await job.run("one");
+  expect(job.status("one").conflicts[0]).not.toHaveProperty("blocked");
+});
+
+it("syncs on a one-person server and says whether GitHub is connected there only", async () => {
+  const { dir, files, request, job: organization } = setup();
+  const pages = new PublishedPages(join(dir, "solo"), Date.now, () => false);
+  const made = pages.propose({ botId: "bot", threadId: "thread", title: "Alone", kind: "markdown", content: "first" });
+  if (!made.ok) throw Error(made.error);
+  let connection = false;
+  const job = new PageSyncJob({ dir: join(dir, "solo"), pages, store: new PageStore(null),
+    connect: async () => connection ? request : undefined, connected: async () => connection });
+  job.settings.setRepository("local", "demo/book");
+  job.settings.setPageChoice("local", made.page.id, { synced: true });
+  await job.tick(0);
+  expect(await job.screen("local")).toMatchObject({ github: "none", error: "github_disconnected" });
+  connection = true;
+  await job.tick(60_000);
+  expect(await job.screen("local")).toMatchObject({ github: "connected", states: { [made.page.id]: { state: "synced" } } });
+  expect(files.get("alone/page.md")).toBe("first");
+  expect(await organization.screen("one")).not.toHaveProperty("github");
+});
+
+it.each([true, false])("reports a token GitHub refused on a one-person server only (organization %s)", async organization => {
+  const dir = mkdtempSync(join(tmpdir(), "page-sync-"));
+  roots.push(dir);
+  const person = organization ? "one" : "local";
+  const pages = new PublishedPages(dir, Date.now, () => organization);
+  const made = pages.propose({ ...(organization ? { ownerId: "one" } : {}), botId: "bot", threadId: "thread", title: "Notes", kind: "markdown", content: "first" });
+  if (!made.ok) throw Error(made.error);
+  const githubRefused = vi.fn();
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 })));
+  try {
+    const { pageSync } = attachPageLifecycle(dir, { onChange: () => () => {} }, pages, () => true, undefined, {
+      freshPersonGithub: async () => ({ token: "test-token" }), localPrincipalId: () => "operator",
+      pageOwnerActive: () => true, githubAccepted: async () => !githubRefused.mock.calls.length, githubRefused,
+    });
+    pageSync.settings.setRepository(person, "demo/book");
+    pageSync.settings.setPageChoice(person, made.page.id, { synced: true });
+    await pageSync.run(person);
+    expect(pageSync.status(person).error).toBe("access_denied");
+    expect(githubRefused.mock.calls).toEqual(organization ? [] : [["operator", "test-token"]]);
+    expect((await pageSync.screen(person) as { github?: string }).github).toBe(organization ? undefined : "none");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

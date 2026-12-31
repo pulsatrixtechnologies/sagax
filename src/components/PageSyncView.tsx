@@ -46,7 +46,7 @@ function Switches({ sync, id, menu = false }: { sync: Sync; id: string; menu?: b
 export function SyncMenu({ sync, id, compare, inView }: { sync: Sync; id: string; compare(): void; inView: boolean }) {
   const { refresh } = sync;
   useEffect(() => { if (!inView) void refresh(); }, [refresh, inView]);
-  if (sync.status && (!sync.status.connectable || !Object.hasOwn(sync.status.states, id))) return null;
+  if (sync.status && !Object.hasOwn(sync.status.states, id)) return null;
   return <>
     <PageMenuSeparator />
     <Switches sync={sync} id={id} menu />
@@ -54,6 +54,12 @@ export function SyncMenu({ sync, id, compare, inView }: { sync: Sync; id: string
     {!inView && sync.error && <p role="alert" className="max-w-64 px-3 text-danger">{sync.error}</p>}
     <PageMenuSeparator />
   </>;
+}
+
+/** A one-person server has no connection card of its own: connect_github
+ * posts the code and the link in a chat with a bot. */
+function AskBot() {
+  return <div className={card} data-sync-ask-bot=""><h2 className={heading}>{t("myConnections.github.notConnected")}</h2><p>{t("pageSync.askBot")}</p></div>;
 }
 
 function Connection() {
@@ -157,7 +163,7 @@ function Detail({ sync, page, menu }: { sync: Sync; page: Page; menu: Menu }) {
         <div className="flex items-center gap-2"><FileText className="shrink-0" size={18} /><h2 className={heading + " flex-1"}>{page.title}</h2>{menu(page)}</div>
         {error ? <div role="alert" className="space-y-3">
           <p className="text-danger">{failure(error)}</p>
-          {error === "github_disconnected" ? <MyGithubConnection /> : <button className={button} disabled={sync.busy || sync.cooling} onClick={sync.retry}>{t(error === "stale_choice" ? "pageSync.refresh" : "chat.retry")}</button>}
+          {error === "github_disconnected" && !sync.status!.github ? <MyGithubConnection /> : <button className={button} disabled={sync.busy || sync.cooling} onClick={sync.retry}>{t(error === "stale_choice" ? "pageSync.refresh" : "chat.retry")}</button>}
         </div> : !conflicts.length && <p role="status">{t(`pageSync.${state}`)}</p>}
         {conflicts.map(item => {
           // A settings change can arrive before the next comparison.
@@ -195,12 +201,10 @@ export function PageSyncView(props: Props) {
       <nav className="flex max-sm:pt-6 items-center gap-3 text-ink-secondary"><button className="flex items-center gap-2 hover:text-ink" onClick={back}><ArrowLeft size={16} />{home}</button><ChevronRight size={14} />GitHub</nav>
       <div><h1 className="text-[24px] font-semibold">{t("pageSync.title")}</h1><p className="mt-1 text-ink-secondary">{t("pageSync.intro")}</p></div>
       {sync.error && <div role="alert" className="flex flex-wrap items-center gap-2 text-danger">{sync.error}<button className={button} disabled={sync.busy || sync.cooling} onClick={sync.retry}>{t("pageSync.refresh")}</button></div>}
-      {!status ? !sync.error && <p role="status">{t("botPanel.loading")}</p> : !status.connectable ? <>
-        <p role="status" className={card}>{t("pageSync.solo")}</p>
-        {status.repository && <Repository sync={sync} />}
-      </> : <Parts items={{
+      {!status ? !sync.error && <p role="status">{t("botPanel.loading")}</p> : <Parts items={{
         syncRepo: [t("pageSync.repository"), <>
-          {(!current || status.states[current.id].error !== "github_disconnected") && <Connection />}
+          {status.github ? status.github === "none" && <AskBot />
+            : (!current || status.states[current.id].error !== "github_disconnected") && <Connection />}
           <Repository sync={sync} />
         </>],
         syncList: [t("pageSync.mine"), <div className="grid min-w-0 items-start gap-4 @min-[680px]/sync:grid-cols-[minmax(220px,31%)_1fr]">

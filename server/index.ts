@@ -12483,7 +12483,7 @@ const personalHostChecks = new Map<string, PersonalHostCheck>();
 // sources are registered where their own wiring lives (team-board below).
 const pageSources = new PageSources();
 const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions, pageBoards, pageSync } =
-  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow, pageLive, { freshPersonGithub, localPrincipalId, pageOwnerActive });
+  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow, pageLive, { freshPersonGithub, localPrincipalId, pageOwnerActive, githubAccepted: async (person) => (await githubConnect.probeStatus(person.trim().toLowerCase(), personGithub(person))).state === "connected", githubRefused: (person, token) => githubConnect.markAuthError(person.trim().toLowerCase(), token) });
 const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
   if (change.type === "bot") pageDataWatch.botChanged(change.botId);

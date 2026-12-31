@@ -18,6 +18,8 @@ interface Dependencies {
   connect(person: string): Promise<GithubRequest | undefined>;
   active?(page: PageRecord): boolean;
   busy?(id: string): boolean;
+  /** One-person server only: whether GitHub accepts the saved account. */
+  connected?(): Promise<boolean>;
 }
 function digest(value: string) {
   return createHash("sha256").update(value).digest("hex");
@@ -43,6 +45,8 @@ interface Saved extends PageSyncState {
   /** Both sides are not equal yet, without a choice to make: the next pass
    * finishes, for example by removing the document of the former format. */
   waiting?: true;
+  /** Digest of the page as the last finished pass left it. */
+  seen?: string;
   repository: string;
   person: string;
   folder: string;
@@ -73,6 +77,17 @@ function readMeta(content: string) {
   const known = PAGE_KINDS.find(item => item === kind);
   if (!name || !known) throw new SyncError("invalid_file");
   return { title: name, kind: known, document: known === "html" || known === "design" ? "page.html" : "page.md" };
+}
+
+/** The same metadata, apart from the date Sagax writes at each change. */
+function onlyDateDiffers(left: string | undefined, right: string | null) {
+  if (left === undefined || right === null) return false;
+  try {
+    const [ours, theirs] = [left, right].map(text => JSON.stringify({ ...JSON.parse(text), updatedAt: null }));
+    return ours === theirs;
+  } catch {
+    return false;
+  }
 }
 
 function emptyRows(content: string) {
@@ -131,7 +146,8 @@ export class PageSyncJob {
   status(person: string) {
     const { repository, pages } = this.settings.get(person);
     const conflicts: SyncConflict[] = [];
-    const states = this.owned(person).map(({ id }) => {
+    const states = this.owned(person).map(page => {
+      const { id } = page;
       const choice = pages[id];
       if (!repository) return [id, { state: "local", error: null }] as const;
       let saved;
@@ -146,14 +162,21 @@ export class PageSyncJob {
       if (saved) conflicts.push(...saved.conflicts);
       if (error === "busy") return [id, { state: "busy", error: null }] as const;
       // A refused choice leaves the question open: it is not a failed sync.
-      const state = error && !(error === "stale_choice" && saved?.conflicts.length) ? "error" : saved?.conflicts.length ? "conflict" : saved?.synced && !saved.waiting ? "synced" : "pending";
+      const state = error && !(error === "stale_choice" && saved?.conflicts.length) ? "error" : saved?.conflicts.length ? "conflict" : saved?.synced && !saved.waiting && saved.seen === this.seen(page, choice.includeRecords) ? "synced" : "pending";
       return [id, { state, error }] as const;
     });
     const selected = states.filter(([id]) => Object.hasOwn(pages, id));
-    // Only an organization server keeps a person's GitHub connection.
-    return { repository, connectable: this.deps.pages.organizationServer(), pages: Object.fromEntries(selected.map(([id]) => [id, pages[id]])),
+    return { repository, pages: Object.fromEntries(selected.map(([id]) => [id, pages[id]])),
       states: Object.fromEntries(states), error: states.find(([, entry]) => entry.error)?.[1].error ?? null,
       conflicts: conflicts.map(item => ({ ...item, revision: revision(repository!, item) })) };
+  }
+
+  /** The status, and on a one-person server whether GitHub is connected. An
+   * organization server says it with the person's own connections. */
+  async screen(person: string) {
+    const { connected, pages } = this.deps;
+    const solo = connected && !pages.organizationServer();
+    return { ...this.status(person), ...(solo ? { github: await connected() ? "connected" : "none" } : {}) };
   }
 
   private save(id: string, state: Saved) {
@@ -178,6 +201,14 @@ export class PageSyncJob {
     if (content === null) throw Error("Missing page");
     return { pageId: page.id, title: page.title ?? version.title, kind: version.kind, content,
       updatedAt: page.updatedAt, ...(records ? { records: this.deps.store.sharedRows(page.id) } : {}) };
+  }
+
+  private seen(page: PageRecord, includeRecords: boolean) {
+    try {
+      return digest(JSON.stringify(pageFolderFiles(this.snapshot(page, includeRecords), { includeRecords })));
+    } catch {
+      return null;
+    }
   }
 
   async run(person: string, resolution?: Resolution) {
@@ -279,7 +310,13 @@ export class PageSyncJob {
         imported[path] = hash;
       }
     }
-    const repo = new GithubPageFolder(request, repository, folder, current);
+    // Remember each upload at once: if the page changes before the pass ends,
+    // the next one must not take our own upload for an edit made on GitHub.
+    const repo = new GithubPageFolder(request, repository, folder, current, (path, content) => {
+      const uploaded = { ...state.synced };
+      setFile(uploaded, path, content);
+      state.synced = uploaded;
+    });
     await repo.open(base, [...Object.keys(base), ...state.conflicts.filter(item => item.remote !== null).map(item => item.path)]);
     if (resolution) {
       const { path, side } = resolution;
@@ -296,6 +333,9 @@ export class PageSyncJob {
     for (const path of PAGE_FILES) {
       if ((comparable[path] ?? null) === await repo.readFile(folder, path)) setFile(base, path, comparable[path]);
     }
+    // A date is not a choice to make: the Sagax one replaces it.
+    const metadata = await repo.readFile(folder, "meta.json");
+    if (onlyDateDiffers(comparable["meta.json"], metadata) && comparable["meta.json"] !== base["meta.json"]) setFile(base, "meta.json", metadata);
     const pull = await pullPage(repo, folder, id, comparable, { synced: base, conflicts: [] });
     const merged = { ...local };
     for (const path of pull.pulled) merged[path] = pull.synced[path];
@@ -345,6 +385,15 @@ export class PageSyncJob {
         format.blocked = "invalid_file";
       }
     }
+    const room = PAGE_LIMITS.bytesPerOwner - pages.ownerBytes(page.ownerId);
+    const rows = pull.conflicts.find(item => item.path === records && item.remote !== null);
+    if (rows && includeRecords) {
+      try {
+        store.stageSharedRows(id, parse(rows.remote!), person, room);
+      } catch {
+        rows.blocked = "invalid_file";
+      }
+    }
     // A file the page does not use now, by its format or its settings, is
     // never imported, so it never becomes the comparison base. It leaves
     // GitHub when Sagax still holds that version or the person chose it.
@@ -386,7 +435,7 @@ export class PageSyncJob {
     if (includeRecords && (pull.pulled.includes("records.json") || pull.removed.includes("records.json"))) {
       const rows = pull.removed.includes("records.json") ? {} : parse(merged["records.json"]);
       try {
-        store.replaceSharedRows(id, rows, person, PAGE_LIMITS.bytesPerOwner - pages.ownerBytes(page.ownerId));
+        store.replaceSharedRows(id, rows, person, room);
       } catch {
         throw new SyncError("invalid_file");
       }
@@ -407,6 +456,7 @@ export class PageSyncJob {
       const same = after[path] !== undefined && imported[path] === digest(after[path]) ? pull.synced[path] : after[path];
       if ((same ?? null) !== await repo.readFile(folder, path)) equal = false;
     }
-    this.save(id, { ...state, error: undefined, waiting: equal || conflicts.length ? undefined : true, imported, synced: pull.synced, conflicts });
+    const seen = digest(JSON.stringify(after));
+    this.save(id, { ...state, seen, error: undefined, waiting: equal || conflicts.length ? undefined : true, imported, synced: pull.synced, conflicts });
   }
 }

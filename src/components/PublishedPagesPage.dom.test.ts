@@ -37,11 +37,13 @@ let repository: string | null;
 let includeRecords: boolean;
 let conflict: Record<string, unknown> | undefined;
 let storeConfig: unknown = null;
-let solo = false;
+let github: "connected" | "none" | undefined;
+let pageError: string | null = null;
 
 vi.mock("@/state/store", () => ({
   api: vi.fn(async (path: string, init?: RequestInit) => {
     calls.push({ path, init });
+    if (path === "/api/me/connections" && github) throw new ApiError("Not here", 404, { code: "not_organization" });
     if (path === "/api/me/connections") return { github: { state: "none" } };
     if (path.startsWith("/api/pages/sync")) {
       if (init?.method === "PUT") {
@@ -51,9 +53,9 @@ vi.mock("@/state/store", () => ({
       }
       if (path.endsWith("/resolve")) throw new ApiError("Changed", 409);
       return {
-        repository, connectable: !solo, pages: { livePage01: { synced: true, includeRecords } },
+        repository, ...(github ? { github } : {}), pages: { livePage01: { synced: true, includeRecords } },
         states: Object.fromEntries((myPages as Array<{ id: string }>).map(({ id }) =>
-          [id, { state: conflict?.pageId === id ? "conflict" : "local", error: null }])),
+          [id, { state: pageError ? "error" : conflict?.pageId === id ? "conflict" : "local", error: pageError }])),
         conflicts: conflict ? [conflict] : [],
       };
     }
@@ -113,7 +115,8 @@ let host: HTMLElement;
 beforeEach(() => {
   repository = "example/pages";
   includeRecords = false;
-  solo = false;
+  github = undefined;
+  pageError = null;
   conflict = undefined;
   calls.length = 0;
   dispatch.mockClear();
@@ -214,16 +217,33 @@ describe("the published pages page", () => {
     expect(host.querySelector("[data-my-github]")).toBeTruthy();
   });
 
-  it("says when this server cannot connect a personal GitHub account", async () => {
+  it.each(["none", "connected"] as const)("shows the whole screen on a one-person server (GitHub %s)", async state => {
     myPages = [live()];
-    solo = true;
+    github = state;
     await mount();
     await click(host.querySelector("[data-sync-entry]"));
-    expect(host.textContent).toContain("needs an organization server");
-    expect(host.querySelector("[data-my-github]")).toBeNull();
-    // Nothing there can work: only a saved repository can still be removed.
-    expect(host.querySelector('[data-page-sync] [role="switch"], [data-page-sync] ul')).toBeNull();
-    expect(host.querySelector("[data-page-sync]")!.textContent).toContain("example/pages");
+    const view = host.querySelector("[data-page-sync]")!;
+    // The way in is connect_github, from a chat: the connection card of an
+    // organization server would answer 404 here.
+    expect(!!view.querySelector("[data-sync-ask-bot]")).toBe(state === "none");
+    expect(view.textContent!.includes("Connect GitHub")).toBe(state === "none");
+    expect(view.querySelector("[data-my-github]")).toBeNull();
+    expect(calls.some(call => call.path === "/api/me/connections")).toBe(false);
+    expect(view.querySelectorAll('[role="switch"]').length).toBeGreaterThan(0);
+    expect(view.textContent).toContain("Sync all");
+    expect(view.textContent).toContain("example/pages");
+  });
+
+  it("offers a retry after a disconnection on a one-person server", async () => {
+    myPages = [live()];
+    github = "none";
+    pageError = "github_disconnected";
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    expect(host.querySelectorAll("[data-sync-ask-bot]")).toHaveLength(1);
+    const detail = host.querySelector("[data-sync-detail]")!;
+    expect(detail.querySelector("[data-my-github]")).toBeNull();
+    expect([...detail.querySelectorAll("button")].some(button => button.textContent === "Retry" || button.textContent === "Try again")).toBe(true);
   });
 
   it("keeps the repository form, its error and the focus together", async () => {

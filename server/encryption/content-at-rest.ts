@@ -78,13 +78,13 @@ import {
 } from "./content-file-crypto.ts";
 import { contentAutoMigrate, contentEncryptionOn, contentKeyById, contentKeyForBot, contentKeyForOwner, contentKeyForThread, contentOwnerOfBot, contentOwnerOfThread, journalTransferKey, onContentAtRest } from "../messages/message-db.ts";
 import { reportBackgroundError } from "../background-error.ts";
-import { TransferredLogs, transferredItems, visitExpiringLogs, visitTransferredLogs } from "./log-handover.ts";
+import { type ContentScope, TransferredLogs, transferredItems, visitExpiringLogs, visitTransferredLogs } from "./log-handover.ts";
 import { PendingLog } from "./pending-log.ts";
 import { threadLogsForgotten } from "../threads/forgotten-threads.ts";
 import { lineCountAppended } from "../threads/log-line-count.ts";
 import { BLOCK_COMPACT, linesOfFrom, logNeedsWork, type LogKeys } from "./log-needs-work.ts";
 
-export type ContentScope = { thread: string } | { bot: string } | { owner: string };
+export type { ContentScope };
 
 /** A sealed file whose key was destroyed (its owner erased): it reads as a
  * file that is not there. */

@@ -2,8 +2,9 @@
 // a key goes away, including monthly logs shared by multiple conversations.
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ContentScope } from "./content-at-rest.ts";
 import { parseBlockLine } from "./content-file-crypto.ts";
+
+export type ContentScope = { thread: string } | { bot: string } | { owner: string };
 
 interface LogFolder {
   dir: string;

@@ -33,6 +33,7 @@ import { BOT_TASKS_EVENT } from "@/lib/bot-task-events";
 import { blockedDmSender, notifyReportsChanged } from "@/lib/moderation";
 import { t } from "@/lib/i18n";
 import { approvalWithdrawKey, showNotification, withdrawNotification } from "@/lib/notify";
+import { showInsightsNotice } from "@/lib/insights-notice";
 import { speaker } from "@/lib/tts";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { botReadPoster } from "@/lib/bot-read-post";
@@ -202,6 +203,10 @@ export function foldLiveFrame(frame: ServerFrame, ctx: FoldLiveFrameCtx): void {
         // the harness decided this was worth interrupting for; the toggle
         // in each bot's settings is what gates it, server-side
         case "notify":
+          if (frame.insightsNotice && frame.notification.kind === "notice") {
+            showInsightsNotice(frame.notification, dispatch);
+            break;
+          }
           // the wrapped dispatch, not rawDispatch: `select` clears the badge
           // in local state either way, but only the wrapper PATCHes
           // unread:false back. Opening a bot from its own notification and

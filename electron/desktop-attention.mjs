@@ -134,6 +134,13 @@ export function normalizeTarget(value) {
   return out.threadId || out.routineRunId || out.botId ? out : null;
 }
 
+/** Tells the page that asked with `receipt: true` what the system said of its
+ * notification. Only that page: a receipt never switches accounts. */
+export function notificationReceipt(page, request) {
+  if (request?.receipt !== true) return undefined;
+  return (shown) => { if (!page.isDestroyed()) page.send("desktop:notification-receipt", request.id, shown); };
+}
+
 /**
  * macOS Notification Center urgency. Critical alerts need a special Apple
  * entitlement Sagax does not have; using them drops the banner entirely.
@@ -366,13 +373,17 @@ export function createDesktopAttention(deps) {
     });
   }
 
-  /** Show one native notification. False when the platform has none. */
-  function notify(raw) {
+  /** Show one native notification. False when the platform has none.
+   * `onReceipt` hears what the system says of it: shown (true) or not. */
+  function notify(raw, onReceipt) {
     const request = normalizeAttentionRequest(raw);
     if (!request) return false;
     requestAttention(request);
     const Notification = deps.Notification;
-    if (!Notification || (typeof Notification.isSupported === "function" && !Notification.isSupported())) return false;
+    if (!Notification || (typeof Notification.isSupported === "function" && !Notification.isSupported())) {
+      onReceipt?.(false);
+      return false;
+    }
 
     // Electron asks macOS for authorization itself the first time it posts
     // (UNUserNotificationCenter requestAuthorization); this hook only reads
@@ -437,6 +448,10 @@ export function createDesktopAttention(deps) {
     hold(nid, note, rec, request.hasReply);
     records.set(nid, rec);
     persist();
+    if (onReceipt) {
+      note.on("show", () => onReceipt(true));
+      note.on("failed", () => onReceipt(false));
+    }
     note.show();
     void probe(nid);
     return true;

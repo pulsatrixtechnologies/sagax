@@ -63,7 +63,7 @@ export function dispatchRoutinesEffects(action: Action, env: DispatchEnv): void 
           break;
         }
         case "notice":
-          if (action.notice) setTimeout(() => rawDispatch({ type: "notice", notice: null }), 6000);
+          if (action.notice) setTimeout(() => rawDispatch({ type: "notice", notice: null, only: action.notice }), 6000);
           break;
         case "createRoutine": {
           // #1753: /loop and other createRoutine callers share the #1522

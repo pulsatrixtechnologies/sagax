@@ -82,7 +82,7 @@ const isLocalPage = !localOrigin || location.origin === localOrigin;
 // softwareRendering is a fact about this window's own drawing, not about the
 // computer behind the page: a server's page shown here is still drawn on this
 // window's CPU, so its glass pop-ups drop their blur too.
-const REMOTE_SAFE = new Set(["platform", "retryDelay", "softwareRendering", "windowControls", "windowFullscreen", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "nudgeWindow", "notify", "withdrawNotification", "onNotificationClick", "onNotificationReply", "onNotificationAction", "systemIdle", "permStatus", "workspaces", "takeSignInReturn", "pulsatrixSignIn", "orgJoin"]);
+const REMOTE_SAFE = new Set(["platform", "retryDelay", "softwareRendering", "windowControls", "windowFullscreen", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "nudgeWindow", "notify", "withdrawNotification", "onNotificationReceipt", "onNotificationClick", "onNotificationReply", "onNotificationAction", "systemIdle", "permStatus", "workspaces", "takeSignInReturn", "pulsatrixSignIn", "orgJoin"]);
 // An organization server's page drawn from THIS app's bundle
 // (electron/bundled-ui.cjs) is the desktop's own UI on that server, so it
 // also gets the desktop-UI parts that hold no local data: the bot roster and quick bar, floating bots and
@@ -513,6 +513,13 @@ const bridge = {
    * from the main window's top frame. */
   notify: (request) => ipcRenderer.send("desktop:notify", request),
   withdrawNotification: (withdrawKey) => ipcRenderer.send("desktop:notify-withdraw", withdrawKey),
+  /** What the system said of a notification sent with `receipt: true`:
+   * shown, or failed. It may say nothing. */
+  onNotificationReceipt: (cb) => {
+    const listener = (_event, id, shown) => { if (typeof id === "string") cb(id, shown === true); };
+    ipcRenderer.on("desktop:notification-receipt", listener);
+    return () => ipcRenderer.removeListener("desktop:notification-receipt", listener);
+  },
   /** Settings > Notifications: whether notifications reach Notification
    * Center ({state: "delivered" | "not-delivered" | "unknown", canCheck,
    * platform, settings}), a test notification that returns the state it

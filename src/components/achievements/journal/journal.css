@@ -2,30 +2,12 @@
  * the badge and the points keep the tier colours of achievements.css
  * (.achievement-row[data-tier]). No second palette. */
 
-.achievement-journal {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 12px;
+/* A control reached with the keyboard stops below the floating round buttons. */
+[data-achievement-journal] :is(button, input, select) {
+  scroll-margin-top: 56px;
 }
 
-.achievement-journal-layout {
-  display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
-  min-width: 0;
-}
-
-.achievement-journal-layout[data-rail="closed"] {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.achievement-journal-layout[data-rail="closed"] .achievement-journal-rail {
-  display: none;
-}
-
-.achievement-journal-rail {
+.achievement-journal-rail:not([hidden]) {
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -44,17 +26,75 @@
   flex-wrap: wrap;
 }
 
+/* The wrapper is display:contents outside Customize. Only the actual
+ * row gets a divider, including the Summary button. */
+.achievement-categories > [data-ui-movable]:not(:last-child) [data-journal-row] {
+  border-bottom: 1px solid var(--color-hairline-weak);
+}
+
+.achievement-categories button:focus-visible {
+  outline-offset: -3px;
+}
+
+.achievement-journal-rail [data-ui-movable-body] [data-achievement-filter-reset] {
+  visibility: visible;
+}
+
+/* Stacked, an idle Clear filters takes no row. Customize still shows it. */
+@container profile (max-width: 799px) {
+  .achievement-journal-rail > span > [data-achievement-filter-reset]:disabled { display: none; }
+}
+
+.achievement-browse {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@container profile (min-width: 640px) {
+  .achievement-browse[data-split] {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .achievement-browse[data-split] > section { grid-area: 1 / 1; }
+  .achievement-browse[data-split] > [data-achievement-results] { grid-area: 1 / 2; }
+  /* The column has no room for the bar. The count says the same. */
+  .achievement-browse[data-split] .achievement-categories .achievement-progress { display: none; }
+}
+
+/* Beside the column the results are as narrow as on a phone. */
+@container profile (min-width: 640px) and (max-width: 799px) {
+  .achievement-browse[data-split] .achievement-journal-date { display: none; }
+}
+
+@container profile (min-width: 800px) {
+  .achievement-journal-rail:not([hidden]) {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .achievement-journal-rail > [data-ui-movable] > [data-page-search] { flex: 1 1 150px; }
+  .achievement-journal-rail [data-page-segment] { width: auto; }
+  .achievement-journal-rail [data-achievement-filter-reset] { align-self: center; }
+  .achievement-journal-rail label:has(select) { width: fit-content; }
+  .achievement-journal-rail label:has(select) > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 .achievement-journal-subs {
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding-left: 16px;
-}
-
-.achievement-journal-bars {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 8px;
 }
 
 .achievement-journal-criteria {
@@ -69,11 +109,6 @@
 }
 
 @media (max-width: 640px) {
-  .achievement-journal-layout,
-  .achievement-journal-layout[data-rail="closed"] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .achievement-journal-date {
     display: none;
   }

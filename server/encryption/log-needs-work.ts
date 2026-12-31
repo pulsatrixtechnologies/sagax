@@ -39,10 +39,10 @@ export async function* linesOfFrom(file: string, start: number, end: number): As
   }
 }
 
-/** A block under the workspace's key in a log of many conversations: "ready"
+/** A block in a log of many conversations: "ready"
  * when a row of it waits there and its own key is there now, "locked" while
  * that key is still missing. The rows' clear fields say whose they are. */
-function waitingRows(keys: LogKeys, projection: string): "ready" | "locked" | null {
+function waitingRows(keys: LogKeys, projection: string, source: string): "ready" | "locked" | null {
   let rows: unknown;
   try { rows = JSON.parse(projection); } catch { return null; }
   if (!Array.isArray(rows)) return null;
@@ -51,7 +51,7 @@ function waitingRows(keys: LogKeys, projection: string): "ready" | "locked" | nu
     if (!row || typeof row !== "object") continue;
     const own = keys.rowKey!(row as Record<string, unknown>);
     if (own === null) locked = true;
-    else if (own !== undefined && own !== keys.shared) return "ready";
+    else if (own !== undefined && own !== source) return "ready";
   }
   return locked ? "locked" : null;
 }
@@ -69,7 +69,6 @@ export async function logNeedsWork(file: string, on: boolean, offset: number, id
   // its one key is not there yet: nothing of it can be sealed now
   if (on && keys.own === null) return { needs: false, size, locked: true };
   const want = on ? keys.own ?? null : null;
-  const shared = on && keys.rowKey ? keys.shared ?? null : null;
   let waiting = false;
   let blocks = 0;
   let records = 0;
@@ -88,8 +87,8 @@ export async function logNeedsWork(file: string, on: boolean, offset: number, id
         if (parsed?.last) {
           blocks++;
           if (want && parsed.last.keyId !== want) return { needs: true, size };
-          if (shared && parsed.last.keyId === shared) {
-            const rows = waitingRows(keys, parsed.last.projection);
+          if (keys.rowKey) {
+            const rows = waitingRows(keys, parsed.last.projection, parsed.last.keyId);
             if (rows === "ready") return { needs: true, size };
             if (rows === "locked") waiting = true;
           }

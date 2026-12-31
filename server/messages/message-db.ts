@@ -190,7 +190,7 @@ interface AtRestListener {
   changed(): void;
   beforeErase?(owner: string, keyIds: readonly string[]): void;
   /** threads (and bots) whose content takes another key now */
-  moved?(threadIds: readonly string[], botIds: readonly string[]): void;
+  moved?(threadIds: readonly string[], botIds: readonly string[], retired: readonly string[]): void;
 }
 const atRestListeners = new Set<AtRestListener>();
 /** thread id -> the key its new rows are sealed with */
@@ -606,7 +606,7 @@ export function contentOwnerChanged(threadIds: readonly string[], botIds: readon
   }
   flushContentIndex();
   for (const listener of atRestListeners) {
-    try { listener.moved?.(threadIds, botIds); } catch { /* the migration finishes what this could not */ }
+    try { listener.moved?.(threadIds, botIds, retired); } catch { /* the migration finishes what this could not */ }
   }
   if (retired.length) ringNow.destroyKeys(retired);
   migration.dirty = true;

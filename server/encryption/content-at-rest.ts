@@ -78,6 +78,7 @@ import {
 } from "./content-file-crypto.ts";
 import { contentAutoMigrate, contentEncryptionOn, contentKeyById, contentKeyForBot, contentKeyForOwner, contentKeyForThread, contentOwnerOfBot, contentOwnerOfThread, onContentAtRest } from "../messages/message-db.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import { visitExpiringLogs, visitTransferredLogs } from "./log-handover.ts";
 import { PendingLog } from "./pending-log.ts";
 import { threadLogsForgotten } from "../threads/forgotten-threads.ts";
 import { lineCountAppended } from "../threads/log-line-count.ts";
@@ -1314,9 +1315,9 @@ async function* originalsOf(file: string, start: number, end: number, onLocked: 
 /** Whether a physical line ends its block (or is no block's line): a cut after it splits none. */
 const endsBlock = (raw: string) => !raw.startsWith(BLOCK_PREFIX) || raw.length !== PLACEHOLDER_LENGTH;
 
-/** Migration keeps locked blocks for another pass. At handover the old key
- * can disappear immediately, so missing keys use the append policy instead. */
-function rewriteLines(spec: SealedLogSpec, file: string, items: readonly LogItem[], on: boolean, keep: { plain: boolean }, handover = false): string[] {
+/** Keep a sealed block intact until a replacement key opens or its own
+ * key is about to be destroyed. Never spend append capacity on a transfer. */
+function rewriteLines(spec: SealedLogSpec, file: string, items: readonly LogItem[], on: boolean, keep: { plain: boolean }, handover = false, doomed?: ReadonlySet<string>): string[] {
   if (!on) return items.map((item) => item.original ?? item.raw);
   const out: string[] = [];
   let run: Array<{ raw: string; original: string; record: Record<string, unknown> }> = [];
@@ -1327,7 +1328,9 @@ function rewriteLines(spec: SealedLogSpec, file: string, items: readonly LogItem
     if (sealed(lines)) return lines;
     const raws = part.map((item) => item.raw);
     const shared = sealingKeySafe({ owner: WORKSPACE_OWNER });
-    if (shared && parseBlockLine(raws[raws.length - 1]!)?.last?.keyId === shared.keyId) {
+    const source = parseBlockLine(raws[raws.length - 1]!)?.last?.keyId;
+    if (source && !shared && !doomed?.has(source)) return raws;
+    if (shared && source === shared.keyId) {
       const ready = (item: (typeof run)[number]) => { const own = sealingKeySafe(spec.scope(item.record, file)); return own !== null && own.keyId !== shared.keyId; };
       if (spec.perFile || !part.some(ready)) return raws;
     } else if (!handover) return raws[0]!.startsWith(BLOCK_PREFIX) ? raws : lines;
@@ -1473,7 +1476,7 @@ export function migrateLogFile(file: string, on: boolean): Promise<{ outcome: Re
 
 /** The same rewrite, synchronously and whole (a thread changing hands: its
  * lines take the new key before anything can be erased). */
-export function migrateLogFileSync(file: string): ReplaceOutcome {
+export function migrateLogFileSync(file: string, doomed?: ReadonlySet<string>): ReplaceOutcome {
   const spec = logOf(file);
   if (!spec) return "skipped";
   let before: Stats;
@@ -1484,7 +1487,7 @@ export function migrateLogFileSync(file: string): ReplaceOutcome {
   const torn = lines.pop()!;
   const reader = new LogReader(file, undefined, { fromDisk: true });
   const items = lines.map((_raw, i) => logItem(reader, lines, i));
-  const rewritten = rewriteLines(spec, file, items, contentEncryptionOn(), { plain: false }, true);
+  const rewritten = rewriteLines(spec, file, items, contentEncryptionOn(), { plain: false }, true, doomed);
   const check = new LogReader(file, undefined, { fromDisk: true });
   for (let i = 0; i < rewritten.length; i++) {
     if (!rewritten[i] && items[i]!.original) continue;
@@ -1607,7 +1610,10 @@ onContentAtRest({
   // a key changed or goes: nothing opened under the old ones stays in memory
   changed: () => { pendingLog.wake(); seen.clear(); logSeen.clear(); forgetCachedBlocks(); scheduleAtRest(); },
   beforeErase: (owner, keyIds) => { forgetCachedBlocks(); resealBeforeErase(owner, keyIds); },
-  moved: (threadIds, botIds) => { forgetCachedBlocks(); resealMoved(threadIds, botIds); },
+  moved: (threadIds, botIds, retired) => {
+    forgetCachedBlocks();
+    resealMoved(threadIds, botIds, new Set(retired));
+  },
 });
 
 let threadFiles: (threadId: string) => string[] = () => [];
@@ -1619,35 +1625,9 @@ export function setAtRestThreadFiles(files: (threadId: string) => string[]): voi
 /** Threads (and bots) that changed hands, now (contentOwnerChanged): their
  * logs, decision rows, attachments and the bots' memory are re-sealed under
  * the key they take now, synchronously, before anything can be erased. */
-function resealMoved(threadIds: readonly string[], botIds: readonly string[]): void {
+function resealMoved(threadIds: readonly string[], botIds: readonly string[], retired: ReadonlySet<string>): void {
   const threads = new Set(threadIds);
-  for (const spec of logs) {
-    if (spec.perFile) {
-      for (const threadId of threads) {
-        const file = join(spec.dir, `${threadId}.ndjson`);
-        if (existsSync(file)) migrateLogFileSync(file);
-      }
-      // a bot's own log (its memory journal): the same, by the bot the file is of
-      for (const botId of new Set(botIds)) {
-        const file = join(spec.dir, `${botId}.ndjson`);
-        if (!existsSync(file)) continue;
-        let scope: ContentScope;
-        try { scope = spec.scope({}, file); } catch { continue; }
-        if ("bot" in scope && scope.bot === botId) migrateLogFileSync(file);
-      }
-      continue;
-    }
-    // a log of many threads: the files that hold one of them (their clear projection names it)
-    let names: string[];
-    try { names = readdirSync(spec.dir); } catch { continue; }
-    for (const name of names) {
-      if (!/\.ndjson(\.\d+)?$/.test(name)) continue;
-      const file = join(spec.dir, name);
-      let text: string;
-      try { text = readFileSync(file, "utf8"); } catch { continue; }
-      if ([...threads].some((threadId) => text.includes(`"threadId":"${threadId}"`))) migrateLogFileSync(file);
-    }
-  }
+  visitTransferredLogs(logs, threads, botIds, (file) => migrateLogFileSync(file, retired));
   // an attachment a moved thread shows: under its new owner's key (never a
   // confidential thread's own: another thread may show it too)
   for (const threadId of threads) {
@@ -1865,6 +1845,7 @@ function resealBeforeErase(owner: string, keyIds: readonly string[]): void {
     return ("thread" in scope ? contentOwnerOfThread(scope.thread) : "bot" in scope ? contentOwnerOfBot(scope.bot) : scope.owner) === owner;
   });
   const doomed = new Set(keyIds);
+  visitExpiringLogs(logs, doomed, (file) => migrateLogFileSync(file, doomed));
   for (const root of roots) {
     let files: Array<{ path: string; scope: ContentScope }>;
     try { files = [...root.files()]; } catch { continue; }

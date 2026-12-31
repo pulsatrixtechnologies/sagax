@@ -354,3 +354,103 @@ it("does not restore pending content of an erased owner alongside a surviving de
   expect(opened(decisions())).toMatchObject([{ summary: "meadow" }]);
   expect(existsSync(journalFile("b1"))).toBe(false);
 });
+
+it.each([10, 6000])("retains %i sealed rows on disk across a transfer and restart", async (count) => {
+  await launch(["p1", "p2"], [WORKSPACE_OWNER, "p2"]);
+  const file = join(NATIVE_DIR, "t1.ndjson");
+  for (let msg = 0; msg < count; msg++) appendNative("t1", { dir: "in", source: "test", msg });
+  flushNativeLogs();
+  const before = opened(file);
+  expect(before).toHaveLength(count);
+  owners.t1 = { owner: "p2", confidential: false };
+  contentOwnerChanged(["t1"]);
+  expectSealed(file);
+  expect.soft(physical(file).length).toBe(count);
+  closeMessageDb();
+  resetAtRestState();
+  setAtRestGrace(0);
+  configure();
+  await reopen();
+  await runAtRestMigration({ sliceMs: Infinity });
+  expectSealed(file);
+  expect(opened(file).length).toBe(count);
+  expect(opened(file)).toEqual(before);
+  expect(keyIds(file)).toEqual(new Set([sealingKey({ thread: "t1" })!.keyId]));
+});
+
+it("deletes waiting memory through the bot deletion route", async () => {
+  const { handleBotDeleteAndRequests } = await import("../routes/bots-mutate-delete.ts");
+  const { eraseRemovedBot } = await import("../bots/bot-deletion.ts");
+  await launch(["p1"], [WORKSPACE_OWNER, "p1"]);
+  recordMemoryChange("b1", { path: "MEMORY.md", actor: "person", via: "test", before: "harbor", after: "meadow" });
+  await flushMemoryJournal("b1");
+  const json = vi.fn();
+  await handleBotDeleteAndRequests({
+    path: "/api/bots/b1", method: "DELETE", auth: { kind: "session", scopes: ["admin"] }, json,
+    deleteBotWithLifecycle: async (id: string) => ({ status: 200, body: await eraseRemovedBot(id, [], () => {}) }),
+  } as unknown as Parameters<typeof handleBotDeleteAndRequests>[0]);
+  expect(json).toHaveBeenCalledWith(undefined, 200, true);
+  appendDecision(DATA_DIR, decision("t1", "harbor"));
+  await flushDecisionLog(DATA_DIR);
+  await reopen();
+  await vi.waitFor(() => expect(existsSync(decisions())).toBe(true), { timeout: 2500 });
+  expect(existsSync(journalFile("b1"))).toBe(false);
+});
+
+it("backs off a full queue and wakes on key recovery", async () => {
+  await launch(["p1"], [WORKSPACE_OWNER, "p1"]);
+  const { PendingLog } = await import("./pending-log.ts");
+  const file = join(NATIVE_DIR, "t1.ndjson");
+  vi.useFakeTimers();
+  try {
+    const seal = vi.fn((_file: string, rows: string[]) => rows.map(() => ""));
+    const queue = new PendingLog({ busy: () => false, forgotten: () => false, seal, written: vi.fn() });
+    queue.append(file, Array<string>(4096).fill("{}"), () => [""]);
+    for (let msg = 0; msg < 4096; msg++) appendNative("t1", { dir: "in", source: "test", msg });
+    flushNativeLogs();
+    vi.advanceTimersByTime(5000);
+    expect(seal).toHaveBeenCalledTimes(3);
+    queue.clear();
+    await reopen();
+    vi.advanceTimersByTime(500);
+    expect(opened(file)).toHaveLength(4096);
+  } finally { vi.useRealTimers(); }
+});
+
+it("writes queued insights in order under the workspace key", async () => {
+  const { appendInsightEvent, bindProductInsightsEnabled, eventsFileFor } = await import("../insights/events-store.ts");
+  await launch([], [WORKSPACE_OWNER]);
+  bindProductInsightsEnabled(() => true);
+  try {
+    const now = new Date();
+    const file = eventsFileFor(DATA_DIR, now);
+    for (const x of ["harbor", "meadow"]) {
+      expect(await appendInsightEvent(DATA_DIR, { n: "view", t: now.toISOString(), x })).toBe(true);
+    }
+    expect(existsSync(file)).toBe(false);
+    await reopen();
+    await vi.waitFor(() => expect(existsSync(file)).toBe(true), { timeout: 2500 });
+    expectSealed(file);
+    expect(opened(file)).toMatchObject([{ x: "harbor" }, { x: "meadow" }]);
+    expect(keyIds(file)).toEqual(new Set([workspaceKey()]));
+  } finally { bindProductInsightsEnabled(() => false); }
+});
+
+it("moves one decision out of a shared block after a restart", async () => {
+  await launch(["p1", "p2"], [WORKSPACE_OWNER, "p2"]);
+  appendDecision(DATA_DIR, decision("t1", "harbor"));
+  appendDecision(DATA_DIR, decision("t3", "meadow"));
+  await flushDecisionLog(DATA_DIR);
+  const file = decisions();
+  const before = opened(file);
+  owners.t1 = { owner: "p2", confidential: false };
+  contentOwnerChanged(["t1"]);
+  closeMessageDb();
+  resetAtRestState();
+  configure();
+  await reopen();
+  await runAtRestMigration({ sliceMs: Infinity });
+  expectSealed(file);
+  expect(keyIds(file)).toContain(sealingKey({ thread: "t1" })!.keyId);
+  expect(opened(file)).toEqual(before);
+});

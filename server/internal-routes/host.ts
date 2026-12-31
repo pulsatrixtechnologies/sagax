@@ -95,6 +95,8 @@ import { createShapeAvatarGenerateInternalRoutes } from "../routes/shape-avatar-
 import { createSkillsFindInternalRoutes } from "../routes/skills-find-internal.ts";
 import { createVideoInternalRoutes } from "../routes/video-internal.ts";
 import { createRoutineCitedPathWarnings } from "../routines/routine-cited-paths-place.ts";
+import { routineWithoutSecretsLine } from "../routines/routine-origin.ts";
+import { cardLocale } from "../routines/routine-schedule-copy.ts";
 import { createRoutineTurnRule, createRoutineTurnSubmit } from "../routines/routine-turn-submit.ts";
 import { standingGrantsAllowed } from "../rules/custom-rules-org.ts";
 import { misusePathRefusal, misuseRefusal, misuseToolFrameText } from "../safety/misuse-guardrails.ts";
@@ -1615,6 +1617,13 @@ const INTERNAL_ROUTES = [
       settleProposalByRule(bot as unknown as BotRecord, threadId, proposed, resolve),
     safetyArm,
     appendDecision: (row) => appendDecision(DATA_DIR, row as Parameters<typeof appendDecision>[1]),
+    // The schedule replaces the card details. A bot reply also reaches the person by text.
+    postRoutineNotice: (threadId, botId, group) => {
+      const bot = store.bot(botId);
+      const from = group && bot ? { botId, name: bot.name, color: bot.color } : undefined;
+      const text = routineWithoutSecretsLine(cardLocale(languageOfPerson(turnPerson.of(threadId, bot))));
+      store.appendMessage(threadId, { role: "bot", kind: "text", text, from });
+    },
     submitRoutine: createRoutineTurnSubmit(routineRequests, { ...turnPersonDeps, turnPerson }),
     resolveRoutine: createRoutineTurnRule(routineRequests, { ...turnPersonDeps, turnPerson }),
     submitProfile: (input) => profileRequests.submit(input as unknown as Parameters<typeof profileRequests.submit>[0]),

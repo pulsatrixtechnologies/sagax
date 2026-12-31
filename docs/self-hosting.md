@@ -1764,7 +1764,9 @@ on its stdin, one line of JSON: the real model and engine, the per-model
 token and cost split, who asked, how long it ran, how it ended. No message
 text. A missing or failing program does not interrupt the turn. At
 `timeoutMs` (default 10 s), the server stops the program and its children.
-Serialization and launch errors go to the background error log.
+The background error log records serialization and launch errors, nonzero
+exit statuses, termination signals and timeouts. A timeout is logged once,
+even when stopping the program also produces a signal.
 Without the file, the hook is off. The usage ledger remains the durable
 record and the hook forwards the same row. On a shared server only the
 administrator can write that file, since it runs a program there. The data

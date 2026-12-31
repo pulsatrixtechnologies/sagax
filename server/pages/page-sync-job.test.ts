@@ -5,6 +5,7 @@ import { GithubPageFolder, type GithubRequest } from "./page-github.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import { githubAuthorizedFetch } from "../github/github-connect.ts";
 import { PublishedPages } from "./published-pages.ts";
 import { PageStore } from "./page-store.ts";
 import { PageSyncJob } from "./page-sync-job.ts";
@@ -208,6 +209,7 @@ it("rejects a choice from before a background refresh replaced the conflict", as
   await job.run("one");
   expect(await job.run("one", choice)).toBe(false);
   expect(files.get("notes/page.md")).toBe("second remote");
+  expect(job.status("one").states[id].error).toBe("stale_choice");
 });
 
 it("pulls consecutive remote edits without treating local formatting as an edit", async () => {
@@ -300,17 +302,18 @@ it("retries a broken HTTP upload, isolates connections and never returns provide
     });
     res.writeHead(response.status).end(await response.text());
   });
+  const logs = (["log", "warn", "error", "info", "debug"] as const).map(method => vi.spyOn(console, method).mockImplementation(() => {}));
   server.listen(0, "127.0.0.1");
   try {
     await once(server, "listening");
     const address = server.address();
     if (!address || typeof address === "string") throw Error("Missing address");
-    connect.mockImplementation(async person => (url, init) => {
+    const localFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
       if (!url.startsWith(origin + "/repos/")) throw Error("Unexpected endpoint");
-      return fetch("http://" + address.address + ":" + address.port + new URL(url).pathname, {
-        ...init, headers: { authorization: "Bearer sample-" + person },
-      });
-    });
+      return fetch("http://" + address.address + ":" + address.port + new URL(url).pathname, init);
+    };
+    connect.mockImplementation(async person => githubAuthorizedFetch("sample-" + person, localFetch));
     await job.tick();
     expect([...files.keys()]).toEqual(["one/meta.json"]);
     expect(open().status("one").states[id].error).toBe("sync_failed");
@@ -335,7 +338,9 @@ it("retries a broken HTTP upload, isolates connections and never returns provide
     expect(await job.run("one")).toBe(false);
     expect(open().status("one").error).toBe("github_disconnected");
     expect(job.status("two").error).toBeNull();
+    expect(logs.flatMap(log => log.mock.calls).flat().some(value => String(value).includes("sample-"))).toBe(false);
   } finally {
+    for (const log of logs) log.mockRestore();
     server.closeAllConnections();
     await new Promise<void>(resolve => server.close(() => resolve()));
   }

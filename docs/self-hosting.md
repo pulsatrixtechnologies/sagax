@@ -812,8 +812,13 @@ What changes:
   IDs in a backup from before the deletion:
 
   1. **The person's local ID.** Open the backup's `principals.json`. In
-     `principals`, find the entry whose `email` or `subject.sub` is the
-     person's. Its `id` is the local ID.
+     `principals`, ignore every entry that has `mergedInto`. Find the entry
+     whose `subject.sub` is the person's ID at the identity provider; if the
+     entries name more than one `subject.iss`, that must match too. Use
+     `email` only for an entry with no `subject`: two accounts may have used
+     the same address. The `id` of that entry is the local ID. If several
+     entries still match, or you cannot tell which one is the person's, stop
+     here and change nothing.
   2. **The list of bots.** Open the backup's `bots.json`. If it holds a
      list, the bots are there: each entry is a bot, with its conversations
      in `tasks`. This is always so with 0.8.204 or earlier, and with a

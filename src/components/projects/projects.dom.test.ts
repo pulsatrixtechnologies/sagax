@@ -640,6 +640,63 @@ describe("the project pages drawn as conversations (#11368)", () => {
     await click(page().querySelector("[data-project-details-toggle]"));
     expect(host.querySelector<HTMLTextAreaElement>("[data-project-instructions-editor]")!.value).toBe("Half a thought");
     expect(host.querySelector('[data-project-file="brief.pdf"]')).toBeTruthy();
+    // leaving the page keeps it too
+    await act(async () => { send!({ type: "showProjects" }); });
+    expect(page().hasAttribute("data-projects-page")).toBe(true);
+    await act(async () => { open(send!); });
+    await click(page().querySelector("[data-project-details-toggle]"));
+    expect(host.querySelector<HTMLTextAreaElement>("[data-project-instructions-editor]")!.value).toBe("Half a thought");
+    await dropDraft();
+  });
+
+  const dropDraft = async () => {
+    await click([...host.querySelectorAll('[data-project-card-section="instructions"] button')].find((button) => button.textContent === "Cancel") ?? null);
+    expect(host.querySelector("[data-project-instructions-editor]")).toBeNull();
+  };
+  const escape = async () => { await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); }); };
+
+  it("focuses the editor only when asked to write, and gives the focus back to what opened the panel", async () => {
+    await render(undefined, open);
+    const editor = () => host.querySelector<HTMLTextAreaElement>("[data-project-instructions-editor]");
+    await click(page().querySelector("[data-project-open-instructions]"));
+    await click(host.querySelector("[data-project-instructions-edit]"));
+    expect(document.activeElement).toBe(editor());
+    await type(editor(), "Half a thought");
+    await escape();
+    for (const [opener, section] of [["open-files", "files"], ["details-toggle", null], ["open-instructions", "instructions"]] as const) {
+      const button = page().querySelector<HTMLElement>(`[data-project-${opener}]`)!;
+      button.focus();
+      await click(button);
+      expect(editor()!.value, opener).toBe("Half a thought");
+      expect(document.activeElement, opener).toBe(host.querySelector(section ? `[data-project-card-section="${section}"]` : "[data-project-details]"));
+      // from inside the held editor too
+      editor()!.focus();
+      await escape();
+      expect(host.querySelector("[data-project-details]"), opener).toBeNull();
+      expect(document.activeElement, opener).toBe(button);
+    }
+    await click(page().querySelector("[data-project-details-toggle]"));
+    await dropDraft();
+  });
+
+  it("reveals the asked section again once its content is there", async () => {
+    const rect = Element.prototype.getBoundingClientRect;
+    const at = (top: number, bottom: number) => ({ top, bottom }) as DOMRect;
+    // the files end 100px under the panel once they are listed, 10px before
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      if (this.matches("[data-detail-panel-body]")) return at(0, 300);
+      if (!this.matches('[data-project-card-section="files"]')) return rect.call(this);
+      const scrolled = this.closest("[data-detail-panel-body]")!.scrollTop;
+      return at(150 - scrolled, (this.querySelector("[data-project-file]") ? 400 : 310) - scrolled);
+    };
+    try {
+      await render(undefined, open);
+      await click(page().querySelector("[data-project-open-files]"));
+      const body = host.querySelector("[data-project-details] [data-detail-panel-body]")!;
+      expect(body.scrollTop).toBe(100);
+    } finally {
+      Element.prototype.getBoundingClientRect = rect;
+    }
   });
 
   it("welcomes a new project with its actions and no empty list", async () => {
@@ -748,6 +805,15 @@ describe("the project pages drawn as conversations (#11368)", () => {
     await render(undefined, open);
     const { PILL_TAB } = await import("../PillTabs");
     for (const tab of page().querySelectorAll("[data-project-tab]")) for (const name of PILL_TAB.split(" ")) expect(tab.classList.contains(name), name).toBe(true);
+  });
+
+  it("cuts only the bot's name in a row, never its count and time", async () => {
+    await render(undefined, (dispatch) => dispatch({ type: "showProjects" }));
+    const [name, activity] = host.querySelector("[data-project-card-line]")!.children;
+    expect(name!.textContent).toBe("Atlas");
+    expect(name!.classList.contains("truncate")).toBe(true);
+    expect(activity!.textContent).toMatch(/^ · 1 conversation · 2 \S+ ago$/);
+    expect(activity!.classList.contains("shrink-0")).toBe(true);
   });
 
   it("lists projects as rows, searches behind a round control and clears on Escape", async () => {

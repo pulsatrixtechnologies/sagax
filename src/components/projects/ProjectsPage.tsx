@@ -79,9 +79,9 @@ function ProjectRow({ entry, bot, onOpen }: { entry: ProjectEntry; bot: Bot; onO
           {description && <span className="min-w-[4em] flex-1 truncate" title={description}>· {description}</span>}
         </span>
         {/* no room for the columns: the bot and the activity take a line of their own */}
-        <span className="truncate text-[12px] leading-4 text-ink-tertiary @min-[640px]/projects:hidden">{entry.bot.name} · {activity}</span>
+        <span data-project-card-line="" className="flex min-w-0 whitespace-pre text-[12px] leading-4 text-ink-tertiary @min-[640px]/projects:hidden"><span className="min-w-0 truncate" title={entry.bot.name}>{entry.bot.name}</span><span className="shrink-0"> · {activity}</span></span>
       </span>
-      <span className="hidden max-w-[140px] shrink-0 items-center gap-1.5 text-[13px] leading-[18px] text-ink-secondary @min-[640px]/projects:flex"><BotAvatar bot={bot} size={22} motion="none" motionKey={0} animated={false} /><span className="truncate">{entry.bot.name}</span></span>
+      <span className="hidden w-[140px] shrink-0 items-center gap-1.5 text-[13px] leading-[18px] text-ink-secondary @min-[640px]/projects:flex"><BotAvatar bot={bot} size={22} motion="none" motionKey={0} animated={false} /><span className="truncate" title={entry.bot.name}>{entry.bot.name}</span></span>
       <span data-project-card-activity="" className="hidden w-[200px] shrink-0 truncate text-right text-[12px] leading-4 text-ink-tertiary @min-[640px]/projects:block">{activity}</span>
     </button>
   );

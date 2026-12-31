@@ -26,7 +26,8 @@ export function ProjectCard({ id, icon: Icon, title, children }: { id: string; i
   // Grok Bot: the bot panel's section, a grey label over a borderless card
   if (useInterfaceLayout().projectPages === "conversation") {
     return (
-      <div data-project-card-section={id} className="min-w-0">
+      // takes the focus when the panel is opened on this section
+      <div data-project-card-section={id} role="group" aria-label={title} tabIndex={-1} className="min-w-0 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
         <ProfileCard title={title} groupId={`project.${id}`}><div className="px-4 py-3">{children}</div></ProfileCard>
       </div>
     );
@@ -62,11 +63,19 @@ function useProjectContent(botId: string, project: ProjectFolder) {
  * panel never loses a word. */
 export type InstructionsDraft = [draft: string | null, setDraft: (next: string | null) => void];
 
-export function ProjectInstructionsCard({ botId, project, held, write = false }: { botId: string; project: ProjectFolder; held?: InstructionsDraft; /** Opened by "Add instructions": the editor opens as soon as the project is read, when it has none. */ write?: boolean }) {
+/** Told once the card has its content, or knows it cannot have it: until then its height is not the final one. */
+function useLoaded(loaded: boolean, onLoaded?: () => void) {
+  useEffect(() => { if (loaded) onLoaded?.(); }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+export function ProjectInstructionsCard({ botId, project, held, write = false, onLoaded }: { botId: string; project: ProjectFolder; held?: InstructionsDraft; /** Opened by "Add instructions": the editor opens as soon as the project is read, when it has none. */ write?: boolean; onLoaded?: () => void }) {
   const dispatch = useStoreDispatch();
   const { content, error } = useProjectContent(botId, project);
   const own = useState<string | null>(null);
   const [draft, setDraft] = held ?? own;
+  // the editor takes the focus when the person asks to write, never because a held draft is drawn again
+  const [editing, setEditing] = useState(false);
+  useLoaded(Boolean(content || error), onLoaded);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const instructions = content?.instructions;
@@ -98,13 +107,13 @@ export function ProjectInstructionsCard({ botId, project, held, write = false }:
             : <p className="text-[12.5px] leading-5 text-ink-secondary">{content || error ? t("projects.instructions.empty") : t("projects.loading")}</p>}
           {error && <p role="alert" className="mt-1 text-[12px] text-danger">{error}</p>}
           <div className="mt-2 flex items-center gap-2">
-            <button type="button" data-project-instructions-edit="" disabled={!content} onClick={() => setDraft(instructions?.text ?? "")} className={cn(PILL, SMALL)}>{t("projects.instructions.edit")}</button>
+            <button type="button" data-project-instructions-edit="" disabled={!content} onClick={() => { setEditing(true); setDraft(instructions?.text ?? ""); }} className={cn(PILL, SMALL)}>{t("projects.instructions.edit")}</button>
             {size}
           </div>
         </>
       ) : (
         <>
-          <textarea data-project-instructions-editor="" autoFocus rows={8} value={draft} disabled={saving} aria-label={t("projects.instructions")}
+          <textarea data-project-instructions-editor="" autoFocus={write || editing} rows={8} value={draft} disabled={saving} aria-label={t("projects.instructions")}
             placeholder={t("projects.instructions.placeholder")} onChange={(event) => setDraft(event.target.value)}
             className={cn(FIELD, "min-h-[150px] resize-y p-3 font-mono text-[12.5px] leading-5")} />
           {over && <p role="alert" data-project-instructions-over="" className="mt-1 text-[12px] text-danger">{t("projects.instructions.over")}</p>}
@@ -120,9 +129,10 @@ export function ProjectInstructionsCard({ botId, project, held, write = false }:
   );
 }
 
-export function ProjectFilesCard({ botId, project }: { botId: string; project: ProjectFolder }) {
+export function ProjectFilesCard({ botId, project, onLoaded }: { botId: string; project: ProjectFolder; onLoaded?: () => void }) {
   const dispatch = useStoreDispatch();
   const { content, error } = useProjectContent(botId, project);
+  useLoaded(Boolean(content || error), onLoaded);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);

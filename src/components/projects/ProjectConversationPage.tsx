@@ -8,7 +8,7 @@
 // stand in the panel on the right. What Sagax adds (where the project works, its
 // instructions, its files, its conversations) takes that language: the chips
 // and the panel hold them, and each fact shows once.
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowLeft, FileText, Paperclip, Pencil, Settings } from "lucide-react";
 
 import type { Bot } from "@/state/store";
@@ -26,7 +26,7 @@ import { ComposerSendButton } from "../ComposerControls";
 import { PageLookProvider, PageTopStrip } from "../content-page";
 import { DetailPanel } from "../DetailPanel";
 import { useUiCustomize } from "../ui-customize";
-import { ProjectFilesCard, ProjectInstructionsCard } from "./ProjectContentCards";
+import { ProjectFilesCard, ProjectInstructionsCard, type InstructionsDraft } from "./ProjectContentCards";
 import { useProjectControls } from "./ProjectCreations";
 import { ProjectPlaceLine } from "./ProjectPlaceLine";
 import { ProjectTile } from "./ProjectTile";
@@ -37,13 +37,16 @@ const CHIP = cn("inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-ful
 const ACTION = cn("ui-button ui-button-md inline-flex items-center gap-1.5 touch:min-h-11", FOCUS);
 const QUIET_ACTION = cn(ACTION, "bg-transparent text-ink-secondary hover:bg-hover hover:text-ink");
 
+const CORNER_EYES = "@max-[600px]/chathead:[&_.ui-movable-hide]:absolute @max-[600px]/chathead:[&_.ui-movable-hide]:-right-1.5 @max-[600px]/chathead:[&_.ui-movable-hide]:-top-1.5 @max-[600px]/chathead:[&_.ui-movable-hide]:z-[1] @max-[600px]/chathead:[&_.ui-movable-hide]:m-0 @max-[600px]/chathead:[&_.ui-movable-hide]:border-[0.5px] @max-[600px]/chathead:[&_.ui-movable-hide]:border-circle-ring @max-[600px]/chathead:[&_.ui-movable-hide]:bg-elevated";
+
 /** The head of a page of this layout: the floating bar of its conversations over the page. */
 export function ProjectHead({ onBack, center, children }: { onBack?: ReactNode; center?: ReactNode; children?: ReactNode }) {
-  // On narrow headers let the bot shrink in the space between the actual controls.
+  // On narrow headers let the bot shrink in the space between the actual controls, and set each eye on its control's
+  // corner instead of beside it: the bot's name gets that room, and the head keeps its one row, so the page stays still.
   const customizing = useUiCustomize().active;
   const reserve = customizing ? "188px" : "108px";
   return (
-    <ChatHeaderBar data-project-header="" start={onBack} center={center}
+    <ChatHeaderBar data-project-header="" start={onBack} center={center} className={customizing ? CORNER_EYES : undefined}
       startClassName={customizing ? "shrink-0 max-w-none" : undefined}
       centerClassName={customizing && center ? "min-w-0 [&>.ui-movable]:min-w-0 @max-[600px]/chathead:static @max-[600px]/chathead:max-w-none!" : undefined}
       style={{ [HEADER_CONTROLS_RESERVE_VAR]: reserve } as CSSProperties}>
@@ -57,6 +60,23 @@ export function ProjectBack({ onBack }: { onBack: () => void }) {
 }
 
 type Section = "instructions" | "files";
+/** What opened the panel: a chip's section (none from the gear), and whether the person asked to write. */
+type PanelRequest = { section?: Section; write?: boolean };
+
+/** The instructions being written, by project, until they are saved or cancelled: leaving the page loses no word. */
+const drafts = new Map<string, string>();
+function useHeldDraft(botId: string, projectId: string): InstructionsDraft {
+  const key = `${botId}:${projectId}`;
+  const [draft, setDraft] = useState<string | null>(() => drafts.get(key) ?? null);
+  const hold = useCallback((next: string | null) => {
+    // an empty editor is not worth holding past the page: brought back later, it would hide what is saved
+    if (next) drafts.set(key, next);
+    else drafts.delete(key);
+    setDraft(next);
+  }, [key]);
+  return [draft, hold];
+}
+
 /** Where the head draws its controls: its left end, its centre, its right end. */
 const HEAD_SLOTS = [["back"], ["bot"], ["details", "more"]];
 /** The welcome's two rows: the chips, then the actions. */
@@ -85,9 +105,13 @@ export function ProjectConversationPage({ bot, project, words, menu, content, fr
   const head = useProjectControls("projectHead", HEAD_SLOTS);
   const page = useProjectControls("projectPage");
   const facts = useProjectControls("projectFacts", fresh ? WELCOME_SLOTS : undefined);
-  const [panel, setPanel] = useState<{ section?: Section; write?: boolean } | null>(null);
-  // held here, so closing the panel keeps what was being written
-  const instructionsDraft = useState<string | null>(null);
+  const [panel, setPanel] = useState<PanelRequest | null>(null);
+  const root = useRef<HTMLElement>(null);
+  // the button that opened the panel, drawn again since or not; the gear when its chip is gone
+  const opener = () => root.current?.querySelector<HTMLElement>(panel?.section ? `[data-project-open-${panel.section}]` : "[data-project-details-toggle]")
+    ?? root.current?.querySelector<HTMLElement>("[data-project-details-toggle]");
+  // held out of the panel, so closing it keeps what was being written
+  const instructionsDraft = useHeldDraft(bot.id, project.id);
   const column = useChatColumnClass();
   const dock = useChatComposerShellClass();
   const files = project.project?.files ?? 0;
@@ -179,7 +203,7 @@ export function ProjectConversationPage({ bot, project, words, menu, content, fr
 
   return (
     <div className="relative flex h-full min-h-0 min-w-0 flex-1">
-      <main data-project-page={project.id} data-project-look="conversation" className="relative flex h-full min-w-0 flex-1 flex-col bg-app text-ink">
+      <main ref={root} data-project-page={project.id} data-project-look="conversation" className="relative flex h-full min-w-0 flex-1 flex-col bg-app text-ink">
         <PageTopStrip />
         <div {...head.props} className="content-card-body relative flex min-h-0 flex-1 flex-col">
           <ProjectHead onBack={headOf("back")} center={headOf("bot")}>
@@ -193,18 +217,19 @@ export function ProjectConversationPage({ bot, project, words, menu, content, fr
           </div>
         </div>
       </main>
-      {panel && <ProjectDetails key={project.id} bot={bot} project={project} at={panel} draft={instructionsDraft} onClose={() => setPanel(null)} />}
+      {panel && <ProjectDetails key={project.id} bot={bot} project={project} at={panel} draft={instructionsDraft} returnFocus={opener} onClose={() => setPanel(null)} />}
       {dialogs}
     </div>
   );
 }
 
 /** "Project settings", the reference's own panel: its sections are the bot panel's cards. */
-function ProjectDetails({ bot, project, at, draft, onClose }: {
+function ProjectDetails({ bot, project, at, draft, returnFocus, onClose }: {
   bot: Bot;
   project: ProjectFolder;
-  at: { section?: Section; write?: boolean };
-  draft: [string | null, (next: string | null) => void];
+  at: PanelRequest;
+  draft: InstructionsDraft;
+  returnFocus: () => HTMLElement | null | undefined;
   onClose: () => void;
 }) {
   const sections = useProjectControls("projectDetails");
@@ -212,21 +237,38 @@ function ProjectDetails({ bot, project, at, draft, onClose }: {
   // hidden from the panel, a section still opens from its own chip, as the bot's history does from the command palette
   const asked = at.section && !customizing && !sections.list.includes(at.section) ? at.section : null;
   const card = (id: string) => id === "instructions"
-    ? <ProjectInstructionsCard botId={bot.id} project={project} held={draft} write={at.write} />
-    : <ProjectFilesCard botId={bot.id} project={project} />;
+    ? <ProjectInstructionsCard botId={bot.id} project={project} held={draft} write={at.write} onLoaded={onLoaded} />
+    : <ProjectFilesCard botId={bot.id} project={project} onLoaded={onLoaded} />;
   const body = useRef<HTMLDivElement>(null);
+  const [loaded, setLoaded] = useState(0);
+  const onLoaded = () => setLoaded((count) => count + 1);
+  // Once the person scrolls, points or types in the panel, its content arriving late no longer moves it.
+  const used = useRef(false);
   useEffect(() => {
-    if (!at.section) return;
+    used.current = false;
     const panel = body.current?.closest<HTMLElement>("[data-detail-panel-body]");
-    const section = body.current?.querySelector(`[data-project-card-section="${at.section}"]`);
-    if (!panel || !section) return;
+    if (!at.section || !panel) return;
+    // Focus follows what was asked: the editor to write (it takes the focus itself when it is only being drawn), else the section.
+    const wanted = panel.querySelector<HTMLElement>(`[data-project-card-section="${at.section}"]`);
+    const editor = at.write ? wanted?.querySelector<HTMLElement>("[data-project-instructions-editor]") : null;
+    (editor ?? wanted)?.focus({ preventScroll: true });
+    const use = () => { used.current = true; };
+    const events = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+    for (const name of events) panel.addEventListener(name, use, { passive: true });
+    return () => { for (const name of events) panel.removeEventListener(name, use); };
+  }, [at]);
+  // Reveal the section, and again as the cards' content arrives: before it, there is little to scroll (#11435).
+  useEffect(() => {
+    const panel = body.current?.closest<HTMLElement>("[data-detail-panel-body]");
+    const section = at.section && panel?.querySelector(`[data-project-card-section="${at.section}"]`);
+    if (!panel || !section || used.current) return;
     // The panel slides in. Scrolling ancestors here would move the window too.
     const target = section.getBoundingClientRect();
     const viewport = panel.getBoundingClientRect();
     panel.scrollTop += Math.min(target.top - viewport.top, Math.max(0, target.bottom - viewport.bottom));
-  }, [at]);
+  }, [at, loaded]);
   return (
-    <DetailPanel label={t("projects.details")} title={t("projects.details")} onClose={onClose} data-project-details="">
+    <DetailPanel label={t("projects.details")} title={t("projects.details")} returnFocus={returnFocus} onClose={onClose} data-project-details="">
       <div ref={body} {...sections.props} className="flex flex-col gap-5 px-3 py-4">
         {asked && card(asked)}
         {sections.render(card)}

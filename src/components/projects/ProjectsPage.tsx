@@ -4,7 +4,7 @@
 // its emoji, name, description, bot, the grey place line, its conversations
 // and its last activity. A card opens the project's page (ProjectPage.tsx),
 // in place of the list. Built on the Tools pages' pieces (content-page.tsx).
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUpDown, FolderOpen, Plus, Search } from "lucide-react";
 
 import type { Bot } from "@/state/store";
@@ -205,5 +205,16 @@ function ProjectsList() {
 /** The main view: a project's page when one is open, else the list. */
 export function ProjectsView() {
   const { projectsFocus } = useStoreFields("projectsFocus");
-  return projectsFocus ? <ProjectPage key={`${projectsFocus.botId}:${projectsFocus.projectId}`} botId={projectsFocus.botId} projectId={projectsFocus.projectId} /> : <ProjectsList />;
+  // A deleted project takes its page and the focus with it: the list's first project gets it, else New project.
+  const deleted = useRef(false);
+  useEffect(() => {
+    if (projectsFocus || !deleted.current) return;
+    deleted.current = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const list = document.querySelector("[data-projects-page]");
+    (list?.querySelector<HTMLElement>("[data-project-card]") ?? list?.querySelector<HTMLElement>("[data-projects-new]"))?.focus();
+  }, [projectsFocus]);
+  return projectsFocus
+    ? <ProjectPage key={`${projectsFocus.botId}:${projectsFocus.projectId}`} botId={projectsFocus.botId} projectId={projectsFocus.projectId} onDeleted={() => { deleted.current = true; }} />
+    : <ProjectsList />;
 }

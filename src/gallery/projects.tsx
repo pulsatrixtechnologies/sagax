@@ -51,7 +51,7 @@ try {
 const now = Date.now();
 const hours = (n: number) => now - n * 3_600_000;
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-const instructions = fr
+let instructions = fr
   ? "# Instructions du projet Nimbus\n\n- Réponds en français du Québec.\n- Ne publie jamais sans ma demande.\n- Garde les maquettes dans /design."
   : "# Nimbus project instructions\n\n- Answer in Quebec French.\n- Never publish without my ask.\n- Keep mockups in /design.";
 const realFetch = window.fetch.bind(window);
@@ -68,6 +68,10 @@ window.fetch = async (input, init) => {
         { key: "ada-pc", name: fr ? "PC du bureau" : "Office PC", kind: "computer", platform: "win32", online: false, lastSeenAt: hours(30), access: "always", current: false, desktopId: null },
       ],
     });
+  }
+  if (url.pathname === "/api/bots/atlas/projects/p-nimbus/instructions" && init?.method === "PUT") {
+    instructions = (JSON.parse(String(init.body)) as { text: string }).text;
+    return reply({ instructions: { text: instructions, bytes: new TextEncoder().encode(instructions).length, lines: 5, maxBytes: 12_000, maxLines: 100, over: false } });
   }
   if (url.pathname === "/api/bots/atlas/projects/p-nimbus/content") {
     return reply({
@@ -114,6 +118,7 @@ const projects = empty ? (view === "projects" ? [] : [{ id: "p-new", name: "Nimb
   { id: "p-example", name: fr ? "Idées" : "Ideas", emoji: "💡", project: { place: { where: "auto" }, updatedAt: hours(90) } },
   { id: "f-reading", name: fr ? "Lectures" : "Reading" },
 ];
+let folders: Array<{ id: string; name: string; project?: object }> = projects;
 const conversation = view === "conversation";
 const atlas: Bot = {
   id: "atlas", threadId: conversation ? "t-quarterly" : "t-atlas", name: "Atlas", title: fr ? "Projets web" : "Web projects", description: "", notifications: true, color: "blue", unread: false,
@@ -184,7 +189,21 @@ function Customize() {
 
 function Gallery() {
   const [state, apply] = useReducer(galleryReducer, start);
-  const dispatch = useCallback((action: Action) => apply(action), []);
+  const dispatch = useCallback((action: Action) => {
+    // Edit and Delete answer as the server does: the bot, then the caller's own step
+    if (action.type === "updateProject" || action.type === "deleteProject") {
+      const { type, projectId } = action;
+      setTimeout(() => {
+        folders = type === "deleteProject" ? folders.filter((folder) => folder.id !== projectId)
+          : folders.map((folder) => folder.id === projectId ? { ...folder, name: action.patch.name ?? folder.name, project: { ...folder.project, ...action.patch.project } } : folder);
+        apply({ type: "botPatched", bot: { ...atlas, projects: folders } } as unknown as Action);
+        if (type === "deleteProject") action.onDeleted?.();
+        else action.onSaved?.();
+      }, 0);
+      return;
+    }
+    apply(action);
+  }, []);
   const value = useMemo(() => ({ state, dispatch, ...commands }), [state, dispatch]);
   return (
     <BotEditorStore value={value as never}>

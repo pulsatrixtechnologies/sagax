@@ -4,7 +4,7 @@
 // list with a drop zone and Add. Both read GET .../content and write the
 // project's own routes (src/lib/project-view.ts); each change comes back
 // with the bot, so the summary on every device follows.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { FileText, FolderOpen, Plus, Trash2, Upload, type LucideIcon } from "lucide-react";
 
 import { useStoreDispatch } from "@/state/store-selector";
@@ -33,7 +33,7 @@ export function ProjectCard({ id, icon: Icon, title, children }: { id: string; i
     );
   }
   return (
-    <section data-project-card-section={id} aria-label={title} className={CARD}>
+    <section data-project-card-section={id} aria-label={title} tabIndex={-1} className={cn(CARD, "outline-none focus-visible:ring-2 focus-visible:ring-accent/60")}>
       <h2 className="flex items-center gap-2 pb-2 text-[13.5px] font-medium text-ink"><Icon size={14} className="text-ink-secondary" aria-hidden="true" />{title}</h2>
       {children}
     </section>
@@ -52,45 +52,96 @@ function useProjectContent(botId: string, project: ProjectFolder) {
   const [content, setContent] = useState<ProjectContent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const stamp = project.project?.updatedAt ?? 0;
-  const reload = useCallback(() => {
-    loadProjectContent(botId, project.id).then((next) => { setContent(next); setError(null); }, (failure) => setError(readableError(failure)));
-  }, [botId, project.id]);
-  useEffect(() => { reload(); }, [reload, stamp]);
-  return { content, error, reload };
+  useEffect(() => {
+    // an answer overtaken by a newer read is not what is saved
+    let stale = false;
+    loadProjectContent(botId, project.id).then((next) => { if (!stale) { setContent(next); setError(null); } }, (failure) => { if (!stale) setError(readableError(failure)); });
+    return () => { stale = true; };
+  }, [botId, project.id, stamp]);
+  return { content, setContent, error };
 }
 
-/** The instructions being written. A page whose card can close (the Grok Bot layout's panel) holds it, so closing the
- * panel never loses a word. */
-export type InstructionsDraft = [draft: string | null, setDraft: (next: string | null) => void];
+/** The instructions being written: the text, the saved text it started from, and the newer saved text when they changed
+ * somewhere else meanwhile. */
+type Draft = { text: string; base: string; theirs?: string };
+/** By project, out of the card: closing the panel, leaving the page or a save still on its way loses no word. */
+const drafts = new Map<string, Draft>();
+const draftListeners = new Set<() => void>();
+const watchDrafts = (listener: () => void) => { draftListeners.add(listener); return () => { draftListeners.delete(listener); }; };
+function holdDraft(key: string, next: Draft | null) {
+  if (next) drafts.set(key, next);
+  else drafts.delete(key);
+  for (const listener of draftListeners) listener();
+}
+
+/** What is saved was read again. An editor nobody typed in follows it; one with words of its own keeps them and says so. */
+function followSaved(key: string, saved: string) {
+  const draft = drafts.get(key);
+  if (!draft) return;
+  if (draft.text === draft.base || draft.text === saved) {
+    if (saved !== draft.base) holdDraft(key, { text: saved, base: saved });
+  } else if (saved === draft.base) {
+    if (draft.theirs !== undefined) holdDraft(key, { text: draft.text, base: draft.base });
+  } else if (saved !== draft.theirs) holdDraft(key, { ...draft, theirs: saved });
+}
 
 /** Told once the card has its content, or knows it cannot have it: until then its height is not the final one. */
 function useLoaded(loaded: boolean, onLoaded?: () => void) {
   useEffect(() => { if (loaded) onLoaded?.(); }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-export function ProjectInstructionsCard({ botId, project, held, write = false, onLoaded }: { botId: string; project: ProjectFolder; held?: InstructionsDraft; /** Opened by "Add instructions": the editor opens as soon as the project is read, when it has none. */ write?: boolean; onLoaded?: () => void }) {
+export function ProjectInstructionsCard({ botId, project, write, onLoaded }: { botId: string; project: ProjectFolder; /** "Add instructions" was pressed, a new object each time: the editor opens as soon as the project is read, when it has none. */ write?: object; onLoaded?: () => void }) {
   const dispatch = useStoreDispatch();
-  const { content, error } = useProjectContent(botId, project);
-  const own = useState<string | null>(null);
-  const [draft, setDraft] = held ?? own;
+  const { content, setContent, error } = useProjectContent(botId, project);
+  const key = `${botId}:${project.id}`;
+  const draft = useSyncExternalStore(watchDrafts, () => drafts.get(key) ?? null, () => null);
+  const text = draft?.text ?? null;
   // the editor takes the focus when the person asks to write, never because a held draft is drawn again
   const [editing, setEditing] = useState(false);
   useLoaded(Boolean(content || error), onLoaded);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const instructions = content?.instructions;
-  const blank = instructions ? !instructions.text.trim() : false;
-  useEffect(() => { if (write && blank && draft === null) setDraft(""); }, [write, blank]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (content) followSaved(key, content.instructions.text); }, [key, content]);
+  // an editor nobody typed in is not kept past the card
+  useEffect(() => () => { const left = drafts.get(key); if (left && left.text === left.base) holdDraft(key, null); }, [key]);
+  const written = useRef<object>(undefined);
+  useEffect(() => {
+    if (!write || !instructions || written.current === write) return;
+    written.current = write;
+    if (!instructions.text.trim() && !drafts.has(key)) holdDraft(key, { text: instructions.text, base: instructions.text });
+  }, [key, write, instructions]);
+  // Save and Cancel leave with the editor: the focus goes to Edit, so the keyboard keeps its place and Escape its panel.
+  const card = useRef<HTMLDivElement>(null);
+  const open = draft !== null;
+  const wasOpen = useRef(open);
+  useLayoutEffect(() => {
+    const closed = wasOpen.current && !open;
+    wasOpen.current = open;
+    if (!closed || (document.activeElement && document.activeElement !== document.body)) return;
+    const edit = card.current?.querySelector<HTMLButtonElement>("[data-project-instructions-edit]:not([disabled])");
+    (edit ?? card.current?.closest<HTMLElement>("[data-project-card-section]"))?.focus({ preventScroll: true });
+  }, [open]);
   const maxBytes = instructions?.maxBytes ?? 12_000;
-  const bytes = draft === null ? instructions?.bytes ?? project.project?.instructions?.bytes ?? 0 : new TextEncoder().encode(draft).length;
+  const bytes = text === null ? instructions?.bytes ?? project.project?.instructions?.bytes ?? 0 : new TextEncoder().encode(text).length;
   const over = bytes > maxBytes;
   const save = async () => {
-    if (draft === null || over) return;
+    if (!draft || over || saving) return;
     setSaving(true);
     setSaveError(null);
     try {
-      await saveProjectInstructions(dispatch, botId, project.id, draft);
-      setDraft(null);
+      // changed somewhere else and not shown yet: the person chooses first
+      const latest = await loadProjectContent(botId, project.id);
+      if (![draft.text, draft.base, draft.theirs].includes(latest.instructions.text)) {
+        setContent(latest);
+        followSaved(key, latest.instructions.text);
+        return;
+      }
+      const saved = await saveProjectInstructions(dispatch, botId, project.id, draft.text);
+      setContent((current) => current && { ...current, instructions: saved });
+      // the card may have closed and opened again meanwhile: words typed since then stay
+      const now = drafts.get(key);
+      if (now) holdDraft(key, now.text === draft.text ? null : { text: now.text, base: saved.text });
     } catch (failure) {
       setSaveError(readableError(failure));
     } finally {
@@ -100,27 +151,34 @@ export function ProjectInstructionsCard({ botId, project, held, write = false, o
   const size = <span data-project-instructions-size="" className={cn("text-[12px]", over ? "text-danger" : "text-ink-tertiary")}>{instructionsSize(bytes, maxBytes)}</span>;
   return (
     <ProjectCard id="instructions" icon={FileText} title={t("projects.instructions")}>
-      {draft === null ? (
-        <>
+      {!draft ? (
+        <div ref={card}>
           {instructions?.text.trim()
             ? <p data-project-instructions-preview="" className="line-clamp-4 whitespace-pre-line text-[12.5px] leading-5 text-ink-secondary">{instructions.text.trim()}</p>
             : <p className="text-[12.5px] leading-5 text-ink-secondary">{content || error ? t("projects.instructions.empty") : t("projects.loading")}</p>}
           {error && <p role="alert" className="mt-1 text-[12px] text-danger">{error}</p>}
           <div className="mt-2 flex items-center gap-2">
-            <button type="button" data-project-instructions-edit="" disabled={!content} onClick={() => { setEditing(true); setDraft(instructions?.text ?? ""); }} className={cn(PILL, SMALL)}>{t("projects.instructions.edit")}</button>
+            <button type="button" data-project-instructions-edit="" disabled={!content} onClick={() => { const saved = instructions?.text ?? ""; setEditing(true); holdDraft(key, { text: saved, base: saved }); }} className={cn(PILL, SMALL)}>{t("projects.instructions.edit")}</button>
             {size}
           </div>
-        </>
+        </div>
       ) : (
         <>
-          <textarea data-project-instructions-editor="" autoFocus={write || editing} rows={8} value={draft} disabled={saving} aria-label={t("projects.instructions")}
-            placeholder={t("projects.instructions.placeholder")} onChange={(event) => setDraft(event.target.value)}
+          <textarea data-project-instructions-editor="" autoFocus={Boolean(write) || editing} rows={8} value={draft.text} readOnly={saving} aria-label={t("projects.instructions")}
+            placeholder={t("projects.instructions.placeholder")} onChange={(event) => holdDraft(key, { ...draft, text: event.target.value })}
             className={cn(FIELD, "min-h-[150px] resize-y p-3 font-mono text-[12.5px] leading-5")} />
           {over && <p role="alert" data-project-instructions-over="" className="mt-1 text-[12px] text-danger">{t("projects.instructions.over")}</p>}
+          {draft.theirs !== undefined && (
+            <div role="alert" data-project-instructions-conflict="" className="mt-1 text-[12px] leading-[18px] text-ink">
+              {t("projects.instructions.conflict")}
+              <p className="mt-1 max-h-[120px] overflow-y-auto whitespace-pre-line border-l-2 border-border pl-2 text-ink-secondary">{draft.theirs.trim() || t("projects.instructions.empty")}</p>
+            </div>
+          )}
           {saveError && <p role="alert" className="mt-1 text-[12px] text-danger">{saveError}</p>}
-          <div className="mt-2 flex items-center gap-2">
-            <button type="button" data-project-instructions-save="" disabled={saving || over} onClick={() => void save()} className={cn(PRIMARY_PILL, SMALL)}>{t("common.save")}</button>
-            <button type="button" disabled={saving} onClick={() => { setDraft(null); setSaveError(null); }} className={cn(PILL, SMALL)}>{t("common.cancel")}</button>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {/* not disabled while it saves: a disabled button drops the focus, and Escape with it */}
+            <button type="button" data-project-instructions-save="" disabled={over} aria-disabled={saving || undefined} onClick={() => void save()} className={cn(PRIMARY_PILL, SMALL, "aria-disabled:opacity-50")}>{t(draft.theirs === undefined ? "common.save" : "projects.instructions.saveMine")}</button>
+            <button type="button" data-project-instructions-cancel="" disabled={saving} onClick={() => { holdDraft(key, null); setSaveError(null); }} className={cn(PILL, SMALL)}>{t(draft.theirs === undefined ? "common.cancel" : "projects.instructions.useSaved")}</button>
             <span className="ml-auto">{size}</span>
           </div>
         </>

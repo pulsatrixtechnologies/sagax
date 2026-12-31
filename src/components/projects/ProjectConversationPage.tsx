@@ -8,7 +8,7 @@
 // stand in the panel on the right. What Sagax adds (where the project works, its
 // instructions, its files, its conversations) takes that language: the chips
 // and the panel hold them, and each fact shows once.
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowLeft, FileText, Paperclip, Pencil, Settings } from "lucide-react";
 
 import type { Bot } from "@/state/store";
@@ -26,7 +26,7 @@ import { ComposerSendButton } from "../ComposerControls";
 import { PageLookProvider, PageTopStrip } from "../content-page";
 import { DetailPanel } from "../DetailPanel";
 import { useUiCustomize } from "../ui-customize";
-import { ProjectFilesCard, ProjectInstructionsCard, type InstructionsDraft } from "./ProjectContentCards";
+import { ProjectFilesCard, ProjectInstructionsCard } from "./ProjectContentCards";
 import { useProjectControls } from "./ProjectCreations";
 import { ProjectPlaceLine } from "./ProjectPlaceLine";
 import { ProjectTile } from "./ProjectTile";
@@ -63,20 +63,6 @@ type Section = "instructions" | "files";
 /** What opened the panel: a chip's section (none from the gear), and whether the person asked to write. */
 type PanelRequest = { section?: Section; write?: boolean };
 
-/** The instructions being written, by project, until they are saved or cancelled: leaving the page loses no word. */
-const drafts = new Map<string, string>();
-function useHeldDraft(botId: string, projectId: string): InstructionsDraft {
-  const key = `${botId}:${projectId}`;
-  const [draft, setDraft] = useState<string | null>(() => drafts.get(key) ?? null);
-  const hold = useCallback((next: string | null) => {
-    // an empty editor is not worth holding past the page: brought back later, it would hide what is saved
-    if (next) drafts.set(key, next);
-    else drafts.delete(key);
-    setDraft(next);
-  }, [key]);
-  return [draft, hold];
-}
-
 /** Where the head draws its controls: its left end, its centre, its right end. */
 const HEAD_SLOTS = [["back"], ["bot"], ["details", "more"]];
 /** The welcome's two rows: the chips, then the actions. */
@@ -110,8 +96,6 @@ export function ProjectConversationPage({ bot, project, words, menu, content, fr
   // the button that opened the panel, drawn again since or not; the gear when its chip is gone
   const opener = () => root.current?.querySelector<HTMLElement>(panel?.section ? `[data-project-open-${panel.section}]` : "[data-project-details-toggle]")
     ?? root.current?.querySelector<HTMLElement>("[data-project-details-toggle]");
-  // held out of the panel, so closing it keeps what was being written
-  const instructionsDraft = useHeldDraft(bot.id, project.id);
   const column = useChatColumnClass();
   const dock = useChatComposerShellClass();
   const files = project.project?.files ?? 0;
@@ -217,18 +201,17 @@ export function ProjectConversationPage({ bot, project, words, menu, content, fr
           </div>
         </div>
       </main>
-      {panel && <ProjectDetails key={project.id} bot={bot} project={project} at={panel} draft={instructionsDraft} returnFocus={opener} onClose={() => setPanel(null)} />}
+      {panel && <ProjectDetails key={project.id} bot={bot} project={project} at={panel} returnFocus={opener} onClose={() => setPanel(null)} />}
       {dialogs}
     </div>
   );
 }
 
 /** "Project settings", the reference's own panel: its sections are the bot panel's cards. */
-function ProjectDetails({ bot, project, at, draft, returnFocus, onClose }: {
+function ProjectDetails({ bot, project, at, returnFocus, onClose }: {
   bot: Bot;
   project: ProjectFolder;
   at: PanelRequest;
-  draft: InstructionsDraft;
   returnFocus: () => HTMLElement | null | undefined;
   onClose: () => void;
 }) {
@@ -237,7 +220,7 @@ function ProjectDetails({ bot, project, at, draft, returnFocus, onClose }: {
   // hidden from the panel, a section still opens from its own chip, as the bot's history does from the command palette
   const asked = at.section && !customizing && !sections.list.includes(at.section) ? at.section : null;
   const card = (id: string) => id === "instructions"
-    ? <ProjectInstructionsCard botId={bot.id} project={project} held={draft} write={at.write} onLoaded={onLoaded} />
+    ? <ProjectInstructionsCard botId={bot.id} project={project} write={at.write ? at : undefined} onLoaded={onLoaded} />
     : <ProjectFilesCard botId={bot.id} project={project} onLoaded={onLoaded} />;
   const body = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState(0);

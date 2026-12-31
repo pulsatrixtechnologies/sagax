@@ -6,7 +6,7 @@
 // conversation opens in the main column as its own conversation
 // (D-20261216-058 B), with "Nimbus ›" in its header. The Grok Bot layout
 // draws the same project as one of its conversations (ProjectConversationPage.tsx).
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FolderOpen, MapPin, Send } from "lucide-react";
 
 import { useStoreDispatch, useStoreFields } from "@/state/store-selector";
@@ -28,7 +28,7 @@ import { projectMembers } from "./useProjectCreations";
 
 const COMPOSER = "flex items-center gap-3 rounded-[22px] border-[0.5px] border-border bg-composer px-4 py-2 text-[14px] text-ink shadow-[0_2px_8px_-1px_#0000000d] focus-within:ring-1 focus-within:ring-focus";
 
-export function ProjectPage({ botId, projectId }: { botId: string; projectId: string }) {
+export function ProjectPage({ botId, projectId, onDeleted }: { botId: string; projectId: string; /** Its delete is done, just before the list takes its place. */ onDeleted?: () => void }) {
   const { bots, config } = useStoreFields("bots", "config");
   const talk = useInterfaceLayout().projectPages === "conversation";
   const dispatch = useStoreDispatch();
@@ -38,7 +38,8 @@ export function ProjectPage({ botId, projectId }: { botId: string; projectId: st
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const back = () => dispatch({ type: "showProjects" });
-  const actions = useProjectActions(botId, project, back);
+  const menuRoot = useRef<HTMLDivElement>(null);
+  const actions = useProjectActions(botId, project, () => { onDeleted?.(); back(); }, () => menuRoot.current?.querySelector<HTMLElement>("[data-project-more]"));
   const words = useProjectPlaceWords(project ?? { id: projectId, name: "" }, bot ?? {});
   if (!bot || !project) {
     if (talk) {
@@ -78,10 +79,12 @@ export function ProjectPage({ botId, projectId }: { botId: string; projectId: st
     }
   };
   const menu = (
-    <RowMenu kind="project" manageFocus={talk} menu={{
-      name: project.name,
-      items: (close) => <ProjectMenuItems actions={actions} close={close} />,
-    }} />
+    <div ref={menuRoot} className="contents">
+      <RowMenu kind="project" manageFocus={talk} menu={{
+        name: project.name,
+        items: (close) => <ProjectMenuItems actions={actions} close={close} />,
+      }} />
+    </div>
   );
   const tabs = (
     <ProjectTabs projectId={project.id}>

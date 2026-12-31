@@ -59,6 +59,8 @@ const othersBot = () => bot("b-alex", "Iris", { ownerUserId: "alex", projects: [
 
 const calls: Array<{ method: string; path: string; body: unknown }> = [];
 let instructions = "# Nimbus\n- Answer in French.";
+let deletable = false;
+let holdSave: Promise<void> | null = null;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const answer = (method: string, path: string, body: unknown): Response => {
   if (path === "/api/threads/t-mockups/messages") return json({ messages: [{ kind: "text", text: "Draft ready", role: "bot" }] });
@@ -92,6 +94,7 @@ const answer = (method: string, path: string, body: unknown): Response => {
   if (path === "/api/bots/b-nimbus/tasks" && method === "POST") return json({ task: { threadId: "t-new" } }, 201);
   if (path === "/api/bots/b-nimbus/projects" && method === "POST") return json({ project: { id: "p-new", name: (body as { name: string }).name } }, 201);
   if (path === "/api/bots/b-nimbus/projects/p-new" && method === "PATCH") return json({ project: { id: "p-new", name: "Atlas plans", project: { updatedAt: 9 } } });
+  if (deletable && path === "/api/bots/b-nimbus/projects/p-nimbus" && method === "DELETE") return json({ bot: { ...nimbusBot(), projects: [{ ...NIMBUS, id: "p-left" }] } });
   return json({ error: "not in this fixture" }, 404);
 };
 
@@ -165,6 +168,7 @@ beforeAll(() => {
     const method = init?.method ?? "GET";
     const body = typeof init?.body === "string" ? JSON.parse(init.body) : init?.body ?? null;
     calls.push({ method, path: url.pathname + url.search, body });
+    if (method === "PUT") await holdSave;
     return answer(method, url.pathname, body);
   });
   if (!("scrollIntoView" in Element.prototype)) Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: () => {} });
@@ -813,7 +817,7 @@ describe("the project pages drawn as conversations (#11368)", () => {
   });
 
   const dropDraft = async () => {
-    await click([...host.querySelectorAll('[data-project-card-section="instructions"] button')].find((button) => button.textContent === "Cancel") ?? null);
+    await click(host.querySelector("[data-project-instructions-cancel]"));
     expect(host.querySelector("[data-project-instructions-editor]")).toBeNull();
   };
   const escape = async () => { await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); }); };
@@ -996,6 +1000,181 @@ describe("the project pages drawn as conversations (#11368)", () => {
     expect(list.querySelector("[data-projects-sort]")!.getAttribute("aria-label")).toBe("Sort: Name");
     await click(list.querySelector('[data-project-card="p-nimbus"]'));
     expect(host.querySelector('[data-project-page="p-nimbus"]')).toBeTruthy();
+  });
+});
+
+describe("the keyboard's place and the words being written on a project's page (#11444, #11451)", () => {
+  beforeEach(() => { localStorage.setItem("sagax.projects.v1", "on"); });
+  afterEach(async () => { holdSave = null; const cancel = host.querySelector("[data-project-instructions-cancel]"); if (cancel) await click(cancel); });
+  const open = (dispatch: (action: Action) => void) => dispatch({ type: "showProjects", botId: "b-nimbus", projectId: "p-nimbus" });
+  const find = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector);
+  const editor = () => find<HTMLTextAreaElement>("[data-project-instructions-editor]");
+  const edit = () => find("[data-project-instructions-edit]");
+  const press = async (key: string) => { await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); }); await settle(); };
+  /** A pressed control has the focus, as in a browser. */
+  const push = async (selector: string) => { find(selector)!.focus(); await click(find(selector)); };
+  const leave = async () => { await act(async () => { send!({ type: "showProjects" }); }); await settle(); };
+  const back = async () => { await act(async () => { open(send!); }); await settle(); };
+  /** The instructions change on another device: the bot comes back with a newer summary. */
+  const changeElsewhere = async (text: string) => {
+    instructions = text;
+    const owner = nimbusBot();
+    owner.projects = [{ ...NIMBUS, project: { ...NIMBUS.project, updatedAt: Date.now() + Math.random() } }] as unknown as Bot["projects"];
+    await act(async () => { send!({ type: "hydrate", bots: [owner], groups: [], sections: [], computerControl: {} } as never); });
+    await settle();
+  };
+  const LAYOUTS = ["sagax", "grok"] as const;
+  const show = async (layout: (typeof LAYOUTS)[number], bots?: Bot[]) => {
+    localStorage.setItem("sagax.interfaceLayout.v1", layout);
+    await render(bots, open);
+    if (layout === "grok") await push("[data-project-details-toggle]");
+  };
+
+  it.each(LAYOUTS.flatMap((layout) => (["save", "cancel"] as const).map((how) => [layout, how] as const)))("in %s, %s in the instructions gives the focus to Edit", async (layout, how) => {
+    await show(layout);
+    await push("[data-project-instructions-edit]");
+    await type(editor(), "Half a thought");
+    await push(`[data-project-instructions-${how}]`);
+    expect(editor()).toBeNull();
+    expect(document.activeElement).toBe(edit());
+    if (layout === "sagax") return;
+    await press("Escape");
+    expect(find("[data-project-details]")).toBeNull();
+    expect(document.activeElement).toBe(find("[data-project-details-toggle]"));
+  });
+
+  it("a save that fails keeps the words and the focus in the panel", async () => {
+    await show("grok");
+    await push("[data-project-instructions-edit]");
+    await type(editor(), "Half a thought");
+    holdSave = Promise.reject(new Error("offline"));
+    holdSave.catch(() => {});
+    await push("[data-project-instructions-save]");
+    expect(editor()!.value).toBe("Half a thought");
+    expect(document.activeElement).toBe(find("[data-project-instructions-save]"));
+  });
+
+  it.each(LAYOUTS)("in %s, closing Edit project or refusing Delete gives the focus back to the menu's button", async (layout) => {
+    localStorage.setItem("sagax.interfaceLayout.v1", layout);
+    await render(undefined, open);
+    for (const close of ["Escape", "Cancel"]) {
+      await push("[data-project-more]");
+      await push("[data-project-edit]");
+      expect(document.activeElement).toBe(find("[data-project-name-field]"));
+      if (close === "Escape") await press(close);
+      else await click([...document.querySelectorAll('[data-project-dialog="edit"] button')].find((button) => button.textContent === close) ?? null);
+      expect(find('[data-project-dialog="edit"]')).toBeNull();
+      expect(document.activeElement, close).toBe(find("[data-project-more]"));
+    }
+    await push("[data-project-more]");
+    await push("[data-project-delete]");
+    await press("Escape");
+    expect(find('[role="alertdialog"]')).toBeNull();
+    expect(document.activeElement).toBe(find("[data-project-more]"));
+  });
+
+  it("closing Edit project gives the focus back to the page's own button", async () => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "grok");
+    const bare = nimbusBot();
+    bare.projects = [{ id: "p-nimbus", name: "Nimbus", project: { updatedAt: 1 } }] as unknown as Bot["projects"];
+    await render([bare], open);
+    await push("[data-project-add-description]");
+    await press("Escape");
+    expect(document.activeElement).toBe(find("[data-project-add-description]"));
+  });
+
+  it.each(LAYOUTS)("in %s, a deleted project leaves the focus on the list", async (layout) => {
+    localStorage.setItem("sagax.interfaceLayout.v1", layout);
+    deletable = true;
+    try {
+      await render(undefined, open);
+      await push("[data-project-more]");
+      await push("[data-project-delete]");
+      await push("[data-confirm-action]");
+      expect(find("[data-projects-page]")).toBeTruthy();
+      expect(document.activeElement).toBe(find('[data-projects-page] [data-project-card="p-left"]'));
+    } finally {
+      deletable = false;
+    }
+  });
+
+  it.each(LAYOUTS)("in %s, an editor nobody typed in never brings an old text back", async (layout) => {
+    await show(layout);
+    await push("[data-project-instructions-edit]");
+    // while it is open, it follows what is saved
+    await changeElsewhere("Newer text");
+    expect(editor()!.value).toBe("Newer text");
+    expect(find("[data-project-instructions-conflict]")).toBeNull();
+    await leave();
+    await changeElsewhere("Newest text");
+    await back();
+    if (layout === "grok") await push("[data-project-details-toggle]");
+    expect(editor()).toBeNull();
+    expect(find("[data-project-instructions-preview]")!.textContent).toBe("Newest text");
+  });
+
+  it("Add instructions opens the editor again after Cancel", async () => {
+    localStorage.setItem("sagax.interfaceLayout.v1", "grok");
+    instructions = "";
+    const bare = nimbusBot();
+    bare.projects = [{ id: "p-nimbus", name: "Nimbus", project: { updatedAt: 1 } }] as unknown as Bot["projects"];
+    await render([bare], open);
+    for (let round = 0; round < 2; round++) {
+      await push("[data-project-open-instructions]");
+      expect(document.activeElement).toBe(editor());
+      expect(editor()).toBeTruthy();
+      await push("[data-project-instructions-cancel]");
+      expect(editor()).toBeNull();
+    }
+  });
+
+  it("a save that ends late leaves the words typed since then", async () => {
+    await show("grok");
+    await push("[data-project-instructions-edit]");
+    await type(editor(), "First words");
+    let release = () => {};
+    holdSave = new Promise((resolve) => { release = resolve; });
+    await push("[data-project-instructions-save]");
+    await press("Escape");
+    await push("[data-project-details-toggle]");
+    await type(editor(), "First words, then more");
+    release();
+    await settle();
+    expect(instructions).toBe("First words");
+    // its own save is no change from somewhere else
+    await changeElsewhere("First words");
+    expect(find("[data-project-instructions-conflict]")).toBeNull();
+    await push("[data-detail-panel-close]");
+    await push("[data-project-details-toggle]");
+    expect(editor()!.value).toBe("First words, then more");
+  });
+
+  it.each(LAYOUTS.flatMap((layout) => (["mine", "saved"] as const).map((choice) => [layout, choice] as const)))("in %s, words that meet a newer saved text wait for the person's choice (%s)", async (layout, choice) => {
+    await show(layout);
+    await push("[data-project-instructions-edit]");
+    await type(editor(), "My words");
+    await leave();
+    await changeElsewhere("Their words");
+    await back();
+    if (layout === "grok") await push("[data-project-details-toggle]");
+    expect(editor()!.value).toBe("My words");
+    expect(find("[data-project-instructions-conflict]")!.textContent).toContain("Their words");
+    await push(choice === "mine" ? "[data-project-instructions-save]" : "[data-project-instructions-cancel]");
+    expect(editor()).toBeNull();
+    expect(instructions).toBe(choice === "mine" ? "My words" : "Their words");
+    expect(find("[data-project-instructions-preview]")!.textContent).toBe(instructions);
+  });
+
+  it("Save asks first when the text changed somewhere else and nothing said so yet", async () => {
+    await show("grok");
+    await push("[data-project-instructions-edit]");
+    await type(editor(), "My words");
+    instructions = "Their words";
+    await push("[data-project-instructions-save]");
+    expect(instructions).toBe("Their words");
+    expect(editor()!.value).toBe("My words");
+    expect(find("[data-project-instructions-conflict]")!.textContent).toContain("Their words");
+    expect(document.activeElement).toBe(find("[data-project-instructions-save]"));
   });
 });
 

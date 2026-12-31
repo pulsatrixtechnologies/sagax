@@ -28,6 +28,8 @@ const ANSWERED_HIDE_MS = 10_000;
 /** How long a line about a bulk answer or a refused answer stays. */
 const NOTE_MS = 6_000;
 
+const NO_HISTORY: readonly InboxHistoryEntry[] = [];
+
 export type InboxDecision = "allow" | "deny" | "answer" | "skip";
 
 /** What an answered request folds to, in its place in the tray. */
@@ -147,7 +149,7 @@ export interface InboxTrayList {
   pendingCount: number;
   note: string | null;
   held: ReturnType<typeof useHeldSignals>;
-  history: NonNullable<ReturnType<typeof useInbox>["data"]>["history"];
+  history: readonly InboxHistoryEntry[];
   journal: ReturnType<typeof useJournal>;
   journalDays: number;
   setJournalDays: (days: number) => void;
@@ -368,7 +370,7 @@ export function useInboxTrayList(request: InboxTrayOpen, page = false): InboxTra
     current: shown.find((entry) => entry.key === selected) ?? null,
     pendingCount: inboxWaitingTotal(waiting, allNotices),
     note, held,
-    history: data?.history ?? [],
+    history: data?.history ?? NO_HISTORY,
     journal, journalDays, setJournalDays, bulk, changingIgnore,
     onDecided, onDecideFailed, changeIgnored, restoreAll, skip,
     openChat: (entry) => open(inboxChatTarget(entry)),

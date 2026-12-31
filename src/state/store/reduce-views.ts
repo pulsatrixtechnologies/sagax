@@ -1,6 +1,5 @@
 // Domain slice of the client store reduce(views).
 // Returns the next state when it handles the action, otherwise undefined.
-import { DEFAULT_INBOX_FILTERS } from "../../../shared/approvals-inbox";
 import type {Action, AppState} from "./model";
 
 export type ReduceFn = (state: AppState, action: Action) => AppState;
@@ -94,13 +93,13 @@ export function reduceViews(state: AppState, action: Action, _reduce: ReduceFn):
         triggersOpen: false,
         memoryManagerOpen: false,
       };
-    // The Inbox as a full page (#11389, src/components/approvals/InboxPage.tsx)
+    // The Inbox as a full page (#11389, src/components/approvals/InboxPage.tsx);
+    // its filters and its open request are its own (src/lib/inbox-tray.ts).
     case "showInbox":
       return {
         ...state,
         activeView: "inbox",
         ...closedRightPanels,
-        inboxRequest: { nonce: state.inboxRequest.nonce + 1, filters: { ...DEFAULT_INBOX_FILTERS, ...action.filters }, key: action.key ?? null },
         personaEditor: null,
         appSettingsOpen: false,
         pluginsOpen: false,

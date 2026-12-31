@@ -20,7 +20,7 @@ import { useProjectControls } from "@/components/projects/ProjectCreations";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { noteInboxChanged } from "@/lib/approvals-inbox";
-import { closeInboxTray, publishInboxTrayCount, type InboxTrayOpen } from "@/lib/inbox-tray";
+import { closeInboxTray, openInboxPage, publishInboxTrayCount, type InboxTrayOpen } from "@/lib/inbox-tray";
 import { navigate } from "@/lib/view-transitions";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { ApprovalsHistory } from "./ApprovalsHistory";
@@ -194,7 +194,7 @@ export function InboxTray({ request, open, motion }: {
   const expand = () => {
     const key = tab === "pending" ? list.selected : null;
     closeInboxTray();
-    navigate(() => dispatch({ type: "showInbox", filters: list.filters, ...(key ? { key } : {}) }), "forward");
+    navigate(() => openInboxPage(dispatch, { filters: list.filters, ...(key ? { key } : {}) }), "forward");
   };
   const menuNow = useRef(menu);
   menuNow.current = menu;

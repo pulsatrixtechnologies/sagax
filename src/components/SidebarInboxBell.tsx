@@ -10,7 +10,7 @@ import { Bell } from "lucide-react";
 import { useInboxCount } from "@/lib/approvals-inbox";
 import { waitingOnPersonCount } from "@/lib/bot-unread";
 import { inboxBadgeText, inboxWaitingTotal, useInboxNotices } from "@/lib/inbox-notices";
-import { toggleInboxTray, useInboxTrayCount, useInboxTrayOpen } from "@/lib/inbox-tray";
+import { openInboxPage, toggleInboxTray, useInboxTrayCount, useInboxTrayOpen } from "@/lib/inbox-tray";
 import { t } from "@/lib/i18n";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { RollingNumber } from "./RollingNumber";
@@ -57,7 +57,7 @@ export function SidebarInboxBell({ bare = false, pendingOnly = false }: { bare?:
       aria-expanded={open}
       title={label}
       // Cmd or Ctrl and a click opens the page, as it opens any link wide
-      onClick={(event) => { if (event.metaKey || event.ctrlKey) dispatch({ type: "showInbox" }); else toggleInboxTray(); }}
+      onClick={(event) => { if (event.metaKey || event.ctrlKey) openInboxPage(dispatch); else toggleInboxTray(); }}
     >
       <Bell size={18} strokeWidth={2} aria-hidden="true" />
       <InboxBadge count={count} />

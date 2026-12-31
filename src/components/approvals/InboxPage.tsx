@@ -24,7 +24,7 @@ import { noteInboxChanged, withoutIds } from "@/lib/approvals-inbox";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { inboxPageHash, leaveInboxPage, parseInboxPageHash, stepBackInboxAddress, writeInboxAddress } from "@/lib/inbox-page";
-import { closeInboxTray, publishInboxTrayCount, useInboxTrayOpen } from "@/lib/inbox-tray";
+import { closeInboxTray, openInboxPage, publishInboxTrayCount, useInboxPageRequest, useInboxTrayOpen } from "@/lib/inbox-tray";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { navigate } from "@/lib/view-transitions";
 import { useStoreDispatch, useStoreFields, useStoreGetter, useStoreSelector } from "@/state/store-selector";
@@ -97,7 +97,7 @@ export function InboxPage() {
   const dispatch = useStoreDispatch();
   const getState = useStoreGetter();
   const threads = useShowThreads();
-  const request = useStoreSelector((state) => state.inboxRequest);
+  const request = useInboxPageRequest();
   const owners = useStoreFields("bots", "groups");
   const overlay = useStoreSelector((state) => Boolean(state.appSettingsOpen || state.settingsOpen));
   const list = useInboxTrayList(request, true);
@@ -180,7 +180,7 @@ export function InboxPage() {
   const tray = useInboxTrayOpen();
   useEffect(() => {
     if (!tray) return;
-    dispatch({ type: "showInbox", filters: tray.filters, ...(tray.key ? { key: tray.key } : {}) });
+    openInboxPage(dispatch, { filters: tray.filters, ...(tray.key ? { key: tray.key } : {}) });
     closeInboxTray();
   }, [tray, dispatch]);
 

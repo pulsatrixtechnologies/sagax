@@ -10,18 +10,18 @@
 // inside My profile and `#achievements/settings` opens Edit profile: the
 // store names the view the Achievements action opened
 // (src/state/store/reduce-profile.ts).
-import { isInboxHash, parseInboxHash, type InboxFilters } from "../../shared/approvals-inbox";
+import { isInboxHash, parseInboxHash } from "../../shared/approvals-inbox";
 import { ACHIEVEMENT_CATEGORIES } from "../../shared/achievements";
 import { codeHashTarget } from "@/lib/code-runs";
 import { parseInboxHash as parseInboxLink } from "@/lib/inbox-deep-link";
 import { parseInboxPageHash } from "@/lib/inbox-page";
-import { openInboxTray } from "@/lib/inbox-tray";
+import { openInboxPage, openInboxTray } from "@/lib/inbox-tray";
 import { profileHashTarget, type ProfileViewName } from "@/lib/profile-views";
 import type { AchievementsCategory } from "@/state/store";
 
 export type ViewHashAction =
   | { type: "showCode"; runId?: string }
-  | { type: "showInbox"; filters?: InboxFilters; key?: string }
+  | { type: "showInbox" }
   | { type: "showAchievements"; category?: AchievementsCategory }
   | { type: "showProfile"; view: ProfileViewName }
   | { type: "openBotWizard" }
@@ -70,7 +70,7 @@ export function followViewHash(
   }
   const inboxPage = parseInboxPageHash(loc.hash);
   if (inboxPage) {
-    dispatch({ type: "showInbox", ...inboxPage });
+    openInboxPage(dispatch, inboxPage);
     return true;
   }
   // The Inbox is a tray over whatever is on screen: no view changes.

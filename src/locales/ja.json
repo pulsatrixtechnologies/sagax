@@ -3746,5 +3746,6 @@
   "approval.ruleCard.confirmRemove": "確定するとこのルールが削除されます。組織の「先に確認」と「拒否」ルールは引き続き適用されます。",
   "approval.ruleCard.now": "変更後: {scope} が次を行うとき: {sentence}",
   "approval.departments.busy": "進行中の作業が終わってから部門の名前を変更してください",
-  "approval.departments.roomBusy": "ルームの作業が終わってから部門の名前を変更してください"
+  "approval.departments.roomBusy": "ルームの作業が終わってから部門の名前を変更してください",
+  "team.deleteKeepBotsDescription": "ボットとグループチャットは会話を残したまま「未割り当て」に移動します。チーム、共有指示、チームのモデルとコンピューターの設定は削除されます。元に戻せません。"
 }

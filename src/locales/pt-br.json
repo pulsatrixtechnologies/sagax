@@ -2908,5 +2908,6 @@
   "botModel.photos.textOnly": "Este modelo lê apenas texto. O modelo do Bot cuida das fotos.",
   "botModel.photos.textOnlyHeld": "Este modelo lê apenas texto. As fotos não são lidas.",
   "approval.departments.busy": "Aguarde o trabalho em andamento terminar antes de renomear um departamento",
-  "approval.departments.roomBusy": "Aguarde a sala terminar antes de renomear o departamento dela"
+  "approval.departments.roomBusy": "Aguarde a sala terminar antes de renomear o departamento dela",
+  "team.deleteKeepBotsDescription": "Os bots e as conversas em grupo vão para Não atribuídos com o histórico intacto. A equipe, as instruções compartilhadas e as configurações de modelo e computador da equipe serão excluídas. Não é possível desfazer essa ação."
 }

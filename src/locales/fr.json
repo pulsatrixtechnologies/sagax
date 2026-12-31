@@ -6261,7 +6261,7 @@
   "task.updated.yesterday": "hier",
   "task.waiting": "En attente",
   "task.waitingOnTeammate": "En attente d'un coéquipier",
-  "team.deleteKeepBotsDescription": "Les bots et les discussions de groupe passent dans Non assigné, avec leurs conversations intactes. L'équipe et ses instructions partagées sont supprimées. Cette action est irréversible.",
+  "team.deleteKeepBotsDescription": "Les bots et les discussions de groupe passent dans Non assigné et gardent leurs conversations. Tu supprimes l’équipe, ses instructions partagées et ses réglages de modèle et d’ordinateur. Cette action est irréversible.",
   "team.manageIntro": "Les bots cochés font partie de cette équipe. Décoche un bot pour le déplacer vers Non assigné.",
   "teamLibrary.general": "Non assigné",
   "teamShare.part.leader": "Bot principal",

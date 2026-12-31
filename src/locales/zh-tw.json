@@ -2489,7 +2489,7 @@
   "team.manageBotsIn": "在 {name} 中新增或移除機器人",
   "team.manageIntro": "勾選的機器人屬於此團隊。取消勾選即可將機器人移至「一般」。",
   "team.rename": "重新命名團隊",
-  "team.deleteKeepBotsDescription": "機器人與聊天室會移至「一般」，對話完整保留。團隊及其共用指示會被刪除，且無法復原。",
+  "team.deleteKeepBotsDescription": "機器人與群組聊天室會移至「一般」，對話完整保留。團隊、共用指示以及團隊的模型和電腦設定會被刪除，且無法復原。",
   "team.share": "分享團隊…",
   "teamShare.title": "分享 {name}",
   "teamShare.intro": "將整個團隊儲存為一個檔案：包含其機器人、它們的指示、圖片與技能、聊天室、例行工作及共用指示。你可以把檔案傳給別人，或在「管理後台 → 套件」中上傳。",

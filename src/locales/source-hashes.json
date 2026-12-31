@@ -2007,7 +2007,8 @@
       "approval.ruleCard.confirmRemove": "e30f89e315db534b88604a6d09f8c56367f55774dca50aa4c593f9030545cb2f",
       "approval.ruleCard.now": "e320e6d825e2164520329bce5a091473f1d5a905c37bebb33c64daadb970e787",
       "approval.departments.busy": "8fca64ef7e751a34bbab5fffadf2ebf7b232aae011932507ff345252618103e7",
-      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989"
+      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989",
+      "team.deleteKeepBotsDescription": "240cb0bb60d46c5e007bcc519fe4654174791daec8b9db74cdfe14e57e7db767"
     },
     "es": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -3997,7 +3998,8 @@
       "approval.ruleCard.confirmRemove": "e30f89e315db534b88604a6d09f8c56367f55774dca50aa4c593f9030545cb2f",
       "approval.ruleCard.now": "e320e6d825e2164520329bce5a091473f1d5a905c37bebb33c64daadb970e787",
       "approval.departments.busy": "8fca64ef7e751a34bbab5fffadf2ebf7b232aae011932507ff345252618103e7",
-      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989"
+      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989",
+      "team.deleteKeepBotsDescription": "240cb0bb60d46c5e007bcc519fe4654174791daec8b9db74cdfe14e57e7db767"
     },
     "fr": {
       "kept.keptParts": "9f5f6392ac78a02836703fa46236ebe052689f4effe716cdc6ceeac2139c11a0",
@@ -10262,7 +10264,7 @@
       "task.updated.yesterday": "9523d9fbe79bcf3ee5f9f664a8041fa3cdba4b6b8bb902cb5ec335a5bf1ca769",
       "task.waiting": "6e293a8c009e001103199768f7bcbea1729c59f9fc1ef2748958757f47ab99ed",
       "task.waitingOnTeammate": "97dffe504e26056ea772ba83e53dd6b19f7d87c968f8135a8fb76f80e48b9d98",
-      "team.deleteKeepBotsDescription": "e02be46a1749ff1b818aa24810b875ed3002914d29392d9deb151947b6ee142d",
+      "team.deleteKeepBotsDescription": "240cb0bb60d46c5e007bcc519fe4654174791daec8b9db74cdfe14e57e7db767",
       "team.manageIntro": "892e7deb9f6011b78c02b4335a52ac0e3db8c62c8b8007a389bc67262b43680a",
       "teamLibrary.general": "14d33bd014e6b4e7c3590a8a12e1ec4951d777593d6d6aef9ebe5faac9c8dac0",
       "teamShare.part.leader": "e87ae03eb0b6e0c503595b70738639d6d293e8dd4f102fa9b485a64658c2197c",
@@ -24679,7 +24681,8 @@
       "approval.ruleCard.confirmRemove": "e30f89e315db534b88604a6d09f8c56367f55774dca50aa4c593f9030545cb2f",
       "approval.ruleCard.now": "e320e6d825e2164520329bce5a091473f1d5a905c37bebb33c64daadb970e787",
       "approval.departments.busy": "8fca64ef7e751a34bbab5fffadf2ebf7b232aae011932507ff345252618103e7",
-      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989"
+      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989",
+      "team.deleteKeepBotsDescription": "240cb0bb60d46c5e007bcc519fe4654174791daec8b9db74cdfe14e57e7db767"
     },
     "ja": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -28429,7 +28432,8 @@
       "approval.ruleCard.confirmRemove": "e30f89e315db534b88604a6d09f8c56367f55774dca50aa4c593f9030545cb2f",
       "approval.ruleCard.now": "e320e6d825e2164520329bce5a091473f1d5a905c37bebb33c64daadb970e787",
       "approval.departments.busy": "8fca64ef7e751a34bbab5fffadf2ebf7b232aae011932507ff345252618103e7",
-      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989"
+      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989",
+      "team.deleteKeepBotsDescription": "240cb0bb60d46c5e007bcc519fe4654174791daec8b9db74cdfe14e57e7db767"
     },
     "pt-br": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -31341,7 +31345,8 @@
       "botModel.photos.textOnlyHeld": "cddbb15ad24880f465f9e3664096f3c6f775e0e32be92c55fa5c0be5cf6eabd5",
       "composer.error.roomTextOnly": "aebec9fb2444783133e2de2fdee8415195f3c307f74ebd770acdbda8ee5722b9",
       "approval.departments.busy": "8fca64ef7e751a34bbab5fffadf2ebf7b232aae011932507ff345252618103e7",
-      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989"
+      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989",
+      "team.deleteKeepBotsDescription": "240cb0bb60d46c5e007bcc519fe4654174791daec8b9db74cdfe14e57e7db767"
     },
     "uk": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -33803,7 +33808,8 @@
       "approval.ruleCard.confirmRemove": "e30f89e315db534b88604a6d09f8c56367f55774dca50aa4c593f9030545cb2f",
       "approval.ruleCard.now": "e320e6d825e2164520329bce5a091473f1d5a905c37bebb33c64daadb970e787",
       "approval.departments.busy": "8fca64ef7e751a34bbab5fffadf2ebf7b232aae011932507ff345252618103e7",
-      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989"
+      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989",
+      "team.deleteKeepBotsDescription": "240cb0bb60d46c5e007bcc519fe4654174791daec8b9db74cdfe14e57e7db767"
     },
     "zh": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -36519,7 +36525,8 @@
       "approval.ruleCard.confirmRemove": "e30f89e315db534b88604a6d09f8c56367f55774dca50aa4c593f9030545cb2f",
       "approval.ruleCard.now": "e320e6d825e2164520329bce5a091473f1d5a905c37bebb33c64daadb970e787",
       "approval.departments.busy": "8fca64ef7e751a34bbab5fffadf2ebf7b232aae011932507ff345252618103e7",
-      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989"
+      "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989",
+      "team.deleteKeepBotsDescription": "240cb0bb60d46c5e007bcc519fe4654174791daec8b9db74cdfe14e57e7db767"
     },
     "zh-tw": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -39012,7 +39019,7 @@
       "team.manageBotsIn": "a279ac7d993f6b3211c669d3855885da2fda7f1db76d447eba094a23e7433aa3",
       "team.manageIntro": "892e7deb9f6011b78c02b4335a52ac0e3db8c62c8b8007a389bc67262b43680a",
       "team.rename": "df507267d9ad8a4485a85e5f8e95f980b6749b513c14a6ffb036d62a82ca9a74",
-      "team.deleteKeepBotsDescription": "e02be46a1749ff1b818aa24810b875ed3002914d29392d9deb151947b6ee142d",
+      "team.deleteKeepBotsDescription": "240cb0bb60d46c5e007bcc519fe4654174791daec8b9db74cdfe14e57e7db767",
       "team.share": "53d059e2422cae9d82310ee1dcd8d932cccb2d44508e637d202ca802f8b6f768",
       "teamShare.title": "2d3c925f1e0c3efcb8c25024a95b0d5b0690a34aa6c2bdd2c336ac64225457b6",
       "teamShare.intro": "9f67bc1d01357caedc57d33c7ae57958a0693077da69f95a4e5fc72d850dc4e0",

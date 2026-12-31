@@ -31,3 +31,8 @@ describe("TeamMapPage header", () => {
     expect(header).toContain("lucide-plus");
   });
 });
+
+it("lists the team settings lost on deletion", async () => {
+  const { t } = await import("@/lib/i18n");
+  expect(t("team.deleteKeepBotsDescription")).toMatch(/shared instructions.*model.*computer settings/i);
+});

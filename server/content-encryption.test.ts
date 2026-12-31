@@ -390,15 +390,15 @@ describe("search and recall over sealed rows", () => {
     insertMessage("a", msg("m4", "café crème", { at: 4, role: "bot", kind: "digest" }));
   });
 
-  it("reads a sealed reply's Markdown as words, and stays near an address it hides (#11262)", () => {
+  it("reads a sealed reply's Markdown as words, and highlights a matching address (#11262)", () => {
     insertMessage("a", msg("m5", "keyboard only [guide](https://example.test/keys) **now**", { at: 5, role: "bot" }));
     const [hit] = searchMessages("keyboard only");
     expect(hit?.snippet).toBe("keyboard only guide now");
     expect(hit?.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)).toBe("keyboard only");
-    // a match in the address alone still finds the message, and marks no words
-    expect(searchMessages("example.test/keys")).toMatchObject([{ messageId: "m5", snippet: "keyboard only guide now", matchLength: 0 }]);
+    // Only an address match needs the destination.
+    expect(searchMessages("example.test/keys")).toMatchObject([{ messageId: "m5", snippet: "https://example.test/keys", matchStart: 8, matchLength: 17 }]);
     insertMessage("a", msg("m6", "**intro** words. ".repeat(40) + "Read the [manual](https://example.test/deep) first", { at: 6, role: "bot" }));
-    expect(searchMessages("example.test/deep")[0]?.snippet).toMatch(/^….*Read the manual first$/);
+    expect(searchMessages("example.test/deep")[0]).toMatchObject({ snippet: "https://example.test/deep", matchStart: 8, matchLength: 17 });
   });
 
   it.each(LINE_KINDS)("words a sealed line as its bubble does: $kind (#11262)", ({ line, shown }) => {

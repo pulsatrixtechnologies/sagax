@@ -198,9 +198,9 @@ describe("the follow-ups of #10518", () => {
 });
 
 describe("sequences of gestures", () => {
-  it("every sequence of two, from the bar nobody changed, each gesture made in any layout", () => {
+  it("every sequence of two, from the bar nobody changed, each gesture made in any layout", async () => {
     const tally = bench.emptyTally();
-    bench.everyPair(box, bench.barOf(), tally);
+    await bench.everyPair(box, bench.barOf(), tally);
     expect(tally.sequences).toBeGreaterThan(PAIRS);
     expectHeld(tally);
   }, 600_000);
@@ -222,9 +222,9 @@ describe.runIf(part > 0)("the long draw", () => {
     expectHeld(tally);
   }, 3_600_000);
 
-  it.each(bench.STARTS.slice(1).map((start, at) => [at, start] as const).filter(([at]) => at % (parts ?? 1) === part - 1))("every sequence of two from saved pill %i", (at, start) => {
+  it.each(bench.STARTS.slice(1).map((start, at) => [at, start] as const).filter(([at]) => at % (parts ?? 1) === part - 1))("every sequence of two from saved pill %i", async (at, start) => {
     const tally = bench.emptyTally();
-    bench.everyPair(box, start, tally);
+    await bench.everyPair(box, start, tally);
     console.log(`saved pill ${at}: ${tally.sequences} sequences, ${tally.comparisons} comparisons, ${tally.failures.length} exceptions`);
     expectHeld(tally);
   }, 3_600_000);

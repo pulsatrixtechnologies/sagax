@@ -1991,5 +1991,6 @@
   "approval.bannerDenyFailed": "No se rechazó la solicitud. Ábrela y vuelve a intentarlo.",
   "appConnections.calendarHint": "Conecta tu calendario ahora. Los bots podrán leerlo en una versión posterior.",
   "appConnections.calendarInfo": "Aquí puedes conectar tu calendario. Los bots podrán leerlo en una versión posterior.",
-  "appConnections.calendarActive": "Tu calendario está conectado. Los bots podrán leerlo en una versión posterior."
+  "appConnections.calendarActive": "Tu calendario está conectado. Los bots podrán leerlo en una versión posterior.",
+  "approval.departments.full": "Se alcanzó el límite de preferencias de departamento"
 }

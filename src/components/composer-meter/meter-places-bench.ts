@@ -422,18 +422,28 @@ export function draw(bench: Bench, random: () => number): { start: ZoneLayout; m
   return { start, moves };
 }
 
-/** Every sequence of two gestures from `start`, each made in any layout. */
-export function everyPair(bench: Bench, start: ZoneLayout, tally: Tally, keep: (at: number) => boolean = () => true): void {
+/** Lets what React and the page scheduled run, and be freed: a draw that
+ * never yields keeps all of it until the test ends. */
+export const breathe = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+/** Every sequence of two gestures from `start`, each made in any layout. It
+ * yields as it goes: in one synchronous run its 47,000 sequences held 2.9 GB,
+ * and the test worker ran out of memory on a macOS runner (#11354). */
+export async function everyPair(bench: Bench, start: ZoneLayout, tally: Tally, keep: (at: number) => boolean = () => true): Promise<void> {
   let at = 0;
+  const run = async (moves: Move[]) => {
+    bench.run(start, moves, tally);
+    if (tally.sequences % 50 === 0) await breathe();
+  };
   for (const made of LAYOUTS) for (const gesture of offered({ zone: start, limits: "on" }, made)) {
     const first: Move = { made, gestures: [gesture] };
     const state = bench.after({ zone: start, limits: "on" }, first);
     for (const then of LAYOUTS) for (const next of offered(state, then)) {
-      if (keep(at++)) bench.run(start, [first, { made: then, gestures: [next] }], tally);
+      if (keep(at++)) await run([first, { made: then, gestures: [next] }]);
     }
     // the same two in one visit, saved by one Done
     if (gesture.via === "customize") for (const next of offered(state, made)) {
-      if (next.via === "customize" && keep(at++)) bench.run(start, [{ made, gestures: [gesture, next] }], tally);
+      if (next.via === "customize" && keep(at++)) await run([{ made, gestures: [gesture, next] }]);
     }
   }
 }

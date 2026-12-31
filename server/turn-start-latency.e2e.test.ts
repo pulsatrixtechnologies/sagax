@@ -9,6 +9,9 @@
 //     turn (D-20261203-015);
 //   - the second turn sends no second copy of the opening prompt;
 //   - the timing line of each turn is printed, for the record.
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { timingLines, withLatencyFixture, type Fixture } from "./testing/latency-fixture.ts";
@@ -145,6 +148,24 @@ it("never pays an engine start twice: a send after the composer's warm takes the
   });
 }, 180_000);
 
+/** Three turns whose tool is held until the server shows it running, then for
+ * `holdMs` more. The server stamps a tool's start and end when it reads them,
+ * so a tool that ends on the engine's own clock reads short by whatever delay
+ * the server had reading its start (302 ms for 400 on a slow Windows runner,
+ * #11476). Held this way, the start is stamped before the wait and the end
+ * after it, on any host. */
+async function threeHeldToolTurns({ control, api }: Fixture, botId: string, threadId: string, gate: string, holdMs: number): Promise<void> {
+  const toolRows = async () => (await api("GET", `/api/threads/${threadId}/messages?limit=100`)).messages.filter((message: any) => message.tool).length;
+  for (const [turn, text] of ["What is 2 plus 2?", "And 3 plus 3?", "And 4 plus 4?"].entries()) {
+    rmSync(gate, { force: true });
+    await control("send", "--bot", botId, "--task", threadId, "--text", text);
+    await expect.poll(toolRows, { timeout: 40_000 }).toBeGreaterThan(turn);
+    await new Promise((resolve) => setTimeout(resolve, holdMs));
+    writeFileSync(gate, "go");
+    expect((await control("wait", "--bot", botId, "--task", threadId, "--timeout", "40")).status).toBe("settled");
+  }
+}
+
 /** queue + setup of a timing line: what the server adds before the engine's
  * own time to its first text. */
 function serverShareMs(line: string): number {
@@ -159,11 +180,14 @@ function serverShareMs(line: string): number {
 // processes in one synchronous stretch than the server allows itself.
 it("a warm conversation's no-tool and tool turns reach the engine without a start or a second opening block (#4215)", async () => {
   for (const toolMs of [0, 400]) {
-    await withLatencyFixture({ coldMs: 1_500, ...(toolMs ? { toolMs } : {}) }, async (fixture) => {
+    const gateDir = mkdtempSync(join(tmpdir(), "sagax-tool-gate-"));
+    const gate = join(gateDir, "tool");
+    await withLatencyFixture({ coldMs: 1_500, ...(toolMs ? { toolMs, engineEnv: { FAKE_ACP_TOOL_GATE: gate } } : {}) }, async (fixture) => {
       const { bot } = await fixture.control("new-bot", "--name", toolMs ? "Tool bot" : "Arithmetic bot");
       await fixture.api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "grokfixture", model: "grok-4.7" } });
       const threadId = bot.activeTaskId;
-      await threeTurns(fixture, bot.id, threadId);
+      if (toolMs) await threeHeldToolTurns(fixture, bot.id, threadId, gate, toolMs);
+      else await threeTurns(fixture, bot.id, threadId);
       const lines = timingLines(fixture.serverLog(), threadId);
       console.info(`[#4215] warm ${toolMs ? "tool" : "no-tool"} timing lines:\n${lines.join("\n")}`);
       expect(lines).toHaveLength(3);
@@ -174,7 +198,7 @@ it("a warm conversation's no-tool and tool turns reach the engine without a star
       }
       if (toolMs) for (const line of lines) expect(Number(/tools=(\d+)/.exec(line)?.[1])).toBeGreaterThanOrEqual(1);
       // #4394: the line splits the time after the prompt between the tools
-      // (the fake tool's 400 ms) and the engine's own time
+      // (the fake tool, held 400 ms) and the engine's own time
       if (toolMs) for (const line of lines) expect(Number(/ toolTime=(\d+)ms/.exec(line)?.[1] ?? 0)).toBeGreaterThanOrEqual(toolMs - 50);
       // #3598: no turn's preparation starts more processes in one synchronous
       // stretch than the agreed number (STRETCH_STARTS_LIMIT, spawn-helper.ts):
@@ -183,6 +207,7 @@ it("a warm conversation's no-tool and tool turns reach the engine without a star
       expect(log.slice(log.indexOf("[omb-turn]")).split("\n").filter((line) => line.includes("[spawn-stretch]"))).toEqual([]);
       expect(fixture.promptPids().size).toBe(1);
     });
+    rmSync(gateDir, { recursive: true, force: true });
   }
 }, 240_000);
 

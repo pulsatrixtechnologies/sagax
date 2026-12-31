@@ -2009,5 +2009,6 @@
   "approval.bannerDenyFailed": "Anfrage nicht abgelehnt. Öffne die Anfrage und versuche es erneut.",
   "appConnections.calendarHint": "Verbinde jetzt deinen Kalender. Bots können ihn in einer späteren Version lesen.",
   "appConnections.calendarInfo": "Hier verbindest du deinen Kalender. Bots können ihn in einer späteren Version lesen.",
-  "appConnections.calendarActive": "Dein Kalender ist verbunden. Bots können ihn in einer späteren Version lesen."
+  "appConnections.calendarActive": "Dein Kalender ist verbunden. Bots können ihn in einer späteren Version lesen.",
+  "approval.departments.full": "Das Limit für Abteilungseinstellungen ist erreicht"
 }

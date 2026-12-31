@@ -562,7 +562,7 @@ describe("the composer's model menu (2026-10-12)", () => {
   });
   const withEffort = (forBot: Bot, effort: Bot["modelSelection"]["effort"]): Bot => ({ ...forBot, modelSelection: { ...forBot.modelSelection, effort } });
 
-  it("restores hidden Persistent when picking a model that offers it", () => {
+  function offerPersistent() {
     const engine = grokEngine();
     fixture.instances = [{
       ...engine,
@@ -573,6 +573,22 @@ describe("the composer's model menu (2026-10-12)", () => {
           option.id === "grok-4.7" ? { ...option, effortLevels: ["high", "persistent"] } : option),
       },
     }];
+  }
+
+  it("picks Persistent as the bot default from settings", () => {
+    offerPersistent();
+    const opened = open(bot("grok", "grok-4.7"), { contained: true, threadId: undefined });
+    const effort = settings(opened)!.props.effort!;
+    expect(effort.levels).toContain("persistent");
+    effort.onPick("persistent");
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({
+      type: "setModel", botId: "atlas", threadId: undefined,
+      selection: { instanceId: "grok", model: "grok-4.7", effort: "persistent" },
+    });
+  });
+
+  it("restores hidden Persistent when picking a model that offers it", () => {
+    offerPersistent();
     const opened = open(withEffort(bot("grok", "grok-4.5"), "persistent"), composer);
     expect(settings(opened)!.props.effort!.value).toBeUndefined();
     row(opened, "grok-4.7")!.props.onPick();

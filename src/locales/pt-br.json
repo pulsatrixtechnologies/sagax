@@ -2913,5 +2913,6 @@
   "approval.bannerDenyFailed": "A solicitação não foi recusada. Abra a solicitação e tente de novo.",
   "appConnections.calendarHint": "Conecte seu calendário agora. Os bots poderão ler o calendário em uma versão futura.",
   "appConnections.calendarInfo": "Aqui você conecta seu calendário. Os bots poderão ler o calendário em uma versão futura.",
-  "appConnections.calendarActive": "Seu calendário está conectado. Os bots poderão ler o calendário em uma versão futura."
+  "appConnections.calendarActive": "Seu calendário está conectado. Os bots poderão ler o calendário em uma versão futura.",
+  "approval.departments.full": "O limite de preferências de departamento foi atingido"
 }

@@ -2717,5 +2717,6 @@
   "approval.bannerDenyFailed": "未能拒绝请求。请打开请求并重试。",
   "appConnections.calendarHint": "现在就可以连接日历。机器人将在后续版本中支持读取日历。",
   "appConnections.calendarInfo": "在这里连接日历。机器人将在后续版本中支持读取日历。",
-  "appConnections.calendarActive": "日历已连接。机器人将在后续版本中支持读取日历。"
+  "appConnections.calendarActive": "日历已连接。机器人将在后续版本中支持读取日历。",
+  "approval.departments.full": "部门偏好设置已达上限"
 }

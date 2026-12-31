@@ -3751,5 +3751,6 @@
   "approval.bannerDenyFailed": "リクエストを拒否できませんでした。開いてもう一度お試しください。",
   "appConnections.calendarHint": "今すぐカレンダーを接続できます。ボットが読めるようになるのは今後のバージョンです。",
   "appConnections.calendarInfo": "ここでカレンダーを接続します。今後のバージョンでボットが読めるようになります。",
-  "appConnections.calendarActive": "カレンダーは接続済みです。今後のバージョンでボットが読めるようになります。"
+  "appConnections.calendarActive": "カレンダーは接続済みです。今後のバージョンでボットが読めるようになります。",
+  "approval.departments.full": "部門の設定が上限に達しました"
 }

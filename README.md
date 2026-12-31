@@ -94,19 +94,14 @@
 
 ## What is on the roadmap?
 
-The latest stable release is [0.8.216](docs/releases/0.8.216.md). It fixes
-how you confirm routine changes and how Sagax handles calls and texts.
-[0.8.215](docs/releases/0.8.215.md) made the Sagax theme the default,
-added Apple Watch support and put each project next to its bot.
-
-The [0.8.218 pre-release](docs/releases/0.8.218.md) updates the web, the
-desktop app and the server. The desktop app starts again after a computer
-restart, and you get everything 0.8.217 brought: context and plan limits as
-rings in the message bar, shortcuts to go back and forward, an unread filter,
-"My pins" and drawing together on a page.
+The latest stable release is [0.8.220](docs/releases/0.8.220.md). It syncs
+your pages with a GitHub repository of your choice, removes hesitations from
+dictation and reworks projects and achievements.
+[0.8.219](docs/releases/0.8.219.md) is a fix release for the server: a server
+that holds many conversations no longer stays silent for minutes after a start.
 
 **[Waiting for the next app build](ROADMAP.md#shipping-now).** No new iPhone,
-iPad, Apple Watch or Android build comes with 0.8.218. The Duet layout on
+iPad or Apple Watch build comes with 0.8.219 or 0.8.220. The Duet layout on
 iPhone, remote control from iPhone and iPad and the pinned comparison widget
 arrive with a later build.
 

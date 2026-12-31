@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
@@ -23,7 +23,7 @@ it("reads the server welcome once and keeps the existing tour choices", ({ onTes
   expect(seedGreetingPatches([...messages, { id: "3", role: "user" }], "Juno", "fr", {})).toBeNull();
   expect(seedGreetingPatches([messages[0]!, { ...task, id: "2", card: { ...task.card, dismissed: true } }], "Juno", "fr", {})).toBeNull();
   const file = join(dir, "other.json");
-  writeFileSync(file, '{"fr":{"intro":["Salut"]}}');
+  writeFileSync(file, '\uFEFF{"fr":{"intro":["Salut"]}}');
   expect(seedGreetingPatches(messages, "Juno", "fr", loadWelcome(dir, file))?.greeting.text).toBe("Salut");
 });
 
@@ -36,5 +36,17 @@ it("rejects invalid files without logging their contents", ({ onTestFinished }) 
     expect(loadWelcome(dir)).toEqual({});
   }
   expect(warn).toHaveBeenCalledTimes(5);
+  expect(warn.mock.calls[1]?.[0]).toContain("en.intro.0");
+  expect(warn.mock.calls[4]?.[0]).toContain("en.options");
   expect(warn.mock.calls.flat().join("")).not.toMatch(/bad|\n/);
+});
+
+it.each(["compose.yaml", "deploy/docker-compose.yml", "deploy/podman/compose.yaml"])("passes the welcome file through %s", path => {
+  expect(readFileSync(path, "utf8")).toContain('SAGAX_WELCOME_FILE: ${SAGAX_WELCOME_FILE:-}');
+});
+
+it("passes the Helm welcome file value to the server", () => {
+  const chart = "deploy/k8s/helm/server/";
+  expect(readFileSync(chart + "values.yaml", "utf8")).toContain('welcomeFile: ""');
+  expect(readFileSync(chart + "templates/deployment.yaml", "utf8")).toMatch(/name: SAGAX_WELCOME_FILE\s+value: .*Values\.welcomeFile/);
 });

@@ -5,12 +5,13 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { WORKSPACE_OWNER } from "../encryption/content-keys.ts";
 import { DATA_DIR } from "../config.ts";
 import { workspaceLineName } from "../../shared/workspace-line.ts";
 import { createRunPendingApprovalExpirySweep } from "../index-leaves/runPendingApprovalExpirySweep.ts";
 import type { Message } from "../store.ts";
 import {
-  closeMessageDb, closeMessageSearch, configureContentEncryption, decodedRowCount, deleteMessage, hasUnprojectedSealedRows, insertMessage, readLastAutoPlace,
+  closeMessageDb, closeMessageSearch, configureContentEncryption, decodedRowCount, deleteMessage, eraseContentOwner, hasUnprojectedSealedRows, insertMessage, readLastAutoPlace,
   reprojectSealedRows, runContentMigration, takeSettledAutoPlaces, updateMessage,
 } from "./message-db.ts";
 
@@ -89,6 +90,13 @@ describe("last auto place in a sealed store from before its flag", () => {
   });
   afterEach(reset);
 
+  it("forgets cached places after erasing their owner", () => {
+    insertMessage("moved", place("p1", "cloud"));
+    expect(readLastAutoPlace("moved")).toBe("cloud");
+    expect(eraseContentOwner(WORKSPACE_OWNER).rows).toBe(1);
+    expect(readLastAutoPlace("moved")).toBeNull();
+  });
+
   it("decodes nothing at the first read, then gives every place back once the rows are rewritten", async () => {
     insertMessage("moved", place("p1", "browser"));
     insertMessage("moved", place("p2", "cloud"));
@@ -108,23 +116,25 @@ describe("last auto place in a sealed store from before its flag", () => {
     expect(["moved", "never"].map(readLastAutoPlace)).toEqual(["cloud", null]);
   });
 
-  it("tells the clients once, for the bot whose thread was listed before the rewrite", async () => {
+  it.each([false, true])("sweeps rewritten rows even if sending fails (%s)", async (fails) => {
     insertMessage("moved", place("p1", "cloud"));
     fill("never", 3);
     older();
     expect(["moved", "never"].map(readLastAutoPlace)).toEqual([null, null]);
-    const broadcast = vi.fn();
+    const open = vi.fn(() => []);
+    const broadcast = vi.fn(() => { if (fails) throw Error("offline"); });
     const host = {
       hasUnprojectedSealedRows, reprojectSealedRows, broadcast,
       store: { botByThread: (threadId: string) => ({ id: `bot-${threadId}`, threadId }) },
       wireBot: (bot: { id: string; threadId: string }) => ({ id: bot.id, lastAutoPlace: readLastAutoPlace(bot.threadId) }),
-      waitingCardSkip: { waitingRowExpiryDeps: () => ({ openWaitingRows: () => [], open: () => [], days: () => 0 }), openWaitingRows: () => [] },
+      waitingCardSkip: { waitingRowExpiryDeps: () => ({ openWaitingRows: () => [], open, days: () => 0 }), openWaitingRows: () => [] },
       sameBotOwner: () => true, pendingExpiryDeps: () => ({ localeFor: () => "en" }),
     };
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       createRunPendingApprovalExpirySweep(() => host).waitingRows();
       await vi.waitFor(() => expect(broadcast).toHaveBeenCalled());
+      expect(open).toHaveBeenCalledTimes(2);
       expect(broadcast.mock.calls).toEqual([[{ kind: "bot", bot: { id: "bot-moved", lastAutoPlace: "cloud" } }]]);
     } finally { warn.mockRestore(); }
   });

@@ -16,7 +16,7 @@ import type { BotRecord, OptionCardData } from "../store.ts";
 import type { TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupResult } from "../../shared/team-setup.ts";
 
 /** Department refusals the card says in the app's language. */
-const DEPARTMENT_REFUSALS = ["approval.departments.changed", "approval.departments.noUndo", "approval.departments.busy", "approval.departments.roomBusy"] as const;
+const DEPARTMENT_REFUSALS = ["approval.departments.changed", "approval.departments.noUndo", "approval.departments.busy", "approval.departments.roomBusy", "approval.departments.full"] as const;
 const heldCodeOf = (error?: string) => DEPARTMENT_REFUSALS.find(key => en[key] === error);
 const section = (value?: string) => value?.trim() || "";
 const teamName = z.string().trim().min(1).max(60).refine(fitsOnOneLine).refine((value) => redactSecretsInText(value) === value, "Team names cannot contain credentials");

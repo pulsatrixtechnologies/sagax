@@ -18676,6 +18676,7 @@
   "approval.departments.changed": "Les départements ont changé. Demande un nouveau plan.",
   "approval.departments.noUndo": "Les départements ont changé depuis ce plan. Il ne peut plus être défait.",
   "approval.departments.busy": "Un bot travaille dans un département à renommer. Redemande le plan quand il aura fini.",
+  "approval.departments.full": "Les préférences de département ont atteint leur limite",
   "approval.departments.roomBusy": "Un salon travaille dans un département à renommer. Redemande le plan quand il aura fini.",
   "pageSync.move": "Les pages choisies iront dans le nouveau dépôt. Les fichiers de l’ancien dépôt resteront en place.",
   "pageSync.recordsWarning": "Si tu désactives cette option, Sagax supprimera records.json de GitHub à la prochaine synchronisation. Si ce fichier a changé sur GitHub, il y restera jusqu’à ton choix. Les données partagées resteront dans Sagax.",

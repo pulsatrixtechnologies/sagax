@@ -18676,6 +18676,7 @@
   "approval.departments.changed": "Departments changed. Review a new plan.",
   "approval.departments.noUndo": "No unchanged department plan to undo",
   "approval.departments.busy": "Wait for active work before renaming a department",
+  "approval.departments.full": "Department preferences are full",
   "approval.departments.roomBusy": "Wait for the room before renaming its department",
   "pageSync.move": "Selected pages will sync to the new repository. Files in the old repository will stay there.",
   "pageSync.recordsWarning": "Turning this off removes records.json from GitHub on the next sync. If that file changed on GitHub, it stays until you choose. Shared data stays in Sagax.",

@@ -719,6 +719,7 @@ it.each<{ language?: string; text: string; expected: string; split?: [RegExp, st
   { language: "en", text: "we have 5, um, um servers.", expected: "we have 5 servers." },
   { language: "fr", text: "je pense que euh on y va.", expected: "je pense que on y va." },
   { language: "fr", text: "Euh Marie arrive demain.", expected: "Marie arrive demain." },
+  { language: "en", text: "We are leaving erm. uhm", expected: "We are leaving." },
   { language: "fr", text: "Hum on y va.", expected: "On y va." },
   { language: "fr", text: "M. Hum a appelé.", expected: "M. Hum a appelé." },
   { language: "fr", text: "On est 5, euh 6.", expected: "On est 5, 6." },

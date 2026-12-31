@@ -5,7 +5,7 @@ This page is the detail behind the
 [roadmap overview in the README](README.md#what-is-on-the-roadmap): the same
 themes, in the same order, with the same states.
 
-Last updated: 2026-12-30, after pre-release 0.8.218.
+Last updated: 2026-12-31, after release 0.8.220.
 
 - [How to read this page](#how-to-read-this-page)
 - [Where the product stands](#where-the-product-stands)
@@ -43,18 +43,15 @@ No date is promised here. A date appears only when a release note states it.
 
 ## Where the product stands
 
-The latest stable release is [0.8.216](docs/releases/0.8.216.md). It fixes
-how you confirm routine changes and how Sagax handles calls and texts.
-[0.8.215](docs/releases/0.8.215.md) made the Sagax theme the default,
-added Apple Watch support and put each project next to its bot.
+The latest stable release is [0.8.220](docs/releases/0.8.220.md). It syncs
+your pages with a GitHub repository of your choice, removes hesitations from
+dictation and reworks projects and achievements.
+[0.8.219](docs/releases/0.8.219.md) is a fix release for the server: a server
+that holds many conversations no longer stays silent for minutes after a start.
 
-The [0.8.218 pre-release](docs/releases/0.8.218.md) updates the web, the
-desktop app and the server. The desktop app starts again after a computer
-restart, and you get everything 0.8.217 brought: context and plan limits as
-rings in the message bar, shortcuts to go back and forward, an unread filter,
-"My pins" and drawing together on a page. No new iPhone, iPad, Apple Watch or Android build
-comes with it: those changes are [waiting for the next build](#shipping-now).
-Work now goes into 0.8.219.
+Both releases update the web, the desktop app and the server. No new iPhone,
+iPad or Apple Watch build comes with them: those changes are
+[waiting for the next build](#shipping-now). Work now goes into 0.8.221.
 
 ## Overview
 
@@ -102,12 +99,13 @@ Separate trackers cover [opening projects](https://github.com/pulsatrixtechnolog
 
 ## Shipping now
 
-Merged on `main`, in no app build yet. The web, desktop and server changes
-merged since 0.8.216 are in the 0.8.218 pre-release. The lines below arrive
-with the next build of the iPhone and iPad app, or of the Android app.
+Merged on `main`, in no release or app build yet. The first line is a server
+change merged after 0.8.220. The other lines arrive with the next build of the
+iPhone and iPad app, or of the Android app.
 
 | Line | Theme |
 |---|---|
+| Server fixes: dictation keeps the closing period and uses the language announced for an uploaded recording, page sync keeps each repository apart and tells a rate limit from a permission error, and a failed bot update no longer stops the expiry of waiting approvals ([#11489](https://github.com/pulsatrixtechnologies/sagax/pull/11489)). | 2 |
 | On iPhone, the Duet layout puts your primary bot at the top of the conversation. You can choose which controls appear in Customize ([#11070](https://github.com/pulsatrixtechnologies/sagax/pull/11070)). | 1 |
 | The Android app will show an authorized application's name above the message it sent ([#11038](https://github.com/pulsatrixtechnologies/sagax/pull/11038)). | 21 |
 | iPhone and iPad: the missing conversation content, the conversation screen, offline states, more of the interface in French, one skin for every screen, system menus and a choice of app icon ([#10614](https://github.com/pulsatrixtechnologies/sagax/pull/10614)). On iPhone, the weekly run count has its label again and the French wording matches the desktop for Find and Always allow ([#10706](https://github.com/pulsatrixtechnologies/sagax/pull/10706)). Some text still appears in English ([#10620](https://github.com/pulsatrixtechnologies/sagax/issues/10620)). | 25 |
@@ -219,7 +217,6 @@ State: Being built.
 | Several people write in the same page at the same time, each caret with its name. | Being built |
 | Preview office files and archives; open a citation at its place in a PDF. | Next |
 | See what is public before publishing. | Next |
-| Screens to sync selected pages with a personal GitHub repository and choose a version on a conflict ([#6453](https://github.com/pulsatrixtechnologies/sagax/issues/6453)). The server part is in 0.8.217. | Next |
 | Human-readable public addresses and an owned domain for published pages. | Later |
 | Equations and callouts; certified queries with live data. | Later |
 
@@ -480,7 +477,9 @@ update.
 
 | Release | Date | In one line |
 |---|---|---|
-| [0.8.218](docs/releases/0.8.218.md) | 2026-12-30 | Pre-release. The desktop app starts again after a computer restart when the computer's network name changed, and Customize trays stay clear of the conversation. Carries everything in 0.8.217. Web, desktop and server only. |
+| [0.8.220](docs/releases/0.8.220.md) | 2026-12-31 | Pages synced with a GitHub repository you choose, dictation without filler words, and reworked projects and achievements. Web, desktop and server only. |
+| [0.8.219](docs/releases/0.8.219.md) | 2026-12-30 | A fix release for the server: a server with many conversations answers soon after a start. Web, desktop and server only. |
+| [0.8.218](docs/releases/0.8.218.md) | 2026-12-30 | The desktop app starts again after a computer restart when the computer's network name changed, and Customize trays stay clear of the conversation. Carries everything in 0.8.217. Web, desktop and server only. |
 | [0.8.217](docs/releases/0.8.217.md) | 2026-12-30 | Pre-release. Context and plan limits as rings, back and forward shortcuts, an unread filter, "My pins" and drawing together on a page. Web, desktop and server only. |
 | [0.8.216](docs/releases/0.8.216.md) | 2026-12-23 | A fix release: cards and routines, calls and texts, and outside content that loads only when you ask. |
 | [0.8.215](docs/releases/0.8.215.md) | 2026-12-22 | The Sagax theme as the default, Apple Watch, filters in the command palette and each project with its bot. |
@@ -488,8 +487,6 @@ update.
 | [0.8.213](docs/releases/0.8.213.md) | 2026-12-20 | Pre-release. Choose a computer for a task, copy folders between computers and keep chatting privately during an outage with a reachable model. Sagax flags unavailable organization tools. |
 | [0.8.212](docs/releases/0.8.212.md) | 2026-12-18 | Interface presets: five layouts, each with its theme, picked in a click. Projects show where they live, the bot panel reads pages, and a conversation on a local model picks up faster. |
 | [0.8.211](docs/releases/0.8.211.md) | 2026-12-17 | Four personalization options, all off by default, a take-over bar on the remote session, and a secret typed in a card that comes back to its bot by name. |
-| [0.8.210](docs/releases/0.8.210.md) | 2026-12-16 | On Mac, the point layer follows the reference design, and a bot set to send without asking really sends without a card, for its own turns only. |
-| [0.8.209](docs/releases/0.8.209.md) | 2026-12-15 | Provider accounts can be removed and come back, a computer's models show with no account on their engine, and that computer's voice can be the backup voice. |
 
 ## How this page is kept current
 

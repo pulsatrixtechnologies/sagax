@@ -13,6 +13,7 @@ export class GithubPageFolder implements PageRemoteRepository {
   private readonly current: () => boolean;
 
   constructor(request: GithubRequest, repository: string, folder: string, current: () => boolean) {
+    if (!folder || folder === "." || folder === ".." || /[\\/%?#\x00-\x1f]/.test(folder)) throw Error("Invalid page folder");
     this.request = request;
     this.folder = folder;
     this.current = current;
@@ -34,6 +35,7 @@ export class GithubPageFolder implements PageRemoteRepository {
   }
 
   private path(name: string) {
+    if (!["page.md", "page.html", "meta.json", "records.json"].includes(name)) throw Error("Invalid page file");
     return "/contents/" + encodeURIComponent(this.folder) + "/" + encodeURIComponent(name);
   }
 

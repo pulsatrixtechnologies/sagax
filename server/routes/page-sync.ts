@@ -7,7 +7,9 @@ export async function handlePageSync(deps: PublishedPageRouteDeps, ctx: ExtrasCo
   const syncRoute = /^\/api\/pages\/sync(?:\/([A-Za-z0-9_-]+)(\/resolve)?)?$/.exec(path);
   const sync = deps.sync;
   if (!syncRoute || !sync) return PASS;
-  const person = deps.owner(auth)?.toLowerCase() ?? "local";
+  const owner = deps.owner(auth)?.trim().toLowerCase();
+  if (!owner && deps.pages.organizationServer()) return json(res, 403, { code: "person_only", error: "Sign in to manage pages." });
+  const person = owner || "local";
   const [, id, resolve] = syncRoute;
   const status = () => json(res, 200, sync.status(person));
   const invalid = () => json(res, 400, { code: "bad_request", error: "Invalid sync settings." });

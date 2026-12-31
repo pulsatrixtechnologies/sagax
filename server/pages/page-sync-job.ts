@@ -27,7 +27,11 @@ function revision(repository: string, conflict: SyncConflict) {
   return digest(JSON.stringify([repository, conflict]));
 }
 
+type Failure = "github_disconnected" | "sync_failed" | "stale_choice";
+class StaleChoice extends Error {}
+
 interface Saved extends PageSyncState {
+  error?: Failure;
   imported?: Record<string, string>;
   repository: string;
   person: string;
@@ -49,7 +53,7 @@ export class PageSyncJob {
   private readonly deps: Dependencies;
   readonly settings;
   private readonly running = new Set<string>();
-  private readonly errors = new Map<string, string>();
+  private readonly errors = new Map<string, Failure>();
   private next = 0;
 
   constructor(deps: Dependencies) {
@@ -78,14 +82,29 @@ export class PageSyncJob {
   status(person: string) {
     const { repository, pages } = this.settings.get(person);
     const conflicts: SyncConflict[] = [];
-    const selected = this.owned(person).filter(page => Object.hasOwn(pages, page.id));
-    if (repository) {
-      for (const { id } of selected) {
-        if (pages[id].synced) conflicts.push(...(this.saved(id, person, repository)?.conflicts ?? []));
+    const states = this.owned(person).map(({ id }) => {
+      const choice = pages[id];
+      if (!repository || !choice?.synced) return [id, { state: "local", error: null }] as const;
+      let saved;
+      try {
+        saved = this.saved(id, person, repository);
+      } catch {
+        return [id, { state: "error", error: "sync_failed" }] as const;
       }
-    }
-    return { repository, pages: Object.fromEntries(selected.map(({ id }) => [id, pages[id]])),
-      conflicts: conflicts.map(item => ({ ...item, revision: revision(repository!, item) })), error: this.errors.get(person) ?? null };
+      const error = this.errors.get(id) ?? saved?.error ?? null;
+      if (saved) conflicts.push(...saved.conflicts);
+      const state = error ? "error" : saved?.conflicts.length ? "conflict" : saved?.synced ? "synced" : "pending";
+      return [id, { state, error }] as const;
+    });
+    const selected = states.filter(([id]) => Object.hasOwn(pages, id));
+    return { repository, pages: Object.fromEntries(selected.map(([id]) => [id, pages[id]])),
+      states: Object.fromEntries(states), error: states.find(([, entry]) => entry.error)?.[1].error ?? null,
+      conflicts: conflicts.map(item => ({ ...item, revision: revision(repository!, item) })) };
+  }
+
+  private save(id: string, state: Saved) {
+    writeFileAtomicIfChanged(this.file(id), JSON.stringify(state), { mode: 0o600 });
+    this.errors.delete(id);
   }
 
   // The existing page refresher calls this every five seconds.
@@ -110,41 +129,56 @@ export class PageSyncJob {
   async run(person: string, resolution?: Resolution) {
     if (this.running.has(person)) return false;
     this.running.add(person);
-    this.errors.delete(person);
     try {
       const { repository, pages } = this.settings.get(person);
       if (!repository) return false;
+      const owned = this.owned(person);
+      const selected = owned.filter(page => pages[page.id]?.synced && (!resolution || page.id === resolution.pageId));
+      if (!selected.length) return false;
       const saved = new Map<string, Saved>();
-      const selected = [];
-      for (const page of this.owned(person)) {
+      for (const page of owned) {
         const state = this.saved(page.id, person, repository);
         if (state) saved.set(page.id, state);
-        if (pages[page.id]?.synced) selected.push(page);
-      }
-      if (!selected.length) return false;
-      const request = await this.deps.connect(person);
-      if (!request) {
-        this.errors.set(person, "github_disconnected");
-        return false;
       }
       const folders = assignPageFolders(selected.map(page => ({
         pageId: page.id, title: page.title ?? page.versions.at(-1)!.title,
       })), Object.fromEntries([...saved].map(([id, state]) => [id, state.folder])));
-      for (const page of selected) {
-        if (resolution && page.id !== resolution.pageId) continue;
-        try {
-          const state = saved.get(page.id) ?? { repository, person, folder: folders[page.id], synced: null, conflicts: [] };
-          await this.sync(request, page, state, pages[page.id].includeRecords, resolution);
-        } catch {
-          this.errors.set(person, "sync_failed");
-        }
+      let request: GithubRequest | undefined;
+      let failure: Failure = "github_disconnected";
+      try {
+        request = await this.deps.connect(person);
+      } catch {
+        failure = "sync_failed";
       }
-      return !this.errors.has(person) && (!resolution || selected.some(page => page.id === resolution.pageId));
+      let ok = true;
+      for (const page of selected) {
+        const state = saved.get(page.id) ?? { repository, person, folder: folders[page.id], synced: null, conflicts: [] };
+        try {
+          if (request) {
+            await this.sync(request, page, state, pages[page.id].includeRecords, resolution);
+            continue;
+          }
+          this.recordFailure(page, state, failure);
+        } catch (error) {
+          this.recordFailure(page, state, error instanceof StaleChoice ? "stale_choice" : "sync_failed");
+        }
+        ok = false;
+      }
+      return ok;
     } catch {
-      this.errors.set(person, "sync_failed");
       return false;
     } finally {
       this.running.delete(person);
+    }
+  }
+
+  private recordFailure(page: PageRecord, state: Saved, error: Failure) {
+    const fresh = this.deps.pages.get(page.id);
+    if (!fresh || fresh.ownerId !== page.ownerId || this.settings.repository(state.person) !== state.repository) return;
+    try {
+      this.save(page.id, { ...state, error });
+    } catch {
+      this.errors.set(page.id, error);
     }
   }
 
@@ -186,7 +220,9 @@ export class PageSyncJob {
     if (resolution) {
       const { path, side } = resolution;
       const conflict = state.conflicts.find(item => item.path === path);
-      if (!conflict || resolution.revision !== revision(repository, conflict) || conflict.local !== (local[path] ?? null) || conflict.remote !== await repo.readFile(folder, path)) throw Error("Stale choice");
+      if (!conflict || resolution.revision !== revision(repository, conflict) || conflict.local !== (local[path] ?? null) || conflict.remote !== await repo.readFile(folder, path)) throw new StaleChoice();
+      delete imported[path];
+      setFile(comparable, path, local[path]);
       setFile(base, path, conflict[side === "local" ? "remote" : "local"]);
     }
     // A retry after a partial upload can find identical changes on both sides.
@@ -194,12 +230,18 @@ export class PageSyncJob {
       if ((comparable[path] ?? null) === await repo.readFile(folder, path)) setFile(base, path, comparable[path]);
     }
     const pull = await pullPage(repo, folder, id, comparable, { synced: base, conflicts: [] });
+    // A missing records file is never consent to erase shared rows. Keep
+    // the old base until the owner explicitly accepts the deletion.
+    const records = "records.json";
+    if (includeRecords && pull.removed.includes(records) && resolution?.path !== records) {
+      pull.removed = pull.removed.filter(path => path !== records);
+      pull.conflicts.push({ pageId: id, folder, path: records, local: local[records], remote: null, base: base[records] });
+      pull.synced[records] = base[records];
+    }
     // Only push local-only changes. A pulled or conflicting path is already
     // accounted for by pullPage, including a remote deletion.
     const skip = [...Object.keys(imported), ...pull.pulled, ...pull.removed, ...pull.conflicts.map(item => item.path)];
     for (const path of skip) setFile(base, path, local[path]);
-    await pushPage(repo, folder, source, { synced: base, conflicts: [] }, { includeRecords });
-    if (!current()) throw Error("Page changed");
     const merged = { ...local };
     for (const path of pull.pulled) merged[path] = pull.synced[path];
     const metadata = JSON.parse(merged["meta.json"]);
@@ -208,6 +250,8 @@ export class PageSyncJob {
     const document = metadata.kind === "html" || metadata.kind === "design" ? "page.html" : "page.md";
     const content = merged[document];
     if (content === undefined || pull.removed.some(path => path === document || path === "meta.json")) throw Error("Missing document");
+    await pushPage(repo, folder, source, { synced: base, conflicts: [] }, { includeRecords });
+    if (!current()) throw Error("Page changed");
     if (content !== source.content || metadata.kind !== source.kind || title !== source.title) {
       const edited = pages.edit(id, { title, kind: metadata.kind, content, by: person, hold: true });
       if (!edited.ok) throw Error("Invalid page");
@@ -225,6 +269,6 @@ export class PageSyncJob {
         else delete imported[path];
       }
     }
-    writeFileAtomicIfChanged(this.file(id), JSON.stringify({ ...state, imported, synced: pull.synced, conflicts: pull.conflicts }), { mode: 0o600 });
+    this.save(id, { ...state, error: undefined, imported, synced: pull.synced, conflicts: pull.conflicts });
   }
 }

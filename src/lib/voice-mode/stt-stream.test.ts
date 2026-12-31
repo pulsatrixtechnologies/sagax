@@ -608,3 +608,27 @@ describe("dictation over the stream (composer mic, 2026-10-29)", () => {
     transcriber.close();
   });
 });
+
+it.each<[string, string[], string]>([
+  ["en", ["the server is,", "Um, down."], "the server is down."],
+  ["en", ["the logs and", "Uh, nothing."], "the logs and nothing."],
+  ["fr", ["On est 5,", "euh", "6."], "On est 5, 6."],
+  ["fr", ["On est 5, euh,", "6."], "On est 5, 6."],
+  ["en", ["Um I think so."], "I think so."],
+  ["en", ["Uh I don't know."], "I don't know."],
+])("shows and commits the same %s dictation for %j", async (language, parts, expected) => {
+  const { socket, transcriber, speak } = await ears(300, (text, _, prefix) => stripUploadFillers(text, language, prefix));
+  let shown = "";
+  transcriber.onPartial((text) => { shown = text; });
+  try {
+    speak();
+    for (const part of parts.slice(0, -1)) socket.transcript(part, true, false);
+    socket.transcript(parts.at(-1)!, false, false);
+    const preview = shown;
+    const finished = transcriber.finish();
+    socket.transcript(parts.at(-1)!, true, true);
+    expect([preview, await finished]).toEqual([expected, expected]);
+  } finally {
+    transcriber.close();
+  }
+});

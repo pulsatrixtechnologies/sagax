@@ -1,6 +1,6 @@
 // The calendar poller's iCalendar reader: time zones, recurrences,
 // exceptions and overrides.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { instancesBetween, parseIcs, wallToUtc, zoneFor } from "./ics.ts";
 
@@ -44,5 +44,62 @@ describe("ics", () => {
   it("reads escaped text and folded lines, and ignores alarms", () => {
     const [event] = parseIcs(cal("BEGIN:VEVENT", "UID:x", "DTSTART:20261016T150000Z", "SUMMARY:Plan\\, review\\; ship", "DESCRIPTION:line one\\nline", " two", "BEGIN:VALARM", "SUMMARY:alarm", "END:VALARM", "END:VEVENT"));
     expect(event).toMatchObject({ summary: "Plan, review; ship", description: "line one\nlinetwo" });
+  });
+});
+
+describe("recurrence limits", () => {
+  const first = at("2026-03-03T15:00:00Z");
+  const day = 86_400_000;
+  const series = (rule: string) => ["BEGIN:VEVENT", "UID:series", "DTSTART:20260303T150000Z", `RRULE:${rule}`, "END:VEVENT"];
+
+  it.each(["BYDAY=MO;", "BYDAY=MO,", "INTERVAL=0", "COUNT=2;UNTIL=20260310", "BYDAY=1MO", "BYDAY="])(
+    "preserves ordinary weekly occurrences for %s", (part) => {
+      const events = parseIcs(cal(...series("FREQ=WEEKLY;" + part)));
+      const offset = part.includes("MO") ? 6 : 0;
+      expect(instancesBetween(events, first, first + 13 * day).map(({ start }) => start))
+        .toEqual([first + offset * day, first + (offset + 7) * day]);
+    },
+  );
+
+  it.each(["DAILY", "WEEKLY", "WEEKLY;BYDAY=MO,TU,WE,TH,FR", "MONTHLY", "YEARLY"])("shows every old %s series", (freq) => {
+    const events = parseIcs(cal(...Array.from({ length: 500 }, (_, i) => [
+      "BEGIN:VEVENT", `UID:s${i}`, "DTSTART:20060303T150000Z", `RRULE:FREQ=${freq}${i % 2 ? ";COUNT=8000" : ""}`, "END:VEVENT",
+    ]).flat()));
+    const start = freq === "WEEKLY" ? first + 3 * day : first;
+    expect(instancesBetween(events, start, start)).toHaveLength(500);
+  });
+
+  it("skips missing month ends when counting before the window", () => {
+    const events = parseIcs(cal("BEGIN:VEVENT", "UID:monthly", "DTSTART:20260131T150000Z",
+      "RRULE:FREQ=MONTHLY;COUNT=4", "END:VEVENT"));
+    const july = at("2026-07-31T15:00:00Z");
+    expect(instancesBetween(events, july, july + 40 * day).map(({ start }) => start)).toEqual([july]);
+  });
+
+  it("counts the partial first week and excluded dates before the requested window", () => {
+    const events = parseIcs(cal("BEGIN:VEVENT", "UID:weekly", "DTSTART:20260303T150000Z",
+      "RRULE:FREQ=WEEKLY;BYDAY=MO,TU;COUNT=7", "EXDATE:20260309T150000Z", "END:VEVENT"));
+    expect(instancesBetween(events, first + 20 * day, first + 40 * day).map(({ start }) => start))
+      .toEqual([first + 20 * day, first + 21 * day]);
+  });
+
+  it("counts each weekday once", () => {
+    const events = parseIcs(cal(...series("FREQ=WEEKLY;BYDAY=TU,TU,TH;COUNT=3")));
+    expect(instancesBetween(events, first, first + 10 * day).map(({ start }) => start))
+      .toEqual([first, first + 2 * day, first + 7 * day]);
+  });
+
+  it("discards the whole series on overflow and logs only a count", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const events = parseIcs(cal(...series("FREQ=DAILY"),
+        ...series("FREQ=WEEKLY;BYDAY=" + "TU,".repeat(100_000) + "TU"),
+        "BEGIN:VEVENT", "UID:single", "DTSTART:20260303T150000Z", "END:VEVENT"));
+      expect(instancesBetween(events, first, first + 6000 * day).map(({ event }) => event.uid)).toEqual(["single"]);
+      expect(warn).toHaveBeenCalledWith(expect.any(String), 2);
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("TU,");
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

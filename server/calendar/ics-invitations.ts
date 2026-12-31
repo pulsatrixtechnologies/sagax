@@ -4,7 +4,8 @@
 // spoken, so whatever cannot be read with certainty answers "unknown" for the
 // time it may cover, and a text read in part is refused whole.
 
-import { knownZone, parseDateValue, parseIcs, unescapeText, unfold, wallToUtc, type IcsEvent, type Property, type WallClock } from "./ics.ts";
+import { DAYS, RecurrenceBudget, recurrenceRule } from "./ics-recurrence.ts";
+import { knownZone, parseDateValue, parseIcs, parseWallTime, unescapeText, unfold, wallToUtc, type IcsEvent, type Property, type WallClock } from "./ics.ts";
 
 /** Whether an event is for the meeting looked for, for another one, for none, or cannot be told. */
 export type LinkMatch = "same" | "other" | "none" | "unknown";
@@ -13,7 +14,6 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 /** A counted series is stepped from its first day; past this many days it is not counted. */
 const MAX_COUNTED_DAYS = 4_000;
-const DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 const ONCE = ["UID", "DTSTART", "DTEND", "DURATION", "RRULE", "RECURRENCE-ID", "STATUS"];
 
 /** Every component is closed, all inside a calendar that announces events. */
@@ -38,9 +38,13 @@ function isComplete(text: string, events: number): boolean {
 
 /** A date and time this server places without a guess. */
 function isSure(prop: Property): boolean {
-  const date = parseDateValue(prop);
+  const date = parseWallTime(prop);
   if (!date?.wall || date.allDay || prop.unclear) return false;
-  if (!prop.value.trim().endsWith("Z") && !(prop.params.TZID && knownZone(prop.params.TZID))) return false;
+  if (!date.zulu) {
+    const zone = prop.params.TZID && knownZone(prop.params.TZID);
+    // Intl also accepts abbreviations whose local meaning can differ.
+    if (!zone || (/^[a-z]{2,5}$/i.test(zone) && !/^(UTC|GMT)$/i.test(zone))) return false;
+  }
   const { year, month, day, hour, minute, second } = date.wall;
   const written = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
   return written.getUTCDate() === day && written.getUTCHours() === hour && written.getUTCMinutes() === minute;
@@ -96,12 +100,17 @@ function dayRule(rule: ReadonlyMap<string, string>, first: number): DayRule | un
   const chosen = weekdays.length > 0 || monthDays.length > 0;
   if (freq === "DAILY") return (day) => (day - first) % step === 0 && onDay(day);
   if (freq === "WEEKLY") return (day) => (weekOf(day) - weekOf(first)) % step === 0 && onDay(day) && (chosen || parts(day).weekday === from.weekday);
+  let monthStart: number | undefined;
+  let all: number[] = [];
   if (freq === "MONTHLY") return (day) => {
     const { year, month, dayOfMonth, length } = parts(day);
     if (((year - from.year) * 12 + month - from.month) % step !== 0 || !onDay(day) || (!chosen && dayOfMonth !== from.dayOfMonth)) return false;
     if (!positions.length) return true;
     const start = day - dayOfMonth + 1;
-    const all = Array.from({ length }, (_, index) => start + index).filter(onDay);
+    if (monthStart !== start) {
+      monthStart = start;
+      all = Array.from({ length }, (_, index) => start + index).filter(onDay);
+    }
     return positions.includes(all.indexOf(day) + 1) || positions.includes(all.indexOf(day) - all.length);
   };
   // Weekdays or days of the month with no month cover the whole year.
@@ -118,7 +127,7 @@ interface Timing {
 }
 
 /** When an event falls near [from, to], or undefined when it may fall there and nothing tells. */
-function timing(event: IcsEvent, from: number, to: number): Timing | undefined {
+function timing(event: IcsEvent, from: number, to: number, budget: RecurrenceBudget): Timing | undefined {
   const { properties } = event.source!;
   const values = (name: string) => properties.filter((prop) => prop.name === name);
   const start = parseDateValue(values("DTSTART")[0]!)!;
@@ -133,12 +142,9 @@ function timing(event: IcsEvent, from: number, to: number): Timing | undefined {
   if (values("RDATE").length || values("EXRULE").length || !(duration >= 0 && duration <= 366 * DAY)) return;
   if (!values("RRULE").length) return { starts: [begins], duration };
 
-  const rule = new Map<string, string>();
-  for (const part of (event.rrule ?? "").toUpperCase().split(";")) {
-    const [key, value, extra] = part.split("=");
-    if (!key || !value || extra !== undefined || rule.has(key)) return;
-    rule.set(key, value);
-  }
+  const rule = recurrenceRule(event.rrule ?? "");
+  if (!rule) return;
+  const spend = budget.forEvent();
   const count = rule.get("COUNT"), untilText = rule.get("UNTIL");
   let until = Infinity;
   if (untilText) {
@@ -159,6 +165,7 @@ function timing(event: IcsEvent, from: number, to: number): Timing | undefined {
   const starts: number[] = [];
   let left = count ? Number(count) : Infinity;
   for (let day = count ? first : near; day <= lastDay && left > 0; day += 1) {
+    if (!spend()) return;
     if (!on(day)) continue;
     left -= 1;
     if (day < near) continue;
@@ -205,6 +212,7 @@ export function icsInvitations(
   { startedAt, endedAt }: { startedAt: number; endedAt: number },
   linkIn: (fields: string[]) => LinkMatch,
 ): (string[] | undefined)[] {
+  const budget = new RecurrenceBudget();
   const events = parseIcs(text, true);
   if (!isComplete(text, events.length)) throw new Error("Incomplete calendar");
   const series = new Map<string, { event: IcsEvent; link: LinkMatch }[]>();
@@ -221,19 +229,20 @@ export function icsInvitations(
     const moved = properties.some(({ name, params }) => name === "RECURRENCE-ID" && "RANGE" in params);
     const twice = group.some(({ event }) => ONCE.some((name) => event.source!.properties.filter((prop) => prop.name === name).length > 1));
     if (moved || twice) { found.push(undefined); continue; }
-    const dates = properties.filter(({ name }) => ["DTSTART", "DTEND", "EXDATE", "RECURRENCE-ID"].includes(name))
-      .flatMap((prop) => prop.value.split(",").map((value) => ({ ...prop, value })));
-    const sure = dates.every(isSure);
+    const sure = properties.every((prop) =>
+      !["DTSTART", "DTEND", "EXDATE", "RECURRENCE-ID"].includes(prop.name)
+      || prop.value.split(",").every((value) => isSure({ ...prop, value })));
     // Read in the wrong zone, a time is less than a day away.
     const slack = sure ? 0 : DAY;
     const from = startedAt - slack, to = endedAt + slack;
     const replaced = new Set(group.map(({ event }) => event.recurrenceId));
     for (const { event, link } of group) {
       if (event.status === "CANCELLED") continue;
-      const when = timing(event, from, to);
+      const when = timing(event, from, to, budget);
       if (!when) { found.push(undefined); continue; }
+      const excluded = new Set(event.exdates);
       for (const start of when.starts) {
-        if (sure && event.recurrenceId === undefined && (replaced.has(start) || event.exdates.includes(start))) continue;
+        if (sure && event.recurrenceId === undefined && (replaced.has(start) || excluded.has(start))) continue;
         const clear = sure && !nearClockChange(event, start);
         const margin = clear || slack ? 0 : HOUR;
         if (start - margin > to || (start + when.duration + margin <= from && start < from)) continue;

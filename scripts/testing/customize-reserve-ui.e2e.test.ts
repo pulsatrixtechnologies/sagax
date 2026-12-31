@@ -291,6 +291,8 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
       const trays = await page.locator("[data-ui-customize-chrome]").boundingBox();
       if (out) await page.screenshot({ path: join(out, "home.png"), animations: "disabled" });
       expect(greeting!.y + greeting!.height).toBeLessThanOrEqual(trays!.y);
+      const drop = await page.locator('[data-composer-drop="above"]').boundingBox();
+      expect(drop!.y + drop!.height).toBeLessThanOrEqual(greeting!.y);
     } finally {
       await page.close();
     }

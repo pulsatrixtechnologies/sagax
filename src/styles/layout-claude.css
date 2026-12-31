@@ -491,6 +491,8 @@
       --color-panel: inherit;
       color: var(--color-ink);
     }
+    & [data-greeting-host] [data-chat-header-bar] { background: var(--color-app); }
+    & [data-greeting-host] [data-chat-breadcrumb] { opacity: 1; }
     /* Grips and eyes share the chips' normal 28px line. A long name
        can scroll with the row without pushing the editor up. */
     & [data-composer-under-row] > div {

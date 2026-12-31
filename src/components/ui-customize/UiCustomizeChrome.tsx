@@ -107,14 +107,19 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       const foot = document.querySelector("[data-sidebar-foot]")?.getBoundingClientRect();
       // The home composer sits in the middle with a greeting above it.
       // Use the free space below it instead of covering the greeting.
-      const home = document.querySelector("[data-greeting-home]");
+      const home = document.querySelector("[data-home-above]");
+      const target = document.querySelector<HTMLElement>('[data-composer-drop="above"]:has(> span:only-child)');
+      if (target) {
+        // Clear the actual greeting height, including a name that wraps.
+        target.style.bottom = home ? `calc(100% + ${home.getBoundingClientRect().height + 26}px)` : "";
+      }
       const top = Math.min(!home && bar?.height ? bar.top - 12 : innerHeight, foot?.height ? foot.top : innerHeight);
       node.style.bottom = atTop ? "auto" : `${Math.max(0, Math.min(innerHeight * 0.6, innerHeight - top))}px`;
       node.style.top = atTop ? "0.75rem" : "auto";
     };
     align();
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(align) : null;
-    document.querySelectorAll("[data-composer-dock], [data-composer-box], [data-sidebar-foot]").forEach(el => observer?.observe(el));
+    document.querySelectorAll("[data-composer-dock], [data-composer-box], [data-sidebar-foot], [data-home-above]").forEach(el => observer?.observe(el));
     window.addEventListener("resize", align);
     return () => {
       observer?.disconnect();

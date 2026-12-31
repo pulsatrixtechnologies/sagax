@@ -1,7 +1,7 @@
 // The maintained OpenCode CLI through its ACP stdio interface. OpenCode is
 // the harness; Zen, Go, OpenRouter, and user-configured/local providers are
 // models discovered from that harness rather than separate Sagax drivers.
-import { discoveryKey, discoveryProbeCache, DISCOVERY_PROBE_TTL_MS, lastSuccessfulCatalog, updateDiscoveryCatalog, type OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
+import { catalogPrices, discoveryKey, discoveryProbeCache, DISCOVERY_PROBE_TTL_MS, lastSuccessfulCatalog, updateDiscoveryCatalog, type OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
 export type { OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
 import { execChild } from "../../process/spawn-helper.ts";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -54,10 +54,6 @@ interface ParsedModels {
   paid: string[];
 }
 
-/** Zen prices from `models --verbose` (V1), scoped per catalog so two
- * OpenCode instances never mix free/paid sets. V2 prints none, so a `-free` id suffix is the fallback. */
-const catalogPrices = new WeakMap<ModelCatalog, Pick<ParsedModels, "free" | "paid">>();
-
 const DISCOVERY_TIMEOUT_MS = 20_000;
 function labelForModel(id: string): string {
   return titleCaseModelId(id, /[-_.]+/);
@@ -90,12 +86,10 @@ function localModelRecord(record: Record<string, unknown>): boolean {
 }
 
 /** Whether a model costs nothing to run: Zen's own price when `models
- * --verbose` reported one on this catalog, else a separated `free` suffix. */
+ * --verbose` last reported one for this instance, else a separated `free` suffix. */
 export function isFreeOpenCodeModel(id: string, catalog?: ModelCatalog): boolean {
-  const prices = catalog && catalogPrices.get(catalog);
-  if (prices?.free.includes(id)) return true;
-  if (prices?.paid.includes(id)) return false;
-  return /(?:^|[-_/:])free$/iu.test(id);
+  const free = catalog && catalogPrices.get(catalog)?.get(id);
+  return free ?? /(?:^|[-_/:])free$/iu.test(id);
 }
 
 /** The model Sagax runs when nobody chose one, or when the chosen one is
@@ -191,7 +185,12 @@ function parseOpenCodeModels(stdout: string): ParsedModels {
 
 function pricedCatalog(options: ModelCatalog["options"], prices: Pick<ParsedModels, "free" | "paid"> | null, current?: string | null): ModelCatalog {
   const catalog = { default: "", options };
-  if (prices) catalogPrices.set(catalog, prices);
+  if (prices) {
+    const free = new Map<string, boolean>();
+    for (const id of prices.free) free.set(id, true);
+    for (const id of prices.paid) free.set(id, false);
+    catalogPrices.set(catalog, free);
+  }
   catalog.default = preferredOpenCodeModel(options.map((option) => option.id), current, catalog);
   return catalog;
 }
@@ -968,10 +967,11 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   limitFacts: openCodeLimitFacts,
   resolveModels: async (environment, config, instanceId, fresh) => {
     if (fresh) noteOpenCodeCatalogRefresh(instanceId);
-    return mergeLocalInject(
-      await loadCatalog(environment, config.cli, { refresh: fresh === true, instanceId }),
-      environment,
-    );
+    const catalog = await loadCatalog(environment, config.cli, { refresh: fresh === true, instanceId });
+    const merged = await mergeLocalInject(catalog, environment);
+    const prices = catalogPrices.get(catalog);
+    if (merged !== catalog && prices) catalogPrices.set(merged, prices);
+    return merged;
   },
   buildPromptText: (turn) => turn.system ? `${turn.system}\n\n${turn.text}` : turn.text,
 });

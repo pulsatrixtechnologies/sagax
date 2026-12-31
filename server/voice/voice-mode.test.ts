@@ -944,6 +944,8 @@ describe("voice mode routes", () => {
     ["en", undefined, "Mr. Um called.", "Mr. Um called."],
     ["en", undefined, "Er Wang joined.", "Er Wang joined."],
     ["en", undefined, "Um Monday works.", "Um Monday works."],
+    ["en", undefined, "I met Um yesterday.", "I met Um yesterday."],
+    ["en", undefined, "So do I. Um, we wait.", "So do I. We wait."],
     ["en", undefined, "Hmm OK, ship it.", "OK, ship it."],
     ["en", undefined, "a 5 um gap", "a 5 um gap"],
     ["fr", undefined, "Euh Marie arrive demain.", "Marie arrive demain."],

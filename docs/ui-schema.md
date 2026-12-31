@@ -350,10 +350,10 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `work.inboxPage.title` | `inboxPage.title` | `sidebar.account.inbox` | no | yes | 60, 16, 70, 32 | 28 x 28 | 1440 x 900 |
 | `work.inboxPage.subtitle` | `inboxPage.subtitle` | `inbox.page.needsReply` | no | yes | 60, 52, 190, 20 | 28 x 20 | 1440 x 900 |
 | `work.inboxPage.tabs` | `inboxPage.tabs` | `inbox.page.views` | no | yes | 24, 84, 220, 36 | 28 x 28 | 1440 x 900 |
-| `work.inboxPage.bot` | `inboxPage.bot` | `projects.field.bot` | no | yes | 880, 84, 100, 32 | 28 x 28 | 1440 x 900 |
-| `work.inboxPage.kind` | `inboxPage.kind` | `personProducts.key.kind` | no | yes | 988, 84, 100, 32 | 28 x 28 | 1440 x 900 |
-| `work.inboxPage.filters` | `inboxPage.filters` | `triggers.typed.filters` | no | yes | 1096, 84, 32, 32 | 28 x 28 | 1440 x 900 |
-| `work.inboxPage.options` | `inboxPage.options` | `chat.moreMenu.aria` | no | yes | 1132, 84, 32, 32 | 28 x 28 | 1440 x 900 |
+| `work.inboxPage.filters` | `inboxPage.filters` | `triggers.typed.filters` | no | yes | 780, 84, 32, 32 | 28 x 28 | 1440 x 900 |
+| `work.inboxPage.bot` | `inboxPage.bot` | `projects.field.bot` | no | yes | 818, 84, 152, 32 | 28 x 28 | 1440 x 900 |
+| `work.inboxPage.kind` | `inboxPage.kind` | `personProducts.key.kind` | no | yes | 976, 84, 152, 32 | 28 x 28 | 1440 x 900 |
+| `work.inboxPage.options` | `inboxPage.options` | `chat.moreMenu.aria` | no | yes | 1134, 84, 32, 32 | 28 x 28 | 1440 x 900 |
 | `work.inboxPage.expand` | `inboxPage.expand` | `screenPanel.expand` | no | yes | 250, 10, 32, 32 | 28 x 28 | 1440 x 900 |
 | `work.inboxPanes.list` | `inboxPanes.list` | `library.view.list` | no | yes | 0, 128, 400, 772 | 28 x 28 | 1440 x 900 |
 | `work.inboxPanes.detail` | `inboxPanes.detail` | `inbox.page.request` | no | yes | 400, 128, 760, 772 | 28 x 28 | 1440 x 900 |

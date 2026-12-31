@@ -809,16 +809,37 @@ What changes:
   or later) remove these records automatically.
 
   For optional manual cleanup, an administrator can look up the person's
-  bot and conversation IDs in a backup from before the deletion. A missing
+  IDs in a backup from before the deletion. Open the backup's
+  `bot-registry.db` read-only in SQLite. `bots.json` is a marker. In the
+  `records` table, rows with an empty `thread` hold bots. Match
+  `ownerUserId` in the JSON `body` to the person's local ID and note the
+  `bot` column and the main `threadId` in `body`. For conversation rows,
+  check `ownerPrincipalId` in `body` and note the matching `thread` values,
+  including conversations on other people's bots. A missing
   bot alone is not proof of ownership. Deleting just a bot can leave its
   routines and triggers disabled on purpose. Leave uncertain matches alone.
 
   Stop the server and back up its data directory before editing it. Remove
   only confirmed matches, keeping the other entries in each JSON file intact:
 
-  - Match `botId` in `routines.json` and `webhooks.json`. For each removed
-    routine, also remove its `routine-watch/<routineId>.json` if present.
-  - Remove entries for those bot IDs in `bot-preferences.json`,
+  - In `routines.json`, remove rows whose `botId` matches an owned bot in
+    both `routines` and `runs`. Delete that bot's key from `outcomes` and
+    `folders` if present. For each removed routine, use its `id` to delete
+    `routine-watch/<routineId>.json` if present.
+  - In `webhooks.json`, find every entry with a matching `botId` in
+    `webhooks` and `webhooksNext`. Before deleting each entry, remove
+    `attempts` whose `webhookId` equals its `id` and `deliveries` whose
+    `key` starts with its `endpointId` followed by a colon. Attempts can
+    contain received text. Include the colon to avoid matching another
+    endpoint with a similar ID.
+  - If a bot was already gone when the server checked the account, its
+    automatic memory for this person may remain. For each confirmed bot
+    and person pair, delete only `claude-auto-memory/<hash>/`. To find
+    `<hash>`, join the exact bot ID, one zero byte and the person's local
+    ID (trimmed and lowercased). Hash those UTF-8 bytes with SHA-256 and
+    take the first 32 lowercase hexadecimal characters. Leave other
+    people's directories intact.
+  - Remove entries for the owned bot IDs in `bot-preferences.json`,
     `background-brief.json` and `x-accounts.json`.
   - For each conversation ID, remove `held-steers/<id>.json`,
     `booking-watches/<id>.json` and any Markdown file in `handoffs/` whose

@@ -97,10 +97,11 @@ export function LibraryHead({ query, onQuery, dragProps }: { query: string; onQu
  * (their order and what they hid follow Customize). */
 export function LibraryMakeNew() {
   const creation = useCreation("[data-library-make-kind=project]");
-  const hidden = useLibraryZone().hidden.includes("make");
+  const zone = useLibraryZone();
+  const hidden = zone.hidden.includes("make");
   if (!creation.choices.length || hidden) return null;
   return (
-    <UiMovable zoneId="library" id="make" label={t("library.makeNew")} list={["make"]} inertContent className="w-full rounded-2xl!"><section aria-label={t("library.makeNew")} data-library-make="" className="mb-8 w-full">
+    <UiMovable zoneId="library" id="make" label={t("library.makeNew")} list={orderedOf(zone, ["syncEntry", "make"])} inertContent className="w-full rounded-2xl!"><section aria-label={t("library.makeNew")} data-library-make="" className="mb-8 w-full">
       <h2 className="text-[13px] font-normal text-ink-secondary">{t("library.makeNew")}</h2>
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,119px)]">
         {creation.choices.map((choice) => (

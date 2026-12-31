@@ -58,6 +58,7 @@ describe("a member's own secret request card (#4471)", () => {
     ["GET", "/api/pages/sync"],
     ["PUT", "/api/pages/sync"],
     ["POST", "/api/pages/sync/all"],
+    ["POST", "/api/pages/sync/retry"],
     ["PATCH", "/api/pages/sync/page-a"],
     ["POST", "/api/pages/sync/page-a/resolve"],
   ])("lets a member manage their own page sync with %s %s", (method, path) => {

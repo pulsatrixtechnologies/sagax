@@ -51,7 +51,7 @@ export function UiMovableBlock({ zoneId, id, label, list, visibility, nestedCont
       tabIndex={-1}
       style={{ "--jiggle-phase": jigglePhase(api.draft.zones[zoneId].order.indexOf(id)) } as CSSProperties}
       className="ui-movable ui-movable-block relative flex min-h-9 flex-col rounded-2xl border border-dashed border-hairline p-1.5 outline-none"
-      {...movableDragProps(api, zoneId, id)}
+      {...movableDragProps(api, zoneId, id, list)}
     >
       <div inert={!nestedControls} data-ui-movable-body="" className="flex flex-col">{children}</div>
       <span data-ui-movable-empty="" className="px-1 py-1 text-[13px] leading-[18px] text-ink-tertiary">{label}</span>

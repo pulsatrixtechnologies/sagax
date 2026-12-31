@@ -132,6 +132,8 @@ export interface SyncConflict {
   local: string | null;
   remote: string | null;
   base: string | null;
+  /** Why the repository's version cannot be imported as it stands. */
+  blocked?: "missing_document" | "invalid_file";
 }
 
 export interface PagePushResult {

@@ -376,7 +376,7 @@ export function SidebarSectionList({
             zoneId="sidebar"
             id={id}
             label={sectionDisplayName}
-            list={sectionIds}
+            list={folded ? teams : sectionIds}
           >
             {sectionBlock}
           </UiMovableBlock>

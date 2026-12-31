@@ -33,11 +33,41 @@ let storeDispatch = dispatch;
 let myPages: unknown[] = [];
 let samples: unknown[] = [];
 let listBarrier: Promise<void> | undefined;
+let repository: string | null;
+let includeRecords: boolean;
+let conflict: Record<string, unknown> | undefined;
 let storeConfig: unknown = null;
+let github: "connected" | "none" | undefined;
+let pageError: string | null = null;
+let keepWorks = false;
+let deviceCode = false;
+let connected = false;
 
 vi.mock("@/state/store", () => ({
   api: vi.fn(async (path: string, init?: RequestInit) => {
     calls.push({ path, init });
+    if (path === "/api/me/connections" && github) throw new ApiError("Not here", 404, { code: "not_organization" });
+    if (path === "/api/me/connections") return { github: connected ? { state: "connected", login: "ada" } : deviceCode ? { state: "pending", deviceFlow: true, userCode: "ABCD-1234", verificationUri: "https://github.com/login/device", expiresAt: 1 } : { state: "none" } };
+    if (path === "/api/me/github/device") { deviceCode = true; return {}; }
+    if (path.startsWith("/api/pages/sync")) {
+      if (init?.method === "PUT") {
+        const next = JSON.parse(String(init.body)).repository;
+        if (next !== null && !next.includes("/")) throw new ApiError("Bad", 400, { code: "bad_request" });
+        repository = next;
+      }
+      if (path.endsWith("/retry") && connected) pageError = null;
+      if (path.endsWith("/resolve") && keepWorks) {
+        const kept = JSON.parse(String((conflict as { remote?: string }).remote ?? "null") || "null")?.title;
+        myPages = (myPages as Array<{ id: string }>).map(entry => entry.id === conflict!.pageId && kept ? { ...entry, title: kept } : entry);
+        conflict = undefined;
+      } else if (path.endsWith("/resolve")) throw new ApiError("Changed", 409);
+      return {
+        repository, ...(github ? { github } : {}), pages: { livePage01: { synced: true, includeRecords } },
+        states: Object.fromEntries((myPages as Array<{ id: string }>).map(({ id }) =>
+          [id, { state: pageError ? "error" : conflict?.pageId === id ? "conflict" : "local", error: pageError }])),
+        conflicts: conflict ? [conflict] : [],
+      };
+    }
     if (path === "/api/pages/policy") return { linkSharing: true, readerComments: true };
     if (path === "/api/pages/samples") return { samples };
     // the list asks for the one catalogue (D-20261209-036): former artifacts come in it
@@ -67,6 +97,7 @@ vi.mock("@/lib/open-page", async (importOriginal) => ({ ...await importOriginal<
 vi.mock("@/lib/perspicax-org", () => ({ usePerspicaxOrg: () => null }));
 
 import { openPage } from "@/lib/open-page";
+import { UiCustomizeProvider, useUiCustomize } from "./ui-customize";
 import { PublishedPagesSettings } from "./PublishedPages";
 import { resetInstalledApps } from "@/lib/installed-apps";
 import { pageTileLine, PublishedPagesPage } from "./PublishedPagesPage";
@@ -92,6 +123,14 @@ let root: Root | null = null;
 let host: HTMLElement;
 
 beforeEach(() => {
+  repository = "example/pages";
+  includeRecords = false;
+  github = undefined;
+  pageError = null;
+  keepWorks = false;
+  deviceCode = false;
+  connected = false;
+  conflict = undefined;
   calls.length = 0;
   dispatch.mockClear();
   storeDispatch = vi.fn((...args: unknown[]) => dispatch(...args));
@@ -135,6 +174,354 @@ const live = () => page("livePage01");
 const draft = () => page("draftPage1", { status: "draft", currentVersion: null, updatedAt: Date.UTC(2026, 10, 20, 15), versions: [{ n: 3, kind: "html", title: "Draft", createdAt: 1, state: "proposed", bytes: 10, botId: "bot1" }] });
 
 describe("the published pages page", () => {
+  it.each([
+    ["😀", "😁", ["😀", "😁"]],
+    ["old word", "new ward", ["old", "word", "new", "ward"]],
+    ["old\n".repeat(5000), "new\n".repeat(5000), ["old\n".repeat(5000), "new\n".repeat(5000)]],
+    ["one " + "same ".repeat(250) + "two", "1 " + "same ".repeat(250) + "2", ["one", "two", "1", "2"]],
+  ] as const)("keeps whole changes readable %#", async (local, remote, marks) => {
+    myPages = [live()];
+    conflict = { pageId: live().id, path: "page.md", local, remote };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    expect(host.querySelectorAll("mark").length).toBe(marks.length);
+    expect([...host.querySelectorAll("mark")].map(mark => mark.textContent)).toEqual(marks);
+  });
+
+  it.each(["page.md", "records.json", "meta.json"])("omits impossible choices for %s", async path => {
+    myPages = [live()];
+    const meta = path === "meta.json";
+    conflict = { pageId: live().id, path, local: meta ? "{}" : null, remote: meta ? null : "edit" };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const detail = host.querySelector("[data-sync-detail]")!;
+    expect(detail.textContent).not.toContain(meta ? "Keep deletion" : "Keep GitHub");
+    expect(detail.textContent).toContain(meta ? "Recreate the file" : "Delete from GitHub");
+  });
+
+  it("explains repository and data changes before saving", async () => {
+    myPages = [live()];
+    conflict = { pageId: live().id, path: "meta.json", local: "{}", remote: '{"kind":"html"}' };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    expect.soft(host.querySelector("[data-sync-detail]")?.textContent).toContain("title immediately");
+    expect.soft(host.querySelector("[data-page-sync] ul")?.parentElement?.textContent).toContain("People with access");
+    await click([...host.querySelectorAll("[data-page-sync] button")].find(el => el.textContent === "Edit")!);
+    expect.soft(host.querySelector("input[name=repository]")?.getAttribute("placeholder")).toMatch(/.+\/.+/);
+    expect.soft(host.querySelector("form")?.textContent).toContain("old repository");
+  });
+
+  it("withholds both obsolete choices immediately after excluding records", async () => {
+    myPages = [live()];
+    conflict = { pageId: live().id, path: "records.json", local: '{"items":{"a":1}}', remote: "{}" };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const detail = host.querySelector("[data-sync-detail]")!;
+    expect(detail.textContent).not.toContain("Keep GitHub");
+    expect(detail.textContent).not.toContain("Keep Sagax");
+    expect(detail.textContent).toContain("Refresh versions");
+  });
+
+  it.each([null, "example/pages"])("offers GitHub connection before the first pass with %s", async repo => {
+    myPages = [live()];
+    repository = repo;
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    expect(host.querySelector("[data-my-github]")).toBeTruthy();
+  });
+
+  it.each(["none", "connected"] as const)("shows the whole screen on a one-person server (GitHub %s)", async state => {
+    myPages = [live()];
+    github = state;
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const view = host.querySelector("[data-page-sync]")!;
+    // The way in is connect_github, from a chat: the connection card of an
+    // organization server would answer 404 here.
+    expect(!!view.querySelector("[data-sync-ask-bot]")).toBe(state === "none");
+    expect(view.textContent!.includes("Connect GitHub")).toBe(state === "none");
+    expect(view.querySelector("[data-my-github]")).toBeNull();
+    expect(calls.some(call => call.path === "/api/me/connections")).toBe(false);
+    expect(view.querySelectorAll('[role="switch"]').length).toBeGreaterThan(0);
+    expect(view.textContent).toContain("Sync all");
+    expect(view.textContent).toContain("example/pages");
+  });
+
+  it("offers a retry after a disconnection on a one-person server", async () => {
+    myPages = [live()];
+    github = "none";
+    pageError = "github_disconnected";
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    expect(host.querySelectorAll("[data-sync-ask-bot]")).toHaveLength(1);
+    const detail = host.querySelector("[data-sync-detail]")!;
+    expect(detail.querySelector("[data-my-github]")).toBeNull();
+    expect([...detail.querySelectorAll("button")].some(button => button.textContent === "Retry" || button.textContent === "Try again")).toBe(true);
+  });
+
+  it("keeps the repository form, its error and the focus together", async () => {
+    myPages = [live()];
+    repository = "example/pages";
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const edit = () => [...host.querySelectorAll<HTMLElement>("[data-page-sync] button")].find(el => el.textContent === "Edit")!;
+    await click(edit());
+    const input = host.querySelector<HTMLInputElement>("input[name=repository]")!;
+    expect(document.activeElement).toBe(input);
+    input.value = "wrong";
+    await act(async () => { input.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    await flush();
+    expect(input.getAttribute("aria-describedby")).toContain("repo-problem");
+    expect(input.form!.querySelector("[role=alert]")?.textContent).toContain("owner/repository");
+    expect(host.querySelectorAll("[role=alert]")).toHaveLength(1);
+    await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(host.querySelector("[data-page-sync]")).toBeTruthy();
+    expect(document.activeElement).toBe(edit());
+  });
+
+  it("warns about records.json only while it is included", async () => {
+    myPages = [live()];
+    includeRecords = true;
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    expect(host.textContent).toContain("records.json");
+  });
+
+  it("puts the focus on the comparison opened from a card", async () => {
+    myPages = [live()];
+    await mount();
+    const menu = await more(host.querySelector('[data-page-app="livePage01"]')!);
+    await click([...menu.querySelectorAll("button")].find(node => node.textContent === "Compare versions")!);
+    expect(document.activeElement?.textContent).toBe(live().title);
+    expect(document.activeElement?.closest("[data-sync-detail]")).toBeTruthy();
+  });
+
+  it("keeps every part a full card within reach in Customize", async () => {
+    myPages = [live()];
+    let customize: ReturnType<typeof useUiCustomize>;
+    const Probe = () => { customize = useUiCustomize(); return null; };
+    act(() => root!.render(createElement(UiCustomizeProvider, null, createElement(Probe), createElement(PublishedPagesPage))));
+    await flush();
+    await click(host.querySelector("[data-sync-entry]"));
+    act(() => customize.begin());
+    for (const id of ["syncRepo", "syncList", "syncDetail", "syncOptions", "syncPage", "syncRecords"]) {
+      const part = host.querySelector(`[data-ui-movable="${id}"]`)!;
+      expect(part.className, id).toContain("rounded-2xl!");
+      expect(part.className, id).not.toContain("inline-flex");
+      expect(part.querySelector("[inert] [data-ui-movable-hide]"), id).toBeNull();
+      expect(part.closest("[inert]"), id).toBeNull();
+    }
+    // a step moves the part that has the focus, not the one around it
+    const parts = () => customize.draft.zones.library.order.filter(id => ["syncRepo", "syncList", "syncDetail", "syncOptions"].includes(id));
+    act(() => { host.querySelector('[data-ui-movable="syncOptions"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })); });
+    expect(parts()).toEqual(["syncRepo", "syncList", "syncOptions", "syncDetail"]);
+    // a card dropped on the comparison goes to its column; an inner card stays in it
+    const drag = (from: string, to: string) => {
+      const dataTransfer = new DataTransfer();
+      for (const [type, id] of [["dragstart", from], ["dragover", to], ["drop", to], ["dragend", from]]) {
+        act(() => { host.querySelector(`[data-ui-movable="${id}"]`)!.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer })); });
+      }
+      return [...host.querySelectorAll("[data-ui-movable^=sync]")].map(node => node.getAttribute("data-ui-movable")).filter(id => parts().includes(id!));
+    };
+    expect(drag("syncRepo", "syncDetail")).toEqual(["syncList", "syncOptions", "syncDetail", "syncRepo"]);
+    expect(drag("syncDetail", "syncOptions")).toEqual(["syncList", "syncDetail", "syncOptions", "syncRepo"]);
+    expect(drag("syncRepo", "syncOptions")).toEqual(["syncRepo", "syncList", "syncDetail", "syncOptions"]);
+    await click(host.querySelector('[data-ui-movable-hide="syncDetail"]'));
+    expect(host.querySelector("[data-sync-detail]")).toBeNull();
+    act(() => customize.cancel());
+  });
+
+  it("opens on its title, never on the whole view", async () => {
+    myPages = [live()];
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    expect(document.activeElement?.tagName).toBe("H1");
+  });
+
+  it("puts the focus on Edit after the first Save", async () => {
+    myPages = [live()];
+    repository = null;
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const input = host.querySelector<HTMLInputElement>("input[name=repository]")!;
+    input.focus();
+    input.value = "example/pages";
+    await act(async () => { input.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    await flush();
+    expect(document.activeElement?.textContent).toBe("Edit");
+  });
+
+  it.each(["Escape", "back"])("gives the focus back to the card's menu button (%s)", async way => {
+    myPages = [live()];
+    await mount();
+    const menu = await more(host.querySelector('[data-page-app="livePage01"]')!);
+    await click([...menu.querySelectorAll("button")].find(node => node.textContent === "Compare versions")!);
+    if (way === "back") await click(host.querySelector("[data-sync-bar] button"));
+    else await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    await act(async () => { await new Promise(done => requestAnimationFrame(done)); });
+    expect(document.activeElement).toBe(host.querySelector('[data-page-app="livePage01"] [data-page-tile-more]'));
+  });
+
+  it("keeps the focus on the card after Connect GitHub", async () => {
+    myPages = [live()];
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const connect = host.querySelector<HTMLElement>("[data-github-connect]")!;
+    connect.focus();
+    // a browser drops the focus of a disabled button
+    act(() => { connect.click(); });
+    connect.blur();
+    await flush();
+    expect(document.activeElement?.textContent).toBe("Copy code");
+  });
+
+  it("syncs again as soon as the account is reconnected from the error", async () => {
+    myPages = [live()];
+    pageError = "github_disconnected";
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const detail = () => host.querySelector("[data-sync-detail]")!.textContent;
+    await click(host.querySelector("[data-sync-detail] [data-github-connect]"));
+    expect(detail()).toContain("Reconnect your account");
+    connected = true;
+    // the card asks again every two seconds while the code waits
+    await act(async () => { await new Promise(done => setTimeout(done, 2100)); });
+    await flush();
+    expect(detail()).not.toContain("Reconnect your account");
+    expect(calls.filter(call => call.path === "/api/pages/sync/retry")).toHaveLength(1);
+  });
+
+  it("opens both versions on the first change of a long file", async () => {
+    myPages = [live()];
+    const lines = "A line that did not change\n".repeat(200);
+    conflict = { pageId: live().id, path: "page.md", local: lines + "End", remote: lines + "End, with more" };
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return { top: this.matches("[data-sync-change]") ? 900 : 100 } as DOMRect;
+    });
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    expect([...host.querySelectorAll("[data-sync-detail] pre")].map(box => box.scrollTop)).toEqual([752, 752]);
+    rect.mockRestore();
+  });
+
+  it("shows a meta.json conflict in words, without its date", async () => {
+    myPages = [live()];
+    conflict = { pageId: live().id, path: "meta.json", local: '{"title":"List for Monday","kind":"markdown","updatedAt":1}', remote: '{"title":"List for Friday","kind":"presentation","updatedAt":2}' };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const fields = [...host.querySelectorAll("[data-sync-detail] dl")];
+    expect(fields.map(list => [...list.querySelectorAll("dt, dd")].map(node => node.textContent))).toEqual([
+      ["Title", "List for Monday", "Format", "Text (Markdown)"], ["Title", "List for Friday", "Format", "Presentation"],
+    ]);
+    expect(fields.map(list => [...list.querySelectorAll("mark")].map(mark => mark.textContent))).toEqual([["Monday", "Text (Markdown)"], ["Friday", "Presentation"]]);
+  });
+
+  it("says in a word that an entry is empty", async () => {
+    myPages = [live()];
+    conflict = { pageId: live().id, path: "meta.json", local: '{"title":"List","kind":"markdown"}', remote: '{"kind":"markdown"}' };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    expect([...host.querySelectorAll("[data-sync-detail] dl")].map(list => list.querySelector("dd")!.textContent)).toEqual(["List", "Empty"]);
+  });
+
+  it.each([
+    ["text that is not JSON", "broken {", ["broken {"]],
+    ["an unknown format and one more entry", '{"title":"List","kind":"poster","author":"Ada"}', ["poster", "Ada"]],
+  ])("stays readable with %s", async (_, remote, words) => {
+    myPages = [live()];
+    conflict = { pageId: live().id, path: "meta.json", local: '{"title":"List","kind":"markdown"}', remote };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const detail = host.querySelector("[data-sync-detail]")!;
+    for (const word of words) expect(detail.textContent).toContain(word);
+    expect(detail.querySelectorAll("mark").length).toBeGreaterThan(1);
+  });
+
+  it("shows the title kept from GitHub at once, and leads to the proposal", async () => {
+    myPages = [live()];
+    keepWorks = true;
+    conflict = { pageId: live().id, path: "meta.json", local: '{"title":"Page livePage01","kind":"markdown"}', remote: '{"title":"Named on GitHub","kind":"html"}' };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    await click([...host.querySelectorAll("[data-sync-detail] button")].find(node => node.textContent === "Keep GitHub")!);
+    expect(host.querySelector("[data-sync-detail] h2")?.textContent).toBe("Named on GitHub");
+    await click(host.querySelector("[data-sync-proposal]"));
+    expect(host.querySelector('[data-my-apps-open-app="livePage01"]')).toBeTruthy();
+  });
+
+  it("gives the focus back after a switch", async () => {
+    myPages = [live()];
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const control = host.querySelector<HTMLElement>('[data-page-sync] [role="switch"]')!;
+    control.focus();
+    await click(control);
+    expect(document.activeElement).toBe(control);
+  });
+
+  it.each([
+    ["missing_document", '{"kind":"html"}', "document is missing", true],
+    [undefined, '{"kind":"html"}', "its document wait in a proposal", false],
+    [undefined, '{"kind":"presentation"}', "The format change waits", false],
+    [undefined, '{"kind":"markdown"}', "applies its title immediately.", false],
+  ] as const)("says what keeping GitHub does to the format (%s, %s)", async (blocked, remote, words, only) => {
+    myPages = [live()];
+    conflict = { pageId: live().id, path: "meta.json", local: '{"kind":"markdown"}', remote, blocked };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const text = host.querySelector("[data-sync-detail]")!.textContent!;
+    expect(text).toContain(words);
+    expect(text.includes("Keep GitHub")).toBe(!only);
+    if (remote.includes("markdown")) expect(text).not.toContain("proposal");
+  });
+
+  it("compares both versions from a page menu and shows a stale choice instead of success", async () => {
+    myPages = [draft(), live()];
+    conflict = { pageId: live().id, folder: "guide", path: "page.md", revision: "v1", local: "Start at 15", remote: "Start at 16" };
+    await mount();
+    const menu = await more(host.querySelector('[data-page-app="livePage01"]')!);
+    const switches = menu.querySelectorAll('[role="switch"]');
+    expect(switches).toHaveLength(2);
+    expect(switches[1].getAttribute("aria-checked")).toBe("false");
+    await click(switches[1]);
+    expect(calls).toContainEqual(expect.objectContaining({ path: "/api/pages/sync/livePage01",
+      init: expect.objectContaining({ method: "PATCH", body: JSON.stringify({ includeRecords: true }) }) }));
+    await click([...menu.querySelectorAll("button")].find(node => node.textContent === "Compare versions")!);
+    const detail = host.querySelector("[data-sync-detail]")!;
+    expect(detail.querySelector("h2")?.textContent).toBe(live().title);
+    expect([...detail.querySelectorAll("pre")].map(pre => pre.textContent)).toEqual(["Start at 15", "Start at 16"]);
+    expect([...detail.querySelectorAll("mark")].map(mark => mark.textContent)).toEqual(["15", "16"]);
+    await click([...detail.querySelectorAll("button")].find(node => node.textContent === "Keep GitHub")!);
+    const resolution = calls.find(call => call.path.endsWith("/resolve"))!;
+    expect(resolution.path).toBe("/api/pages/sync/livePage01/resolve");
+    expect(JSON.parse(String(resolution.init?.body))).toEqual({ revision: "v1", path: "page.md", side: "remote" });
+    expect(host.querySelector("[role=alert]")?.textContent).toContain("The page changed");
+    expect(host.querySelector("[data-sync-detail]")?.textContent).not.toContain("Synced");
+    await click(host.querySelector("[role=alert] button"));
+    expect(calls.filter(c => c.path.endsWith("/sync/retry") && c.init?.method === "POST")).toHaveLength(1);
+  });
+
+  it("explains what keeping a deleted file or empty records does before choosing", async () => {
+    myPages = [live()];
+    includeRecords = true;
+    conflict = { pageId: live().id, folder: "guide", path: "records.json", revision: "v2", local: '{"rows":{"one":1}}', remote: null };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const detail = host.querySelector("[data-sync-detail]")!;
+    expect(detail.textContent).toContain("Recreate the file on GitHub");
+    expect(detail.textContent).toContain("Keep deletion");
+    expect(detail.textContent).toContain("clears this page’s shared data");
+    conflict = { ...conflict, remote: '{"rows":{}}' };
+    act(() => publishLiveFrame(pageVersionChanged(live().id, 4, true)));
+    await flush();
+    expect(detail.textContent).toContain("Keep GitHub");
+    expect(detail.textContent).toContain("clears this page’s shared data");
+    conflict = { ...conflict, path: "page.md", remote: null };
+    act(() => publishLiveFrame(pageVersionChanged(live().id, 5, true)));
+    await flush();
+    expect(detail.textContent).toContain("empty, unpublished version");
+  });
+
   it("is a full page: a back arrow that returns to the conversation, the title, then its two sections", async () => {
     await mount();
     const header = host.querySelector("[data-published-pages-header]")!;
@@ -348,7 +735,7 @@ describe("the published pages page", () => {
     await mount();
     const card = host.querySelector('[data-page-app="draftPage1"]')!;
     const menu = await more(card);
-    expect([...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Share…", "Manage", "Delete"]);
+    expect([...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Share…", "Manage", "Compare versions", "Delete"]);
     // Open, like a press on the card, opens the app in place of the list
     await click(menu.querySelector('[data-page-tile-action="open"]'));
     expect(host.querySelector('[data-my-apps-open-app="draftPage1"] [data-page-surface="draftPage1"]')).not.toBeNull();
@@ -560,7 +947,7 @@ describe("the published pages page", () => {
       const line = () => card.querySelector("[data-page-tile-line]")!.textContent;
       expect(line()).not.toMatch(/Installed on this computer/);
       const menu = await more(card);
-      expect([...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Share…", "Manage", "Install on this computer", "Delete"]);
+      expect([...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Share…", "Manage", "Install on this computer", "Compare versions", "Delete"]);
       await click(menu.querySelector('[data-page-tile-action="install"]'));
       expect(asked).toEqual(["install draftPage1 Page draftPage1"]);
       expect(line()).toMatch(/Installed on this computer/);

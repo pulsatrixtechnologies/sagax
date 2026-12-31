@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { githubAccessFailure } from "../github/github-access.ts";
 import type { PageFolder, PageRemoteRepository } from "../../shared/page-sync.ts";
 
 /** The only files of a page folder this server reads or writes. */
@@ -7,7 +8,7 @@ export const PAGE_FILES = ["meta.json", "page.html", "page.md", "records.json"];
 export type GithubRequest = (url: string, init: RequestInit) => Promise<Response>;
 
 export class PageRequestError extends Error {
-  readonly code: "network_error" | "access_denied" | "repository_not_found";
+  readonly code: "rate_limited" | "network_error" | "access_denied" | "repository_not_found";
 
   constructor(code: PageRequestError["code"]) {
     super(code);
@@ -49,6 +50,9 @@ export class GithubPageFolder implements PageRemoteRepository {
       ...(body ? { body: JSON.stringify(body) } : {}),
     }).catch(() => { throw new PageRequestError("network_error"); });
     if (method === "GET" && response.status === 404 && path.startsWith("/contents/")) return null;
+    if (response.status === 429 || (response.status === 403 && githubAccessFailure(response, this.root, null)?.code === "rate_limited")) {
+      throw new PageRequestError("rate_limited");
+    }
     if (response.status === 401 || response.status === 403) throw new PageRequestError("access_denied");
     // GitHub redirects a renamed repository. Never follow: the setting
     // holds this name, and another repository may take it.

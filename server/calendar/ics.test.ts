@@ -1,6 +1,6 @@
 // The calendar poller's iCalendar reader: time zones, recurrences,
 // exceptions and overrides.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { instancesBetween, parseIcs, wallToUtc, zoneFor } from "./ics.ts";
 
@@ -44,5 +44,31 @@ describe("ics", () => {
   it("reads escaped text and folded lines, and ignores alarms", () => {
     const [event] = parseIcs(cal("BEGIN:VEVENT", "UID:x", "DTSTART:20261016T150000Z", "SUMMARY:Plan\\, review\\; ship", "DESCRIPTION:line one\\nline", " two", "BEGIN:VALARM", "SUMMARY:alarm", "END:VALARM", "END:VEVENT"));
     expect(event).toMatchObject({ summary: "Plan, review; ship", description: "line one\nlinetwo" });
+  });
+});
+
+describe("recurrence limits", () => {
+  const first = at("2026-03-03T15:00:00Z");
+  const day = 86_400_000;
+  const series = (rule: string) => ["BEGIN:VEVENT", "UID:series", "DTSTART:20260303T150000Z", `RRULE:${rule}`, "END:VEVENT"];
+
+  it("counts each weekday once", () => {
+    const events = parseIcs(cal(...series("FREQ=WEEKLY;BYDAY=TU,TU,TH;COUNT=3")));
+    expect(instancesBetween(events, first, first + 10 * day).map(({ start }) => start))
+      .toEqual([first, first + 2 * day, first + 7 * day]);
+  });
+
+  it("discards the whole series on overflow and logs only a count", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const events = parseIcs(cal(...series("FREQ=DAILY"), ...series("FREQ=MONTHLY;BYDAY=54MO"),
+        ...series("FREQ=WEEKLY;BYDAY=" + "TU,".repeat(100_000) + "TU"),
+        "BEGIN:VEVENT", "UID:single", "DTSTART:20260303T150000Z", "END:VEVENT"));
+      expect(instancesBetween(events, first, first + 6000 * day).map(({ event }) => event.uid)).toEqual(["single"]);
+      expect(warn).toHaveBeenCalledWith(expect.any(String), 3);
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("TU,");
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

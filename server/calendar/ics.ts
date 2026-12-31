@@ -7,8 +7,9 @@
 // and are left out. Input is untrusted: sizes are capped, nothing is
 // evaluated.
 
+import { DAYS, RecurrenceBudget, recurrenceRule } from "./ics-recurrence.ts";
+
 const MAX_EVENTS = 5_000;
-const MAX_INSTANCES_SCANNED = 5_000;
 const MAX_TEXT = 1_000;
 
 const WINDOWS_ZONES: Record<string, string> = {
@@ -230,8 +231,6 @@ function buildEvent(props: Property[]): IcsEvent | null {
   };
 }
 
-const DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
-
 function addDays(wall: WallClock, days: number): WallClock {
   const date = new Date(Date.UTC(wall.year, wall.month - 1, wall.day + days));
   return { ...wall, year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
@@ -246,14 +245,13 @@ function daysInMonth(year: number, month: number): number {
 }
 
 /** Start times (UTC ms) of a master event's instances in [from, to]. */
-function expand(event: IcsEvent, from: number, to: number): number[] {
+function expand(event: IcsEvent, from: number, to: number, budget: RecurrenceBudget): number[] | undefined {
   if (event.start === undefined || !event.local) return [];
   if (!event.rrule) return event.start >= from && event.start <= to ? [event.start] : [];
-  const rule: Record<string, string> = {};
-  for (const part of event.rrule.split(";")) {
-    const [key, value] = part.split("=");
-    if (key && value) rule[key.toUpperCase()] = value.toUpperCase();
-  }
+  const parsed = recurrenceRule(event.rrule);
+  if (!parsed) return;
+  const rule = Object.fromEntries(parsed);
+  const spend = budget.forEvent();
   const freq = rule.FREQ;
   const interval = Math.max(1, Math.min(1_000, Number(rule.INTERVAL) || 1));
   const count = rule.COUNT ? Math.max(1, Number(rule.COUNT) || 1) : Infinity;
@@ -261,7 +259,7 @@ function expand(event: IcsEvent, from: number, to: number): number[] {
   const untilMs = until ? until.utc ?? Date.UTC(until.wall!.year, until.wall!.month - 1, until.wall!.day, 23, 59, 59) : Infinity;
   const zone = event.local.zone;
   const base = event.local.parts;
-  const byDay = (rule.BYDAY ?? "").split(",").map((day) => DAYS.indexOf(day.replace(/^[+-]?\d+/, ""))).filter((day) => day >= 0);
+  const days = [...new Set(rule.BYDAY?.split(",").map((day) => DAYS.indexOf(day.slice(-2))) ?? [weekday(base)])].sort((a, b) => a - b);
   const out: number[] = [];
   let produced = 0;
   const exdates = new Set(event.exdates);
@@ -271,16 +269,17 @@ function expand(event: IcsEvent, from: number, to: number): number[] {
     if (utc > untilMs || produced >= count || utc > to) return false;
     produced += 1;
     if (utc >= from && !exdates.has(utc)) out.push(utc);
-    return true;
+    return produced < count && utc < to && utc < untilMs;
   };
-  for (let step = 0; step < MAX_INSTANCES_SCANNED; step += 1) {
+  for (let step = 0; ; step += 1) {
+    if (freq !== "WEEKLY" && !spend()) return;
     if (freq === "DAILY") {
       if (!emit(addDays(base, step * interval))) break;
     } else if (freq === "WEEKLY") {
-      const days = byDay.length ? byDay : [weekday(base)];
       const weekStart = addDays(base, step * 7 * interval - weekday(base));
       let going = true;
-      for (const day of [...days].sort((a, b) => a - b)) {
+      for (const day of days) {
+        if (!spend()) return;
         if (!emit(addDays(weekStart, day))) { going = false; break; }
       }
       if (!going) break;
@@ -310,6 +309,8 @@ export interface IcsInstance {
 
 /** Every timed, non-cancelled instance starting in [from, to]. */
 export function instancesBetween(events: IcsEvent[], from: number, to: number): IcsInstance[] {
+  const budget = new RecurrenceBudget();
+  let skipped = 0;
   const overrides = new Map<string, Set<number>>();
   for (const event of events) {
     if (event.recurrenceId === undefined) continue;
@@ -324,9 +325,12 @@ export function instancesBetween(events: IcsEvent[], from: number, to: number): 
       continue;
     }
     const replaced = overrides.get(event.uid);
-    for (const start of expand(event, from, to)) {
+    const starts = expand(event, from, to, budget);
+    if (!starts) { skipped += 1; continue; }
+    for (const start of starts) {
       if (!replaced?.has(start)) out.push({ event, start });
     }
   }
+  if (skipped) console.warn("[calendar] Skipped recurring events outside supported limits:", skipped);
   return out.sort((a, b) => a.start - b.start);
 }

@@ -98,6 +98,12 @@ describe("recurrence", () => {
   });
 });
 
+it("confines when a recurrence cannot be fully read", async () => {
+  const rule = "RRULE:FREQ=WEEKLY;BYDAY=" + "TU,".repeat(100_000) + "TU";
+  const team = event("team", "DTSTART:20260303T150000Z", "DURATION:PT1H", rule, `URL:${LINK}`, ...TEAM);
+  expect(await confined(cal(team))).toBe(true);
+});
+
 describe("time zones", () => {
   it.each(["BST", "CST"])("does not guess the calendar's meaning of %s", async (zone) => {
     const definition = ["BEGIN:VTIMEZONE", `TZID:${zone}`, "BEGIN:STANDARD", "DTSTART:19700101T000000",

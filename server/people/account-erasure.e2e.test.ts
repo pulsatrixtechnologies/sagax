@@ -22,6 +22,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
 import { startFakeOidcProvider, type FakeOidcProvider, type FakeOidcUser } from "../testing/fake-oidc-provider.ts";
 import { compactMemoryDir } from "../context/compact-prompt.ts";
+import { ERASURE_STOPS_FILE } from "./account-erasure-stops.ts";
 import { PublishedPages } from "../pages/published-pages.ts";
 import { PERSON_SEEDS, type Probe, type SeedContext } from "../testing/person-data-seed.ts";
 import { freePortBlock } from "../testing/ports.ts";
@@ -310,6 +311,132 @@ posixOnly("account deletion on an organization server", () => {
     await stop(server);
     expect(filesOf(BOB)).toEqual([]);
     expect(stillNaming(data, [idOf(BOB)])).toEqual([]);
+  }, 240_000);
+
+  /** Two bots of Alice's, a room for each with both members in it, where a bot answers only when named. Told to,
+   * Atlas hands work to Nimbus in the second room; a prompt with [gate:NAME] waits for that file. */
+  async function handingServer() {
+    const server = await makeServer("slow");
+    servers.push(server);
+    linkToProvider(server);
+    const gates = join(server.home, "gates");
+    mkdirSync(gates);
+    const boot = () => start(server, true, { SAGAX_SHUTDOWN_DRAIN_MS: "100", FAKE_CLAUDE_GATE_DIR: gates });
+    await boot();
+    const alice = await signIn(server, ALICE);
+    const idOf = await memberIds(server, alice);
+    const bob = await signIn(server, BOB);
+    const make = async (name: string) => {
+      const bot = (await ok(api(server, "POST", "/api/bots", alice, { name }))).bot as { id: string; threadId: string };
+      await ok(api(server, "PATCH", `/api/bots/${bot.id}`, alice, { modelSelection: { instanceId: "claude", model: "fake-model" } }));
+      const room = (await ok(api(server, "POST", "/api/groups", alice, {
+        name: `Team ${name}`, memberIds: [bot.id], humanIds: [idOf(ALICE), idOf(BOB)], setup: { bulletin: "", defaultResponder: { kind: "mentions" } },
+      }))).group as { id: string; threadId: string };
+      return { bot, room };
+    };
+    const [atlas, nimbus] = [await make("Atlas"), await make("Nimbus")];
+    await stop(server);
+    const file = join(server.home, ".sagax", "config.json");
+    const config = JSON.parse(readFileSync(file, "utf8"));
+    Object.assign(config.instances.claude.environment, {
+      FAKE_CLAUDE_DUMP_LOG: join(server.home, "turns.jsonl"),
+      FAKE_CLAUDE_MCP_CALLS: JSON.stringify([{ server: "agents", tool: "coordinate_bots", when: "hand the budget on", arguments: { group_id: nimbus.room.id, bot_ids: [nimbus.bot.id], message: "[gate:budget] Check the budget lines" } }]),
+    });
+    writeFileSync(file, JSON.stringify(config));
+    await boot();
+    const lines = async (threadId: string) =>
+      (await ok(api(server, "GET", `/api/threads/${threadId}/messages`, alice))).messages as Array<{ role: string; kind?: string; text?: string; from?: { botId?: string }; tool?: { name: string } }>;
+    // whose turns of this bot the server keeps the tools of, one file per person (server/tools/tool-keep.ts)
+    const hashOf = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 40);
+    const turnsKeptFor = (botId: string) => [ALICE, BOB].filter((user) =>
+      existsSync(join(server.home, ".sagax", "tool-keep", hashOf(botId), `${hashOf(idOf(user))}.json`))).map((user) => user.name);
+    return { server, boot, gates, alice, bob, idOf, atlas, nimbus, lines, turnsKeptFor };
+  }
+
+  it("work handed to a room runs for the member who asked, not for the last one who wrote there", async () => {
+    const { server, gates, alice, bob, idOf, atlas, nimbus, lines, turnsKeptFor } = await handingServer();
+    const done = async () => (await lines(nimbus.room.threadId)).filter((line) => line.from?.botId === nimbus.bot.id && line.text?.startsWith("reply to:")).length;
+    await ok(api(server, "POST", `/api/groups/${nimbus.room.id}/messages`, bob, { text: "I wrote here last" }));
+    writeFileSync(join(gates, "budget"), "");
+    // from Alice's own conversation with Atlas, into a room where Bob wrote last
+    await ok(api(server, "POST", `/api/bots/${atlas.bot.id}/messages`, alice, { text: "Please hand the budget on" }));
+    await expect.poll(done, { timeout: 30_000 }).toBe(1);
+    expect(turnsKeptFor(nimbus.bot.id)).toEqual(["Alice"]);
+    // Atlas has read the result: the next message opens a turn of its own, never joins that one
+    await expect.poll(async () => (await lines(atlas.bot.threadId)).filter((line) => line.kind === "digest").length, { timeout: 30_000 }).toBe(2);
+    // the same once his account is gone
+    await purge(server, BOB);
+    await ok(api(server, "POST", `/api/bots/${atlas.bot.id}/messages`, alice, { text: "Please hand the budget on again" }));
+    await expect.poll(done, { timeout: 30_000 }).toBe(2);
+    expect(turnsKeptFor(nimbus.bot.id)).toEqual(["Alice"]);
+    await stop(server);
+    expect(stillNaming(join(server.home, ".sagax"), [idOf(BOB)])).toEqual([]);
+  }, 240_000);
+
+  it("work asked in a room goes on after a restart for the member who asked, when the last one who wrote is gone", async () => {
+    const { server, boot, gates, alice, bob, idOf, atlas, nimbus, lines, turnsKeptFor } = await handingServer();
+    const answers = async () => (await lines(atlas.room.threadId)).filter((line) => line.from?.botId === atlas.bot.id && line.kind === "text" && line.text?.startsWith("reply to:")).length;
+    await ok(api(server, "POST", `/api/groups/${atlas.room.id}/messages`, alice, { text: "@Atlas Please hand the budget on" }));
+    await expect.poll(answers, { timeout: 30_000 }).toBe(1);
+    await expect.poll(() => turnsKeptFor(nimbus.bot.id), { timeout: 30_000 }).toEqual(["Alice"]);
+    // Nimbus is at work in the other room; meanwhile Bob writes in this one, then leaves
+    await ok(api(server, "POST", `/api/groups/${atlas.room.id}/messages`, bob, { text: "Thanks everyone" }));
+    expect((await lines(atlas.room.threadId)).at(-1)?.text).toBe("Thanks everyone");
+    await purge(server, BOB);
+    await stop(server);
+    await boot();
+    writeFileSync(join(gates, "budget"), "");
+    await expect.poll(answers, { timeout: 30_000 }).toBe(2);
+    expect([turnsKeptFor(atlas.bot.id), turnsKeptFor(nimbus.bot.id)]).toEqual([["Alice"], ["Alice"]]);
+    await stop(server);
+    expect(stillNaming(join(server.home, ".sagax"), [idOf(BOB)])).toEqual([]);
+  }, 240_000);
+
+  it("starts no queued routine and tells no due wait of a member whose deletion is not complete", async () => {
+    const server = await makeServer();
+    servers.push(server);
+    linkToProvider(server);
+    const boot = () => start(server, true, { SAGAX_TEST_SEAMS: "1", SAGAX_TEST_ERASURE_STOPS: "1", SAGAX_SHUTDOWN_DRAIN_MS: "100" });
+    await boot();
+    const alice = await signIn(server, ALICE);
+    const idOf = await memberIds(server, alice);
+    const bob = await signIn(server, BOB);
+    const bot = (await ok(api(server, "POST", "/api/bots", bob, { name: "Orion" }))).bot as { id: string; threadId: string };
+    await ok(api(server, "PATCH", `/api/bots/${bot.id}`, bob, { modelSelection: { instanceId: "claude", model: "fake-model" } }));
+    const { routine } = await ok(api(server, "POST", "/api/routines", bob, { name: "Digest", prompt: "Summarize the week", botId: bot.id, enabled: false, schedule: { type: "daily", time: "09:00", weekdays: [1] }, durationMinutes: 30 }));
+    const { run } = await ok(api(server, "POST", `/api/routines/${routine.id}/run`, bob, {}));
+    const data = join(server.home, ".sagax");
+    const routines = join(data, "routines.json");
+    const saved = () => JSON.parse(readFileSync(routines, "utf8")) as { runs: Array<Record<string, unknown>> };
+    await expect.poll(() => saved().runs.find((row) => row.id === run.id)?.status, { timeout: 30_000 }).toBe("completed");
+    // Bob deletes his account from the app; the server stops part of the way, and no try gets further
+    const stopAt = (how?: string) => writeFileSync(join(data, ERASURE_STOPS_FILE), JSON.stringify(how ? { [idOf(BOB)]: { at: "kept", how } } : {}));
+    stopAt("kill");
+    await signInAgain(server, BOB, bob);
+    await api(server, "DELETE", "/api/me", bob, { confirm: true }).catch(() => undefined);
+    await waitForExit(server.child!);
+    server.child = undefined;
+    stopAt("throw");
+    // what the stop left: a run of his routine that had not started, a wait that is due
+    const { id: _id, startedAt: _s, finishedAt: _f, threadId: _t, output: _o, readiness: _r, cost: _c, finalMessageContinued: _m, ...queued } = saved().runs.find((row) => row.id === run.id)!;
+    const file = saved();
+    file.runs.push({ ...queued, id: "queued-run", status: "queued" });
+    writeFileSync(routines, JSON.stringify(file));
+    const now = Date.now();
+    writeFileSync(join(data, "waits.json"), JSON.stringify({ version: 1, waits: [{ id: "due-wait", botId: bot.id, threadId: bot.threadId, label: "the report", followUp: "Read the report", condition: { kind: "time_reached", at: now }, createdAt: now - 60_000, expiresAt: now + 3_600_000, nextCheckAt: 0, errors: 0 }] }));
+    server.log = "";
+    await boot();
+    await expect.poll(() => saved().runs.find((row) => row.id === "queued-run")?.status, { timeout: 30_000 }).toBe("failed");
+    await expect.poll(() => JSON.parse(readFileSync(join(data, "waits.json"), "utf8")).waits, { timeout: 30_000 }).toEqual([]);
+    await sleep(2_000);
+    expect(saved().runs.map((row) => row.id).filter((id) => id !== run.id)).toEqual(["queued-run"]);
+    expect(server.log).not.toMatch(/\[omb-turn\]|kind=wait /);
+    // the next start finishes the deletion
+    await stop(server);
+    stopAt();
+    await boot();
+    await expect.poll(() => existsSync(join(data, "account-erasures.json")), { timeout: 30_000 }).toBe(false);
+    idp.erasedOwnAccounts.length = 0; // another test reads the list
   }, 240_000);
 
   it("leaves nothing of the deleted member anywhere, and everything of the other", async () => {

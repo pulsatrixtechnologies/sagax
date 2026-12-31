@@ -16,6 +16,8 @@ export type ComputerResumeEntry = {
   /** The newest user message when the turn parked. A later ask replaces the
    * parked work instead of racing it, so the drain drops a superseded entry. */
   afterMessageId?: string;
+  /** A room's: what the parked turn answered (turns/room-work-asker.ts). */
+  work?: import("../turns/room-work-asker.ts").RoomWork;
 };
 
 export type SecretResumeEntry = {

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoomSpeakerSweep, ROOM_SPEAKER_GRACE_MS, type RoomSpeaker } from "../host/room-speaker.ts";
 import { createClaimRoomMemberTurn } from "./group-member-turn-launch-tools.ts";
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
+import type { RoomWork } from "./room-work-asker.ts";
 
 const START = Date.UTC(2026, 10, 30, 15, 0, 0);
 const selection = { instanceId: "engine-1", model: "model-1", auto: false };
@@ -13,10 +14,10 @@ const bot = { id: "bot-ada", name: "Ada", color: "blue", busy: false, modelSelec
 const room = { id: "room-1", name: "Ops room", threadId: "room-main", memberIds: [bot.id], dm: false };
 const instance = { adapter: { capabilities: {} } };
 
-function claim(speakers: Map<string, RoomSpeaker>, operation?: { humanRequestMessageId?: string }) {
+function claim(speakers: Map<string, RoomSpeaker>, operation?: { humanRequestMessageId?: string }, roomWork?: RoomWork, kind = "local") {
   const patched: Array<Record<string, unknown>> = [];
   const host = {
-    IDENTITY: { kind: "local" },
+    IDENTITY: { kind },
     DESKTOP_BRIDGE_MCP_NAME: "desktop",
     boatLifecycleBusyBots: new Set<string>(),
     builtInBrowserEnabled: () => false,
@@ -40,14 +41,14 @@ function claim(speakers: Map<string, RoomSpeaker>, operation?: { humanRequestMes
     coordinator: { beginTurn: vi.fn() },
     directCoordinationSettlers: new Map(),
     handoffOpener: () => undefined,
-    requestWorkOrigin: () => ({ kind: "user", request: "Check the invoices" }),
+    requestWorkOrigin: ({ line }: { line?: { text: string } }) => (line ? { kind: "user", request: line.text } : { kind: "outside" }),
     store: {
       bot: (id: string) => (id === bot.id ? bot : undefined),
       group: (id: string) => (id === room.id ? room : undefined),
       groupTaskByThread: (groupId: string, threadId: string) => (groupId === room.id && threadId === room.threadId ? { threadId } : undefined),
       setActivity: () => {},
       patchGroup: (_id: string, patch: Record<string, unknown>) => { patched.push(patch); },
-      activePath: () => [{ id: "older", role: "user", kind: "text", text: "Draw a kite" }],
+      activePath: () => [{ id: "older", role: "user", kind: "text", text: "Draw a kite" }, { id: "later", role: "user", kind: "text", text: "Thanks everyone" }],
       appendMessage: () => {},
     },
     toolScopeForTurn: () => undefined,
@@ -55,7 +56,7 @@ function claim(speakers: Map<string, RoomSpeaker>, operation?: { humanRequestMes
     watchdog: { watch: () => {} },
   } as unknown as GroupMemberTurnHost;
   const ctx: Record<string, unknown> = {
-    operation, isCancelled: () => false, bot, group: room, instance, threadId: room.threadId, orchestration: undefined,
+    operation, roomWork, isCancelled: () => false, bot, group: room, instance, threadId: room.threadId, orchestration: undefined,
     preparedApprovalMode: "ask", preparedSelection: selection, setupRetry: 0, runGroupMemberTurn: vi.fn(), groupId: room.id,
     botId: bot.id, hop: 0, spoken: new Set(), cardContinuation: undefined, internalGeneration: "generation-1",
     roomTurnSelection: () => selection, roomPlace: { target: "server" }, integrations: {}, roomSpeakerId: undefined,
@@ -112,4 +113,11 @@ it("does not lend a previous person's image request to an automatic room turn", 
   expect(claim(new Map(), {}).begin).toHaveBeenCalledWith(expect.objectContaining({ origin: { kind: "outside" } }));
   expect(claim(new Map(), { humanRequestMessageId: "older" }).begin).toHaveBeenCalledWith(
     expect.objectContaining({ origin: expect.objectContaining({ kind: "user" }) }));
+});
+
+it("a turn that goes on for an earlier one keeps its request, not the room's latest line", () => {
+  const began = (work: RoomWork) => vi.mocked(claim(new Map(), undefined, work, "perspicax").begin).mock.calls[0]![0];
+  expect(began({ askedIn: "older" })).toMatchObject({ askedIn: "older", origin: { kind: "user", request: "Draw a kite" } });
+  expect(began({ askedUnder: "handed" })).toMatchObject({ askedUnder: "handed", origin: { kind: "outside" } });
+  expect(began({ askedIn: "" })).toMatchObject({ askedIn: "", origin: { kind: "outside" } });
 });

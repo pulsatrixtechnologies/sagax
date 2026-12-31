@@ -61,7 +61,8 @@ if (providerDispatched) throw error;
         threadId,
         resource: error.resource,
         generation: error.generation,
-        afterMessageId: store.activePath(threadId).findLast((entry) => entry.role === "user")?.id
+        afterMessageId: store.activePath(threadId).findLast((entry) => entry.role === "user")?.id,
+        work: ctx.roomWork
       });
       // The room settles with the parked chip the wait appended (#1651);
       // the registered resume re-runs the speaker turn through the group

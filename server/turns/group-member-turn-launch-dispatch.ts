@@ -89,7 +89,6 @@ export function createBeginRoomMemberOutcome(host: GroupMemberTurnHost) {
     promptSectionPaths,
     randomUUID,
     retireProviderTurn,
-    roomRoutineSpeaker,
     roomStallCompletions,
     roomTurnApprovalMode,
     roomTurnEnd,
@@ -268,7 +267,7 @@ export function createBeginRoomMemberOutcome(host: GroupMemberTurnHost) {
     // notes only in a room: a private chat reaches a room through the
     // explicit, disclosed session_search, never automatically
     const roomRecalled = cardContinuation ? "" : autoRecallPrompt(bot, threadId, resolvedLatestImages.text, { conversations: false, userName, audience: { kind: "room", id: readyGroup.id } });
-    const roomSpeaker: TurnSpeaker = roomSpeakerId ? { origin: "person", principalId: roomSpeakerId, groupId } : roomRoutineSpeaker(threadId) ?? { origin: "operator" };
+    const roomSpeaker: TurnSpeaker = ctx.roomAccessSpeaker;
     // The person's engine command for this member (shared/harness-commands.ts
     // groupCommandTarget): it reaches the engine verbatim, like in a 1:1.
     const roomCommandRoute = hop === 0 && !cardContinuation && !orchestration && latestUser?.text

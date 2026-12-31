@@ -88,7 +88,8 @@ export function createMountRoomMemberTurn(host: GroupMemberTurnHost) {
         threadId,
         resource: resourceOwner.computerParkedOn,
         generation: internalGeneration,
-        afterMessageId: store.activePath(threadId).findLast((entry) => entry.role === "user")?.id
+        afterMessageId: store.activePath(threadId).findLast((entry) => entry.role === "user")?.id,
+        work: ctx.roomWork
       });
       ctx.roomClaimFailure = { parked: true };
       if (orchestration) orchestration.result.stopReason = `${bot.name} parked waiting for the computer`;

@@ -188,10 +188,16 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
   function measureTrack(el: Element) {
     const target = host(el);
     const style = win!.getComputedStyle(el);
+    const table = el.hasAttribute("data-table-scroll");
+    const pane = table ? el.closest("[data-transcript-viewport]") : null;
+    const viewport = pane && win!.getComputedStyle(pane);
     return {
+      pane,
+      insetTop: viewport ? parseFloat(viewport.scrollPaddingTop) || 0 : 0,
+      insetBottom: viewport ? parseFloat(viewport.scrollPaddingBottom) || 0 : 0,
       target, layer: String(scrollerLayer(el, target, win!)),
       ink: style.getPropertyValue("--color-ink").trim(),
-      top: parseFloat(style.getPropertyValue("--glass-top")) || 0,
+      top: parseFloat(table ? style.scrollPaddingTop : style.getPropertyValue("--glass-top")) || 0,
       bottom: parseFloat(style.getPropertyValue("--glass-bottom")) || 0,
       rtl: style.direction === "rtl", y: scrollsOn(style, "y"), x: scrollsOn(style, "x"),
     };
@@ -211,14 +217,19 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     const { top, bottom, rtl } = info;
     // A sibling can move the scroller without triggering ResizeObserver.
     const rect = el.getBoundingClientRect();
-    const x = info.x && overflows(el, "x");
+    // A fixed thumb escapes the transcript's clipping. Follow the visible
+    // part of a message table as it moves behind the header or composer.
+    const pane = info.pane?.getBoundingClientRect();
+    const start = Math.max(rect.top + top, pane ? pane.top + info.insetTop : rect.top);
+    const end = Math.min(rect.bottom, pane ? pane.bottom - info.insetBottom : rect.bottom);
+    const x = info.x && (!pane || end - start >= HIT_PX + INSET_PX) && overflows(el, "x");
     const y = info.y && overflows(el, "y");
     return {
       ...info,
-      y: { visible: y, length: rect.height - top - bottom - INSET_PX * 2 - (x ? 8 : 0),
-        start: rect.top + top + INSET_PX, cross: rtl ? rect.left + INSET_PX : rect.right - INSET_PX - HIT_PX },
+      y: { visible: y, length: end - start - bottom - INSET_PX * 2 - (x ? 8 : 0),
+        start: start + INSET_PX, cross: rtl ? rect.left + INSET_PX : rect.right - INSET_PX - HIT_PX },
       x: { visible: x, length: rect.width - INSET_PX * 2 - (y ? 8 : 0),
-        start: rect.left + INSET_PX, cross: rect.bottom - INSET_PX - HIT_PX },
+        start: rect.left + INSET_PX, cross: end - INSET_PX - HIT_PX },
     };
   }
 

@@ -14,7 +14,7 @@ import { useInterfaceLayout } from "@/lib/interface-layout";
 import { Children, cloneElement, isValidElement, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, Copy, Download, Expand, Maximize2, Search, SlidersHorizontal, Table2, WrapText, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, Copy, Download, Expand, Maximize2, Search, SlidersHorizontal, Table2, WrapText, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
@@ -79,6 +79,7 @@ export interface TableModel {
 
 /** Tables with more rows than this get a filter box. */
 export const FILTER_THRESHOLD = 8;
+const LONG_TABLE_ROWS = 80;
 
 interface HastLike {
   type?: string;
@@ -222,7 +223,8 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   const query = !large && draft.zones.tableTools.hidden.includes("filter") ? "" : filter;
   const { copied, copy } = useCopyFeedback();
   const scroll = useTableScrollFade();
-  // The floating tools sit under the column titles, however tall they are.
+  // Floating tools, keyboard scrolling and the hidden-column marks need the sticky titles' height.
+  const measureHead = revealTools || large || model.rows.length > LONG_TABLE_ROWS || scroll.edges.left || scroll.edges.right;
   const headRow = useRef<HTMLTableRowElement>(null);
   // Keep rows still between pressing a link and releasing it, even though
   // the empty filter loses focus on pointer down (#10175).
@@ -230,14 +232,14 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   const [headHeight, setHeadHeight] = useState(0);
   useEffect(() => {
     const row = headRow.current;
-    if (!revealTools || !row) return;
+    if (!measureHead || !row) return;
     const measure = () => setHeadHeight(row.offsetHeight);
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(row);
     return () => observer.disconnect();
-  }, [revealTools]);
+  }, [measureHead]);
   const width = model.header.length;
   const texts = useMemo(() => model.rows.map((row) => row.text), [model]);
   const numeric = useMemo(() => numericColumns(texts, width), [texts, width]);
@@ -263,7 +265,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
     return () => observer.disconnect();
   }, [scroll.ref]);
   // A short message table shares the bubble when its columns can sit at their floors. A long one keeps a scroll box.
-  const long = order.length > 80;
+  const long = order.length > LONG_TABLE_ROWS;
   const fit = fitsColumns({ wrap: true, virtual: long, minimums, available });
 
   return (
@@ -275,7 +277,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
         if (!event.currentTarget.contains(event.relatedTarget)) setToolsPinned(false);
       } : undefined}
       data-filtered={revealTools && query.trim() ? "" : undefined}
-      style={revealTools && headHeight ? { "--table-head-height": `${headHeight}px` } as CSSProperties : undefined}
+      style={measureHead && headHeight ? { "--table-head-height": `${headHeight}px` } as CSSProperties : undefined}
       className="group/table rich-table my-2 w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-lg border border-hairline/50 bg-panel text-ink">
       <div data-block-tools="" onFocus={revealTools ? (event) => {
         if (event.target.matches("input, :focus-visible")) setToolsPinned(true);
@@ -428,28 +430,41 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
             })}
             {order.length === 0 && (
               <tr>
-                <td colSpan={Math.max(1, width)} className="px-2.5 py-3 text-center text-[12px] text-ink-secondary">
-                  {t("rich.table.noMatch")}
+                <td colSpan={Math.max(1, width)} className="py-3 text-center text-[12px] text-ink-secondary">
+                  <span className="sticky left-0 block max-w-full px-2.5" style={{ width: available ?? undefined }}>
+                    {t("rich.table.noMatch")}
+                  </span>
                 </td>
               </tr>
             )}
           </tbody>
         </table>
         </div>
-        {scroll.edges.left && (
+        {(["left", "right"] as const).map((side) => scroll.edges[side] && (
           <div
+            key={side}
             aria-hidden="true"
-            data-table-fade="left"
-            className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-panel to-transparent"
+            data-table-fade={side}
+            className={cn(
+              "pointer-events-none absolute inset-y-0 w-8 from-panel to-transparent",
+              side === "left" ? "left-0 bg-gradient-to-r" : "right-0 bg-gradient-to-l",
+            )}
           />
-        )}
-        {scroll.edges.right && (
+        ))}
+        {/* The mark sits on the titles: over the rows it could hide a digit of a value. */}
+        {(["left", "right"] as const).map((side) => scroll.edges[side] && (
           <div
+            key={side}
             aria-hidden="true"
-            data-table-fade="right"
-            className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-panel to-transparent"
-          />
-        )}
+            data-table-more={side}
+            className={cn(
+              "pointer-events-none absolute top-0 z-[2] flex h-(--table-head-height) items-center bg-raised text-ink",
+              side === "left" ? "left-0" : "right-0",
+            )}
+          >
+            {side === "left" ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
+          </div>
+        ))}
       </div>
     </div>
     </div>
@@ -566,7 +581,7 @@ function TableViewport({ columns, rows, order, name, wrap, large, sort, onSort, 
     observer.observe(heading.current);
     return () => observer.disconnect();
   }, []);
-  const virtual = order.length > 80;
+  const virtual = order.length > LONG_TABLE_ROWS;
   const minimums = useMemo(() => columnMinimums(columns.map((column) => column.text), rows.map((row) => row.map((cell) => cell.text))), [columns, rows]);
   const [available, setAvailable] = useState<number | null>(null);
   useEffect(() => {

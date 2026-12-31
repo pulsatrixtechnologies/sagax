@@ -89,9 +89,10 @@ function expectStill(before: Geometry, after: Geometry, name: string) {
   expect.soft(after.editor, name).toEqual(before.editor);
 }
 
-/** The place of every element of the app. What the mode draws over it is left out. */
+/** The place of every element of the app. What the mode draws over it is left out, and the
+ * empty marks (no box) of what the page does not draw now. */
 function everything() {
-  const own = "[data-ui-customize-chrome], [data-ui-customize-bar], [data-ui-customize-line], [data-ui-customize-menu], [data-composer-drop], script, style";
+  const own = "[data-ui-customize-chrome], [data-ui-customize-bar], [data-ui-customize-line], [data-ui-customize-menu], [data-composer-drop], [data-ui-movable]:empty, script, style";
   return [...document.body.querySelectorAll("*")].filter(node => !node.closest(own)).map(node => {
     const { x, y, width, height } = node.getBoundingClientRect();
     return `${node.tagName} ${[x, y, width, height].map(value => Math.round(value * 10) / 10)}`;
@@ -398,7 +399,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
       return [await gap(), await thread.evaluate(node => node.scrollHeight) - height];
     }, { timeout: 8000 }).toEqual([above, 0]);
     /** What a server does to the conversation (src/gallery/desktop-top.tsx). */
-    const drive = (detail: { send?: string; write?: string; offline?: boolean; find?: { messageId: string; matchText?: string } }) =>
+    const drive = (detail: { send?: string; write?: string; find?: { messageId: string; matchText?: string } }) =>
       page.evaluate(detail => { window.dispatchEvent(new CustomEvent("gallery-thread", { detail })); }, detail);
     return { thread, scroll, still, gap, enter, rest, drive };
   }
@@ -614,7 +615,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
       const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
       try {
         await loadGallery(page, `${base}&layout=${layout}&skin=pulsatrix-light&longThread=40`);
-        const { thread, still, enter, rest, drive } = reader(page);
+        const { thread, still, enter, rest } = reader(page);
         const notice = page.locator(".chat-banners > *").first();
         for (const offline of [true, false]) {
           await rest(700);
@@ -625,7 +626,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
             row.id = "read-here";
             return row.getBoundingClientRect().top;
           });
-          await drive({ offline });
+          await page.context().setOffline(offline);
           await notice.waitFor({ state: offline ? "visible" : "detached" });
           await still();
           await page.locator(cancel).click();
@@ -650,17 +651,15 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
       it(`leaves the pinned bar and a notice readable and in reach: ${layout} ${width}`, async () => {
         const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
         try {
-          await loadGallery(page, `${base}&layout=${layout}&longThread&pin`);
-          const { enter, drive } = reader(page);
-          await drive({ offline: true });
+          await loadGallery(page, `${base}&layout=${layout}&pin`);
+          const { enter } = reader(page);
+          await page.context().setOffline(true);
           const rows = page.locator(".chat-banners > *");
           await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(2);
           await nextPaint(page);
           const before = await page.evaluate(everything);
           await enter();
-          await page.locator("[data-drawer-button], [data-composer-box]").first().waitFor({ state: "attached" });
           expect(await page.evaluate(everything)).toEqual(before);
-          await page.keyboard.press("Tab");
           // The bar that opened with the mode is beside the element pointed at: close it to read the page.
           await page.evaluate(() => document.querySelector<HTMLElement>("[data-ui-customize-grip]")?.focus());
           await page.keyboard.press("Escape");
@@ -853,7 +852,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
             expectStill(before, after, name);
             // Not one element of the app moves on the way in, nor when one is set.
             expect.soft(after.all, name).toEqual(before.all);
-            await setElement(page, page.locator('[data-ui-movable="plus"] [data-ui-target]').first(), "plus");
+            await setElement(page, page.locator('[data-ui-movable="plus"] [data-composer-plus]').first(), "plus");
             expect.soft((await snapshot("set")).all, name).toEqual(before.all);
             expect.soft(after.height, name).toBeLessThanOrEqual(height * 0.4);
             expect.soft(after.bottom, name).toBeLessThanOrEqual(Math.min(after.bar, after.account));

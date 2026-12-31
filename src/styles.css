@@ -4152,6 +4152,11 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 /* A frame inside an element, or a control that is off, lets the press reach the mode. */
 :root[data-ui-customize="1"] [data-ui-edit] :is(iframe, :disabled) { pointer-events: none; }
 :root[data-ui-dragging] * { cursor: grabbing !important; }
+/* The trays let a drag reach what they stand over. */
+:root[data-ui-dragging] [data-ui-customize-chrome] {
+  opacity: 0.25;
+  & * { pointer-events: none !important; }
+}
 /* The gesture landed on a zone's own surface, not on one of its elements: the
    zone takes the same edge, drawn inside so a full-page zone never overflows. */
 [data-ui-customize="1"] [data-ui-customize-zone][data-ui-zone-selected=""] {

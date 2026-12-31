@@ -127,19 +127,14 @@ export function UiCustomizeChrome() {
     if (!node || dialog) return;
     // Follow the composer as the draft grows. Only the portal moves.
     const align = () => {
-      const bar = document.querySelector('[data-composer-drop="above"], [data-composer-box]')?.getBoundingClientRect();
+      const box = document.querySelector("[data-composer-box]")?.getBoundingClientRect();
       const foot = document.querySelector("[data-sidebar-foot]")?.getBoundingClientRect();
       // The home composer sits in the middle with a greeting above it.
       // Use the free space below it instead of covering the greeting.
       const home = document.querySelector("[data-home-above]");
-      const target = document.querySelector<HTMLElement>('[data-composer-drop="above"]:has(> span:only-child)');
-      if (target) {
-        // Clear the actual greeting height, including a name that wraps.
-        target.style.bottom = home ? `calc(100% + ${home.getBoundingClientRect().height + 26}px)` : "";
-      }
       // Always leave the line where "Jump to latest" shows, at its tallest on
-      // touch: the trays then stay put when the button comes and goes.
-      const top = Math.min(!home && bar?.height ? bar.top - 60 : innerHeight, foot?.height ? foot.top : innerHeight);
+      // touch, and the plan's free place above the box: the trays then stay put when the button comes and goes.
+      const top = Math.min(!home && box?.height ? box.top - 92 : innerHeight, foot?.height ? foot.top : innerHeight);
       node.style.bottom = atTop ? "auto" : `${Math.max(0, Math.min(innerHeight * 0.6, innerHeight - top))}px`;
       node.style.top = atTop ? "0.75rem" : "auto";
     };

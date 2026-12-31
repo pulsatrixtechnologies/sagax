@@ -21,7 +21,7 @@ import { useUiCustomize } from "./UiCustomizeMode";
 /** What belongs to the mode itself answers its own events. */
 const OWN = "[data-ui-customize-bar], [data-ui-customize-toolbar], [data-ui-customize-hidden], [data-ui-customize-menu], [data-confirm-dialog], [role='alertdialog']";
 const DRAG_PX = 5;
-const EDGE_PX = 44;
+const EDGE_PX = 64;
 const GAP = 8;
 
 type Press = { node: HTMLElement | null; x: number; y: number; id: number; again: boolean; drags: boolean };
@@ -87,6 +87,8 @@ export function UiCustomizeTargets({ host, onUndrawn }: { host: Element; onUndra
   const anchor = useRef<{ node: HTMLElement; panes: Element[]; at: DOMRect | null } | null>(null);
   const drag = useRef<{ spec: MovableSpec; x: number; y: number; drop: Drop | null } | null>(null);
   const [, drew] = useState(0);
+  /** The keyboard asked for the bar: it goes in as soon as the bar has its place. */
+  const enter = useRef(false);
   const { selected } = api;
   const id = selected?.id ?? null;
   const zoneId = selected?.zoneId;
@@ -97,6 +99,7 @@ export function UiCustomizeTargets({ host, onUndrawn }: { host: Element; onUndra
 
   const pick = useCallback((node: HTMLElement | null) => {
     const spec = specOf(node);
+    enter.current = false;
     hold(spec ? node : null);
     latest.current.select(spec ? { zoneId: spec.zoneId, id: spec.id } : null);
   }, [hold]);
@@ -185,10 +188,17 @@ export function UiCustomizeTargets({ host, onUndrawn }: { host: Element; onUndra
       const spot = shown && placeBar(shown, { width: node.offsetWidth, height: node.offsetHeight }, { width: innerWidth, height: innerHeight },
         [...document.querySelectorAll("[data-ui-customize-chrome] > *")].map((tray) => tray.getBoundingClientRect()));
       const next = `${show}${spot?.left},${spot?.top}`;
-      if (next === last) return;
-      last = next;
-      node.style.visibility = show ? "" : "hidden";
-      if (spot) node.style.translate = `${Math.round(spot.left)}px ${Math.round(spot.top)}px`;
+      if (next !== last) {
+        last = next;
+        node.style.visibility = show ? "" : "hidden";
+        if (spot) node.style.translate = `${Math.round(spot.left)}px ${Math.round(spot.top)}px`;
+      }
+      if (enter.current && show && node.dataset.uiCustomizeBar === said?.id) {
+        // Reduced motion gives every property a brief transition: it can take a frame to be there.
+        const first = node.querySelector("button");
+        first?.focus();
+        enter.current = first !== null && document.activeElement !== first;
+      }
     };
     place();
     return () => cancelAnimationFrame(frame);
@@ -338,7 +348,7 @@ export function UiCustomizeTargets({ host, onUndrawn }: { host: Element; onUndra
       event.stopPropagation();
       if (event.key === "Enter" || event.key === " ") {
         pick(node);
-        requestAnimationFrame(() => bar.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus());
+        enter.current = true;
       } else if (event.key.startsWith("Arrow")) {
         step(spec, event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1, event.key === "ArrowLeft" || event.key === "ArrowRight", true);
       } else if ((event.key === "Delete" || event.key === "Backspace") && canHide(spec)) conceal(node, spec);

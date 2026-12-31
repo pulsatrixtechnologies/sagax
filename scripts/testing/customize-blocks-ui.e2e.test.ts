@@ -27,14 +27,15 @@ const PAGES = {
 } as const;
 /** The last block each page draws. */
 const READY = {
-  project: "[data-project-tab]", achievements: "[data-achievement-category]", sync: '[data-ui-movable="syncOptions"]', panel: "[data-bot-panel-sections] [data-ui-movable]",
+  project: "[data-project-tab]", achievements: "[data-achievement-category]", sync: '[data-ui-movable="syncOptions"]', panel: "[data-bot-panel-buttons] [data-ui-movable]",
 } as const;
 const LAYOUTS = ["sagax", "grok", "claude", "dots"] as const;
 const SIZES = [[1440, 900], [768, 1024], [390, 844]] as const;
 
-/** The place of every element of the page, without what the mode draws over it. */
+/** The place of every element of the page, without what the mode draws over
+ * it nor the empty marks (no box) of what the page does not draw now. */
 function everything() {
-  const own = "[data-ui-customize-chrome], [data-ui-customize-bar], [data-ui-customize-line], [data-ui-customize-menu], script, style";
+  const own = "[data-ui-customize-chrome], [data-ui-customize-bar], [data-ui-customize-line], [data-ui-customize-menu], [data-ui-movable]:empty, script, style";
   return [...document.body.querySelectorAll("*")].filter((node) => !node.closest(own)).map((node) => {
     const { x, y, width, height } = node.getBoundingClientRect();
     return `${node.tagName} ${node.closest("[data-ui-movable]")?.getAttribute("data-ui-movable") ?? ""} ${[x, y, width, height].map((value) => Math.round(value * 10) / 10)}`;
@@ -78,7 +79,7 @@ suite("Customize on the pages made of blocks", () => {
   }
   /** Right click on the first element that answers it, as a person does. */
   async function enter(page: Page) {
-    const spots = await page.locator("main [data-ui-movable], [data-gallery-blocks] [data-ui-movable], [data-bot-panel-sections] [data-ui-movable]").evaluateAll((nodes) => nodes.flatMap((node) => {
+    const spots = await page.locator("main [data-ui-movable], [data-gallery-blocks] [data-ui-movable], [data-bot-panel-buttons] [data-ui-movable]").evaluateAll((nodes) => nodes.flatMap((node) => {
       const box = node.getBoundingClientRect().width ? node : node.firstElementChild;
       const r = box?.getBoundingClientRect();
       return r?.width && r.top >= 0 && r.top + 8 < innerHeight ? [[r.left + 6, r.top + 6]] : [];
@@ -158,6 +159,9 @@ suite("Customize on the pages made of blocks", () => {
           const at = await order(page, pair);
           await block(page, from).scrollIntoViewIfNeeded();
           await block(page, from).click({ position: { x: 4, y: 4 } });
+          await settle(page);
+          // One column: another card stands at that corner, and a second touch selects the block around it.
+          if (!(await bar(page, from).isVisible())) await block(page, from).click({ position: { x: 4, y: 4 } });
           await bar(page, from).waitFor();
           await settle(page);
           const grip = (await bar(page, from).locator("[data-ui-customize-grip]").boundingBox())!;
@@ -167,7 +171,7 @@ suite("Customize on the pages made of blocks", () => {
           // Near the foot of the window the page goes on by itself: aim again until it holds.
           await expect.poll(async () => {
             const box = (await block(page, to).boundingBox())!;
-            await page.mouse.move(box.x + 6, Math.min(Math.max(box.y + 6, 60), size[1] - 60));
+            await page.mouse.move(box.x + 6, Math.min(Math.max(box.y + 6, 60), size[1] - 40));
             await settle(page);
             return page.locator("[data-ui-customize-line]").isVisible();
           }).toBe(true);

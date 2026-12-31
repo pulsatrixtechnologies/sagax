@@ -290,9 +290,12 @@ export function useCustomizeMenu(
   // The hook measures after every render, including when page actions load.
   useMenuInWindow(menuRef, menu);
 
+  // Once per opening, told by its place: a caller may build `menu` anew on every
+  // render, and a render must not take the focus back from the person's row (#11471).
+  const openedAt = menu ? `${menu.left},${menu.top}` : null;
   useLayoutEffect(() => {
-    if (menu && opener) focusFirstMenuItem(menuRef.current);
-  }, [menu, opener]);
+    if (openedAt && opener) focusFirstMenuItem(menuRef.current);
+  }, [openedAt, opener]);
 
   const onlyCustomize = !actions;
   useEffect(() => {

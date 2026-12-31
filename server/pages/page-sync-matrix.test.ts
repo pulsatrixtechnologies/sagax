@@ -14,30 +14,34 @@ import { PageSyncJob } from "./page-sync-job.ts";
 const disk = vi.hoisted(() => ({ root: "/page-sync-matrix/", files: new Map<string, string | Buffer>(), writes: 0 }));
 vi.mock("node:fs", async original => {
   const real = await original<typeof import("node:fs")>();
-  const inside = (path: unknown): path is string => typeof path === "string" && path.startsWith(disk.root);
+  // Windows joins with backslashes and may name a drive: one spelling for both.
+  const key = (path: string) => path.replaceAll("\\", "/").replace(/^[A-Za-z]:/, "");
+  const inside = (path: unknown): path is string => typeof path === "string" && key(path).startsWith(disk.root);
   const absent = () => Object.assign(Error("ENOENT"), { code: "ENOENT" });
   const fake = {
-    existsSync: (path: string) => inside(path) ? disk.files.has(path) : real.existsSync(path),
+    existsSync: (path: string) => inside(path) ? disk.files.has(key(path)) : real.existsSync(path),
     mkdirSync: (path: string, options: object) => inside(path) ? undefined : real.mkdirSync(path, options),
     writeFileSync: (path: string, data: string, options: object) => {
       if (!inside(path)) return real.writeFileSync(path, data, options);
       disk.writes++;
-      disk.files.set(path, data);
+      disk.files.set(key(path), data);
     },
     readFileSync: (path: string, encoding: "utf8") => {
       if (!inside(path)) return real.readFileSync(path, encoding);
-      const data = disk.files.get(path);
+      const data = disk.files.get(key(path));
       if (data === undefined) throw absent();
       return data;
     },
     statSync: (path: string) => {
       if (!inside(path)) return real.statSync(path);
-      if (!disk.files.has(path)) throw absent();
-      return { mtimeMs: disk.writes, size: disk.files.get(path)!.length, ino: 1 };
+      const data = disk.files.get(key(path));
+      if (data === undefined) throw absent();
+      return { mtimeMs: disk.writes, size: data.length, ino: 1 };
     },
     rmSync: (path: string, options: object) => {
       if (!inside(path)) return real.rmSync(path, options);
-      for (const name of disk.files.keys()) if (name === path || name.startsWith(path + "/")) disk.files.delete(name);
+      const gone = key(path);
+      for (const name of disk.files.keys()) if (name === gone || name.startsWith(gone + "/")) disk.files.delete(name);
     },
   };
   return { ...real, ...fake, default: { ...real, ...fake } };

@@ -332,7 +332,9 @@ describe("Coding branches: on the bot's own computer", () => {
     git(seed, "add", "."); git(seed, "commit", "-m", "first"); git(seed, "push", "origin", "main");
     localRepo = join(dir, `bot-wt-${tag}`);
     git(dir, "clone", botRemote, localRepo);
-    botRepo = shellDirectory(localRepo);
+    // Named from git's own spelling, like the output mapped below: Git's shell
+    // on Windows has two names for one temporary folder (#11421).
+    botRepo = shellDirectory(git(localRepo, "rev-parse", "--show-toplevel"));
     git(localRepo, "checkout", "-b", "feat/on-bot");
     writeFileSync(join(localRepo, "x.ts"), "export const x = 1;\n");
   });

@@ -112,6 +112,12 @@ export class PendingErasures {
     this.save(people, [...new Set([...this.keys(), person])]);
   }
 
+  /** Their earlier content keys are gone. A deletion of theirs that started since is not: it keeps what it read. */
+  keysGone(person: string): void {
+    const keys = this.keys();
+    if (keys.includes(person)) this.save(this.all(), keys.filter((id) => id !== person));
+  }
+
   /** The people whose deletion started and has more than their keys left. */
   people(): string[] {
     return Object.keys(this.all());

@@ -409,9 +409,10 @@ own key goes with it.
 A key is destroyed only after everything that stays has left it, on the disk:
 the lines, memory or uploads of someone else are re-sealed first. When their
 key and the workspace's are both closed, or the file cannot be written, the
-key is kept and the deletion is not complete (`eraseContentOwner` answers
-`waiting`): the request answers `account_deletion_pending` and the person stays
-in `account-erasures.json`. A row or a queued follow-up of someone else's
+key is kept (`eraseContentOwner` answers `waiting`) and the person is named in
+`account-erasures.json`. With nothing else left to erase, the deletion answers
+done: the provider's push gets `purged`, the app `keysWaiting: true`, and the
+server's log says that keys wait. A row or a queued follow-up of someone else's
 conversation holds its key the same way.
 
 A kept key is set aside (`content_keys.aside`): it opens what it sealed and

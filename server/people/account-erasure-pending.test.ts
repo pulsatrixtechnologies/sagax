@@ -100,7 +100,13 @@ describe("the ids of an account deletion that is not complete", () => {
     // deleted again: what the earlier deletion read is not theirs any more, and this one is whole again
     expect(pending.remember("p1", { ...none, ownedBotIds: ["b7"] }).ownedBotIds).toEqual(["b7"]);
     expect([pending.people(), pending.keys()]).toEqual([["p1"], ["p1"]]);
+    // the earlier keys go: the new deletion keeps what it read
+    pending.keysGone("p1");
+    expect([pending.people(), pending.keys(), pending.remember("p1", none).ownedBotIds]).toEqual([["p1"], [], ["b7"]]);
     pending.done("p1");
+    expect(existsSync(file())).toBe(false);
+    pending.onlyKeysLeft("p1");
+    pending.keysGone("p1");
     expect(existsSync(file())).toBe(false);
   });
 

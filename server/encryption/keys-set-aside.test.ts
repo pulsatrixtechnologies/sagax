@@ -21,7 +21,9 @@ import { ContentKeyring, ensureContentKeySchema, localKekProvider, WORKSPACE_OWN
 
 /** What the deletion's other places answer: the ones that could not be erased. */
 let placesLeft: string[] = [];
-vi.mock("../people/account-erasure.ts", async (original) => ({ ...(await original() as object), erasePersonPlaces: async () => [...placesLeft] }));
+/** The conversations each try asked those places to erase. */
+let placesAsked: string[][] = [];
+vi.mock("../people/account-erasure.ts", async (original) => ({ ...(await original() as object), erasePersonPlaces: async (given: { threadIds: Set<string> }) => { placesAsked.push([...given.threadIds]); return [...placesLeft]; } }));
 
 let owners: Record<string, { owner: string; confidential: boolean }> = {};
 let botOwners: Record<string, string> = {};
@@ -69,6 +71,7 @@ beforeEach(async () => {
   resetAtRestState();
   setAtRestGrace(0);
   placesLeft = [];
+  placesAsked = [];
   owners = { t1: { owner: "p1", confidential: false }, t2: { owner: "p1", confidential: false } };
   botOwners = { b1: "p1" };
   configure();
@@ -83,26 +86,30 @@ afterEach(async () => {
   delete process.env.SAGAX_MCP_OAUTH_KEY;
 });
 
+/** The servers of before: a pass asks nothing of them any more. */
+let stopped = () => {};
 /** The server's own deletion steps over this test's roster: b1 and t1 are p1's, t2 is on someone else's bot. */
 function deletion() {
   const anything: unknown = new Proxy(() => undefined, { get: (_target, name) => (name === "then" || name === Symbol.iterator ? undefined : anything), apply: () => undefined });
   const person: { erasedAt?: number } = {};
   const given: Record<string, unknown> = {
     DATA_DIR, eraseContentOwner, userSandbox: undefined, personErasures: new Map(), reportBackgroundError: vi.fn(),
-    store: { get bots() { return Object.keys(botOwners).map((id) => ({ id })); }, tasks: (botId: string) => (botId === "b1" && owners.t1 ? [{ threadId: "t1", ownerPrincipalId: "p1" }] : []), isConfidentialThread: () => false, bot: () => undefined },
+    store: { get bots() { return Object.keys(botOwners).map((id) => ({ id })); }, tasks: (botId: string) => { const own = { b1: "t1", b7: "t7" }[botId]; return own && owners[own] ? [{ threadId: own, ownerPrincipalId: "p1" }] : []; }, isConfidentialThread: () => false, bot: () => undefined },
     recordedBotOwner: (bot: { id: string }) => botOwners[bot.id],
     confidentialThreadAttachments: () => [], threadEngineKeys: () => [], stagedFilesOfThread: () => [], personalBrowserProfileIds: () => [], personToolServers: () => [],
-    deleteBotWithLifecycle: async (id: string) => { delete botOwners[id]; if (id === "b1") delete owners.t1; return { status: 200 }; },
+    deleteBotWithLifecycle: async (id: string) => { delete botOwners[id]; if (id === "b1") delete owners.t1; if (id === "b7") delete owners.t7; return { status: 200 }; },
     planPersonThreadErasure: () => ({ folders: [], attachments: [], files: [] }), sessions: { list: () => [] },
     principals: { byId: () => person, erase: () => { person.erasedAt ??= 1; }, eraseMergedInto: () => undefined, list: () => [] },
     personStores: () => anything,
   };
+  stopped();
+  stopped = () => { given.personErasures = { has: () => true }; };
   const host = new Proxy(given, { get: (target, name: string) => (name in target ? target[name] : anything) });
-  const now = createErasePersonDataNow(() => host) as (id: string) => Promise<unknown>;
-  const erase = vi.fn((id: string) => now(id).then(() => "complete", (error: Error) => error.message));
+  const now = createErasePersonDataNow(() => host) as (id: string) => Promise<{ keysWaiting?: true }>;
+  const erase = vi.fn((id: string) => now(id).then((done) => (done.keysWaiting ? "complete, keys waiting" : "complete"), (error: Error) => error.message));
   given.deletePersonData = erase;
   const start = () => createPersonStores(() => host, () => ({}) as never).eraseAccountsAlreadyErased();
-  return { person, erase, start, host: given as unknown as Parameters<typeof personGone>[0] };
+  return { person, erase, start, given, host: given as unknown as Parameters<typeof personGone>[0] };
 }
 /** p1's deletion while p2, who has t2 now, has no key open: only p1's key is left to destroy. */
 async function waitingDeletion(autoMigrate = false) {
@@ -114,7 +121,7 @@ async function waitingDeletion(autoMigrate = false) {
   contentOwnerChanged(["t2"]);
   const steps = deletion();
   await steps.start();
-  expect(await steps.erase("p1")).toMatch(/not erased: content-keys\)/);
+  expect(await steps.erase("p1")).toBe("complete, keys waiting");
   return steps;
 }
 const pending = () => new PendingErasures(DATA_DIR);
@@ -174,6 +181,73 @@ describe("a person erased while their key has to wait, then back", () => {
     expect(await erase("p1")).toBe("complete");
     expect([botOwners, contentKeysOf("p1"), pending().keys()]).toEqual([{}, false, []]);
   });
+
+  /** They came back, made a bot and a conversation, and the other keys open now. */
+  async function backAgain(person: { erasedAt?: number }) {
+    delete person.erasedAt;
+    botOwners.b7 = "p1";
+    owners.t7 = { owner: "p1", confidential: false };
+    await made("p1");
+  }
+  async function keysGo() {
+    refused.clear();
+    await unlockContentKeys();
+    await runAtRestMigration({ sliceMs: Infinity });
+    await runAtRestMigration({ sliceMs: Infinity });
+    expect([contentKeysOf("p1", true), pending().keys()]).toEqual([false, []]);
+  }
+
+  it("keeps a second deletion that stopped, once the earlier keys are gone, and the next start finishes it", async () => {
+    const { person, erase, given } = await waitingDeletion();
+    await backAgain(person);
+    given.deleteBotWithLifecycle = async () => { throw new Error("disk full"); };
+    expect(await erase("p1")).toBe("disk full");
+    await keysGo();
+    expect([pending().people(), "b7" in botOwners]).toEqual([["p1"], true]);
+    const next = deletion();
+    await next.start();
+    expect(next.erase).toHaveBeenCalledTimes(1);
+    expect([botOwners, pending().people(), existsSync(join(DATA_DIR, "account-erasures.json"))]).toEqual([{}, [], false]);
+  });
+
+  it.each(["in the same process", "at the next start"])("runs a second deletion that something else stopped again with its conversations, %s", async (when) => {
+    const { person, erase } = await waitingDeletion();
+    await backAgain(person);
+    placesLeft = ["uploads"];
+    expect(await erase("p1")).toMatch(/not erased: uploads, content-keys\)/);
+    if (when === "in the same process") placesLeft = [];
+    placesAsked = [];
+    await keysGo();
+    if (when === "at the next start") {
+      await vi.waitFor(() => expect(placesAsked).toEqual([["t7"]]));
+      await vi.waitFor(() => expect(erase).toHaveBeenCalledTimes(3));
+      expect(pending().people()).toEqual(["p1"]);
+      placesLeft = [];
+      placesAsked = [];
+      const next = deletion();
+      await next.start();
+    }
+    await vi.waitFor(() => expect(pending().people()).toEqual([]));
+    expect(placesAsked).toEqual([["t7"]]);
+  });
+
+  it("answers the provider's notice as done while the keys wait, and a later notice erases what they made since", async () => {
+    decide("t2", "meadow");
+    await flushDecisionLog(DATA_DIR);
+    await restart([WORKSPACE_OWNER, "p2"]);
+    owners.t2 = { owner: "p2", confidential: false };
+    contentOwnerChanged(["t2"]);
+    const { person, given } = deletion();
+    const notice = createErasePersonDataNow(() => new Proxy(given, { get: (target, name: string) => (name in target ? target[name] : (given.personStores as () => unknown)()) })) as (id: string) => Promise<unknown>;
+    expect(await notice("p1")).toEqual({ bots: 1, threads: 0, keysWaiting: true });
+    // the wait is in the server's log, and names nobody
+    const logged = vi.mocked(given.reportBackgroundError as (error: Error) => void).mock.calls.map(([error]) => error.message);
+    expect(logged).toEqual([expect.stringMatching(/content-keys/)]);
+    expect(logged[0]).not.toContain("p1");
+    await backAgain(person);
+    expect(await notice("p1")).toMatchObject({ bots: 1, keysWaiting: true });
+    expect([botOwners, pending().people(), pending().keys()]).toEqual([{}, [], ["p1"]]);
+  });
 });
 
 it("a deletion that something else stopped runs again whole at the next start", async () => {
@@ -198,7 +272,7 @@ it("does not go round while an erasure waits: no change is announced, the logs a
   owners.t2 = { owner: "p2", confidential: false };
   const steps = deletion();
   await steps.start();
-  expect(await steps.erase("p1")).toMatch(/content-keys/);
+  expect(await steps.erase("p1")).toBe("complete, keys waiting");
   await new Promise((resolve) => setTimeout(resolve, 300)); // the pass the erasure itself asked for
   let told = 0;
   let tried = 0;

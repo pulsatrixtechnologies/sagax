@@ -16,7 +16,7 @@ export type Host = Record<string, any>;
 export const keysWaiting = new Set<string>();
 
 export function createErasePersonDataNow(getHost: () => Host): any {
-async function erasePersonDataNow(principalId: string): Promise<{ bots: number; threads: number }> {
+async function erasePersonDataNow(principalId: string): Promise<{ bots: number; threads: number; keysWaiting?: true }> {
   const host = getHost();
   const person = principalId.trim().toLowerCase();
   let bots = 0;
@@ -102,7 +102,7 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
   try { host.credentialVault.drop(person); } catch (error) { console.warn(`account deletion: credential vault not removed: ${String(error)}`); }
   // their content keys: whatever is still sealed under them never opens again
   // (the inventory below removes the files themselves)
-  // A key someone else's lines are still under waits for them to take another: the deletion is not complete until then
+  // A key someone else's lines are still under waits for them to take another: destroyKeysSetAside finishes
   let keysLeft = false;
   let keysFailed = false;
   await readKeysBeforeErase(person).catch(() => undefined);
@@ -158,11 +158,15 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
   const keysAside = contentKeysOf(person, true);
   // a pass may have finished them since
   if (keysLeft && !keysAside && !keysFailed) { keysLeft = false; keysWaiting.delete(person); }
-  if (keysLeft) {
-    // everything else is gone: from here on only the keys set aside are left, whatever they make if they come back
-    if (!botsLeft && !failed.length && keysAside) { pending.onlyKeysLeft(person); keysWaiting.delete(person); }
-    failed.push("content-keys");
+  if (keysLeft && keysAside && !botsLeft && !failed.length) {
+    // everything else is gone: from here on only the keys set aside are left, whatever they make if they come back.
+    // The answer is done, and says so: asked again, a deletion would only take what they made since
+    pending.onlyKeysLeft(person);
+    keysWaiting.delete(person);
+    host.reportBackgroundError(new Error("account deletion: only content keys are left to destroy (content-keys); it is tried again"));
+    return { bots, threads, keysWaiting: true };
   }
+  if (keysLeft) failed.push("content-keys");
   if (botsLeft || failed.length) {
     throw new Error(`account deletion is not complete (${botsLeft} bot(s) kept, not erased: ${failed.join(", ") || "none"}); it is tried again`);
   }

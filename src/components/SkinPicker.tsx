@@ -16,7 +16,7 @@
 // wears them and opens their editor (CustomColourEditor.tsx) under it.
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, Monitor, Moon, Sun } from "lucide-react";
+import { Check } from "lucide-react";
 import { applySkinDepth, applySkinTexture, chooseSkin, prefersDarkScheme, readSkin, readSkinDepth, readSkinTexture, readSkinTint, SKIN_IDS, type SkinId } from "@/lib/skins";
 import { customKindOf, parseCustomTint, type CustomKind, type CustomTint } from "@/lib/custom-tint";
 import { customTintFor, readRememberedCustom, rememberCustom } from "@/lib/custom-colours";
@@ -53,7 +53,6 @@ import {
 import { readRetroUnlocked } from "@/lib/retro98";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { ChoiceTiles } from "./settings/ChoiceTiles";
 import { SettingsChoiceBlocks } from "./settings/SettingsChoiceBlocks";
 import { SegmentedChoice } from "./SegmentedChoice";
 import { CompactRow, DescribedRow, PillSelect } from "./SettingsPrimitives";
@@ -128,6 +127,7 @@ const studio = findFamily("studio")!;
 const classic = findVariant(studio, "basic")!;
 
 const MODES: readonly SkinModeChoice[] = ["light", "dark", "auto"];
+const REFERENCE_MODES: readonly SkinModeChoice[] = ["auto", "light", "dark"];
 /** The swatch rows, in order; a family shows the ones it has variants in. */
 const GROUPS: readonly SkinVariantGroup[] = ["color", "duo", "ambiance", "edition"];
 
@@ -256,6 +256,7 @@ export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showF
   /** Family tiles; false when Customize already sits under the main picker. */
   showFamilies?: boolean;
 } = {}) {
+  const referenceRows = useInterfaceLayout().settingsChoices === "rows";
   const { skin: active, tint: activeTint, auto } = useSkinState();
   const place = placeOfSkin(active, activeTint);
   const selection = appearance ? appearance.selected(place.family.id) : place.family.id;
@@ -284,32 +285,17 @@ export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showF
     rerender((n) => n + 1);
   };
 
-  const tiles = useInterfaceLayout().settingsChoices === "tiles";
-  if (only === "mode" && tiles && place.family.id !== "retro98") {
-    // `mode` is the menu's value (followsSystem on every render). A default
-    // nobody chose stays on System, and wear() re-renders when that choice
-    // keeps the same stamped skin.
-    const icons = { auto: Monitor, light: Sun, dark: Moon };
-    return <ChoiceTiles<SkinModeChoice> rowId="skinMode" label={t("settings.theme.mode")} value={mode}
-      onChange={next => wear(place.family, place.variant, next)}
-      options={(["auto", "light", "dark"] as const).map(value => {
-        const Icon = icons[value];
-        return {
-          value, icon: <Icon aria-hidden="true" size={22} />,
-          label: value === "auto" ? t("settings.general.system") : t(`settings.skin.mode.${value}`),
-          disabled: value === "auto" ? !canFollowSystem(place.variant) : !schemesOf(place.variant).includes(value),
-        };
-      })} />;
-  }
+  // The Grok Bot layout names this row and its values, and orders them, as its reference does (#11365).
+  const reference = only === "mode" && referenceRows;
   const modeRow = only !== "themes" && place.family.id !== "retro98" && (
-    <CompactRow label={t("settings.theme.mode")} rowId="skinMode">
+    <CompactRow label={t(reference ? "settings.theme.title" : "settings.theme.mode")} rowId="skinMode" keywords={reference ? t("settings.theme.mode") : undefined}>
       <PillSelect<SkinModeChoice>
         value={mode}
-        ariaLabel={t("settings.theme.mode")}
+        ariaLabel={t(reference ? "settings.theme.title" : "settings.theme.mode")}
         onChange={(next) => wear(place.family, place.variant, next)}
-        options={MODES.map((value) => ({
+        options={(reference ? REFERENCE_MODES : MODES).map((value) => ({
           value,
-          label: t(`settings.skin.mode.${value}`),
+          label: t(reference && value === "auto" ? "settings.theme.system" : `settings.skin.mode.${value}`),
           disabled: value === "auto" ? !canFollowSystem(place.variant) : !schemesOf(place.variant).includes(value),
         }))}
       />

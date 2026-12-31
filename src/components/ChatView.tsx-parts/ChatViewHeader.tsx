@@ -46,7 +46,7 @@ import { openScreenPanel, useScreenPanelOpen } from "@/lib/screen-panel";
 
 /** #9989: the room the Customize mode's title needs to stay readable (grip,
  * avatar, a dozen letters and Hide). With less than this between the start
- * slot and the controls, the title takes a second row. */
+ * slot and the controls, the controls scroll horizontally. */
 const TITLE_MIN_PX = 240;
 
 /** The header's zone as the window shows it: the Customize mode's draft
@@ -68,8 +68,8 @@ function clearTitleInsets(center: HTMLElement) {
 }
 /** #9989: the header's measuring effect, kept out of ChatViewHeader to
  * hold the function-size guard: publishes the call-bar column width, the
- * controls' reserve, and the title's second row and insets as the bar
- * resizes. Keep the normal flex slot when the controls wrap. */
+ * controls' reserve, and the title's available space and insets as the bar
+ * resizes. Keep the normal flex slot while customizing. */
 function useChatHeaderFit({
   headerRef,
   controlsRef,
@@ -111,7 +111,7 @@ function useChatHeaderFit({
       const controls = controlsRef.current;
       const reserve = controls ? Math.ceil(controls.getBoundingClientRect().width) + HEADER_CONTROLS_RESERVE_PAD_PX : 0;
       // Match ChatHeaderBar's centered 60% cap and reserve both edges
-      // symmetrically. Keep measuring the same controls in either row.
+      // symmetrically. Keep measuring the same controls even while they scroll.
       const left = Math.ceil(start?.getBoundingClientRect().width ?? 0) + HEADER_CONTROLS_RESERVE_PAD_PX;
       if (width > 0) {
         const center = Math.min(width * 0.6, width - 2 * Math.max(left, reserve));
@@ -123,10 +123,10 @@ function useChatHeaderFit({
       }
       // #9989: in Customize mode the title and the controls each wear a grip
       // and a Hide button. The title keeps a readable room beside them, or
-      // takes a second row of the bar when there is none.
+      // lets the controls scroll when there is none.
       const centerEl = element.querySelector<HTMLElement>("[data-chat-header-center]");
       if (!centerEl) return;
-      let secondRow = false;
+      let overflow = false;
       let insets: { left: number; right: number } | null = null;
       if (customizeActive && width > 0 && !hideName && centerEl.querySelector('[data-ui-movable="title"]')) {
         const style = getComputedStyle(element);
@@ -135,17 +135,19 @@ function useChatHeaderFit({
         // controls and the 8px gaps around the title leave.
         const room = width - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0)
           - startWidth - (reserve - HEADER_CONTROLS_RESERVE_PAD_PX) - 16;
-        secondRow = room < TITLE_MIN_PX;
+        // Once constrained, measure the full strip, not its visible slice.
+        const clipped = controls ? controls.scrollWidth - controls.clientWidth : 0;
+        overflow = room - clipped < TITLE_MIN_PX;
         // A centered pill has only twice the wider side's reserve taken off;
         // when that is too little but the interval is not, it takes the
         // interval. Below 30rem the pill is in flow and has it already.
-        if (!secondRow && centerEl.getAttribute("data-chat-header-align") === "center"
+        if (!overflow && centerEl.getAttribute("data-chat-header-align") === "center"
           && width >= 480 && width - 2 * Math.max(left, reserve) < TITLE_MIN_PX) {
           const barLeft = element.getBoundingClientRect().left;
           insets = { left: Math.ceil((start?.getBoundingClientRect().right ?? barLeft) - barLeft) + HEADER_CONTROLS_RESERVE_PAD_PX, right: reserve };
         }
       }
-      element.toggleAttribute("data-title-second-row", secondRow);
+      element.toggleAttribute("data-title-overflow", overflow);
       if (insets) {
         centerEl.style.left = `${insets.left}px`;
         centerEl.style.right = `${insets.right}px`;
@@ -178,7 +180,7 @@ function useChatHeaderFit({
       element.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
       slot.style.removeProperty("display");
       slot.style.removeProperty("height");
-      element.removeAttribute("data-title-second-row");
+      element.removeAttribute("data-title-overflow");
       const centerEl = element.querySelector<HTMLElement>("[data-chat-header-center]");
       if (centerEl) clearTitleInsets(centerEl);
     };

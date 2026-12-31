@@ -64,6 +64,7 @@ function geometry() {
   const editor = frame("[data-composer-box]");
   return {
     frames: { messages, field, conversation: frame("[data-transcript-viewport]"), editor, column: frame("[data-sidebar]"), account },
+    firstMessageClearance: messages[0]!.y - header.bottom,
     conversation: dock.top - header.bottom,
     bar: editor.y,
     account: account.y,
@@ -323,6 +324,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
             await enter();
             const after = await page.evaluate(geometry);
             expect.soft(after.frames, name).toEqual(before.frames);
+            expect.soft(after.firstMessageClearance, name).toBeGreaterThanOrEqual(0);
             await page.locator("[data-ui-customize-cancel]").click();
             const exit = await page.evaluate(geometry);
             expect.soft(exit.frames, name).toEqual(before.frames);
@@ -361,6 +363,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
             await waitForOverlay(page);
             const after = await snapshot("after");
             expect.soft(after.frames, name).toEqual(before.frames);
+            expect.soft(after.firstMessageClearance, name).toBeGreaterThanOrEqual(0);
             expect.soft(after.height, name).toBeLessThanOrEqual(height * 0.4);
             expect.soft(after.bottom, name).toBeLessThanOrEqual(Math.min(after.bar, after.account));
             const move = page.locator("[data-ui-customize-move]");

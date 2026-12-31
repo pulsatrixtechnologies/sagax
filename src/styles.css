@@ -4311,54 +4311,38 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   outline-offset: -2px;
 }
 
-/* #9989: in Customize mode, a conversation header with no readable room for
-   its title beside the controls gives the title a row of its own, on the chat
-   ground so no bubble passes under it (ChatViewHeader measures). */
-[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] {
-  flex-wrap: wrap;
-  /* Each row's outline stands 3px outside its box. 4px let the two edges
-     cross; 10px leaves a few pixels between them. */
-  row-gap: 10px;
-  height: auto !important;
-  background: var(--color-app);
+/* Keep a readable title and the action strip on one line. When they
+   cannot fit together, scroll the strip instead of covering messages. */
+[data-ui-customize="1"] [data-chat-header-bar] {
+  padding-block: 4px;
+  height: 56px;
+  & [data-dots-bar] > * { flex-shrink: 0; }
+  & [data-dots-thread-head] [data-ui-movable="dotsName"] { min-width: 0; }
+  & [data-chathead-controls] > * { flex-shrink: 0; }
 }
-[data-skin="pulsatrix-light"][data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] {
-  background: var(--color-sidebar);
-  color: var(--color-sidebar-ink);
+[data-ui-customize="1"] [data-chat-header-bar][data-title-overflow] {
+  & > [data-chat-header-center] {
+    position: static;
+    flex: none;
+    margin: 0;
+    max-width: min(75%, 18rem) !important;
+  }
 }
-[data-ui-customize="1"] [data-dots-bar] {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  min-width: 0;
+[data-ui-customize="1"] [data-chat-header-bar]:is([data-title-overflow], :not(:has([data-ui-movable="title"]))) {
+  & > [data-chathead-controls] {
+    min-width: 0;
+    flex: 0 1 auto;
+    margin-left: auto;
+    justify-content: safe flex-end;
+    overflow-x: auto;
+    padding: 4px;
+    scroll-padding-inline: 4px;
+  }
 }
-[data-ui-customize="1"] [data-dots-bar] > * { flex-shrink: 0; }
 [data-ui-customize="1"] [data-sidebar-head-row] > span > .ui-movable > .ui-movable-handle {
   position: absolute;
   top: 0;
   left: 0;
-}
-/* The Dots mascot is drawn 8px above its title, so the shared gap still
-   lands it on the controls' outline. */
-[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row]:has([data-dots-thread-head]) {
-  row-gap: 16px;
-}
-[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chat-header-center] {
-  position: static;
-  order: 1;
-  flex-basis: 100%;
-  min-width: 0;
-  margin: 0;
-  max-width: 100% !important;
-  justify-content: center;
-}
-[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chat-header-align="start"] {
-  justify-content: flex-start;
-}
-[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chathead-controls] {
-  max-width: 100%;
-  margin-left: auto;
-  flex-wrap: wrap;
-  justify-content: flex-end;
 }
 /* In the mode the crumb's thread title gives way first, then the name. */
 [data-ui-customize="1"] [data-chat-breadcrumb] > [data-crumb-name] {

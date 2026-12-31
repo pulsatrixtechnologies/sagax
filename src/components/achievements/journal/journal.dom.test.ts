@@ -178,6 +178,7 @@ describe("achievements journal", () => {
     mount();
     click("[data-achievement-overview-category='voice']");
     expect(get("[data-achievement-rail-toggle]").textContent).toBe("Filters");
+    expect(get("[data-achievement-rail-toggle]").hasAttribute("aria-label")).toBe(false);
     expect([...host.querySelectorAll("[data-achievement-journal] h2")].map(h => h.textContent)).not.toContain("Categories");
   });
 

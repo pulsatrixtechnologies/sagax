@@ -159,7 +159,6 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
           data-achievement-rail-toggle=""
           aria-expanded={open}
           aria-controls="achievement-journal-rail"
-          aria-label={t("achievements.journal.toggle", { place: filtersLabel })}
           onClick={() => onRail(!open)}
           className={cn(PAGE_ROW, "min-w-0 text-[13px] text-ink-secondary focus-visible:ring-2 focus-visible:ring-accent")}
         >

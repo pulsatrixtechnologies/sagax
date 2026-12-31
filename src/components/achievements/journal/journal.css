@@ -35,6 +35,11 @@
   visibility: visible;
 }
 
+/* Stacked, an idle Clear filters takes no row. Customize still shows it. */
+@container profile (max-width: 799px) {
+  .achievement-journal-rail > span > [data-achievement-filter-reset]:disabled { display: none; }
+}
+
 .achievement-browse {
   display: flex;
   min-width: 0;
@@ -70,7 +75,7 @@
   .achievement-journal-rail > [data-ui-movable] > [data-page-search] { flex: 1 1 150px; }
   .achievement-journal-rail [data-page-segment] { width: auto; }
   .achievement-journal-rail [data-achievement-filter-reset] { align-self: center; }
-  .achievement-journal-rail label:has(select) { width: fit-content; max-width: 165px; }
+  .achievement-journal-rail label:has(select) { width: fit-content; }
   .achievement-journal-rail label:has(select) > span {
     position: absolute;
     width: 1px;

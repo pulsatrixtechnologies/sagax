@@ -29,9 +29,10 @@ it("clears a notice after six seconds, except one that waits to be seen", () => 
     dispatchRoutinesEffects({ type: "notice", notice: { kind: "note", botName: null, text: "Kept", onShown: () => {} } }, env);
     vi.advanceTimersByTime(60_000);
     expect(rawDispatch).not.toHaveBeenCalled();
-    dispatchRoutinesEffects({ type: "notice", notice: { kind: "note", botName: null, text: "Brief" } }, env);
+    const brief = { kind: "note", botName: null, text: "Brief" } as const;
+    dispatchRoutinesEffects({ type: "notice", notice: brief }, env);
     vi.advanceTimersByTime(6_000);
-    expect(rawDispatch.mock.calls).toEqual([[{ type: "notice", notice: null }]]);
+    expect(rawDispatch.mock.calls).toEqual([[{ type: "notice", notice: null, only: brief }]]);
   } finally {
     vi.useRealTimers();
   }

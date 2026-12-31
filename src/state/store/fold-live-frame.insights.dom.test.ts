@@ -4,6 +4,8 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ChatNotice } from "@/components/ChatErrorBanner";
 import type { FoldLiveFrameCtx } from "./fold-live-frame";
+import { productInsightsActivationNotice } from "../../../server/insights/events-store";
+import type { DispatchEnv } from "./dispatch-types";
 import type { Action, AppState } from "./model";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -39,7 +41,7 @@ async function page() {
   vi.resetModules();
   const { foldLiveFrame } = await import("./fold-live-frame");
   const dispatch = vi.fn<(action: Action) => void>();
-  const receive = () => foldLiveFrame(frame as never, { dispatch, stateRef: { current: { groups: [], bots: [] } } } as unknown as FoldLiveFrameCtx);
+  const receive = (sent: object = frame) => foldLiveFrame(sent as never, { dispatch, stateRef: { current: { groups: [], bots: [] } } } as unknown as FoldLiveFrameCtx);
   return { dispatch, receive };
 }
 
@@ -107,7 +109,9 @@ it("a banner the system refused becomes the in-app line, unconfirmed until it is
     vi.advanceTimersByTime(5_999);
     expect(dispatch).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(1);
-    expect(dispatch.mock.calls.slice(1)).toEqual([[{ type: "notice", notice: null }]]);
+    expect(dispatch.mock.calls.slice(1)).toEqual([[
+      { type: "notice", notice: null, only: (dispatch.mock.calls[0]![0] as { notice: unknown }).notice },
+    ]]);
   });
 });
 
@@ -157,4 +161,62 @@ it("with permission denied, uses the in-app line at once", async () => {
     visible(true);
     expect(post).toHaveBeenCalledTimes(1);
   });
+});
+
+it("says the notice in the interface language, and a text this page does not know as the server wrote it", async () => {
+  vi.stubGlobal("Notification", { permission: "denied" });
+  const { dispatch, receive } = await page();
+  const { loadLocale } = await import("@/lib/i18n");
+  const known = { ...frame, notification: productInsightsActivationNotice() };
+  const lastText = () => {
+    const action = dispatch.mock.lastCall![0];
+    return action.type === "notice" && action.notice?.kind === "note" ? action.notice.text : undefined;
+  };
+  try {
+    receive(known);
+    expect(lastText()).toBe(`${known.notification.title}. ${known.notification.body}`);
+    await loadLocale("fr");
+    receive(known);
+    expect(lastText()).toMatch(/^L'analytique produit est activée\. Des événements .* après 7 jours\.$/);
+    receive({ ...known, notification: { ...known.notification, body: "Something else is recorded." } });
+    expect(lastText()).toBe("Product insights are on. Something else is recorded.");
+  } finally {
+    await loadLocale("en");
+  }
+});
+
+/** The page with the store's own notice state and timers behind it. */
+async function store() {
+  vi.stubGlobal("Notification", { permission: "denied" });
+  const { dispatch, receive } = await page();
+  const { dispatchRoutinesEffects } = await import("./dispatch-routines");
+  const { reduceConfig } = await import("./reduce-config");
+  let state = { notice: null } as AppState;
+  const rawDispatch = (action: Action) => { state = reduceConfig(state, action, (same) => same) ?? state; };
+  dispatch.mockImplementation((action) => {
+    rawDispatch(action);
+    dispatchRoutinesEffects(action, { rawDispatch } as unknown as DispatchEnv);
+  });
+  return { dispatch, receive, notice: () => state.notice };
+}
+
+it("an earlier notice's timer leaves the unseen line in place", async () => {
+  const { dispatch, receive, notice } = await store();
+  dispatch({ type: "notice", notice: { kind: "note", botName: null, text: "Earlier" } });
+  vi.advanceTimersByTime(3_000);
+  receive();
+  vi.advanceTimersByTime(60_000);
+  expect(notice()).toMatchObject({ text: "Insights. Usage is recorded." });
+});
+
+it("the line's timer leaves a newer notice its own six seconds", async () => {
+  const { dispatch, receive, notice } = await store();
+  receive();
+  look(dispatch.mock.lastCall![0], () => visible(true));
+  vi.advanceTimersByTime(3_000);
+  dispatch({ type: "notice", notice: { kind: "note", botName: null, text: "Newer" } });
+  vi.advanceTimersByTime(5_999);
+  expect(notice()).toMatchObject({ text: "Newer" });
+  vi.advanceTimersByTime(1);
+  expect(notice()).toBeNull();
 });

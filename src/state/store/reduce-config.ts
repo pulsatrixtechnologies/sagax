@@ -46,6 +46,7 @@ export function reduceConfig(state: AppState, action: Action, _reduce: ReduceFn)
       };
     // bot settings, the computer panel, and app settings share the right slot
     case "notice":
+      if (action.only && state.notice !== action.only) return state;
       return { ...state, notice: action.notice };
   }
   return undefined;

@@ -1839,7 +1839,8 @@ export type Action =
   | { type: "interrupt"; botId: string; threadId?: string; expectedUtteranceId?: string; onError?: () => void }
   | { type: "connected"; value: boolean }
   | { type: "error"; message: string | null }
-  | { type: "notice"; notice: AppState["notice"] }
+  /** `only`: a timer takes down its own notice, never the one that replaced it. */
+  | { type: "notice"; notice: AppState["notice"]; only?: AppState["notice"] }
   | { type: "revealThread"; threadId: string }
   | { type: "setThreadReturn"; threadReturn: AppState["threadReturn"] }
   | { type: "toggleSettings"; dotsWork?: boolean; open?: boolean; section?: BotSettingsSection; botId?: string; groupId?: string; owner?: PanelOwner | null }

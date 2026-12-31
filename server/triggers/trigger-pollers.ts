@@ -408,8 +408,9 @@ export function caldavCalendarData(xml: string): string {
 /** Whether a multistatus answer holds the data of every entry it names: no entry
  * refused (403) or left out (507), and nothing cut. */
 export function caldavComplete(xml: string): boolean {
-  const data = /<(?:[\w.-]+:)?calendar-data\b[^>]*(?<!\/)>[\s\S]*?<\/(?:[\w.-]+:)?calendar-data>/g;
-  const outline = xml.replace(/<!--[\s\S]*?-->/g, "").replace(data, "<data-read/>");
+  const data = /<(?:[\w.-]+:)?calendar-data\b[^>]*(?<!\/)>([\s\S]*?)<\/(?:[\w.-]+:)?calendar-data>/g;
+  const outline = xml.replace(/<!--[\s\S]*?-->/g, "").replace(data, (_, body: string) =>
+    xmlUnescape(body).trim() ? "<data-read/>" : "<empty/>");
   const entries = outline.split(/<(?:[\w.-]+:)?response(?=[\s>/])/).slice(1);
   return /<(?:\/(?:[\w.-]+:)?multistatus\s*|(?:[\w.-]+:)?multistatus\b[^>]*\/)>\s*$/.test(outline)
     && entries.every((entry) => entry.split("<data-read/>").length === 2)

@@ -7,8 +7,9 @@
 // and are left out. Input is untrusted: sizes are capped, nothing is
 // evaluated.
 
+import { DAYS, RecurrenceBudget } from "./ics-recurrence.ts";
+
 const MAX_EVENTS = 5_000;
-const MAX_INSTANCES_SCANNED = 5_000;
 const MAX_TEXT = 1_000;
 
 const WINDOWS_ZONES: Record<string, string> = {
@@ -108,15 +109,21 @@ export function unescapeText(value: string, limit = MAX_TEXT): string {
   return value.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1").slice(0, limit);
 }
 
+const knownZones = new Map<string, string | undefined>();
+
 /** The zone a TZID names, or undefined when this server does not know it. */
 export function knownZone(tzid: string): string | undefined {
   const clean = tzid.replace(/^\//, "").trim();
   const windows = clean.toLowerCase();
   if (Object.hasOwn(WINDOWS_ZONES, windows)) return WINDOWS_ZONES[windows];
+  if (knownZones.has(clean)) return knownZones.get(clean);
+  if (knownZones.size >= 256) knownZones.clear();
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: clean });
+    knownZones.set(clean, clean);
     return clean;
   } catch {
+    knownZones.set(clean, undefined);
     return undefined;
   }
 }
@@ -131,13 +138,15 @@ function zoneOffset(utc: number, zone: string): number {
   if (zone === "UTC") return 0;
   let format = formatters.get(zone);
   if (!format) {
-    format = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    format = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", timeZoneName: "longOffset" });
     formatters.set(zone, format);
   }
-  const parts: Record<string, number> = {};
-  for (const part of format.formatToParts(new Date(utc))) if (part.type !== "literal") parts[part.type] = Number(part.value);
-  const asUtc = Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour! % 24, parts.minute!, parts.second!);
-  return asUtc - Math.floor(utc / 1000) * 1000;
+  // Read the offset directly, including historical offsets with seconds.
+  const match = /GMT(?:([+-])(\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(format.format(utc));
+  if (!match) throw new Error("Unknown time zone offset");
+  if (!match[1]) return 0;
+  const seconds = Number(match[2]) * 3600 + Number(match[3]) * 60 + Number(match[4] ?? 0);
+  return seconds * (match[1] === "-" ? -1000 : 1000);
 }
 
 /** UTC milliseconds of a wall-clock time in a zone. */
@@ -148,14 +157,21 @@ export function wallToUtc(wall: WallClock, zone: string): number {
   return second;
 }
 
-export function parseDateValue(prop: Property): { utc?: number; wall?: WallClock; zone: string; allDay: boolean } | null {
+export function parseWallTime(prop: Property) {
   const value = prop.value.trim();
   const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(value);
   if (!match) return null;
   const wall: WallClock = { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]), hour: Number(match[4] ?? 0), minute: Number(match[5] ?? 0), second: Number(match[6] ?? 0) };
-  if (match[4] === undefined || prop.params.VALUE === "DATE") return { wall, zone: "UTC", allDay: true };
-  const zone = match[7] ? "UTC" : zoneFor(prop.params.TZID);
-  return { utc: wallToUtc(wall, zone), wall, zone, allDay: false };
+  return { wall, allDay: match[4] === undefined || prop.params.VALUE === "DATE", zulu: !!match[7] };
+}
+
+export function parseDateValue(prop: Property): { utc?: number; wall?: WallClock; zone: string; allDay: boolean } | null {
+  const parsed = parseWallTime(prop);
+  if (!parsed) return null;
+  const { wall, allDay, zulu } = parsed;
+  if (allDay) return { wall, zone: "UTC", allDay };
+  const zone = zulu ? "UTC" : zoneFor(prop.params.TZID);
+  return { utc: wallToUtc(wall, zone), wall, zone, allDay };
 }
 
 function organizerOf(prop: Property): string {
@@ -205,9 +221,12 @@ function buildEvent(props: Property[]): IcsEvent | null {
   if (!parsed) return null;
   const exdates: number[] = [];
   for (const prop of props.filter((entry) => entry.name === "EXDATE")) {
+    let previous: string | undefined;
+    let utc: number | undefined;
     for (const value of prop.value.split(",")) {
-      const date = parseDateValue({ ...prop, value });
-      if (date?.utc !== undefined) exdates.push(date.utc);
+      if (value !== previous) utc = parseDateValue({ ...prop, value })?.utc;
+      previous = value;
+      if (utc !== undefined) exdates.push(utc);
     }
   }
   const recurrence = get("RECURRENCE-ID");
@@ -230,8 +249,6 @@ function buildEvent(props: Property[]): IcsEvent | null {
   };
 }
 
-const DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
-
 function addDays(wall: WallClock, days: number): WallClock {
   const date = new Date(Date.UTC(wall.year, wall.month - 1, wall.day + days));
   return { ...wall, year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
@@ -242,28 +259,70 @@ function weekday(wall: WallClock): number {
 }
 
 function daysInMonth(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (month === 2) return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
+}
+
+// Month ends and leap days can skip periods. The Gregorian pattern repeats
+// every 400 years, even when the interval skips months.
+function countMonths(base: WallClock, stride: number, periods: number): number {
+  if (base.day <= 28) return periods;
+  let total = 0;
+  for (let i = 0; i < Math.min(periods, 4800); i++) {
+    const months = base.month - 1 + i * stride;
+    if (base.day <= daysInMonth(base.year + Math.floor(months / 12), months % 12 + 1)) {
+      total += 1 + Math.floor((periods - i - 1) / 4800);
+    }
+  }
+  return total;
 }
 
 /** Start times (UTC ms) of a master event's instances in [from, to]. */
-function expand(event: IcsEvent, from: number, to: number): number[] {
+function expand(event: IcsEvent, from: number, to: number, budget: RecurrenceBudget): number[] | undefined {
   if (event.start === undefined || !event.local) return [];
   if (!event.rrule) return event.start >= from && event.start <= to ? [event.start] : [];
-  const rule: Record<string, string> = {};
-  for (const part of event.rrule.split(";")) {
+  // Reminders accept partial rules. Only invitation evidence requires a strict parse.
+  if (event.rrule.length > 16_384) return;
+  const rule = new Map<string, string>();
+  for (const part of event.rrule.toUpperCase().split(";")) {
     const [key, value] = part.split("=");
-    if (key && value) rule[key.toUpperCase()] = value.toUpperCase();
+    if (key && value) rule.set(key, value);
   }
-  const freq = rule.FREQ;
-  const interval = Math.max(1, Math.min(1_000, Number(rule.INTERVAL) || 1));
-  const count = rule.COUNT ? Math.max(1, Number(rule.COUNT) || 1) : Infinity;
-  const until = rule.UNTIL ? parseDateValue({ name: "UNTIL", params: {}, value: rule.UNTIL }) : null;
+  const spend = budget.forEvent();
+  const freq = rule.get("FREQ");
+  const interval = Math.max(1, Math.min(1_000, Number(rule.get("INTERVAL")) || 1));
+  const count = rule.get("COUNT") ? Math.max(1, Number(rule.get("COUNT")) || 1) : Infinity;
+  const until = rule.get("UNTIL") ? parseDateValue({ name: "UNTIL", params: {}, value: rule.get("UNTIL")! }) : null;
   const untilMs = until ? until.utc ?? Date.UTC(until.wall!.year, until.wall!.month - 1, until.wall!.day, 23, 59, 59) : Infinity;
   const zone = event.local.zone;
   const base = event.local.parts;
-  const byDay = (rule.BYDAY ?? "").split(",").map((day) => DAYS.indexOf(day.replace(/^[+-]?\d+/, ""))).filter((day) => day >= 0);
+  const firstDay = weekday(base);
+  const byDay = (rule.get("BYDAY") ?? "").split(",")
+    .map((day) => DAYS.indexOf(day.replace(/^[+-]?\d+/, ""))).filter((day) => day >= 0);
+  const days = byDay.length ? [...new Set(byDay)].sort((a, b) => a - b) : [firstDay];
   const out: number[] = [];
+  // Leave a full period for the partial first week and time zone transitions.
+  // COUNT includes skipped occurrences, even those suppressed by EXDATE.
+  let initial = 0;
   let produced = 0;
+  if ((freq === "DAILY" || freq === "WEEKLY") && Number.isInteger(interval)) {
+    const period = interval * (freq === "WEEKLY" ? 7 : 1) * 86_400_000;
+    initial = Math.max(0, Math.floor((from - event.start) / period) - 1);
+    if (initial && rule.has("COUNT")) {
+      produced = freq === "DAILY" ? initial : initial * days.length - days.filter((day) => day < firstDay).length;
+      if (produced >= count) return [];
+    }
+  }
+  if ((freq === "MONTHLY" || freq === "YEARLY") && Number.isInteger(interval)) {
+    const window = new Date(from);
+    const months = (window.getUTCFullYear() - base.year) * 12 + window.getUTCMonth() + 1 - base.month;
+    const stride = interval * (freq === "YEARLY" ? 12 : 1);
+    initial = Math.max(0, Math.floor(months / stride) - 1);
+    if (initial && rule.has("COUNT")) {
+      produced = countMonths(base, stride, initial);
+      if (produced >= count) return [];
+    }
+  }
   const exdates = new Set(event.exdates);
   const emit = (wall: WallClock): boolean => {
     const utc = wallToUtc(wall, zone);
@@ -271,16 +330,17 @@ function expand(event: IcsEvent, from: number, to: number): number[] {
     if (utc > untilMs || produced >= count || utc > to) return false;
     produced += 1;
     if (utc >= from && !exdates.has(utc)) out.push(utc);
-    return true;
+    return produced < count && utc < to && utc < untilMs;
   };
-  for (let step = 0; step < MAX_INSTANCES_SCANNED; step += 1) {
+  for (let step = initial; ; step += 1) {
+    if (freq !== "WEEKLY" && !spend()) return;
     if (freq === "DAILY") {
       if (!emit(addDays(base, step * interval))) break;
     } else if (freq === "WEEKLY") {
-      const days = byDay.length ? byDay : [weekday(base)];
-      const weekStart = addDays(base, step * 7 * interval - weekday(base));
+      const weekStart = addDays(base, step * 7 * interval - firstDay);
       let going = true;
-      for (const day of [...days].sort((a, b) => a - b)) {
+      for (const day of days) {
+        if (!spend()) return;
         if (!emit(addDays(weekStart, day))) { going = false; break; }
       }
       if (!going) break;
@@ -310,6 +370,8 @@ export interface IcsInstance {
 
 /** Every timed, non-cancelled instance starting in [from, to]. */
 export function instancesBetween(events: IcsEvent[], from: number, to: number): IcsInstance[] {
+  const budget = new RecurrenceBudget();
+  let skipped = 0;
   const overrides = new Map<string, Set<number>>();
   for (const event of events) {
     if (event.recurrenceId === undefined) continue;
@@ -324,9 +386,12 @@ export function instancesBetween(events: IcsEvent[], from: number, to: number): 
       continue;
     }
     const replaced = overrides.get(event.uid);
-    for (const start of expand(event, from, to)) {
+    const starts = expand(event, from, to, budget);
+    if (!starts) { skipped += 1; continue; }
+    for (const start of starts) {
       if (!replaced?.has(start)) out.push({ event, start });
     }
   }
+  if (skipped) console.warn("[calendar] Skipped recurring events outside supported limits:", skipped);
   return out.sort((a, b) => a.start - b.start);
 }

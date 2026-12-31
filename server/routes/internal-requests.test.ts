@@ -61,6 +61,7 @@ function baseDeps(over: Partial<InternalRequestsDeps> = {}): InternalRequestsDep
     settleProposalByRule: () => undefined,
     safetyArm: () => undefined,
     appendDecision: () => undefined,
+    postRoutineNotice: () => undefined,
     submitRoutine: async () => proposed,
     resolveRoutine: () => ({ claimed: false }),
     submitProfile: async () => ({ ...proposed, detail: "profile" }),
@@ -201,7 +202,9 @@ describe("createInternalRequestsRoutes", () => {
   });
 
   it("returns the settled routine detail when a kept choice changes the access line (#10770)", async () => {
+    const postRoutineNotice = vi.fn();
     const route = createInternalRequestsRoutes(baseDeps({
+      postRoutineNotice,
       settleProposalByRule: () => ({ result: { claimed: true, state: "applied", notice: "No saved logins" } }),
       messagesFor: () => [{ id: "msg-1", card: { subtitle: "No saved logins" } }],
     }));
@@ -209,16 +212,20 @@ describe("createInternalRequestsRoutes", () => {
     const reply = await call(route, { path: "/api/internal/routine-requests", method: "POST",
       body: { fromBotId: BOT.id, fromThreadId: "t-1", action: "create", routine } });
     expect(reply.sent[0]?.body).toMatchObject({ state: "applied", appliedBy: "rule", detail: "No saved logins" });
+    expect(postRoutineNotice).toHaveBeenCalledExactlyOnceWith("t-1", BOT.id, false);
   });
 
   it("keeps the proposal detail when a saved answer has no notice", async () => {
+    const postRoutineNotice = vi.fn();
     const route = createInternalRequestsRoutes(baseDeps({
+      postRoutineNotice,
       settleProposalByRule: () => ({ result: { claimed: true, state: "applied" } }),
       messagesFor: () => [{ id: "msg-1", card: { subtitle: "Receipt" } }],
     }));
     const reply = await call(route, { path: "/api/internal/routine-requests", method: "POST",
       body: { fromBotId: BOT.id, fromThreadId: "t-1", action: "pause", routineId: "daily" } });
     expect(reply.sent[0]?.body).toMatchObject({ appliedBy: "rule", detail: "detail" });
+    expect(postRoutineNotice).not.toHaveBeenCalled();
   });
 
   it("the bot asks for its owner's confirmation: the card stays for the person, no grant applies it and no kept rule settles it", async () => {

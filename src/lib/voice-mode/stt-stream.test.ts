@@ -106,16 +106,18 @@ it("keeps each chunk's language through revised partials and a language switch",
 
 it.each([true, false])("uses the upload result once when the socket fails (dictation=%s)", async (dictation) => {
   const transcribe = vi.fn().mockResolvedValue("Er kommt um acht Uhr");
+  const filter = vi.fn(stripDictationFillers);
   const hearing = new LiveTranscriber({
     botId: "quasar", threadId: () => undefined, language: () => "en",
     socket: () => new Socket(true) as unknown as WebSocket, transcribe, backoffMs: [],
-    dictation: dictation ? stripDictationFillers : undefined,
+    dictation: dictation ? filter : undefined,
   });
   try {
     await hearing.connect();
     hearing.begin([]);
     hearing.push(new Float32Array(VAD_FRAME).fill(0.05));
     expect(await hearing.finish()).toBe("Er kommt um acht Uhr");
+    expect(filter).not.toHaveBeenCalled();
     expect(transcribe.mock.calls[0]![8]).toBe(dictation);
     expect(transcribe.mock.calls[0]![7]).toBe(dictation ? undefined : true);
   } finally {

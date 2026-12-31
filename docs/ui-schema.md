@@ -325,7 +325,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `work.achievements.recent` | `achievementJournal.recent` | `achievements.recent` | no | yes | 0, 47.5, 856, 229.5 | 28 x 28 | 1440 x 900 |
 | `work.achievements.categories` | `achievementJournal.categories` | `achievements.categories` | no | yes | 0, 289, 856, 418.5 | 28 x 28 | 1440 x 900 |
 | `work.achievements.search` | `achievementFilters.search` | `achievements.searchLabel` | no | yes | 0, 1, 249.46875, 36 | 28 x 28 | 1440 x 900 |
-| `work.achievements.status` | `achievementFilters.status` | `achievements.filter` | no | yes | 257.46875, 0, 213.21875, 38 | 28 x 28 | 1440 x 900 |
+| `work.achievements.status` | `achievementFilters.status` | `achievements.filter.status` | no | yes | 257.46875, 0, 213.21875, 38 | 28 x 28 | 1440 x 900 |
 | `work.achievements.reward` | `achievementFilters.reward` | `achievements.rewardFilter` | no | yes | 478.6875, 2.5, 108, 33 | 28 x 28 | 1440 x 900 |
 | `work.achievements.reset` | `achievementFilters.reset` | `routines.scope.reset` | no | yes | 594.6875, 10, 63.453125, 18 | 28 x 18 | 1440 x 900 |
 | `work.achievements.cardSettings` | `achievementFilters.cardSettings` | `achievements.cardUnlockSettings` | no | yes | 666.140625, 3.25, 189.859375, 31.5 | 28 x 28 | 1440 x 900 |

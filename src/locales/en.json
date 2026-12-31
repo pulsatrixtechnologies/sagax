@@ -164,6 +164,7 @@
   "achievements.colleaguePoints": "{points} points",
   "achievements.filter": "Show",
   "achievements.filter.locked": "Locked",
+  "achievements.filter.status": "Status",
   "achievements.filter.unlocked": "Unlocked",
   "achievements.gamertag.label": "{points} points, level {level}. Open achievements",
   "achievements.journal.criteria": "Criteria",

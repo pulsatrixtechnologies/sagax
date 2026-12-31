@@ -460,7 +460,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     labelKey: "routineCalendar.filters",
     components: [
       { id: "search", labelKey: "achievements.searchLabel", fixed: false, hideable: true },
-      { id: "status", labelKey: "achievements.filter", fixed: false, hideable: true },
+      { id: "status", labelKey: "achievements.filter.status", fixed: false, hideable: true },
       { id: "reward", labelKey: "achievements.rewardFilter", fixed: false, hideable: true },
       { id: "reset", labelKey: "routines.scope.reset", fixed: false, hideable: true },
       { id: "cardSettings", labelKey: "achievements.cardUnlockSettings", fixed: false, hideable: true },

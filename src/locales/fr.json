@@ -163,6 +163,7 @@
   "achievements.colleaguePoints": "{points} points",
   "achievements.filter": "Afficher",
   "achievements.filter.locked": "Verrouillés",
+  "achievements.filter.status": "Statut",
   "achievements.filter.unlocked": "Débloqués",
   "achievements.gamertag.label": "{points} points, niveau {level}. Ouvrir les succès",
   "achievements.journal.criteria": "Critères",

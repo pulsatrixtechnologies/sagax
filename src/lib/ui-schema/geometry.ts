@@ -204,10 +204,10 @@ export const boxes = {
     boarderror: [300, 580, 460, 56],
     boardretry: [440, 640, 180, 44],
   },
-  achievementJournal: { filters: [0, 0, 856, 38], recent: [0, 50, 856, 229.5], categories: [0, 291.5, 856, 418.5] },
+  achievementJournal: { filters: [0, 0, 856, 35.5], recent: [0, 47.5, 856, 229.5], categories: [0, 289, 856, 418.5] },
   achievementFilters: {
-    search: [0, 1, 265.828125, 36], status: [273.828125, 0, 213.21875, 38], reward: [495.046875, 2.5, 165, 33],
-    reset: [668.046875, 10, 63.453125, 18], cardSettings: [739.5, 6, 34, 26],
+    search: [0, 1, 249.46875, 36], status: [257.46875, 0, 213.21875, 38], reward: [478.6875, 2.5, 108, 33],
+    reset: [594.6875, 10, 63.453125, 18], cardSettings: [666.140625, 3.25, 189.859375, 31.5],
   },
   achievementCategories: {
     summary: [1, 1, 854, 40.5],

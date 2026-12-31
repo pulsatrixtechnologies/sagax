@@ -4754,7 +4754,10 @@ The Tools page stays the grid in `AchievementsPage`.
   and the overall count, so the journal does not repeat that total. There
   is no legend of the tiers.
 - Filters come first. Results replace recent unlocks directly below the
-  controls. With Filters open, category navigation follows the results.
+  controls. With Filters open, the categories stand in a column beside the
+  results from 800 px. Narrower, they follow the results until one is
+  picked, then its row and sub-categories stand above them, and Summary
+  brings the other rows back. A pick keeps the keyboard focus on its row.
   Recent unlocks keep their width. Below them, the Categories panel
   groups the counts and progress bars in one card (#11391). Customize
   can move or hide either section, each category and the filter controls.

@@ -35,16 +35,34 @@
   visibility: visible;
 }
 
+.achievement-browse {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* One column: a picked category keeps its row and its sub-categories above
+ * the results. Summary brings the other rows back. */
+@container profile (max-width: 799px) {
+  .achievement-browse[data-split][data-picked]:has([data-achievement-summary-pick]) .achievement-categories > span > [data-journal-row]:not([data-current], [data-achievement-summary-pick]) {
+    display: none;
+  }
+}
+
 @container profile (min-width: 800px) {
-  .achievement-controls { min-height: 38px; justify-content: center; }
-  .achievement-journal-rail [data-achievement-filter-reset] { align-self: center; }
-  .achievement-controls:has(.achievement-journal-rail:not([hidden])) {
-    flex-direction: row;
-    align-items: center;
+  .achievement-browse[data-split] {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    align-items: start;
   }
 
+  .achievement-browse[data-split] > section { grid-area: 1 / 1; }
+  .achievement-browse[data-split] > [data-achievement-results] { grid-area: 1 / 2; }
+  /* The column has no room for the bar. The count says the same. */
+  .achievement-browse[data-split] .achievement-categories .achievement-progress { display: none; }
+
   .achievement-journal-rail:not([hidden]) {
-    flex: 1;
     flex-direction: row;
     align-items: center;
     flex-wrap: wrap;
@@ -52,9 +70,9 @@
 
   .achievement-journal-rail > [data-ui-movable] > [data-page-search] { flex: 1 1 150px; }
   .achievement-journal-rail [data-page-segment] { width: auto; }
-  .achievement-journal-rail label:has(select) { width: 165px; }
-  .achievement-journal-rail label:has(select) > span,
-  .achievement-journal-rail [data-achievements-menu-settings] > span {
+  .achievement-journal-rail [data-achievement-filter-reset] { align-self: center; }
+  .achievement-journal-rail label:has(select) { width: fit-content; max-width: 165px; }
+  .achievement-journal-rail label:has(select) > span {
     position: absolute;
     width: 1px;
     height: 1px;

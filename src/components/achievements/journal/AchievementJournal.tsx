@@ -105,26 +105,22 @@ export function AchievementJournal({ summary, category, groupId, status, reward,
         recent={showSummary && recent.length > 0 ? (
           <JournalSummary recent={recent} states={states} unlocked={unlocked} unlocks={unlocks} onOpen={onOpen} />
         ) : null}
-        results={!showSummary && (
-          <div className="min-w-0">
-            {shown.length === 0 ? (
-              <div data-achievements-empty="">
-                <PageEmpty title={t("achievements.empty")} action={<button type="button" className={PAGE_PRIMARY_SMALL_BUTTON} onClick={onClear}>{t("routines.scope.reset")}</button>}>
-                  {t("achievements.emptyHint")}
-                </PageEmpty>
-              </div>
-            ) : (
-              <JournalList
-                category={summary ? "all" : category}
-                items={shown}
-                states={states}
-                unlocked={unlocked}
-                unlocks={unlocks}
-                onOpen={onOpen}
-                headings={!summary && category !== "all" && !groupId}
-              />
-            )}
+        results={showSummary ? null : shown.length === 0 ? (
+          <div data-achievements-empty="">
+            <PageEmpty title={t("achievements.empty")} action={<button type="button" className={PAGE_PRIMARY_SMALL_BUTTON} onClick={onClear}>{t("routines.scope.reset")}</button>}>
+              {t("achievements.emptyHint")}
+            </PageEmpty>
           </div>
+        ) : (
+          <JournalList
+            category={summary ? "all" : category}
+            items={shown}
+            states={states}
+            unlocked={unlocked}
+            unlocks={unlocks}
+            onOpen={onOpen}
+            headings={!summary && category !== "all" && !groupId}
+          />
         )}
       />
       {openId && <AchievementWindow id={openId} state={states.get(openId)} unlocked={unlocked} unlocks={unlocks} onClose={() => onOpen(null)} />}

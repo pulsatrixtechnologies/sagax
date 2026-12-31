@@ -1,14 +1,15 @@
 // The summary and the expanded navigation share the same category rows.
 // Only the disclosure changes the visibility of filters and subcategories.
 import { SettingsChoiceBlocks } from "../../settings/SettingsChoiceBlocks";
-import { useUiZoneProps } from "../../ui-customize/UiCustomizeMode";
+import { useUiCustomize, useUiZoneProps } from "../../ui-customize/UiCustomizeMode";
 import { progressPercent } from "./present";
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, Settings } from "lucide-react";
 import { achievementGroups, fileCategory } from "../../../../shared/achievements-groups";
 import { ACHIEVEMENT_CATEGORIES, type AchievementCategory } from "../../../../shared/achievements";
 import { localized } from "@/lib/achievements";
 import { t } from "@/lib/i18n";
+import { useUiLayout } from "@/lib/ui-layout/preference";
 import { GROUPED_CARD, GROUPED_ROW } from "@/lib/grouped-card";
 import { cn } from "@/lib/cn";
 import { PAGE_ROW, PAGE_FIELD_LABEL, PAGE_FILTER_RESET, PAGE_SELECT, PageSearch, PageSegment } from "../../content-page";
@@ -20,10 +21,17 @@ import {
   type AchievementStatusFilter,
 } from "../achievement-filters";
 
-// Picking a row below a long list can leave the next results above the viewport.
-function revealSelection(button: HTMLButtonElement) {
+// A pick shows the picked row, its sub-categories and the first results
+// together: from the top of the page when they fit there, otherwise from the
+// top of the categories.
+function revealSelection(button: HTMLElement) {
   const scroller = button.closest<HTMLElement>("[data-profile-frame-scroll]");
-  if (scroller) scroller.scrollTop = 0;
+  if (!scroller) return;
+  scroller.scrollTop = 0;
+  const results = button.closest("[data-achievement-browse]")?.querySelector("[data-achievement-results]");
+  const low = results && results.getBoundingClientRect().top - scroller.getBoundingClientRect().top > scroller.clientHeight * 0.6;
+  if (low) button.closest("section")?.scrollIntoView({ block: "start" });
+  else button.closest("[data-journal-row]")?.scrollIntoView({ block: "nearest" });
 }
 
 export function JournalRail({ recent, results, overview, onRail, open, place, summary, category, groupId, unlocked, counts, status, reward, rewardOptions, search, canClear, onSummary, onCategory, onGroup, onStatus, onReward, onSearch, onClear, onSettings }: {
@@ -54,6 +62,15 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
 }) {
   const filters = useUiZoneProps("achievementFilters");
   const zone = useUiZoneProps("achievementCategories");
+  const { active: customizing } = useUiCustomize();
+  const order = useUiLayout().zones.achievementJournal.order;
+  const picked = useRef<HTMLElement | null>(null);
+  // After the commit: the rows and the results are at their new place.
+  useLayoutEffect(() => {
+    const button = picked.current;
+    picked.current = null;
+    if (button?.isConnected) revealSelection(button);
+  });
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (id: AchievementCategory) => {
     setExpanded((current) => {
@@ -72,7 +89,7 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
     const name = achievementCategoryLabel(id);
     const pressed = !summary && category === id && !groupId;
     return [id, (
-      <div data-journal-row="">
+      <div data-journal-row="" data-current={!summary && category === id ? "" : undefined}>
         <button
           type="button"
           data-achievement-category={id}
@@ -80,7 +97,7 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
           aria-pressed={pressed}
           aria-expanded={groups.length > 0 ? isOpen : undefined}
           onClick={(event) => {
-            revealSelection(event.currentTarget);
+            picked.current = event.currentTarget;
             if (groups.length > 0) toggle(id);
             else onCategory(id);
           }}
@@ -102,7 +119,7 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
                 data-achievement-group={group.id}
                 aria-pressed={groupId === group.id}
                 onClick={(event) => {
-                  revealSelection(event.currentTarget);
+                  picked.current = event.currentTarget;
                   onGroup(id, group.id);
                 }}
                 className="rounded-md px-2 py-1 text-start text-[13px] text-ink-secondary hover:bg-hover aria-pressed:bg-panel aria-pressed:text-ink"
@@ -162,7 +179,7 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
             <button type="button" data-achievement-filter-reset="" disabled={!canClear} onClick={onClear} className={cn(PAGE_FILTER_RESET, "disabled:invisible")}>{t("routines.scope.reset")}</button>
           ),
           cardSettings: (
-            <button type="button" data-achievements-menu-settings="" title={t("achievements.cardUnlockSettings")} onClick={onSettings} className="inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-[13px] text-ink-secondary hover:bg-hover hover:text-ink">
+            <button type="button" data-achievements-menu-settings="" onClick={onSettings} className="inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-[13px] text-ink-secondary hover:bg-hover hover:text-ink">
               <Settings size={14} aria-hidden="true" /><span>{t("achievements.cardUnlockSettings")}</span>
             </button>
           ),
@@ -171,12 +188,12 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
     </div>
   );
   const categories = overview || open ? (
-    <section className="flex min-w-0 flex-col gap-2" data-achievement-overview={overview ? "" : undefined}>
+    <section className="flex min-w-0 scroll-mt-14 flex-col gap-2" data-achievement-overview={overview ? "" : undefined}>
       <h2 className="text-[13px] text-ink-secondary">{t("achievements.categories")}</h2>
       <div {...zone} className={cn(GROUPED_CARD, "achievement-categories empty:hidden")} role="group" aria-label={overview ? t("achievements.journal.overview") : t("achievements.categories")}>
         <SettingsChoiceBlocks zoneId="achievementCategories" items={{
           summary: open ? (
-            <button type="button" aria-pressed={summary} data-journal-row="" data-achievement-summary-pick="" onClick={(event) => { revealSelection(event.currentTarget); onSummary(); }}
+            <button type="button" aria-pressed={summary} data-journal-row="" data-achievement-summary-pick="" onClick={(event) => { picked.current = event.currentTarget; onSummary(); }}
               className={cn(GROUPED_ROW, "text-start text-[13px] text-ink-secondary hover:bg-hover aria-pressed:bg-hover aria-pressed:text-ink")}>
               {t("achievements.journal.summary")}
             </button>
@@ -187,17 +204,28 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
     </section>
   ) : null;
 
+  // The categories keep one place in the tree, so a pick never takes the
+  // keyboard focus from its row. Only the results change side: ahead of the
+  // categories until one is picked, then after its row and sub-categories.
+  // They stay under the controls when Customize puts those last.
+  const categoriesAt = order.indexOf("categories");
+  const beside = !customizing && categoriesAt >= 0 && order.indexOf("filters") < categoriesAt;
+  const list = results ? <div className="min-w-0" data-achievement-results="">{results}</div> : null;
+
   return (
     <>
       <SettingsChoiceBlocks zoneId="achievementJournal" items={{
         filters: controls,
         recent,
-        categories: overview ? categories : null,
+        categories: categories || (beside && list) ? (
+          <div className="achievement-browse" data-achievement-browse="" data-split={beside && list && categories ? "" : undefined} data-picked={summary ? undefined : ""}>
+            {beside && summary && list}
+            {categories}
+            {beside && !summary && list}
+          </div>
+        ) : null,
       }} />
-      {results}
-      {!overview && open && (
-        <SettingsChoiceBlocks zoneId="achievementJournal" items={{ categories }} />
-      )}
+      {!beside && list}
     </>
   );
 }

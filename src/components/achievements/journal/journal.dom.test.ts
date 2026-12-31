@@ -92,6 +92,45 @@ describe("achievements journal", () => {
     expect(!row || !!(list.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   });
 
+  it("keeps the picked category row, its focus and its sub-categories beside the results", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    const pick = (id: string) => {
+      const row = get(`[data-achievement-category='${id}']`);
+      act(() => { row.focus(); row.click(); });
+      expect(get(`[data-achievement-category='${id}']`)).toBe(row);
+      expect(document.activeElement).toBe(row);
+      return row;
+    };
+    pick("voice");
+    const row = pick("productivity");
+    const list = () => get("[data-achievement-journal-list]");
+    const before = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(row.parentElement!.querySelector("[data-achievement-group]")).not.toBeNull();
+    expect(before(get("[data-achievement-group='productivity.routines']"), list())).toBe(true);
+    const group = get("[data-achievement-group='productivity.routines']");
+    act(() => { group.focus(); group.click(); });
+    expect(document.activeElement).toBe(group);
+    const summary = get("[data-achievement-summary-pick]");
+    act(() => { summary.focus(); summary.click(); });
+    expect(document.activeElement).toBe(summary);
+  });
+
+  it("keeps the results under the controls when Customize puts the categories first", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    act(() => customize.begin());
+    click("[data-ui-movable='categories'] [data-ui-movable-step='up']");
+    click("[data-ui-movable='categories'] [data-ui-movable-step='up']");
+    act(() => customize.save());
+    const row = get("[data-achievement-category='productivity']");
+    act(() => { row.focus(); row.click(); });
+    expect(document.activeElement).toBe(row);
+    expect(row.compareDocumentPosition(get("[data-achievement-search]")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(get("[data-achievement-search]").compareDocumentPosition(get("[data-achievement-journal-list]")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(host.querySelectorAll("[data-achievement-journal-list]")).toHaveLength(1);
+  });
+
   it("keeps search ahead of recent unlocks and retains the input while typing", () => {
     mount();
     click("[data-achievement-rail-toggle]");

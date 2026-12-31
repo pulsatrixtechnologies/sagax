@@ -69,11 +69,11 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
   const hiddenEntries = useMemo(() => {
     const rows: { zoneId: ZoneId; id: string; label: string; zoneLabel: string }[] = [];
     for (const zoneId of ZONE_IDS) {
-      if (zoneId === "reviewChoices" && layout.settingsChoices !== "tiles") continue;
+      if (zoneId === "reviewChoices" && layout.settingsChoices !== "rows") continue;
       const zone = api.draft.zones[zoneId];
       for (const id of zone.hidden) {
-        // The preset grid and classic colours are available even without choice tiles.
-        if (zoneId === "appearanceChoices" && layout.settingsChoices !== "tiles"
+        // The preset grid and classic colours are available in every layout.
+        if (zoneId === "appearanceChoices" && layout.settingsChoices !== "rows"
           && id !== "interfacePresets" && id !== "classicPalette") continue;
         if (zoneId === "composerBar" && !composerBarIds(composer).includes(id)) continue;
         const place = zoneId === "places" ? PLACES[id as PlaceId]?.as?.[layout.left] : undefined;

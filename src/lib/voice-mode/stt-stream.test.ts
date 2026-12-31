@@ -452,7 +452,7 @@ describe("a dropped listen socket", () => {
     const { sockets, transcriber, speak, transcribe } = await reconnecting();
     drop(sockets[0]!);
     expect(transcriber.streaming).toBe(false);
-    await wait(30);
+    await vi.waitFor(() => expect(transcriber.streaming).toBe(true), { timeout: 5_000, interval: 5 });
     expect(sockets).toHaveLength(2);
     expect(transcriber.streaming).toBe(true);
     sockets[1]!.onFinalize = (s) => setTimeout(() => s.transcript("still there?", true, true), 2);

@@ -11,7 +11,7 @@
 // time leave the file with them, not when the newest row turns 7 days old.
 //
 // Sealed at rest like the decision log (server/encryption/content-at-rest.ts):
-// registerSealedLog + sealLogLine, with the clear projection reduced to the
+// registerSealedLog + prepareLogAppend, with the clear projection reduced to the
 // event name and the (rounded) time, which is all the purge filters on.
 //
 // Off unless explicitly enabled (the productInsights feature flag,
@@ -22,7 +22,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { DATA_DIR, loadConfig } from "../config.ts";
 import { productInsightsEnabled } from "../config-features.ts";
-import { appendLog, logContext, LogReader, registerSealedLog, sealingKey, sealLogLine, withLogFileLock } from "../encryption/content-at-rest.ts";
+import { appendLog, logContext, LogReader, registerSealedLog, sealingKey, prepareLogAppend, withLogFileLock } from "../encryption/content-at-rest.ts";
 import { BLOCK_ID_CHARS, BLOCK_PREFIX, PLACEHOLDER_LENGTH, sealBlock } from "../encryption/content-file-crypto.ts";
 import { WORKSPACE_OWNER } from "../encryption/content-keys.ts";
 import { writeFileAtomic } from "../atomic.ts";
@@ -186,7 +186,9 @@ export async function appendInsightEvent(dataDir: string, value: unknown): Promi
   const file = eventsFileFor(dataDir, new Date(row.t));
   try {
     await mkdir(join(dataDir, DIR), { recursive: true, mode: 0o700 });
-    await appendLog(file, sealLogLine(file, row as unknown as Record<string, unknown>) + "\n", { mode: 0o600 });
+    const sealed = prepareLogAppend(file, [row as unknown as Record<string, unknown>]);
+    if (!sealed) return false;
+    if (sealed?.length) await appendLog(file, sealed.join("\n") + "\n", { mode: 0o600 });
     return true;
   } catch {
     return false;

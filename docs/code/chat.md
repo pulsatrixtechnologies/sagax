@@ -80,6 +80,14 @@ While the switch is on:
   cards; New project is one window with the place as a radio list; a project's
   page has "Start a conversation" and its conversations on the left, the Place,
   Instructions and Files cards on the right (D-20261216-054 to D-20261216-056);
+- in the Grok Bot layout (`projectPages: "conversation"` in
+  `src/lib/interface-layout.ts`) the same two pages are drawn as conversations of
+  the layout (D-20261220-109, D-20261220-113, #11368): the floating head with
+  round controls, the project's welcome over the message box, its place,
+  instructions and files as chips, the last two edited in the panel on the right,
+  and the list as rows (`ProjectConversationPage.tsx`, `ProjectsPage.tsx`). Each
+  element is in a Customize zone (`projectHead`, `projectPage`, `projectFacts`,
+  `projectDetails`, `projectList`); the other layouts keep the pages above;
 - a project's conversation shows "Nimbus ›" before its title in the header, a
   click back to the project's page (D-20261216-057);
 - with one conversation (threads off), a project's conversation is its own: the

@@ -20,7 +20,7 @@ import { mkdir, readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import { DATA_DIR } from "../config.ts";
-import { appendLog, LogReader, registerSealedLog, sealLogLine } from "../encryption/content-at-rest.ts";
+import { appendLog, LogReader, registerSealedLog, prepareLogAppend } from "../encryption/content-at-rest.ts";
 import { WORKSPACE_OWNER } from "../encryption/content-keys.ts";
 import { actorLabel, boundRetentionDays, pruneMonthFiles, type DecisionActor, type DecisionRow } from "../decision-log.ts";
 import { redactSecrets } from "../redact.ts";
@@ -84,7 +84,8 @@ async function writeRow(dataDir: string, row: AdminActionRow): Promise<void> {
   const at = new Date(row.at);
   await mkdir(join(dataDir, DIR), { recursive: true, mode: 0o700 });
   const file = adminActivityFileFor(dataDir, at);
-  await appendLog(file, sealLogLine(file, row as unknown as Record<string, unknown>) + "\n", { mode: 0o600 });
+  const sealed = prepareLogAppend(file, [row as unknown as Record<string, unknown>]);
+  if (sealed?.length) await appendLog(file, sealed.join("\n") + "\n", { mode: 0o600 });
   if (at.getTime() - (lastPrune.get(dataDir) ?? 0) >= PRUNE_EVERY_MS) {
     lastPrune.set(dataDir, at.getTime());
     await pruneMonthFiles(join(dataDir, DIR), boundRetentionDays(), at);

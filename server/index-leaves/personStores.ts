@@ -10,12 +10,14 @@ import { offlineReturnStore } from "../offline-return-store.ts";
 import type { PersonStores } from "../people/account-erasure.ts";
 import { PendingErasures } from "../people/account-erasure-pending.ts";
 import { personGone } from "../people/person-gone.ts";
-import { chatFollowups, settleChatFollowups } from "../messages/message-db.ts";
+import { chatFollowups, contentKeysOf, settleChatFollowups } from "../messages/message-db.ts";
 import { personalProfilePartition, personSettingsPrincipal } from "../people/person-settings.ts";
 import { forgetPersonSectionContexts } from "../rooms/section-context.ts";
 import { forgetToolKeepPerson } from "../tools/tool-keep.ts";
 import { browserSessionId } from "../browser/browser-engine.ts";
 import { attachmentInUse } from "./attachmentSeenBy.ts";
+import { keysWaiting } from "./erasePersonDataNow.ts";
+import { onKeyWaitRetry } from "../encryption/content-at-rest.ts";
 
 export type Host = Record<string, any>;
 
@@ -93,12 +95,29 @@ export function createPersonStores(getHost: () => Host, serverStores: () => Serv
     };
   }
 
+  /** After an at-rest pass that tried again the keys a deletion could not destroy yet (destroyKeysSetAside). With the
+   * keys gone, a deletion that had nothing else left is complete, their account in use again or not. Another one runs
+   * again with what it read; there, an account in use again is left to the next start. */
+  function finishKeyErasures(): void {
+    const host = getHost();
+    const pending = new PendingErasures(host.DATA_DIR);
+    for (const person of pending.keys()) if (!host.personErasures.has(person) && !contentKeysOf(person, true)) pending.keysGone(person);
+    for (const person of keysWaiting) {
+      if (host.personErasures.has(person) || host.principals.byId(person)?.erasedAt === undefined || contentKeysOf(person, true)) continue;
+      keysWaiting.delete(person);
+      void host.deletePersonData(person).catch(host.reportBackgroundError);
+    }
+  }
+
   /** Once per start: a deletion a stop of the server cut goes on from what it kept
    * (server/people/account-erasure-pending.ts), and an account erased by an earlier release loses what that
    * release left behind (the same deletion again; it finds nothing else). */
   async function eraseAccountsAlreadyErased(): Promise<void> {
     const host = getHost();
-    for (const person of new PendingErasures(host.DATA_DIR).people()) {
+    onKeyWaitRetry(finishKeyErasures);
+    const pending = new PendingErasures(host.DATA_DIR);
+    if (pending.keys().length) console.warn(`account deletion: the content keys of ${pending.keys().length} deleted account(s) still wait to be destroyed; it is tried again`);
+    for (const person of pending.people()) {
       // marked erased already: the pass below takes it
       if (host.principals.byId(person)?.erasedAt !== undefined) continue;
       await host.deletePersonData(person).catch(host.reportBackgroundError);

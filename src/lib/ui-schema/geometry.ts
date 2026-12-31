@@ -115,6 +115,11 @@ export const boxes = {
   creationTools: { search: [0, 0, 748, 44], filters: [0, 54, 280, 44], results: [0, 108, 748, 315] },
   creationFilters: { all: [0, 0, 38, 44], artifact: [44, 0, 93, 44], file: [143, 0, 54, 44], page: [203, 0, 61, 44] },
   creationRow: { open: [0, 0, 560, 62], source: [572, 0, 176, 62] },
+  projectHead: { back: [20, 10, 36, 36], bot: [480, 8, 180, 40], details: [1040, 10, 36, 36], more: [1084, 10, 36, 36] },
+  projectPage: { identity: [0, 0, 960, 120], facts: [0, 132, 960, 24], content: [0, 168, 960, 190], start: [0, 740, 960, 44] },
+  projectFacts: { place: [0, 0, 220, 24], instructions: [226, 0, 100, 24], files: [332, 0, 70, 24], edit: [408, 0, 110, 28] },
+  projectDetails: { instructions: [12, 16, 456, 180], files: [12, 216, 456, 250] },
+  projectList: { title: [0, 0, 960, 32], search: [780, 10, 36, 36], sort: [824, 10, 146, 36], new: [978, 10, 122, 36] },
   applicationGrant: {
     permissions: [32, 12, 86, 44], heading: [32, 64, 638, 32],
     success: [47, 131, 608, 24],

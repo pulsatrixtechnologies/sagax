@@ -10,6 +10,9 @@ import { cn } from "@/lib/cn";
 import { TAB_ROW, useTabRow } from "@/lib/tab-wheel-scroll";
 import { TabIndicator, TabIndicatorGroup } from "@/components/TabIndicator";
 
+/** One text tab: its measures. A row that is no tablist (its tabs hide and move in the Customize mode) wears it too. */
+export const PILL_TAB = "relative inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-[13px] leading-[18px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+
 export function PillTabs<T extends string>({ tabs, tab, onTab, ariaLabel, idPrefix, label, after, tabAttributes, tabClassName, wrapTab, className, variant = "pill", oneLine = false, ...rest }: {
   /** "line": the detail pages' tabs, underlined with a count, on a hairline */
   variant?: "pill" | "line";
@@ -66,7 +69,7 @@ export function PillTabs<T extends string>({ tabs, tab, onTab, ariaLabel, idPref
               className={cn(
                 variant === "line"
                   ? "relative -mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-0.5 py-2 text-[13px] leading-[18px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-                  : "relative inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-[13px] leading-[18px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+                  : PILL_TAB,
                 variant === "line" && (tab === id ? "border-ink" : "border-transparent"),
                 tab === id ? "text-ink" : "text-ink-secondary hover:text-ink",
                 tabClassName?.(id),

@@ -326,6 +326,55 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "source", labelKey: "projects.conversations", fixed: false, hideable: true },
     ],
   },
+  // the project pages of the Grok Bot layout (#11368)
+  projectHead: {
+    id: "projectHead",
+    labelKey: "projects.title",
+    components: [
+      { id: "back", labelKey: "projects.back", fixed: false, hideable: true },
+      { id: "bot", labelKey: "projects.field.bot", fixed: false, hideable: true },
+      { id: "details", labelKey: "projects.details", fixed: false, hideable: true },
+      { id: "more", labelKey: "chat.moreMenu.aria", fixed: false, hideable: true },
+    ],
+  },
+  projectPage: {
+    id: "projectPage",
+    labelKey: "projects.title",
+    components: [
+      { id: "identity", labelKey: "projects.field.name", fixed: false, hideable: true },
+      { id: "facts", labelKey: "projects.facts", fixed: false, hideable: true },
+      { id: "content", labelKey: "projects.conversations", fixed: false, hideable: true },
+      { id: "start", labelKey: "projects.startSend", fixed: false, hideable: true },
+    ],
+  },
+  projectFacts: {
+    id: "projectFacts",
+    labelKey: "projects.facts",
+    components: [
+      { id: "place", labelKey: "projects.place.title", fixed: false, hideable: true },
+      { id: "instructions", labelKey: "projects.instructions", fixed: false, hideable: true },
+      { id: "files", labelKey: "projects.files", fixed: false, hideable: true },
+      { id: "edit", labelKey: "projects.edit", fixed: false, hideable: true },
+    ],
+  },
+  projectDetails: {
+    id: "projectDetails",
+    labelKey: "projects.details",
+    components: [
+      { id: "instructions", labelKey: "projects.instructions", fixed: false, hideable: true },
+      { id: "files", labelKey: "projects.files", fixed: false, hideable: true },
+    ],
+  },
+  projectList: {
+    id: "projectList",
+    labelKey: "projects.all",
+    components: [
+      { id: "title", labelKey: "projects.title", fixed: false, hideable: true },
+      { id: "search", labelKey: "projects.search", fixed: false, hideable: true },
+      { id: "sort", labelKey: "projects.sort", fixed: false, hideable: true },
+      { id: "new", labelKey: "projects.new", fixed: false, hideable: true },
+    ],
+  },
   applicationGrant: {
     id: "applicationGrant",
     labelKey: "authorizeApp.launch",

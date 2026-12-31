@@ -11562,18 +11562,18 @@ function turnHolder(threadId: string): string {
   return `turn:${threadId}`;
 }
 /** Whose key a bot's memory takes at rest: its owner on an organization
- * server, else the workspace (server/encryption/content-at-rest.ts). */
-function contentBotOwnerOf(botId: string): string {
+ * server, else the workspace (server/encryption/content-at-rest.ts); null: the bot is gone. */
+function contentBotOwnerOf(botId: string): string | null {
   const bot = store.bot(botId);
-  return (bot && IDENTITY.kind === "perspicax" ? recordedBotOwner(bot) : undefined) ?? WORKSPACE_OWNER;
+  return bot ? (IDENTITY.kind === "perspicax" ? recordedBotOwner(bot) : undefined) ?? WORKSPACE_OWNER : null;
 }
 /** Whose content key a thread's rows take: the thread's person, else on an
  * organization server the bot's owner, else the workspace (rooms, solo). */
-function contentOwnerOf(threadId: string): { owner: string; confidential: boolean } | null {
+function contentOwnerOf(threadId: string): { owner: string; confidential: boolean; gone: boolean } | null {
   const bot = store.botByThread(threadId);
   const task = bot?.tasks?.find((entry) => entry.threadId === threadId);
   const owner = task?.ownerPrincipalId ?? (bot && IDENTITY.kind === "perspicax" ? recordedBotOwner(bot) : undefined) ?? WORKSPACE_OWNER;
-  return { owner, confidential: task?.confidential === true };
+  return { owner, confidential: task?.confidential === true, gone: !bot && !store.groupByThread(threadId) };
 }
 const serverWelcome = loadWelcome(DATA_DIR, process.env.SAGAX_WELCOME_FILE);
 const store = new Store(

@@ -81,7 +81,7 @@ describe("the Inbox page in a browser", () => {
         history: ["first", "second"].map((id) => ({ at, decision: "user-approved", who: "Ada", botName: LONG, tool: "Bash", summary: `pnpm ${id}`, threadId: "t-report", requestId: id })) } });
     });
     await page.goto(`${ui.previewUrl}${hash}`, { timeout: 120_000 });
-    await page.waitForSelector(hash ? PAGE : "[data-app-frame], .app-content-frame", { timeout: 90_000 });
+    await page.waitForSelector(hash ? PAGE : ".app-content-frame", { timeout: 90_000 });
     return page;
   }
   const close = (page: Page) => page.context().close();

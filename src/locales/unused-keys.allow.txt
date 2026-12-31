@@ -587,7 +587,6 @@ teamBotFromThread.memory.nothing
 teamBotFromThread.memory.summary
 teamBotFromThread.warn.memory
 teamSettings.fullWarning
-toolDetail.output
 update.button.downloading
 update.button.downloadingStart
 update.button.preparing

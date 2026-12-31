@@ -440,24 +440,31 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           </tbody>
         </table>
         </div>
-        {scroll.edges.left && (
+        {(["left", "right"] as const).map((side) => scroll.edges[side] && (
           <div
+            key={side}
             aria-hidden="true"
-            data-table-fade="left"
-            className="pointer-events-none absolute inset-y-0 left-0 flex w-8 items-center pt-(--table-head-height) justify-start bg-gradient-to-r from-panel to-transparent"
-          >
-            <ChevronLeft size={16} className="rounded-full bg-panel text-ink" />
-          </div>
-        )}
-        {scroll.edges.right && (
+            data-table-fade={side}
+            className={cn(
+              "pointer-events-none absolute inset-y-0 w-8 from-panel to-transparent",
+              side === "left" ? "left-0 bg-gradient-to-r" : "right-0 bg-gradient-to-l",
+            )}
+          />
+        ))}
+        {/* The mark sits on the titles: over the rows it could hide a digit of a value. */}
+        {(["left", "right"] as const).map((side) => scroll.edges[side] && (
           <div
+            key={side}
             aria-hidden="true"
-            data-table-fade="right"
-            className="pointer-events-none absolute inset-y-0 right-0 flex w-8 items-center pt-(--table-head-height) justify-end bg-gradient-to-l from-panel to-transparent"
+            data-table-more={side}
+            className={cn(
+              "pointer-events-none absolute top-0 z-[2] flex h-(--table-head-height) items-center bg-raised text-ink",
+              side === "left" ? "left-0" : "right-0",
+            )}
           >
-            <ChevronRight size={16} className="rounded-full bg-panel text-ink" />
+            {side === "left" ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
           </div>
-        )}
+        ))}
       </div>
     </div>
     </div>

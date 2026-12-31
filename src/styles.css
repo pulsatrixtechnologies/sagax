@@ -7733,6 +7733,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   @media (hover: hover) and (pointer: fine) {
     &:not(:has(.ui-movable)) {
       & [data-table-scroll] { margin-inline-end: 28px; }
+      & [data-table-more="right"] { right: 28px; }
       & > [data-block-reveal] {
         right: 0;
         background: linear-gradient(var(--color-raised), var(--color-raised)) top / 100% var(--block-tools-top) no-repeat;

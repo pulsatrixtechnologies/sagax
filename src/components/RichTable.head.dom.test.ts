@@ -97,9 +97,13 @@ it("indicates which side has more columns (#10746)", async () => {
       box.scrollLeft = offset;
       await act(async () => { box.dispatchEvent(new Event("scroll")); });
       expect(host.querySelectorAll("[data-table-fade]")).toHaveLength(1);
-      expect(host.querySelector(`[data-table-fade="${edge}"] svg`)).not.toBeNull();
-      // Centred over the rows: the sticky titles would cover half of it on a one-row table.
-      expect(host.querySelector(`[data-table-fade="${edge}"]`)!.className).toContain("pt-(--table-head-height)");
+      const marks = host.querySelectorAll("[data-table-more]");
+      expect(marks).toHaveLength(1);
+      expect(marks[0]!.getAttribute("data-table-more")).toBe(edge);
+      expect(marks[0]!.querySelector("svg")).not.toBeNull();
+      // Over the titles only: on the rows it hid the first digit of a value.
+      expect(marks[0]!.className).toContain("h-(--table-head-height)");
+      expect(host.querySelector("[data-table-fade] svg")).toBeNull();
       expect(host.querySelector<HTMLElement>(".rich-table")!.style.getPropertyValue("--table-head-height")).toBe("40px");
     }
   } finally {

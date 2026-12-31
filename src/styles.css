@@ -4132,7 +4132,11 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   from { outline-color: transparent; }
 }
 :root[data-ui-customize="1"] [data-ui-target] {
-  outline: 1px dashed color-mix(in oklab, currentColor 50%, transparent) !important;
+  /* The ink of the ground it stands on: a wrapper's own colour can be another one. */
+  --target-ink: var(--color-ink);
+  :is([data-sidebar], [data-icon-rail], [data-sidebar-foot]) & { --target-ink: var(--color-sidebar-ink); }
+  &[data-mac-sidebar] { --target-ink: currentColor; }
+  outline: 1px dashed color-mix(in oklab, var(--target-ink) 50%, transparent) !important;
   outline-offset: -1px !important;
   /* Words with no room around them keep the line off their letters. */
   &[data-ui-target-tight] { outline-offset: 2px !important; }
@@ -4142,10 +4146,10 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   animation: ui-target-in 120ms var(--ease-standard);
   &:not([class*="rounded"]) { border-radius: 8px; }
   @media (hover: hover) {
-    &:hover { outline-color: currentColor !important; }
+    &:hover { outline-color: var(--target-ink) !important; }
   }
   &:focus-visible, &[data-ui-target="selected"], &[data-ui-target="dragging"] {
-    outline: 2px solid currentColor !important;
+    outline: 2px solid var(--target-ink) !important;
   }
   &[data-ui-target="dragging"] { opacity: 0.5; }
 }

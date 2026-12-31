@@ -120,7 +120,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       questionBubble: true,
       runEnd: "hover",
       pinnedAs: "rows",
-      settingsChoices: "tiles",
+      settingsChoices: "rows",
       confirmActions: "equal",
       // #9889: the floating approval is one compact line
       floatingApproval: "line",

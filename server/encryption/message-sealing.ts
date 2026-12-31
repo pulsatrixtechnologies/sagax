@@ -6,6 +6,7 @@
 // approval card, a working goal, the stored file names it points at).
 // Everything else, the text and the full message included, is in `sealed`.
 import type { WireMessage as Message } from "../../shared/wire.ts";
+import { autoPlaceOf } from "../../shared/workspace-line.ts";
 import { namedStagedPaths, stagedFileRef } from "../messages/staged-file-refs.ts";
 import { BlindTokenizer, PREFIX_LETTERS, bloomOf, foldWord, gramCodesOf, wordsOf } from "./content-crypto.ts";
 
@@ -20,8 +21,10 @@ const flag = (value: unknown): unknown => (value === undefined || value === null
  * the age expiry finds them by a query. A sealed row without `v` predates
  * it: its projection is rewritten once (reprojectSealedRows). 3 (#4587) added
  * the flag of an option card still following a routine check's run
- * (`card.checkRunId`); only an option card of version 2 is rewritten for it. */
-export const SKELETON_VERSION = 3;
+ * (`card.checkRunId`); only an option card of version 2 is rewritten for it.
+ * 4 (#11380) added the flag of an activity row that names where Auto worked
+ * (`autoPlace`); only an activity row is rewritten for it. */
+export const SKELETON_VERSION = 4;
 
 export function skeletonOf(message: Message, full: string): string {
   const out: Record<string, unknown> = { id: message.id, at: message.at, role: message.role, kind: message.kind, sealed: 1, v: SKELETON_VERSION };
@@ -59,10 +62,21 @@ export function skeletonOf(message: Message, full: string): string {
   if (attention && typeof attention === "object") {
     out.attention = { handledAt: flag((attention as Record<string, unknown>).handledAt) };
   }
+  // #11380: a flag only; the place itself is read from the opened row
+  if (autoPlaceOf(message)) out.autoPlace = 1;
   // #4632: a staged file the line names, as an opaque ref (no name in clear)
   const refs = [...new Set([...(full.match(STORED_NAME) ?? []), ...namedStagedPaths(typeof message.text === "string" ? message.text : undefined).map(stagedFileRef)])];
   if (refs.length) out.refs = refs;
   return JSON.stringify(out);
+}
+
+/** The projection of an older sealed row at the present version. An activity
+ * row that has one only lacks its place flag (#11380): the rest is kept, so
+ * the pass over a store's many tool rows never searches their output again. */
+export function reprojectedSkeleton(json: string, message: Message): string {
+  const known = JSON.parse(json) as Record<string, unknown>;
+  if (message.kind !== "activity" || typeof known.v !== "number") return skeletonOf(message, JSON.stringify(message));
+  return JSON.stringify({ ...known, v: SKELETON_VERSION, autoPlace: autoPlaceOf(message) ? 1 : undefined });
 }
 
 /** What the blind index takes from a message: recall words of text and

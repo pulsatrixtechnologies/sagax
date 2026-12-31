@@ -24,6 +24,7 @@ import type { BotBranchInfo } from "../../shared/bot-code-branches.ts";
 import { createBotCodeBranchRoutes, type BotCodeBranchRouteDeps, type BranchCredentials, type RemoteBranchDeps, type RemoteBranchReach } from "./bot-code-branches.ts";
 import type { RemoteExec } from "../remote-support/remote-code-branches.ts";
 import { allocateToolName } from "../drivers/pi-mcp-extension.ts";
+import { shellDirectory } from "../testing/temp-dirs.ts";
 import { dispatchRoutes } from "./table.ts";
 
 const NOW = 1_800_000_000_000;
@@ -135,7 +136,7 @@ describe("Coding branches: acted on where the repository is", () => {
     expect(info.folderName).toBe("repo");
     expect(info.canPublish).toBe(true);
     expect(info.state).toMatchObject({ exists: true, pushed: false, ahead: 0, base: "main", isDefault: false });
-    expect(info.state!.worktree).toBe(worktree);
+    expect(info.state!.worktree).toBe(git(worktree, "rev-parse", "--show-toplevel"));
     expect(info.state!.changes).toEqual([{ path: "widget.ts", status: "untracked" }]);
     expect(info.proposedMessage).toBe("Add IT tools widgets");
   });
@@ -320,6 +321,7 @@ describe("Coding branches: acted on where the repository is", () => {
 
 describe("Coding branches: on the bot's own computer", () => {
   let botRepo = "";
+  let localRepo = "";
   beforeEach(() => {
     const tag = Math.random().toString(36).slice(2);
     const botRemote = join(dir, `bot-remote-${tag}.git`);
@@ -328,10 +330,11 @@ describe("Coding branches: on the bot's own computer", () => {
     git(dir, "clone", botRemote, seed);
     writeFileSync(join(seed, "README.md"), "hi\n");
     git(seed, "add", "."); git(seed, "commit", "-m", "first"); git(seed, "push", "origin", "main");
-    botRepo = join(dir, `bot-wt-${tag}`);
-    git(dir, "clone", botRemote, botRepo);
-    git(botRepo, "checkout", "-b", "feat/on-bot");
-    writeFileSync(join(botRepo, "x.ts"), "export const x = 1;\n");
+    localRepo = join(dir, `bot-wt-${tag}`);
+    git(dir, "clone", botRemote, localRepo);
+    botRepo = shellDirectory(localRepo);
+    git(localRepo, "checkout", "-b", "feat/on-bot");
+    writeFileSync(join(localRepo, "x.ts"), "export const x = 1;\n");
   });
 
   // The "bot's computer" is the local shell; the repository is a folder the
@@ -339,8 +342,13 @@ describe("Coding branches: on the bot's own computer", () => {
   const shellExec: RemoteExec = async (command) => {
     const { execFileSync } = await import("node:child_process");
     try {
-      const stdout = execFileSync("/bin/sh", ["-c", command], { encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "Bot", GIT_AUTHOR_EMAIL: "bot@example.com", GIT_COMMITTER_NAME: "Bot", GIT_COMMITTER_EMAIL: "bot@example.com" } });
-      return { exitCode: 0, stdout, stderr: "" };
+      const stdout = execFileSync(process.platform === "win32" ? "sh.exe" : "/bin/sh", ["-c", command], { encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "Bot", GIT_AUTHOR_EMAIL: "bot@example.com", GIT_COMMITTER_NAME: "Bot", GIT_COMMITTER_EMAIL: "bot@example.com" } });
+      // Git for Windows prints drive paths even inside sh. Map the actual
+      // repository root back to the POSIX namespace of the simulated host.
+      const output = process.platform === "win32"
+        ? stdout.replace(/^([br]\d+ )([a-z]:\/[^\r\n]+)$/gim, (_, tag, root) => tag + shellDirectory(root))
+        : stdout;
+      return { exitCode: 0, stdout: output, stderr: "" };
     } catch (error) {
       const fail = error as { status?: number; stdout?: Buffer; stderr?: Buffer };
       return { exitCode: typeof fail.status === "number" ? fail.status : 1, stdout: String(fail.stdout ?? ""), stderr: String(fail.stderr ?? "") };
@@ -373,8 +381,7 @@ describe("Coding branches: on the bot's own computer", () => {
     expect(body.state.changes).toEqual([{ path: "x.ts", status: "untracked" }]);
   });
 
-  // The bot's computer is played by this host's /bin/sh, which Windows lacks.
-  it.skipIf(process.platform === "win32")("acts in the folder the person chose on that computer, not in the thread's folder on this server", async () => {
+  it("acts in the folder the person chose on that computer, not in the thread's folder on this server", async () => {
     const api = await serve(deps({ ...remoteOverrides(online), tasks: () => [{ threadId: "t-remote", title: "On the bot", cwd: join(dir, "not-a-repo"), remoteCwd: botRepo }] }));
     const { body } = await api.get(`/api/bots/pepper/code/branch?${qr()}`);
     expect(body).toMatchObject({ place: "remote", canPublish: true });
@@ -387,7 +394,7 @@ describe("Coding branches: on the bot's own computer", () => {
     const commit = await api.post("/api/bots/pepper/code/branch/commit", { threadId: "t-remote", branch: "feat/on-bot", message: "On the bot" });
     expect(commit.status).toBe(200);
     expect(commit.body.sha).toMatch(/^[0-9a-f]{40}$/);
-    expect(git(botRepo, "log", "-1", "--format=%s")).toBe("On the bot");
+    expect(git(localRepo, "log", "-1", "--format=%s")).toBe("On the bot");
     const diff = await api.get(`/api/bots/pepper/code/branch/diff?${qr()}`);
     expect(diff.status).toBe(200);
     expect(diff.body.files.map((file: { path: string }) => file.path)).toEqual(["x.ts"]);
@@ -440,7 +447,7 @@ describe("Coding branches: on the bot's own computer", () => {
     expect(asked).toEqual([{ computer: "sandbox", folder: botRepo, viewer: "sam" }]);
     const commit = await api.post("/api/bots/pepper/code/branch/commit", { threadId: "t-env", branch: "feat/on-bot", message: "From the panel" });
     expect(commit.status).toBe(200);
-    expect(git(botRepo, "log", "-1", "--format=%s")).toBe("From the panel");
+    expect(git(localRepo, "log", "-1", "--format=%s")).toBe("From the panel");
   });
 
   const onComputer = (name: string, input: Record<string, unknown>, reach: RemoteBranchReach | null, record?: Array<{ computer: string; vm?: string; container?: string; env?: Record<string, string> }>, extra: Partial<BotCodeBranchRouteDeps> = {}): Partial<BotCodeBranchRouteDeps> => ({
@@ -491,10 +498,10 @@ describe("Coding branches: on the bot's own computer", () => {
     const push = await api.post("/api/bots/pepper/code/branch/push", { threadId: "t-pc", branch: "feat/on-bot" });
     expect(push.status).toBe(200);
     expect(push.body.state).toMatchObject({ pushed: true, ahead: 0 });
-    git(botRepo, "checkout", "main");
+    git(localRepo, "checkout", "main");
     const removed = await api.post("/api/bots/pepper/code/branch/delete", { threadId: "t-pc", branch: "feat/on-bot" });
     expect(removed.status).toBe(200);
-    expect(git(botRepo, "branch", "--list", "feat/on-bot")).toBe("");
+    expect(git(localRepo, "branch", "--list", "feat/on-bot")).toBe("");
     expect(routeDeps.audits).toEqual(["code.branch.commit", "code.branch.push", "code.branch.delete"]);
   });
 
@@ -523,7 +530,7 @@ describe("Coding branches: on the bot's own computer", () => {
     // person's own (Sagax puts nothing else there), and no token is sent.
     const own = await serve(place());
     expect((await own.get(`/api/bots/pepper/code/branch?${qp()}`)).body).toMatchObject({ computer: "sandbox", canPublish: true, repo: "acme/web" });
-    git(botRepo, "add", "."); git(botRepo, "commit", "-m", "work");
+    git(localRepo, "add", "."); git(localRepo, "commit", "-m", "work");
     commands.length = 0;
     expect((await own.post("/api/bots/pepper/code/branch/push", { threadId: "t-pc", branch: "feat/on-bot" })).status).toBe(200);
     const pushes = commands.filter((entry) => /'ls-remote'|'push' '--porcelain'/.test(entry.command));
@@ -532,11 +539,11 @@ describe("Coding branches: on the bot's own computer", () => {
     // that sign-in refused: the answer is the person's own GitHub connection
     refused = true;
     expect(await own.post("/api/bots/pepper/code/branch/push", { threadId: "t-pc", branch: "feat/on-bot" })).toMatchObject({ status: 403, body: { code: "github_not_connected" } });
-    git(botRepo, "update-ref", "refs/remotes/origin/feat/on-bot", "HEAD");
+    git(localRepo, "update-ref", "refs/remotes/origin/feat/on-bot", "HEAD");
     expect((await own.post("/api/bots/pepper/code/branch/pr", { threadId: "t-pc", branch: "feat/on-bot" })).body.code).toBe("github_not_connected");
     expect(commands.every((entry) => !entry.env)).toBe(true);
     refused = false;
-    git(botRepo, "update-ref", "-d", "refs/remotes/origin/feat/on-bot");
+    git(localRepo, "update-ref", "-d", "refs/remotes/origin/feat/on-bot");
 
     // Connected: their connection signs the push and gh, nothing else does.
     const api = await serve(place("ghu_personToken000000000000000000000000"));
@@ -553,7 +560,7 @@ describe("Coding branches: on the bot's own computer", () => {
     expect(commands.some((entry) => entry.command.includes("ghu_personToken"))).toBe(false);
 
     commands.length = 0;
-    git(botRepo, "update-ref", "refs/remotes/origin/feat/on-bot", "HEAD");
+    git(localRepo, "update-ref", "refs/remotes/origin/feat/on-bot", "HEAD");
     const pr = await api.post("/api/bots/pepper/code/branch/pr", { threadId: "t-pc", branch: "feat/on-bot" });
     expect(pr.status).toBe(200);
     expect(pr.body.pull).toMatchObject({ number: 12 });
@@ -567,12 +574,12 @@ describe("Coding branches: on the bot's own computer", () => {
     const person = (): BranchCredentials => ({ isolated: true, git: {}, author: { name: "Sam Rivers", email: "sam@example.com" } });
     const cloud = await serve(deps({ ...onComputer("mcp__sagax-environment__run_command", { command: `cd ${botRepo} && git checkout -b feat/on-bot` }, up), credentials: person }));
     expect((await cloud.post("/api/bots/pepper/code/branch/commit", { threadId: "t-pc", branch: "feat/on-bot", message: "By the person" })).status).toBe(200);
-    expect(git(botRepo, "log", "-1", "--format=%an <%ae> / %cn <%ce>")).toBe("Sam Rivers <sam@example.com> / Sam Rivers <sam@example.com>");
+    expect(git(localRepo, "log", "-1", "--format=%an <%ae> / %cn <%ce>")).toBe("Sam Rivers <sam@example.com> / Sam Rivers <sam@example.com>");
     // their own computer keeps its own git identity (the shell's here)
-    writeFileSync(join(botRepo, "y.ts"), "export const y = 1;\n");
+    writeFileSync(join(localRepo, "y.ts"), "export const y = 1;\n");
     const desktop = await serve(deps({ ...onComputer("mcp__sagax-desktop__run_command", { command: "git checkout -b feat/on-bot", cwd: botRepo }, up), credentials: person }));
     expect((await desktop.post("/api/bots/pepper/code/branch/commit", { threadId: "t-pc", branch: "feat/on-bot", message: "On the desktop" })).status).toBe(200);
-    expect(git(botRepo, "log", "-1", "--format=%an <%ae>")).toBe("Bot <bot@example.com>");
+    expect(git(localRepo, "log", "-1", "--format=%an <%ae>")).toBe("Bot <bot@example.com>");
   });
 
   it("finds a branch whose git ran where that computer's commands start, with no cd", async () => {
@@ -595,7 +602,7 @@ describe("Coding branches: on the bot's own computer", () => {
     expect(record).toEqual([{ computer: "sandbox" }]);
     expect(body).toMatchObject({ place: "remote", computer: "sandbox", state: { exists: true, worktree: botRepo } });
     expect((await api.post("/api/bots/pepper/code/branch/commit", { threadId: "t-pc", branch: "feat/on-bot", message: "From a pi bot" })).status).toBe(200);
-    expect(git(botRepo, "log", "-1", "--format=%s")).toBe("From a pi bot");
+    expect(git(localRepo, "log", "-1", "--format=%s")).toBe("From a pi bot");
   });
 
   it("says a computer busy with other work is busy: a read fails (the panel offers to ask), an action says so", async () => {
@@ -612,7 +619,7 @@ describe("Coding branches: on the bot's own computer", () => {
     ] as const) {
       const record: Array<{ computer: string; env?: Record<string, string> }> = [];
       const api = await serve(deps(onComputer(name, input, up, record, { githubToken: () => "ghu_personToken000000000000000000000000" })));
-      git(botRepo, "add", "-A"); git(botRepo, "commit", "-q", "--allow-empty", "-m", `work ${name}`);
+      git(localRepo, "add", "-A"); git(localRepo, "commit", "-q", "--allow-empty", "-m", `work ${name}`);
       const push = await api.post("/api/bots/pepper/code/branch/push", { threadId: "t-pc", branch: "feat/on-bot" });
       expect(push.status, name).toBe(200);
       expect(record.filter((entry) => entry.computer === "env"), name).toEqual([]);

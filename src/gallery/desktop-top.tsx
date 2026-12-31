@@ -1,5 +1,5 @@
 // Synthetic desktop shell for the headless panel interaction test.
-import { useReducer } from "react";
+import { useReducer, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { startCall } from "../lib/call";
 import { publishLiveCall, type CallControls } from "../lib/voice-mode/live-call-store";
@@ -78,6 +78,7 @@ const store = {
 
 function DesktopGallery() {
   const layout = useInterfaceLayout();
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [state, dispatch] = useReducer(reducer, store.state as unknown as AppState);
   return (
     <BotEditorStore value={{ ...store, state, dispatch } as never}>
@@ -85,7 +86,7 @@ function DesktopGallery() {
         <DesktopStrip>
           <RetroChromeSlot slot="top" />
           <div className="app-shell-row relative flex min-h-0 flex-1" data-layout-left={layout.left}>
-            <AppSidebar drawerOpen={false} onDrawerOpenChange={() => {}} composeOpen={false} onCompose={() => {}} />
+            <AppSidebar drawerOpen={drawerOpen} onDrawerOpenChange={setDrawerOpen} composeOpen={false} onCompose={() => {}} />
             <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">
               <LayoutFrame>
                 <ChatView bot={bot} />

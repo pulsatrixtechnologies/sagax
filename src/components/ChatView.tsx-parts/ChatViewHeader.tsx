@@ -91,7 +91,6 @@ function useChatHeaderFit({
   useLayoutEffect(() => {
     const element = headerRef.current;
     if (!element) return;
-    const column = element.closest<HTMLElement>("[data-chat-column]");
     const start = element.querySelector<HTMLElement>("[data-chat-header-start]");
     // Keep the flex slot independent of the controls' height from the
     // first frame. Floating headers already sit outside the flow.
@@ -103,10 +102,6 @@ function useChatHeaderFit({
     }
     const measure = () => {
       if (!customizeActive) normalHeight.current = element.offsetHeight;
-      else {
-        const overlap = element.offsetHeight - (floating ? 0 : normalHeight.current);
-        column?.style.setProperty("--customize-header-overlap", `${overlap}px`);
-      }
     };
     const publish = () => {
       const width = element.clientWidth;
@@ -183,7 +178,6 @@ function useChatHeaderFit({
       element.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
       slot.style.removeProperty("display");
       slot.style.removeProperty("height");
-      column?.style.removeProperty("--customize-header-overlap");
       element.removeAttribute("data-title-second-row");
       const centerEl = element.querySelector<HTMLElement>("[data-chat-header-center]");
       if (centerEl) clearTitleInsets(centerEl);

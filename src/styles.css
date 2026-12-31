@@ -4138,8 +4138,28 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   &[data-composer-drop="below"] { top: calc(100% + 0.25rem); }
 }
 [data-composer-customize="1"] [data-composer-backdrop] { bottom: 0; }
-[data-composer-customize="1"]:has([data-composer-under-model]) [data-composer-box] [data-composer-row]:not([data-wrapped]) > .order-first {
-  min-width: 7rem;
+/* Raise the whole draggable stacking context, including its grip. */
+[data-composer-box] .composer-movable { z-index: 1; }
+[data-composer-box] .composer-movable > .composer-movable-handle { pointer-events: auto; }
+[data-composer-customize="1"] [data-composer-row] { position: relative; }
+/* A dormant plan and a model folded into + have no slot in the normal
+   row. Float their controls over the field without adding a flex gap. */
+[data-composer-customize="1"] [data-composer-row] [data-composer-movable="usage"]:has(.meter-preview) {
+  position: absolute;
+  left: 35%;
+  bottom: 0;
+  background: var(--color-panel);
+}
+@container composer (width < 35rem) {
+  [data-composer-customize="1"] [data-composer-row] [data-composer-movable="model"] {
+    position: absolute;
+    left: 19%;
+    bottom: 0;
+    background: var(--color-panel);
+    & [data-composer-model-chip] { display: contents; }
+    & [data-composer-model-icon] { display: block; }
+    & :is([data-composer-model-chevron], button > .truncate) { display: none; }
+  }
 }
 [data-composer-under-row] .ui-movable > :is(.ui-movable-handle, .ui-movable-hide),
 [data-composer-box] .composer-movable > .composer-movable-handle,
@@ -4306,8 +4326,16 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   background: var(--color-sidebar);
   color: var(--color-sidebar-ink);
 }
-[data-ui-customize="1"] [data-chat-column] [data-chat-bubbles] > [role="log"] {
-  padding-top: max(3.5rem, var(--customize-header-overlap, 0px));
+[data-ui-customize="1"] [data-dots-bar] {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+}
+[data-ui-customize="1"] [data-dots-bar] > * { flex-shrink: 0; }
+[data-ui-customize="1"] [data-sidebar-head-row] > span > .ui-movable > .ui-movable-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
 }
 /* The Dots mascot is drawn 8px above its title, so the shared gap still
    lands it on the controls' outline. */
@@ -7333,12 +7361,18 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 [data-transcript-viewport] [data-chat-bubble] {
   min-width: 0;
 }
-/* While customizing, the actions of every message show, under it when they
-   no longer fit beside it. */
+/* Keep the normal line breaks and bubble widths. The extra controls
+   ride on each action instead of widening the toolbar. */
 [data-ui-customize="1"] [data-transcript-viewport] {
-  & :is(.justify-start, .justify-end):has(> [data-chat-bubble]) { flex-wrap: wrap; }
   & [data-testid="message-actions"], & [data-message-bar] > [data-hover-actions], & [data-room-time] { opacity: 1; pointer-events: auto; }
-  & [data-hover-actions], & [data-message-bar] { max-width: 100%; flex-wrap: wrap; }
+  & [data-message-bar] .ui-movable > :is(.ui-movable-handle, .ui-movable-hide) {
+    position: absolute;
+    background: var(--color-panel);
+    border-radius: 100%;
+  }
+  & [data-message-bar] .ui-movable-handle { left: 0; top: 0; }
+  & [data-message-bar] .ui-movable-hide { right: 0; bottom: 85%; }
+  & [data-message-bar] [data-ui-movable-hide="time"] { bottom: 0; }
 }
 
 /* The composer's controls share the voice preview's touch target. */

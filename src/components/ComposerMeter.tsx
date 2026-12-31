@@ -72,6 +72,7 @@ interface MeterState {
   chat: boolean;
   /** The plan's own ring is drawn. */
   plan: boolean;
+  previewPlan: boolean;
   /** The plan is in the context ring's panel. */
   folded: boolean;
   /** Settings > Appearance: the plan's limits are switched off (#10518 A). */
@@ -125,6 +126,7 @@ export function MeterScope({ facts, places, planOn = true, contextOn = true, onO
     ring: wanted && (customizing || chat || back || (together && speaks)),
     chat,
     plan: plan && (customizing || (speaks && !together)),
+    previewPlan: customizing && (!speaks || together),
     folded: !customizing && (together || back),
     switchedOff: !planOn,
     open: customizing ? null : open,
@@ -187,7 +189,7 @@ export function PlanMeter({ align = "end" }: { align?: "start" | "end" }) {
   const tone = lead?.tone ?? "quiet";
   return (
     <MeterButton name="usage" tone={tone} label={lines.join(" · ")} tip={lines.join("\n")} panelLabel={t("composer.meter.planLimits")} width={380} align={align}
-      className="flex size-7 items-center justify-center rounded-[9px] border border-ink/15 bg-ink/[0.06] transition-colors hover:bg-hover aria-expanded:bg-hover"
+      className={cn("flex size-7 items-center justify-center rounded-[9px] border border-ink/15 bg-ink/[0.06] transition-colors hover:bg-hover aria-expanded:bg-hover", state.previewPlan && "meter-preview")}
       open={open === "usage"} onOpen={(next) => setOpen(next ? "usage" : null)}
       panel={() => <PlanPanel facts={facts} strict={strict} compact={!ring} close={() => setOpen(null)} />}>
       <Ring percent={planShare(lead)} tone={tone} size={16} />

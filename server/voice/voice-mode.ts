@@ -30,7 +30,9 @@ import {
   VOICE_MODE_MAX_TEXT,
   VOICE_MODE_MIN_SPEED,
   isVoiceModeLanguage,
+  heardLanguage,
   stripFillers,
+  stripUploadFillers,
   sttRequest,
   ttsLanguage,
   type VoiceKeyInfo,
@@ -1244,16 +1246,17 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
   const hearing = sttKeys.filter((candidate) => Boolean(adapterOf(candidate)?.transcribe));
   if (!hearing.length) return json(res, 403, refusalBody("no_credentials", keysUrl, target, speaker, admin));
   try {
-    const stt = sttRequest(language, url.searchParams.get("locale") ?? undefined);
+    const locale = url.searchParams.get("locale") ?? undefined;
+    const stt = sttRequest(language, locale);
     const terms = keyterms();
     const askedAt = now();
-    const { value: heard, used, skipped } = await tryKeys<{ text: string; words?: unknown }>(action, hearing, (candidate) => onThisKey(candidate, () => adapterOf(candidate)!.transcribe!(new Uint8Array(audio), mime, candidate.key, stt.language, terms, { format: stt.format })));
+    const { value: heard, used, skipped } = await tryKeys<{ text: string; words?: unknown; language?: string }>(action, hearing, (candidate) => onThisKey(candidate, () => adapterOf(candidate)!.transcribe!(new Uint8Array(audio), mime, candidate.key, stt.language, terms, { format: stt.format })));
     const provider = candidateProvider(used);
     deps.notice?.(target.threadId, uploadedTranscriptNotice({ bytes: audio.byteLength, mime, ms: now() - askedAt, provider: voiceProviderLabel(provider) }));
     usageFor(used)(usageModel(provider, "stt"), audio.byteLength);
     for (const [name, value] of Object.entries(keyHeaders(used, skipped))) res.setHeader(name, value);
-    // the provider keeps fillers (filler_words); whoever reads this text does not need them
-    return json(res, 200, { text: stripFillers(heard.text), ...transcriptWords(heard.words), key: voiceKeyRef(used), ...(skipped.length ? { skipped } : {}) });
+    const spoken = heardLanguage({ picked: language, locale, announced: heard.language });
+    return json(res, 200, { text: stripUploadFillers(heard.text, spoken), ...transcriptWords(heard.words), key: voiceKeyRef(used), ...(skipped.length ? { skipped } : {}) });
   } catch (error) {
     return json(res, 502, failed(action, error));
   }

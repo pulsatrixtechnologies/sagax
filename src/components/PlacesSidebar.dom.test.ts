@@ -69,6 +69,13 @@ async function draw(layout: import("@/lib/interface-layout").InterfaceLayoutId =
   await act(async () => { root.render(createElement(BotEditorStore, { value: { state, dispatch, ...commands } as never, children: palette ? createElement("div", null, sidebar, createElement(CommandPalette)) : createElement(UiCustomizeProvider, null, sidebar, createElement(Probe)) })); });
 }
 
+async function drawDrawer() {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
+  const drawer = vi.fn();
+  await draw("claude", false, drawer);
+  return drawer;
+}
+
 const q = <T extends Element = HTMLElement>(selector: string) => host.querySelector<T & HTMLElement>(selector);
 const all = (selector: string) => [...host.querySelectorAll<HTMLElement>(selector)];
 
@@ -407,9 +414,7 @@ describe("the Claude layout's left column", () => {
       threadId: "item-" + i, createdAt: at(17) - i * 60000, title: "Report " + i,
     })) as Bot["tasks"] })];
     state.groups = [];
-    vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
-    const drawer = vi.fn();
-    await draw("claude", false, drawer);
+    const drawer = await drawDrawer();
     const count = () => all("[data-recent-threads] [data-virtual-row]").length;
     expect(count()).toBe(30);
     expect(q("[data-show-more]")?.textContent).toContain(t("sidebar.places.more"));
@@ -517,12 +522,20 @@ describe("the Claude layout's left column", () => {
     vi.stubGlobal("fetch", async (path: string) => new Response(JSON.stringify(String(path).includes("/api/pages?")
       ? { catalog: true, pages: [{ id: "report", title: "Weekly report", botId: "atlas", threadId: "t-atlas" }] }
       : {}), { headers: { "Content-Type": "application/json" } }));
-    await draw();
+    const drawer = await drawDrawer();
     // the library page's own "Move to section" (PublishedPagesPage.tsx)
     const { moveToSection } = await import("./PlacesOrganizer");
     await act(async () => moveToSection("file:report"));
     await createSection();
     expect(q("[data-places-section]")?.textContent).toContain("Weekly report");
+    expect(drawer).not.toHaveBeenCalled();
+    const { setLibraryPage } = await import("@/lib/library-page");
+    try {
+      await act(async () => q("[data-sidebar-place='file:report']")!.click());
+      expect(drawer).toHaveBeenCalledWith(false);
+    } finally {
+      setLibraryPage(null);
+    }
   });
 
   it("opens the sections' window from a page's menu while the column is folded (#10941)", async () => {
@@ -546,10 +559,11 @@ describe("the Claude layout's left column", () => {
     await draw();
     await toggle();
     await draw("dots");
-    await draw();
+    const drawer = await drawDrawer();
     const pin = "[data-places-pinned] [data-sidebar-place='app:account:Sample']";
     await act(async () => q(pin)!.click());
     expect(actions.at(-1)).toMatchObject({ type: "togglePlugins", page: "manage", focusApps: ["account:Sample"] });
+    expect(drawer).toHaveBeenCalledWith(false);
     await toggle();
     expect(q(pin)).toBeNull();
   });
@@ -629,6 +643,39 @@ describe("the Claude layout's left column", () => {
     expect(q("[data-sidebar-thread-row='t-blank']")).not.toBeNull();
     await act(async () => { q("[data-sidebar-place='new']")!.click(); });
     expect(actions.at(-1)).toEqual({ type: "newTask", botId: "atlas" });
+  });
+
+  it.each(["markdown", "presentation", "design"])("dismisses the drawer when starting a %s draft", async kind => {
+    const drawer = await drawDrawer();
+    await act(async () => q("[data-places-organize] button")!.click());
+    expect(drawer).not.toHaveBeenCalled();
+    await act(async () => document.querySelector<HTMLElement>(`[data-menu-key='create-${kind}']`)!.click());
+    expect(actions.at(-1)?.type).toBe("newTask");
+    expect(drawer).toHaveBeenCalledWith(false);
+  });
+
+  it("keeps the drawer through project setup and closes it on successful navigation", async () => {
+    projectsSwitch.set("on");
+    const drawer = await drawDrawer();
+    await act(async () => q("[data-places-organize] button")!.click());
+    await act(async () => document.querySelector<HTMLElement>("[data-menu-key='create-project']")!.click());
+    const input = document.querySelector<HTMLInputElement>("[data-project-name-field]")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Plans");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => document.querySelector<HTMLElement>("[data-project-dialog-submit]")!.click());
+    const create = actions.at(-1)!;
+    if (create.type !== "createProject") throw Error("Missing project creation");
+    await act(async () => create.onCreated!({ id: "plans", name: "Plans" }));
+    const update = actions.at(-1)!;
+    if (update.type !== "updateProject") throw Error("Missing project update");
+    expect(drawer).not.toHaveBeenCalled();
+    await act(async () => update.onSaved!());
+    expect(actions.at(-1)).toMatchObject({ type: "showProjects", projectId: "plans" });
+    expect(drawer).toHaveBeenCalledWith(false);
+    // The drawer is gone: focus is not pulled back onto its "+".
+    expect(document.activeElement).not.toBe(q("[data-places-organize] button"));
   });
 
   it("closes a phone's drawer on the place already on screen too (#10941)", async () => {

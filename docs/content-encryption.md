@@ -101,10 +101,12 @@ and adds:
   `answered`, `dismissed`, `expired`, `proactiveProposal`), the open flags
   of a waiting row (`inputRequest.reminder`, `answered`, `expired` and
   `attention.handledAt`, so the age expiry finds the open ones by a query),
+  `autoPlace` (a flag: the activity row names where Auto worked, #11380),
   the projection's version `v` and `refs` (stored attachment names the
   message points at, for `threadsReferencing`). A sealed row without `v`
   predates the waiting flags: its projection is rewritten once, a small
-  batch at a time, by `reprojectSealedRows`.
+  batch at a time, by `reprojectSealedRows`, as is an activity row from
+  before version 4 (`autoPlace`).
 
 A plain row has `sealed` and `key_id` empty: a database never encrypted
 reads exactly as before, and every read accepts both. Receipts

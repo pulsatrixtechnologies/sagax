@@ -37,7 +37,15 @@ export const OPEN_WAITING_ROW =
 /** A sealed row whose projection has no version: written before the
  * waiting flags were projected (SKELETON_VERSION). */
 export const SEALED_UNPROJECTED = "sealed IS NOT NULL AND (json_extract(json, '$.v') IS NULL " +
-  "OR (json_extract(json, '$.v') < 3 AND kind = 'options'))";
+  "OR (json_extract(json, '$.v') < 3 AND kind = 'options') " +
+  "OR (json_extract(json, '$.v') < 4 AND kind = 'activity'))";
+
+/** #11380: an activity row that may name where Auto worked (autoPlaceOf): a
+ * sealed row by the flag of its projection (version 4), a plain one by its
+ * tool's name. Never leaves a place out; the caller checks the decoded row. */
+export const AUTO_PLACE_ROW = "kind = 'activity' AND CASE WHEN sealed IS NOT NULL THEN json_extract(json, '$.autoPlace') = 1 " +
+  "ELSE json_extract(json, '$.tool.name') GLOB 'notice: Workspace: *' " +
+  "OR (json_extract(json, '$.tool.ok') = 1 AND lower(json_extract(json, '$.tool.name')) GLOB '*computer_select') END";
 
 /** #4587: an option card still following a routine check's run. A sealed
  * row carries it as a flag in its projection (version 3). */
@@ -94,12 +102,17 @@ export function ensureSealedSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS messages_open_handed_cards ON messages(thread_id)
       WHERE ${OPEN_HANDED_CARD};
     -- Sealed rows whose projection predates its version 2 (no waiting
-    -- flags), or version 3 for an option card: rewritten once by
-    -- reprojectSealedRows, then this is empty. The index of the earlier
-    -- predicate is replaced (#4587).
+    -- flags), version 3 for an option card or version 4 for an activity
+    -- row: rewritten once by reprojectSealedRows, then this is empty. The
+    -- indexes of the earlier predicates are replaced (#4587, #11380).
     DROP INDEX IF EXISTS messages_sealed_unprojected;
-    CREATE INDEX IF NOT EXISTS messages_sealed_unprojected_v3 ON messages(thread_id)
+    DROP INDEX IF EXISTS messages_sealed_unprojected_v3;
+    CREATE INDEX IF NOT EXISTS messages_sealed_unprojected_v4 ON messages(thread_id)
       WHERE ${SEALED_UNPROJECTED};
+    -- #11380: the rows that name where Auto worked, read for every thread of
+    -- every bot snapshot (readLastAutoPlace).
+    CREATE INDEX IF NOT EXISTS messages_auto_places ON messages(thread_id)
+      WHERE ${AUTO_PLACE_ROW};
     -- #4587: the option cards still following a routine check's run.
     CREATE INDEX IF NOT EXISTS messages_check_run_cards ON messages(thread_id)
       WHERE ${CHECK_RUN_CARD};

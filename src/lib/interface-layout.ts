@@ -26,7 +26,8 @@ export interface InterfaceLayout {
   id: InterfaceLayoutId;
   /** The left column: the bots sidebar, the places list (Claude), the icon rail and its list (Dots). */
   left: "bots" | "places" | "rail";
-  settingsChoices?: "tiles";
+  /** General > Appearance and the approval choices as movable rows, in the reference's order and words (Grok Bot, #9899, #11365). */
+  settingsChoices?: "rows";
   confirmActions?: "equal";
   /** The approval that floats over the composer once its card left the screen: the whole card, or one compact line no wider than a bubble that opens into it (Grok Bot, #9889). */
   floatingApproval?: "line";
@@ -183,7 +184,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     questionBubble: true,
     runEnd: "hover",
     pinnedAs: "rows",
-    settingsChoices: "tiles",
+    settingsChoices: "rows",
     confirmActions: "equal",
     floatingApproval: "line",
     jumpToLatest: "round",

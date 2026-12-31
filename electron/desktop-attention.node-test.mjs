@@ -583,3 +583,18 @@ test("a restored Personal Deny follows this computer's server to its new port, n
   local = { key: "/data/b", origin: "http://127.0.0.1:8799" };
   assert.deepEqual(await tap(), [null, "https://org.example"], "another data folder on the old port is not the posting account");
 });
+
+test("a receipt says what the system said: shown, failed, or nothing", () => {
+  const { FakeNotification, made } = fakeNotificationClass();
+  const attention = createDesktopAttention({ platform: "linux", app: fakeApp().app, Notification: FakeNotification, getWindow: () => null, onClick: () => {} });
+  const heard = [];
+  assert.equal(attention.notify({ title: "Notice" }, (shown) => heard.push(shown)), true);
+  assert.deepEqual(heard, []);
+  made[0].handlers.show();
+  assert.deepEqual(heard, [true]);
+  attention.notify({ title: "Notice" }, (shown) => heard.push(shown));
+  made[1].handlers.failed();
+  assert.deepEqual(heard, [true, false]);
+  attention.notify({ title: "Plain" });
+  assert.equal(made[2].handlers.show, undefined);
+});

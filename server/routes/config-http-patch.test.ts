@@ -94,6 +94,13 @@ describe("the product insights activation notice (#9353, C7)", () => {
     expect(broadcast.mock.calls.map(([frame]) => frame.kind)).toContain("config");
   });
 
+  it.each(["anon:kiosk", undefined])("reaches a stream with no account (%s) with the plain notice, which asks for no receipt", async (id) => {
+    const { host, notices } = patchHost({ productInsights: false }, id as string);
+    for (const client of host.sseClients as Set<{ approvalUserId?: string }>) client.approvalUserId = id;
+    await writeFeatures(host, { productInsights: true });
+    expect(notices).toEqual(Array(2).fill({ kind: "notify", notification: productInsightsActivationNotice() }));
+  });
+
   it("pushes no notice when the flag was already on, nor when it turns off", async () => {
     const alreadyOn = patchHost({ productInsights: true }, "pr_other");
     await writeFeatures(alreadyOn.host, { productInsights: true });

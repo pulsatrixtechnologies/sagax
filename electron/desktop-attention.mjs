@@ -366,8 +366,9 @@ export function createDesktopAttention(deps) {
     });
   }
 
-  /** Show one native notification. False when the platform has none. */
-  function notify(raw) {
+  /** Show one native notification. False when the platform has none.
+   * `onReceipt` hears what the system says of it: shown, or failed. */
+  function notify(raw, onReceipt) {
     const request = normalizeAttentionRequest(raw);
     if (!request) return false;
     requestAttention(request);
@@ -437,6 +438,10 @@ export function createDesktopAttention(deps) {
     hold(nid, note, rec, request.hasReply);
     records.set(nid, rec);
     persist();
+    if (onReceipt) {
+      note.on("show", () => onReceipt(true));
+      note.on("failed", () => onReceipt(false));
+    }
     note.show();
     void probe(nid);
     return true;

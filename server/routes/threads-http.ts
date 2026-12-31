@@ -183,6 +183,7 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
       if (!productInsightsEnabled(deps.cfg)) return json(res, 404, { error: "not found" });
       const recorded = recordInsightsDisplay(deps.dataDir, streamAccount(deps, auth));
       if (recorded === undefined) return json(res, 403, { error: "account required" });
+      if (recorded === "unsaved") return json(res, 503, { error: "The notice was seen, but this could not be saved." });
       return json(res, 200, { recorded });
     }
     const isThreadPath = path.startsWith("/api/threads/");

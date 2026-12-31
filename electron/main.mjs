@@ -2450,7 +2450,13 @@ ipcMain.on("desktop:notify", (event, request) => {
   if (!fromMainWindowTop(event)) return;
   rememberNotificationAccount(event, request);
   const origin = pageContexts?.originOf(event.sender) ?? "";
-  desktopAttention.notify(request && typeof request === "object" ? { ...request, origin } : request);
+  const page = event.sender;
+  // Back to the page that asked, and only to it: a receipt never switches accounts.
+  const receipt = request?.receipt === true
+    ? (shown) => { if (!page.isDestroyed()) page.send("desktop:notification-receipt", request.id, shown); }
+    : undefined;
+  const handed = desktopAttention.notify(request && typeof request === "object" ? { ...request, origin } : request, receipt);
+  if (!handed) receipt?.(false);
 });
 // Settings > Notifications: whether notifications reach Notification Center,
 // a test notification, and the System Settings pane that allows them.

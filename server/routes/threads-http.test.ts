@@ -3,7 +3,7 @@
 // reactions, threads/:id/events. Auth gate already ran; fake deps cover PASS,
 // refusals, and happy paths.
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { PassThrough } from "node:stream";
 import { join } from "node:path";
@@ -245,6 +245,23 @@ describe("createThreadsHttpRoutes", () => {
       await folder.erase({ id: "ada" } as ErasedPerson, { dataDir } as PersonStores);
       expect(await connect("ada")).toEqual(notice);
       expect(await connect("sam")).toEqual([]);
+
+      // A marker that cannot be written: said as a failure, no repeat all the
+      // same, and written at the first connection once the disk accepts it.
+      const marker = join(dataDir, "principals", "kim", "insights-notice-seen");
+      writeFileSync(join(dataDir, "principals", "kim"), "");
+      expect(await connect("kim")).toEqual(notice);
+      expect((await confirm("kim")).status).toBe(503);
+      expect(await connect("kim")).toEqual([]);
+      rmSync(join(dataDir, "principals", "kim"));
+      expect(existsSync(marker)).toBe(false);
+      expect(await connect("kim")).toEqual([]);
+      expect(existsSync(marker)).toBe(true);
+      // What is held for a failed write goes with the account too.
+      writeFileSync(join(dataDir, "principals", "lee"), "");
+      expect((await confirm("lee")).status).toBe(503);
+      await folder.erase({ id: "lee" } as ErasedPerson, { dataDir } as PersonStores);
+      expect(await connect("lee")).toEqual(notice);
     } finally {
       rmSync(dataDir, { recursive: true, force: true });
     }

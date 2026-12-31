@@ -63,7 +63,8 @@ export function dispatchRoutinesEffects(action: Action, env: DispatchEnv): void 
           break;
         }
         case "notice":
-          if (action.notice) setTimeout(() => rawDispatch({ type: "notice", notice: null }), 6000);
+          // A notice with a display receipt stays until it was seen (src/lib/insights-notice.ts).
+          if (action.notice && !(action.notice.kind === "note" && action.notice.onShown)) setTimeout(() => rawDispatch({ type: "notice", notice: null }), 6000);
           break;
         case "createRoutine": {
           // #1753: /loop and other createRoutine callers share the #1522

@@ -4,12 +4,13 @@ import path from "node:path";
 
 export const MODULE_URL = new URL("../../electron/data-dir-lease.mjs", import.meta.url).href;
 
-export function runNode(source, environment = {}) {
+export function runNode(source, environment = {}, t) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ["--input-type=module", "--eval", source], {
       env: { ...process.env, ...environment },
       stdio: ["ignore", "pipe", "pipe"],
     });
+    t?.after(() => killHard(child));
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8");
@@ -52,7 +53,7 @@ export function liveSleeper(t) {
  * once it holds the lease, like a server stuck in synchronous work; the
  * delegation environment is printed for a desktop parent's utility child.
  */
-export async function spawnHolder(dataDir, { env = {}, freeze = false, printDelegation = false } = {}) {
+export async function spawnHolder(dataDir, { env = {}, freeze = false, printDelegation = false, t } = {}) {
   const child = spawn(process.execPath, ["--input-type=module", "--eval", `
     const { writeSync } = await import("node:fs");
     const { acquireDataDirLeaseForProcess } = await import(${JSON.stringify(MODULE_URL)});
@@ -62,6 +63,8 @@ export async function spawnHolder(dataDir, { env = {}, freeze = false, printDele
     if (${freeze}) for (;;) {}
     setInterval(() => {}, 1_000);
   `], { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
+  // Register before waiting for readiness, which may itself time out.
+  t?.after(() => killHard(child));
   child.stdout.setEncoding("utf8");
   child.stderr.setEncoding("utf8");
   let stderr = "";

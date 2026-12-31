@@ -1,4 +1,5 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { registerComputer } from "./computer-identity.mjs";
 
 // Keep only unacknowledged sleep edges beside the private activity log.
 // The server supplies the app tag and the last sequence it committed.
@@ -43,6 +44,38 @@ export function bridgePower(activityFile) {
       }
       void send(sleeping ? { powerHint: "sleep", sleepSequence: sequence } : {})
         .then(reply => acknowledge(origin, { ...reply, person })).catch(() => {});
+    },
+  };
+}
+
+// Each run owns its disconnect target. Only the replay journal survives a restart.
+export function bridgeRegistration({ env, request, signal, journal }) {
+  let registered = null;
+  return {
+    async connect({ hostname, identity, registration, offers, secret }) {
+      const { id } = registration;
+      const send = body => {
+        signal.throwIfAborted();
+        // The server can accept this id before we read its power sequence.
+        registered = { id, secret };
+        // Older servers reject unknown capability fields but ignore extension headers.
+        return request(env, "/api/desktop-bridge/connect", body, signal, secret, {
+          "x-sagax-chunked-return": "1",
+          "x-sagax-return-read": "1",
+        });
+      };
+      const reply = await registerComputer({
+        hostname, identity, registration, offers,
+        send: body => journal.connect(env.origin, body, send),
+      });
+      if (!signal.aborted) registered = { ...reply, id, secret };
+    },
+    disconnect(sleeping) {
+      if (!registered) return;
+      const { id, secret } = registered;
+      journal.disconnect(env.origin, registered, sleeping, body =>
+        request(env, `/api/desktop-bridge/${id}/disconnect`, body, undefined, secret));
+      registered = null;
     },
   };
 }

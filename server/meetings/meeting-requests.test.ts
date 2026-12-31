@@ -234,7 +234,12 @@ describe("meeting requests", () => {
       botmailConfined: { setOff: vi.fn() },
       startTurn: async (_bot: string, prompt: string, options: Record<string, unknown>) => { turns.push({ prompt, ...options }); },
     }));
-    const t = setup({ now: () => scenario === "range" ? 14 * 86400000 + 1000 : 1000, summarize: summarizeMeeting(start, outside, participants) },
+    const audit = vi.fn();
+    const t = setup({
+      audit,
+      now: () => scenario === "range" ? 14 * 86_400_000 + 1_000 : 1_000,
+      summarize: summarizeMeeting(start, outside, participants),
+    },
       { status: "ended", recorded: true, lines: [{ at: 1, text: "Take notes." }] });
     cleanups.push(t.cleanup);
     t.service.submit({ botId: "bot-1", threadId: "t1", url: "https://meet.google.com/abc-defg-hij", reason: "" });
@@ -246,6 +251,8 @@ describe("meeting requests", () => {
     expect(JSON.stringify(turns)).not.toContain("@example.org");
     expect(http).toHaveBeenCalledTimes(["off", "other"].includes(scenario) ? 0 : 1);
     expect(ingest).not.toHaveBeenCalled();
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ kind: "meeting.ended" }));
+    expect(JSON.stringify(audit.mock.calls)).not.toContain("@example.org");
     expect(logs()).not.toContain("@example.org");
   });
 

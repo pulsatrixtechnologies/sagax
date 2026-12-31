@@ -34,6 +34,7 @@ let myPages: unknown[] = [];
 let samples: unknown[] = [];
 let listBarrier: Promise<void> | undefined;
 let repository: string | null;
+let includeRecords: boolean;
 let conflict: Record<string, unknown> | undefined;
 let storeConfig: unknown = null;
 
@@ -44,7 +45,7 @@ vi.mock("@/state/store", () => ({
     if (path.startsWith("/api/pages/sync")) {
       if (path.endsWith("/resolve")) throw new ApiError("Changed", 409);
       return {
-        repository, pages: { livePage01: { synced: true, includeRecords: false } },
+        repository, pages: { livePage01: { synced: true, includeRecords } },
         states: Object.fromEntries((myPages as Array<{ id: string }>).map(({ id }) =>
           [id, { state: conflict?.pageId === id ? "conflict" : "local", error: null }])),
         conflicts: conflict ? [conflict] : [],
@@ -105,6 +106,7 @@ let host: HTMLElement;
 
 beforeEach(() => {
   repository = "example/pages";
+  includeRecords = false;
   conflict = undefined;
   calls.length = 0;
   dispatch.mockClear();
@@ -186,9 +188,20 @@ describe("the published pages page", () => {
     expect.soft(host.textContent).toContain("records.json");
   });
 
-  it("offers GitHub connection before the first pass", async () => {
+  it("withholds both obsolete choices immediately after excluding records", async () => {
     myPages = [live()];
-    repository = null;
+    conflict = { pageId: live().id, path: "records.json", local: '{"items":{"a":1}}', remote: "{}" };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const detail = host.querySelector("[data-sync-detail]")!;
+    expect(detail.textContent).not.toContain("Keep GitHub");
+    expect(detail.textContent).not.toContain("Keep Sagax");
+    expect(detail.textContent).toContain("Refresh versions");
+  });
+
+  it.each([null, "example/pages"])("offers GitHub connection before the first pass with %s", async repo => {
+    myPages = [live()];
+    repository = repo;
     await mount();
     await click(host.querySelector("[data-sync-entry]"));
     expect(host.querySelector("[data-my-github]")).toBeTruthy();
@@ -222,6 +235,7 @@ describe("the published pages page", () => {
 
   it("explains what keeping a deleted file or empty records does before choosing", async () => {
     myPages = [live()];
+    includeRecords = true;
     conflict = { pageId: live().id, folder: "guide", path: "records.json", revision: "v2", local: '{"rows":{"one":1}}', remote: null };
     await mount();
     await click(host.querySelector("[data-sync-entry]"));

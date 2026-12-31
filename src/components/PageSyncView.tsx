@@ -57,9 +57,14 @@ export function SyncMenu({ sync, id, compare, inView }: { sync: Sync; id: string
   </>;
 }
 
+function Connection() {
+  const { data } = useMyConnections(undefined, () => false);
+  if (!data || data.github.state === "connected") return null;
+  return <div className={card + " mb-4"}><MyGithubConnection initial={data} /></div>;
+}
+
 function Repository({ sync }: { sync: Sync }) {
   const repo = sync.status?.repository;
-  const { data } = useMyConnections(undefined, () => false, !repo);
   const [mode, setMode] = useState<"read" | "edit" | "remove">("read");
   const cancel = <button type="button" disabled={sync.busy} className={button} onClick={() => setMode("read")}>{t("common.cancel")}</button>;
   async function save(value: string | null) {
@@ -76,9 +81,7 @@ function Repository({ sync }: { sync: Sync }) {
     <h2 className={heading}>{t("pageSync.confirm", { repo })}</h2>
     <p>{t("pageSync.stop")}</p>{cancel}{remove}
   </section>;
-  return <>
-    {!repo && data && data.github.state !== "connected" && <div className={card}><MyGithubConnection initial={data} /></div>}
-    <form className={card} onSubmit={event => {
+  return <form className={card} onSubmit={event => {
     event.preventDefault();
     void save(String(new FormData(event.currentTarget).get("repository")).trim());
   }}>
@@ -91,7 +94,7 @@ function Repository({ sync }: { sync: Sync }) {
     <div id="repo-help" className={hint}>{t("pageSync.format")}<p>{t("pageSync.warning")}</p></div>
     <button disabled={sync.busy} className={PAGE_PRIMARY_BUTTON}>{t("common.save")}</button>
     {repo && cancel}{remove}
-  </form></>;
+  </form>;
 }
 
 type Menu = (page: Page) => ReactNode;
@@ -134,7 +137,14 @@ function Detail({ sync, page, menu }: { sync: Sync; page: Page; menu: Menu }) {
           <p className="text-danger">{failure(error)}</p>
           {error === "github_disconnected" ? <MyGithubConnection /> : <button className={button} disabled={sync.busy || sync.cooling} onClick={sync.retry}>{t(error === "stale_choice" ? "pageSync.refresh" : "chat.retry")}</button>}
         </div> : !conflicts.length && <p role="status">{t(`pageSync.${state}`)}</p>}
-        {conflicts.map(item => <PageSyncConflict key={item.path} conflict={item} sync={sync} />)}
+        {conflicts.map(item => {
+          // A settings change can arrive before the next comparison.
+          const outdated = item.path === "records.json" &&
+            !!sync.status?.pages[id]?.includeRecords !== (item.local !== null);
+          if (!outdated) return <PageSyncConflict key={item.path} conflict={item} sync={sync} />;
+          return error ? null : <button key={item.path} className={button} disabled={sync.busy || sync.cooling}
+            onClick={sync.retry}>{t("pageSync.refresh")}</button>;
+        })}
       </section>],
       syncOptions: [t("pageSync.menu"), <section className={card + " divide-y divide-hairline"}>
         <Switches sync={sync} id={id} /><p className={hint}>{t("pageSync.private")}</p>
@@ -160,7 +170,10 @@ export function PageSyncView(props: Props) {
       <div><h1 className="text-[24px] font-semibold">{t("pageSync.title")}</h1><p className="mt-1 text-ink-secondary">{t("pageSync.intro")}</p></div>
       {sync.error && <div role="alert" className="flex flex-wrap items-center gap-2 text-danger">{sync.error}<button className={button} disabled={sync.busy || sync.cooling} onClick={sync.retry}>{t("pageSync.refresh")}</button></div>}
       {!status ? !sync.error && <p role="status">{t("botPanel.loading")}</p> : <Parts items={{
-        syncRepo: [t("pageSync.repository"), <Repository sync={sync} />],
+        syncRepo: [t("pageSync.repository"), <>
+          {(!current || status.states[current.id].error !== "github_disconnected") && <Connection />}
+          <Repository sync={sync} />
+        </>],
         syncList: [t("pageSync.mine"), <div className="grid min-w-0 items-start gap-4 @min-[680px]/sync:grid-cols-[minmax(220px,31%)_1fr]">
           <div className="min-w-0 @max-[680px]/sync:order-last"><PageList {...props} pages={pages} /></div>
           {current && <Detail page={current} sync={sync} menu={menu} />}

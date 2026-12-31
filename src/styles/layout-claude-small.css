@@ -304,6 +304,11 @@
       width: 44px;
       height: 44px;
     }
+    /* the wider target grows outward: its arrow stays over the words under it, its row as tall as without it */
+    & [data-inbox-page-back] {
+      margin-block: -6px;
+      margin-inline-start: -13px;
+    }
     & [data-library-views] {
       height: 44px;
     }

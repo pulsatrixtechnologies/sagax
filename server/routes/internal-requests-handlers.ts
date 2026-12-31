@@ -208,6 +208,7 @@ export interface InternalRequestsDeps {
   ): { result: { claimed: boolean; state?: string; targetBotId?: string } } | undefined;
   safetyArm(requestId: string, row: { principalId?: string; threadId: string; fingerprint: string; classKey?: string }): void;
   appendDecision(row: Record<string, unknown>): void;
+  postRoutineNotice(threadId: string, botId: string, group: boolean): void;
   submitRoutine(input: Record<string, unknown>): Promise<InternalRequestsProposed> | InternalRequestsProposed;
   resolveRoutine(args: { botId: string; threadId: string; requestId: string; behavior: "allow" }): { claimed: boolean; state?: string };
   submitProfile(input: Record<string, unknown>): Promise<InternalRequestsProposed> | InternalRequestsProposed;
@@ -559,9 +560,7 @@ export async function handleInternalRequestsEarly(deps: InternalRequestsDeps, ct
       routineSafety?.kind === "hold" ? "safety hold" : askedProof,
       { botId: from.id, threadId: fromThreadId, targetBotId: routineTarget, kind: `routine.${proposedInput.action}` },
       (primaryAsked) => deps.submitRoutine({
-        primaryAsked,
-        botId: from.id,
-        threadId: fromThreadId,
+        primaryAsked, botId: from.id, threadId: fromThreadId,
         proposal: proposedInput,
         from: owner.group ? { botId: from.id, name: from.name, color: from.color } : undefined,
         canCommit: () => deps.isActive(capability),
@@ -588,6 +587,7 @@ export async function handleInternalRequestsEarly(deps: InternalRequestsDeps, ct
       ? deps.messagesFor(fromThreadId).find((message) => message.id === proposed.messageId)?.card
       : undefined;
     if (byRule) {
+      if ("notice" in byRule.result && byRule.result.notice && byRule.result.state === "applied") deps.postRoutineNotice(fromThreadId, from.id, Boolean(owner.group));
       return json(res, 201, {
         ...proposed,
         ...("notice" in byRule.result && proposedCard?.subtitle ? { detail: proposedCard.subtitle } : {}),

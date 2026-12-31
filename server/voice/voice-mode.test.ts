@@ -938,6 +938,23 @@ describe("voice mode routes", () => {
     expect(callSession.confirm).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["de", undefined, "Er kommt um acht Uhr", "Er kommt um acht Uhr"],
+    ["en", undefined, "5 mm", "5 mm"],
+    ["auto", "en-US", "Er, take him to the ER.", "Take him to the ER."],
+    ["auto&locale=fr-CA", undefined, "Heu, on y va, hum!", "On y va!"],
+    ["en", "de", "Er kommt um acht Uhr", "Er kommt um acht Uhr"],
+    ["auto", undefined, "Quero um, não dois.", "Quero um, não dois."],
+    ["en", undefined, "Um, hum along.", "Hum along."],
+  ])("filters uploaded speech (%s, provider %s): %s", async (query, language, text, expected) => {
+    const { call, xai } = harness({ orgMeansForMembers: () => true });
+    const transcript = { text, language };
+    xai.transcribe.mockResolvedValueOnce(transcript);
+    const out = await call({ method: "POST", path: `/api/bots/b-quasar/voice/transcribe?language=${query}`, raw: WAV, contentType: "audio/wav" });
+    expect(out.status).toBe(200);
+    expect(out.body).toMatchObject({ text: expected });
+  });
+
   it("reads auto on a French computer as French with formatting, ignores a malformed locale, and hands back the words without fillers", async () => {
     const { call, xai } = harness({ orgMeansForMembers: () => true });
     xai.transcribe.mockResolvedValueOnce({ text: "Euh, peux-tu regarder le billet euh de CONTOSO?" });

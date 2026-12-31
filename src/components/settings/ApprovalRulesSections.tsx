@@ -34,7 +34,7 @@ const SECTIONS = [
 ] as const;
 
 function DefaultApprovalMode() {
-  const rows = useInterfaceLayout().settingsChoices === "tiles";
+  const rows = useInterfaceLayout().settingsChoices === "rows";
   const name = useId();
   // D-20261208-051, D-20261208-054: a person-level default with three modes.
   // The server leaves each bot's explicit setting in place.
@@ -126,7 +126,7 @@ function DefaultApprovalMode() {
 // M-20261208-100, M-20261208-101, D-20261208-053: show saved rules directly
 // in Permissions, with Always refuse following Always ask and Allow without asking.
 export function ApprovalRulesSections() {
-  const inlineAdd = useInterfaceLayout().settingsChoices === "tiles";
+  const inlineAdd = useInterfaceLayout().settingsChoices === "rows";
   const headingId = useId();
   const store = useStoreOptional();
   const bots = store?.state.bots ?? [];

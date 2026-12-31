@@ -14,7 +14,7 @@ import { provideContentKeys, type ExportedContentKey } from "../content-export.t
 import { ContentKeyring, ContentKeyUnavailable, localKekProvider, WORKSPACE_OWNER, type KekProvider, type LiveKey } from "../encryption/content-keys.ts";
 import { resolveVaultKey } from "../mcp/mcp-oauth.ts";
 import { setAsideStoresSealedBeforeReset } from "../vault/vault-key-reset.ts";
-import { blindSnippet, indexColumns, indexSourcesOf, recallHolds, recallMatch, recallTermsFor, skeletonOf, SKELETON_VERSION, type RecallTerm } from "../encryption/message-sealing.ts";
+import { blindSnippet, indexColumns, indexSourcesOf, recallHolds, recallMatch, recallTermsFor, reprojectedSkeleton, skeletonOf, SKELETON_VERSION, type RecallTerm } from "../encryption/message-sealing.ts";
 import { peerProvenanceAuthor, WEBHOOK_AUTHOR, type WorkOrigin } from "../peers/peer-provenance.ts";
 import type { ResolvedSender, SteerQueueReason, WireMessage as Message } from "../../shared/wire.ts";
 import { readMessageRole, type MessageRole } from "../../shared/outside-line.ts";
@@ -408,7 +408,7 @@ export function onMessageChange(listener: MessageListener): () => void {
 
 const autoPlaces = createAutoPlaceCache(cached, decodeRow);
 onMessageChange(autoPlaces.invalidate);
-export const { readLastAutoPlace } = autoPlaces;
+export const { readLastAutoPlace, takeSettledAutoPlaces } = autoPlaces;
 
 function tellMessageListeners(threadId: string, messageId: string | null): void {
   for (const listener of messageListeners) {
@@ -1436,20 +1436,27 @@ export function hasUnprojectedSealedRows(): boolean {
 }
 
 /** One batch of reprojectSealedRows: rewrites the projection of up to
- * `limit` sealed rows after `after` (rowid). The row's sealed copy and key
+ * `limit` sealed rows after `after`, for `budgetMs` at most (#11380: a store
+ * may hold many, large activity rows). It walks messages_sealed_unprojected_v4
+ * in its own order, so a batch never scans or sorts what is left. The row's sealed copy and key
  * stay as they are. A row whose key is locked is passed over (the next
  * pass tries again); one whose key was destroyed only takes the version.
- * Returns the rowid to go on after and how many were rewritten, or null
+ * Returns the row to go on after and how many were rewritten, or null
  * when none is left. */
-export function reprojectSealedBatch(after: number, limit = 64): { next: number; rewritten: number } | null {
+type RowPlace = { threadId: string; rowid: number };
+function reprojectSealedBatch(after: RowPlace, limit = 64, budgetMs = 8): { next: RowPlace; rewritten: number } | null {
+  const started = performance.now();
   const rows = cached(
-    `SELECT rowid, thread_id, id, json, sealed, key_id FROM messages WHERE ${SEALED_UNPROJECTED} AND rowid > ? ORDER BY rowid LIMIT ?`,
-  ).all(after, limit) as unknown as Array<StoredRow & { rowid: number; thread_id: string; id: string }>;
+    `SELECT rowid, thread_id, id, json, sealed, key_id FROM messages INDEXED BY messages_sealed_unprojected_v4 WHERE ${SEALED_UNPROJECTED} AND (thread_id, rowid) > (?, ?) ORDER BY thread_id, rowid LIMIT ?`,
+  ).all(after.threadId, after.rowid, limit) as unknown as Array<StoredRow & { rowid: number; thread_id: string; id: string }>;
   if (!rows.length) return null;
   let rewritten = 0;
+  let next = after;
   transaction(() => {
     const update = cached("UPDATE messages SET json = ? WHERE rowid = ?");
     for (const row of rows) {
+      if (next !== after && performance.now() - started > budgetMs) break;
+      next = { threadId: row.thread_id, rowid: Number(row.rowid) };
       let message: Message | null;
       try {
         message = decodeRow(row, row.thread_id);
@@ -1458,7 +1465,7 @@ export function reprojectSealedBatch(after: number, limit = 64): { next: number;
         throw error;
       }
       let json: string;
-      if (message) json = skeletonOf(message, JSON.stringify(message));
+      if (message) json = reprojectedSkeleton(row.json, message);
       else {
         try { json = JSON.stringify({ ...(JSON.parse(row.json) as Record<string, unknown>), v: SKELETON_VERSION }); }
         catch { continue; }
@@ -1468,20 +1475,21 @@ export function reprojectSealedBatch(after: number, limit = 64): { next: number;
       rewritten += 1;
     }
   });
-  return { next: Number(rows[rows.length - 1]!.rowid), rewritten };
+  return { next, rewritten };
 }
 
 let reprojecting: Promise<number> | null = null;
 
 /** #3517, once per store: the sealed rows written before the projection
  * carried the waiting flags get them, a small batch at a time with the
- * event loop given back between two (a store may hold many sealed rows).
+ * event loop given back between two (a store may hold many sealed rows) for
+ * as long as a batch takes, so the pass keeps to about half of one core.
  * Resolves with how many were rewritten; a second call while one runs
  * joins it. */
-export function reprojectSealedRows(pause: () => Promise<void> = () => new Promise((resolve) => setImmediate(resolve))): Promise<number> {
+export function reprojectSealedRows(pause: () => Promise<void> = () => new Promise((resolve) => { setTimeout(resolve, 8).unref(); })): Promise<number> {
   if (reprojecting) return reprojecting;
   const run = (async () => {
-    let after = 0;
+    let after: RowPlace = { threadId: "", rowid: 0 };
     let rewritten = 0;
     for (;;) {
       const batch = reprojectSealedBatch(after);

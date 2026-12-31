@@ -23,7 +23,7 @@ import { basename, join } from "node:path";
 
 import { EVENTS_DIR } from "../config.ts";
 import { flushNativeLog } from "../drivers/native.ts";
-import { appendLog, logAppended, registerSealedLog, sealLogLines } from "../encryption/content-at-rest.ts";
+import { appendLog, logAppended, registerSealedLog, prepareLogAppend } from "../encryption/content-at-rest.ts";
 import { threadLogsForgotten } from "../threads/forgotten-threads.ts";
 import { toolKeepSteps } from "../tools/tool-keep.ts";
 import { redactSecrets } from "../redact.ts";
@@ -72,12 +72,8 @@ registerSealedLog({
   scope: (_record, file) => ({ thread: basename(file, ".ndjson") }),
   projection: clearFields,
   perFile: true,
+  afterRetry: (file) => capThreadLog(file, currentThreadLogCap()),
 });
-
-/** A batch as the lines to append, under its thread's key. While that key is
- * not available they wait under the workspace's (`shared`): sealLogLines has
- * asked for the migration that moves them. */
-const sealEvents = (file: string, records: readonly Record<string, unknown>[], plain: readonly string[]): string[] => sealLogLines(file, records, plain, undefined, { shared: true });
 
 const defaultAppend: EventLogAppend = (path, data, options) => appendLog(path, data, options);
 
@@ -478,10 +474,13 @@ export class EventBus {
     const plain = items.map((item) => item.line);
     const records = items.map((item) => item.event as unknown as Record<string, unknown>);
     if (warning) { plain.unshift(JSON.stringify(warning)); records.unshift(warning as unknown as Record<string, unknown>); }
-    // sealed at rest under the thread's key (server/encryption/content-at-rest.ts): the
-    // batch is one block, on disk when the append returns, as before
-    const lines = sealEvents(file, records, plain);
     try {
+      const lines = prepareLogAppend(file, records, plain);
+      if (!lines?.length) {
+        if (lines) toolKeepSteps(threadId, records);
+        if (warning && lines) this.pendingLogWarnings.delete(threadId);
+        return;
+      }
       const data = lines.join("\n") + "\n";
       await this.appendLog(file, data, { mode: 0o600 });
       // a view of this log reads what was just written from memory (server/encryption/content-at-rest.ts)

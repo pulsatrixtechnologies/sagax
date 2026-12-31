@@ -7,10 +7,16 @@ import { forgetCallerSendReceipts } from "../commands.ts";
 import { isSurfaceBot } from "../temporary-agents.ts";
 import { setImmediate as yieldLoop } from "node:timers/promises";
 import { erasePersonThreads } from "./erasePersonThreads.ts";
+import { readKeysBeforeErase } from "../encryption/content-at-rest.ts";
+import { contentKeysOf } from "../messages/message-db.ts";
 export type Host = Record<string, any>;
 
+/** People whose deletion is tried again, whole, once their content keys are gone (finishKeyErasures, personStores.ts):
+ * something else of it is not complete either. */
+export const keysWaiting = new Set<string>();
+
 export function createErasePersonDataNow(getHost: () => Host): any {
-async function erasePersonDataNow(principalId: string): Promise<{ bots: number; threads: number }> {
+async function erasePersonDataNow(principalId: string): Promise<{ bots: number; threads: number; keysWaiting?: true }> {
   const host = getHost();
   const person = principalId.trim().toLowerCase();
   let bots = 0;
@@ -96,7 +102,12 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
   try { host.credentialVault.drop(person); } catch (error) { console.warn(`account deletion: credential vault not removed: ${String(error)}`); }
   // their content keys: whatever is still sealed under them never opens again
   // (the inventory below removes the files themselves)
-  try { host.eraseContentOwner(person); } catch (error) { console.warn(`account deletion: content keys not destroyed: ${error instanceof Error ? error.message : "unknown"}`); }
+  // A key someone else's lines are still under waits for them to take another: destroyKeysSetAside finishes
+  let keysLeft = false;
+  let keysFailed = false;
+  await readKeysBeforeErase(person).catch(() => undefined);
+  try { keysLeft = host.eraseContentOwner(person)?.waiting > 0; } catch (error) { keysLeft = keysFailed = true; console.warn(`account deletion: content keys not destroyed: ${error instanceof Error ? error.message : "unknown"}`); }
+  if (keysLeft) keysWaiting.add(person); else keysWaiting.delete(person);
   step("keys");
   host.presence.forget(principalId);
   host.viewerBotOverrideStore.remove(principalId);
@@ -144,6 +155,18 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
   host.principals.eraseMergedInto(person);
   host.principals.erase(person);
   step("erased");
+  const keysAside = contentKeysOf(person, true);
+  // a pass may have finished them since
+  if (keysLeft && !keysAside && !keysFailed) { keysLeft = false; keysWaiting.delete(person); }
+  if (keysLeft && keysAside && !botsLeft && !failed.length) {
+    // everything else is gone: from here on only the keys set aside are left, whatever they make if they come back.
+    // The answer is done, and says so: asked again, a deletion would only take what they made since
+    pending.onlyKeysLeft(person);
+    keysWaiting.delete(person);
+    host.reportBackgroundError(new Error("account deletion: only content keys are left to destroy (content-keys); it is tried again"));
+    return { bots, threads, keysWaiting: true };
+  }
+  if (keysLeft) failed.push("content-keys");
   if (botsLeft || failed.length) {
     throw new Error(`account deletion is not complete (${botsLeft} bot(s) kept, not erased: ${failed.join(", ") || "none"}); it is tried again`);
   }

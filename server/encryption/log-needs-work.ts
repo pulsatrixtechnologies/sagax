@@ -12,8 +12,6 @@ export const BLOCK_COMPACT = 64;
 export interface LogKeys {
   /** A log with one key (a conversation's or a bot's own): that key, null while it is missing. */
   own?: string | null;
-  /** A log of many conversations: the workspace's key, under which a row waits while its own is missing. */
-  shared?: string | null;
   /** The key a row takes, from its clear fields: undefined for a row of the
    * workspace's own, null while that key is missing. */
   rowKey?(clear: Record<string, unknown>): string | null | undefined;
@@ -39,10 +37,10 @@ export async function* linesOfFrom(file: string, start: number, end: number): As
   }
 }
 
-/** A block under the workspace's key in a log of many conversations: "ready"
+/** A block in a log of many conversations: "ready"
  * when a row of it waits there and its own key is there now, "locked" while
  * that key is still missing. The rows' clear fields say whose they are. */
-function waitingRows(keys: LogKeys, projection: string): "ready" | "locked" | null {
+function waitingRows(keys: LogKeys, projection: string, source: string): "ready" | "locked" | null {
   let rows: unknown;
   try { rows = JSON.parse(projection); } catch { return null; }
   if (!Array.isArray(rows)) return null;
@@ -51,14 +49,14 @@ function waitingRows(keys: LogKeys, projection: string): "ready" | "locked" | nu
     if (!row || typeof row !== "object") continue;
     const own = keys.rowKey!(row as Record<string, unknown>);
     if (own === null) locked = true;
-    else if (own !== undefined && own !== keys.shared) return "ready";
+    else if (own !== undefined && own !== source) return "ready";
   }
   return locked ? "locked" : null;
 }
 
 /** Whether a log file still holds a plain record (on), small blocks to
  * gather (on, once idle), a block under another key (a thread's own log),
- * a row waiting under the workspace's key whose own is there now (a log of
+ * a row waiting under a different key whose own is there now (a log of
  * many conversations), or a sealed line (off), from `offset`: the migration
  * only rewrites the files that need it. `locked`: a key is still missing, so
  * the pass comes back. */
@@ -69,7 +67,6 @@ export async function logNeedsWork(file: string, on: boolean, offset: number, id
   // its one key is not there yet: nothing of it can be sealed now
   if (on && keys.own === null) return { needs: false, size, locked: true };
   const want = on ? keys.own ?? null : null;
-  const shared = on && keys.rowKey ? keys.shared ?? null : null;
   let waiting = false;
   let blocks = 0;
   let records = 0;
@@ -88,8 +85,8 @@ export async function logNeedsWork(file: string, on: boolean, offset: number, id
         if (parsed?.last) {
           blocks++;
           if (want && parsed.last.keyId !== want) return { needs: true, size };
-          if (shared && parsed.last.keyId === shared) {
-            const rows = waitingRows(keys, parsed.last.projection);
+          if (keys.rowKey) {
+            const rows = waitingRows(keys, parsed.last.projection, parsed.last.keyId);
             if (rows === "ready") return { needs: true, size };
             if (rows === "locked") waiting = true;
           }

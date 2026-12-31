@@ -146,7 +146,7 @@ function SidebarProjectRow({ cache, entry, bot, latest, waiting, current, onOpen
   const dispatch = useStoreDispatch();
   const button = useRef<HTMLButtonElement>(null);
   const focusRow = () => button.current?.focus();
-  const actions = useProjectActions(bot.id, entry.project, () => { if (current) dispatch({ type: "showProjects" }); }, focusRow);
+  const actions = useProjectActions(bot.id, entry.project, () => { if (current) dispatch({ type: "showProjects" }); }, () => button.current);
   const [point, setPoint] = useState<{ left: number; top: number } | null>(null);
   const close = () => setPoint(null);
   const menu = useCustomizeMenu(point && { ...point, target: { zoneId: "sidebar", id: "projects" } }, close, {

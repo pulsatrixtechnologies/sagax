@@ -72,11 +72,15 @@ export function parseMeetingUrl(raw: string): MeetingLink | null {
 
 /** The first meeting link in free text (a message, an event body). */
 export function findMeetingLink(text: string): MeetingLink | null {
-  for (const match of text.matchAll(/https:\/\/[^\s<>"'()]+/g)) {
+  return meetingLinks(text).next().value ?? null;
+}
+
+/** Iterate without discarding later links in an invitation. */
+export function* meetingLinks(text: string): Generator<MeetingLink, void> {
+  for (const match of text.matchAll(/https:\/\/[^\s<>"'()]+/gi)) {
     const link = parseMeetingUrl(match[0].replace(/[.,;:!?]+$/, ""));
-    if (link) return link;
+    if (link) yield link;
   }
-  return null;
 }
 
 /** The name the bot shows in the meeting: "<bot> (transcription)". */

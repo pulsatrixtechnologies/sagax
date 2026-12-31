@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { findMeetingLink } from "../../shared/meeting-links.ts";
+import { meetingLinks } from "../../shared/meeting-links.ts";
 import type { TriggerGraphConfig, TriggerSourceConfig } from "../../shared/trigger-sources.ts";
 import { instancesBetween, parseIcs } from "../calendar/ics.ts";
 import { GRAPH_API, graphConnectorOptions, graphResourceFor, type GraphTokenSource } from "../graph-subscriptions.ts";
@@ -15,21 +15,33 @@ interface CalendarDeps {
 }
 
 function matches(meeting: string, ...fields: (string | undefined | null)[]) {
+  let found = false;
   for (const field of fields) {
-    const link = field && findMeetingLink(field);
-    if (link) return meeting === `${link.provider}:${link.code}`;
+    if (!field) continue;
+    for (const link of meetingLinks(field)) {
+      if (meeting === `${link.provider}:${link.code}`) return true;
+      found = true;
+    }
   }
-  return false;
+  return found ? false : undefined;
 }
 
 function calendarInvitations(text: string, { meeting, startedAt, endedAt }: MeetingOccurrence) {
-  const events = parseIcs(text);
+  const events = parseIcs(text, (field) => matches(meeting, field) === true);
   if (events.length !== (text.match(/^BEGIN:VEVENT\s*$/gim) ?? []).length) throw new Error("Incomplete calendar");
-  const longest = events.reduce((max, event) => Math.max(max, event.invitation?.duration || 0), 0);
+  const ranges = new Set(events.filter((event) => event.invitation?.range).map((event) => event.uid));
+  const matchingSeries = new Set(events.filter((event) => event.invitation?.matches).map((event) => event.uid));
+  let longest = 0;
+  for (const event of events) {
+    if (!matchingSeries.has(event.uid) || event.status === "CANCELLED") continue;
+    const duration = event.invitation!.duration;
+    if (event.allDay || !Number.isFinite(duration) || duration < 0) return [undefined];
+    longest = Math.max(longest, duration);
+  }
   return instancesBetween(events, startedAt - longest, endedAt)
-    .filter(({ event, start }) => start + (event.invitation?.duration || 0) > startedAt || start >= startedAt)
-    .filter(({ event }) => matches(meeting, event.invitation?.conference, event.url, event.location, event.description))
-    .map(({ event }) => event.invitation?.addresses);
+    .filter(({ event, start }) => start + event.invitation!.duration > startedAt || start >= startedAt)
+    .filter(({ event }) => event.invitation!.matches || (ranges.has(event.uid) && matchingSeries.has(event.uid)))
+    .map(({ event }) => ranges.has(event.uid) ? undefined : event.invitation!.addresses);
 }
 
 const recipient = z.object({ emailAddress: z.object({ address: z.string() }) });
@@ -38,6 +50,7 @@ const graphPage = z.object({
   value: z.array(z.object({
     isCancelled: z.boolean(),
     hideAttendees: z.boolean(),
+    body: z.object({ content: z.string().nullish() }).nullish(),
     onlineMeeting: z.object({ joinUrl: z.string().nullish() }).nullish(),
     onlineMeetingUrl: z.string().nullish(),
     location: z.object({ displayName: z.string().nullish() }).nullish(),
@@ -56,16 +69,22 @@ async function graphInvitations(deps: CalendarDeps, graph: TriggerGraphConfig, o
   const query = new URLSearchParams({
     startDateTime: new Date(occurrence.startedAt).toISOString(),
     endDateTime: new Date(occurrence.endedAt).toISOString(),
-    $select: "isCancelled,hideAttendees,onlineMeeting,onlineMeetingUrl,location,organizer,attendees",
+    $select: "isCancelled,hideAttendees,body,onlineMeeting,onlineMeetingUrl,location,organizer,attendees",
   });
   const response = await (deps.fetch ?? fetch)(`${GRAPH_API}/me/calendarView?${query}`, {
     headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new Error("Calendar read failed");
   return graphPage.parse(await response.json()).value
-    .filter((event) => !event.isCancelled && matches(occurrence.meeting, event.onlineMeeting?.joinUrl, event.onlineMeetingUrl, event.location?.displayName))
-    .map((event) => !event.hideAttendees && event.organizer && event.attendees?.length
-      ? [event.organizer, ...event.attendees].map((person) => person.emailAddress.address) : undefined);
+    .filter((event) => !event.isCancelled)
+    .flatMap((event) => {
+      const match = matches(occurrence.meeting, event.onlineMeeting?.joinUrl, event.onlineMeetingUrl,
+        event.location?.displayName, event.body?.content);
+      // calendarView already limits the results to overlapping events.
+      if (match === false && event.body?.content != null) return [];
+      if (!match || event.hideAttendees || !event.organizer || !event.attendees?.length) return [undefined];
+      return [[event.organizer, ...event.attendees].map((person) => person.emailAddress.address)];
+    });
 }
 
 /** Read the approving person's connected calendars. A reused link must

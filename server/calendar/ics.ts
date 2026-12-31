@@ -43,7 +43,7 @@ export interface IcsEvent {
   description?: string;
   location?: string;
   organizer?: string;
-  invitation?: { addresses: string[]; duration: number; conference?: string };
+  invitation?: { addresses?: string[]; duration: number; matches: boolean; range: boolean };
   url?: string;
   status?: string;
   /** UTC milliseconds; undefined for an all-day event. */
@@ -88,8 +88,8 @@ function parseLine(line: string): Property | null {
   return { name, params, value };
 }
 
-function unescapeText(value: string): string {
-  return value.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1").slice(0, MAX_TEXT);
+function unescapeText(value: string, limit = MAX_TEXT): string {
+  return value.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1").slice(0, limit);
 }
 
 export function zoneFor(tzid: string | undefined): string {
@@ -143,7 +143,9 @@ function organizerOf(prop: Property): string {
   return name && email ? `${name} <${email}>` : name || email;
 }
 
-export function parseIcs(text: string): IcsEvent[] {
+type InvitationMatcher = (field: string) => boolean;
+
+export function parseIcs(text: string, matches?: InvitationMatcher): IcsEvent[] {
   const events: IcsEvent[] = [];
   let current: Property[] | null = null;
   let depth = 0;
@@ -155,7 +157,7 @@ export function parseIcs(text: string): IcsEvent[] {
     if (upper.startsWith("BEGIN:")) { depth += 1; continue; }
     if (upper.startsWith("END:") && depth > 0) { depth -= 1; continue; }
     if (upper === "END:VEVENT") {
-      const event = buildEvent(current, incompleteRoster);
+      const event = buildEvent(current, incompleteRoster, matches);
       if (event) events.push(event);
       current = null;
       if (events.length >= MAX_EVENTS) break;
@@ -170,7 +172,34 @@ export function parseIcs(text: string): IcsEvent[] {
   return events;
 }
 
-function buildEvent(props: Property[], incompleteRoster: boolean): IcsEvent | null {
+function durationMs(value: string): number {
+  const match = /^\+?P(?:(\d+)W|(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?)$/i.exec(value);
+  if (!match || /T$/i.test(value)) return NaN;
+  const [, weeks, days, hours, minutes, seconds] = match;
+  const ms = ((((Number(weeks ?? 0) * 7 + Number(days ?? 0)) * 24 + Number(hours ?? 0)) * 60
+    + Number(minutes ?? 0)) * 60 + Number(seconds ?? 0)) * 1000;
+  return ms > 0 && Number.isSafeInteger(ms) ? ms : NaN;
+}
+
+function readInvitation(props: Property[], start: number | undefined, incomplete: boolean, matches: InvitationMatcher) {
+  const end = props.find((prop) => prop.name === "DTEND");
+  const duration = props.find((prop) => prop.name === "DURATION");
+  const organizers = props.filter((prop) => prop.name === "ORGANIZER");
+  const attendees = props.filter((prop) => prop.name === "ATTENDEE");
+  const companions = attendees.some(({ params }) => !/^0+$/.test(params["X-NUM-GUESTS"] ?? "0"));
+  const complete = !incomplete && !companions && organizers.length && attendees.length;
+  return {
+    addresses: complete ? [...organizers, ...attendees]
+      .map(({ value }) => /^mailto:/i.test(value) ? value.slice(7).trim() : "") : undefined,
+    duration: end && !duration ? (parseDateValue(end)?.utc ?? NaN) - (start ?? NaN)
+      : duration && !end ? durationMs(duration.value) : end ? NaN : 0,
+    range: props.some(({ name, params }) => name === "RECURRENCE-ID" && "RANGE" in params),
+    // Match unfolded values before display limits, including repeated conference fields.
+    matches: props.some(({ value }) => matches(unescapeText(value, value.length))),
+  };
+}
+
+function buildEvent(props: Property[], incompleteRoster: boolean, matches?: InvitationMatcher): IcsEvent | null {
   const get = (name: string) => props.find((prop) => prop.name === name);
   const uid = get("UID")?.value.trim();
   const start = get("DTSTART");
@@ -187,15 +216,7 @@ function buildEvent(props: Property[], incompleteRoster: boolean): IcsEvent | nu
   const recurrence = get("RECURRENCE-ID");
   const recurrenceId = recurrence ? parseDateValue(recurrence)?.utc : undefined;
   const organizer = get("ORGANIZER");
-  const end = get("DTEND");
-  const attendees = props.filter((prop) => prop.name === "ATTENDEE");
-  const conference = get("CONFERENCE") ?? get("X-GOOGLE-CONFERENCE");
-  const invitation = !incompleteRoster && organizer && attendees.length ? {
-    addresses: [...props.filter((prop) => prop.name === "ORGANIZER"), ...attendees]
-      .map(({ value }) => /^mailto:/i.test(value) ? value.slice(7).trim() : ""),
-    duration: end && parsed.utc !== undefined ? (parseDateValue(end)?.utc ?? NaN) - parsed.utc : 0,
-    conference: conference?.value,
-  } : undefined;
+  const invitation = matches ? readInvitation(props, parsed.utc, incompleteRoster, matches) : undefined;
   return {
     ...(invitation ? { invitation } : {}),
     uid: uid.slice(0, 500),

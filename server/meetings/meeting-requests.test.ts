@@ -61,6 +61,13 @@ const cleanups: Array<() => void> = [];
 afterEach(() => { while (cleanups.length) cleanups.pop()!(); });
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+function captureLogs() {
+  const spies = (["log", "info", "warn", "error", "debug", "trace"] as const)
+    .map((level) => vi.spyOn(console, level).mockImplementation(() => {}));
+  cleanups.push(() => spies.forEach((spy) => spy.mockRestore()));
+  return () => JSON.stringify(spies.map((spy) => spy.mock.calls));
+}
+
 describe("meeting requests", () => {
   it("posts a consent card that a Live call decides through its own resolver (#1098)", () => {
     const t = setup(); cleanups.push(t.cleanup);
@@ -150,6 +157,14 @@ describe("meeting requests", () => {
     ["unknown address", "", true],
     ["disabled member", "left@example.org", true],
     ["ambiguous invitation", "twice", true],
+    ["future range", "range", true],
+    ["unnamed companion", "companion", true],
+    ["zero companions", "zero", false],
+    ["overlapping duration", "duration", true],
+    ["long description", "long", true],
+    ["second link", "second", true],
+    ["later field", "later", true],
+    ["second conference", "conference", true],
     ["disconnected calendar", "off", true],
     ["another person's calendar", "other", true],
     ["calendar error", "error", true],
@@ -162,6 +177,16 @@ describe("meeting requests", () => {
       ],
       numbersOf: () => [],
     });
+    const logs = captureLogs();
+    const link = "https://meet.google.com/abc-defg-hij";
+    const other = "https://zoom.us/j/12345678901";
+    const collision = new Map<string, string>([
+      ["duration", "DURATION:PT1H\r\nURL:" + link],
+      ["long", "DESCRIPTION:" + "a".repeat(1100) + " " + link],
+      ["second", "DESCRIPTION:" + other + " " + link],
+      ["later", "URL:" + other + "\r\nLOCATION:" + link],
+      ["conference", "CONFERENCE:" + other + "\r\nCONFERENCE:" + link],
+    ]).get(scenario);
     const invitation = [
       "BEGIN:VEVENT", "UID:sync", "DTSTART:19700101T000000Z",
       scenario === "old" ? "DTEND:19700101T000001Z" : "DTEND:19700101T010000Z",
@@ -169,8 +194,22 @@ describe("meeting requests", () => {
       "ORGANIZER:mailto:" + (scenario === "outside" ? "visitor@example.org" : "ADA@example.org"),
       "ATTENDEE:mailto:ada@example.org",
       "ATTENDEE;CN=Ben:mailto:" + (scenario.includes("@") || !scenario ? scenario : "ben@example.org"),
+      ...(scenario === "range" ? ["RRULE:FREQ=WEEKLY"] : []),
+      ...(["companion", "zero"].includes(scenario) ? [
+        "ATTENDEE;X-NUM-GUESTS=" + (scenario === "zero" ? "0" : "1") + ":mailto:ben@example.org",
+      ] : []),
       ...(scenario === "broken" ? ["ATTENDEE;CN=unfinished"] : []),
       "END:VEVENT",
+      ...(collision ? [
+        "BEGIN:VEVENT", "UID:guest", "DTSTART:19700101T000000Z",
+        ...(scenario === "duration" ? [] : ["DTEND:19700101T010000Z"]), collision,
+        "ORGANIZER:mailto:ada@example.org", "ATTENDEE:mailto:guest@example.org", "END:VEVENT",
+      ] : []),
+      ...(scenario === "range" ? [
+        "BEGIN:VEVENT", "UID:sync", "RECURRENCE-ID;RANGE=THISANDFUTURE:19700108T000000Z",
+        "DTSTART:19700108T000000Z", "DTEND:19700108T010000Z", "URL:" + link,
+        "ORGANIZER:mailto:ada@example.org", "ATTENDEE:mailto:guest@example.org", "END:VEVENT",
+      ] : []),
     ].join("\r\n");
     const http = vi.fn(async () => ({
       status: scenario === "error" ? 503 : 200,
@@ -195,7 +234,7 @@ describe("meeting requests", () => {
       botmailConfined: { setOff: vi.fn() },
       startTurn: async (_bot: string, prompt: string, options: Record<string, unknown>) => { turns.push({ prompt, ...options }); },
     }));
-    const t = setup({ summarize: summarizeMeeting(start, outside, participants) },
+    const t = setup({ now: () => scenario === "range" ? 14 * 86400000 + 1000 : 1000, summarize: summarizeMeeting(start, outside, participants) },
       { status: "ended", recorded: true, lines: [{ at: 1, text: "Take notes." }] });
     cleanups.push(t.cleanup);
     t.service.submit({ botId: "bot-1", threadId: "t1", url: "https://meet.google.com/abc-defg-hij", reason: "" });
@@ -207,19 +246,27 @@ describe("meeting requests", () => {
     expect(JSON.stringify(turns)).not.toContain("@example.org");
     expect(http).toHaveBeenCalledTimes(["off", "other"].includes(scenario) ? 0 : 1);
     expect(ingest).not.toHaveBeenCalled();
+    expect(logs()).not.toContain("@example.org");
   });
 
-  it.each(["internal", "guest", "hidden", "paged", "disconnected"] as const)(
+  it.each(["internal", "guest", "hidden", "paged", "disconnected", "body", "unknown", "different"] as const)(
     "uses the selected Graph calendar without prompting (%s)", async (scenario) => {
       const address = (address: string) => ({ emailAddress: { address } });
-      const read = vi.fn(async () => Response.json({
+      const logs = captureLogs();
+      const read = vi.fn(async (_url: string | URL | Request) => Response.json({
         ...(scenario === "paged" ? { "@odata.nextLink": "next" } : {}),
         value: [{
           isCancelled: false, hideAttendees: scenario === "hidden",
           onlineMeeting: { joinUrl: "https://zoom.us/j/12345678901" },
           organizer: address("ada@example.org"),
           attendees: [address(scenario === "guest" ? "guest@example.org" : "ben@example.org")],
-        }],
+        }, ...(["body", "unknown", "different"].includes(scenario) ? [{
+          isCancelled: false, hideAttendees: false,
+          location: { displayName: "Room" },
+          body: scenario === "unknown" ? null : { content: "https://meet.google.com/abc-defg-hij " +
+            (scenario === "body" ? '<a href="https://zoom.us/j/12345678901">Join</a>' : "") },
+          organizer: address("ada@example.org"), attendees: [address("guest@example.org")],
+        }] : [])],
       }));
       const participants = meetingParticipants({
         sources: () => [{ id: "work", enabled: true, botId: "bot-1",
@@ -244,8 +291,10 @@ describe("meeting requests", () => {
         meeting: "zoom:12345678901", principalId: "p", startedAt: 1_000, endedAt: 60_000, transcript: "Hello",
       });
       expect(start).toHaveBeenCalledWith("bot-1", "t1", "notes", {
-        confined: scenario === "internal" ? undefined : outside({ from: "zoom:12345678901" }), transcript: "Hello",
+        confined: scenario === "internal" || scenario === "different" ? undefined : outside({ from: "zoom:12345678901" }), transcript: "Hello",
       });
+      expect(logs()).not.toContain("@example.org");
+      if (scenario === "internal") expect(new URL(String(read.mock.calls[0]![0])).searchParams.get("$select")?.split(",")).toContain("body");
       expect(read).toHaveBeenCalledTimes(scenario === "disconnected" ? 0 : 1);
     },
   );

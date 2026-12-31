@@ -618,6 +618,11 @@ it.each<[string, string[], string]>([
   ["fr", ["On est 5, euh,", "6."], "On est 5, 6."],
   ["en", ["Um I think so."], "I think so."],
   ["en", ["Uh I don't know."], "I don't know."],
+  ["en", ["we should", "Um check the logs."], "we should check the logs."],
+  ["fr", ["je pense que", "Euh on y va."], "je pense que on y va."],
+  ["en", ["we should", "Um.", "check."], "we should check."],
+  ["en", ["we should", "Mm, check."], "we should check."],
+  ["en", ["we should", "Uh, hm, check."], "we should check."],
 ])("shows and commits the same %s dictation for %j", async (language, parts, expected) => {
   const { socket, transcriber, speak } = await ears(300, (chunks) => stripDictationFillers(chunks.map(({ text }) => ({ text, language }))));
   let shown = "";
@@ -630,6 +635,28 @@ it.each<[string, string[], string]>([
     const finished = transcriber.finish();
     socket.transcript(parts.at(-1)!, true, true);
     expect([preview, await finished]).toEqual([expected, expected]);
+  } finally {
+    transcriber.close();
+  }
+});
+
+it.each<[string, string[], string[], string]>([
+  ["fr", ["On est 5,", "euh", "6."], ["On est 5,", "On est 5,", "On est 5, 6."], "On est 5, 6."],
+  ["fr", ["On est 5,", "euh"], ["On est 5,", "On est 5,"], "On est 5"],
+  ["en", ["we wait,", "um", "then go."], ["we wait,", "we wait,", "we wait, then go."], "we wait, then go."],
+  ["en", ["Hello.", "Er", "Wang joined."], ["Hello.", "Hello.", "Hello. Er Wang joined."], "Hello. Er Wang joined."],
+  ["en", ["Hello.", "Um", "check it."], ["Hello.", "Hello.", "Hello. Check it."], "Hello. Check it."],
+])("never takes back shown %s words while %j comes in", async (language, parts, previews, expected) => {
+  const { socket, transcriber, speak } = await ears(300, (chunks, open) => stripDictationFillers(chunks.map(({ text }) => ({ text, language })), open));
+  const shown: string[] = [];
+  transcriber.onPartial((text) => shown.push(text));
+  try {
+    speak();
+    for (const part of parts) socket.transcript(part, true, false);
+    expect(shown).toEqual(previews);
+    const finished = transcriber.finish();
+    socket.transcript("", true, true);
+    expect(await finished).toBe(expected);
   } finally {
     transcriber.close();
   }
@@ -649,43 +676,61 @@ function* partitions(words: string[], parts: string[] = []): Generator<string[]>
   if (capital !== word) yield* partitions(rest, [...parts, capital]);
 }
 
-it.each([
-  ["en", "the server is, um, down.", "the server is down."],
-  ["en", "the logs and uh, nothing.", "the logs and nothing."],
-  ["en", "Um I think so.", "I think so."],
-  ["en", "Uh I don't know.", "I don't know."],
-  ["en", "Um I'm here.", "I'm here."],
-  ["en", "Uh I’ll go.", "I’ll go."],
-  ["en", "Mr. Um called.", "Mr. Um called."],
-  ["en", "Er Wang joined.", "Er Wang joined."],
-  ["en", "Plan B. Um, we wait.", "Plan B. Um, we wait."],
-  ["en", "Um Ian called.", "Um Ian called."],
-  ["fr", "M. Hum a appelé.", "M. Hum a appelé."],
-  ["fr", "On est 5, euh 6.", "On est 5, 6."],
-  ["fr", "On est 5, euh, 6.", "On est 5, 6."],
-  ["fr", "le, euh… billet", "le billet"],
-  ["fr", "le, euh, billet", "le billet"],
-  ["de", "Er kommt um acht Uhr.", "Er kommt um acht Uhr."],
-  ["nl", "Er komt er een.", "Er komt er een."],
-  ["da", "Han er her.", "Han er her."],
-  ["pt", "Quero um, não dois.", "Quero um, não dois."],
-  ["ca", "Que heu fet avui?", "Que heu fet avui?"],
-])("keeps whole-utterance words and punctuation at every %s split of %s", (language, text, expected) => {
-  const whole = stripDictationFillers([{ text, language }]);
-  expect(whole).toBe(expected);
+// `capitals`: what a capitalized chunk start changes, because "Um Check" can be
+// a name. `splits`: what the place of the split changes.
+it.each<{ language?: string; text: string; expected: string; capitals?: RegExp; splits?: RegExp }>([
+  { language: "en", text: "the server is, um, down.", expected: "the server is down." },
+  { language: "en", text: "the logs and uh, nothing.", expected: "the logs and nothing." },
+  { language: "en", text: "the logs and uh nothing.", expected: "the logs and nothing." },
+  { language: "en", text: "we should um check the logs.", expected: "we should check the logs.", capitals: /Um Check/ },
+  { language: "en", text: "Um I think so.", expected: "I think so." },
+  { language: "en", text: "Uh I don't know.", expected: "I don't know." },
+  { language: "en", text: "Um I'm here.", expected: "I'm here." },
+  { language: "en", text: "Uh I’ll go.", expected: "I’ll go." },
+  { language: "en", text: "Um uh I think so.", expected: "I think so." },
+  { language: "en", text: "Mr. Um called.", expected: "Mr. Um called." },
+  { language: "en", text: "Dr Er called.", expected: "Dr Er called." },
+  { language: "en", text: "ask J. Um about it.", expected: "ask J. Um about it." },
+  { language: "en", text: "Er Wang joined.", expected: "Er Wang joined." },
+  { language: "en", text: "Plan B. Um, we wait.", expected: "Plan B. Um, we wait." },
+  { language: "en", text: "Um Ian called.", expected: "Um Ian called." },
+  { language: "en", text: "Um Monday works.", expected: "Um Monday works." },
+  { language: "en", text: "Hmm OK, ship it.", expected: "OK, ship it." },
+  { language: "en", text: "Um 5 servers.", expected: "5 servers." },
+  { language: "en", text: "Yes. Um. No.", expected: "Yes. No." },
+  // "5 um" can be a unit, unless a chunk starts between the two
+  { language: "en", text: "a 5 um gap.", expected: "a 5 um gap.", splits: /5\|um|Um[ |]gap/ },
+  { language: "en", text: "we have 5, um, um servers.", expected: "we have 5 servers.", capitals: /Um Servers/ },
+  { language: "fr", text: "je pense que euh on y va.", expected: "je pense que on y va." },
+  { language: "fr", text: "Euh Marie arrive demain.", expected: "Marie arrive demain." },
+  { language: "fr", text: "Hum on y va.", expected: "On y va.", capitals: /Hum On/ },
+  { language: "fr", text: "M. Hum a appelé.", expected: "M. Hum a appelé." },
+  { language: "fr", text: "On est 5, euh 6.", expected: "On est 5, 6." },
+  { language: "fr", text: "On est 5, euh, 6.", expected: "On est 5, 6." },
+  { language: "fr", text: "On est 5 euh, 6.", expected: "On est 5, 6." },
+  { language: "fr", text: "On est 5, euh, hum 6.", expected: "On est 5, 6." },
+  { language: "fr", text: "le, euh… billet", expected: "le billet" },
+  { language: "fr", text: "le, euh, billet", expected: "le billet" },
+  { language: "fr", text: "Tu viens, euh?", expected: "Tu viens?" },
+  { language: "de", text: "ich denke uh wir gehen.", expected: "ich denke wir gehen." },
+  { language: "de", text: "Er kommt um acht Uhr.", expected: "Er kommt um acht Uhr." },
+  { language: "nl", text: "we moeten uh gaan.", expected: "we moeten gaan." },
+  { language: "nl", text: "Er komt er een.", expected: "Er komt er een." },
+  { language: "da", text: "vi skal uh gå.", expected: "vi skal gå." },
+  { language: "da", text: "Han er her.", expected: "Han er her." },
+  { language: "pt", text: "acho que uh vamos.", expected: "acho que vamos." },
+  { language: "pt", text: "Quero um, não dois.", expected: "Quero um, não dois." },
+  { language: "ca", text: "crec que euh anem.", expected: "crec que anem." },
+  { language: "ca", text: "Que heu fet avui?", expected: "Que heu fet avui?" },
+  { text: "Um I think uh so.", expected: "Um I think so." },
+])("keeps whole-utterance words and punctuation at every $language split of $text", ({ language, text, expected, capitals, splits }) => {
+  expect(stripDictationFillers([{ text, language }])).toBe(expected);
   for (const chunks of partitions(text.split(" "))) {
+    const capitalized = chunks.join(" ") !== text;
+    const changes = splits ? splits.test(chunks.join("|")) : capitalized && capitals?.test(chunks.join(" "));
     const result = stripDictationFillers(chunks.map((part) => ({ text: part, language })));
-    // Read casing in order from the input. A surviving word may have
-    // lost a paired comma, and the same word can occur twice.
-    const input = chunks.join(" ").split(" ");
-    const surviving = whole.split(" ").map((word) => {
-      while (input.length) {
-        const source = input.shift()!;
-        if (source.toLowerCase() === word.toLowerCase()) return source;
-        if (source.toLowerCase() === word.toLowerCase() + ",") return source.slice(0, -1);
-      }
-      throw new Error("Missing word: " + word);
-    });
-    expect(result, JSON.stringify(chunks)).toBe(surviving.join(" "));
+    const fold = (words: string) => (capitalized ? words.toLowerCase() : words);
+    if (changes) expect(fold(result), JSON.stringify(chunks)).not.toBe(fold(expected));
+    else expect(fold(result), JSON.stringify(chunks)).toBe(fold(expected));
   }
 });

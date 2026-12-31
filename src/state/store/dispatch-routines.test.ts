@@ -20,3 +20,17 @@ it.each([
     type: "notice", notice: { kind: "note", botName: null, text: expect.stringContaining(reason) },
   });
 });
+
+it("clears a notice, and only that one, after six seconds", () => {
+  vi.useFakeTimers();
+  try {
+    const rawDispatch = vi.fn();
+    const env = { rawDispatch } as unknown as DispatchEnv;
+    const brief = { kind: "note", botName: null, text: "Brief" } as const;
+    dispatchRoutinesEffects({ type: "notice", notice: brief }, env);
+    vi.advanceTimersByTime(6_000);
+    expect(rawDispatch.mock.calls).toEqual([[{ type: "notice", notice: null, only: brief }]]);
+  } finally {
+    vi.useRealTimers();
+  }
+});

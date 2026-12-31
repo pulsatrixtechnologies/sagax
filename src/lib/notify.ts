@@ -81,6 +81,9 @@ const pendingClicks = createNotificationTargets<PendingClick>();
 /** Pending banner counts per chat group key (replaced, not stacked). */
 const pendingCounts = new Map<string, number>();
 let clicksWired = false;
+/** Who waits for the shell's word on a notification, by its id. */
+const pendingReceipts = new Map<string, (shown: boolean) => void>();
+let receiptsWiredTo: unknown;
 /** Opens a target the shell sent back when the page no longer holds the
  * notification id (the page reloaded while the banner waited). */
 let openByTarget: ((target: NotificationTarget) => void) | null = null;
@@ -143,6 +146,17 @@ function wireDesktopClicks(): void {
       openByTarget?.(resolved);
       replyByTarget?.(resolved, reply);
     }
+  });
+}
+
+function wireDesktopReceipts(): void {
+  const listen = window.ogb?.onNotificationReceipt;
+  if (!listen || receiptsWiredTo === listen) return;
+  receiptsWiredTo = listen;
+  listen((id, shown) => {
+    const heard = pendingReceipts.get(id);
+    pendingReceipts.delete(id);
+    heard?.(shown);
   });
 }
 
@@ -235,6 +249,9 @@ export function presentNotification(input: {
   onReply?: (text: string) => void;
   /** One button. The shell keeps the first and treats it as Deny. */
   actions?: Array<{ type: "button"; text: string }>;
+  /** Hears whether the system showed it. Some systems and older shells
+   * never say: the caller decides what silence means. */
+  onReceipt?: (shown: boolean) => void;
 }): boolean {
   // Settings > Notifications > Notification sound: a chosen tone is played
   // here and the notification itself is sent silent.
@@ -245,6 +262,10 @@ export function presentNotification(input: {
       open: input.open,
       ...(input.onReply ? { reply: input.onReply } : {}),
     });
+    if (input.onReceipt) {
+      wireDesktopReceipts();
+      pendingReceipts.set(id, input.onReceipt);
+    }
     window.ogb.notify({
       id,
       title: input.title,
@@ -261,6 +282,7 @@ export function presentNotification(input: {
       ...(input.hasReply ? { hasReply: true, replyPlaceholder: input.replyPlaceholder ?? "Reply" } : {}),
       ...(input.actions?.length ? { actions: input.actions } : {}),
       ...(input.icon ? { icon: input.icon } : {}),
+      ...(input.onReceipt ? { receipt: true as const } : {}),
     });
     if (plan.tone) playNotificationSound(plan.tone);
     return true;
@@ -276,6 +298,10 @@ export function presentNotification(input: {
     ...(plan.platformSound || (plan.tone && !toneReady()) ? {} : { silent: true }),
   };
   const note = new Notification(input.title, options);
+  if (input.onReceipt) {
+    note.onshow = () => input.onReceipt!(true);
+    note.onerror = () => input.onReceipt!(false);
+  }
   if (plan.tone) playNotificationSound(plan.tone);
   note.onclick = () => {
     window.focus();

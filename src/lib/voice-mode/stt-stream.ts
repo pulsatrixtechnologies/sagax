@@ -75,7 +75,6 @@ interface Utterance {
   // sees the filtered chunks, each in its own spoken language.
   dictated?: string;
   interimLanguage?: string;
-  displayedInterim?: string;
   /** frames already sent when the last finalize went out */
   closedAt?: number;
   /** a finalize is in flight for `closedAt` */
@@ -248,7 +247,6 @@ export class LiveTranscriber {
     utterance.text = "";
     utterance.interim = undefined;
     utterance.interimLanguage = undefined;
-    utterance.displayedInterim = undefined;
     utterance.dictated = undefined;
     utterance.lastChunk = undefined;
     utterance.confidence = undefined;
@@ -512,23 +510,15 @@ export class LiveTranscriber {
     this.endOfTurnConfidence = typeof frame.endOfTurnConfidence === "number" ? frame.endOfTurnConfidence : undefined;
     const language = frame.language ?? utterance.interimLanguage;
     if (!frame.final) {
-      // During a revision a provider can replay a shorter prefix before
-      // extending it. Keep the displayed hypothesis until the replacement
-      // diverges or settles, so a removed filler cannot flash back.
-      const replay = utterance.displayedInterim?.startsWith(frame.text)
-        && utterance.displayedInterim.length > frame.text.length && language === utterance.interimLanguage;
       utterance.interimLanguage = language;
       utterance.interim = frame.text;
       utterance.forced = false;
       this.forcedFlush = false;
-      if (replay) return;
-      if (this.options.dictation) utterance.displayedInterim = frame.text;
       const tail = this.options.dictation?.(frame.text, language) ?? frame.text;
       if (!utterance.discard) for (const fn of Array.from(this.partialWatchers)) fn(`${utterance.dictated ?? utterance.text} ${tail}`.trim());
       return;
     }
     utterance.interimLanguage = undefined;
-    utterance.displayedInterim = undefined;
     if (frame.text.trim() && !resentChunk(utterance, frame.text)) {
       if (this.options.dictation) {
         const chunk = this.options.dictation(frame.text, language);

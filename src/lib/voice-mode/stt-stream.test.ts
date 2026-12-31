@@ -4,7 +4,7 @@
 // handed to the next turn.
 import { describe, expect, it, vi } from "vitest";
 
-import { cleanDictation } from "../dictation-fillers";
+import { heardLanguage, stripUploadFillers } from "../../../shared/voice-mode";
 import { LocalVoiceUnavailable } from "./api";
 import { LiveTranscriber } from "./stt-stream";
 import { VAD_FRAME } from "./vad";
@@ -75,7 +75,7 @@ it("keeps each chunk's language through revised partials and a language switch",
   const hearing = new LiveTranscriber({
     botId: "quasar", threadId: () => undefined, language: () => "auto",
     socket: () => socket as unknown as WebSocket,
-    dictation: (text, language) => cleanDictation(text, "auto", language),
+    dictation: (text, language) => stripUploadFillers(text, heardLanguage({ announced: language })),
   });
   const shown: string[] = [];
   hearing.onPartial((text) => shown.push(text));
@@ -93,7 +93,7 @@ it("keeps each chunk's language through revised partials and a language switch",
     say("Er kommt um acht Uhr.", "de", true);
     say("um casa e um carro", "pt", true);
     expect(shown).toEqual([
-      "Hello", "Hello", "Hello.", "Hello. Er kommt um", "Hello. Er kommt um acht Uhr.",
+      "Hello", "", "He", "Hello", "Hello.", "Hello. Er kommt um", "Hello. Er kommt um acht Uhr.",
       "Hello. Er kommt um acht Uhr. um casa e um carro",
     ]);
     const finished = hearing.finish();

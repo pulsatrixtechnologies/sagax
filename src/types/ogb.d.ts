@@ -372,7 +372,7 @@ const __BUILD_DATE__: string;
       /** Finish capture and emit the recognizer's final transcript. */
       speechFinish?(): Promise<void>;
       onSpeechTranscript(
-        cb: (line: { partial?: boolean; text?: string; error?: string }) => void,
+        cb: (line: { partial?: boolean; text?: string; language?: string; error?: string }) => void,
       ): () => void;
       onSpeechEnd(cb: (info: { code: number | null; reason?: string }) => void): () => void;
       /** Absolute path of a dropped File ("" when the drag carried no

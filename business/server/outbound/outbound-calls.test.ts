@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
 // Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
+import { setOrgApprovalPolicySource } from "../../../server/rules/custom-rules-org.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -102,6 +105,30 @@ describe("placePhoneCall", () => {
     expect(() => calls.answer(CTX.principalId, row.id, "call", undefined, "+15145550142", true)).toThrow(/already answered/);
     expect(() => calls.answer("someone@else", row.id, "call")).toThrow(/No such call/);
     expect(() => calls.answer(CTX.principalId, row.id, "maybe" as never)).toThrow(/call, always or deny/);
+  });
+
+  it("asks again when a separately loaded server disables an existing standing grant", async () => {
+    await placePhoneCall(deps(), CTX, ARGS);
+    calls.answer(CTX.principalId, calls.pending(CTX.principalId)[0]!.id, "always", undefined, ARGS.to.replaceAll(" ", ""), true);
+    await placePhoneCall(deps(), CTX, ARGS);
+    expect(real()).toHaveLength(1);
+
+    // The packaged store and the source calls module have separate module caches.
+    const outfile = join(dir, "store.mjs");
+    await build({
+      entryPoints: [fileURLToPath(new URL("../../../server/rules/custom-rules-store.ts", import.meta.url))],
+      bundle: true, platform: "node", format: "esm", outfile,
+    });
+    const { CustomRuleStore } = await import(pathToFileURL(outfile).href);
+    const store = new CustomRuleStore(join(dir, "rules.json"));
+    store.setOrgAlwaysAllow(false);
+    try {
+      await placePhoneCall(deps(), CTX, { ...ARGS, objective: "Schedule a follow-up" });
+      expect(real()).toHaveLength(1);
+      expect(calls.pending(CTX.principalId)).toHaveLength(1);
+    } finally {
+      setOrgApprovalPolicySource(null);
+    }
   });
 
   it("Always call keeps the number: the next call to it is placed without a card (#2091)", async () => {

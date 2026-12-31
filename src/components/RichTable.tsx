@@ -14,7 +14,7 @@ import { useInterfaceLayout } from "@/lib/interface-layout";
 import { Children, cloneElement, isValidElement, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, Copy, Download, Expand, Maximize2, Search, SlidersHorizontal, Table2, WrapText, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, Copy, Download, Expand, Maximize2, Search, SlidersHorizontal, Table2, WrapText, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
@@ -442,15 +442,19 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           <div
             aria-hidden="true"
             data-table-fade="left"
-            className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-panel to-transparent"
-          />
+            className="pointer-events-none absolute inset-y-0 left-0 flex w-8 items-center justify-start bg-gradient-to-r from-panel to-transparent"
+          >
+            <ChevronLeft size={16} className="rounded-full bg-panel text-ink" />
+          </div>
         )}
         {scroll.edges.right && (
           <div
             aria-hidden="true"
             data-table-fade="right"
-            className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-panel to-transparent"
-          />
+            className="pointer-events-none absolute inset-y-0 right-0 flex w-8 items-center justify-end bg-gradient-to-l from-panel to-transparent"
+          >
+            <ChevronRight size={16} className="rounded-full bg-panel text-ink" />
+          </div>
         )}
       </div>
     </div>

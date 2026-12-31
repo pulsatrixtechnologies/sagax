@@ -84,3 +84,22 @@ it("shows the first overflow fade on resize delivery without measuring on mount"
     vi.unstubAllGlobals();
   }
 });
+
+it("indicates which side has more columns (#10746)", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(createElement(RichTable, { model: tableModelFromDelimited("Item,Count\nBolt,2")! })));
+    const box = host.querySelector<HTMLElement>("[data-table-scroll]")!;
+    Object.defineProperties(box, { clientWidth: { value: 200 }, scrollWidth: { value: 400 } });
+    for (const [offset, edge] of [[0, "right"], [200, "left"]] as const) {
+      box.scrollLeft = offset;
+      await act(async () => { box.dispatchEvent(new Event("scroll")); });
+      expect(host.querySelectorAll("[data-table-fade]")).toHaveLength(1);
+      expect(host.querySelector(`[data-table-fade="${edge}"] svg`)).not.toBeNull();
+    }
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+  }
+});

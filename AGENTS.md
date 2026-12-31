@@ -228,8 +228,8 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Pages
 
-- Honor page sharing. Never reset an unreadable registry (2026-10-16).
-- Never sync reader rows (2026-12-26, #6453).
+- Honor sharing. Never reset unreadable registries (2026-10-16).
+- Never sync reader rows. Checkpoint per user/repo (2026-12-31, #6453, #11430).
 
 ## Reach and notifications
 

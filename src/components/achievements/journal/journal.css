@@ -2,6 +2,11 @@
  * the badge and the points keep the tier colours of achievements.css
  * (.achievement-row[data-tier]). No second palette. */
 
+/* A control reached with the keyboard stops below the floating round buttons. */
+[data-achievement-journal] :is(button, input, select) {
+  scroll-margin-top: 56px;
+}
+
 .achievement-journal-rail:not([hidden]) {
   display: flex;
   min-width: 0;

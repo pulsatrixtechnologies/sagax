@@ -120,7 +120,93 @@ describe("achievements journal", () => {
     expect(before(host.querySelector("[data-achievement-results]")!, row)).toBe(true);
     const summary = get("[data-achievement-summary-pick]");
     act(() => { summary.focus(); summary.click(); });
+    // still narrowed by the status: a pick like any other
     expect(document.activeElement).toBe(summary);
+  });
+
+  it("returns to the start of the recent unlocks when Summary is picked, even when it already is", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    const scroller = get("[data-profile-frame-scroll]");
+    const pickSummary = () => {
+      scroller.scrollTop = 900;
+      const summary = get("[data-achievement-summary-pick]");
+      const reveal = vi.spyOn(summary, "scrollIntoView");
+      act(() => { summary.focus(); summary.click(); });
+      expect(scroller.scrollTop).toBe(0);
+      expect(reveal).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(get("[data-achievement-recent-title]"));
+    };
+    pickSummary();
+    click("[data-achievement-category='voice']");
+    pickSummary();
+  });
+
+  it("never scrolls later for a row that was already picked (#11425)", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    const scroller = get("[data-profile-frame-scroll]");
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+    const type = (value: string) => act(() => {
+      const input = get<HTMLInputElement>("[data-achievement-search]");
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    click("[data-achievement-category='productivity']");
+    for (const row of ["[data-achievement-group='productivity.routines']", "[data-achievement-summary-pick]"]) {
+      click(row);
+      click(row);
+      scroller.scrollTop = 40;
+      scrolled.mockClear();
+      type("b");
+      expect(scrolled).not.toHaveBeenCalled();
+      expect(scroller.scrollTop).toBe(40);
+      type("");
+    }
+    scrolled.mockRestore();
+  });
+
+  it("keeps the categories ahead of the results in the tab order when they stand side by side", () => {
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent = ".achievement-browse[data-split] { display: grid; }";
+    mount();
+    click("[data-achievement-rail-toggle]");
+    const row = get("[data-achievement-category='voice']");
+    click("[data-achievement-rail] [data-page-segment] button:nth-child(2)");
+    expect(row.compareDocumentPosition(get("[data-achievement-results]")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(get("[data-achievement-category='voice']")).toBe(row);
+    style.remove();
+  });
+
+  it("keeps the categories and Summary beside the results when Customize hides Filters", () => {
+    mount();
+    act(() => customize.begin());
+    click("[data-ui-movable-hide='filters']");
+    act(() => customize.save());
+    expect(host.querySelector("[data-achievement-rail-toggle]")).toBeNull();
+    const row = get("[data-achievement-category='productivity']");
+    act(() => { row.focus(); row.click(); });
+    expect(get("[data-achievement-journal-list]")).toBeTruthy();
+    expect(document.activeElement).toBe(row);
+    expect(get("[data-achievement-group='productivity.routines']")).toBeTruthy();
+    click("[data-achievement-summary-pick]");
+    expect(get("[data-recent-achievement]")).toBeTruthy();
+    expect(host.querySelector("[data-achievement-results]")).toBeNull();
+  });
+
+  it("offers a way back beside the results when Customize hides every other one", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    click("[data-achievement-category='voice']");
+    expect(host.querySelector("[data-achievement-way-back]")).toBeNull();
+    act(() => customize.begin());
+    click("[data-ui-movable-hide='filters']");
+    click("[data-ui-movable-hide='categories']");
+    act(() => customize.save());
+    click("[data-achievement-way-back]");
+    expect(document.activeElement).toBe(get("[data-achievement-recent-title]"));
+    expect(host.querySelector("[data-achievement-results]")).toBeNull();
   });
 
   it("keeps the results under the controls when Customize puts the categories first", () => {

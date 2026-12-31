@@ -4763,7 +4763,10 @@ The Tools page stays the grid in `AchievementsPage`.
   groups the counts and progress bars in one card (#11391). Customize
   can move or hide either section, each category and the filter controls.
 - Filters opens and closes the inline controls. A pick leaves them open
-  and preserves expanded subcategories. Summary returns to recent unlocks.
+  and preserves expanded subcategories. Summary returns to the start of the
+  recent unlocks, with the keyboard focus on their heading. When Customize
+  hides Filters, the categories stay beside the results with Summary; when
+  it hides those too, Clear filters stands above the results.
   Search, All / Unlocked / Locked, the reward filter and Card and unlock
   settings stay together. The header keeps Card settings.
 - A row keeps the existing achievement row. `data-tier` colours the badge

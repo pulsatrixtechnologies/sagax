@@ -41,6 +41,24 @@ function revealSelection(button: HTMLElement) {
   row?.scrollIntoView({ block: "nearest" });
 }
 
+// Back to the recent unlocks, read from their start. The pressed control is
+// far below them or gone, so the focus lands on their heading: it is in view,
+// and Tab goes on to the first unlock. Filters takes it when Customize hides
+// the recent unlocks. False when neither is on the page.
+function revealRecent(journal: HTMLElement): boolean {
+  const target = journal.querySelector<HTMLElement>("[data-achievement-recent-title]")
+    ?? journal.querySelector<HTMLElement>("[data-achievement-rail-toggle]");
+  const scroller = journal.closest<HTMLElement>("[data-profile-frame-scroll]");
+  if (!target || !scroller) return false;
+  scroller.scrollTop = 0;
+  // Customize may put the categories above them.
+  if (target.getBoundingClientRect().top - scroller.getBoundingClientRect().top > scroller.clientHeight * 0.6) {
+    target.scrollIntoView({ block: "start" });
+  }
+  target.focus({ preventScroll: true });
+  return true;
+}
+
 export function JournalRail({ recent, results, overview, onRail, open, place, summary, category, groupId, unlocked, counts, status, reward, rewardOptions, search, canClear, onSummary, onCategory, onGroup, onStatus, onReward, onSearch, onClear, onSettings }: {
   recent: ReactNode;
   results: ReactNode;
@@ -70,13 +88,23 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
   const filters = useUiZoneProps("achievementFilters");
   const zone = useUiZoneProps("achievementCategories");
   const { active: customizing } = useUiCustomize();
-  const order = useUiLayout().zones.achievementJournal.order;
-  const picked = useRef<HTMLElement | null>(null);
+  const { achievementJournal, achievementFilters, achievementCategories } = useUiLayout().zones;
+  const order = achievementJournal.order;
+  // Customize can hide any of these: one way back to the recent unlocks always stays.
+  const filtersShown = order.includes("filters");
+  const resetShown = filtersShown && achievementFilters.order.includes("reset");
+  const summaryShown = order.includes("categories") && achievementCategories.order.includes("summary");
+  const full = open || !filtersShown;
+  // A new object per press, so each press is shown in its own commit and none
+  // is left for a later one (#11425).
+  const [picked, setPicked] = useState<{ button: HTMLElement; home: HTMLElement | null } | null>(null);
+  const browse = useRef<HTMLDivElement>(null);
+  const [split, setSplit] = useState(false);
   // In one column, the results follow what the person used last: the controls
   // or the categories. Nothing folds on its own (M-20261207-044).
   const [filtering, setFiltering] = useState(false);
-  const pick = (button: HTMLElement) => {
-    picked.current = button;
+  const pick = (button: HTMLElement, home = false) => {
+    setPicked({ button, home: home ? button.closest<HTMLElement>("[data-achievement-journal]") : null });
     setFiltering(false);
   };
   const filter = <T,>(apply: (value: T) => void) => (value: T) => {
@@ -85,10 +113,28 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
   };
   // After the commit: the rows and the results are at their new place.
   useLayoutEffect(() => {
-    const button = picked.current;
-    picked.current = null;
-    if (button?.isConnected) revealSelection(button);
-  });
+    if (!picked) return;
+    const { button, home } = picked;
+    if (home && overview && revealRecent(home)) return;
+    if (button.isConnected) revealSelection(button);
+    // One reveal per press, with the view that press gave.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picked]);
+  // journal.css alone decides when the results stand beside the categories.
+  const listed = results != null;
+  useLayoutEffect(() => {
+    const element = browse.current;
+    if (!element || !listed) return;
+    const measure = () => {
+      // Changing side draws the results again: never under the focus.
+      if (element.querySelector("[data-achievement-results]")?.contains(document.activeElement)) return;
+      setSplit(getComputedStyle(element).display === "grid");
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [listed, filtering]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (id: AchievementCategory) => {
     setExpanded((current) => {
@@ -99,10 +145,10 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
     });
     onCategory(id);
   };
-  const rows = overview || open ? Object.fromEntries(ACHIEVEMENT_CATEGORIES.map((id) => {
-    const groups = open ? achievementGroups(id) : [];
+  const rows = overview || full ? Object.fromEntries(ACHIEVEMENT_CATEGORIES.map((id) => {
+    const groups = full ? achievementGroups(id) : [];
     const filed = groups.length > 0 ? fileCategory(id, unlocked) : null;
-    const isOpen = open && expanded.has(id);
+    const isOpen = full && expanded.has(id);
     const count = counts[id];
     const name = achievementCategoryLabel(id);
     const pressed = !summary && category === id && !groupId;
@@ -121,7 +167,7 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
           }}
           className={cn(GROUPED_ROW, "flex w-full items-center gap-2 border-b-0 text-start text-[13px] leading-[18px] text-ink hover:bg-hover aria-pressed:bg-hover")}
         >
-          {open && <ChevronRight size={14} aria-hidden="true" className={cn("shrink-0 transition-transform motion-reduce:transition-none", groups.length === 0 && "invisible", isOpen && "rotate-90")} />}
+          {full && <ChevronRight size={14} aria-hidden="true" className={cn("shrink-0 transition-transform motion-reduce:transition-none", groups.length === 0 && "invisible", isOpen && "rotate-90")} />}
           <span className="min-w-0 flex-1">{name}</span>
           <span className="achievement-progress w-16 shrink-0" role="progressbar" aria-valuemin={0} aria-valuemax={count.total} aria-valuenow={count.unlocked} aria-label={name} style={{ ["--tier" as string]: "var(--color-accent)" }}>
             <span style={{ width: `${progressPercent(count.unlocked, count.total)}%` }} />
@@ -204,13 +250,13 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
       </div>
     </div>
   );
-  const categories = overview || open ? (
+  const categories = overview || full ? (
     <section className="flex min-w-0 scroll-mt-14 flex-col gap-2" data-achievement-overview={overview ? "" : undefined}>
       <h2 className="text-[13px] text-ink-secondary">{t("achievements.categories")}</h2>
       <div {...zone} className={cn(GROUPED_CARD, "achievement-categories empty:hidden")} role="group" aria-label={overview ? t("achievements.journal.overview") : t("achievements.categories")}>
         <SettingsChoiceBlocks zoneId="achievementCategories" items={{
-          summary: open ? (
-            <button type="button" aria-pressed={summary} data-journal-row="" data-achievement-summary-pick="" onClick={(event) => { pick(event.currentTarget); onSummary(); }}
+          summary: full ? (
+            <button type="button" aria-pressed={summary} data-journal-row="" data-achievement-summary-pick="" onClick={(event) => { pick(event.currentTarget, true); (resetShown ? onSummary : onClear)(); }}
               className={cn(GROUPED_ROW, "text-start text-[13px] text-ink-secondary hover:bg-hover aria-pressed:bg-hover aria-pressed:text-ink")}>
               {t("achievements.journal.summary")}
             </button>
@@ -222,13 +268,21 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
   ) : null;
 
   // The categories keep one place in the tree, so a pick never takes the
-  // keyboard focus from its row. Only the results change side: ahead of the
-  // categories after a filter, after them once one is picked.
+  // keyboard focus from its row. Only the results change side: in one column,
+  // ahead of the categories after a filter. Beside them they always come
+  // after, so the keyboard follows what is on screen.
   // They stay under the controls when Customize puts those last.
-  const resultsFirst = summary || filtering;
+  const resultsFirst = filtering && !split;
   const categoriesAt = order.indexOf("categories");
   const beside = !customizing && categoriesAt >= 0 && order.indexOf("filters") < categoriesAt;
-  const list = results ? <div className="min-w-0" data-achievement-results="">{results}</div> : null;
+  const list = results ? (
+    <div className="flex min-w-0 flex-col gap-2" data-achievement-results="">
+      {!resetShown && !summaryShown && !customizing && (
+        <button type="button" data-achievement-way-back="" onClick={(event) => { pick(event.currentTarget, true); onClear(); }} className={PAGE_FILTER_RESET}>{t("routines.scope.reset")}</button>
+      )}
+      {results}
+    </div>
+  ) : null;
 
   return (
     <>
@@ -236,7 +290,7 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
         filters: controls,
         recent,
         categories: categories || (beside && list) ? (
-          <div className="achievement-browse" data-achievement-browse="" data-split={beside && list && categories ? "" : undefined}>
+          <div ref={browse} className="achievement-browse" data-achievement-browse="" data-split={beside && list && categories ? "" : undefined}>
             {beside && resultsFirst && list}
             {categories}
             {beside && !resultsFirst && list}

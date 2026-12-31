@@ -162,26 +162,70 @@ const FILLER_WORDS = {
 const UNIT_FILLERS: ReadonlySet<string> = new Set(["mm", "hm"]);
 const WORD_BREAK = "\\s,;:.!?\u2026";
 const WORD = new RegExp(`(?<=^|[${WORD_BREAK}])\\p{L}+(?=$|[${WORD_BREAK}])`, "gu");
+/** How much text before a sound the rules read: enough for a title, and a
+ * long dictation does not get slower with every word. */
+const NEAR = 64;
+/** What makes a sound after it a name: a title, or an initial ("J. Um"). In
+ * English "I." ends a sentence ("So do I. Um, we wait."). */
+const NAME_BEFORE = {
+  en: /(?:^|\s)(?:(?!I\.)\p{Lu}\.|(?:Mrs?|Ms|Dr|Prof|Rev)\.?|Miss|[Mm]ister|[Dd]octor|[Pp]rofessor)\s+$/u,
+  fr: /(?:^|\s)(?:\p{Lu}\.|(?:Mme|Mlle|Me|Dre?|Pre?|Prof)\.?|[Mm]onsieur|[Mm]adame|[Mm]ademoiselle|[Mm]aître|[Dd]octeure?|[Pp]rofesseure?)\s+$/u,
+} as const;
+/** Certain sounds between a title and the name: "Mr. uh Um". */
+const SOUNDS_BEFORE = new RegExp(`(?<=\\s)(?:(?:${[...FILLER_WORDS.any].map((word) => `[${word[0]!.toUpperCase()}${word[0]}]${word.slice(1)}`).join("|")})\\s+)+$`, "u");
+const PRONOUN_I = /^I(?:['’](?:m|d|ll|ve))?(?=$|[\s,;:.!?…])/;
 
-function isFiller(word: string, before: string, after: string, language: string | undefined): boolean {
+const isAcronym = (word: string) => /^\p{Lu}+$/u.test(word);
+
+/** One word in its segment: does it open the segment or a sentence, does it
+ * have a capital (its own, or one handed on by the sound removed just before),
+ * the word as it was heard, and the raw text around it: `heard` and `rest` of
+ * its segment, `spoken` before it across the segments. */
+interface SegmentView { opens: boolean; capital: boolean; spoken: string; heard: string; raw: string; rest: string }
+
+function isFiller(word: string, language: string | undefined, segment: SegmentView): boolean {
+  // an acronym ("the ER")
+  if (isAcronym(word)) return false;
   const lower = word.toLowerCase();
-  // an acronym ("the ER"), or what follows a number ("5 mm")
-  if (/^\p{Lu}+$/u.test(word) || /\p{N}\s*$/u.test(before)) return false;
-  const opens = opensSentence(before);
-  const capital = word !== lower;
-  // a capital inside a sentence is a name
-  if (capital && !opens) return false;
-  if (UNIT_FILLERS.has(lower)) return capital && opens && /^(?:$|[,.\u2026])/.test(after);
-  return FILLER_WORDS.any.has(lower)
-    || (language === "en" || language === "fr" ? (FILLER_WORDS[language] as ReadonlySet<string>).has(lower) : false);
+  if (FILLER_WORDS.any.has(lower)) return true;
+  // a number and its unit ("5 mm", "5 um") are heard together
+  const measured = /\p{N}\s*$/u.test(segment.heard);
+  if (UNIT_FILLERS.has(lower)) return segment.capital && !measured && segment.opens && /^(?:$|[,.\u2026])/.test(segment.rest);
+  if (language !== "en" && language !== "fr") return false;
+  if (!(FILLER_WORDS[language] as ReadonlySet<string>).has(lower)) return false;
+  // a capital handed on by a removed sound says nothing of this one
+  if (segment.raw === lower) return !measured;
+  // The recognizer capitalizes the start of a segment and of a sentence. A
+  // capital anywhere else is a name. At a start, only the words around tell.
+  return segment.opens && !NAME_BEFORE[language].test(segment.spoken.replace(SOUNDS_BEFORE, "")) && !startsName(segment.rest, language);
+}
+
+/** The next word of the same segment can be the rest of a name: a capital, no
+ * punctuation between, and neither English "I" nor one more hesitation. */
+function startsName(after: string, language: "en" | "fr"): boolean {
+  const next = /^\s+(?=\p{Lu})/u.exec(after);
+  if (!next) return false;
+  const rest = after.slice(next[0].length);
+  if (PRONOUN_I.test(rest)) return false;
+  const word = /^\p{L}+(?=$|[\s,;:.!?\u2026])/u.exec(rest)?.[0];
+  if (!word || isAcronym(word)) return true;
+  const lower = word.toLowerCase();
+  return !(FILLER_WORDS.any.has(lower) || UNIT_FILLERS.has(lower) || (FILLER_WORDS[language] as ReadonlySet<string>).has(lower));
 }
 
 function opensSentence(before: string): boolean {
   return /(?:^|[.!?\u2026]|\n)\s*$/.test(before);
 }
 
-/** The text around one removed sound, joined with clean punctuation. */
-function closeGap(before: string, after: string, capital: boolean): { before: string; after: string } {
+const ALL_FILLERS = [...FILLER_WORDS.any, ...FILLER_WORDS.en, ...FILLER_WORDS.fr, ...UNIT_FILLERS];
+/** What comes next, over any more hesitations: a number, or nothing yet. */
+const MORE_SOUNDS = `^(?:[\\s,;:\u2026]*(?:${ALL_FILLERS.join("|")})(?=$|[${WORD_BREAK}]))*[\\s,;:\u2026]*`;
+const NUMBER_NEXT = new RegExp(`${MORE_SOUNDS}\\p{N}`, "iu");
+const NOTHING_NEXT = new RegExp(`${MORE_SOUNDS}$`, "iu");
+
+/** The text around one removed sound, joined with clean punctuation. `open`:
+ * more words may come, so a comma already shown is not taken back for them. */
+function closeGap(before: string, after: string, capital: boolean, pauseAtBoundary: boolean, open: boolean): { before: string; after: string } {
   const opens = opensSentence(before);
   if (opens) {
     // its own punctuation goes with it, and it hands its capital on
@@ -189,13 +233,21 @@ function closeGap(before: string, after: string, capital: boolean): { before: st
     return { before, after: capital ? rest.replace(/^\p{Ll}(?!\p{Ll}*\p{Lu})/u, (letter) => letter.toUpperCase()) : rest };
   }
   // its own comma, or the pause it trails into while the sentence goes on
-  const rest = after.replace(/^\s*(?:[,;:]+|(?:\.{2,}|\u2026)(?=\s*\p{Ll}))/u, "");
-  // Paired commas belong to the hesitation. Keep a lone preceding comma.
+  // (a lone chunk "Um." has a period of its own)
+  const pause = pauseAtBoundary || /^\s*(?:\.+|…)(?=\s*\p{Ll})/u.test(after);
+  const rest = after.replace(pause ? /^\s*(?:\.+|…)/ : /^\s*[,;:]+/, "");
   const left = before.trimEnd();
-  const paired = left.endsWith(",") && /^\s*,/.test(after);
+  const ownComma = /^\s*,/.test(after);
+  // One comma stays between two numbers, whichever side of the sound it was.
+  const numbers = NUMBER_NEXT.test(rest)
+    ? /\p{N},$/u.test(left) || (ownComma && /\p{N}$/u.test(left))
+    : open && /\p{N},$/u.test(left) && NOTHING_NEXT.test(rest);
+  if (numbers) return { before: `${left.replace(/,$/, "")}, `, after: rest.trimStart() };
+  // Elsewhere a comma or trailing pause pairs with the preceding comma.
+  const paired = left.endsWith(",") && (pause || ownComma);
   const kept = paired ? left.slice(0, -1).trimEnd() : left;
   // a sentence that ends here leaves no comma behind: "Tu viens, euh?"
-  if (/^\s*(?:$|[.!?\u2026])/.test(rest)) return { before: kept.replace(/[\s,;:]+$/, ""), after: rest };
+  if ((!open && !rest.trim()) || /^\s*[.!?\u2026]/.test(rest)) return { before: kept.replace(/[\s,;:]+$/, ""), after: rest };
   const gap = /\s+$/.exec(before)?.[0] ?? /^\s+/.exec(rest)?.[0] ?? (paired ? " " : "");
   return { before: kept + gap, after: rest.trimStart() };
 }
@@ -204,16 +256,66 @@ function closeGap(before: string, after: string, capital: boolean): { before: st
  * `language` is the one spoken (`heardLanguage`), undefined when not known for
  * certain: only sounds that are a word nowhere are removed then. */
 export function stripUploadFillers(text: string, language?: string): string {
+  return stripDictationFillers([{ text, language }]);
+}
+
+export interface DictationSegment { text: string; language?: string }
+
+/** Rebuild only this utterance. The remaining suffix locates each word
+ * in the raw segments even after removing punctuation to its left.
+ * `open`: a partial, more words may follow the last segment. */
+export function stripDictationFillers(parts: readonly DictationSegment[], open = false): string {
+  const words = parts.map((part) => part.text.trim());
+  const raw = words.join(" ");
   let before = "";
-  let after = text.trim();
+  let after = raw;
+  let index = 0;
+  let start = 0;
+  // where the kept words of the current segment begin in `whole`
+  let keptFrom = 0;
+  // what the sound just removed from the current segment hands on
+  let gone: { opens: boolean; capital: boolean } | undefined;
   for (;;) {
     const whole = before + after;
     WORD.lastIndex = before.length;
     let found: RegExpExecArray | null;
-    do found = WORD.exec(whole);
-    while (found && !isFiller(found[0], whole.slice(0, found.index), whole.slice(found.index + found[0].length), language));
+    let starts = false;
+    let segment: SegmentView = { opens: false, capital: false, spoken: "", heard: "", raw: "", rest: "" };
+    while ((found = WORD.exec(whole))) {
+      const offset = raw.length - whole.length + found.index;
+      while (index < parts.length - 1 && offset >= start + words[index]!.length) {
+        start += words[index++]!.length + 1;
+        keptFrom = whole.length - raw.length + start;
+        gone = undefined;
+      }
+      if (!ALL_FILLERS.includes(found[0].toLowerCase())) continue;
+      // right after it, whatever punctuation it left ("Uh? hm")
+      const next = gone && !/[\p{L}\p{N}]/u.test(whole.slice(before.length, found.index)) ? gone : undefined;
+      const word = raw.slice(offset, offset + found[0].length);
+      starts = found.index <= keptFrom;
+      segment = {
+        opens: starts || next?.opens === true || opensSentence(whole.slice(Math.max(0, found.index - NEAR), found.index)),
+        capital: word !== word.toLowerCase() || next?.capital === true,
+        spoken: raw.slice(Math.max(0, offset - NEAR), offset),
+        heard: raw.slice(Math.max(start, offset - NEAR), offset),
+        raw: word,
+        rest: raw.slice(offset + found[0].length, start + words[index]!.length),
+      };
+      if (isFiller(found[0], parts[index]?.language, segment)) break;
+    }
     if (!found) return whole.trim();
-    ({ before, after } = closeGap(whole.slice(0, found.index), whole.slice(found.index + found[0].length), found[0] !== found[0].toLowerCase()));
+    const tail = whole.slice(WORD.lastIndex);
+    // A capital on the next chunk need not mean a new sentence.
+    const pauseAtBoundary = /^(?:\.{2,}|…)$/.test(segment.rest) && /^\s+\p{Lu}/u.test(tail.slice(segment.rest.length));
+    const cut = Math.max(0, found.index - NEAR);
+    const capital = found[0] !== found[0].toLowerCase();
+    // its period can go with it, and what follows still opens a sentence
+    const ends = /^\s*[.!?\u2026]/.test(segment.rest) && !(!segment.capital && /^\s*(?:\.{2,}|\u2026)\s*\p{Ll}/u.test(segment.rest));
+    gone = { opens: segment.opens || ends, capital: segment.capital && segment.opens };
+    const joined = closeGap(whole.slice(cut, found.index), tail, capital, pauseAtBoundary, open);
+    before = whole.slice(0, cut) + joined.before;
+    after = joined.after;
+    keptFrom = starts ? before.length : Math.min(keptFrom, before.length);
   }
 }
 
@@ -230,7 +332,6 @@ export function heardLanguage(source: { picked?: string; locale?: string; announ
 }
 
 // Calls and meetings keep their existing language-independent filter.
-const ALL_FILLERS = [...FILLER_WORDS.any, ...FILLER_WORDS.en, ...FILLER_WORDS.fr, ...UNIT_FILLERS];
 const FILLER = new RegExp(`(^|[\\s,;.!?\u2026])(?:${ALL_FILLERS.join("|")})(?:[.\u2026]+|,)?(?=$|[\\s,;.!?\u2026])`, "giu");
 
 /** The words without hesitation sounds: what a bot reads of a turn. The

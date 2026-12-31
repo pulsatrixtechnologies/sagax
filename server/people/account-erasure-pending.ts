@@ -12,7 +12,9 @@
 //
 // Opaque ids and store names only, one entry per person, gone when their
 // deletion finishes. The file names every person whose deletion started and
-// is not complete: a start goes on with each of them.
+// is not complete: a start goes on with each of them. Once only their content
+// keys are left to destroy, they are named apart (`keys`): nothing else of
+// theirs is erased again, so an account in use again keeps what it made since.
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -93,12 +95,30 @@ export class PendingErasures {
     }
   }
 
-  private save(people: Record<string, ErasureIds>): void {
-    if (Object.keys(people).length) writeFileAtomic(this.file, JSON.stringify({ version: 1, people }), { mode: 0o600 });
+  private save(people: Record<string, ErasureIds>, keys = this.keys()): void {
+    if (Object.keys(people).length || keys.length) writeFileAtomic(this.file, JSON.stringify({ version: 1, people, ...(keys.length ? { keys } : {}) }), { mode: 0o600 });
     else rmSync(this.file, { force: true });
   }
 
-  /** The people whose deletion started and is not complete. */
+  /** The people whose deletion is complete but for their content keys. */
+  keys(): string[] {
+    if (!existsSync(this.file)) return [];
+    try { return strings((JSON.parse(readFileSync(this.file, "utf8")) as { keys?: unknown }).keys); } catch { return []; }
+  }
+
+  /** Only their content keys are left (server/messages/message-db.ts destroyKeysSetAside). */
+  onlyKeysLeft(person: string): void {
+    const { [person]: _complete, ...people } = this.all();
+    this.save(people, [...new Set([...this.keys(), person])]);
+  }
+
+  /** Their earlier content keys are gone. A deletion of theirs that started since is not: it keeps what it read. */
+  keysGone(person: string): void {
+    const keys = this.keys();
+    if (keys.includes(person)) this.save(this.all(), keys.filter((id) => id !== person));
+  }
+
+  /** The people whose deletion started and has more than their keys left. */
   people(): string[] {
     return Object.keys(this.all());
   }
@@ -122,8 +142,9 @@ export class PendingErasures {
   /** Their deletion is complete. */
   done(person: string): void {
     const people = this.all();
-    if (!(person in people)) return;
+    const keys = this.keys();
+    if (!(person in people) && !keys.includes(person)) return;
     delete people[person];
-    this.save(people);
+    this.save(people, keys.filter((id) => id !== person));
   }
 }

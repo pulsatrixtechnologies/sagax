@@ -41,6 +41,9 @@ export interface InterfaceLayout {
   roomSpeaker?: "beside";
   /** The person's points under their name in the sidebar footer: with the trophy, or as words alone (#9901). */
   footerPoints?: "words";
+  /** A project's page and the list of projects: as the Tools pages (two columns, cards), or as a conversation of the
+   * layout, its place, instructions and files one press away (Grok Bot, D-20261220-109, D-20261220-113, #11368). */
+  projectPages?: "conversation";
   /** The bots sidebar's pinned bots: tiles in a grid, or the primary bot's tile and the others as rows (Grok Bot). */
   pinnedAs: "grid" | "rows";
   /** Over the conversation: the centred pill, "bot / thread" at the top left (Claude), the bot at the head of its thread (Dots). */
@@ -189,6 +192,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     repeatedCalls: "counted",
     roomSpeaker: "beside",
     footerPoints: "words",
+    projectPages: "conversation",
     panelIcon: "gear",
     composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", model: "none", hideZeroContext: true },
     richBlockTools: "reveal",

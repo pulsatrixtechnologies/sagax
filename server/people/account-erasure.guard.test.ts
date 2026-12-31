@@ -114,6 +114,7 @@ const LEDGER: Record<string, string> = {
   "server/drivers/spawn-contract.ts": "nothing",
   "server/encryption/content-at-rest.ts": "deletion",
   "server/encryption/content-keys.ts": "deletion",
+  "server/encryption/pending-log.ts": "deletion", // the rows of an erased person that wait in memory go with their keys
   "server/engines/account-names.ts": "account-names",
   "server/engines/engine-install.ts": "nothing",
   "server/engines/engine-refusals.ts": "signed-out-holds",

@@ -1255,7 +1255,9 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     deps.notice?.(target.threadId, uploadedTranscriptNotice({ bytes: audio.byteLength, mime, ms: now() - askedAt, provider: voiceProviderLabel(provider) }));
     usageFor(used)(usageModel(provider, "stt"), audio.byteLength);
     for (const [name, value] of Object.entries(keyHeaders(used, skipped))) res.setHeader(name, value);
-    const spoken = heardLanguage({ picked: language, locale, announced: heard.language });
+    // Match live dictation: the system locale guides recognition only.
+    const dictation = url.searchParams.get("dictation") === "1";
+    const spoken = heardLanguage({ picked: language, locale: dictation ? undefined : locale, announced: heard.language });
     const requested = url.searchParams.get("removeFillers");
     const remove = requested === "0" || requested === "1" ? requested === "1" : cleanVoiceModeSettings(preference).removeFillers !== false;
     return json(res, 200, { text: remove ? stripUploadFillers(heard.text, spoken) : heard.text, ...transcriptWords(heard.words), key: voiceKeyRef(used), ...(skipped.length ? { skipped } : {}) });

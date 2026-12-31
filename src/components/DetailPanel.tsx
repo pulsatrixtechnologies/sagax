@@ -50,6 +50,9 @@ export type DetailPanelProps = {
   /** Close the bot and person panels when this one opens (default true). */
   exclusive?: boolean;
   bodyClassName?: string;
+  /** Where the focus goes on close, for a page that knows its opener (a field
+   * that takes the focus as the panel opens hides it from the panel). */
+  returnFocus?: () => HTMLElement | null | undefined;
   children: ReactNode;
   [data: `data-${string}`]: string | boolean | undefined;
 };
@@ -65,6 +68,7 @@ export function DetailPanel({
   bare = false,
   exclusive = true,
   bodyClassName,
+  returnFocus,
   children,
   ...data
 }: DetailPanelProps) {
@@ -76,6 +80,8 @@ export function DetailPanel({
   const width = useDockedPanelWidth(DETAIL_PANEL_BOUNDS);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const returnFocusRef = useRef(returnFocus);
+  returnFocusRef.current = returnFocus;
 
   // One right panel at a time.
   const otherPanelOpen = Boolean(store?.state.settingsOpen || store?.state.computerOpen || store?.state.personPanelId);
@@ -95,7 +101,9 @@ export function DetailPanel({
     return () => {
       const active = document.activeElement;
       const focusWasHere = !active || active === document.body || root.contains(active);
-      if (focusWasHere && opener?.isConnected) opener.focus({ preventScroll: true });
+      if (!focusWasHere) return;
+      const back = returnFocusRef.current?.() ?? opener;
+      if (back?.isConnected) back.focus({ preventScroll: true });
     };
   }, []);
 

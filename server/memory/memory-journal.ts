@@ -38,7 +38,7 @@ import {
   writeMemoryDoc,
 } from "./memory-store.ts";
 import { redactSecretsInText } from "../redact.ts";
-import { appendLog, LogReader, registerSealedLog, prepareLogAppend } from "../encryption/content-at-rest.ts";
+import { appendLog, forgetLogMemory, LogReader, registerSealedLog, prepareLogAppend } from "../encryption/content-at-rest.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { capThreadLog } from "../threads/thread-log-rotation.ts";
 import { lineEdits, type LineEdit } from "../../shared/line-diff.ts";
@@ -646,6 +646,7 @@ export function resetMemoryJournalState(): void {
  * already gone. A baseline left behind would journal those deletions the
  * next time a turn looked, and would write the journal file back. */
 export function forgetBotMemoryJournal(botId: string): void {
+  forgetLogMemory(journalFile(botId));
   baselines.delete(botId);
   baselineStats.delete(botId);
   for (const [threadId, bots] of turnBots) {

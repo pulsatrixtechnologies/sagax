@@ -1605,7 +1605,7 @@ function scheduleAtRest(delay = PAUSE_MS): void {
 
 onContentAtRest({
   // a key changed or goes: nothing opened under the old ones stays in memory
-  changed: () => { seen.clear(); logSeen.clear(); forgetCachedBlocks(); scheduleAtRest(); },
+  changed: () => { pendingLog.wake(); seen.clear(); logSeen.clear(); forgetCachedBlocks(); scheduleAtRest(); },
   beforeErase: (owner, keyIds) => { forgetCachedBlocks(); resealBeforeErase(owner, keyIds); },
   moved: (threadIds, botIds) => { forgetCachedBlocks(); resealMoved(threadIds, botIds); },
 });

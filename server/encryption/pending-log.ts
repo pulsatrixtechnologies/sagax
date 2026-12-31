@@ -4,6 +4,8 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
 
+const INITIAL_DELAY = 500;
+const MAX_DELAY = 30_000;
 const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_ROWS = 4096;
 type Row = { line: string; index?: number };
@@ -19,6 +21,7 @@ export class PendingLog {
   private files = new Map<string, Row[]>();
   private bytes = 0;
   private count = 0;
+  private delay = INITIAL_DELAY;
   private timer?: NodeJS.Timeout;
 
   private readonly writer: Writer;
@@ -33,6 +36,7 @@ export class PendingLog {
   clear(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
+    this.delay = INITIAL_DELAY;
     this.files.clear();
     this.bytes = this.count = 0;
   }
@@ -91,6 +95,13 @@ export class PendingLog {
     }
   }
 
+  wake(): void {
+    this.delay = INITIAL_DELAY;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = undefined;
+    if (this.files.size) this.schedule();
+  }
+
   private schedule(): void {
     if (this.timer) return;
     this.timer = setTimeout(() => {
@@ -101,8 +112,11 @@ export class PendingLog {
           else if (!this.writer.busy(file)) this.drain(file, rows);
         } catch { /* keep the bounded queue for a later retry */ }
       }
-      if (this.files.size) this.schedule();
-    }, 500);
+      if (this.files.size) {
+        this.delay = Math.min(this.delay * 2, MAX_DELAY);
+        this.schedule();
+      } else this.delay = INITIAL_DELAY;
+    }, this.delay);
     this.timer.unref();
   }
 
@@ -144,6 +158,7 @@ export class PendingLog {
     if (remaining.length) this.files.set(file, remaining);
     else this.files.delete(file);
     this.count -= done.length;
+    if (!this.count) this.wake();
     for (const row of done) this.bytes -= cost(file, row.line);
   }
 }

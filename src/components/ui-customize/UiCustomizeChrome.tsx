@@ -113,7 +113,9 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
         // Clear the actual greeting height, including a name that wraps.
         target.style.bottom = home ? `calc(100% + ${home.getBoundingClientRect().height + 26}px)` : "";
       }
-      const top = Math.min(!home && bar?.height ? bar.top - 12 : innerHeight, foot?.height ? foot.top : innerHeight);
+      // Always leave the line where "Jump to latest" shows, at its tallest on
+      // touch: the trays then stay put when the button comes and goes.
+      const top = Math.min(!home && bar?.height ? bar.top - 60 : innerHeight, foot?.height ? foot.top : innerHeight);
       node.style.bottom = atTop ? "auto" : `${Math.max(0, Math.min(innerHeight * 0.6, innerHeight - top))}px`;
       node.style.top = atTop ? "0.75rem" : "auto";
     };

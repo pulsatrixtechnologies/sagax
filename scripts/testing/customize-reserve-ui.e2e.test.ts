@@ -360,6 +360,44 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
     }, 60000);
   }
 
+  // A reader of the long thread, and what they do in it.
+  function reader(page: Page) {
+    const thread = page.locator("[data-transcript-viewport]");
+    const scroll = (by: number) => thread.evaluate((node, by) => {
+      node.dispatchEvent(new WheelEvent("wheel", { deltaY: by, bubbles: true }));
+      node.scrollTop += by;
+    }, by);
+    // Rows drawn for the first time take their real height a little later.
+    const still = async () => {
+      let last = "";
+      for (let same = 0; same < 4;) {
+        await page.waitForTimeout(100);
+        const now = await thread.evaluate(node => [node.scrollHeight, node.scrollTop, ...Array.from(node.querySelectorAll("[data-chat-bubble]"), row => row.getBoundingClientRect().top)].join());
+        same = now === last ? same + 1 : 0;
+        last = now;
+      }
+    };
+    const gap = () => thread.evaluate(node => Math.round(node.scrollHeight - node.clientHeight - node.scrollTop));
+    const enter = async () => {
+      await page.locator('[data-ui-movable="focusPins"], [data-ui-movable="plus"]').filter({ visible: true }).first().click({ button: "right" });
+      await page.locator("[data-ui-customize-menu-action]").click();
+      await waitForOverlay(page);
+      await still();
+    };
+    /** Read this far above the end: ask again until the rows drawn on the way hold their height. */
+    const rest = (above: number) => expect.poll(async () => {
+      const height = await thread.evaluate(node => node.scrollHeight);
+      await scroll(1e6);
+      await scroll(-above);
+      await still();
+      return [await gap(), await thread.evaluate(node => node.scrollHeight) - height];
+    }, { timeout: 8000 }).toEqual([above, 0]);
+    /** What a server does to the conversation (src/gallery/desktop-top.tsx). */
+    const drive = (detail: { send?: string; write?: string; find?: { messageId: string; matchText?: string } }) =>
+      page.evaluate(detail => { window.dispatchEvent(new CustomEvent("gallery-thread", { detail })); }, detail);
+    return { thread, scroll, still, gap, enter, rest, drive };
+  }
+
   // Every reply is taller in the mode, so leaving it shortens all the rows above the reader at once.
   for (const [layout, width, height, motion] of [
     ["claude", 1440, 900, "reduce"], ["claude", 768, 1024, "reduce"], ["claude", 390, 844, "reduce"],
@@ -369,21 +407,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
       const page = await browser.newPage({ viewport: { width, height }, reducedMotion: motion });
       try {
         await loadGallery(page, `${base}&layout=${layout}&skin=pulsatrix-light&longThread=40`);
-        const thread = page.locator("[data-transcript-viewport]");
-        const scroll = (by: number) => thread.evaluate((node, by) => {
-          node.dispatchEvent(new WheelEvent("wheel", { deltaY: by, bubbles: true }));
-          node.scrollTop += by;
-        }, by);
-        // Rows drawn for the first time take their real height a little later.
-        const still = async () => {
-          let last = "";
-          for (let same = 0; same < 4;) {
-            await page.waitForTimeout(100);
-            const now = await thread.evaluate(node => [node.scrollHeight, node.scrollTop, ...Array.from(node.querySelectorAll("[data-chat-bubble]"), row => row.getBoundingClientRect().top)].join());
-            same = now === last ? same + 1 : 0;
-            last = now;
-          }
-        };
+        const { thread, scroll, still, gap, enter, rest } = reader(page);
         // The first message below the fade at the top, and how far it moved since.
         const mark = () => thread.evaluate(node => {
           const read = [...node.querySelectorAll<HTMLElement>("[data-chat-bubble]")].find(row => row.getBoundingClientRect().bottom > node.getBoundingClientRect().top + 60)!;
@@ -395,28 +419,14 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
           delete read.dataset.readAt;
           return by;
         });
-        const enter = async () => {
-          await page.locator('[data-ui-movable="focusPins"], [data-ui-movable="plus"]').filter({ visible: true }).first().click({ button: "right" });
-          await page.locator("[data-ui-customize-menu-action]").click();
-          await waitForOverlay(page);
-          await still();
-        };
         const leave = async (how: string) => {
           if (how === "escape") await page.keyboard.press("Escape");
           else await page.locator(`[data-ui-customize-${how}]`).click();
           await page.locator("[data-ui-customize-toolbar]").waitFor({ state: "detached" });
           await still();
         };
-        const gap = () => thread.evaluate(node => Math.round(node.scrollHeight - node.clientHeight - node.scrollTop));
         for (const [above, how] of [[60, "cancel"], [145, "escape"], [700, "save"]] as const) {
-          // Rows drawn for the first time take their real height: ask again until the place holds.
-          await expect.poll(async () => {
-            const height = await thread.evaluate(node => node.scrollHeight);
-            await scroll(1e6);
-            await scroll(-above);
-            await still();
-            return [await gap(), await thread.evaluate(node => node.scrollHeight) - height];
-          }, { timeout: 8000 }).toEqual([above, 0]);
+          await rest(above);
           await mark();
           await enter();
           await leave(how);
@@ -435,6 +445,163 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
       }
     }, 60000);
   }
+
+  // The kept place gives way to any other move of the thread.
+  const cancel = "[data-ui-customize-cancel]";
+  const jump = "[data-jump-pill]";
+  const goes: Record<string, (page: Page, read: ReturnType<typeof reader>) => Promise<unknown>> = {
+    "Jump to latest in the mode": async (page, { still }) => {
+      await page.locator(jump).dispatchEvent("click"); // whether the trays leave it in view has its own case
+      await still();
+      await page.locator(cancel).click();
+    },
+    "Jump to latest right after the exit": (page) => page.evaluate(([cancel, jump]) => {
+      document.querySelector<HTMLElement>(cancel!)!.click();
+      document.querySelector<HTMLElement>(jump!)!.click();
+    }, [cancel, jump]),
+    "Jump to latest 200 ms after the exit": (page) => page.evaluate(([cancel, jump]) => {
+      document.querySelector<HTMLElement>(cancel!)!.click();
+      return new Promise<void>(done => setTimeout(() => {
+        document.querySelector<HTMLElement>(jump!)!.click();
+        done();
+      }, 200));
+    }, [cancel, jump]),
+    "a message sent right after the exit": async (page, { drive }) => {
+      await page.locator(cancel).click();
+      await drive({ send: "And the frames?" });
+    },
+  };
+  for (const [layout, width, height] of [["claude", 1440, 900], ["sagax", 390, 844]] as const) {
+    for (const [name, go] of Object.entries(goes)) {
+      it(`lets the reader go to the end: ${name}, ${layout} ${width}`, async () => {
+        const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+        try {
+          await loadGallery(page, `${base}&layout=${layout}&skin=pulsatrix-light&longThread=40`);
+          const read = reader(page);
+          await read.rest(700);
+          await read.enter();
+          await go(page, read);
+          await page.locator("[data-ui-customize-toolbar]").waitFor({ state: "detached" });
+          await read.still();
+          expect(await read.gap()).toBeLessThan(2);
+        } finally {
+          await page.close();
+        }
+      }, 60000);
+    }
+  }
+
+  it("keeps the place the reader drags the scrollbar to in the mode", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    try {
+      await loadGallery(page, `${base}&layout=claude&skin=pulsatrix-light&longThread=40`);
+      const { thread, still, gap, enter, rest } = reader(page);
+      await rest(700);
+      await enter();
+      const pane = (await thread.boundingBox())!;
+      await page.mouse.move(pane.x + pane.width - 4, pane.y + pane.height / 2);
+      const thumb = page.locator('.overlay-scrollbar-thumb[data-axis="y"][data-visible="true"]');
+      const at = (await thumb.boundingBox())!;
+      const x = at.x + at.width / 2;
+      const y = at.y + at.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y - 60, { steps: 6 });
+      await page.mouse.up();
+      await still();
+      const top = () => thread.evaluate(node => {
+        const read = node.querySelector("[data-read]")
+          ?? [...node.querySelectorAll("[data-chat-bubble]")].find(row => row.getBoundingClientRect().bottom > node.getBoundingClientRect().top + 60)!;
+        read.setAttribute("data-read", "");
+        return read.getBoundingClientRect().top;
+      });
+      expect(await gap()).toBeGreaterThan(1000);
+      const before = await top();
+      await page.locator(cancel).click();
+      await still();
+      expect(Math.abs(await top() - before)).toBeLessThan(2);
+    } finally {
+      await page.close();
+    }
+  }, 60000);
+
+  it("stays on a search result opened in the mode or right after it", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    try {
+      await loadGallery(page, `${base}&layout=claude&skin=pulsatrix-light&longThread=40`);
+      const { still, enter, rest, drive } = reader(page);
+      const seen = () => page.locator('[data-mid="long11"] [data-chat-bubble]').evaluate(node => {
+        const { top, bottom } = node.getBoundingClientRect();
+        return top > 0 && bottom < innerHeight;
+      });
+      const find = { messageId: "long11", matchText: "Done" };
+      await rest(700);
+      await enter();
+      await drive({ find });
+      await still();
+      await page.locator(cancel).click();
+      await still();
+      expect.soft(await seen(), "in the mode").toBe(true);
+      await rest(700);
+      await enter();
+      await page.locator(cancel).click();
+      await drive({ find });
+      await still();
+      expect.soft(await seen(), "right after").toBe(true);
+    } finally {
+      await page.close();
+    }
+  }, 60000);
+
+  for (const above of [0, 700]) {
+    it(`leaves the mode while a reply is being written, ${above} px above the end`, async () => {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+      try {
+        await loadGallery(page, `${base}&layout=claude&skin=pulsatrix-light&longThread=40`);
+        const { thread, still, gap, enter, rest, drive } = reader(page);
+        let text = "";
+        const write = async () => {
+          for (let line = 0; line < 12; line++) {
+            text += "The next print is framed, and its label is ready for the west wall. ";
+            await drive({ write: text });
+            await nextPaint(page);
+          }
+        };
+        await rest(above);
+        const top = () => page.locator('[data-mid="long33"] [data-chat-bubble]').evaluate(node => node.getBoundingClientRect().top);
+        const before = await top();
+        await enter();
+        await write();
+        const height = await thread.evaluate(node => node.scrollHeight);
+        await page.locator(cancel).click();
+        await write();
+        await still();
+        expect(await thread.evaluate(node => node.scrollHeight), "the reply grew").not.toBe(height);
+        if (above) expect(Math.abs(await top() - before)).toBeLessThan(2);
+        else expect(await gap()).toBeLessThan(2);
+      } finally {
+        await page.close();
+      }
+    }, 60000);
+  }
+
+  it("leaves Jump to latest in view beside the trays", async () => {
+    for (const [layout, width, height] of [["claude", 1440, 900], ["sagax", 1440, 900], ["sagax", 390, 844], ["grok", 390, 844]] as const) {
+      const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+      try {
+        await loadGallery(page, `${base}&layout=${layout}&skin=pulsatrix-light&longThread=40`);
+        const { enter, rest } = reader(page);
+        await rest(700);
+        await enter();
+        const pill = (await page.locator(jump).boundingBox())!;
+        const trays = (await page.locator("[data-ui-customize-chrome]").boundingBox())!;
+        expect.soft(trays.y + trays.height, `${layout} ${width}`).toBeLessThanOrEqual(pill.y);
+        await page.locator(jump).click({ timeout: 5000 });
+      } finally {
+        await page.close();
+      }
+    }
+  }, 60000);
 
   it("keeps the last Hide button inside the narrowest message box", async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });

@@ -1,4 +1,4 @@
-import { captureTranscriptPosition, restoreTranscriptPosition, type TranscriptPosition } from "@/lib/transcript-position";
+import { captureTranscriptPosition } from "@/lib/transcript-position";
 
 // Where a transcript was last read, kept through a layout change. When the
 // content gets shorter (the grips of Customize leave every message at once),
@@ -40,7 +40,6 @@ export function moveReadingPlace(scroller: Element, top: number): void {
 // The message read on entry is kept and given back on exit, unless the thread
 // went somewhere else meanwhile: the place read just before leaving counts.
 interface Hold {
-  position: TranscriptPosition;
   message: Element;
   offset: number;
   returning: boolean;
@@ -80,7 +79,7 @@ export function holdReadingPlaces(): void {
     // A reader who follows the end is kept there by bottom-follow.
     if (!position || position.following || !message) continue;
     settleReadingPlace(scroller);
-    holds.set(scroller, { position, message, offset: offsetOf(scroller, message), returning: false });
+    holds.set(scroller, { message, offset: offsetOf(scroller, message), returning: false });
   }
 }
 
@@ -97,12 +96,10 @@ export function returnToHeldPlace(scroller: Element): boolean {
 export function returnHeldPlaces(): void {
   for (const [scroller, hold] of holds) {
     hold.returning = true;
-    // The place is found first, so the restored position is already the right one.
+    // Leaving looked at the place a moment ago. Since then the mode's styles
+    // went: the content can get shorter, pull the thread up, then grow again.
+    places.set(scroller, scroller.scrollTop);
     if (!returnToHeldPlace(scroller)) continue;
-    if (!restoreTranscriptPosition(scroller, { ...hold.position, top: scroller.scrollTop })) {
-      holds.delete(scroller);
-      continue;
-    }
     let frames = RETURN_FRAMES;
     const step = () => {
       if (holds.get(scroller) !== hold) return;

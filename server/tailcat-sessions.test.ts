@@ -8,7 +8,7 @@ import { TerminalResourceRegistry } from "./terminal-resources/registry.ts";
 import { createRemoteSessionService, type RemoteSessionService } from "./remote-support/remote-sessions.ts";
 import { decodeWindowsScript, type RunCommand } from "./remote-support/remote-session-probe.ts";
 import { parsePublishBody } from "./routes/remote-sessions.ts";
-import { resolveTailcatBinary } from "./tailcat-bin.ts";
+import { resolveSystemSsh, resolveTailcatBinary } from "./tailcat-bin.ts";
 
 const ADDRESS = "tcABCDEFGHJKMNPQRSTUVWXYZ234567890abcd";
 const ID = "0123456789ab";
@@ -195,11 +195,17 @@ describe("remote session service", () => {
       SAGAX_TAILCAT_PATH: process.env.SAGAX_TAILCAT_PATH,
       SAGAX_DATA_DIR: process.env.SAGAX_DATA_DIR,
     };
-    process.env.PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
+    // The probe requires a system SSH client even with the injected command runner.
+    const system = path.join(root, "system");
+    mkdirSync(system);
+    const ssh = path.join(system, process.platform === "win32" ? "ssh.exe" : "ssh");
+    writeFileSync(ssh, "fixture");
+    process.env.PATH = system;
     process.env.SAGAX_RESOURCES_PATH = root;
     delete process.env.SAGAX_TAILCAT_PATH;
     delete process.env.SAGAX_DATA_DIR;
     try {
+      expect(resolveSystemSsh()).toBe(ssh);
       const found = resolveTailcatBinary();
       expect(found).toBe(bundled);
       const service = setup();

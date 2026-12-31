@@ -8535,7 +8535,7 @@ const updatedMarketplaceServer = createUpdatedMarketplaceServer(getLeafHost);
 const updateInstallationPlugin = createUpdateInstallationPlugin(getLeafHost);
 const deletePersonData = createDeletePersonData(getLeafHost);
 const erasePersonDataNow = createErasePersonDataNow(getLeafHost);
-const { forgetBrowserProfile, personalBrowserProfileIds, personToolServers, personStores, eraseAccountsAlreadyErased } = createPersonStores(getLeafHost, () => ({ // account deletion (server/index-leaves/personStores.ts)
+const { forgetBrowserProfile, personalBrowserProfileIds, personToolServers, personStores, eraseAccountsAlreadyErased, dropWaitingWordsOfPeopleGone } = createPersonStores(getLeafHost, () => ({ // account deletion (server/index-leaves/personStores.ts)
   dataDir: DATA_DIR, signalLedger, signalGate, proactiveChoices, watchMemory: flowWatchMemory, proactiveProposals, proactivePending, backgroundBriefs, botPreferences: preferenceStore, xAccounts: xPostCard(), ptt: pttChannels, reachMe: reachMeSettings, reachCodes: reachMeCodes, reachSecrets: reachMeSecrets, phoneContacts: phoneLineContacts, phoneTools, outboundCalls: outbound, orderFollowUps, productFix: productFixCards, roleJournal, hostComputers: hostComputerStore, remoteHostAccess, remoteHostTeams, remoteHostSharing, remoteSessions, pages: publishedPages, pageStore, pageDataApprovals, pageLinkApprovals, artifacts: storedArtifacts, ownerApprovals, customRules, confinedWrites, botEvents: botEventSubscriptions, botWizard: botWizardStore, appAttest: appAttestStore, securityKeys: securityKeys.store, claudeArtifacts: claudeArtifactTracked(), cloudAgents: cloudAgentStore, branchArchive: codeBranchArchive, computerCare, connectors: connectorRegistry, updateHistory: capabilityUpdateHistory, botTasks: botTaskStore, desktopBridges, desktopModels: desktopLocalModels, templateLinks, workflows: workflowStore, toolRefusals, threadStarters, planHistory, limitResets: limitReset, limitFailover: limitFailoverStore, videoJobs: videoGenerations, accountNames, teamMemory, feedback: feedbackService, grokBridge: grokBridgeStore, grokBridgeSecrets, githubCredentials, listening: listeningSessions, lostEngineAccess, routineManager: routines!, routineShares: sharedRoutines, webhookManager: webhooks,
 }));
 const wakeFromCloudAgentCompletion = createWakeFromCloudAgentCompletion(getLeafHost);
@@ -26452,7 +26452,7 @@ scheduleThreadEventLogRetentionSweep(); registerInsightsEventsRoute(); scheduleI
 // and a review notice, never hand them to a model for a second execution.
 // Before any row below settles: the restart policy reads the journal as
 // this process found it, whenever the runtime opens.
-followupAtBoot("");
+dropWaitingWordsOfPeopleGone(); followupAtBoot("");
 for (const row of chatFollowups()) {
   // The aside lane is gone: a peer's words reach a teammate through the
   // runtime now. A row it left behind is dropped, never run.

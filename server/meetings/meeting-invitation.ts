@@ -41,6 +41,7 @@ function linkIn(meeting: string, fields: readonly (string | undefined | null)[])
 
 const recipient = z.object({ emailAddress: z.object({ address: z.string() }) });
 const graphPage = z.object({
+  error: z.never().optional(),
   "@odata.nextLink": z.never().optional(),
   value: z.array(z.object({
     isCancelled: z.boolean(),
@@ -76,7 +77,7 @@ async function graphInvitations(deps: CalendarDeps, graph: TriggerGraphConfig, o
       const link = linkIn(occurrence.meeting, [event.onlineMeeting?.joinUrl, event.onlineMeetingUrl,
         event.location?.displayName, event.body?.content]);
       // calendarView already limits the results to overlapping events.
-      if (link === "other" && event.body?.content != null) return [];
+      if ((link === "other" || link === "none") && event.body?.content != null) return [];
       if (link !== "same" || event.hideAttendees || !event.organizer || !event.attendees?.length) return [undefined];
       return [[event.organizer, ...event.attendees].map((person) => person.emailAddress.address)];
     });

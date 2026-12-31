@@ -99,6 +99,12 @@ describe("recurrence", () => {
 });
 
 describe("time zones", () => {
+  it.each(["BST", "CST"])("does not guess the calendar's meaning of %s", async (zone) => {
+    const definition = ["BEGIN:VTIMEZONE", `TZID:${zone}`, "BEGIN:STANDARD", "DTSTART:19700101T000000",
+      "TZOFFSETFROM:-0500", "TZOFFSETTO:-0500", "END:STANDARD", "END:VTIMEZONE"].join("\r\n");
+    expect(await confined(cal(definition, INTERNAL, next(`DTSTART;TZID=${zone}:20260303T103000`, "DURATION:PT1H")))).toBe(true);
+  });
+
   it("does not settle a start in the night the clocks change", async () => {
     // 01:30 comes twice that night in New York: 05:30 and 06:30 UTC.
     const night = event("team", "DTSTART;TZID=America/New_York:20261101T013000", "DURATION:PT1H", `URL:${LINK}`, ...TEAM);
@@ -149,6 +155,7 @@ describe("links that cannot be settled", () => {
   });
 
   it.each([
+    ["empty data", "<d:response><c:calendar-data>  </c:calendar-data><d:status>HTTP/1.1 200 OK</d:status></d:response>"],
     ["a refused entry", "<d:response><d:href>/two</d:href><d:status>HTTP/1.1 403 Forbidden</d:status></d:response>"],
     ["a truncated list", "<d:response><d:href>/</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response>"],
     ["an entry without its data", "<d:response><d:href>/two</d:href><d:propstat><d:prop><c:calendar-data/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat></d:response>"],
@@ -190,19 +197,22 @@ describe("the list of people", () => {
 
 it("settles the links of a Graph calendar the same way", async () => {
   const person = (address: string) => ({ emailAddress: { address } });
-  const read = async (content: string) => {
+  const read = async (content: string | null, error?: object) => {
     const invited = { isCancelled: false, hideAttendees: false, organizer: person("ada@example.org") };
     const participants = meetingParticipants({
       sources: () => [{ id: "work", enabled: true, botId: "bot-1", source: { type: "calendar", events: [], filters: {}, graph: { connector: "work", account: "mine" } } }],
       owner: () => "p", pollers: { calendarText: async () => "" },
       graph: { signIns: () => [{ connector: "work", account: "mine", scopes: ["Calendars.Read"], issuer: "https://login.microsoftonline.com" }], accessToken: async () => "fixture" },
-      fetch: async () => Response.json({ value: [
+      fetch: async () => Response.json({ error, value: [
         { ...invited, onlineMeeting: { joinUrl: LINK }, body: { content: "" }, attendees: [person("ben@example.org")] },
         { ...invited, body: { content }, attendees: [person("visitor@example.net")] },
       ] }),
     });
     return participants(SESSION);
   };
+  expect(await read("Focus")).toEqual(["ada@example.org", "ben@example.org"]);
+  expect(await read(null)).toBeUndefined();
+  await expect(read(ZOOM, { code: "Partial" })).rejects.toThrow();
   expect(await read(`<a href="${ZOOM}">Join</a> <a href="https://zoom.us/u/abc">Dial in</a>`)).toEqual(["ada@example.org", "ben@example.org"]);
   expect(await read(`<a href="${ZOOM}">Join</a> <a href="https://nam01.safelinks.protection.outlook.com/?url=x">Join</a>`)).toBeUndefined();
 });

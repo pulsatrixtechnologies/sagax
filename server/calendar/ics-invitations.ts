@@ -40,7 +40,11 @@ function isComplete(text: string, events: number): boolean {
 function isSure(prop: Property): boolean {
   const date = parseDateValue(prop);
   if (!date?.wall || date.allDay || prop.unclear) return false;
-  if (!prop.value.trim().endsWith("Z") && !(prop.params.TZID && knownZone(prop.params.TZID))) return false;
+  if (!prop.value.trim().endsWith("Z")) {
+    const zone = prop.params.TZID && knownZone(prop.params.TZID);
+    // Intl also accepts abbreviations whose local meaning can differ.
+    if (!zone || (/^[a-z]{2,5}$/i.test(zone) && !/^(UTC|GMT)$/i.test(zone))) return false;
+  }
   const { year, month, day, hour, minute, second } = date.wall;
   const written = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
   return written.getUTCDate() === day && written.getUTCHours() === hour && written.getUTCMinutes() === minute;

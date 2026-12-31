@@ -4311,6 +4311,9 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   outline-offset: -2px;
 }
 
+/* The global reduced-motion rule gives every property a transition.
+   Restore the strip's padding before it sizes the normal header again. */
+[data-chat-header-bar] > [data-chathead-controls] { transition-property: none; }
 /* Keep a readable title and the action strip on one line. When they
    cannot fit together, scroll the strip instead of covering messages. */
 [data-ui-customize="1"] [data-chat-header-bar] {

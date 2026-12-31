@@ -1064,7 +1064,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
               renameBotId={actions.renameBotId}
               onRenameStarted={() => actions.setRenameBotId(null)}
             />}
-          projects={<SidebarProjects density={density} onNavigate={open ? onClose : undefined} />}
+          projects={<SidebarProjects density={density} fold={dnd} onNavigate={open ? onClose : undefined} />}
           density={density}
           quietRows={quietRows}
           q={roster.q}

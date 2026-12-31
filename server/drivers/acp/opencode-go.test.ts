@@ -844,8 +844,8 @@ describe("OpenCode catalog discovery from the ACP session", () => {
     // Zen's price (models --verbose) outranks the name, scoped to this catalog.
     const priced = parseOpenCodeModelsOutput(["opencode/big-pickle", JSON.stringify({ cost: { input: 0, output: 0 } })].join("\n"));
     expect(preferredOpenCodeModel(offered, "opencode/big-pickle", priced!)).toBe("opencode/big-pickle");
-    // Only the person's own paid providers: their pick stands.
-    expect(preferredOpenCodeModel(["anthropic/claude-sonnet-5", "openai/gpt-6"], "openai/gpt-6")).toBe("openai/gpt-6");
+    // A provider default is not an explicit choice.
+    expect(preferredOpenCodeModel(["anthropic/claude-sonnet-5", "openai/gpt-6"], "openai/gpt-6")).toBe("");
     expect(preferredOpenCodeModel([], null)).toBe("");
   });
 
@@ -1608,6 +1608,26 @@ describe("OpenCode session variants", () => {
     },
   );
 
+  it.each([true, false])("stops before prompting when no free offer remains (priced %s)", async (priced) => {
+    const paid = "opencode/demo-paid";
+    const models = priced ? parseOpenCodeModelsOutput([paid, JSON.stringify({ cost: { input: 1, output: 1 } })].join("\n"))! : catalog(paid);
+    const f = await fixture({}, { FAKE_ACP_MODELS: paid }, models);
+    for (const pick of ["opencode/old-free", ""]) {
+      const turn = await f.run({ model: pick });
+      expect(f.prompted()).toBe(false);
+      expect(turn.done).toMatchObject({ ok: false });
+      expect(turn.events.find(event => event.type === "runtime.error")).toMatchObject({ message: expect.stringMatching(/choose a model/i) });
+    }
+    expect((await f.run({ model: paid })).done).toMatchObject({ ok: true });
+    expect(f.prompted()).toBe(true);
+  });
+
+  it("recomputes the default after merging remembered prices", () => {
+    const key = "empty-pick";
+    updateDiscoveryCatalog(key, parseOpenCodeModelsOutput([model, JSON.stringify({ cost: { input: 0, output: 0 } })].join("\n")));
+    expect(updateDiscoveryCatalog(key, catalog(secondModel, model))?.default).toBe(model);
+  });
+
   it("never moves a retired free pick to a paid default while a free model is offered (#11275)", async () => {
     const [paid, saved, free] = ["opencode/claude-paid", "opencode/old-preview", "opencode/big-pickle"];
     const priced = (id: string, cost: number) => `${id}\n${JSON.stringify({ cost: { input: cost, output: cost } })}`;
@@ -1626,7 +1646,7 @@ describe("OpenCode session variants", () => {
   it("runs a retired unsuffixed free pick on the default with one notice", async () => {
     const saved = "opencode/old-preview";
     const key = "retired-preview";
-    updateDiscoveryCatalog(key, parseOpenCodeModelsOutput([saved, JSON.stringify({ cost: { input: 0, output: 0 } })].join("\n")));
+    updateDiscoveryCatalog(key, parseOpenCodeModelsOutput([saved, JSON.stringify({ cost: { input: 0, output: 0 } }), model, JSON.stringify({ cost: { input: 0, output: 0 } })].join("\n")));
     const current = updateDiscoveryCatalog(key, { default: model, options: [{ id: model, label: model }] });
     const f = await fixture({}, {}, current!);
     const first = await f.run({ model: saved });
@@ -1642,7 +1662,8 @@ describe("OpenCode session variants", () => {
   it.each(["opencode/x-preview-f-free", "opencode-go/ox-alpha-free", "openrouter/vendor/model:free"])(
     "runs a retired saved model %s on the catalog default and says so once",
     async (retired) => {
-      const f = await fixture({ [model]: variantConfig(["low", "high"]) });
+      const free = parseOpenCodeModelsOutput([model, JSON.stringify({ cost: { input: 0, output: 0 } })].join("\n"));
+      const f = await fixture({ [model]: variantConfig(["low", "high"]) }, {}, free!);
       const first = await f.run({ model: retired, variant: "high" });
       expect(first.done).toMatchObject({ ok: true });
       const notices = first.events.filter((event) => event.type === "runtime.notice");

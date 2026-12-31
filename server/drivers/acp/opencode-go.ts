@@ -1,8 +1,8 @@
 // The maintained OpenCode CLI through its ACP stdio interface. OpenCode is
 // the harness; Zen, Go, OpenRouter, and user-configured/local providers are
 // models discovered from that harness rather than separate Sagax drivers.
-import { catalogPrices, discoveryKey, discoveryProbeCache, DISCOVERY_PROBE_TTL_MS, lastSuccessfulCatalog, updateDiscoveryCatalog, type OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
-export type { OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
+import { isFreeOpenCodeModel, preferredOpenCodeModel, catalogPrices, discoveryKey, discoveryProbeCache, DISCOVERY_PROBE_TTL_MS, lastSuccessfulCatalog, updateDiscoveryCatalog, type OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
+export { isFreeOpenCodeModel, preferredOpenCodeModel, type OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
 import { execChild } from "../../process/spawn-helper.ts";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -83,27 +83,6 @@ function localModelRecord(record: Record<string, unknown>): boolean {
   } catch {
     return false;
   }
-}
-
-/** Whether a model costs nothing to run: Zen's own price when `models
- * --verbose` last reported one for this instance, else a separated `free` suffix. */
-export function isFreeOpenCodeModel(id: string, catalog?: ModelCatalog): boolean {
-  const free = catalog && catalogPrices.get(catalog)?.get(id);
-  return free ?? /(?:^|[-_/:])free$/iu.test(id);
-}
-
-/** The model Sagax runs when nobody chose one, or when the chosen one is
- * gone. OpenCode's own pick (`current`) wins when it is free. Otherwise a
- * free model does: OpenCode 2 with a key picks a paid model on its own, and
- * a silent switch to per-token billing is not ours to make. Only an
- * all-paid catalog (the person's own providers) falls back to OpenCode's
- * pick. */
-export function preferredOpenCodeModel(offered: readonly string[], current?: string | null, catalog?: ModelCatalog): string {
-  if (current && offered.includes(current) && isFreeOpenCodeModel(current, catalog)) return current;
-  const free = offered.filter((id) => isFreeOpenCodeModel(id, catalog));
-  return free.find((id) => id.startsWith("opencode/"))
-    ?? free[0]
-    ?? (current && offered.includes(current) ? current : offered[0] ?? "");
 }
 
 /** Parse the metadata printed by `opencode models --verbose` (V1 only).
@@ -876,6 +855,8 @@ function openCodeLoginsFingerprint(env: Record<string, string | undefined>): str
   return files.concat(openCodeDatabaseLoginFingerprint(env)).join("|");
 }
 
+const NO_FREE_MODEL = "OpenCode has no confirmed free model available. Choose a model for this bot to continue.";
+
 const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   driverKind: "opencodeGo",
   // Keep the historical driver kind so existing bots and instance config do
@@ -900,15 +881,20 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   statusLog: { path: openCodeLogPath, parse: parseOpenCodeLogLine, shared: true },
   credentialEnv: ["OPENCODE_API_KEY", ...OPENCODE_PROVIDER_ENV],
   selectModel: { configId: "model" },
+  normalizeSessionSelection: (turn, offered) => {
+    // No options means the common ACP fallback cannot run.
+    if (!turn.model && !offered.length) throw new Error(NO_FREE_MODEL);
+    return turn;
+  },
   // Keep recovery for retired free previews and empty picks. For paid or
   // unknown models let OpenCode confirm the exact choice before prompting.
   fallbackModel: (sessionConfig, catalogDefault, wanted, catalog) => {
     if (wanted && !isFreeOpenCodeModel(wanted, catalog)) return null;
     const offered = offeredModels(sessionConfig, "model");
-    // A discovery without prices can name a paid default: a retired free pick
-    // takes it only when it is known to be free.
-    if (catalogDefault && offered.includes(catalogDefault) && (!wanted || isFreeOpenCodeModel(catalogDefault, catalog))) return catalogDefault;
-    return preferredOpenCodeModel(offered, catalogFromOpenCodeSession(sessionConfig)?.current, catalog) || null;
+    if (catalogDefault && offered.includes(catalogDefault) && isFreeOpenCodeModel(catalogDefault, catalog)) return catalogDefault;
+    const free = preferredOpenCodeModel(offered, catalogFromOpenCodeSession(sessionConfig)?.current, catalog);
+    if (!free) throw new Error(NO_FREE_MODEL);
+    return free;
   },
   modelVariants: true,
   resolveTurnModel: (model, env) => model ? ensureOpenCodeInjectModel(model, env) : model,

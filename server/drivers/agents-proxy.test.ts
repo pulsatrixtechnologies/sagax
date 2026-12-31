@@ -11,11 +11,14 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { childEnv } from "../testing/omb-env.ts";
 import { ToolResults, TOOL_RESULT_QUERY_MAX_CHARS } from "../tools/tool-results.ts";
 import { waitForExit } from "../testing/cleanup.ts";
+import { hostTimeout } from "../testing/host-timeout.ts";
 import type { PeerDeliveryReceipt } from "../peers/peer-delivery.ts";
 
 // The first answer includes the start of the Node process, and one suite starts
 // three at once: 10 s was not enough on a loaded machine.
 const ANSWER_TIMEOUT_MS = 60_000;
+// Above it, so that a silent proxy is reported by name ("initialize timed out").
+vi.setConfig({ testTimeout: hostTimeout(90_000), hookTimeout: hostTimeout(90_000) });
 
 const PROXY = join(dirname(fileURLToPath(import.meta.url)), "agents-proxy.ts");
 const TOKEN = "test-comms-token";

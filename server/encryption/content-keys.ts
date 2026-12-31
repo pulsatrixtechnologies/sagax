@@ -178,7 +178,7 @@ export class ContentKeyring {
   private readonly active: KekProvider;
   private readonly providers: Map<string, KekProvider>;
   private readonly cache = new Map<string, LiveKey>();
-  private readonly retryTransfer = new Set<LiveKey>();
+  private retryTransfer = new Set<LiveKey>();
   private readonly transfers = new Map<string, LiveKey>();
   private readonly creating = new Map<string, Promise<void>>();
   private readonly statements = new WeakMap<DatabaseSync, Map<string, StatementSync>>();
@@ -386,10 +386,10 @@ export class ContentKeyring {
       if (done++ % UNLOCK_BATCH === UNLOCK_BATCH - 1) await yieldToLoop();
       this.key(row.key_id);
     }
-    for (const key of [...this.retryTransfer]) {
-      this.retryTransfer.delete(key);
-      this.wrapTransfer(key);
-    }
+    // A synchronous refusal must wait for the next unlock.
+    const retry = this.retryTransfer;
+    this.retryTransfer = new Set();
+    for (const key of retry) this.wrapTransfer(key);
     if (unlocked) this.onReady();
     return { unlocked, failed, rewrapped };
   }

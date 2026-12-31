@@ -5,7 +5,7 @@
 // time it may cover, and a text read in part is refused whole.
 
 import { DAYS, RecurrenceBudget, recurrenceRule } from "./ics-recurrence.ts";
-import { knownZone, parseDateValue, parseIcs, unescapeText, unfold, wallToUtc, type IcsEvent, type Property, type WallClock } from "./ics.ts";
+import { knownZone, parseDateValue, parseIcs, parseWallTime, unescapeText, unfold, wallToUtc, type IcsEvent, type Property, type WallClock } from "./ics.ts";
 
 /** Whether an event is for the meeting looked for, for another one, for none, or cannot be told. */
 export type LinkMatch = "same" | "other" | "none" | "unknown";
@@ -38,9 +38,9 @@ function isComplete(text: string, events: number): boolean {
 
 /** A date and time this server places without a guess. */
 function isSure(prop: Property): boolean {
-  const date = parseDateValue(prop);
+  const date = parseWallTime(prop);
   if (!date?.wall || date.allDay || prop.unclear) return false;
-  if (!prop.value.trim().endsWith("Z")) {
+  if (!date.zulu) {
     const zone = prop.params.TZID && knownZone(prop.params.TZID);
     // Intl also accepts abbreviations whose local meaning can differ.
     if (!zone || (/^[a-z]{2,5}$/i.test(zone) && !/^(UTC|GMT)$/i.test(zone))) return false;
@@ -229,9 +229,9 @@ export function icsInvitations(
     const moved = properties.some(({ name, params }) => name === "RECURRENCE-ID" && "RANGE" in params);
     const twice = group.some(({ event }) => ONCE.some((name) => event.source!.properties.filter((prop) => prop.name === name).length > 1));
     if (moved || twice) { found.push(undefined); continue; }
-    const dates = properties.filter(({ name }) => ["DTSTART", "DTEND", "EXDATE", "RECURRENCE-ID"].includes(name))
-      .flatMap((prop) => prop.value.split(",").map((value) => ({ ...prop, value })));
-    const sure = dates.every(isSure);
+    const sure = properties.every((prop) =>
+      !["DTSTART", "DTEND", "EXDATE", "RECURRENCE-ID"].includes(prop.name)
+      || prop.value.split(",").every((value) => isSure({ ...prop, value })));
     // Read in the wrong zone, a time is less than a day away.
     const slack = sure ? 0 : DAY;
     const from = startedAt - slack, to = endedAt + slack;

@@ -138,13 +138,15 @@ function zoneOffset(utc: number, zone: string): number {
   if (zone === "UTC") return 0;
   let format = formatters.get(zone);
   if (!format) {
-    format = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    format = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", timeZoneName: "longOffset" });
     formatters.set(zone, format);
   }
-  const parts: Record<string, number> = {};
-  for (const part of format.formatToParts(new Date(utc))) if (part.type !== "literal") parts[part.type] = Number(part.value);
-  const asUtc = Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour! % 24, parts.minute!, parts.second!);
-  return asUtc - Math.floor(utc / 1000) * 1000;
+  // Read the offset directly, including historical offsets with seconds.
+  const match = /GMT(?:([+-])(\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(format.format(utc));
+  if (!match) throw new Error("Unknown time zone offset");
+  if (!match[1]) return 0;
+  const seconds = Number(match[2]) * 3600 + Number(match[3]) * 60 + Number(match[4] ?? 0);
+  return seconds * (match[1] === "-" ? -1000 : 1000);
 }
 
 /** UTC milliseconds of a wall-clock time in a zone. */
@@ -155,14 +157,21 @@ export function wallToUtc(wall: WallClock, zone: string): number {
   return second;
 }
 
-export function parseDateValue(prop: Property): { utc?: number; wall?: WallClock; zone: string; allDay: boolean } | null {
+export function parseWallTime(prop: Property) {
   const value = prop.value.trim();
   const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(value);
   if (!match) return null;
   const wall: WallClock = { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]), hour: Number(match[4] ?? 0), minute: Number(match[5] ?? 0), second: Number(match[6] ?? 0) };
-  if (match[4] === undefined || prop.params.VALUE === "DATE") return { wall, zone: "UTC", allDay: true };
-  const zone = match[7] ? "UTC" : zoneFor(prop.params.TZID);
-  return { utc: wallToUtc(wall, zone), wall, zone, allDay: false };
+  return { wall, allDay: match[4] === undefined || prop.params.VALUE === "DATE", zulu: !!match[7] };
+}
+
+export function parseDateValue(prop: Property): { utc?: number; wall?: WallClock; zone: string; allDay: boolean } | null {
+  const parsed = parseWallTime(prop);
+  if (!parsed) return null;
+  const { wall, allDay, zulu } = parsed;
+  if (allDay) return { wall, zone: "UTC", allDay };
+  const zone = zulu ? "UTC" : zoneFor(prop.params.TZID);
+  return { utc: wallToUtc(wall, zone), wall, zone, allDay };
 }
 
 function organizerOf(prop: Property): string {

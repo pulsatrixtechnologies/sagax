@@ -88,7 +88,7 @@ export function MessageBar({
       </MessageHoverActions>
       {/* #10176: no tabular figures on the time: a static stamp does not
           jitter, and tabular digits put a digit's width around the colon. */}
-      <MessageExtra id="time">
+      <MessageExtra id="time" blank={blankTime}>
         <BarTime time={time} blank={blankTime} />
       </MessageExtra>
     </div>

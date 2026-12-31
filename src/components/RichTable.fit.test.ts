@@ -176,7 +176,7 @@ describe("a table in a reply", () => {
   // The strip covers content while it shows, so only its own corner opens it.
   it("opens the tools from their corner, never from the content (#10175)", () => {
     const css = mouse();
-    expect(css).toContain(":not(:has([data-block-reveal]:hover, [data-block-tools] [data-block-part]:hover, [data-code-actions]:hover, [data-block-tools] :focus-visible, [data-block-tools] [aria-expanded=\"true\"])) > [data-block-tools]");
+    expect(css).toContain(":not(:has([data-block-reveal]:hover, [data-block-tools] [data-block-part]:hover, [data-code-actions]:hover, [data-block-tools] [data-ui-target]:not([data-ui-target=\"\"]), [data-block-tools] :focus-visible, [data-block-tools] [aria-expanded=\"true\"])) > [data-block-tools]");
     // not the pointer on the block, nor a focused link or an expanded fold inside it
     expect(css).not.toContain(":not(:hover, :has(:focus-visible)");
   });

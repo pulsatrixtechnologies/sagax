@@ -622,7 +622,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
           const read = await thread.evaluate(node => {
             const top = node.getBoundingClientRect().top;
             const row = [...node.querySelectorAll<HTMLElement>("[data-chat-bubble]")].find(row => row.getBoundingClientRect().top > top + 160)!;
-            row.dataset.readHere = "";
+            row.id = "read-here";
             return row.getBoundingClientRect().top;
           });
           await drive({ offline });
@@ -632,8 +632,8 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
           await page.locator("[data-ui-customize-toolbar]").waitFor({ state: "detached" });
           await still();
           const now = await thread.evaluate(node => {
-            const row = node.querySelector<HTMLElement>("[data-read-here]")!;
-            delete row.dataset.readHere;
+            const row = node.querySelector<HTMLElement>("#read-here")!;
+            row.removeAttribute("id");
             return row.getBoundingClientRect().top;
           });
           expect.soft(Math.abs(now - read), offline ? "a notice came" : "the notice left").toBeLessThan(1);

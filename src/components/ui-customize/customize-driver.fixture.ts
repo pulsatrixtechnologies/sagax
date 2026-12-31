@@ -29,7 +29,13 @@ export const barButton = (what: "grip" | "up" | "down" | "eye") => bar()?.queryS
 
 export function touch(id: string, which?: Which): void {
   const node = editable(id, which);
-  act(() => { (node.firstElementChild ?? node).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); });
+  // A second touch would select the block around it.
+  if (bar()?.dataset.uiCustomizeBar === id && (!which?.zone || bar()!.dataset.uiCustomizeBarZone === which.zone)) return;
+  const at = { bubbles: true, cancelable: true, clientX: 0, clientY: 0, button: 0 };
+  act(() => {
+    for (const type of ["pointerdown", "pointerup"]) (node.firstElementChild ?? node).dispatchEvent(new PointerEvent(type, { ...at, isPrimary: true, pointerId: 1, pointerType: "touch" }));
+    (node.firstElementChild ?? node).dispatchEvent(new MouseEvent("click", at));
+  });
   const opened = bar();
   if (opened?.dataset.uiCustomizeBar !== id) throw new Error(`The bar of ${id} did not open: ${opened?.dataset.uiCustomizeBar}`);
 }

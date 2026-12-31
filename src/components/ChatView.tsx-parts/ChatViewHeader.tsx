@@ -219,7 +219,7 @@ export function ChatViewHeader({
     // The span this row always drew, so its gaps stay put (a control that
     // draws nothing still holds its place). It wears the two ids the right
     // click reads (M-20261129-029).
-    return <span key={id} {...movableProps(uiCustomize.active, spec)}>{node}</span>;
+    return <span key={id} {...movableProps(uiCustomize.active && Boolean(node) && (id !== "tasks" || picker), spec)}>{node}</span>;
   };
 
   // The layout's panel icon (lot D6, #8351): the grok layout's gear, as the

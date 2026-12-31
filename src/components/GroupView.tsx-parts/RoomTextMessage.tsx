@@ -243,7 +243,7 @@ export function RoomTextMessage({
   const stamp = user ? undefined : runStamp;
   const timeAtRest = typeof stamp === "number" && atRest;
   const time = (
-    <MessageExtra id="time">
+    <MessageExtra id="time" blank={stamp === null}>
       <RoomTime at={stamp ?? m.at} blank={stamp === null} atRest={timeAtRest} />
     </MessageExtra>
   );

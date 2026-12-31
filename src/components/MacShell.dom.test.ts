@@ -53,7 +53,7 @@ it("never says there is no bot before the bots are in", async () => {
 
 it("keeps the Mac toggle where it stands while customizing, and still moves and hides it", async () => {
   await mount(true);
-  const place = () => document.querySelector<HTMLElement>('[data-ui-movable="collapse"]')?.parentElement;
+  const place = () => document.querySelector<HTMLElement>('.window-no-drag > [data-ui-movable="collapse"]')?.parentElement;
   const before = place()!;
   const at = before.style.marginLeft;
   act(() => document.getElementById("customize")!.click());

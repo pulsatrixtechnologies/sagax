@@ -104,7 +104,7 @@ const { StoreProvider, useStore } = await import("@/state/store");
 const { openBotThread } = await import("@/state/store/model");
 const { reduceViews } = await import("@/state/store/reduce-views");
 const { SidebarProjects } = await import("./SidebarProjects");
-const { UiCustomizeContextMenu, UiCustomizeProvider } = await import("../ui-customize");
+const { UiCustomizeChrome, UiCustomizeContextMenu, UiCustomizeProvider } = await import("../ui-customize");
 const { ConfirmProvider } = await import("../ConfirmProvider");
 const { loadCollapsedSections, saveCollapsedSections, toggleCollapsedSection } = await import("@/lib/sidebar-preferences");
 const { ProjectsView } = await import("./ProjectsPage");
@@ -156,7 +156,7 @@ const render = async (bots: Bot[] = [nimbusBot(), othersBot()], open?: (dispatch
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => { root.render(createElement(StoreProvider, null, createElement(ConfirmProvider, null, createElement(UiCustomizeProvider, null,
+  await act(async () => { root.render(createElement(StoreProvider, null, createElement(ConfirmProvider, null, createElement(UiCustomizeProvider, null, createElement(UiCustomizeChrome),
     createElement(Customize), createElement(Shell, { bots, open, density }), createElement(UiCustomizeContextMenu))))); });
   await settle();
 };

@@ -570,9 +570,7 @@ describe("the Claude layout's left column", () => {
     await draw();
     act(() => customize.begin());
     press("create-markdown", "eye");
-    const { order, hidden } = customize.draft.zones.sidebar;
-    expect(hidden).toContain("create-markdown");
-    expect(order).toEqual(expect.arrayContaining(["create-design", "create-project"]));
+    expect(customize.draft.zones.sidebar.hidden.filter(id => id.startsWith("create-"))).toEqual(["create-markdown"]);
   });
 
   it("moves a conversation into a named section and restores it after reload", async () => {

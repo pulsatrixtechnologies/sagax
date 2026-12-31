@@ -98,7 +98,7 @@ export class EditStops {
       box.setAttribute("data-ui-target", "");
       box.toggleAttribute("data-ui-target-tight", parseFloat(getComputedStyle(box).paddingInlineStart) < 3 && !box.matches("button, img, svg"));
     }
-    for (const node of [...this.kept.keys()]) if (!node.isConnected || !node.closest(EDIT)) this.give(node);
+    for (const node of this.kept.keys()) if (!node.isConnected || !node.closest(EDIT)) this.give(node);
     this.targets = targets;
     this.stops = stops;
     this.observer.takeRecords();
@@ -117,7 +117,7 @@ export class EditStops {
   close() {
     cancelAnimationFrame(this.frame);
     this.observer.disconnect();
-    for (const node of [...this.kept.keys()]) this.give(node);
+    for (const node of this.kept.keys()) this.give(node);
     for (const box of this.targets) this.clear(box);
   }
 }

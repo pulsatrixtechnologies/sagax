@@ -84,7 +84,7 @@ it("sets the title from the bar beside it: it hides, and has no move to offer", 
 it("offers no live call when there is no call", async () => {
   await renderCustomizing();
   expect(titlePill()).toBeTruthy();
-  expect(host!.querySelector('[data-ui-movable="liveCall"]')).toBeNull();
+  expect(host!.querySelector('[data-ui-movable="liveCall"][data-ui-edit]')).toBeNull();
 });
 
 it("only offers task controls when the header picker is drawn", async () => {

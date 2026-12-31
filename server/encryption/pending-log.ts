@@ -68,13 +68,18 @@ export class PendingLog {
       if (!result.includes("")) return result;
     }
     let dropped = false;
-    for (const line of lines) if (!this.hold(file, { line, owner: this.writer.owner(file, line) ?? WORKSPACE_OWNER })) dropped = true;
+    for (const line of lines) if (!this.hold(file, { line, owner: this.ownerOf(file, line) ?? WORKSPACE_OWNER })) dropped = true;
     return dropped ? null : [];
+  }
+
+  /** Null too while it cannot be told (a server still starting): the row waits all the same. */
+  private ownerOf(file: string, line: string): string | null {
+    try { return this.writer.owner(file, line); } catch { return null; }
   }
 
   /** Something changed hands: a row is its new owner's from now on. */
   refresh(): void {
-    for (const [file, rows] of this.files) for (const row of rows) row.owner = this.writer.owner(file, row.line) ?? row.owner;
+    for (const [file, rows] of this.files) for (const row of rows) row.owner = this.ownerOf(file, row.line) ?? row.owner;
   }
 
   /** What waits of an erased person goes, their conversations gone or not. */

@@ -712,8 +712,14 @@ export function createDesktopBridge({
           };
           const offers = capabilityOffers(registration, macApp && platform === "darwin", agentSessions);
           // Older servers reject unknown capability fields but ignore extension headers.
-          const send = body => request(env, "/api/desktop-bridge/connect", body, signal, secret, { "x-sagax-chunked-return": "1", "x-sagax-return-read": "1" });
+          const send = body => {
+            signal.throwIfAborted();
+            // The server can accept this id before we read its power sequence.
+            registered = { id, secret };
+            return request(env, "/api/desktop-bridge/connect", body, signal, secret, { "x-sagax-chunked-return": "1", "x-sagax-return-read": "1" });
+          };
           const reply = await registerComputer({ hostname, identity, registration, offers, send: body => journal.connect(env.origin, body, send) });
+          if (signal.aborted) break;
           registered = { ...reply, id, secret };
           backoff.reset();
           set({ connected: true, error: undefined });

@@ -274,6 +274,9 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
           skillAuthoringClaim,
           undefined,
           operation,
+          0,
+          undefined,
+          ctx.roomWork,
         );
       } finally {
         summaryReasks.delete(reaskKey);
@@ -356,6 +359,9 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
         skillAuthoringClaim,
         undefined,
         operation,
+        0,
+        undefined,
+        ctx.roomWork,
       ))) {
         return false;
       }

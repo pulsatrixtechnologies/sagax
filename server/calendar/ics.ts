@@ -54,13 +54,27 @@ export interface IcsEvent {
   exdates: number[];
   /** Set on an overridden instance: the original start it replaces. */
   recurrenceId?: number;
+  /** Every property as written, when asked for (server/calendar/ics-invitations.ts). */
+  source?: IcsSource;
 }
 
-interface WallClock { year: number; month: number; day: number; hour: number; minute: number; second: number }
+export interface IcsSource {
+  properties: Property[];
+  /** Someone on the guest list could not be read. */
+  incompleteRoster: boolean;
+}
 
-interface Property { name: string; params: Record<string, string>; value: string }
+export interface WallClock { year: number; month: number; day: number; hour: number; minute: number; second: number }
 
-function unfold(text: string): string[] {
+export interface Property {
+  name: string;
+  params: Record<string, string>;
+  value: string;
+  /** A parameter has no value, or is written twice and only the last one is in `params`. */
+  unclear?: true;
+}
+
+export function unfold(text: string): string[] {
   return text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n[ \t]/g, "").split("\n");
 }
 
@@ -80,28 +94,36 @@ function parseLine(line: string): Property | null {
   const name = (parts.shift() ?? "").toUpperCase();
   if (!name) return null;
   const params: Record<string, string> = {};
+  let unclear = false;
   for (const part of parts) {
     const eq = part.indexOf("=");
-    if (eq > 0) params[part.slice(0, eq).toUpperCase()] = part.slice(eq + 1).replace(/^"|"$/g, "");
+    const key = part.slice(0, Math.max(eq, 0)).toUpperCase();
+    if (!key || Object.hasOwn(params, key)) unclear = true;
+    if (key) params[key] = part.slice(eq + 1).replace(/^"|"$/g, "");
   }
-  return { name, params, value };
+  return { name, params, value, ...(unclear ? { unclear } : {}) };
 }
 
-function unescapeText(value: string): string {
-  return value.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1").slice(0, MAX_TEXT);
+export function unescapeText(value: string, limit = MAX_TEXT): string {
+  return value.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1").slice(0, limit);
 }
 
-export function zoneFor(tzid: string | undefined): string {
-  if (!tzid) return "UTC";
+/** The zone a TZID names, or undefined when this server does not know it. */
+export function knownZone(tzid: string): string | undefined {
   const clean = tzid.replace(/^\//, "").trim();
-  const windows = WINDOWS_ZONES[clean.toLowerCase()];
-  if (windows) return windows;
+  const windows = clean.toLowerCase();
+  if (Object.hasOwn(WINDOWS_ZONES, windows)) return WINDOWS_ZONES[windows];
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: clean });
     return clean;
   } catch {
-    return "UTC";
+    return undefined;
   }
+}
+
+/** The same, for display and triggers: a time in an unknown zone is read as UTC. */
+export function zoneFor(tzid: string | undefined): string {
+  return (tzid && knownZone(tzid)) || "UTC";
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -126,7 +148,7 @@ export function wallToUtc(wall: WallClock, zone: string): number {
   return second;
 }
 
-function parseDateValue(prop: Property): { utc?: number; wall?: WallClock; zone: string; allDay: boolean } | null {
+export function parseDateValue(prop: Property): { utc?: number; wall?: WallClock; zone: string; allDay: boolean } | null {
   const value = prop.value.trim();
   const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(value);
   if (!match) return null;
@@ -142,25 +164,33 @@ function organizerOf(prop: Property): string {
   return name && email ? `${name} <${email}>` : name || email;
 }
 
-export function parseIcs(text: string): IcsEvent[] {
+export function parseIcs(text: string, withSource = false): IcsEvent[] {
   const events: IcsEvent[] = [];
   let current: Property[] | null = null;
   let depth = 0;
+  let incompleteRoster = false;
   for (const line of unfold(text)) {
     const upper = line.toUpperCase();
-    if (upper === "BEGIN:VEVENT") { current = []; depth = 0; continue; }
+    if (upper === "BEGIN:VEVENT") { current = []; depth = 0; incompleteRoster = false; continue; }
     if (!current) continue;
-    if (upper.startsWith("BEGIN:")) { depth += 1; continue; }
+    if (upper.startsWith("BEGIN:")) {
+      // A person listed in a component of their own (RFC 9073) is not read.
+      if (upper.trim() === "BEGIN:PARTICIPANT") incompleteRoster = true;
+      depth += 1;
+      continue;
+    }
     if (upper.startsWith("END:") && depth > 0) { depth -= 1; continue; }
     if (upper === "END:VEVENT") {
       const event = buildEvent(current);
-      if (event) events.push(event);
+      if (event) events.push(withSource ? { ...event, source: { properties: current, incompleteRoster } } : event);
       current = null;
       if (events.length >= MAX_EVENTS) break;
       continue;
     }
     if (depth > 0) continue; // VALARM and friends
     const prop = parseLine(line);
+    // A malformed guest must not disappear from a seemingly internal roster.
+    if (/^(ATTENDEE|ORGANIZER)\b/i.test(line) && prop?.name !== "ATTENDEE" && prop?.name !== "ORGANIZER") incompleteRoster = true;
     if (prop) current.push(prop);
   }
   return events;

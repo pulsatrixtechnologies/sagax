@@ -270,7 +270,9 @@
 //                      tools/list and tools/call. The reply then carries
 //                      mcp:<tool>:ok, mcp:<tool>:error or mcp:absent.
 //                      A call with `when` runs only on a turn whose prompt
-//                      contains that text.
+//                      contains that text; one with `unless` never on a
+//                      turn whose prompt contains one of those texts (a
+//                      room's prompt also holds the earlier lines).
 //   FAKE_CLAUDE_MCP_ROWS 1: each of those calls is also played as the real
 //                      CLI streams it, a tool_use frame (mcp__<server>__<tool>,
 //                      its arguments) then its tool_result, before the reply
@@ -1424,7 +1426,7 @@ const playTurn = (prompt: JsonValue, late = false) => {
       ...call,
       arguments: Object.fromEntries(Object.entries(call.arguments).map(([key, value]) => [key, value === "$ATTACHED_FILE" ? attachedPath : value === "$PROMPT_ID" ? promptId : value === "$PROMPT_ID2" ? promptId2 : value])),
     });
-    void runFakeMcpCalls(fakeMcpCalls.filter((call) => !call.onSteer && (!call.when || promptText.includes(call.when))).map(withAttached), argAfter("--mcp-config")).then(
+    void runFakeMcpCalls(fakeMcpCalls.filter((call) => !call.onSteer && (!call.when || promptText.includes(call.when)) && !call.unless?.some((text) => promptText.includes(text))).map(withAttached), argAfter("--mcp-config")).then(
       (note) => playReply(prompt, note),
       (error: unknown) => playReply(prompt, `mcp:error:${error instanceof Error ? error.message : String(error)}`),
     );
@@ -1467,7 +1469,7 @@ async function playVoiceTurn(prompt: JsonValue): Promise<void> {
   finishIfDone();
 }
 
-type FakeMcpCall = { server: string; tool: string; arguments: Record<string, unknown>; when?: string; onSteer?: boolean };
+type FakeMcpCall = { server: string; tool: string; arguments: Record<string, unknown>; when?: string; unless?: string[]; onSteer?: boolean };
 const fakeMcpCalls: FakeMcpCall[] | null = (() => {
   const raw = process.env.FAKE_CLAUDE_MCP_CALLS;
   if (!raw) return null;
@@ -1481,6 +1483,7 @@ const fakeMcpCalls: FakeMcpCall[] | null = (() => {
         tool: call.tool,
         arguments: call.arguments && typeof call.arguments === "object" && !Array.isArray(call.arguments) ? call.arguments as Record<string, unknown> : {},
         ...(typeof call.when === "string" && call.when ? { when: call.when } : {}),
+        ...(Array.isArray((call as { unless?: unknown }).unless) ? { unless: (call as { unless?: string[] }).unless! } : {}),
         ...((call as { onSteer?: unknown }).onSteer === true ? { onSteer: true } : {}),
       }));
   } catch {

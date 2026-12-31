@@ -13,14 +13,14 @@ afterAll(() => rmSync(DATA_DIR, { recursive: true, force: true }));
 function validate(node: Record<string, unknown>, people: { root?: Record<string, unknown>; speaker?: string; asked?: string; lastLine?: string }) {
   new PendingErasures(DATA_DIR).remember("leaving", { ownedBotIds: [], botIds: [], threadIds: [], browserProfileIds: [], threads: [] });
   const host = {
-    DATA_DIR, SERVER_STARTED_AT: 100,
+    DATA_DIR, SERVER_STARTED_AT: 100, IDENTITY: { kind: "perspicax" },
     principals: { byId: (id: string) => ({ id, ...(id === "gone" ? { erasedAt: 90 } : {}) }) },
     coordinator: { node: () => people.root },
     joinPerson: () => undefined,
     turnSpeakers: new Map(people.speaker ? [["t1", { origin: "person", principalId: people.speaker }]] : []),
     store: {
       bot: () => undefined,
-      messageById: () => (people.asked ? { sender: { id: people.asked } } : null),
+      messageById: () => (people.asked ? { role: "user", sender: { id: people.asked } } : null),
       activePath: () => (people.lastLine ? [{ role: "user", sender: { id: people.lastLine } }] : []),
     },
     roomHandoffProblem: () => undefined, roomRootProblem: () => undefined, peerReviews: new Map(),
@@ -42,6 +42,19 @@ describe("work of before this start, for a person whose account is gone", () => 
     expect(validate({}, { speaker: "here" })).toBeUndefined();
     expect(validate({ groupId: "g1", request: "m1" }, { asked: "here", lastLine: "here" })).toBeUndefined();
     expect(validate({ status: "running" }, { speaker: "gone" })).toBeUndefined();
+    expect(validate({ groupId: "g1", request: "m1", status: "running" }, { asked: "gone" })).toBeUndefined();
     expect(validate({ createdAt: 150 }, { speaker: "gone" })).toBeUndefined();
+  });
+
+  it("in a room, follows who asked and not who wrote last, before this start or since", () => {
+    const root = { id: "r1", rootId: "r1", threadId: "t1", botId: "b2", createdAt: 40 };
+    for (const createdAt of [50, 150]) {
+      expect(validate({ createdAt, groupId: "g1", request: "m1" }, { asked: "here", lastLine: "gone" })).toBeUndefined();
+      expect(validate({ createdAt, groupId: "g1", askedIn: "m1" }, { asked: "gone", lastLine: "here" })).toBe(ROUTE_REFUSAL.sourceGone);
+      // handed in from a conversation with one bot
+      const handed = { createdAt, parentId: "r1", rootId: "r1", threadId: "t9", groupId: "g1" };
+      expect(validate(handed, { root: { ...root, createdAt }, speaker: "here", lastLine: "gone" })).toBeUndefined();
+      expect(validate(handed, { root: { ...root, createdAt }, speaker: "gone", lastLine: "here" })).toBe(ROUTE_REFUSAL.sourceGone);
+    }
   });
 });

@@ -2,21 +2,19 @@
 /** coordinatorValidate (#1388). Pure move from server/index.ts. */
 import { ROUTE_REFUSAL } from "../../shared/route-refusals.ts";
 import { personGone } from "../people/person-gone.ts";
+import { roomWorkAbandoned } from "../turns/room-work-asker.ts";
 export type Host = Record<string, any>;
 
-/** Work of before this start that is about to go on for a person whose
- * account is gone: the one its tree was opened for, or the one its root's
- * conversation speaks for (a room: who wrote the request, and the last
- * person's line, which a room turn speaks as). */
+/** Work about to go on for a person whose account is gone. In a room, whoever
+ * asked for it, whenever that was: who wrote there since says nothing
+ * (server/turns/room-work-asker.ts). Elsewhere, work of before this start: the
+ * person its tree was opened for, or its root's conversation speaks for. */
 function askedByPersonGone(host: Host, node: HandoffView): boolean {
   if (node.status === "running" || node.status === "source") return false;
   const root = node.parentId ? host.coordinator?.node(node.rootId) ?? node : node;
-  if (!(root.createdAt < host.SERVER_STARTED_AT)) return false;
-  const people = root.groupId
-    ? [root.request && host.store.messageById(root.threadId, root.request)?.sender?.id,
-      host.store.activePath(root.threadId).findLast((message) => message.role === "user" && message.sender?.id)?.sender?.id]
-    : [host.joinPerson(root.threadId), host.turnSpeakers.get(root.threadId)?.principalId];
-  return people.some((person) => personGone(host, person));
+  if (roomWorkAbandoned(host, node)) return true;
+  if (root.groupId || !(root.createdAt < host.SERVER_STARTED_AT)) return false;
+  return [host.joinPerson(root.threadId), host.turnSpeakers.get(root.threadId)?.principalId].some((person) => personGone(host, person));
 }
 
 export function createCoordinatorValidate(getHost: () => Host): any {

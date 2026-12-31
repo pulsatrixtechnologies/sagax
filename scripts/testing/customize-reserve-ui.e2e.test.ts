@@ -255,7 +255,57 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
     }
   }
 
+  for (const width of [768, 390]) {
+    it(`keeps a long under-row on one line at ${width} with seven hidden items`, async () => {
+      const page = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion: "reduce" });
+      try {
+        await page.addInitScript(zones => {
+          localStorage.setItem("sagax.uiLayout.v1", JSON.stringify({ version: 1, zones }));
+        }, seven);
+        await loadGallery(page, base + "&layout=claude&longName");
+        const row = page.locator("[data-composer-under-row]");
+        const before = await page.evaluate(geometry);
+        const bounds = await row.boundingBox();
+        await page.locator('[data-ui-movable="plus"]').first().click({ button: "right" });
+        await page.locator("[data-ui-customize-menu-action]").click();
+        await waitForOverlay(page);
+        if (out) await page.screenshot({ path: join(out, `under-row-${width}.png`), animations: "disabled" });
+        expect(await row.boundingBox()).toEqual(bounds);
+        expect((await page.evaluate(geometry)).frames).toEqual(before.frames);
+        await row.locator('[data-ui-movable-hide="bot"]').click({ timeout: 4000 });
+        await page.locator('[data-ui-customize-restore="bot"]').click({ timeout: 4000 });
+      } finally {
+        await page.close();
+      }
+    }, 60000);
+  }
+
+  it("leaves the home greeting above the editor uncovered", async () => {
+    const page = await browser.newPage({ viewport: { width: 768, height: 844 }, reducedMotion: "reduce" });
+    try {
+      await loadGallery(page, base + "&layout=claude&greeting");
+      await page.locator('[data-ui-movable="plus"]').first().click({ button: "right" });
+      await page.locator("[data-ui-customize-menu-action]").click();
+      await waitForOverlay(page);
+      const greeting = await page.locator("[data-greeting-home]").boundingBox();
+      const trays = await page.locator("[data-ui-customize-chrome]").boundingBox();
+      if (out) await page.screenshot({ path: join(out, "home.png"), animations: "disabled" });
+      expect(greeting!.y + greeting!.height).toBeLessThanOrEqual(trays!.y);
+    } finally {
+      await page.close();
+    }
+  }, 60000);
+
   async function exerciseHide(page: Page) {
+    const detached = await page.locator("[data-composer-box] .ui-movable, [data-composer-under-row] .ui-movable")
+      .evaluateAll(pills => pills.filter(pill => {
+        const box = pill.getBoundingClientRect();
+        return [...pill.querySelectorAll(":scope > [data-ui-movable-handle], :scope > [data-ui-movable-hide]")].some(node => {
+          const r = node.getBoundingClientRect();
+          return r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom;
+        });
+      }).map(pill => pill.getAttribute("data-ui-movable")));
+    expect(detached).toEqual([]);
     const actions = page.locator("[data-ui-movable-hide]").filter({ visible: true });
     const items = await actions.evaluateAll(nodes => nodes.map(node => ({
       id: node.getAttribute("data-ui-movable-hide")!,

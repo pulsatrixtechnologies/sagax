@@ -52,7 +52,11 @@ function fixture(id: string, name: string, color: Bot["color"], topic: string): 
     ], activeLeafId: id+"4",
   } as Bot;
 }
-const bot = fixture("reef", "Reef", "teal", "Exhibition plan");
+const bot = fixture("reef", params.has("longName") ? "Coastal studies and exhibition planning" : "Reef", "teal", "Exhibition plan");
+if (params.has("greeting")) {
+  bot.messages = [];
+  delete bot.activeLeafId;
+}
 if (params.has("active")) {
   bot.visibility = { people: ["demo"] };
   const callState: CallState = { phase: "listening", muted: false, botBusy: false, botAudible: false, ducked: false, duplex: false, backgroundWork: false };

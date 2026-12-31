@@ -61,11 +61,19 @@ describe("recurrence limits", () => {
     },
   );
 
-  it.each(["DAILY", "WEEKLY", "WEEKLY;BYDAY=MO,TU,WE,TH,FR"])("shows every old %s series", (freq) => {
+  it.each(["DAILY", "WEEKLY", "WEEKLY;BYDAY=MO,TU,WE,TH,FR", "MONTHLY", "YEARLY"])("shows every old %s series", (freq) => {
     const events = parseIcs(cal(...Array.from({ length: 500 }, (_, i) => [
-      "BEGIN:VEVENT", `UID:s${i}`, "DTSTART:20060307T150000Z", `RRULE:FREQ=${freq}${i % 2 ? ";COUNT=8000" : ""}`, "END:VEVENT",
+      "BEGIN:VEVENT", `UID:s${i}`, "DTSTART:20060303T150000Z", `RRULE:FREQ=${freq}${i % 2 ? ";COUNT=8000" : ""}`, "END:VEVENT",
     ]).flat()));
-    expect(instancesBetween(events, first, first)).toHaveLength(500);
+    const start = freq === "WEEKLY" ? first + 3 * day : first;
+    expect(instancesBetween(events, start, start)).toHaveLength(500);
+  });
+
+  it("skips missing month ends when counting before the window", () => {
+    const events = parseIcs(cal("BEGIN:VEVENT", "UID:monthly", "DTSTART:20260131T150000Z",
+      "RRULE:FREQ=MONTHLY;COUNT=4", "END:VEVENT"));
+    const july = at("2026-07-31T15:00:00Z");
+    expect(instancesBetween(events, july, july + 40 * day).map(({ start }) => start)).toEqual([july]);
   });
 
   it("counts the partial first week and excluded dates before the requested window", () => {

@@ -259,7 +259,22 @@ function weekday(wall: WallClock): number {
 }
 
 function daysInMonth(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (month === 2) return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
+}
+
+// Month ends and leap days can skip periods. The Gregorian pattern repeats
+// every 400 years, even when the interval skips months.
+function countMonths(base: WallClock, stride: number, periods: number): number {
+  if (base.day <= 28) return periods;
+  let total = 0;
+  for (let i = 0; i < Math.min(periods, 4800); i++) {
+    const months = base.month - 1 + i * stride;
+    if (base.day <= daysInMonth(base.year + Math.floor(months / 12), months % 12 + 1)) {
+      total += 1 + Math.floor((periods - i - 1) / 4800);
+    }
+  }
+  return total;
 }
 
 /** Start times (UTC ms) of a master event's instances in [from, to]. */
@@ -295,6 +310,16 @@ function expand(event: IcsEvent, from: number, to: number, budget: RecurrenceBud
     initial = Math.max(0, Math.floor((from - event.start) / period) - 1);
     if (initial && rule.has("COUNT")) {
       produced = freq === "DAILY" ? initial : initial * days.length - days.filter((day) => day < firstDay).length;
+      if (produced >= count) return [];
+    }
+  }
+  if ((freq === "MONTHLY" || freq === "YEARLY") && Number.isInteger(interval)) {
+    const window = new Date(from);
+    const months = (window.getUTCFullYear() - base.year) * 12 + window.getUTCMonth() + 1 - base.month;
+    const stride = interval * (freq === "YEARLY" ? 12 : 1);
+    initial = Math.max(0, Math.floor(months / stride) - 1);
+    if (initial && rule.has("COUNT")) {
+      produced = countMonths(base, stride, initial);
       if (produced >= count) return [];
     }
   }

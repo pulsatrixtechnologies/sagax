@@ -3,6 +3,7 @@
 // the bot panel's sections and head buttons (M-20261203-037); a layout's
 // list of places (#8300).
 
+import { ACHIEVEMENT_CATEGORIES } from "../../../shared/achievements";
 import {
   BOT_CHATS_SECTION_ID,
   BOTS_SECTION_ID,
@@ -441,6 +442,34 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "boarderror", labelKey: "pages.board.error", fixed: false, hideable: true },
       { id: "boardagain", labelKey: "pages.board.again", fixed: false, hideable: true },
       { id: "boardretry", labelKey: "pages.panel.retry", fixed: false, hideable: true },
+    ],
+  },
+  achievementJournal: {
+    id: "achievementJournal",
+    labelKey: "achievements.menu",
+    components: [
+      { id: "filters", labelKey: "routineCalendar.filters", fixed: false, hideable: true },
+      { id: "recent", labelKey: "achievements.recent", fixed: false, hideable: true },
+      { id: "categories", labelKey: "achievements.categories", fixed: false, hideable: true },
+    ],
+  },
+  achievementCategories: {
+    id: "achievementCategories",
+    labelKey: "achievements.categories",
+    components: [
+      { id: "summary", labelKey: "achievements.journal.summary", fixed: false, hideable: true },
+      ...ACHIEVEMENT_CATEGORIES.map(id => ({ id, labelKey: `achievements.category.${id}`, fixed: false, hideable: true })),
+    ],
+  },
+  achievementFilters: {
+    id: "achievementFilters",
+    labelKey: "routineCalendar.filters",
+    components: [
+      { id: "search", labelKey: "achievements.searchLabel", fixed: false, hideable: true },
+      { id: "status", labelKey: "achievements.filter.status", fixed: false, hideable: true },
+      { id: "reward", labelKey: "achievements.rewardFilter", fixed: false, hideable: true },
+      { id: "reset", labelKey: "routines.scope.reset", fixed: false, hideable: true },
+      { id: "cardSettings", labelKey: "achievements.cardUnlockSettings", fixed: false, hideable: true },
     ],
   },
   usageBreakdown: {

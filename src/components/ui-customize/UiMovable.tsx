@@ -22,7 +22,7 @@ import type { ZoneId } from "@/lib/ui-layout/types";
 import { useUiCustomize, type UiCustomizeApi } from "./UiCustomizeMode";
 
 /** Repeated controls carry their page id in every row. */
-const PAGE_TOOL_ZONES: ReadonlySet<ZoneId> = new Set(["teamMenu", "tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "keptTools", "keptBulk", "keptParts", "keptRow", "diagramTools", "pdfTools", "composerContext", "home", "library", "projectTabs", "creationTools", "creationFilters", "creationRow"]);
+const PAGE_TOOL_ZONES: ReadonlySet<ZoneId> = new Set(["teamMenu", "achievementFilters", "achievementCategories", "achievementJournal", "tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "keptTools", "keptBulk", "keptParts", "keptRow", "diagramTools", "pdfTools", "composerContext", "home", "library", "projectTabs", "creationTools", "creationFilters", "creationRow"]);
 
 /** The six tremble phases, ordered so two neighbours never share a beat: the
  * place an item holds in its zone picks one, and styles.css turns it into a
@@ -72,6 +72,8 @@ export function movableDragProps(api: UiCustomizeApi, zoneId: ZoneId, id: string
   return {
     draggable: true,
     onDragStart: (event: DragEvent) => {
+      // A nested draggable owns its payload. A parent may still accept a drop over a child.
+      event.stopPropagation();
       api.setDragging({ zoneId, id });
       event.dataTransfer.setData("text/sagax-ui-item", `${zoneId}:${id}`);
       event.dataTransfer.effectAllowed = "move";

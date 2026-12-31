@@ -20,6 +20,12 @@ import {
   type AchievementStatusFilter,
 } from "../achievement-filters";
 
+// Picking a row below a long list can leave the next results above the viewport.
+function revealSelection(button: HTMLButtonElement) {
+  const scroller = button.closest<HTMLElement>("[data-profile-frame-scroll]");
+  if (scroller) scroller.scrollTop = 0;
+}
+
 export function JournalRail({ recent, results, overview, onRail, open, place, summary, category, groupId, unlocked, counts, status, reward, rewardOptions, search, canClear, onSummary, onCategory, onGroup, onStatus, onReward, onSearch, onClear, onSettings }: {
   recent: ReactNode;
   results: ReactNode;
@@ -73,7 +79,11 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
           data-achievement-overview-category={overview ? id : undefined}
           aria-pressed={pressed}
           aria-expanded={groups.length > 0 ? isOpen : undefined}
-          onClick={() => (groups.length > 0 ? toggle(id) : onCategory(id))}
+          onClick={(event) => {
+            revealSelection(event.currentTarget);
+            if (groups.length > 0) toggle(id);
+            else onCategory(id);
+          }}
           className={cn(GROUPED_ROW, "flex w-full items-center gap-2 border-b-0 text-start text-[13px] leading-[18px] text-ink hover:bg-hover aria-pressed:bg-hover")}
         >
           {open && <ChevronRight size={14} aria-hidden="true" className={cn("shrink-0 transition-transform motion-reduce:transition-none", groups.length === 0 && "invisible", isOpen && "rotate-90")} />}
@@ -91,7 +101,10 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
                 type="button"
                 data-achievement-group={group.id}
                 aria-pressed={groupId === group.id}
-                onClick={() => onGroup(id, group.id)}
+                onClick={(event) => {
+                  revealSelection(event.currentTarget);
+                  onGroup(id, group.id);
+                }}
                 className="rounded-md px-2 py-1 text-start text-[13px] text-ink-secondary hover:bg-hover aria-pressed:bg-panel aria-pressed:text-ink"
               >
                 {localized(group.name)}
@@ -163,7 +176,7 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
       <div {...zone} className={cn(GROUPED_CARD, "achievement-categories empty:hidden")} role="group" aria-label={overview ? t("achievements.journal.overview") : t("achievements.categories")}>
         <SettingsChoiceBlocks zoneId="achievementCategories" items={{
           summary: open ? (
-            <button type="button" aria-pressed={summary} data-journal-row="" data-achievement-summary-pick="" onClick={onSummary}
+            <button type="button" aria-pressed={summary} data-journal-row="" data-achievement-summary-pick="" onClick={(event) => { revealSelection(event.currentTarget); onSummary(); }}
               className={cn(GROUPED_ROW, "text-start text-[13px] text-ink-secondary hover:bg-hover aria-pressed:bg-hover aria-pressed:text-ink")}>
               {t("achievements.journal.summary")}
             </button>

@@ -31,6 +31,7 @@ export const ZONE_IDS = [
   "reviewChoices",
   "drawing",
   "projectTabs", "creationTools", "creationFilters", "creationRow",
+  "achievementJournal", "achievementFilters", "achievementCategories",
   "accountEmail", "usageBreakdown", "appAccess", "applicationGrant",
   "appConnections",
 ] as const;

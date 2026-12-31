@@ -97,6 +97,7 @@ afterEach(() => vi.useRealTimers());
 
 describe("live events URL", () => {
   it("builds cold and resumable stream URLs", () => {
+    expect(liveEventsUrl({ insightsNotice: true })).toBe("/api/events?insightsNotice=1");
     expect(liveEventsUrl()).toBe("/api/events");
     expect(liveEventsUrl({ since: "ab12cd34:9" })).toBe("/api/events?since=ab12cd34%3A9");
     expect(liveEventsUrl({ since: "ab12cd34:9", screens: false })).toBe("/api/events?since=ab12cd34%3A9&screens=off");

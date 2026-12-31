@@ -1960,7 +1960,7 @@ export type ServerFrame =
   | { kind: "thread.read"; threadId: string; participantId?: string; read?: ThreadReadPosition; reset?: true }
   | { kind: "bot"; bot: WireBot }
   | { kind: "group"; group: WireGroup }
-  | { kind: "notify"; notification: Notification }
+  | { kind: "notify"; insightsNotice?: true; notification: Notification }
   /** An approval was answered or expired: take its notification down. */
   | { kind: "notify-withdraw"; threadId: string; requestId: string }
   | { kind: "group.deleted"; groupId: string }

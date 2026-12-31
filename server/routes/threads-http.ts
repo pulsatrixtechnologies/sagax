@@ -39,6 +39,8 @@ import { PUSH_TOKEN_HEADER, pushTokenFromHeader } from "../push/devices.ts";
 import { openSseHeartbeat } from "../streams/sse-fanout.ts";
 import type { BotRecord, GroupRecord, Message } from "../store.ts";
 import { flushNativeLog } from "../drivers/native.ts";
+import { productInsightsEnabled, type FeatureConfig } from "../config-features.ts";
+import { recordInsightsDisplay, sendPendingInsightsNotice } from "../insights/activation-notice.ts";
 import { readThreadEvents } from "../threads/thread-events.ts";
 import {
   isBotCitation,
@@ -106,7 +108,8 @@ export interface ThreadsHttpRouteDeps {
   defaultPage: number;
   sseHeartbeatMs: number;
   streamId: string;
-  cfg: { profile?: { name?: string } | null };
+  dataDir: string;
+  cfg: { features?: FeatureConfig; profile?: { name?: string } | null };
   actorPrincipalId(auth: RequestAuth): string;
   requestCwAction(auth: RequestAuth, threadId: string, body: unknown): Promise<{ status: number; body: unknown }>;
   threadReadsFor(threadId: string, viewerId: string | undefined): unknown;
@@ -169,8 +172,20 @@ export interface ThreadsHttpRouteDeps {
   flushPendingStreamDeltas?: () => void;
 }
 
+function streamAccount(deps: ThreadsHttpRouteDeps, auth: RequestAuth) {
+  if (auth.kind === "session") return deps.channelViewerId(auth) ?? "";
+  if (auth.kind === "loopback" && auth.trust !== "service") return deps.localPrincipalId();
+}
+
 export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandler {
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
+    if (method === "POST" && path === "/api/insights/notice-shown") {
+      if (!productInsightsEnabled(deps.cfg)) return json(res, 404, { error: "not found" });
+      const recorded = recordInsightsDisplay(deps.dataDir, streamAccount(deps, auth));
+      if (recorded === undefined) return json(res, 403, { error: "account required" });
+      if (recorded === "unsaved") return json(res, 503, { error: "The notice was seen, but this could not be saved." });
+      return json(res, 200, { recorded });
+    }
     const isThreadPath = path.startsWith("/api/threads/");
     const isEvents = path === "/api/events";
     if (!isThreadPath && !isEvents) return PASS;
@@ -568,8 +583,6 @@ async function handleThreadEventsSse(deps: ThreadsHttpRouteDeps, ctx: RouteConte
     presence,
     listedBotVisible,
     groupVisible,
-    channelViewerId,
-    localPrincipalId,
     viewerIdentity,
     sessions,
     sseClients,
@@ -617,12 +630,8 @@ async function handleThreadEventsSse(deps: ThreadsHttpRouteDeps, ctx: RouteConte
   });
   client.close = lifecycle;
   client.abort = () => lifecycle.abort();
-  if (auth.kind === "session") {
-    client.sessionId = auth.session.id;
-    client.approvalUserId = channelViewerId(auth) ?? "";
-  } else if (auth.kind === "loopback" && auth.trust !== "service") {
-    client.approvalUserId = localPrincipalId();
-  }
+  if (auth.kind === "session") client.sessionId = auth.session.id;
+  client.approvalUserId = streamAccount(deps, auth);
   if (!(auth.kind === "loopback" && auth.trust === "service")) client.identity = () => viewerIdentity(auth);
   // the page.changed frames this stream hears: the page reading rules, for this reader
   client.pageReader = deps.pageReaderFor?.(auth) ?? null;
@@ -680,7 +689,13 @@ async function handleThreadEventsSse(deps: ThreadsHttpRouteDeps, ctx: RouteConte
   }
 
   // A stream that already failed (its close ran) never joins the fan-out.
-  if (!res.writableEnded && !res.destroyed) sseClients.add(client);
+  if (!res.writableEnded && !res.destroyed) {
+    sseClients.add(client);
+    // Older clients still get the live activation broadcast, never a replay on every open.
+    if (url.searchParams.get("insightsNotice") === "1" && productInsightsEnabled(deps.cfg)) {
+      sendPendingInsightsNotice(deps.dataDir, client);
+    }
+  }
   // Keep this long-lived response out of socket idle-timeout handling
   // without weakening timeouts for every other API request.
   req.socket.setTimeout(0);

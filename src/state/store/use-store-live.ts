@@ -309,6 +309,7 @@ foldLiveFrame(frame, {
       });
     };
     const stopLive = openLiveEvents({
+      insightsNotice: true,
       onOpen: () => rawDispatch({ type: "connected", value: true }),
       onError: () => rawDispatch({ type: "connected", value: false }),
       onSnapshotRequired: () => {

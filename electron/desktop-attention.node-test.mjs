@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createDesktopAttention, normalizeAttentionRequest, notificationUrgency } from "./desktop-attention.mjs";
+import { createDesktopAttention, normalizeAttentionRequest, notificationReceipt, notificationUrgency } from "./desktop-attention.mjs";
 
 function fakeNotificationClass() {
   const made = [];
@@ -597,4 +597,17 @@ test("a receipt says what the system said: shown, failed, or nothing", () => {
   assert.deepEqual(heard, [true, false]);
   attention.notify({ title: "Plain" });
   assert.equal(made[2].handlers.show, undefined);
+});
+
+test("a receipt goes to the page that asked while it is open, and a system without notifications says not shown", () => {
+  const sent = [];
+  let gone = false;
+  const page = { isDestroyed: () => gone, send: (...args) => sent.push(args) };
+  assert.equal(notificationReceipt(page, { id: "a" }), undefined);
+  const none = createDesktopAttention({ platform: "linux", app: fakeApp().app, getWindow: () => null, onClick: () => {} });
+  const request = { id: "a", title: "Notice", receipt: true };
+  assert.equal(none.notify(request, notificationReceipt(page, request)), false);
+  gone = true;
+  none.notify(request, notificationReceipt(page, request));
+  assert.deepEqual(sent, [["desktop:notification-receipt", "a", false]]);
 });

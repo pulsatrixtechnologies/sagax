@@ -93,7 +93,7 @@ export function PlacesNav({ rail, startNew, onNavigate }: { rail: boolean; start
   // Projects hidden from the sidebar in another layout stays hidden here
   const context = { ...PLACE_CONTEXT, projects: projects && !sidebar.hidden.includes("projects") };
   const { list, more } = layOutPlaces("places", zone, context);
-  const creation = useCreation();
+  const creation = useCreation(undefined, onNavigate);
   const view = { activeView, ownProfile };
   const open = (place: Place) => () => { onNavigate?.(); openPlace(place, handlers, context); };
   const lit = (place: Place) => place.id === "new" ? fresh : place.active?.(view) ?? false;

@@ -21,7 +21,7 @@ export interface Heard {
 }
 export interface OutsideVoiceDeps {
   /** The people of this server's organization, as they are now. */
-  people(): readonly { id: string; email?: string; disabledAt?: number; consoleDisabled?: { at: number; by: string }; mergedInto?: string; names: readonly (string | undefined)[] }[];
+  people(): readonly { id: string; kind?: string; email?: string; disabledAt?: number; consoleDisabled?: { at: number; by: string }; mergedInto?: string; names: readonly (string | undefined)[] }[];
   /** Every number that person gave as their own, whichever bot it was for. */
   numbersOf(principalId: string): readonly (string | undefined)[];
 }
@@ -39,7 +39,7 @@ export function createOutsideVoice(deps: OutsideVoiceDeps) {
       const people = deps.people().filter((one) => one.disabledAt === undefined && !one.consoleDisabled && !one.mergedInto);
       if (heard.invitation) {
         const { principalId, addresses } = heard.invitation;
-        const members = new Map(people.filter((person) => person.email).map((person) => [person.email!.trim().toLowerCase(), person.id]));
+        const members = new Map(people.filter((person) => person.email && person.kind !== "guest").map((person) => [person.email!.trim().toLowerCase(), person.id]));
         const participants = addresses.map((address) => members.get(address.trim().toLowerCase()));
         if (!participants.includes(principalId) || participants.includes(undefined)) return verdict;
       }

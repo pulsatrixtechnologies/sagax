@@ -187,6 +187,7 @@ describe("meeting requests", () => {
       ["later", "URL:" + other + "\r\nLOCATION:" + link],
       ["conference", "CONFERENCE:" + other + "\r\nCONFERENCE:" + link],
     ]).get(scenario);
+    const calendar = (events: string) => ["BEGIN:VCALENDAR", events, "END:VCALENDAR"].join("\r\n");
     const invitation = [
       "BEGIN:VEVENT", "UID:sync", "DTSTART:19700101T000000Z",
       scenario === "old" ? "DTEND:19700101T000001Z" : "DTEND:19700101T010000Z",
@@ -213,7 +214,7 @@ describe("meeting requests", () => {
     ].join("\r\n");
     const http = vi.fn(async () => ({
       status: scenario === "error" ? 503 : 200,
-      text: scenario === "twice" ? invitation + "\r\n" + invitation : invitation,
+      text: calendar(scenario === "twice" ? invitation + "\r\n" + invitation : invitation),
     }));
     const source = { type: "calendar", events: [], filters: {}, poller: { kind: "ics" } } as const;
     const target = { id: "one", botId: "bot-2", enabled: true, source: { ...source, events: [] }, endpointId: "e", name: "Work", verificationPending: false, pollerScope: "scope" };

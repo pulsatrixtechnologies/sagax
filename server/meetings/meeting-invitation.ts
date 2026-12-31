@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { meetingLinks } from "../../shared/meeting-links.ts";
+import { parseMeetingUrl } from "../../shared/meeting-links.ts";
 import type { TriggerGraphConfig, TriggerSourceConfig } from "../../shared/trigger-sources.ts";
-import { instancesBetween, parseIcs } from "../calendar/ics.ts";
+import { icsInvitations, type LinkMatch } from "../calendar/ics-invitations.ts";
 import { GRAPH_API, graphConnectorOptions, graphResourceFor, type GraphTokenSource } from "../graph-subscriptions.ts";
 import type { TriggerPollers } from "../triggers/trigger-pollers.ts";
 import type { MeetingOccurrence } from "./meeting-requests.ts";
@@ -14,34 +14,29 @@ interface CalendarDeps {
   fetch?: typeof fetch;
 }
 
-function matches(meeting: string, ...fields: (string | undefined | null)[]) {
-  let found = false;
+/** Links that invitations carry beside the one to join: dial-in numbers, help
+ * pages, HTML namespaces. */
+const BESIDE_THE_LINK = /^(?:https?:\/\/)?(?:(?:[\w-]+\.)?zoom\.us\/(?:u|zoomconference)|support\.zoom\.(?:us|com)|support\.google\.com|tel\.meet|calendar\.google\.com\/calendar|aka\.ms\/jointeamsmeeting|teams\.microsoft\.com\/meetingoptions|schemas\.microsoft\.com|www\.w3\.org)(?:[/?#]|$)/i;
+const compact = (text: string) => text.replace(/[\s-]/g, "").toLowerCase();
+
+/** What an event's texts say of a meeting. Any link this server cannot follow to
+ * one meeting (a personal room, a wrapped or short link) leaves it unknown. */
+function linkIn(meeting: string, fields: readonly (string | undefined | null)[]): LinkMatch {
+  const code = compact(meeting.slice(meeting.indexOf(":") + 1));
+  let other = false;
+  let unknown = false;
   for (const field of fields) {
     if (!field) continue;
-    for (const link of meetingLinks(field)) {
-      if (meeting === `${link.provider}:${link.code}`) return true;
-      found = true;
+    if (compact(field).includes(code)) unknown = true;
+    for (const word of field.split(/[\s<>"'()[\]]+/)) {
+      const url = word.slice(Math.max(0, word.search(/https?:\/\//i))).replace(/[.,;:!?]+$/, "");
+      const link = parseMeetingUrl(url);
+      if (link && meeting === `${link.provider}:${link.code}`) return "same";
+      if (link) other = true;
+      else if ((url.includes("://") || /^[^/@]*[a-z0-9]\.[a-z]{2,}\//i.test(url)) && !BESIDE_THE_LINK.test(url)) unknown = true;
     }
   }
-  return found ? false : undefined;
-}
-
-function calendarInvitations(text: string, { meeting, startedAt, endedAt }: MeetingOccurrence) {
-  const events = parseIcs(text, (field) => matches(meeting, field) === true);
-  if (events.length !== (text.match(/^BEGIN:VEVENT\s*$/gim) ?? []).length) throw new Error("Incomplete calendar");
-  const ranges = new Set(events.filter((event) => event.invitation?.range).map((event) => event.uid));
-  const matchingSeries = new Set(events.filter((event) => event.invitation?.matches).map((event) => event.uid));
-  let longest = 0;
-  for (const event of events) {
-    if (!matchingSeries.has(event.uid) || event.status === "CANCELLED") continue;
-    const duration = event.invitation!.duration;
-    if (event.allDay || !Number.isFinite(duration) || duration < 0) return [undefined];
-    longest = Math.max(longest, duration);
-  }
-  return instancesBetween(events, startedAt - longest, endedAt)
-    .filter(({ event, start }) => start + event.invitation!.duration > startedAt || start >= startedAt)
-    .filter(({ event }) => event.invitation!.matches || (ranges.has(event.uid) && matchingSeries.has(event.uid)))
-    .map(({ event }) => ranges.has(event.uid) ? undefined : event.invitation!.addresses);
+  return unknown ? "unknown" : other ? "other" : "none";
 }
 
 const recipient = z.object({ emailAddress: z.object({ address: z.string() }) });
@@ -78,11 +73,11 @@ async function graphInvitations(deps: CalendarDeps, graph: TriggerGraphConfig, o
   return graphPage.parse(await response.json()).value
     .filter((event) => !event.isCancelled)
     .flatMap((event) => {
-      const match = matches(occurrence.meeting, event.onlineMeeting?.joinUrl, event.onlineMeetingUrl,
-        event.location?.displayName, event.body?.content);
+      const link = linkIn(occurrence.meeting, [event.onlineMeeting?.joinUrl, event.onlineMeetingUrl,
+        event.location?.displayName, event.body?.content]);
       // calendarView already limits the results to overlapping events.
-      if (match === false && event.body?.content != null) return [];
-      if (!match || event.hideAttendees || !event.organizer || !event.attendees?.length) return [undefined];
+      if (link === "other" && event.body?.content != null) return [];
+      if (link !== "same" || event.hideAttendees || !event.organizer || !event.attendees?.length) return [undefined];
       return [[event.organizer, ...event.attendees].map((person) => person.emailAddress.address)];
     });
 }
@@ -97,7 +92,8 @@ export function meetingParticipants(deps: CalendarDeps) {
       enabled && source?.type === "calendar" && (source.graph || source.poller) && deps.owner(botId) === principalId);
     const results = await Promise.all(calendars.map(async ({ id, source }) => {
       if (source?.graph) return graphInvitations(deps, source.graph, occurrence);
-      return calendarInvitations(await deps.pollers.calendarText(id, startedAt, endedAt), occurrence);
+      const text = await deps.pollers.calendarText(id, startedAt, endedAt);
+      return icsInvitations(text, occurrence, (fields) => linkIn(occurrence.meeting, fields));
     }));
     const invitations = results.flat();
     return invitations.length === 1 ? invitations[0] : undefined;

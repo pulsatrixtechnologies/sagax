@@ -651,7 +651,10 @@ only wakes a routine, like bot email. Covered by
   meeting link during the session in the approving person's active calendar
   sources (Graph, ICS or CalDAV). One invitation must list that person and
   identify the organizer and every attendee by active organization email.
-  Missing, ambiguous or unreadable invitations keep the summary confined. A result that holds nothing of what was said (nobody answered)
+  Missing, ambiguous or unreadable invitations keep the summary confined: a rule, a
+  time zone or a link the server cannot settle counts as an outside guest for the
+  time it may cover (`server/calendar/ics-invitations.ts`), and so does a calendar
+  that answered in part. Triggers keep the lenient reader (`server/calendar/ics.ts`). A result that holds nothing of what was said (nobody answered)
   confines nothing. The conversation goes on confined (`confinedFrom`,
   `confinedSource`) until the person writes. On an engine that can run no such
   turn, the summary alone is written, by one text of the bot's own model with no

@@ -286,7 +286,10 @@ docker compose build --build-arg CHROME_CACHE_TAG=$(date +%F) omb && docker comp
 
 ## Write the first welcome
 
-Put `welcome.json` in the server data directory or set `SAGAX_WELCOME_FILE` to a file path. Restart the server to read it.
+Put `welcome.json` in the server data directory or set `SAGAX_WELCOME_FILE` to a file path. With Compose, set the variable to a path inside the container. With Helm, set
+`welcomeFile` to that path. Make the file available there before restarting
+the server. The reader accepts a UTF-8 byte order mark and reports the first
+invalid field without logging greeting text.
 
 ```json
 {

@@ -506,8 +506,10 @@ export async function transcribeVoiceClip(
   signal?: AbortSignal,
   timeoutMs = TRANSCRIBE_TIMEOUT_MS,
   provider?: Exclude<VoiceSttChoice, "auto">,
+  removeFillers = readVoiceModeSettings().removeFillers !== false,
 ) {
   const query = sttQuery(language, threadId, voiceLocale(), botId);
+  query.set("removeFillers", removeFillers ? "1" : "0");
   if (provider) query.set("stt", provider);
   if (isCatalogVoiceProvider(provider)) query.set("localCall", "1");
   const controller = new AbortController();

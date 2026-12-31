@@ -329,13 +329,13 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
   l'en-tête aligné à gauche de #5985. Un choix de la personne, pour tous ses
   bots, qui la suit d'un appareil à l'autre (`src/lib/bot-panel-head-align.ts`,
   `sagax.botPanelHeadAlign.v1`) ; l'app native lit la même clé.
-- **Travail à reprendre (#9821)** suit Tâches par défaut. Une seule fiche dépliée
+- **Travaux interrompus (#9821, #11355)** suit Tâches par défaut. Une seule fiche dépliée
   montre les étapes réussies, celle qui s’est arrêtée et le motif. Ouvrir mène à
   la conversation. Recommencer repart du début. Reprendre poursuit à l’étape
-  arrêtée. Sans fiche, le panneau affiche « Tout est à jour ».
+  arrêtée. Sans travail interrompu, la section ne prend aucune place.
 - **Sections et boutons à soi (M-20261203-037, #6268)** : la personne cache et
   déplace les sections de l'onglet Activité (À venir, Suggestions, Ordinateur,
-  Clavardage vocal, Tâches, Travail à reprendre, Tâche, Sessions à distance, Permissions, provenance du
+  Clavardage vocal, Tâches, Travaux interrompus, Tâche, Sessions à distance, Permissions, provenance du
   paquet) et les boutons ronds du haut (engrenage, partager, fermer). La barre de
   message n'a plus de bouton Arrêter (D-20261204-015) : la ligne d'activité au-dessus
   le porte. Une seule préférence, la disposition de toute
@@ -2893,16 +2893,26 @@ Tests: `approvals/InboxTray.dom.test.ts`, `approvals/InboxTray.keys.dom.test.ts`
 
 The tray's own list on a page of the content frame (`approvals/InboxPage.tsx`,
 activeView `inbox`): same data, rows, cards, menus and keys, never a second
-store. Reached from the tray's Expand, from the bell with Cmd or Ctrl held, and
+store. Reached from the tray's Expand, from the bell with Cmd or Ctrl held (its
+tooltip says so), and
 at `#inbox/page?tab=…&bot=…&kind=…&open=…` (`src/lib/inbox-page.ts`), an address
 that stays while the page is shown: reload, link, browser Back and Forward.
 
 - Head: Back, the title at 23px, one grey line (what the tab holds, the bot,
-  the kind), the three tabs with a line under them, then Bot, Type, Filters and
-  More options.
+  the kind), the three tabs with a line under them, then Filters, Bot, Type and
+  More options. Bot and Type are picked there only; the Filters menu holds the
+  rest (whose requests, Ignored, Risky only; the Journal's period). On the
+  Journal the second select picks a result, "All results". The two selects keep
+  one width, and the list's column is held while it loads: nothing moves when
+  the requests arrive.
 - From 736px of page, the list (36%, 310 to 460px) and the open request side by
-  side, every bot together, oldest first. Under it, two steps: a row opens the
-  request in the list's place, and an answer returns to the list.
+  side, every bot together, oldest first. Under it, or with the request's pane
+  hidden in Customize, two steps: a row opens the request in the list's place
+  under one arrow, List, and an answer returns to the list.
+- The browser's history, the same for the three tabs: the page is one step, a
+  request in the list's place one more over its list. Back, List, Escape, an
+  answer or another tab take that step back and land on the list of the tab on
+  screen; one Back more leaves the page.
 - A row: who and what kind, where in 15px, what it asks, its age, and the blue
   dot of a conversation not read yet.
 - Reading: the request on screen, in the tray or on the page, reads its
@@ -2910,7 +2920,8 @@ that stays while the page is shown: reload, link, browser Back and Forward.
   bell's red number counts what still waits for an answer.
 - Every element is in the Customize zones `inboxPage` and `inboxPanes`.
 
-Tests: `approvals/InboxPage.dom.test.ts`, `src/lib/inbox-page.test.ts`.
+Tests: `approvals/InboxPage.dom.test.ts`, `src/lib/inbox-page.test.ts`,
+`scripts/testing/inbox-page-ui.e2e.test.ts` (a real browser).
 
 ### 8.3 Mascottes, formes et bots flottants
 

@@ -4,6 +4,7 @@ import type { PeerOutcomeDeps } from "../turns/peer-outcome-relay.ts";
 import type { GraphTokenSource } from "../graph-subscriptions.ts";
 import type { MaintenanceQueue } from "../backup/workspace-backup-maintenance.ts";
 import type { ArtifactRouteDeps } from "../routes/artifacts.ts";
+import { meetingParticipants } from "../meetings/meeting-invitation.ts";
 import type { MeetingService } from "../meetings/meeting-requests.ts";
 import type { InternalRouteHandler } from "../routes/internal-route.ts";
 import { readDepartmentPlans, recordDepartmentPlan } from "../rooms/section-context.ts";
@@ -614,7 +615,7 @@ export function buildPerspicaxNativeReview({ misuseTextRefusal, safetyPrincipal,
 export function buildMeetingService({
   createMeetingService, store, DATA_DIR, meetingNotetakerEnabled, cfg, keptCardRule, meetingBrowserRefusal,
   openMeetingBrowser, meetingVoiceTranscriber, personLanguageCode, languageOfPerson, startMeetingSummary,
-  summarizeMeeting, outsideVoice,
+  summarizeMeeting, outsideVoice, webhooks, triggerPollers, graphTokens, effectiveBotOwner,
 }: Record<string, any>, liveDeps: Record<string, any>) {
   // (same path as dictation: server/voice/voice-mode.ts resolveMeetingTranscriber).
   const meetingService: MeetingService = createMeetingService({
@@ -629,7 +630,12 @@ export function buildMeetingService({
     browserRefusal: meetingBrowserRefusal,
     openBrowser: openMeetingBrowser,
     transcriber: (request) => meetingVoiceTranscriber(request, store.bot(request.botId), liveDeps.voiceModeDeps, liveDeps.deviceSettings, personLanguageCode(languageOfPerson(request.principalId))),
-    summarize: summarizeMeeting(startMeetingSummary, outsideVoice),
+    summarize: summarizeMeeting(startMeetingSummary, outsideVoice, meetingParticipants({
+      sources: () => webhooks.list(),
+      owner: (id) => { const bot = store.bot(id); return bot && effectiveBotOwner(bot); },
+      pollers: triggerPollers,
+      graph: graphTokens,
+    })),
     audit: (event) => console.log(`[meeting] ${event.kind} bot=${event.botId} request=${event.requestId}${event.detail ? ` ${event.detail.slice(0, 120)}` : ""}`)
   });
   return meetingService;

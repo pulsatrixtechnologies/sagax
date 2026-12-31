@@ -702,8 +702,10 @@ export function PillSelect<T extends string>({
             else if (event.target instanceof HTMLInputElement && (event.key === "Home" || event.key === "End")) return;
             else if (event.key === "Home") { event.preventDefault(); focusOption(0); }
             else if (event.key === "End") { event.preventDefault(); focusOption(items.length - 1); }
-            else if (event.key === "Tab") close();
-            else if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+            else if (event.key === "Tab") {
+              // Let native Tab traversal start at the trigger, not the portalled list.
+              close(true);
+            } else if (event.key === "Escape" && !event.nativeEvent.isComposing) {
               // Handled here, before the Settings modal's own Escape (a
               // window listener that skips a handled event): close the
               // menu, not Settings.

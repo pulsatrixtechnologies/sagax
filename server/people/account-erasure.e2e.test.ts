@@ -264,7 +264,7 @@ afterAll(async () => {
 });
 
 posixOnly("account deletion on an organization server", () => {
-  it("checks the room speaker again at each restart", async () => {
+  it("does not go on, after a restart, with the cut turn of a member who is gone", async () => {
     const server = await makeServer("hang");
     servers.push(server);
     linkToProvider(server);
@@ -273,27 +273,44 @@ posixOnly("account deletion on an organization server", () => {
     const alice = await signIn(server, ALICE);
     const idOf = await memberIds(server, alice);
     const bob = await signIn(server, BOB);
-    const botId = (await ok(api(server, "POST", "/api/bots", alice, { name: "Atlas" }))).bot.id as string;
-    await ok(api(server, "PATCH", `/api/bots/${botId}`, alice, { modelSelection: { instanceId: "claude", model: "fake-model" } }));
-    const room = (await ok(api(server, "POST", "/api/groups", alice, {
-      name: "Team", memberIds: [botId], humanIds: [idOf(ALICE), idOf(BOB)], setup: { bulletin: "", defaultResponder: { kind: "member", botId } },
-    }))).group;
+    // one bot of Alice's per room: each member's turn is at work when the server stops
+    const roomOf = async (name: string) => {
+      const botId = (await ok(api(server, "POST", "/api/bots", alice, { name }))).bot.id as string;
+      await ok(api(server, "PATCH", `/api/bots/${botId}`, alice, { modelSelection: { instanceId: "claude", model: "fake-model" } }));
+      return (await ok(api(server, "POST", "/api/groups", alice, {
+        name: `Team ${name}`, memberIds: [botId], humanIds: [idOf(ALICE), idOf(BOB)], setup: { bulletin: "", defaultResponder: { kind: "member", botId } },
+      }))).group as { id: string; threadId: string };
+    };
+    const [asked, stays] = [await roomOf("Atlas"), await roomOf("Nimbus")];
     const data = join(server.home, ".sagax");
-    const key = createHash("sha256").update(idOf(BOB)).digest("hex").slice(0, 40);
-    const files = () => filesUnder(data).filter(name => name.includes(key));
-    await ok(api(server, "POST", `/api/groups/${room.id}/messages`, bob, { text: "Review our plan" }));
-    await expect.poll(files, { timeout: 30_000 }).not.toEqual([]);
-    await stop(server);
-    await boot();
+    const filesOf = (user: FakeOidcUser) => {
+      const key = createHash("sha256").update(idOf(user)).digest("hex").slice(0, 40);
+      return filesUnder(data).filter((name) => name.includes(key));
+    };
+    const lines = async (room: { threadId: string }) =>
+      (await ok(api(server, "GET", `/api/threads/${room.threadId}/messages`, alice))).messages as Array<{ role: string; text?: string; tool?: { name: string } }>;
+    const resumed = async (room: { threadId: string }) => (await lines(room)).filter((line) => line.tool?.name === "Resuming after a restart").length;
+    await ok(api(server, "POST", `/api/groups/${asked.id}/messages`, bob, { text: "Review our plan" }));
+    await ok(api(server, "POST", `/api/groups/${stays.id}/messages`, alice, { text: "Review our budget" }));
+    await expect.poll(() => filesOf(BOB).length * filesOf(ALICE).length, { timeout: 30_000 }).toBeGreaterThan(0);
+    // Bob also has a line waiting behind his turn
+    await ok(api(server, "POST", `/api/groups/${asked.id}/messages`, bob, { text: "And the schedule" }));
     await purge(server, BOB);
     await stop(server);
-    expect(files()).toEqual([]);
+    expect(filesOf(BOB)).toEqual([]);
+
     await boot();
-    await sleep(3000);
+    // the member who stays: their turn goes on
+    await expect.poll(() => resumed(stays), { timeout: 30_000 }).toBe(1);
+    // the one who is gone: nothing started again, nothing written, their waiting line not posted
+    const written = new Set<string>();
+    for (const until = Date.now() + 4_000; Date.now() < until; await sleep(100)) for (const file of filesOf(BOB)) written.add(file);
+    expect({ written: [...written], resumed: await resumed(asked), said: (await lines(asked)).filter((line) => line.role === "user").map((line) => line.text) })
+      .toEqual({ written: [], resumed: 0, said: ["Review our plan"] });
     await stop(server);
-    expect(files()).toEqual([]);
+    expect(filesOf(BOB)).toEqual([]);
     expect(stillNaming(data, [idOf(BOB)])).toEqual([]);
-  }, 180_000);
+  }, 240_000);
 
   it("leaves nothing of the deleted member anywhere, and everything of the other", async () => {
     const server = await makeServer();

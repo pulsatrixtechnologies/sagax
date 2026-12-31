@@ -2,6 +2,7 @@
 // colour under another one was skipped without a word (#11484): every rule that
 // declares a `--color-*` token is now measured, or listed with the reason.
 import { describe, expect, it } from "vitest";
+// @ts-expect-error -- untyped build script, imported for its pure functions
 import { checkContrast, colourRules, SCOPED_CONTEXTS, UNMEASURED_RULES } from "../../scripts/check-skin-contrast.mjs";
 import { skinStylesheets } from "../../scripts/skin-stylesheets.mjs";
 
@@ -24,8 +25,8 @@ describe("contrast check coverage", () => {
 
   it("lists no rule that is no longer shipped", () => {
     const shipped = new Set(colourRules(css).map((rule: { selector: string }) => rule.selector));
-    for (const selector of UNMEASURED_RULES.keys()) expect(shipped, selector).toContain(selector);
-    for (const { selector } of SCOPED_CONTEXTS) expect(shipped, selector).toContain(selector);
+    for (const selector of UNMEASURED_RULES.keys() as Iterable<string>) expect(shipped, selector).toContain(selector);
+    for (const { selector } of SCOPED_CONTEXTS as Array<{ selector: string }>) expect(shipped, selector).toContain(selector);
   });
 
   it.each([

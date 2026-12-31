@@ -81,7 +81,7 @@
   .achievement-journal-rail [data-page-segment] { width: auto; }
   .achievement-journal-rail [data-achievement-filter-reset] { align-self: center; }
   .achievement-journal-rail label:has(select) { width: fit-content; }
-  .achievement-journal-rail label:has(select) > span {
+  .achievement-journal-rail label > span:has(+ select) {
     position: absolute;
     width: 1px;
     height: 1px;

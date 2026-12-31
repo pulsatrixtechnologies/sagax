@@ -360,6 +360,97 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
     }, 60000);
   }
 
+  // Every reply is taller in the mode, so leaving it shortens all the rows above the reader at once.
+  for (const [layout, width, height, motion] of [
+    ["claude", 1440, 900, "reduce"], ["claude", 768, 1024, "reduce"], ["claude", 390, 844, "reduce"],
+    ["claude", 1440, 900, "no-preference"], ["sagax", 768, 1024, "reduce"],
+  ] as const) {
+    it(`brings the reader back to the same message: ${layout} ${width} ${motion}`, async () => {
+      const page = await browser.newPage({ viewport: { width, height }, reducedMotion: motion });
+      try {
+        await loadGallery(page, `${base}&layout=${layout}&skin=pulsatrix-light&longThread=40`);
+        const thread = page.locator("[data-transcript-viewport]");
+        const scroll = (by: number) => thread.evaluate((node, by) => {
+          node.dispatchEvent(new WheelEvent("wheel", { deltaY: by, bubbles: true }));
+          node.scrollTop += by;
+        }, by);
+        // Rows drawn for the first time take their real height a little later.
+        const still = async () => {
+          let last = "";
+          for (let same = 0; same < 4;) {
+            await page.waitForTimeout(100);
+            const now = await thread.evaluate(node => [node.scrollHeight, node.scrollTop, ...Array.from(node.querySelectorAll("[data-chat-bubble]"), row => row.getBoundingClientRect().top)].join());
+            same = now === last ? same + 1 : 0;
+            last = now;
+          }
+        };
+        // The first message below the fade at the top, and how far it moved since.
+        const mark = () => thread.evaluate(node => {
+          const read = [...node.querySelectorAll<HTMLElement>("[data-chat-bubble]")].find(row => row.getBoundingClientRect().bottom > node.getBoundingClientRect().top + 60)!;
+          read.dataset.readAt = String(read.getBoundingClientRect().top);
+        });
+        const moved = () => thread.evaluate(node => {
+          const read = node.querySelector<HTMLElement>("[data-read-at]")!;
+          const by = Math.abs(read.getBoundingClientRect().top - Number(read.dataset.readAt));
+          delete read.dataset.readAt;
+          return by;
+        });
+        const enter = async () => {
+          await page.locator('[data-ui-movable="focusPins"], [data-ui-movable="plus"]').filter({ visible: true }).first().click({ button: "right" });
+          await page.locator("[data-ui-customize-menu-action]").click();
+          await waitForOverlay(page);
+          await still();
+        };
+        const leave = async (how: string) => {
+          if (how === "escape") await page.keyboard.press("Escape");
+          else await page.locator(`[data-ui-customize-${how}]`).click();
+          await page.locator("[data-ui-customize-toolbar]").waitFor({ state: "detached" });
+          await still();
+        };
+        const gap = () => thread.evaluate(node => Math.round(node.scrollHeight - node.clientHeight - node.scrollTop));
+        for (const [above, how] of [[60, "cancel"], [145, "escape"], [700, "save"]] as const) {
+          // Rows drawn for the first time take their real height: ask again until the place holds.
+          await expect.poll(async () => {
+            const height = await thread.evaluate(node => node.scrollHeight);
+            await scroll(1e6);
+            await scroll(-above);
+            await still();
+            return [await gap(), await thread.evaluate(node => node.scrollHeight) - height];
+          }, { timeout: 8000 }).toEqual([above, 0]);
+          await mark();
+          await enter();
+          await leave(how);
+          expect.soft(await moved(), `${above} px above the end, ${how}`).toBeLessThan(2);
+          expect.soft(Math.abs(await gap() - above), `${above} px above the end, ${how}`).toBeLessThan(2);
+        }
+        // Scrolled inside the mode: the place is the one read last.
+        await enter();
+        await scroll(-300);
+        await still();
+        await mark();
+        await leave("cancel");
+        expect.soft(await moved(), "scrolled in the mode").toBeLessThan(2);
+      } finally {
+        await page.close();
+      }
+    }, 60000);
+  }
+
+  it("keeps the last Hide button inside the narrowest message box", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+    try {
+      await openCustomize(page, 0, "light", "en");
+      await waitForOverlay(page);
+      const over = await page.locator("[data-composer-row]").evaluate(row => {
+        const edge = row.getBoundingClientRect().right;
+        return Math.max(...[...row.querySelectorAll("[data-ui-movable-hide]")].map(node => node.getBoundingClientRect().right - edge));
+      });
+      expect(over).toBeLessThanOrEqual(0.5);
+    } finally {
+      await page.close();
+    }
+  }, 60000);
+
   // Pulsatrix Blue Light has a navy band. The rows sit on the chat ground, with the page's inks.
   for (const layout of ["sagax", "grok", "dots"]) {
     it(`keeps the header readable on its extra rows: ${layout}`, async () => {

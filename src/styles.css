@@ -4380,6 +4380,14 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
     & :is([data-composer-model-chevron], button > .truncate) { display: none; }
   }
 }
+/* On the narrowest phones the row's grips and Hide buttons need its last pixels. */
+@container composer (width < 21rem) {
+  [data-composer-customize="1"] [data-composer-actions] {
+    gap: 1px;
+    & .ui-movable { outline-offset: 0; }
+    & .ui-movable-handle { margin-inline-end: 0; }
+  }
+}
 
 /* Drop zones above/below while rearranging the usage pill. */
 [data-composer-drop] {

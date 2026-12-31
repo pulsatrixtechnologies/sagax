@@ -58,11 +58,12 @@ if (params.has("greeting")) {
   delete bot.activeLeafId;
 }
 if (params.has("longThread")) {
-  bot.messages = Array.from({ length: 16 }, (_, i) => ({
+  const count = Number(params.get("longThread")) || 16;
+  bot.messages = Array.from({ length: count }, (_, i) => ({
     id: "long"+i, ...(i ? { parentId: "long"+(i - 1) } : {}), role: i % 2 ? "bot" : "user", kind: "text",
-    text: i % 2 ? "The six coastal studies are framed. The two forest prints still need labels, and the west wall has room for both." : "Which prints are ready?", at: at + i * 1000,
+    text: i % 6 === 5 ? "Done." : i % 2 ? "The six coastal studies are framed. The two forest prints still need labels, and the west wall has room for both. ".repeat(count > 16 && i % 6 === 1 ? 8 : 1).trim() : "Which prints are ready?", at: at + i * 1000,
   }));
-  bot.activeLeafId = "long15";
+  bot.activeLeafId = "long"+(count - 1);
 }
 if (params.has("active")) {
   bot.visibility = { people: ["demo"] };

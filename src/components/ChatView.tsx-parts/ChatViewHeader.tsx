@@ -24,6 +24,7 @@ import { setCallBarColumnPx, useCallBarFitsHeader } from "@/lib/voice-mode/call-
 import { useCallSettings } from "@/lib/voice-mode/call-settings";
 import { WatchScreenButton, watchScreenPlace } from "../WatchScreenButton";
 import { useConversationHeader } from "@/lib/conversation-header";
+import { moveReadingPlace, readingTop } from "@/lib/reading-place";
 import { useSidebarViewport } from "@/lib/sidebar-preferences";
 import { useStoreSelector } from "@/state/store-selector";
 import { openBotThread, startNewTopic, type Action, type Bot, type ConfigStatus, type Message } from "@/state/store";
@@ -88,7 +89,6 @@ function useChatHeaderFit({
   side: SideChat | undefined;
 }) {
   const normalHeight = useRef(CHAT_HEADER_BAR_PX);
-  const readAt = useRef(0);
   useLayoutEffect(() => {
     const element = headerRef.current;
     if (!element) return;
@@ -104,20 +104,11 @@ function useChatHeaderFit({
       // The bar loses its rows before its margin follows: the pane is then
       // taller for a moment, and the browser pulls a thread near its end up.
       // Start from the last place read, or those rows would count twice.
-      const now = thread?.scrollTop ?? 0;
-      const atEnd = !!thread && thread.scrollHeight - thread.clientHeight - now < 1;
-      const top = (atEnd ? Math.max(now, readAt.current) : now) + Math.max(0, extra) - Math.max(0, -before);
+      const top = thread ? readingTop(thread) + Math.max(0, extra) - Math.max(0, -before) : 0;
       element.style.marginBottom = extra ? `${-extra}px` : "";
       element.parentElement?.style.setProperty("--header-extra-rows", `${Math.max(0, extra)}px`);
-      if (!thread) return;
-      thread.scrollTop = top;
-      readAt.current = thread.scrollTop;
+      if (thread) moveReadingPlace(thread, top);
     };
-    const column = element.parentElement;
-    const read = (event: Event) => {
-      if (event.target instanceof Element && event.target.matches("[data-transcript-viewport]")) readAt.current = event.target.scrollTop;
-    };
-    column?.addEventListener("scroll", read, { capture: true, passive: true });
     const publish = () => {
       const width = element.clientWidth;
       // #8498: at narrow widths the centered pill covered the right controls
@@ -175,8 +166,7 @@ function useChatHeaderFit({
       float();
     };
     publish();
-    const stopReading = () => column?.removeEventListener("scroll", read, true);
-    if (typeof ResizeObserver === "undefined") return stopReading;
+    if (typeof ResizeObserver === "undefined") return;
     // Moving the bar changes the observed header height. Publish outside
     // observer delivery so the resize cannot feed back into the same frame.
     let frame = 0;
@@ -197,7 +187,6 @@ function useChatHeaderFit({
       cancelAnimationFrame(frame);
       observer.disconnect();
       mode.disconnect();
-      stopReading();
       element.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
       element.removeAttribute("data-title-second-row");
       float(0);

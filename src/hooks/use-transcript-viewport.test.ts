@@ -293,8 +293,24 @@ describe("transcript viewport", () => {
     scroller.extra = -900;
     scroller.scrollTop = scroller.bottom;
     view.act(() => view.current.scrollHandlers.onScroll());
+    // Still there once the rows had their frame to give the place back.
+    view.act(() => { for (let count = 0; count < 2; count++) for (const step of frames.splice(0)) step(0); });
     expect(scroller.scrollTop).toBe(scroller.bottom);
     expect(view.current.following).toBe(true);
+  });
+
+  it("does not follow the end while a shorter thread is still giving the reader's place back", () => {
+    const view = mount({ messages: rows(30) });
+    scroller.scrollTop = 400;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    scroller.extra = -900;
+    scroller.scrollTop = scroller.bottom;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    expect(view.current.following).toBe(false);
+    // The rows above were measured and the scroller moved with them.
+    scroller.scrollTop = scroller.bottom - 100;
+    view.act(() => { for (let count = 0; count < 2; count++) for (const step of frames.splice(0)) step(0); });
+    expect(view.current.following).toBe(false);
   });
 
   it("opening a room lands on its last message at once: no smooth scroll, no glide", () => {

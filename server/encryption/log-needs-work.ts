@@ -12,8 +12,6 @@ export const BLOCK_COMPACT = 64;
 export interface LogKeys {
   /** A log with one key (a conversation's or a bot's own): that key, null while it is missing. */
   own?: string | null;
-  /** A log of many conversations: the workspace's key, under which a row waits while its own is missing. */
-  shared?: string | null;
   /** The key a row takes, from its clear fields: undefined for a row of the
    * workspace's own, null while that key is missing. */
   rowKey?(clear: Record<string, unknown>): string | null | undefined;
@@ -58,7 +56,7 @@ function waitingRows(keys: LogKeys, projection: string, source: string): "ready"
 
 /** Whether a log file still holds a plain record (on), small blocks to
  * gather (on, once idle), a block under another key (a thread's own log),
- * a row waiting under the workspace's key whose own is there now (a log of
+ * a row waiting under a different key whose own is there now (a log of
  * many conversations), or a sealed line (off), from `offset`: the migration
  * only rewrites the files that need it. `locked`: a key is still missing, so
  * the pass comes back. */

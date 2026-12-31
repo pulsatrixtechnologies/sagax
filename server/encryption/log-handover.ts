@@ -48,3 +48,33 @@ export function visitExpiringLogs(logs: readonly LogFolder[], doomed: ReadonlySe
   });
   for (const spec of logs) visitMatching(spec, matches, visit);
 }
+
+interface LogItem {
+  raw: string;
+  original: string | null;
+  record: Record<string, unknown> | null;
+}
+
+// Only open blocks under expiring keys. An absent conversation can resolve
+// to the workspace after roster removal, which is not proof of a transfer.
+// In a split block leave the erased rows' positions empty. They must never
+// enter the retry queue alongside their surviving neighbours.
+export function transferredItems(lines: string[], doomed: ReadonlySet<string>, read: (i: number) => LogItem,
+  moved: (record: Record<string, unknown>) => boolean): LogItem[] | null {
+  const items: LogItem[] = lines.map((raw) => ({ raw, original: null, record: null }));
+  let changed = false;
+  for (let end = 0; end < lines.length; end++) {
+    const last = parseBlockLine(lines[end]!)?.last;
+    if (!last || !doomed.has(last.keyId) || last.n > end + 1) continue;
+    const start = end + 1 - last.n;
+    const block = Array.from({ length: last.n }, (_, i) => read(start + i));
+    if (block.some((item) => !item.record)) continue;
+    const keep = block.map((item) => moved(item.record!));
+    if (!keep.some(Boolean)) continue;
+    changed = true;
+    block.forEach((item, i) => {
+      items[start + i] = keep[i] ? item : { raw: "", original: null, record: null };
+    });
+  }
+  return changed ? items : null;
+}

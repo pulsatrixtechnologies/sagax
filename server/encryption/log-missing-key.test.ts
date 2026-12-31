@@ -454,3 +454,13 @@ it("moves one decision out of a shared block after a restart", async () => {
   expect(keyIds(file)).toContain(sealingKey({ thread: "t1" })!.keyId);
   expect(opened(file)).toEqual(before);
 });
+
+it("does not adopt an unassigned journal as workspace content during erasure", async () => {
+  await launch(["p1"], []);
+  recordMemoryChange("b1", { path: "MEMORY.md", actor: "person", via: "test", before: "harbor", after: "meadow" });
+  await flushMemoryJournal("b1");
+  delete botOwners.b1;
+  eraseContentOwner("p1");
+  expectSealed(journalFile("b1"));
+  expect(opened(journalFile("b1")).filter(Boolean)).toEqual([]);
+});

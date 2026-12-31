@@ -78,7 +78,7 @@ import {
 } from "./content-file-crypto.ts";
 import { contentAutoMigrate, contentEncryptionOn, contentKeyById, contentKeyForBot, contentKeyForOwner, contentKeyForThread, contentOwnerOfBot, contentOwnerOfThread, onContentAtRest } from "../messages/message-db.ts";
 import { reportBackgroundError } from "../background-error.ts";
-import { visitExpiringLogs, visitTransferredLogs } from "./log-handover.ts";
+import { transferredItems, visitExpiringLogs, visitTransferredLogs } from "./log-handover.ts";
 import { PendingLog } from "./pending-log.ts";
 import { threadLogsForgotten } from "../threads/forgotten-threads.ts";
 import { lineCountAppended } from "../threads/log-line-count.ts";
@@ -1476,7 +1476,7 @@ export function migrateLogFile(file: string, on: boolean): Promise<{ outcome: Re
 
 /** The same rewrite, synchronously and whole (a thread changing hands: its
  * lines take the new key before anything can be erased). */
-export function migrateLogFileSync(file: string, doomed?: ReadonlySet<string>): ReplaceOutcome {
+export function migrateLogFileSync(file: string, doomed?: ReadonlySet<string>, erasing?: string): ReplaceOutcome {
   const spec = logOf(file);
   if (!spec) return "skipped";
   let before: Stats;
@@ -1486,10 +1486,17 @@ export function migrateLogFileSync(file: string, doomed?: ReadonlySet<string>): 
   const lines = text.split("\n");
   const torn = lines.pop()!;
   const reader = new LogReader(file, undefined, { fromDisk: true });
-  const items = lines.map((_raw, i) => logItem(reader, lines, i));
+  const read = (i: number) => logItem(reader, lines, i);
+  const items = doomed && erasing ? transferredItems(lines, doomed, read, (record) => {
+    const owner = logOwner(spec.scope(record, file));
+    return owner !== erasing && owner !== WORKSPACE_OWNER;
+  }) : lines.map((_raw, i) => read(i));
+  if (!items) return "skipped";
   const rewritten = rewriteLines(spec, file, items, contentEncryptionOn(), { plain: false }, true, doomed);
   const check = new LogReader(file, undefined, { fromDisk: true });
   for (let i = 0; i < rewritten.length; i++) {
+    // Untouched blocks were copied verbatim without opening their rows.
+    if (items[i]!.original === null && rewritten[i] === lines[i]) continue;
     if (!rewritten[i] && items[i]!.original) continue;
     let back: string | null | undefined;
     try { back = check.raw(rewritten, i); } catch { back = null; }
@@ -1523,7 +1530,6 @@ function logKeys(file: string, on: boolean): LogKeys {
   if (!on || !spec) return {};
   if (spec.perFile) return { own: sealingKeySafe(spec.scope({}, file))?.keyId ?? null };
   return {
-    shared: sealingKeySafe({ owner: WORKSPACE_OWNER })?.keyId ?? null,
     rowKey: (clear) => {
       const scope = spec.scope(clear, file);
       // the workspace's own row (a room's, a conversation that is gone) is where it belongs
@@ -1834,6 +1840,10 @@ async function cleanStaleTemps(dirs: Iterable<string>): Promise<void> {
   }
 }
 
+function logOwner(scope: ContentScope): string {
+  return "thread" in scope ? contentOwnerOfThread(scope.thread) : "bot" in scope ? contentOwnerOfBot(scope.bot) : scope.owner;
+}
+
 /** Before an owner's keys are destroyed (eraseContentOwner): every file
  * sealed under one of them that now belongs to someone else (a bot that
  * changed hands, an upload another thread still uses) is re-sealed under
@@ -1841,11 +1851,10 @@ async function cleanStaleTemps(dirs: Iterable<string>): Promise<void> {
 function resealBeforeErase(owner: string, keyIds: readonly string[]): void {
   pendingLog.discard((file, line) => {
     const scope = logOf(file)?.scope(JSON.parse(line), file);
-    if (!scope) return false;
-    return ("thread" in scope ? contentOwnerOfThread(scope.thread) : "bot" in scope ? contentOwnerOfBot(scope.bot) : scope.owner) === owner;
+    return !!scope && logOwner(scope) === owner;
   });
   const doomed = new Set(keyIds);
-  visitExpiringLogs(logs, doomed, (file) => migrateLogFileSync(file, doomed));
+  if (contentEncryptionOn()) visitExpiringLogs(logs, doomed, (file) => migrateLogFileSync(file, doomed, owner));
   for (const root of roots) {
     let files: Array<{ path: string; scope: ContentScope }>;
     try { files = [...root.files()]; } catch { continue; }

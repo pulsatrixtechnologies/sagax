@@ -361,7 +361,8 @@ many conversations each row takes its key as soon as it is there, whatever
 the other rows of its block still wait for.
 
 When neither key is available, the server keeps the serialized rows in
-memory and retries every half second. A rewrite or partial recovery reserves
+memory. Retries start after half a second and double up to 30 seconds.
+A key notification resets the delay. A rewrite or partial recovery reserves
 empty lines for rows still waiting, so they keep their position. Across all
 logs the queue holds at most 4,096 rows and 8 MiB of text (two bytes per
 UTF-16 code unit, including each row's file path). A row that would exceed
@@ -386,7 +387,11 @@ A confidential thread's old key is destroyed once nothing is under it. A key
 not available at that moment (Key Vault creating the new owner's) leaves
 that content in the clear, never under the old owner's key; its event and
 native logs, its decision rows and a bot's memory journal wait under the
-workspace's key or in memory as described above.
+workspace's key. If neither replacement key opens, existing journal blocks
+stay sealed under their original key across restarts. Before that key is
+destroyed, rows assigned to another person are sealed again if possible.
+Only then do rows without a replacement key enter the bounded memory queue
+described above. Deleting a bot clears its queued journal entries.
 
 **Erasure**: a person's erasure destroys their keys, so their bots' memory,
 their uploads and the lines of their threads that are still sealed under

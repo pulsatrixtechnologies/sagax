@@ -2,7 +2,7 @@ import { ChevronDown, ChevronUp, Monitor } from "lucide-react";
 import type { Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { botMatches, CARD_H, type OrgLayout } from "@/lib/team-map-layout";
+import { botMatches, HEAD_H, PAD, type OrgLayout } from "@/lib/team-map-layout";
 import { orgState, orgStateLabel, type OrgState } from "@/lib/team-map-format";
 import type { View } from "@/lib/team-canvas";
 import { useProfileLook } from "../content-page";
@@ -93,7 +93,7 @@ export function TeamMapWorld({ sections, canManage, onInstructions, onMemory, on
               {canManage && <TeamMenu sectionKey={block.key} label={label} onEditTeam={onEditTeam} onInstructions={onInstructions} onMemory={onMemory} onDeleteTeam={onDeleteTeam} />}
             </header>
             {dropping && <div className="pointer-events-none absolute -top-7 left-2 z-30 max-w-[calc(100%-16px)] truncate rounded-md bg-accent px-2 py-1 text-[10px] text-accent-ink shadow-sm">{t("canvas.moveBot", { name: dragged!.bot.name, team: label })}</div>}
-            {block.total === 0 && <p className="absolute flex items-center justify-center rounded-xl border border-dashed border-hairline/70 px-4 text-center text-[12px] leading-4 text-ink-secondary" style={{ left: 12, top: 44, width: block.w - 24, height: CARD_H }}>{t("canvas.dropHere")}</p>}
+            {block.total === 0 && <p className="absolute flex items-center justify-center rounded-xl border border-dashed border-hairline/70 px-4 text-center text-[12px] leading-4 text-ink-secondary" style={{ left: PAD, top: HEAD_H, right: PAD, bottom: PAD }}>{t("canvas.dropHere")}</p>}
             {block.bots.map((placed) => (
               <div key={placed.bot.id} className="absolute z-[15]" style={{ left: placed.x - block.x, top: placed.y - block.y, width: placed.w, height: placed.h }}>
                 {insertion?.botId === placed.bot.id && <div className={cn("pointer-events-none absolute inset-x-1 h-0.5 rounded bg-accent", insertion.after ? "-bottom-[9px]" : "-top-[9px]")} />}

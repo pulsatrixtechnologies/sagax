@@ -84,9 +84,9 @@ function ProfileMobileTeam({ sectionKey, count, teamName, chart, onHandoffs, chi
   const section = chart.sections.find((item) => item.key === sectionKey);
   const computer = chart.teamComputers && Object.hasOwn(chart.teamComputers, sectionKey) ? chart.teamComputers[sectionKey] : undefined;
   return (
-    <div data-team-key={sectionKey} data-team-depth={section?.depth ?? 0} className="[&_h3]:shrink">
+    <div data-team-key={sectionKey} data-team-depth={section?.depth ?? 0} className="[&_h3]:shrink [&_h3]:whitespace-normal [&_h3]:[overflow-wrap:anywhere]">
       <ProfileCard groupId={sectionKey || "unassigned"} title={`${teamName} · ${count}`} accessory={
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 max-w-1/2 shrink-0 items-center gap-1">
           {computer && chart.onTeamComputer && <button type="button" aria-label={t("canvas.teamComputer", { team: teamName, name: computer.name })}
             title={`${computer.name}${computer.state ? ` · ${computer.state}` : ""}`} onClick={() => chart.onTeamComputer?.(sectionKey)}
             className="flex min-w-0 items-center gap-1 rounded-md px-1 py-1 text-[11px] text-ink-secondary hover:bg-control hover:text-ink">
@@ -211,7 +211,7 @@ export function TeamMapMobile({ layout, pairs, bots, query, selectedBotId, onSel
               </div>
             ))}
             <div className="rounded-2xl border border-hairline/40 bg-panel p-2">
-              <div className="flex h-9 items-center gap-2 px-2 text-[13px]"><span className="min-w-0 flex-1 truncate font-medium text-ink">{teamName(block.key)}</span>
+              <div className="flex min-h-9 items-center gap-2 px-2 text-[13px]"><span className="min-w-0 flex-1 [overflow-wrap:anywhere] font-medium text-ink">{teamName(block.key)}</span>
                 <span className="flex items-center gap-1.5 text-[11px] text-ink-secondary">
                   {block.ordered.filter((bot) => orgState(bot) === "working").length > 0 && <span className="flex items-center gap-1"><span className="size-1.5 rounded-full bg-success" />{block.ordered.filter((bot) => orgState(bot) === "working").length}</span>}
                   {block.ordered.filter((bot) => orgState(bot) === "waiting").length > 0 && <span className="flex items-center gap-1"><span className="size-1.5 rounded-full bg-warning" />{block.ordered.filter((bot) => orgState(bot) === "waiting").length}</span>}

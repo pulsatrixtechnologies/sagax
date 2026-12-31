@@ -42,6 +42,7 @@ export function usePageSync(visible: boolean) {
       if (current !== ticket.current) return;
       setStatus(next);
       setReadError("");
+      return next;
     } catch (cause) {
       if (current !== ticket.current) return;
       setReadError(failure(cause instanceof ApiError ? cause.body?.code : "network_error"));
@@ -69,10 +70,15 @@ export function usePageSync(visible: boolean) {
       return true;
     } catch (cause) {
       const stale = cause instanceof ApiError && cause.status === 409;
-      setProblem(failure(stale ? "stale_choice" : cause instanceof ApiError ? cause.body?.code : "network_error"));
       if (stale) {
+        // The route also uses 409 when GitHub refuses a request. Prefer the
+        // per-page explanation when the job recorded one.
         writing.current = false;
-        await refresh();
+        const next = await refresh();
+        const state = next?.states[path.split("/")[1]];
+        setProblem(state?.error || state?.state === "busy" ? "" : failure("stale_choice"));
+      } else {
+        setProblem(failure(cause instanceof ApiError ? cause.body?.code : "network_error"));
       }
       return false;
     } finally {

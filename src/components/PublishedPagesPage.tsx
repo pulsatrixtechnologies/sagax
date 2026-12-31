@@ -109,7 +109,7 @@ function PageTile({ id, sample, title, hint, line, src, drawing, openLabel, onOp
           <span data-page-tile-title className="block truncate text-[13.5px] font-medium leading-5 text-ink">{title}</span>
           <span data-page-tile-line className="block truncate text-[12px] leading-[18px] text-ink-secondary">{line}</span>
         </div>
-        <RowMenu kind="page-tile" menu={{ name: title, items: menu }} />
+        <RowMenu fit={!sample} kind="page-tile" menu={{ name: title, items: menu }} />
       </div>
     </li>
   );
@@ -144,7 +144,7 @@ function OwnTile({ page, bot, look, library, sync, compare, menuOnly, onOpen: op
       <PageMenuItem icon={Trash2} danger data-page-tile-action="delete" onClick={pick(() => onManage("delete"))}>{t("pages.delete")}</PageMenuItem>
     </>;
   };
-  if (menuOnly) return <RowMenu kind="sync-page" menu={{ name: page.title, items }} />;
+  if (menuOnly) return <RowMenu fit kind="sync-page" menu={{ name: page.title, items }} />;
   return (
     <PageTile
       id={page.id}
@@ -328,6 +328,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
   };
   const choose = (id: string) => {
     setSyncId(id);
+    if (!syncId) return;
     requestAnimationFrame(() => {
       const detail = mainRef.current?.querySelector<HTMLElement>("[data-sync-detail]");
       detail?.focus({ preventScroll: true });

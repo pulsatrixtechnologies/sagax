@@ -33,11 +33,21 @@ let storeDispatch = dispatch;
 let myPages: unknown[] = [];
 let samples: unknown[] = [];
 let listBarrier: Promise<void> | undefined;
+let conflict: Record<string, unknown> | undefined;
 let storeConfig: unknown = null;
 
 vi.mock("@/state/store", () => ({
   api: vi.fn(async (path: string, init?: RequestInit) => {
     calls.push({ path, init });
+    if (path.startsWith("/api/pages/sync")) {
+      if (path.endsWith("/resolve")) throw new ApiError("Changed", 409);
+      return {
+        repository: "example/pages", pages: { livePage01: { synced: true, includeRecords: false } },
+        states: Object.fromEntries((myPages as Array<{ id: string }>).map(({ id }) =>
+          [id, { state: conflict?.pageId === id ? "conflict" : "local", error: null }])),
+        conflicts: conflict ? [conflict] : [],
+      };
+    }
     if (path === "/api/pages/policy") return { linkSharing: true, readerComments: true };
     if (path === "/api/pages/samples") return { samples };
     // the list asks for the one catalogue (D-20261209-036): former artifacts come in it
@@ -92,6 +102,7 @@ let root: Root | null = null;
 let host: HTMLElement;
 
 beforeEach(() => {
+  conflict = undefined;
   calls.length = 0;
   dispatch.mockClear();
   storeDispatch = vi.fn((...args: unknown[]) => dispatch(...args));
@@ -135,6 +146,50 @@ const live = () => page("livePage01");
 const draft = () => page("draftPage1", { status: "draft", currentVersion: null, updatedAt: Date.UTC(2026, 10, 20, 15), versions: [{ n: 3, kind: "html", title: "Draft", createdAt: 1, state: "proposed", bytes: 10, botId: "bot1" }] });
 
 describe("the published pages page", () => {
+  it("compares both versions from a page menu and shows a stale choice instead of success", async () => {
+    myPages = [draft(), live()];
+    conflict = { pageId: live().id, folder: "guide", path: "page.md", revision: "v1", local: "Start at 15", remote: "Start at 16" };
+    await mount();
+    const menu = await more(host.querySelector('[data-page-app="livePage01"]')!);
+    const switches = menu.querySelectorAll('[role="switch"]');
+    expect(switches).toHaveLength(2);
+    expect(switches[1].getAttribute("aria-checked")).toBe("false");
+    await click(switches[1]);
+    expect(calls).toContainEqual(expect.objectContaining({ path: "/api/pages/sync/livePage01",
+      init: expect.objectContaining({ method: "PATCH", body: JSON.stringify({ includeRecords: true }) }) }));
+    await click([...menu.querySelectorAll("button")].find(node => node.textContent === "Compare versions")!);
+    const detail = host.querySelector("[data-sync-detail]")!;
+    expect(detail.querySelector("h2")?.textContent).toBe(live().title);
+    expect([...detail.querySelectorAll("pre")].map(pre => pre.textContent)).toEqual(["Start at 15", "Start at 16"]);
+    expect([...detail.querySelectorAll("mark")].map(mark => mark.textContent)).toEqual(["5", "6"]);
+    await click([...detail.querySelectorAll("button")].find(node => node.textContent === "Keep GitHub")!);
+    const resolution = calls.find(call => call.path.endsWith("/resolve"))!;
+    expect(resolution.path).toBe("/api/pages/sync/livePage01/resolve");
+    expect(JSON.parse(String(resolution.init?.body))).toEqual({ revision: "v1", path: "page.md", side: "remote" });
+    expect(host.querySelector("[role=alert]")?.textContent).toContain("The page changed");
+    expect(host.querySelector("[data-sync-detail]")?.textContent).not.toContain("Synced");
+  });
+
+  it("explains what keeping a deleted file or empty records does before choosing", async () => {
+    myPages = [live()];
+    conflict = { pageId: live().id, folder: "guide", path: "records.json", revision: "v2", local: '{"rows":{"one":1}}', remote: null };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const detail = host.querySelector("[data-sync-detail]")!;
+    expect(detail.textContent).toContain("Recreate the file on GitHub");
+    expect(detail.textContent).toContain("Keep deletion");
+    expect(detail.textContent).toContain("clears this page’s shared data");
+    conflict = { ...conflict, remote: '{"rows":{}}' };
+    act(() => publishLiveFrame(pageVersionChanged(live().id, 4, true)));
+    await flush();
+    expect(detail.textContent).toContain("Keep GitHub");
+    expect(detail.textContent).toContain("clears this page’s shared data");
+    conflict = { ...conflict, path: "page.md", remote: null };
+    act(() => publishLiveFrame(pageVersionChanged(live().id, 5, true)));
+    await flush();
+    expect(detail.textContent).toContain("empty, unpublished version");
+  });
+
   it("is a full page: a back arrow that returns to the conversation, the title, then its two sections", async () => {
     await mount();
     const header = host.querySelector("[data-published-pages-header]")!;
@@ -348,7 +403,7 @@ describe("the published pages page", () => {
     await mount();
     const card = host.querySelector('[data-page-app="draftPage1"]')!;
     const menu = await more(card);
-    expect([...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Share…", "Manage", "Delete"]);
+    expect([...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Share…", "Manage", "Compare versions", "Delete"]);
     // Open, like a press on the card, opens the app in place of the list
     await click(menu.querySelector('[data-page-tile-action="open"]'));
     expect(host.querySelector('[data-my-apps-open-app="draftPage1"] [data-page-surface="draftPage1"]')).not.toBeNull();
@@ -560,7 +615,7 @@ describe("the published pages page", () => {
       const line = () => card.querySelector("[data-page-tile-line]")!.textContent;
       expect(line()).not.toMatch(/Installed on this computer/);
       const menu = await more(card);
-      expect([...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Share…", "Manage", "Install on this computer", "Delete"]);
+      expect([...menu.querySelectorAll("[role=menuitem]")].map((item) => item.textContent)).toEqual(["Open", "Share…", "Manage", "Install on this computer", "Compare versions", "Delete"]);
       await click(menu.querySelector('[data-page-tile-action="install"]'));
       expect(asked).toEqual(["install draftPage1 Page draftPage1"]);
       expect(line()).toMatch(/Installed on this computer/);

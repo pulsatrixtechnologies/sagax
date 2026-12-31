@@ -26,7 +26,7 @@ import { t } from "@/lib/i18n";
 import { shellTopbar } from "@/lib/shell-facts";
 import { AnchoredMenu, useAnchoredDismiss } from "./AnchoredMenu";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
-import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider } from "./menu-look";
+import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider, useMenuInWindow, type MenuPoint } from "./menu-look";
 import { SEGMENT_ITEM, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from "./SegmentedChoice";
 import { Switch } from "./SettingsPrimitives";
 
@@ -509,23 +509,34 @@ export type RowMenuSpec = { name: string; items: (close: () => void) => ReactNod
  * (CIRCLE_BUTTON) and the menu is anchored (AnchoredMenu): drawn over the page, never clipped, kept 8px inside the
  * window, so it stays on screen at 390px. `kind` names the data attribute the tests find it by (`data-<kind>-more`).
  */
-export function RowMenu({ kind, menu }: { kind: string; menu: RowMenuSpec }) {
+export function RowMenu({ kind, menu, fit = false }: { kind: string; menu: RowMenuSpec; fit?: boolean }) {
   const framed = useProfileLook();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const anchored = useRef<HTMLDivElement>(null);
-  const close = () => setOpen(false);
+  const [point, setPoint] = useState<MenuPoint>();
+  useMenuInWindow(anchored, !framed && open && point);
+  const close = () => {
+    if (fit && anchored.current?.contains(document.activeElement)) root.current?.querySelector("button")?.focus({ preventScroll: true });
+    setOpen(false);
+  };
   useAnchoredDismiss(open, root, anchored, close);
   return (
     <div ref={root} className="relative">
       <button type="button" {...{ [`data-${kind}-more`]: "" }} aria-haspopup="menu" aria-expanded={open} aria-label={t("myDevices.more", { name: menu.name })}
-        onClick={() => setOpen((value) => !value)}
+        onClick={event => {
+          if (fit && !open) {
+            const { right, bottom } = event.currentTarget.getBoundingClientRect();
+            setPoint({ left: right, top: bottom + 4, right: true });
+          }
+          setOpen(value => !value);
+        }}
         className={framed ? cn(CIRCLE_BUTTON, "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60", open && "bg-circle-hover") : ROW_MENU_BUTTON}>
         <MoreHorizontal {...(framed ? CIRCLE_ICON : { size: 16 })} aria-hidden="true" />
       </button>
       {open && (framed
         ? <AnchoredMenu anchor={root} menuRef={anchored} role="menu" aria-label={menu.name} className={cn(MENU_SURFACE, MENU_FIT_ROW)}>{menu.items(close)}</AnchoredMenu>
-        : <div role="menu" className={cn(PAGE_MENU, MENU_FIT_ROW)}>{menu.items(close)}</div>)}
+        : <div ref={anchored} role="menu" aria-label={menu.name} className={cn(fit ? [MENU_SURFACE, "fixed z-40 max-h-[calc(100dvh-16px)] overflow-y-auto"] : PAGE_MENU, MENU_FIT_ROW)}>{menu.items(close)}</div>)}
     </div>
   );
 }

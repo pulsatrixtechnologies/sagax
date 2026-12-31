@@ -101,7 +101,7 @@ function PageList({ sync, pages, selected, select, menu }: Omit<Props, "back">) 
     {!pages.length ? <PageEmpty>{t("pageSync.none")}</PageEmpty> : <>
       <ul className="-mx-2 divide-y divide-hairline">{pages.map(page => {
         const { state } = status.states[page.id];
-        return <li className={PAGE_ROW + (selected === page.id ? " bg-raised" : "")} key={page.id}>
+        return <li className={PAGE_ROW + (selected === page.id ? " bg-ink/10" : "")} key={page.id}>
           <button className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left" aria-current={selected === page.id} onClick={() => select(page.id)}>
             <FileText size={16} className="shrink-0" />
             <span className="min-w-0"><strong className="block truncate" title={page.title}>{page.title}</strong>
@@ -142,7 +142,8 @@ export function PageSyncView(props: Props) {
   const { status } = sync;
   const root = useRef<HTMLDivElement>(null);
   const pages = props.pages.filter(page => status && Object.hasOwn(status.states, page.id));
-  const current = pages.find(page => page.id === selected) ?? pages[0];
+  const current = pages.find(page => page.id === selected)
+    ?? pages.find(page => status?.states[page.id].state === "conflict") ?? pages[0];
   useEffect(() => {
     if (current && current.id !== selected) props.select(current.id);
   }, [current, selected, props.select]);

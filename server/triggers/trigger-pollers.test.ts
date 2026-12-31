@@ -258,6 +258,23 @@ END:VCALENDAR</cal:calendar-data></d:prop></d:propstat></d:response></d:multista
     expect(h.outputs()).not.toContain(Buffer.from(`me:${PASSWORD}`).toString("base64"));
   });
 
+  // Only the reading of a meeting's invitation refuses these (server/meetings/meeting-invitation.test.ts).
+  it.each([
+    ["a partial CalDAV answer", "caldav", (body: string) => `<d:multistatus xmlns:d="DAV:"><d:response><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response><d:response><c:calendar-data>${body}</c:calendar-data></d:response></d:multistatus>`],
+    ["a calendar with no end", "ics", (body: string) => body.replace("END:VCALENDAR", "")],
+    ["a calendar of cancellations", "ics", (body: string) => body.replace("BEGIN:VCALENDAR", "BEGIN:VCALENDAR\r\nMETHOD:CANCEL")],
+    ["a time zone it does not know", "ics", (body: string) => body.replace("DTSTART:20261016T140000Z", "DTSTART;TZID=Elsewhere:20261016T140000")],
+    ["a rule it reads in part", "ics", (body: string) => body.replace("SUMMARY", "RRULE:FREQ=MONTHLY;BYDAY=3FR\r\nSUMMARY")],
+  ] as const)("still wakes the routine on %s", async (_, kind, change) => {
+    const body = ["BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:standup-1", "DTSTART:20261016T140000Z", "SUMMARY:Daily standup", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+    const h = harness({ url: ICS_LINK, password: PASSWORD }, async () => ({ status: kind === "ics" ? 200 : 207, text: change(body) }));
+    const poller: Record<string, string | number> = kind === "ics" ? { kind, leadMinutes: 15 } : { kind, leadMinutes: 15, url: "https://dav.example.com/cal/me/work/", username: "me" };
+    const { webhook } = h.manager.create({ name: "Cal", prompt: "", botId: "b1", source: { type: "calendar", events: [], filters: {}, poller } });
+    expect(await h.pollers.poll(webhook.id)).toMatchObject({ state: "ok" });
+    expect(h.queued).toHaveLength(1);
+    expect(h.queued[0]!.prompt).toContain("Daily standup");
+  });
+
   it("maps a refused calendar sign-in to a code after three failed reads", async () => {
     const h = harness({ url: ICS_LINK }, async () => ({ status: 401, text: `denied ${ICS_LINK}` }));
     const { webhook } = h.manager.create({ name: "Cal", prompt: "", botId: "b1", source: { type: "calendar", events: [], filters: {}, poller: { kind: "ics" } } });

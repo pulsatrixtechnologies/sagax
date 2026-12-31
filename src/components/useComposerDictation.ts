@@ -19,6 +19,8 @@ import { LiveTranscriber } from "@/lib/voice-mode/stt-stream";
 import { voiceErrorNote } from "@/lib/voice-mode/failure";
 import { openPreferredMicrophone } from "@/lib/audio-input";
 import { readDictationLanguage } from "@/lib/composer-voice";
+import { readVoiceModeSettings } from "@/lib/voice-mode/settings";
+import { heardLanguage, stripUploadFillers } from "../../shared/voice-mode";
 
 export type DictationPhase = "idle" | "recording" | "processing";
 
@@ -28,6 +30,12 @@ export const DICTATION_FINAL_TIMEOUT_MS = 1_500;
 
 interface Microphone {
   stop: () => void;
+}
+
+/** The browser's locale is left out on purpose: French there says nothing of
+ * the words said, and it would erase "heu" in Catalan or "hum" in English. */
+function dictatedWords(text: string, language: string | undefined): string {
+  return readVoiceModeSettings().removeFillers === false ? text : stripUploadFillers(text, language);
 }
 
 /** Opens the microphone: 16 kHz frames for xAI (`onFrame`), loudness for the bars. */
@@ -161,7 +169,7 @@ export function useComposerDictation({
       return;
     }
     const offTranscript = bridge.onSpeechTranscript((line) => {
-      if (typeof line.text === "string" && !discard.current) editRef.current(joinDictated(base.current, line.text));
+      if (typeof line.text === "string" && !discard.current) editRef.current(joinDictated(base.current, dictatedWords(line.text, heardLanguage({ announced: line.language }))));
     });
     const offEnd = bridge.onSpeechEnd(({ code, reason }) => {
       closeMic();
@@ -220,7 +228,10 @@ export function useComposerDictation({
     }
     // the ears open while the microphone does: the frames heard before the
     // socket is ready wait in the utterance and go out once it is
-    const transcriber = new LiveTranscriber({ botId, language: () => readDictationLanguage(), threadId: () => threadId, finalTimeoutMs: DICTATION_FINAL_TIMEOUT_MS });
+    const transcriber = new LiveTranscriber({
+      botId, language: readDictationLanguage, threadId: () => threadId, finalTimeoutMs: DICTATION_FINAL_TIMEOUT_MS,
+      dictation: (text, announced) => dictatedWords(text, heardLanguage({ picked: readDictationLanguage(), announced })),
+    });
     ears.current = transcriber;
     transcriber.onPartial((heard) => {
       if (!discard.current && ears.current === transcriber) editRef.current(joinDictated(base.current, heard));

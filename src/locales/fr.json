@@ -15110,6 +15110,8 @@
   "voiceProviders.testFailed": "Le test de la voix n'a pas joué : {error}",
   "voiceProviders.none": "Ajoute une clé dans Fournisseurs, ou utilise une voix installée, pour choisir qui parle et qui écoute.",
   "voiceProviders.fallbackNote": "Seuls les fournisseurs dont tu as une clé sont proposés. Si l'un échoue ou atteint sa limite, un autre que tu as prend le relais tout seul, et l'onglet Événements de la conversation l'indique.",
+  "voiceProviders.removeFillers": "Dictée sans mots de remplissage",
+  "voiceProviders.removeFillersHelp": "Retire les hésitations comme « euh » de la dictée. Certains mots, comme « um » ou « heu », ne sont retirés que si la langue de la dictée est choisie ou connue. Pour la choisir, ouvre Options de voix à côté du bouton du micro.",
   "voiceMode.keyLineProvider": "Voix : {provider} avec {key}",
   "voiceProviders.localDefault": "Par défaut",
   "voiceProviders.namedDefault": "{voice} (par défaut)",

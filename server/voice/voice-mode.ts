@@ -1256,7 +1256,9 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     usageFor(used)(usageModel(provider, "stt"), audio.byteLength);
     for (const [name, value] of Object.entries(keyHeaders(used, skipped))) res.setHeader(name, value);
     const spoken = heardLanguage({ picked: language, locale, announced: heard.language });
-    return json(res, 200, { text: stripUploadFillers(heard.text, spoken), ...transcriptWords(heard.words), key: voiceKeyRef(used), ...(skipped.length ? { skipped } : {}) });
+    const requested = url.searchParams.get("removeFillers");
+    const remove = requested === "0" || requested === "1" ? requested === "1" : cleanVoiceModeSettings(preference).removeFillers !== false;
+    return json(res, 200, { text: remove ? stripUploadFillers(heard.text, spoken) : heard.text, ...transcriptWords(heard.words), key: voiceKeyRef(used), ...(skipped.length ? { skipped } : {}) });
   } catch (error) {
     return json(res, 502, failed(action, error));
   }

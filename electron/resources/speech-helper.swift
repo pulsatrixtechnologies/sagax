@@ -1,6 +1,6 @@
 // Native macOS speech-to-text helper. Streams NDJSON lines to stdout:
-//   {"partial":true,"text":"…"}   while recognizing
-//   {"partial":false,"text":"…"}  final result, then exit 0
+//   {"partial":true,"text":"…","language":"fr-CA"}   while recognizing
+//   {"partial":false,"text":"…","language":"fr-CA"}  final result, then exit 0
 //   {"error":"…"}                 then exit 1
 // Runs until the final result or a per-session stop marker. Launched by
 // electron/speech.mjs as this background app bundle so macOS can resolve the
@@ -202,6 +202,9 @@ SFSpeechRecognizer.requestAuthorization { status in
       .first(where: { $0.isAvailable })
   else { fail("recognizer-unavailable") }
 
+  // the one language this recognizer writes, for the words that depend on it
+  let language = recognizer.locale.identifier.replacingOccurrences(of: "_", with: "-")
+
   let request = SFSpeechAudioBufferRecognitionRequest()
   request.shouldReportPartialResults = true
   if recognizer.supportsOnDeviceRecognition {
@@ -246,7 +249,7 @@ SFSpeechRecognizer.requestAuthorization { status in
     if let result = result {
       let text = result.bestTranscription.formattedString
       endpointer?.saw(text)
-      emit(["partial": !result.isFinal, "text": text])
+      emit(["partial": !result.isFinal, "text": text, "language": language])
       if result.isFinal { exit(0) }
     }
     if let error {

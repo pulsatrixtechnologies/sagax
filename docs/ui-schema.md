@@ -304,7 +304,14 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `work.library.pages` | `library.pages` | `palette.typed.pages` | no | yes | 78, 46, 40, 32 | 28 x 28 | 1440 x 900 |
 | `work.library.chats` | `library.chats` | `sidebar.places.conversations` | no | yes | 144, 46, 92, 32 | 28 x 28 | 1440 x 900 |
 | `work.library.scheduled` | `library.scheduled` | `sidebar.places.scheduled` | no | yes | 262, 46, 48, 32 | 28 x 28 | 1440 x 900 |
-| `work.library.make` | `library.make` | `library.makeNew` | no | yes | 0, 108, 956, 134 | 28 x 28 | 1440 x 900 |
+| `work.library.syncEntry` | `library.syncEntry` | `pageSync.title` | no | yes | 0, 108, 108, 36 | 28 x 28 | 1440 x 900 |
+| `work.library.syncRepo` | `library.syncRepo` | `pageSync.repository` | no | yes | 0, 114, 1120, 83 | 28 x 28 | 1440 x 900 |
+| `work.library.syncList` | `library.syncList` | `pageSync.mine` | no | yes | 0, 213, 1120, 546 | 28 x 28 | 1440 x 900 |
+| `work.library.syncDetail` | `library.syncDetail` | `pageSync.compare` | no | yes | 363, 213, 757, 381 | 28 x 28 | 1440 x 900 |
+| `work.library.syncOptions` | `library.syncOptions` | `pageSync.menu` | no | yes | 363, 609, 757, 150 | 28 x 28 | 1440 x 900 |
+| `work.library.syncPage` | `library.syncPage` | `pageSync.sync` | no | yes | 384, 630, 715, 32 | 28 x 28 | 1440 x 900 |
+| `work.library.syncRecords` | `library.syncRecords` | `pageSync.records` | no | yes | 384, 674, 715, 32 | 28 x 28 | 1440 x 900 |
+| `work.library.make` | `library.make` | `library.makeNew` | no | yes | 0, 176, 956, 134 | 28 x 28 | 1440 x 900 |
 | `work.teamMenu.create` | `teamMenu.create` | `team.create` | no | yes | 6, 6, 214, 32 | 28 x 28 | 1440 x 900 |
 | `work.teamMenu.import` | `teamMenu.import` | `pluginTeam.menu` | no | yes | 6, 40, 214, 32 | 28 x 28 | 1440 x 900 |
 | `work.teamMenu.computer` | `teamMenu.computer` | `teamMap.unattendedComputer` | no | yes | 6, 74, 214, 32 | 28 x 28 | 1440 x 900 |

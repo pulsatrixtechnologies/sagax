@@ -11,9 +11,12 @@ export async function handlePageSync(deps: PublishedPageRouteDeps, ctx: ExtrasCo
   if (!owner && deps.pages.organizationServer()) return json(res, 403, { code: "person_only", error: "Sign in to manage pages." });
   const person = owner || "local";
   const [, id, resolve] = syncRoute;
-  const status = () => json(res, 200, sync.status(person));
+  const status = async () => json(res, 200, await sync.screen(person));
   const invalid = () => json(res, 400, { code: "bad_request", error: "Invalid sync settings." });
   if (!id && method === "GET") return status();
+  if (id === "retry" && !resolve && method === "POST") {
+    return await sync.retry(person) ? status() : json(res, 429, { code: "retry_busy", error: "Try again in a few seconds." });
+  }
   if (id && !resolve && method === "POST" && id === "all") {
     sync.settings.selectAll(person, sync.owned(person).map(page => page.id));
     return status();

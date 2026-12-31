@@ -27,7 +27,7 @@ import { focusFirstMenuItem, moveMenuFocus } from "@/lib/menu-keys";
 import { shellTopbar } from "@/lib/shell-facts";
 import { AnchoredMenu, useAnchoredDismiss } from "./AnchoredMenu";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
-import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider } from "./menu-look";
+import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider, useMenuInWindow, type MenuPoint } from "./menu-look";
 import { SEGMENT_ITEM, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from "./SegmentedChoice";
 import { Switch } from "./SettingsPrimitives";
 
@@ -512,20 +512,37 @@ export type RowMenuSpec = { name: string; items: (close: () => void) => ReactNod
  * (CIRCLE_BUTTON) and the menu is anchored (AnchoredMenu): drawn over the page, never clipped, kept 8px inside the
  * window, so it stays on screen at 390px. `kind` names the data attribute the tests find it by (`data-<kind>-more`).
  */
-export function RowMenu({ kind, menu, manageFocus = false }: { kind: string; menu: RowMenuSpec; manageFocus?: boolean }) {
+export function RowMenu({ kind, menu, fit = false, manageFocus = false }: { kind: string; menu: RowMenuSpec; fit?: boolean; manageFocus?: boolean }) {
   const framed = useProfileLook();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const anchored = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const [point, setPoint] = useState<MenuPoint>();
+  useMenuInWindow(anchored, !framed && open && point);
   useEffect(() => {
     if (open && manageFocus) focusFirstMenuItem(anchored.current);
   }, [open, manageFocus]);
   const close = () => {
-    if (manageFocus) trigger.current?.focus({ preventScroll: true });
+    if (manageFocus || (fit && anchored.current?.contains(document.activeElement))) trigger.current?.focus({ preventScroll: true });
     setOpen(false);
   };
   useAnchoredDismiss(open, root, anchored, close);
+  const place = () => {
+    const box = root.current?.querySelector("button")?.getBoundingClientRect();
+    if (box) setPoint({ left: box.right, top: box.bottom + 4, right: true });
+  };
+  // A fixed menu follows its button when the page scrolls under it.
+  useEffect(() => {
+    if (!fit || !open) return;
+    const follow = (event: Event) => { if (!(event.target instanceof Node && anchored.current?.contains(event.target))) place(); };
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", follow);
+    return () => {
+      window.removeEventListener("scroll", follow, true);
+      window.removeEventListener("resize", follow);
+    };
+  }, [fit, open]);
   return (
     <div ref={root} className="relative" onKeyDown={(event) => {
       if (!manageFocus || !anchored.current) return;
@@ -536,13 +553,16 @@ export function RowMenu({ kind, menu, manageFocus = false }: { kind: string; men
       }
     }}>
       <button ref={trigger} type="button" {...{ [`data-${kind}-more`]: "" }} aria-haspopup="menu" aria-expanded={open} aria-label={t("myDevices.more", { name: menu.name })}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          if (fit && !open) place();
+          setOpen(value => !value);
+        }}
         className={framed ? cn(CIRCLE_BUTTON, "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60", open && "bg-circle-hover") : ROW_MENU_BUTTON}>
         <MoreHorizontal {...(framed ? CIRCLE_ICON : { size: 16 })} aria-hidden="true" />
       </button>
       {open && (framed
         ? <AnchoredMenu anchor={root} menuRef={anchored} role="menu" aria-label={menu.name} className={cn(MENU_SURFACE, MENU_FIT_ROW)}>{menu.items(close)}</AnchoredMenu>
-        : <div role="menu" className={cn(PAGE_MENU, MENU_FIT_ROW)}>{menu.items(close)}</div>)}
+        : <div ref={anchored} role="menu" aria-label={menu.name} className={cn(fit ? [MENU_SURFACE, "fixed z-40 max-h-[calc(100dvh-16px)] overflow-y-auto"] : PAGE_MENU, MENU_FIT_ROW)}>{menu.items(close)}</div>)}
     </div>
   );
 }

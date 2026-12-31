@@ -67,8 +67,11 @@ export function stepMovable(api: UiCustomizeApi, zoneId: ZoneId, id: string, del
 }
 
 /** Drag and drop inside one zone: the dragged item takes the place of the
- * one it is dropped on, within `slot` when the zone is drawn in several places. */
-export function movableDragProps(api: UiCustomizeApi, zoneId: ZoneId, id: string, slot?: readonly string[]) {
+ * one it is dropped on. `list` holds the ids drawn beside this one: a drop
+ * from that list ends here. Any other one also reaches the block around it,
+ * which holds the dragged item in its own list. `slot`, when the zone is drawn
+ * in several places, refuses a drop from outside it. */
+export function movableDragProps(api: UiCustomizeApi, zoneId: ZoneId, id: string, list?: readonly string[], slot?: readonly string[]) {
   return {
     draggable: true,
     onDragStart: (event: DragEvent) => {
@@ -93,7 +96,9 @@ export function movableDragProps(api: UiCustomizeApi, zoneId: ZoneId, id: string
         ? raw.slice(prefix.length)
         : (api.dragging?.zoneId === zoneId ? api.dragging.id : null);
       api.setDragging(null);
-      if (!fullFrom || fullFrom === id || (slot && !slot.includes(fullFrom))) return;
+      if (!fullFrom) return;
+      if (fullFrom === id || list?.includes(fullFrom)) event.stopPropagation();
+      if (fullFrom === id || (slot && !slot.includes(fullFrom))) return;
       const toIndex = api.draft.zones[zoneId].order.indexOf(id);
       if (toIndex < 0) return;
       api.move(zoneId, fullFrom, toIndex);
@@ -148,6 +153,8 @@ export function UiMovable({
   const phase = jigglePhase(api.draft.zones[zoneId].order.indexOf(id));
 
   const onKeyDown = (event: ReactKeyboardEvent) => {
+    // an element inside this one already took the step
+    if (event.defaultPrevented) return;
     if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
       event.preventDefault();
       stepMovable(api, zoneId, id, -1, slot ?? list);
@@ -161,7 +168,7 @@ export function UiMovable({
 
   const moves = !slot || slot.length > 1;
   const moveProps = moves
-    ? { tabIndex: 0, role: "button", "aria-grabbed": grabbed, onKeyDown, ...movableDragProps(api, zoneId, id, slot) } as const
+    ? { tabIndex: 0, role: "button", "aria-grabbed": grabbed, onKeyDown, ...movableDragProps(api, zoneId, id, slot ?? list, slot) } as const
     : { role: "group" } as const;
 
   return (

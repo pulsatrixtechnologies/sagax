@@ -43,7 +43,10 @@ export const boxes = {
   library: {
     search: [716, 3, 240, 28], view: [792, 48, 56, 28], create: [860, 48, 96, 28],
     recents: [0, 46, 52, 32], pages: [78, 46, 40, 32], chats: [144, 46, 92, 32], scheduled: [262, 46, 48, 32],
-    make: [0, 108, 956, 134],
+    syncEntry: [0, 108, 108, 36], make: [0, 176, 956, 134],
+    syncRepo: [0, 114, 1120, 83], syncList: [0, 213, 1120, 546],
+    syncDetail: [363, 213, 757, 381], syncOptions: [363, 609, 757, 150],
+    syncPage: [384, 630, 715, 32], syncRecords: [384, 674, 715, 32],
   },
   conversationHeader: {
     historyArrows: [20, 10, 76, 36],

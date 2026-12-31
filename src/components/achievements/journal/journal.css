@@ -31,6 +31,10 @@
   outline-offset: -3px;
 }
 
+.achievement-journal-rail [data-ui-movable-body] [data-achievement-filter-reset] {
+  visibility: visible;
+}
+
 @container profile (min-width: 800px) {
   .achievement-controls { min-height: 38px; justify-content: center; }
   .achievement-journal-rail [data-achievement-filter-reset] { align-self: center; }
@@ -46,7 +50,7 @@
     flex-wrap: wrap;
   }
 
-  .achievement-journal-rail [data-page-search] { flex: 1 1 150px; }
+  .achievement-journal-rail > [data-ui-movable] > [data-page-search] { flex: 1 1 150px; }
   .achievement-journal-rail [data-page-segment] { width: auto; }
   .achievement-journal-rail label:has(select) { width: 165px; }
   .achievement-journal-rail label:has(select) > span,

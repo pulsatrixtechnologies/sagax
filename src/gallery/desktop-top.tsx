@@ -57,6 +57,13 @@ if (params.has("greeting")) {
   bot.messages = [];
   delete bot.activeLeafId;
 }
+if (params.has("longThread")) {
+  bot.messages = Array.from({ length: 16 }, (_, i) => ({
+    id: "long"+i, ...(i ? { parentId: "long"+(i - 1) } : {}), role: i % 2 ? "bot" : "user", kind: "text",
+    text: i % 2 ? "The six coastal studies are framed. The two forest prints still need labels, and the west wall has room for both." : "Which prints are ready?", at: at + i * 1000,
+  }));
+  bot.activeLeafId = "long15";
+}
 if (params.has("active")) {
   bot.visibility = { people: ["demo"] };
   const callState: CallState = { phase: "listening", muted: false, botBusy: false, botAudible: false, ducked: false, duplex: false, backgroundWork: false };

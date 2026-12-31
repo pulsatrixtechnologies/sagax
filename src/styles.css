@@ -3084,6 +3084,10 @@
   position: relative;
   flex: none;
   background: var(--color-sidebar);
+}
+/* A header on several rows in Customize sits on the light chat ground
+   (#9989), so it keeps the page's inks. The Claude layout is #11450. */
+[data-skin="pulsatrix-light"] .content-topbar:where(:not([data-title-second-row]), [data-interface-layout="claude"] *) {
   --color-ink: var(--color-sidebar-ink);
   --color-ink-secondary: var(--color-sidebar-ink-secondary);
   --color-ink-tertiary: var(--color-sidebar-ink-secondary);
@@ -4297,19 +4301,25 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
      cross; 10px leaves a few pixels between them. */
   row-gap: 10px;
   height: auto;
-  background: var(--color-app);
 }
-[data-skin="pulsatrix-light"][data-ui-customize="1"]:not([data-interface-layout="claude"]) .content-topbar[data-chat-header-bar] {
-  background: var(--color-sidebar);
+/* The ground is opaque, so no bubble shows through. A layout's own ground
+   wins over it, and so does a skin's own band when the title is hidden. */
+[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row],
+[data-chat-header-bar]:where([data-ui-customize="1"] :not(:has([data-ui-movable="title"]))) {
+  background: var(--color-app);
 }
 /* Reduced motion gives every property a brief transition: the bar's rows and
    the margin that takes them back must change in the same frame. */
 .content-topbar[data-chat-header-bar] {
   transition-property: none;
 }
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-customize="1"] [data-chat-header-bar] * { transition-property: none; }
+}
 [data-ui-customize="1"] [data-transcript-viewport] > [role="log"] {
   min-height: calc(100% + var(--header-extra-rows, 0px));
   border-top: var(--header-extra-rows, 0px) solid transparent;
+  transition-property: none;
 }
 /* The Dots mascot is drawn 8px above its title, so the shared gap still
    lands it on the controls' outline. */

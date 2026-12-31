@@ -150,15 +150,15 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
     }
   }, 60000);
 
-  async function openCustomize(page: Page, hidden: number, theme: string, locale: string) {
-    if (hidden) await page.addInitScript(zones => {
+  async function openCustomize(page: Page, hidden: number, theme: string, locale: string, extra = "") {
+    if (hidden === 7) await page.addInitScript(zones => {
       localStorage.setItem("sagax.uiLayout.v1", JSON.stringify({ version: 1, zones }));
     }, seven);
     const skin = theme === "dark" ? "pulsatrix" : "pulsatrix-light";
-    await loadGallery(page, `${base}&skin=${skin}&locale=${locale}`);
+    await loadGallery(page, `${base}&skin=${skin}&locale=${locale}${extra}`);
 
     const before = await page.evaluate(geometry);
-    await page.locator('[data-ui-movable="focusPins"]').first().click({ button: "right" });
+    await page.locator('[data-ui-movable="focusPins"], [data-ui-movable="plus"]').filter({ visible: true }).first().click({ button: "right" });
     await page.locator("[data-ui-customize-menu-action]").click();
     await page.locator("[data-ui-customize-toolbar]").waitFor();
     expect(await page.locator("[data-ui-customize-restore]").count()).toBe(hidden);
@@ -326,6 +326,68 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
       await page.close();
     }
   }, 60000);
+
+  // With reduced motion nothing else brings a jumped thread back to its end.
+  for (const layout of ["sagax", "grok", "claude", "dots"]) {
+    it(`keeps the reading place at 390 through five entries and exits: ${layout}`, async () => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+      try {
+        await loadGallery(page, `${base}&layout=${layout}&skin=pulsatrix-light&longThread`);
+        const thread = page.locator("[data-transcript-viewport]");
+        // At the end, a few lines above it, and in the middle.
+        for (const above of [0, 60, 200]) {
+          // The wheel event is what tells the thread that its reader left the end.
+          await thread.evaluate((node, above) => {
+            node.dispatchEvent(new WheelEvent("wheel", { deltaY: above ? -above : 1, bubbles: true }));
+            node.scrollTop = node.scrollHeight - node.clientHeight - above;
+          }, above);
+          await nextPaint(page);
+          const gap = () => thread.evaluate(node => Math.round(node.scrollHeight - node.clientHeight - node.scrollTop));
+          await expect.poll(gap).toBe(above);
+          for (let round = 1; round <= 5; round++) {
+            await page.locator('[data-ui-movable="focusPins"], [data-ui-movable="plus"]').filter({ visible: true }).first().click({ button: "right" });
+            await page.locator("[data-ui-customize-menu-action]").click();
+            await waitForOverlay(page);
+            await nextPaint(page);
+            await page.locator("[data-ui-customize-cancel]").click();
+            await nextPaint(page);
+            expect.soft(await gap(), `${layout}, ${above} px above the end, exit ${round}`).toBe(above);
+          }
+        }
+      } finally {
+        await page.close();
+      }
+    }, 60000);
+  }
+
+  // Pulsatrix Blue Light has a navy band. The rows sit on the chat ground, with the page's inks.
+  for (const layout of ["sagax", "grok", "dots"]) {
+    it(`keeps the header readable on its extra rows: ${layout}`, async () => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+      try {
+        await openCustomize(page, layout === "dots" ? 1 : 0, "light", "en", `&layout=${layout}`);
+        await nextPaint(page);
+        const low = await page.locator("[data-chat-header-bar][data-title-second-row]").evaluate(bar => {
+          const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+          const light = (color: string) => {
+            canvas.fillStyle = color;
+            canvas.fillRect(0, 0, 1, 1);
+            const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].map(v => v / 255)
+              .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+            return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+          };
+          const ground = light(getComputedStyle(bar).backgroundColor);
+          return ["pinRail", "threadReturn"].flatMap(id => [...bar.querySelectorAll(`[data-ui-movable="${id}"] > *`)]).map(node => {
+            const ink = light(getComputedStyle(node).color);
+            return { node: node.outerHTML.slice(0, 80), ratio: (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05) };
+          }).filter(item => item.ratio < 4.5);
+        });
+        expect(low).toEqual([]);
+      } finally {
+        await page.close();
+      }
+    }, 60000);
+  }
 
   it("leaves the home greeting above the editor uncovered", async () => {
     const page = await browser.newPage({ viewport: { width: 768, height: 844 }, reducedMotion: "reduce" });

@@ -88,6 +88,7 @@ function useChatHeaderFit({
   side: SideChat | undefined;
 }) {
   const normalHeight = useRef(CHAT_HEADER_BAR_PX);
+  const readAt = useRef(0);
   useLayoutEffect(() => {
     const element = headerRef.current;
     if (!element) return;
@@ -100,11 +101,23 @@ function useChatHeaderFit({
       const thread = element.parentElement?.querySelector("[data-transcript-viewport]");
       const before = parseFloat(element.style.marginBottom || "0");
       if (before === -extra) return;
-      const top = (thread?.scrollTop ?? 0) + Math.max(0, extra) - Math.max(0, -before);
+      // The bar loses its rows before its margin follows: the pane is then
+      // taller for a moment, and the browser pulls a thread near its end up.
+      // Start from the last place read, or those rows would count twice.
+      const now = thread?.scrollTop ?? 0;
+      const atEnd = !!thread && thread.scrollHeight - thread.clientHeight - now < 1;
+      const top = (atEnd ? Math.max(now, readAt.current) : now) + Math.max(0, extra) - Math.max(0, -before);
       element.style.marginBottom = extra ? `${-extra}px` : "";
       element.parentElement?.style.setProperty("--header-extra-rows", `${Math.max(0, extra)}px`);
-      if (thread) thread.scrollTop = top;
+      if (!thread) return;
+      thread.scrollTop = top;
+      readAt.current = thread.scrollTop;
     };
+    const column = element.parentElement;
+    const read = (event: Event) => {
+      if (event.target instanceof Element && event.target.matches("[data-transcript-viewport]")) readAt.current = event.target.scrollTop;
+    };
+    column?.addEventListener("scroll", read, { capture: true, passive: true });
     const publish = () => {
       const width = element.clientWidth;
       // #8498: at narrow widths the centered pill covered the right controls
@@ -162,7 +175,8 @@ function useChatHeaderFit({
       float();
     };
     publish();
-    if (typeof ResizeObserver === "undefined") return;
+    const stopReading = () => column?.removeEventListener("scroll", read, true);
+    if (typeof ResizeObserver === "undefined") return stopReading;
     // Moving the bar changes the observed header height. Publish outside
     // observer delivery so the resize cannot feed back into the same frame.
     let frame = 0;
@@ -171,6 +185,10 @@ function useChatHeaderFit({
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(publish);
     });
+    // The mode's styles arrive with this attribute. Measure at once: a pane
+    // seen lower for even one frame scrolls its thread (lib/bottom-follow.ts).
+    const mode = new MutationObserver(publish);
+    if (customizeActive) mode.observe(document.documentElement, { attributeFilter: ["data-ui-customize"] });
     observer.observe(element);
     if (start) observer.observe(start);
     const controls = controlsRef.current;
@@ -178,6 +196,8 @@ function useChatHeaderFit({
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      mode.disconnect();
+      stopReading();
       element.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
       element.removeAttribute("data-title-second-row");
       float(0);

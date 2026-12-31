@@ -47,6 +47,13 @@ async function loadGallery(page: Page, url: string) {
   await page.evaluate(() => document.fonts.ready);
 }
 
+// Let the preset's first layout and ResizeObserver updates reach the
+// screen before sampling the gallery's normal (non-Customize) geometry.
+async function nextPaint(page: Page) {
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() =>
+    requestAnimationFrame(() => resolve()))));
+}
+
 function geometry() {
   const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
   const header = rect("[data-chat-header-bar]");
@@ -263,6 +270,8 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
           localStorage.setItem("sagax.uiLayout.v1", JSON.stringify({ version: 1, zones }));
         }, seven);
         await loadGallery(page, base + "&layout=claude&longName");
+        await nextPaint(page);
+        if (out) await page.screenshot({ path: join(out, `under-row-${width}-before.png`), animations: "disabled" });
         const row = page.locator("[data-composer-under-row]");
         const before = await page.evaluate(geometry);
         const bounds = await row.boundingBox();
@@ -274,6 +283,9 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
         expect((await page.evaluate(geometry)).frames).toEqual(before.frames);
         await row.locator('[data-ui-movable-hide="bot"]').click({ timeout: 4000 });
         await page.locator('[data-ui-customize-restore="bot"]').click({ timeout: 4000 });
+        await page.locator("[data-ui-customize-cancel]").click();
+        expect(await row.boundingBox()).toEqual(bounds);
+        expect((await page.evaluate(geometry)).frames).toEqual(before.frames);
       } finally {
         await page.close();
       }
@@ -374,7 +386,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
               await page.waitForFunction(height =>
                 document.querySelector("[data-composer-box] textarea:not([aria-hidden])")!.clientHeight > height, empty);
             }
-            await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+            await nextPaint(page);
             const before = await page.evaluate(geometry);
             expect(before.frames.messages.length).toBeGreaterThan(0);
             const enter = async () => {
@@ -413,8 +425,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
             await loadGallery(page, `${base}&layout=${layout}&skin=${skin}&locale=${locale}`);
             const name = [layout, width, locale, theme].join("-");
             const snapshot = async (state: string) => {
-              await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() =>
-                requestAnimationFrame(() => resolve()))));
+              await nextPaint(page);
               if (out && state !== "exit") await page.screenshot({ path: join(out, name + "-" + state + ".png"), animations: "disabled" });
               return page.evaluate(geometry);
             };

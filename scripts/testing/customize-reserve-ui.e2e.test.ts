@@ -53,15 +53,17 @@ function geometry() {
   const dock = rect("[data-composer-dock]");
   const chrome = document.querySelector("[data-ui-customize-chrome]");
   const below = document.querySelector('[data-composer-drop="below"] span');
-  const frame = (selector: string) => {
-    const { x, y, width, height } = rect(selector);
-    return { x, y, width, height };
-  };
+  const bounds = ({ x, y, width, height }: DOMRect) => ({ x, y, width, height });
+  const frame = (selector: string) => bounds(rect(selector));
+  const messages = Array.from(document.querySelectorAll("[data-transcript-viewport] [data-chat-bubble]"),
+    node => bounds(node.getBoundingClientRect()));
+  const field = frame('[data-composer-box] textarea:not([aria-hidden])');
+
   const stack = chrome?.getBoundingClientRect();
   const account = frame("[data-icon-rail] > :last-child, [data-sidebar-foot]");
   const editor = frame("[data-composer-box]");
   return {
-    frames: { conversation: frame("[data-transcript-viewport]"), editor, column: frame("[data-sidebar]"), account },
+    frames: { messages, field, conversation: frame("[data-transcript-viewport]"), editor, column: frame("[data-sidebar]"), account },
     conversation: dock.top - header.bottom,
     bar: editor.y,
     account: account.y,
@@ -244,6 +246,83 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
                 return box.top >= tray.top && box.bottom <= tray.bottom;
               })).toBe(true);
             }
+          } finally {
+            await page.close();
+          }
+        }
+      }, 120000);
+    }
+  }
+
+  async function exerciseHide(page: Page) {
+    const actions = page.locator("[data-ui-movable-hide]").filter({ visible: true });
+    const items = await actions.evaluateAll(nodes => nodes.map(node => ({
+      id: node.getAttribute("data-ui-movable-hide")!,
+      zone: node.closest("[data-ui-zone]")!.getAttribute("data-ui-zone")!,
+      drawer: !!node.closest('[data-sidebar-layout="drawer"]'),
+    })));
+    const clicked: string[] = [];
+    for (const drawer of [false, true]) {
+      const group = items.filter(item => item.drawer === drawer);
+      if (drawer && group.length) await page.locator("[data-drawer-button]").click();
+      const seen = new Map<string, number>();
+      for (const { zone, id } of group) {
+        const key = zone + "/" + id;
+        const index = seen.get(key) ?? 0;
+        seen.set(key, index + 1);
+        const hide = page.locator(`[data-ui-zone="${zone}"][data-ui-movable="${id}"] [data-ui-movable-hide="${id}"]`)
+          .filter({ visible: true }).nth(index);
+        await hide.scrollIntoViewIfNeeded();
+        const covered = await hide.evaluate(node => {
+          const r = node.getBoundingClientRect();
+          return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("[data-ui-customize-chrome]");
+        });
+        if (covered) await page.locator("[data-ui-customize-move]").click();
+        const restore = page.locator(`[data-ui-customize-restore="${id}"]`);
+        const count = await restore.count();
+        await hide.click();
+        expect(await restore.count(), key).toBe(count + 1);
+        await restore.last().click();
+        expect(await restore.count(), key).toBe(count);
+        await hide.waitFor();
+        clicked.push(key);
+      }
+    }
+    expect(clicked).toContain("composerBar/plus");
+    expect(clicked).toContain("conversationHeader/focusPins");
+    return clicked;
+  }
+
+  for (const layout of ["sagax", "grok", "claude", "dots"]) {
+    for (const width of [1440, 1024, 768, 390]) {
+      it(`clicks every Hide action: ${layout} ${width}`, async () => {
+        const height = width === 390 ? 844 : width === 1440 ? 900 : 768;
+        for (const draft of ["", "First line\nSecond line\nThird line"]) {
+          const name = [layout, width, draft ? "draft" : "empty"].join("-");
+          const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+          page.setDefaultTimeout(4000);
+          try {
+            await loadGallery(page, `${base}&layout=${layout}`);
+            const input = page.locator('[data-composer-box] textarea:not([aria-hidden])');
+            if (draft) await input.fill(draft);
+            await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+            const before = await page.evaluate(geometry);
+            expect(before.frames.messages.length).toBeGreaterThan(0);
+            const enter = async () => {
+              await page.locator('[data-ui-movable="plus"]').first().click({ button: "right" });
+              await page.locator("[data-ui-customize-menu-action]").click();
+              await waitForOverlay(page);
+            };
+            await enter();
+            const after = await page.evaluate(geometry);
+            expect.soft(after.frames, name).toEqual(before.frames);
+            await page.locator("[data-ui-customize-cancel]").click();
+            const exit = await page.evaluate(geometry);
+            expect.soft(exit.frames, name).toEqual(before.frames);
+            expect(await input.inputValue()).toBe(draft);
+            await enter();
+            const clicked = await exerciseHide(page);
+            if (out) writeFileSync(join(out, name + ".json"), JSON.stringify({ before, after, exit, clicked }));
           } finally {
             await page.close();
           }

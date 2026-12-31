@@ -2908,5 +2908,6 @@
   "botModel.photos.textOnly": "Este modelo lê apenas texto. O modelo do Bot cuida das fotos.",
   "botModel.photos.textOnlyHeld": "Este modelo lê apenas texto. As fotos não são lidas.",
   "approval.departments.busy": "Aguarde o trabalho em andamento terminar antes de renomear um departamento",
+  "approval.departments.full": "O limite de preferências de departamento foi atingido",
   "approval.departments.roomBusy": "Aguarde a sala terminar antes de renomear o departamento dela"
 }

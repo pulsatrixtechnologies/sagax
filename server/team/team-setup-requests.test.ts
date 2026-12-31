@@ -1031,9 +1031,10 @@ describe("department review", () => {
     await submit({ reason: "Restore", undoDepartments: true });
     expect(h.departments.write.mock.lastCall?.[3]).toBeUndefined();
   });
-  it.each(["approval.departments.busy", "approval.departments.roomBusy"] as const)("gives %s a code the card can translate", async (key) => {
+  it.each(["approval.departments.busy", "approval.departments.roomBusy", "approval.departments.full"] as const)("gives %s a code the card can translate", async (key) => {
     const h = setup(true);
     h.autoApply.mockReturnValue(true);
+    expect(en[key]).toBeTruthy();
     h.departments.write.mockImplementationOnce(() => { throw new Error(en[key]); });
     await h.service.submit({ botId: h.chief.id, threadId: h.chief.threadId, plan });
     expect(h.messages[0].card).toMatchObject({ expired: true, held: en[key], heldCode: key });

@@ -12,6 +12,7 @@ import { waitingOnPersonCount } from "@/lib/bot-unread";
 import { inboxBadgeText, inboxWaitingTotal, useInboxNotices } from "@/lib/inbox-notices";
 import { openInboxPage, toggleInboxTray, useInboxTrayCount, useInboxTrayOpen } from "@/lib/inbox-tray";
 import { t } from "@/lib/i18n";
+import { isMacPlatform } from "@/lib/is-mac-platform";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { RollingNumber } from "./RollingNumber";
 import { FootRoundButton } from "./SidebarFootButton";
@@ -55,7 +56,7 @@ export function SidebarInboxBell({ bare = false, pendingOnly = false }: { bare?:
       aria-label={label}
       aria-haspopup="true"
       aria-expanded={open}
-      title={label}
+      title={`${label}\n${t("sidebar.inbox.fullPage", { key: isMacPlatform() ? "⌘" : "Ctrl" })}`}
       // Cmd or Ctrl and a click opens the page, as it opens any link wide
       onClick={(event) => { if (event.metaKey || event.ctrlKey) openInboxPage(dispatch); else toggleInboxTray(); }}
     >

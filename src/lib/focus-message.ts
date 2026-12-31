@@ -7,7 +7,7 @@ import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { api, openBot, openBotThread, type Action, type AppState } from "@/state/store";
 import { isEarlierSegment } from "@/lib/single-stream";
 import type { SearchHit } from "@/lib/search-hit";
-import { centerWithin } from "./scroll-within";
+import { centerWithin, holdCentered } from "./scroll-within";
 import { scrollMotion } from "@/lib/motion";
 
 const FLASH_CLASSES = ["ring-2", "ring-accent/70", "rounded-2xl", "transition-shadow"];
@@ -101,7 +101,7 @@ export function useFocusMessage(threadId: string, ready: boolean) {
     let cancelled = false;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let flashTimer: ReturnType<typeof setTimeout> | null = null;
-    let scrollFrame: number | null = null;
+    let release: (() => void) | null = null;
     let target: HTMLElement | null = null;
     let highlight: Highlight | null = null;
     let observer: MutationObserver | null = null;
@@ -123,11 +123,12 @@ export function useFocusMessage(threadId: string, ready: boolean) {
     // the switch) replaces the text nodes the range points into, and a range
     // into removed nodes collapses: the highlight stays set but empty. Rebuild
     // it on the message as it is now, for as long as this focus lasts.
+    let marked: Range | undefined;
     const keepMarked = (range: Range) => {
-      let marked = range;
+      marked = range;
       let shown = marked.toString();
       observer = new MutationObserver(() => {
-        if (marked.startContainer.isConnected && marked.endContainer.isConnected && marked.toString() === shown) return;
+        if (marked?.startContainer.isConnected && marked.endContainer.isConnected && marked.toString() === shown) return;
         const root = locate();
         const fresh = root ? markMatch(root) : null;
         if (!fresh) return;
@@ -148,10 +149,12 @@ export function useFocusMessage(threadId: string, ready: boolean) {
       const range = CSS.highlights ? markMatch(target) : null;
       if (range) {
         if (typeof MutationObserver !== "undefined") keepMarked(range);
-        scrollFrame = requestAnimationFrame(() => {
-          if (target) centerWithin(target, "instant", range);
-        });
+        else marked = range;
       }
+      release = holdCentered(() => {
+        const row = locate();
+        return row ? { target: row, range: marked } : null;
+      });
       // Consume only after the target is mounted and the flash has begun.
       // `consumed` is intentionally not an effect dependency, so this active
       // flash survives the bookkeeping update while future remounts ignore it.
@@ -163,7 +166,7 @@ export function useFocusMessage(threadId: string, ready: boolean) {
       cancelled = true;
       if (retryTimer) clearTimeout(retryTimer);
       if (flashTimer) clearTimeout(flashTimer);
-      if (scrollFrame !== null) cancelAnimationFrame(scrollFrame);
+      release?.();
       observer?.disconnect();
       target?.classList.remove(...FLASH_CLASSES);
       if (highlight && CSS.highlights.get("search-result-text") === highlight) CSS.highlights.delete("search-result-text");

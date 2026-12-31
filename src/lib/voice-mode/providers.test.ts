@@ -25,6 +25,14 @@ function page(initial: unknown) {
 }
 
 describe("voice providers in the person's settings", () => {
+  it.each([[undefined, "1"], [true, "1"], [false, "0"]] as const)("tells the server the filler choice with each upload, a solo server keeps none (removeFillers=%s)", async (removeFillers, sent) => {
+    page({ voice: "ara", speed: 1, language: "auto", ...(removeFillers === undefined ? {} : { removeFillers }) });
+    const fetch = vi.fn(async (_url: string) => Response.json({ text: "ok" }));
+    vi.stubGlobal("fetch", fetch);
+    await transcribeVoiceMode("b-1", new Blob([new Uint8Array(4)], { type: "audio/webm" }), "auto");
+    expect(new URL(fetch.mock.calls[0]![0], "http://fixture.test").searchParams.get("removeFillers")).toBe(sent);
+  });
+
   it("migrates the installed provider and bot voices once, without replacing a saved Auto choice", () => {
     const store = memory();
     migrateInstalledVoiceSettings({ provider: "system", voice: "Thomas (French)" }, [{ id: "b-1", voice: "Amelie" }], store);

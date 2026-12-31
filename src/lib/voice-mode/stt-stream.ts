@@ -37,6 +37,8 @@ export interface LiveTranscriberOptions {
   threadId: () => string | undefined;
   /** #4100: what the hearing serves, for the usage ledger (`listening`) */
   purpose?: "listening";
+  /** Only dictation filters socket text. Uploads already use the language reported by the provider. */
+  dictation?: (text: string) => string;
   /** injected in tests */
   socket?: (url: string) => WebSocket;
   transcribe?: typeof transcribeVoiceMode;
@@ -140,8 +142,10 @@ export class LiveTranscriber {
   }
 
   onPartial(cb: (text: string) => void): () => void {
-    this.partialWatchers.add(cb);
-    return () => this.partialWatchers.delete(cb);
+    const { dictation } = this.options;
+    const watcher = dictation ? (text: string) => cb(dictation(text)) : cb;
+    this.partialWatchers.add(watcher);
+    return () => this.partialWatchers.delete(watcher);
   }
 
   /** Open the socket; false means turns will be uploaded whole (and the
@@ -528,7 +532,8 @@ export class LiveTranscriber {
     const index = this.utterances.indexOf(utterance);
     if (index < 0) return;
     this.utterances.splice(index, 1);
-    utterance.resolve?.(utterance.discard ? { text: "" } : utterance.failed ? { text: "", failed: true } : { text: utterance.text.trim(), ...(utterance.confidence !== undefined ? { confidence: utterance.confidence } : {}) });
+    const text = !utterance.uploading && this.options.dictation ? this.options.dictation(utterance.text) : utterance.text;
+    utterance.resolve?.(utterance.discard ? { text: "" } : utterance.failed ? { text: "", failed: true } : { text: text.trim(), ...(utterance.confidence !== undefined ? { confidence: utterance.confidence } : {}) });
     utterance.resolve = undefined;
   }
 
@@ -542,7 +547,12 @@ export class LiveTranscriber {
     const transcribe = this.options.transcribe ?? transcribeVoiceMode;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        utterance.text = await transcribe(this.options.botId, new Blob([new Uint8Array(wav)], { type: "audio/wav" }), this.options.language(), this.options.threadId(), undefined, undefined, this.options.provider);
+        // Calls always used the upload filter, independent of the dictation preference.
+        utterance.text = await transcribe(
+          this.options.botId, new Blob([new Uint8Array(wav)], { type: "audio/wav" }),
+          this.options.language(), this.options.threadId(), undefined, undefined, this.options.provider,
+          this.options.dictation ? undefined : true,
+        );
         utterance.failed = false;
         this.uploadError = null;
         break;

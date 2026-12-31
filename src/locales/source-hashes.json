@@ -19108,6 +19108,8 @@
       "voiceProviders.testFailed": "267cc3a35b9883df0282319d2f744cc4b84f60209583a2caef903fcb5f537774",
       "voiceProviders.none": "1437b36b3d4339726176a0b72a8fc2200662ac737e7890e8ebdc5d75fe6cbf0d",
       "voiceProviders.fallbackNote": "04d3d16c603a6b6b000ef616a046207b6182cb11e253d1edc8e4d7f882cba393",
+      "voiceProviders.removeFillers": "bd5a84b09150593606e604b3619807e0b7f7d25673a694467b9abcec442ba2c9",
+      "voiceProviders.removeFillersHelp": "83b60678c7a6dce42584d293820dbef82112b548e844f722abe42ff61cadbfaa",
       "voiceMode.keyLineProvider": "fd9739e057267ee5e4c11c0eafa4dffc4b33161127dd74c8a10a0fe5be8aa679",
       "voiceProviders.localDefault": "21b111cbfe6e8fca2d181c43f53ad548b22e38aca955b9824706a504b0a07a2d",
       "voiceProviders.namedDefault": "bfe932650320a18c98fc2e08b3533133e6c5c0d8d2e0d385b2da2abe566e0074",

@@ -69,6 +69,24 @@ async function ears(finalTimeoutMs = 300) {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+it.each([true, false])("uses the upload result once when the socket fails (dictation=%s)", async (dictation) => {
+  const transcribe = vi.fn().mockResolvedValue("Er kommt um acht Uhr");
+  const hearing = new LiveTranscriber({
+    botId: "quasar", threadId: () => undefined, language: () => "en",
+    socket: () => new Socket(true) as unknown as WebSocket, transcribe, backoffMs: [],
+    dictation: dictation ? (text) => text.replace("um ", "") : undefined,
+  });
+  try {
+    await hearing.connect();
+    hearing.begin([]);
+    hearing.push(new Float32Array(VAD_FRAME).fill(0.05));
+    expect(await hearing.finish()).toBe("Er kommt um acht Uhr");
+    expect(transcribe.mock.calls[0]![7]).toBe(dictation ? undefined : true);
+  } finally {
+    hearing.close();
+  }
+});
+
 it("a local call listens on its own speech source, uploads to it when that socket is refused, and returns an outage once", async () => {
   const unavailable = new LocalVoiceUnavailable("The selected provider is not reachable. Check its connection.");
   const urls: string[] = [];

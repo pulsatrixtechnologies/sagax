@@ -304,7 +304,14 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
           try {
             await loadGallery(page, `${base}&layout=${layout}`);
             const input = page.locator('[data-composer-box] textarea:not([aria-hidden])');
-            if (draft) await input.fill(draft);
+            if (draft) {
+              const empty = await input.evaluate(node => node.clientHeight);
+              await input.fill(draft);
+              // MentionTextarea applies the sizing probe's height on the
+              // frame after ResizeObserver reports the extra lines.
+              await page.waitForFunction(height =>
+                document.querySelector("[data-composer-box] textarea:not([aria-hidden])")!.clientHeight > height, empty);
+            }
             await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
             const before = await page.evaluate(geometry);
             expect(before.frames.messages.length).toBeGreaterThan(0);

@@ -29,7 +29,8 @@ function setup() {
   const other = create("two");
   const files = new Map<string, string>();
   const request = vi.fn(async (url: string, init: RequestInit) => {
-    const path = url.split("/contents/")[1]!;
+    const path = url.split("/contents/")[1];
+    if (path === undefined) return Response.json({});
     const value = files.get(path);
     const sha = value === undefined ? undefined : Buffer.from(value).toString("hex");
     if (!init.method || init.method === "GET") return value === undefined ? new Response(null, { status: 404 })
@@ -53,7 +54,7 @@ it("runs for selected owners with the app closed and keeps conflicts across rest
   store.put(id, "items", { scope: "shared", by: "one", value: "private" });
   await job.tick();
   expect(connect.mock.calls).toEqual([["one"]]);
-  expect(request.mock.calls.every(([url]) => url.startsWith("https://api.github.com/repos/demo/book/contents/notes/"))).toBe(true);
+  expect(request.mock.calls.every(([url]) => url.startsWith("https://api.github.com/repos/demo/book/contents/notes"))).toBe(true);
   expect(files.get("notes/page.md")).toBe("first");
   expect(files.has("notes/records.json")).toBe(false);
   files.set("notes/page.md", "second");
@@ -488,5 +489,90 @@ it.each(["metadata", "folder", "renamed page"])("offers restoration after deleti
   for (const item of job.status("one").conflicts) expect(await job.run("one", { ...item, side: "local" })).toBe(true);
   await open().tick();
   expect(files.get("notes/page.md")).toBe("first");
+  expect(job.status("one").states[id].state).toBe("synced");
+});
+
+const html = JSON.stringify({ title: "Notes", kind: "html", updatedAt: 1 });
+
+it.each([404, 301])("does not read a repository that answers %s as deleted files", async status => {
+  const { job, open, id, store, request, pages } = setup();
+  store.put(id, "items", { id: "a", scope: "shared", by: "one", value: 1 });
+  job.settings.setPageChoice("one", id, { includeRecords: true });
+  await job.tick();
+  const normal = request.getMockImplementation()!;
+  request.mockImplementation(async () => new Response(null, { status }));
+  expect(await job.run("one")).toBe(false);
+  expect(open().status("one")).toMatchObject({ conflicts: [], states: { [id]: { state: "error", error: "repository_not_found" } } });
+  expect(store.sharedRows(id)).toEqual({ items: { a: 1 } });
+  expect(pages.get(id)?.versions).toHaveLength(1);
+  request.mockImplementation(normal);
+  expect(await open().run("one")).toBe(true);
+  expect(job.status("one").states[id].state).toBe("synced");
+});
+
+it.each(["local", "remote"] as const)("keeps the GitHub document of a conflicting format until the %s choice", async side => {
+  const { job, open, id, files, pages } = setup();
+  await job.tick();
+  files.set("notes/meta.json", html);
+  files.set("notes/page.html", "<p>GitHub</p>");
+  pages.edit(id, { kind: "markdown", content: "ours" });
+  await job.run("one");
+  await open().run("one");
+  expect(files.get("notes/page.html")).toBe("<p>GitHub</p>");
+  const [meta, ...rest] = job.status("one").conflicts;
+  expect(meta.path).toBe("meta.json");
+  expect(rest).toEqual([]);
+  expect(await job.run("one", { ...meta, side })).toBe(true);
+  await open().run("one");
+  expect(files.get("notes/page.html")).toBe("<p>GitHub</p>");
+  const last = pages.get(id)!.versions.at(-1)!;
+  expect(pages.content(id, last.n)).toBe(side === "remote" ? "<p>GitHub</p>" : "ours");
+  expect(pages.content(id, 2)).toBe("ours");
+  // The version Sagax never held waits for its own choice.
+  expect(job.status("one").conflicts).toMatchObject(side === "remote" ? [] : [{ path: "page.html", local: null, remote: "<p>GitHub</p>" }]);
+  expect(job.status("one").states[id].state).toBe(side === "remote" ? "synced" : "conflict");
+});
+
+it("keeps the document of another format in a repository connected later", async () => {
+  const { job, open, id, files } = setup();
+  files.set("notes/meta.json", html);
+  files.set("notes/page.html", "<p>Old</p>");
+  await job.run("one");
+  await open().run("one");
+  expect(files.get("notes/page.html")).toBe("<p>Old</p>");
+  expect(job.status("one").states[id].state).toBe("conflict");
+});
+
+it("keeps a page.md edited on GitHub during a format change", async () => {
+  const { job, open, id, files, pages } = setup();
+  await job.tick();
+  files.set("notes/meta.json", html);
+  files.set("notes/page.html", "<p>New</p>");
+  files.set("notes/page.md", "last edit");
+  await job.run("one");
+  expect(job.status("one").states[id].state).toBe("conflict");
+  await open().run("one");
+  expect(files.get("notes/page.md")).toBe("last edit");
+  expect(pages.content(id, 2)).toBe("<p>New</p>");
+  const [left] = job.status("one").conflicts;
+  expect(left).toMatchObject({ path: "page.md", local: null, remote: "last edit" });
+  expect(await job.run("one", { ...left, side: "local" })).toBe(true);
+  expect(files.has("notes/page.md")).toBe(false);
+  expect(job.status("one").states[id].state).toBe("synced");
+});
+
+it.each(["edit", "deletion"])("accepts the meta.json choice right after keeping the page.md %s", async kind => {
+  const { job, id, files, pages } = setup();
+  await job.tick();
+  pages.rename(id, "Ours", "one");
+  pages.edit(id, { kind: "markdown", content: "ours" });
+  if (kind === "edit") files.set("notes/page.md", "theirs");
+  else files.delete("notes/page.md");
+  files.set("notes/meta.json", JSON.stringify({ title: "Theirs", kind: "markdown", updatedAt: 1 }));
+  await job.run("one");
+  const pick = (path: string) => job.status("one").conflicts.find(item => item.path === path)!;
+  expect(await job.run("one", { ...pick("page.md"), side: "remote" })).toBe(true);
+  expect(await job.run("one", { ...pick("meta.json"), side: "remote" })).toBe(true);
+  expect(pages.get(id)?.title).toBe("Theirs");
   expect(job.status("one").states[id].state).toBe("synced");
 });

@@ -16,7 +16,7 @@ const route = "/api/pages/sync";
 
 export function failure(code: unknown) {
   switch (code) {
-    case "inactive_file": case "missing_metadata": case "retry_busy":
+    case "missing_document": case "invalid_file": case "inactive_file": case "missing_metadata": case "retry_busy":
     case "access_denied": case "repository_not_found": case "github_disconnected":
     case "network_error": case "stale_choice": case "person_only": case "not_found":
       return t(`pageSync.${code}`);
@@ -38,6 +38,18 @@ export function usePageSync(visible: boolean) {
   }, [cooling]);
   const ticket = useRef(0);
   const writing = useRef(false);
+
+  // The control used is disabled while it works, and the choice made removes
+  // it: give the focus back, or Escape and Tab would start from nowhere.
+  const used = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (busy || !used.current) return;
+    const control = used.current;
+    used.current = null;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const free = control.isConnected && !control.matches(":disabled");
+    (free ? control : document.querySelector<HTMLElement>("[data-sync-detail]"))?.focus({ preventScroll: true });
+  }, [busy]);
 
   // A read started before a choice must never undo its response.
   const refresh = useCallback(async () => {
@@ -63,10 +75,11 @@ export function usePageSync(visible: boolean) {
     return scheduler.cancel;
   }, [visible, refresh]);
 
-  async function write(path: string, method: string, body: object) {
+  async function write(path: string, method: string, body: object, refused: (message: string) => void = setProblem) {
     if (writing.current) return false;
     writing.current = true;
     ticket.current++;
+    if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) used.current = document.activeElement;
     setBusy(true);
     try {
       const next = await api<Status>(route + path, { method, body: JSON.stringify(body) });
@@ -85,7 +98,7 @@ export function usePageSync(visible: boolean) {
         const state = next?.states[path.split("/")[1]];
         setProblem(state?.error || state?.state === "busy" ? "" : failure("stale_choice"));
       } else {
-        setProblem(failure(cause instanceof ApiError ? cause.body?.code : "network_error"));
+        refused(failure(cause instanceof ApiError ? cause.body?.code : "network_error"));
       }
       return false;
     } finally {
@@ -102,7 +115,11 @@ export function usePageSync(visible: boolean) {
       await write("/retry", "POST", {});
       setCooling(true);
     },
-    repository: (repository: string | null) => write("", "PUT", { repository }),
+    /** What stopped the change, for the form to say beside its field; "" once saved. */
+    repository: async (repository: string | null) => {
+      let refused = failure("sync_failed");
+      return await write("", "PUT", { repository }, message => { refused = message; }) ? "" : refused;
+    },
     all: () => write("/all", "POST", {}),
     change: (id: string, choice: Partial<Choice>) => write("/" + id, "PATCH", choice),
     resolve: ({ pageId, revision, path }: Conflict, side: "local" | "remote") =>

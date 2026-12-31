@@ -18375,7 +18375,7 @@
   "pageSync.refresh": "Refresh versions",
   "pageSync.github_disconnected": "GitHub disconnected. Reconnect your account to resume syncing.",
   "pageSync.access_denied": "Access denied. Check your read and write permissions on the repository.",
-  "pageSync.repository_not_found": "Repository not found. Check the owner and repository name.",
+  "pageSync.repository_not_found": "Repository not found. It may have been renamed or deleted, or your account may have lost access. Check its name, then try again.",
   "pageSync.network_error": "Network error. Check your connection and try again.",
   "pageSync.sync_failed": "Sync failed. Check the repository and your permissions, then try again.",
   "pageSync.person_only": "Sign in to manage your pages.",
@@ -18668,10 +18668,15 @@
   "approval.departments.busy": "Wait for active work before renaming a department",
   "approval.departments.roomBusy": "Wait for the room before renaming its department",
   "pageSync.move": "Selected pages will sync to the new repository. Files in the old repository will stay there.",
-  "pageSync.recordsWarning": "Turning this off removes records.json from GitHub on the next sync. Shared data stays in Sagax.",
+  "pageSync.recordsWarning": "Turning this off removes records.json from GitHub on the next sync. If that file changed on GitHub, it stays until you choose. Shared data stays in Sagax.",
   "pageSync.deleteRemote": "Delete from GitHub",
   "pageSync.missing_metadata": "GitHub no longer has meta.json. Recreate it to sync this page.",
-  "pageSync.inactive_file": "This file no longer matches the page format or sync settings. Restore them to import it.",
+  "pageSync.inactive_file": "This file does not match the page’s current format. To import it, change the format in meta.json on GitHub.",
   "pageSync.excluded": "Turn on shared data to import this file.",
-  "pageSync.retry_busy": "A sync just started. Try again in a few seconds."
+  "pageSync.retry_busy": "A sync just started. Try again in a few seconds.",
+  "pageSync.metaTitle": "Keeping GitHub applies its title immediately.",
+  "pageSync.metaDocument": "Keeping GitHub applies its title immediately. Its format and its document wait in a proposal until you accept it.",
+  "pageSync.missing_document": "meta.json on GitHub names a format whose document is missing. Add page.html or page.md to the folder, or restore the format in meta.json.",
+  "pageSync.invalid_file": "Sagax cannot import a file from GitHub because it is invalid or too large. Fix it on GitHub, then try again.",
+  "pageSync.solo": "You cannot connect a personal GitHub account on this server, so pages do not sync here. GitHub sync needs an organization server."
 }

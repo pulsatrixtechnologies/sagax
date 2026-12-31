@@ -392,7 +392,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
       <PageTopStrip />
       {/* under an open app the list stays mounted (its scroll kept) and inert */}
       <div className="contents" data-my-apps-list="" inert={opened || gallery.opened ? true : undefined}>
-      {syncId !== null ? <PageSyncView sync={sync} back={closeSync} pages={ownPages} selected={syncId} select={choose} menu={page => tile(page, true)} /> : <>
+      {syncId !== null ? <PageSyncView home={t(library ? "botPanel.tab.library" : "settings.section.pages")} sync={sync} back={closeSync} pages={ownPages} selected={syncId} select={choose} menu={page => tile(page, true)} /> : <>
       {library ? <LibraryHead query={query} onQuery={setQuery} dragProps={dragProps} /> : <PageHeader
         name="published-pages"
         icon={AppWindow}

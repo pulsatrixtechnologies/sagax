@@ -18375,7 +18375,7 @@
   "pageSync.refresh": "Actualiser les versions",
   "pageSync.github_disconnected": "GitHub déconnecté. Reconnecte ton compte pour reprendre la synchronisation.",
   "pageSync.access_denied": "Accès refusé. Vérifie tes droits de lecture et d’écriture sur le dépôt.",
-  "pageSync.repository_not_found": "Dépôt introuvable. Vérifie le propriétaire et le nom du dépôt.",
+  "pageSync.repository_not_found": "Dépôt introuvable. Il a peut-être été renommé ou supprimé, ou ton compte n’y a plus accès. Vérifie son nom, puis réessaie.",
   "pageSync.network_error": "Erreur réseau. Vérifie ta connexion et réessaie.",
   "pageSync.sync_failed": "Échec de la synchronisation. Vérifie le dépôt et tes droits d’accès, puis réessaie.",
   "pageSync.person_only": "Connecte-toi pour gérer tes pages.",
@@ -18668,10 +18668,15 @@
   "approval.departments.busy": "Un bot travaille dans un département à renommer. Redemande le plan quand il aura fini.",
   "approval.departments.roomBusy": "Un salon travaille dans un département à renommer. Redemande le plan quand il aura fini.",
   "pageSync.move": "Les pages choisies iront dans le nouveau dépôt. Les fichiers de l’ancien dépôt resteront en place.",
-  "pageSync.recordsWarning": "Si tu désactives cette option, Sagax supprimera records.json de GitHub à la prochaine synchronisation. Les données partagées resteront dans Sagax.",
+  "pageSync.recordsWarning": "Si tu désactives cette option, Sagax supprimera records.json de GitHub à la prochaine synchronisation. Si ce fichier a changé sur GitHub, il y restera jusqu’à ton choix. Les données partagées resteront dans Sagax.",
   "pageSync.deleteRemote": "Supprimer de GitHub",
   "pageSync.missing_metadata": "Le fichier meta.json manque sur GitHub. Recrée-le pour synchroniser cette page.",
-  "pageSync.inactive_file": "Le format ou les réglages de la page ont changé. Rétablis-les pour importer ce fichier.",
+  "pageSync.inactive_file": "Ce fichier ne correspond pas au format actuel de la page. Pour l’importer, change le format dans meta.json sur GitHub.",
   "pageSync.excluded": "Active les données partagées pour importer ce fichier.",
-  "pageSync.retry_busy": "Une synchronisation vient de démarrer. Réessaie dans quelques secondes."
+  "pageSync.retry_busy": "Une synchronisation vient de démarrer. Réessaie dans quelques secondes.",
+  "pageSync.metaTitle": "Si tu choisis GitHub, le titre change tout de suite.",
+  "pageSync.metaDocument": "Si tu choisis GitHub, le titre change tout de suite. Son format et son document attendent dans une proposition que tu pourras accepter.",
+  "pageSync.missing_document": "Le fichier meta.json sur GitHub indique un format dont le document manque. Ajoute page.html ou page.md au dossier, ou rétablis le format dans meta.json.",
+  "pageSync.invalid_file": "Sagax ne peut pas importer un fichier de GitHub, car il est invalide ou trop gros. Corrige-le sur GitHub, puis réessaie.",
+  "pageSync.solo": "Tu ne peux pas connecter ton compte GitHub sur ce serveur. Tes pages ne s’y synchronisent donc pas. Il faut un serveur d’organisation."
 }

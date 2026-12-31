@@ -521,14 +521,26 @@ export function RowMenu({ kind, menu, fit = false }: { kind: string; menu: RowMe
     setOpen(false);
   };
   useAnchoredDismiss(open, root, anchored, close);
+  const place = () => {
+    const box = root.current?.querySelector("button")?.getBoundingClientRect();
+    if (box) setPoint({ left: box.right, top: box.bottom + 4, right: true });
+  };
+  // A fixed menu follows its button when the page scrolls under it.
+  useEffect(() => {
+    if (!fit || !open) return;
+    const follow = (event: Event) => { if (!(event.target instanceof Node && anchored.current?.contains(event.target))) place(); };
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", follow);
+    return () => {
+      window.removeEventListener("scroll", follow, true);
+      window.removeEventListener("resize", follow);
+    };
+  }, [fit, open]);
   return (
     <div ref={root} className="relative">
       <button type="button" {...{ [`data-${kind}-more`]: "" }} aria-haspopup="menu" aria-expanded={open} aria-label={t("myDevices.more", { name: menu.name })}
-        onClick={event => {
-          if (fit && !open) {
-            const { right, bottom } = event.currentTarget.getBoundingClientRect();
-            setPoint({ left: right, top: bottom + 4, right: true });
-          }
+        onClick={() => {
+          if (fit && !open) place();
           setOpen(value => !value);
         }}
         className={framed ? cn(CIRCLE_BUTTON, "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60", open && "bg-circle-hover") : ROW_MENU_BUTTON}>

@@ -37,12 +37,19 @@ let repository: string | null;
 let includeRecords: boolean;
 let conflict: Record<string, unknown> | undefined;
 let storeConfig: unknown = null;
+let solo = false;
 
 vi.mock("@/state/store", () => ({
   api: vi.fn(async (path: string, init?: RequestInit) => {
     calls.push({ path, init });
+    if (path === "/api/me/connections" && solo) throw new ApiError("Not here", 404, { code: "not_organization" });
     if (path === "/api/me/connections") return { github: { state: "none" } };
     if (path.startsWith("/api/pages/sync")) {
+      if (init?.method === "PUT") {
+        const next = JSON.parse(String(init.body)).repository;
+        if (next !== null && !next.includes("/")) throw new ApiError("Bad", 400, { code: "bad_request" });
+        repository = next;
+      }
       if (path.endsWith("/resolve")) throw new ApiError("Changed", 409);
       return {
         repository, pages: { livePage01: { synced: true, includeRecords } },
@@ -107,6 +114,7 @@ let host: HTMLElement;
 beforeEach(() => {
   repository = "example/pages";
   includeRecords = false;
+  solo = false;
   conflict = undefined;
   calls.length = 0;
   dispatch.mockClear();
@@ -155,6 +163,7 @@ describe("the published pages page", () => {
     ["😀", "😁", ["😀", "😁"]],
     ["old word", "new ward", ["old", "word", "new", "ward"]],
     ["old\n".repeat(5000), "new\n".repeat(5000), ["old\n".repeat(5000), "new\n".repeat(5000)]],
+    ["one " + "same ".repeat(250) + "two", "1 " + "same ".repeat(250) + "2", ["one", "two", "1", "2"]],
   ] as const)("keeps whole changes readable %#", async (local, remote, marks) => {
     myPages = [live()];
     conflict = { pageId: live().id, path: "page.md", local, remote };
@@ -205,6 +214,61 @@ describe("the published pages page", () => {
     await mount();
     await click(host.querySelector("[data-sync-entry]"));
     expect(host.querySelector("[data-my-github]")).toBeTruthy();
+  });
+
+  it("says when this server cannot connect a personal GitHub account", async () => {
+    myPages = [live()];
+    solo = true;
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    expect(host.textContent).toContain("needs an organization server");
+    expect(host.querySelector("[data-my-github]")).toBeNull();
+  });
+
+  it("keeps the repository form, its error and the focus together", async () => {
+    myPages = [live()];
+    repository = "example/pages";
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const edit = () => [...host.querySelectorAll<HTMLElement>("[data-page-sync] button")].find(el => el.textContent === "Edit")!;
+    await click(edit());
+    const input = host.querySelector<HTMLInputElement>("input[name=repository]")!;
+    expect(document.activeElement).toBe(input);
+    input.value = "wrong";
+    await act(async () => { input.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    await flush();
+    expect(input.getAttribute("aria-describedby")).toContain("repo-problem");
+    expect(input.form!.querySelector("[role=alert]")?.textContent).toContain("owner/repository");
+    expect(host.querySelectorAll("[role=alert]")).toHaveLength(1);
+    await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(host.querySelector("[data-page-sync]")).toBeTruthy();
+    expect(document.activeElement).toBe(edit());
+  });
+
+  it("gives the focus back after a switch", async () => {
+    myPages = [live()];
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const control = host.querySelector<HTMLElement>('[data-page-sync] [role="switch"]')!;
+    control.focus();
+    await click(control);
+    expect(document.activeElement).toBe(control);
+  });
+
+  it.each([
+    ["missing_document", '{"kind":"html"}', "document is missing", true],
+    [undefined, '{"kind":"html"}', "its document wait in a proposal", false],
+    [undefined, '{"kind":"presentation"}', "The format change waits", false],
+    [undefined, '{"kind":"markdown"}', "applies its title immediately.", false],
+  ] as const)("says what keeping GitHub does to the format (%s, %s)", async (blocked, remote, words, only) => {
+    myPages = [live()];
+    conflict = { pageId: live().id, path: "meta.json", local: '{"kind":"markdown"}', remote, blocked };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const text = host.querySelector("[data-sync-detail]")!.textContent!;
+    expect(text).toContain(words);
+    expect(text.includes("Keep GitHub")).toBe(!only);
+    if (remote.includes("markdown")) expect(text).not.toContain("proposal");
   });
 
   it("compares both versions from a page menu and shows a stale choice instead of success", async () => {

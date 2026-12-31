@@ -51,8 +51,8 @@ export function ViewerDialog({ title, onClose, returnFocus, actions, size = "ful
       )}
     >
       <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-hairline/40 px-3 py-2 sm:px-4">
-        <h2 id={id} className="me-auto min-w-0 max-w-full truncate text-sm font-medium" title={title}>{title}</h2>
-        {actions && <div className="flex min-w-0 flex-wrap items-center gap-1">{actions}</div>}
+        <h2 id={id} className="me-auto min-w-0 max-w-[calc(100%-3rem)] truncate text-sm font-medium" title={title}>{title}</h2>
+        {actions && <div className="flex min-w-0 flex-wrap items-center gap-1 max-xl:has-[[role=search]]:order-last max-xl:has-[[role=search]]:w-full">{actions}</div>}
         <button type="button" autoFocus onClick={onClose} className="table-action" aria-label={t("viewer.close")} title={t("viewer.close")}><X size={16} /></button>
       </header>
       <div className={cn("relative min-h-0 flex-1", bodyClassName)}>{children}</div>

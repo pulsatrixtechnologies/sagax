@@ -54,7 +54,7 @@ function seen(rect: DOMRect | null, panes: readonly Element[]): DOMRect | null {
 function panesOf(node: Element): Element[] {
   const panes: Element[] = [];
   for (let around = node.parentElement; around && around !== document.body; around = around.parentElement) {
-    if (/auto|scroll|hidden|clip/.test(getComputedStyle(around).overflow)) panes.push(around);
+    if (/auto|scroll/.test(getComputedStyle(around).overflow)) panes.push(around);
   }
   return panes;
 }

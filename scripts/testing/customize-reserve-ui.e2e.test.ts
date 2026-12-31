@@ -844,6 +844,14 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
               if (out && state !== "exit") await page.screenshot({ path: join(out, name + "-" + state + ".png"), animations: "disabled" });
               return { ...(await page.evaluate(geometry)), all: await page.evaluate(everything) };
             };
+            // Rows and fonts can still settle after the first paint: start from a page at rest.
+            let last = "";
+            await expect.poll(async () => {
+              const now = (await page.evaluate(everything)).join();
+              const same = now === last;
+              last = now;
+              return same;
+            }, { interval: 200 }).toBe(true);
             const before = await snapshot("before");
             await page.locator('[data-ui-movable="focusPins"], [data-ui-movable="plus"]').filter({ visible: true }).first().click({ button: "right" });
             await page.locator("[data-ui-customize-menu-action]").click();

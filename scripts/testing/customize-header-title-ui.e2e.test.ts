@@ -47,34 +47,39 @@ suite("conversation header title in Customize mode (#9989)", () => {
   for (const layout of ["sagax", "grok", "claude", "dots"]) {
     for (const width of [390, 768, 900]) {
       for (const name of ["short", "long"] as const) {
-        it(`keeps the title readable and its Hide clickable: ${layout}, ${width}px, ${name} name`, async () => {
+        it(`keeps the title as in the chat and hides it: ${layout}, ${width}px, ${name} name`, async () => {
           const page = await open(width, layout, name, true);
           try {
-            const shown = await page.evaluate((title) => {
+            const read = (of: Page) => of.evaluate((title) => {
               const pill = document.querySelector<HTMLElement>(title)!;
               const bar = pill.closest<HTMLElement>("[data-chat-header-bar]")!;
               const label = pill.querySelector<HTMLElement>("[data-bot-header-name],[data-crumb-name],[data-dots-thread-head]")!;
-              const a = pill.querySelector("[data-ui-target]")!.getBoundingClientRect();
-              const b = bar.querySelector("[data-chathead-controls]")!.getBoundingClientRect();
+              const boxes = [...bar.querySelectorAll(":not(svg *)")].map((node) => {
+                const { x, y, width, height } = node.getBoundingClientRect();
+                return [node.tagName, x, y, width, height].join();
+              }).filter((box) => !box.endsWith(",0,0"));
               const thread = document.querySelector("[data-transcript-viewport]")!;
               // Scrolled to its top, the thread clears the header.
               thread.scrollTop = 0;
               const log = getComputedStyle(thread.firstElementChild!);
               const firstLine = thread.getBoundingClientRect().top + parseFloat(log.borderTopWidth) + parseFloat(log.paddingTop);
-              return {
-                labelWidth: label.clientWidth,
-                labelFull: label.scrollWidth,
-                overControls: a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom,
-                underBar: firstLine - bar.getBoundingClientRect().bottom,
-              };
+              return { labelWidth: label.clientWidth, boxes, underBar: firstLine - bar.getBoundingClientRect().bottom };
             }, TITLE);
-            expect(shown.labelWidth, "px of the name shown").toBeGreaterThanOrEqual(Math.min(shown.labelFull, 100));
-            expect(shown.overControls).toBe(false);
+            const chat = await open(width, layout, name, false);
+            const usual = await read(chat).finally(() => chat.close());
+            const shown = await read(page);
+            // The header is the chat's own, to the pixel: the mode takes no room from the name.
+            expect(shown.labelWidth, "px of the name shown").toBe(usual.labelWidth);
+            expect(shown.boxes).toEqual(usual.boxes);
             // -4: a 60px bar over the thread's 56px of top padding, as outside the mode.
             expect(shown.underBar, "the thread can scroll clear of the header").toBeGreaterThanOrEqual(-4);
             // A real mouse click: fails when another element covers the button.
-            await page.locator(`${TITLE} [data-ui-target]`).first().click({ timeout: 5_000 });
-            await page.locator('[data-ui-customize-bar="title"] [data-ui-movable-hide]').click({ timeout: 5_000 });
+            const eye = page.locator('[data-ui-customize-bar="title"] [data-ui-movable-hide]');
+            const target = page.locator(`${TITLE} [data-ui-target]`).first();
+            await target.click({ timeout: 5_000 });
+            // The name can be an element of its own in the title: a second touch selects the title.
+            await eye.waitFor({ timeout: 500 }).catch(() => target.click({ timeout: 5_000 }));
+            await eye.click({ timeout: 5_000 });
             await page.locator(TITLE).waitFor({ state: "detached", timeout: 5_000 });
             expect(await page.locator("html[data-ui-customize]").count()).toBe(1);
           } finally {

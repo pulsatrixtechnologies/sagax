@@ -45,7 +45,8 @@ const drawn = (node: Element) => sizeOf(node) > 0 && node.checkVisibility?.({ vi
 export function boxesOf(node: Element): HTMLElement[] {
   const children = [...node.children].filter((child): child is HTMLElement => child instanceof HTMLElement);
   if (getComputedStyle(node).display !== "contents") {
-    if (!drawn(node)) return [];
+    // Squeezed to nothing, a box can still show what overflows it.
+    if (!drawn(node)) return children.flatMap(boxesOf);
     // The span a row already drew around one control: the outline follows the control.
     const [only] = children;
     const inner = children.length === 1 && only!.matches("button, a, label, [role=button]") ? boxesOf(only!) : [];

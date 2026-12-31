@@ -3084,6 +3084,10 @@
   position: relative;
   flex: none;
   background: var(--color-sidebar);
+}
+/* A header on several rows in Customize sits on the light chat ground
+   (#9989), so it keeps the page's inks. The Claude layout is #11450. */
+[data-skin="pulsatrix-light"] .content-topbar:where(:not([data-title-second-row]), [data-interface-layout="claude"] *) {
   --color-ink: var(--color-sidebar-ink);
   --color-ink-secondary: var(--color-sidebar-ink-secondary);
   --color-ink-tertiary: var(--color-sidebar-ink-secondary);
@@ -4096,16 +4100,14 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   0%, 100% { transform: rotate(-1.1deg) translateY(-0.5px); }
   50% { transform: rotate(1.1deg) translateY(0.5px); }
 }
-/* #10232: while customizing, the floating trays (search, hidden, save bar)
-   reserve their measured height at the foot of the app shell, so they cover
-   no row of the app: the shell lifts instead (UiCustomizeChrome measures). */
-/* Budget the whole stack. Aim for half the normal conversation: allow 7rem
-   for half the header, frame and composer, then subtract the extra rows
-   that exist only in Customize. The two trays scroll and Save stays put. */
+/* The trays float over the app. The two trays scroll and Save stays put. */
 [data-ui-customize-chrome] {
-  --customize-budget: min(40dvh, max(12rem, 50dvh - 7rem - var(--customize-drops, 0px) - var(--customize-title, 0px)));
+  --customize-budget: min(40dvh, max(12rem, 50dvh - 7rem));
   max-height: var(--customize-budget);
 }
+/* The open phone drawer owns the viewport. Closing it brings back the
+   same trays, including Restore for any item just hidden in the drawer. */
+:root:has([data-drawer-scrim]) [data-ui-customize-chrome] { display: none; }
 /* Keep the first Restore and the first open setting in view. At the
    12rem floor, leave 2.5rem for Save and .75rem for gaps and padding. */
 @media (min-height: 500px) {
@@ -4124,23 +4126,26 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
     padding-block: var(--row-padding);
   }
 }
-/* A two-line composer can otherwise clip against the top of a short pane. */
-@media (max-height: 560px) {
-  [data-ui-customize-active] [data-composer-dock] [data-composer-shell] {
-    padding-bottom: min(1rem, var(--composer-bottom-space, 48px));
-  }
+/* Empty targets float beside the editor. An occupied target keeps the
+   natural size of the row that was already there before Customize. */
+[data-composer-customize="1"] [data-composer-drop] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-height: 0;
+  outline: 1px dashed var(--color-hairline);
 }
-[data-ui-customize-active]:has([data-composer-drop]) [data-ui-customize-chrome] {
-  --customize-drops: 4rem;
-}
-[data-ui-customize-active]:has([data-title-second-row]) [data-ui-customize-chrome] {
-  --customize-title: 3.5rem;
+[data-composer-customize="1"] [data-composer-drop]:has(> span:only-child) {
+  position: absolute;
+  inset-inline: 0;
+  min-height: 1.75rem;
+  padding-inline: 0.5rem;
+  background: var(--color-app);
+  &[data-composer-drop="above"] { bottom: calc(100% + 0.25rem); }
+  &[data-composer-drop="below"] { top: calc(100% + 0.25rem); }
 }
 [data-composer-customize="1"] [data-composer-backdrop] {
   bottom: 0;
-}
-[data-ui-customize-active] #root > :first-child {
-  padding-bottom: var(--ui-customize-chrome, 0px);
 }
 [data-composer-customize="1"] .composer-movable,
 [data-ui-customize="1"] .ui-movable {
@@ -4170,6 +4175,12 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   transform: scale(1.04);
   box-shadow: var(--jiggle-hold-shadow);
   z-index: 2;
+}
+/* Hide holds still under the pointer. On a wide element the tremble or the
+   lift would carry the button away between the press and the release. */
+[data-ui-customize="1"] .ui-movable:has(.ui-movable-hide:is(:hover, :active)) {
+  animation: none;
+  transform: none;
 }
 [data-composer-customize="1"] .composer-movable[data-composer-movable="plus"],
 [data-ui-customize="1"] .ui-movable[data-ui-movable="plus"] { --jiggle-phase: 0; }
@@ -4281,15 +4292,34 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 }
 
 /* #9989: in Customize mode, a conversation header with no readable room for
-   its title beside the controls gives the title a row of its own, on the chat
-   ground so no bubble passes under it (ChatViewHeader measures). */
-[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] {
+   its title beside the controls gives the title a row of its own. A header
+   whose title is hidden wraps its controls the same way. The extra rows
+   float over the thread, on the bar's ground (ChatViewHeader measures). */
+:root[data-ui-customize="1"] .content-topbar[data-chat-header-bar]:is([data-title-second-row], :not(:has([data-ui-movable="title"]))) {
   flex-wrap: wrap;
   /* Each row's outline stands 3px outside its box. 4px let the two edges
      cross; 10px leaves a few pixels between them. */
   row-gap: 10px;
   height: auto;
+}
+/* The ground is opaque, so no bubble shows through. A layout's own ground
+   wins over it, and so does a skin's own band when the title is hidden. */
+[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row],
+[data-chat-header-bar]:where([data-ui-customize="1"] :not(:has([data-ui-movable="title"]))) {
   background: var(--color-app);
+}
+/* Reduced motion gives every property a brief transition: the bar's rows and
+   the margin that takes them back must change in the same frame. */
+.content-topbar[data-chat-header-bar] {
+  transition-property: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-customize="1"] [data-chat-header-bar] * { transition-property: none; }
+}
+[data-ui-customize="1"] [data-transcript-viewport] > [role="log"] {
+  min-height: calc(100% + var(--header-extra-rows, 0px));
+  border-top: var(--header-extra-rows, 0px) solid transparent;
+  transition-property: none;
 }
 /* The Dots mascot is drawn 8px above its title, so the shared gap still
    lands it on the controls' outline. */
@@ -4308,10 +4338,25 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 [data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chat-header-align="start"] {
   justify-content: flex-start;
 }
-[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chathead-controls] {
+[data-ui-customize="1"] [data-chat-header-bar]:is([data-title-second-row], :not(:has([data-ui-movable="title"]))) > [data-chathead-controls] {
   margin-left: auto;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  min-width: 0;
+  flex-shrink: 1;
+  &, & > [data-dots-bar] {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+/* A long name ends in dots before its Hide button. */
+[data-ui-customize="1"] [data-dots-thread-head] {
+  max-width: 100%;
+  & [data-ui-movable="dotsName"] { min-width: 0; }
+}
+/* The column has no room for three grips: each takes the button's own
+   empty edge, so the last button stays inside the column. */
+[data-ui-customize="1"] [data-sidebar-head-row] > span > .ui-movable > .ui-movable-handle {
+  position: absolute;
+  left: -2px;
 }
 /* In the mode the crumb's thread title gives way first, then the name. */
 [data-ui-customize="1"] [data-chat-breadcrumb] > [data-crumb-name] {
@@ -4324,6 +4369,24 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 [data-ui-customize="1"] [data-chat-breadcrumb] > [data-crumb-title] {
   flex-shrink: 1000;
   min-width: 3em;
+}
+
+/* A narrow row folds the model's name away: its icon says what Hide acts on. */
+@container composer (width < 35rem) {
+  [data-composer-customize="1"] [data-composer-actions] { gap: 4px; }
+  [data-composer-customize="1"] [data-composer-row] [data-composer-movable="model"] {
+    & [data-composer-model-chip] { display: contents; }
+    & [data-composer-model-icon] { display: block; }
+    & :is([data-composer-model-chevron], button > .truncate) { display: none; }
+  }
+}
+/* On the narrowest phones the row's grips and Hide buttons need its last pixels. */
+@container composer (width < 21rem) {
+  [data-composer-customize="1"] [data-composer-actions] {
+    gap: 1px;
+    & .ui-movable { outline-offset: 0; }
+    & .ui-movable-handle { margin-inline-end: 0; }
+  }
 }
 
 /* Drop zones above/below while rearranging the usage pill. */

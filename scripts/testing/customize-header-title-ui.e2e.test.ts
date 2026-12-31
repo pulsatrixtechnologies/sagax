@@ -58,7 +58,10 @@ suite("conversation header title in Customize mode (#9989)", () => {
               const a = pill.getBoundingClientRect();
               const b = bar.querySelector("[data-chathead-controls]")!.getBoundingClientRect();
               const thread = document.querySelector("[data-transcript-viewport]")!;
-              const firstLine = thread.getBoundingClientRect().top + parseFloat(getComputedStyle(thread.firstElementChild!).paddingTop);
+              // The extra rows float. Scrolled to its top, the thread still clears them.
+              thread.scrollTop = 0;
+              const log = getComputedStyle(thread.firstElementChild!);
+              const firstLine = thread.getBoundingClientRect().top + parseFloat(log.borderTopWidth) + parseFloat(log.paddingTop);
               return {
                 labelWidth: label.clientWidth,
                 labelFull: label.scrollWidth,
@@ -95,8 +98,8 @@ suite("conversation header title in Customize mode (#9989)", () => {
                 expect(clearance.mascotGap, "px between the mascot and the controls' outlines").toBeGreaterThanOrEqual(2);
               }
             }
-            // -1: the crumb bar's own hairline, as outside the mode.
-            expect(shown.underBar, "the thread starts below the header").toBeGreaterThanOrEqual(-1);
+            // -4: a 60px bar over the thread's 56px of top padding, as outside the mode.
+            expect(shown.underBar, "the thread can scroll clear of the header").toBeGreaterThanOrEqual(-4);
             // A real mouse click: fails when another element covers the button.
             await page.locator(`${TITLE} > [data-ui-movable-hide]`).click({ timeout: 5_000 });
             await page.locator(TITLE).waitFor({ state: "detached", timeout: 5_000 });

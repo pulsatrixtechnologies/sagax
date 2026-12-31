@@ -24,6 +24,7 @@ import { setCallBarColumnPx, useCallBarFitsHeader } from "@/lib/voice-mode/call-
 import { useCallSettings } from "@/lib/voice-mode/call-settings";
 import { WatchScreenButton, watchScreenPlace } from "../WatchScreenButton";
 import { useConversationHeader } from "@/lib/conversation-header";
+import { moveReadingPlace, readingTop } from "@/lib/reading-place";
 import { useSidebarViewport } from "@/lib/sidebar-preferences";
 import { useStoreSelector } from "@/state/store-selector";
 import { openBotThread, startNewTopic, type Action, type Bot, type ConfigStatus, type Message } from "@/state/store";
@@ -69,7 +70,7 @@ function clearTitleInsets(center: HTMLElement) {
 /** #9989: the header's measuring effect, kept out of ChatViewHeader to
  * hold the function-size guard: publishes the call-bar column width, the
  * controls' reserve, and the title's second row and insets as the bar
- * resizes. Returns the second row's height, kept free under the bar. */
+ * resizes. The second row floats: the bar keeps its normal slot. */
 function useChatHeaderFit({
   headerRef,
   controlsRef,
@@ -87,11 +88,27 @@ function useChatHeaderFit({
   breadcrumb: boolean;
   side: SideChat | undefined;
 }) {
-  const [titleRowPx, setTitleRowPx] = useState(0);
+  const normalHeight = useRef(CHAT_HEADER_BAR_PX);
   useLayoutEffect(() => {
     const element = headerRef.current;
     if (!element) return;
     const start = element.querySelector<HTMLElement>("[data-chat-header-start]");
+    // The rows the bar gains float over the thread. A bar in the flow takes
+    // them back with a margin; the thread gets as much room above its first
+    // message, already scrolled past, so nothing moves and the messages
+    // under the rows can still be reached by scrolling.
+    const float = (extra = customizeActive ? element.offsetHeight - normalHeight.current : 0) => {
+      const thread = element.parentElement?.querySelector("[data-transcript-viewport]");
+      const before = parseFloat(element.style.marginBottom || "0");
+      if (before === -extra) return;
+      // The bar loses its rows before its margin follows: the pane is then
+      // taller for a moment, and the browser pulls a thread near its end up.
+      // Start from the last place read, or those rows would count twice.
+      const top = thread ? readingTop(thread) + Math.max(0, extra) - Math.max(0, -before) : 0;
+      element.style.marginBottom = extra ? `${-extra}px` : "";
+      element.parentElement?.style.setProperty("--header-extra-rows", `${Math.max(0, extra)}px`);
+      if (thread) moveReadingPlace(thread, top);
+    };
     const publish = () => {
       const width = element.clientWidth;
       // #8498: at narrow widths the centered pill covered the right controls
@@ -114,6 +131,7 @@ function useChatHeaderFit({
       // and a Hide button. The title keeps a readable room beside them, or
       // takes a second row of the bar when there is none.
       const centerEl = element.querySelector<HTMLElement>("[data-chat-header-center]");
+      if (!customizeActive) normalHeight.current = element.offsetHeight;
       if (!centerEl) return;
       let secondRow = false;
       let insets: { left: number; right: number } | null = null;
@@ -135,7 +153,6 @@ function useChatHeaderFit({
         }
       }
       element.toggleAttribute("data-title-second-row", secondRow);
-      setTitleRowPx(secondRow ? Math.max(0, element.offsetHeight - CHAT_HEADER_BAR_PX) : 0);
       if (insets) {
         centerEl.style.left = `${insets.left}px`;
         centerEl.style.right = `${insets.right}px`;
@@ -146,6 +163,7 @@ function useChatHeaderFit({
       } else {
         clearTitleInsets(centerEl);
       }
+      float();
     };
     publish();
     if (typeof ResizeObserver === "undefined") return;
@@ -153,9 +171,14 @@ function useChatHeaderFit({
     // observer delivery so the resize cannot feed back into the same frame.
     let frame = 0;
     const observer = new ResizeObserver(() => {
+      float(); // before this frame paints: it changes no observed size
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(publish);
     });
+    // The mode's styles arrive with this attribute. Measure at once: a pane
+    // seen lower for even one frame scrolls its thread (lib/bottom-follow.ts).
+    const mode = new MutationObserver(publish);
+    if (customizeActive) mode.observe(document.documentElement, { attributeFilter: ["data-ui-customize"] });
     observer.observe(element);
     if (start) observer.observe(start);
     const controls = controlsRef.current;
@@ -163,8 +186,10 @@ function useChatHeaderFit({
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      mode.disconnect();
       element.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
       element.removeAttribute("data-title-second-row");
+      float(0);
       const centerEl = element.querySelector<HTMLElement>("[data-chat-header-center]");
       if (centerEl) clearTitleInsets(centerEl);
     };
@@ -172,7 +197,6 @@ function useChatHeaderFit({
     // width (each wears a grip), which is what #9989 measures here; a title
     // hidden or restored, or another layout, may not resize anything.
   }, [side, hideName, customizeActive, titleVisible, breadcrumb]);
-  return titleRowPx;
 }
 
 /** Call overlay strip and the floating bot-pill header (or a side header). */
@@ -252,7 +276,7 @@ export function ChatViewHeader({
   const headerZone = useConversationHeaderZone();
   const titleVisible = conversationHeaderTitleVisible(headerZone);
   const [sharing, setSharing] = useState(false);
-  const titleRowPx = useChatHeaderFit({ headerRef, controlsRef, hideName, customizeActive: uiCustomize.active, titleVisible, breadcrumb, side });
+  useChatHeaderFit({ headerRef, controlsRef, hideName, customizeActive: uiCustomize.active, titleVisible, breadcrumb, side });
   const conversationHeader = useConversationHeader();
   // Dots (lot D5b, DotsThread.tsx): the dot at the head of its thread, its bar's own buttons
   const threadHead = useDotsThreadHead();
@@ -502,8 +526,6 @@ export function ChatViewHeader({
           {controls}
         </div>
       </ChatHeaderBar>}
-      {/* #9989: the banners and the thread start below the second row too. */}
-      {!side && titleRowPx > 0 && <div aria-hidden="true" data-chat-title-row-space="" className="shrink-0" style={{ height: titleRowPx }} />}
     </>
   );
 }

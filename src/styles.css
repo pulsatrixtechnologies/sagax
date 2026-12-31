@@ -4096,7 +4096,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   0%, 100% { transform: rotate(-1.1deg) translateY(-0.5px); }
   50% { transform: rotate(1.1deg) translateY(0.5px); }
 }
-/* The portal floats above the editor. Only the trays scroll. */
+/* The trays float over the app. The two trays scroll and Save stays put. */
 [data-ui-customize-chrome] {
   --customize-budget: min(40dvh, max(12rem, 50dvh - 7rem));
   max-height: var(--customize-budget);
@@ -4122,7 +4122,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
     padding-block: var(--row-padding);
   }
 }
-/* Empty targets sit outside the editor. An occupied target keeps the
+/* Empty targets float beside the editor. An occupied target keeps the
    natural size of the row that was already there before Customize. */
 [data-composer-customize="1"] [data-composer-drop] {
   margin: 0;
@@ -4140,43 +4140,9 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   &[data-composer-drop="above"] { bottom: calc(100% + 0.25rem); }
   &[data-composer-drop="below"] { top: calc(100% + 0.25rem); }
 }
-[data-composer-customize="1"] [data-composer-backdrop] { bottom: 0; }
-/* Raise the whole draggable stacking context, including its grip. */
-[data-composer-box] .composer-movable { z-index: 1; }
-[data-composer-box] .composer-movable > .composer-movable-handle { pointer-events: auto; }
-[data-composer-customize="1"] [data-composer-row] { position: relative; }
-/* A dormant plan and a model folded into + have no slot in the normal
-   row. Float their controls over the field without adding a flex gap. */
-[data-composer-customize="1"] [data-composer-row] [data-composer-movable="usage"]:has(.meter-preview) {
-  position: absolute;
-  left: 35%;
+[data-composer-customize="1"] [data-composer-backdrop] {
   bottom: 0;
-  background: var(--color-panel);
 }
-@container composer (width < 35rem) {
-  /* Restoring + can put it at the trailing end, beside the meters.
-     Use the first free slot after the leading button on a narrow row. */
-  [data-composer-customize="1"] [data-composer-row]:not(:has([data-composer-movable="model"])) [data-composer-movable="usage"]:has(.meter-preview) {
-    left: 2.75rem;
-  }
-  [data-composer-customize="1"] [data-composer-row] [data-composer-movable="model"] {
-    position: absolute;
-    left: 19%;
-    bottom: 0;
-    background: var(--color-panel);
-    & [data-composer-model-chip] { display: contents; }
-    & [data-composer-model-icon] { display: block; }
-    & :is([data-composer-model-chevron], button > .truncate) { display: none; }
-  }
-}
-/* Anchor both affordances to the draggable pill, even over a long draft. */
-[data-composer-box] .composer-movable > :is(.composer-movable-handle, .ui-movable-hide) {
-  position: absolute;
-  background: var(--color-panel);
-  border-radius: 100%;
-}
-[data-composer-box] .composer-movable > .composer-movable-handle { left: 0; top: 0; }
-[data-composer-box] .composer-movable > .ui-movable-hide { right: 0; bottom: 0; }
 [data-composer-customize="1"] .composer-movable,
 [data-ui-customize="1"] .ui-movable {
   position: relative;
@@ -4262,7 +4228,6 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 [data-ui-customize="1"] .ui-movable-hide {
   pointer-events: auto;
 }
-[data-composer-under-row] .ui-movable > .ui-movable-handle { pointer-events: auto; }
 /* Reduced motion (system or Apparence > Mouvement Réduit): no tremble,
    dashed outline so the movable set still reads as rearrangeable. */
 @media (prefers-reduced-motion: reduce) {
@@ -4316,41 +4281,38 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   outline-offset: -2px;
 }
 
-/* The global reduced-motion rule gives every property a transition.
-   Restore the strip's padding before it sizes the normal header again. */
-[data-chat-header-bar] > [data-chathead-controls] { transition-property: none; }
-/* Keep a readable title and the action strip on one line. When they
-   cannot fit together, scroll the strip instead of covering messages. */
-[data-ui-customize="1"] [data-chat-header-bar] {
-  /* Keep the normal padding through Cancel, including the first frame. */
-  height: var(--app-topbar-height);
-  & [data-dots-bar] > * { flex-shrink: 0; }
-  & [data-dots-thread-head] [data-ui-movable="dotsName"] { min-width: 0; }
-  & [data-chathead-controls] > * { flex-shrink: 0; }
+/* #9989: in Customize mode, a conversation header with no readable room for
+   its title beside the controls gives the title a row of its own. The row
+   floats over the thread, on the bar's ground (ChatViewHeader measures). */
+[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] {
+  flex-wrap: wrap;
+  /* Each row's outline stands 3px outside its box. 4px let the two edges
+     cross; 10px leaves a few pixels between them. */
+  row-gap: 10px;
+  height: auto;
+  background: var(--color-app);
 }
-[data-ui-customize="1"] [data-chat-header-bar][data-title-overflow] {
-  & > [data-chat-header-center] {
-    position: static;
-    flex: none;
-    margin: 0;
-    max-width: min(75%, 18rem) !important;
-  }
+/* The Dots mascot is drawn 8px above its title, so the shared gap still
+   lands it on the controls' outline. */
+[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row]:has([data-dots-thread-head]) {
+  row-gap: 16px;
 }
-[data-ui-customize="1"] [data-chat-header-bar]:is([data-title-overflow], :not(:has([data-ui-movable="title"]))) {
-  & > [data-chathead-controls] {
-    min-width: 0;
-    flex: 0 1 auto;
-    margin-left: auto;
-    justify-content: safe flex-end;
-    overflow-x: auto;
-    padding: 4px;
-    scroll-padding-inline: 4px;
-  }
+[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chat-header-center] {
+  position: static;
+  order: 1;
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 0;
+  max-width: 100% !important;
+  justify-content: center;
 }
-[data-ui-customize="1"] [data-sidebar-head-row] > span > .ui-movable > .ui-movable-handle {
-  position: absolute;
-  top: 0;
-  left: 0;
+[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chat-header-align="start"] {
+  justify-content: flex-start;
+}
+[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chathead-controls] {
+  margin-left: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 /* In the mode the crumb's thread title gives way first, then the name. */
 [data-ui-customize="1"] [data-chat-breadcrumb] > [data-crumb-name] {
@@ -7375,22 +7337,12 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 [data-transcript-viewport] [data-chat-bubble] {
   min-width: 0;
 }
-/* Keep the normal line breaks and bubble widths. The extra controls
-   ride on each action instead of widening the toolbar. */
+/* While customizing, the actions of every message show, under it when they
+   no longer fit beside it. */
 [data-ui-customize="1"] [data-transcript-viewport] {
+  & :is(.justify-start, .justify-end):has(> [data-chat-bubble]) { flex-wrap: wrap; }
   & [data-testid="message-actions"], & [data-message-bar] > [data-hover-actions], & [data-room-time] { opacity: 1; pointer-events: auto; }
-  & [data-message-bar] .ui-movable > :is(.ui-movable-handle, .ui-movable-hide) {
-    position: absolute;
-    background: var(--color-panel);
-    border-radius: 100%;
-  }
-  & [data-message-bar] .ui-movable-handle { left: 0; top: 0; }
-  & [data-message-bar] .ui-movable-hide { right: 0; bottom: 85%; }
-  & [data-message-bar] [data-ui-movable-hide="time"] { bottom: 0; }
-  /* When actions sit below a bubble, keep Hide off its last line. */
-  @media (max-width: 767.98px), (hover: none), (pointer: coarse) {
-    & [data-message-bar] [data-hover-actions] .ui-movable-hide { bottom: auto; top: 60%; }
-  }
+  & [data-hover-actions], & [data-message-bar] { max-width: 100%; flex-wrap: wrap; }
 }
 
 /* The composer's controls share the voice preview's touch target. */

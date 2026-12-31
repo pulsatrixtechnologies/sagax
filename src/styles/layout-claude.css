@@ -480,31 +480,31 @@
     animation: none;
     transform: none;
   }
-  /* the box is taller by its drop zones */
+  /* Customize: the line under the box wraps between its grips and eyes */
   &[data-ui-customize="1"],
   & [data-ui-customize="1"] {
-    /* The header has the chat background even with a navy sidebar. */
-    & [data-chat-header-bar] {
-      --color-ink: inherit;
-      --color-ink-secondary: inherit;
-      --color-ink-tertiary: inherit;
-      --color-panel: inherit;
-      color: var(--color-ink);
+    /* A second line hangs in the free space at the window's foot, so the
+       box above it stays where it was. */
+    & [data-composer-under-row] {
+      --under-spare: max(0px, var(--composer-bottom-space, 39px) - 8px);
+      min-height: calc(34px + var(--under-spare));
+      margin-bottom: calc(-1 * var(--under-spare));
     }
-    & [data-greeting-host] [data-chat-header-bar] { background: var(--color-app); }
-    & [data-greeting-host] [data-chat-breadcrumb] { opacity: 1; }
-    /* Grips and eyes share the chips' normal 28px line. A long name
-       can scroll with the row without pushing the editor up. */
     & [data-composer-under-row] > div {
-      overflow-x: auto;
-      scroll-padding-inline: 8px;
+      flex-wrap: wrap;
+      row-gap: 2px;
     }
     & [data-composer-context] {
       flex: none;
-      gap: 6px;
+      max-width: 100%;
+      flex-wrap: wrap;
     }
-    & [data-composer-context] .ui-movable { max-width: 12rem; }
-    & [data-composer-under-model] { gap: 6px; }
+    & [data-composer-context] .ui-movable {
+      max-width: 100%;
+    }
+    & [data-composer-under-model] {
+      margin-inline-start: auto;
+    }
   }
 
   /* ── The pages: Projects, the library, Plugins, Scheduled ─────────── */

@@ -218,15 +218,14 @@ for (const [scenario, oldBoot, newBoot, oldId, newId] of [
   });
 }
 
-test("a live parent can delegate to a child with neither identity probe", async (t) => {
+test("a live parent can delegate to a child with neither identity probe", { timeout: 30_000 }, async (t) => {
   const { dataDir } = temporaryDirectory(t);
-  const parent = await spawnHolder(dataDir, { printDelegation: true });
-  t.after(() => killHard(parent.child));
+  const parent = await spawnHolder(dataDir, { printDelegation: true, t });
   const result = await runNode(`${identityProbes(null)}
     const child = acquireDataDirLeaseForProcess(${JSON.stringify(dataDir)});
     assert.equal(child.delegated, true);
     assert.equal(child.release(), true);
-  `, parent.delegation);
+  `, parent.delegation, t);
   assert.equal(result.code, 0, result.stderr);
   assert.equal(dataDirLeaseIsActive(dataDir), true);
 });

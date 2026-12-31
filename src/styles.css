@@ -4314,8 +4314,8 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 /* Keep a readable title and the action strip on one line. When they
    cannot fit together, scroll the strip instead of covering messages. */
 [data-ui-customize="1"] [data-chat-header-bar] {
-  padding-block: 4px;
-  height: 56px;
+  /* Keep the normal padding through Cancel, including the first frame. */
+  height: var(--app-topbar-height);
   & [data-dots-bar] > * { flex-shrink: 0; }
   & [data-dots-thread-head] [data-ui-movable="dotsName"] { min-width: 0; }
   & [data-chathead-controls] > * { flex-shrink: 0; }

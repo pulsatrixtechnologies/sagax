@@ -41,12 +41,13 @@ let github: "connected" | "none" | undefined;
 let pageError: string | null = null;
 let keepWorks = false;
 let deviceCode = false;
+let connected = false;
 
 vi.mock("@/state/store", () => ({
   api: vi.fn(async (path: string, init?: RequestInit) => {
     calls.push({ path, init });
     if (path === "/api/me/connections" && github) throw new ApiError("Not here", 404, { code: "not_organization" });
-    if (path === "/api/me/connections") return { github: deviceCode ? { state: "pending", deviceFlow: true, userCode: "ABCD-1234", verificationUri: "https://github.com/login/device", expiresAt: 1 } : { state: "none" } };
+    if (path === "/api/me/connections") return { github: connected ? { state: "connected", login: "ada" } : deviceCode ? { state: "pending", deviceFlow: true, userCode: "ABCD-1234", verificationUri: "https://github.com/login/device", expiresAt: 1 } : { state: "none" } };
     if (path === "/api/me/github/device") { deviceCode = true; return {}; }
     if (path.startsWith("/api/pages/sync")) {
       if (init?.method === "PUT") {
@@ -54,6 +55,7 @@ vi.mock("@/state/store", () => ({
         if (next !== null && !next.includes("/")) throw new ApiError("Bad", 400, { code: "bad_request" });
         repository = next;
       }
+      if (path.endsWith("/retry") && connected) pageError = null;
       if (path.endsWith("/resolve") && keepWorks) {
         const kept = JSON.parse(String((conflict as { remote?: string }).remote ?? "null") || "null")?.title;
         myPages = (myPages as Array<{ id: string }>).map(entry => entry.id === conflict!.pageId && kept ? { ...entry, title: kept } : entry);
@@ -127,6 +129,7 @@ beforeEach(() => {
   pageError = null;
   keepWorks = false;
   deviceCode = false;
+  connected = false;
   conflict = undefined;
   calls.length = 0;
   dispatch.mockClear();
@@ -370,6 +373,35 @@ describe("the published pages page", () => {
     connect.blur();
     await flush();
     expect(document.activeElement?.textContent).toBe("Copy code");
+  });
+
+  it("syncs again as soon as the account is reconnected from the error", async () => {
+    myPages = [live()];
+    pageError = "github_disconnected";
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const detail = () => host.querySelector("[data-sync-detail]")!.textContent;
+    await click(host.querySelector("[data-sync-detail] [data-github-connect]"));
+    expect(detail()).toContain("Reconnect your account");
+    connected = true;
+    // the card asks again every two seconds while the code waits
+    await act(async () => { await new Promise(done => setTimeout(done, 2100)); });
+    await flush();
+    expect(detail()).not.toContain("Reconnect your account");
+    expect(calls.filter(call => call.path === "/api/pages/sync/retry")).toHaveLength(1);
+  });
+
+  it("opens both versions on the first change of a long file", async () => {
+    myPages = [live()];
+    const lines = "A line that did not change\n".repeat(200);
+    conflict = { pageId: live().id, path: "page.md", local: lines + "End", remote: lines + "End, with more" };
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return { top: this.matches("[data-sync-change]") ? 900 : 100 } as DOMRect;
+    });
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    expect([...host.querySelectorAll("[data-sync-detail] pre")].map(box => box.scrollTop)).toEqual([752, 752]);
+    rect.mockRestore();
   });
 
   it("shows a meta.json conflict in words, without its date", async () => {

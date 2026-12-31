@@ -20,7 +20,8 @@ const hint = "text-[13px] text-ink-secondary";
 // In Customize each part keeps its width and a card's corners: the handle and
 // the eye stand on its edges.
 const PART = "ui-movable-block flex w-full rounded-2xl! [&>.ui-movable-handle]:absolute [&>.ui-movable-handle]:-left-3 [&>.ui-movable-hide]:absolute [&>.ui-movable-hide]:-right-3 [&>.ui-movable-hide]:z-1 [&>.ui-movable-hide]:bg-app";
-/** Parts that hold other parts: those stay in reach in Customize. */
+/** Parts that hold other parts: those stay in reach in Customize, and their
+ * eye stands at the top, clear of the eyes inside. */
 const GROUPS = ["syncList", "syncOptions"];
 
 /** Keyboard focus after a change: the page's name over its comparison, never
@@ -33,7 +34,7 @@ export function focusSyncDetail(within: ParentNode | null | undefined = document
 
 function Parts({ items }: { items: Record<string, [string, ReactNode]> }) {
   const list = orderedOf(useLibraryZone(), Object.keys(items));
-  return list.map(id => id === "make" ? <div key={id}>{items[id][1]}</div> : <UiMovable key={id} zoneId="library" id={id} label={items[id][0]} list={list} inertContent={!GROUPS.includes(id)} className={id === "syncEntry" ? undefined : PART}>
+  return list.map(id => id === "make" ? <div key={id}>{items[id][1]}</div> : <UiMovable key={id} zoneId="library" id={id} label={items[id][0]} list={list} inertContent={!GROUPS.includes(id)} className={id === "syncEntry" ? undefined : GROUPS.includes(id) ? PART + " [&>.ui-movable-hide]:top-0" : PART}>
     <div className="min-w-0 flex-1">{items[id][1]}</div>
   </UiMovable>);
 }
@@ -76,10 +77,10 @@ function AskBot() {
   return <div className={card} data-sync-ask-bot=""><h2 className={heading}>{t("myConnections.github.notConnected")}</h2><p>{t("pageSync.askBot")}</p></div>;
 }
 
-function Connection() {
+function Connection({ sync }: { sync: Sync }) {
   const { data } = useMyConnections(undefined, () => false);
   if (!data || data.github.state === "connected") return null;
-  return <div className={card}><MyGithubConnection initial={data} /></div>;
+  return <div className={card}><MyGithubConnection initial={data} onConnected={() => { if (sync.status?.repository) void sync.retry(); }} /></div>;
 }
 
 function Repository({ sync }: { sync: Sync }) {
@@ -137,7 +138,7 @@ function Repository({ sync }: { sync: Sync }) {
     <p>{t("pageSync.personal")}</p>
     {repo && <p>{t("pageSync.move")}</p>}
     <label className="font-medium">{t("pageSync.repository")}
-      <input required name="repository" placeholder="atelier/mes-apps" autoCapitalize="none" spellCheck={false} aria-describedby={problem ? "repo-problem repo-help" : "repo-help"} aria-invalid={!!problem} className={PLAIN_FIELD + " mt-2 border border-hairline"} defaultValue={repo ?? ""} />
+      <input required name="repository" placeholder="owner/repository" autoCapitalize="none" spellCheck={false} aria-describedby={problem ? "repo-problem repo-help" : "repo-help"} aria-invalid={!!problem} className={PLAIN_FIELD + " mt-2 border border-hairline"} defaultValue={repo ?? ""} />
     </label>
     {problem && <p id="repo-problem" role="alert" className="text-danger">{problem}</p>}
     <div id="repo-help" className={hint}>{!problem && t("pageSync.format")}<p>{t("pageSync.warning")}</p></div>
@@ -186,7 +187,7 @@ function Detail({ sync, page, menu, open }: { sync: Sync; page: Page; menu: Menu
         <div className="flex items-center gap-2"><FileText className="shrink-0" size={18} /><h2 data-sync-page="" tabIndex={-1} className={heading + " mr-auto min-w-0 scroll-mt-10 rounded-sm"}>{page.title}</h2>{menu(page)}</div>
         {error ? <div role="alert" className="space-y-3">
           <p className="text-danger">{failure(error)}</p>
-          {error === "github_disconnected" && !sync.status!.github ? <MyGithubConnection /> : <button className={button} disabled={sync.busy || sync.cooling} onClick={sync.retry}>{t(error === "stale_choice" ? "pageSync.refresh" : "chat.retry")}</button>}
+          {error === "github_disconnected" && !sync.status!.github ? <MyGithubConnection onConnected={() => void sync.retry()} /> : <button className={button} disabled={sync.busy || sync.cooling} onClick={sync.retry}>{t(error === "stale_choice" ? "pageSync.refresh" : "chat.retry")}</button>}
         </div> : !conflicts.length && <p role="status">{t(`pageSync.${state}`)}</p>}
         {proposed === id && <div role="status" className="flex flex-wrap items-center gap-3">
           <p className="min-w-0 flex-1 basis-48">{t("pageSync.proposal")}</p>
@@ -235,7 +236,7 @@ export function PageSyncView(props: Props) {
       {!status ? !sync.error && <p role="status">{t("botPanel.loading")}</p> : <Parts items={{
         syncRepo: [t("pageSync.repository"), <div className="flex flex-col gap-4">
           {status.github ? status.github === "none" && <AskBot />
-            : (!current || status.states[current.id].error !== "github_disconnected") && <Connection />}
+            : (!current || status.states[current.id].error !== "github_disconnected") && <Connection sync={sync} />}
           <Repository sync={sync} />
         </div>],
         syncList: [t("pageSync.mine"), <div className="grid min-w-0 items-start gap-4 @min-[680px]/sync:grid-cols-[minmax(220px,31%)_1fr]">

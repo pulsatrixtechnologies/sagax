@@ -1,5 +1,5 @@
 import { GitCompare } from "lucide-react";
-import { useMemo } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef } from "react";
 import { PAGE_KINDS } from "../../shared/published-pages";
 import { lineEdits } from "../../shared/line-diff";
 import { t } from "@/lib/i18n";
@@ -34,11 +34,13 @@ function comparison(left: string, right: string) {
     if (tag === " " && last?.tag === " ") last.line += line;
     else drawn.push({ tag, line });
   }
+  const first = drawn.findIndex(({ tag }) => tag !== " ");
   return (local: boolean) => {
     const text = local ? left : right;
-    return <>{text.slice(0, start)}{drawn.map(({ tag, line }, i) =>
-      tag === " " ? line : tag === (local ? "-" : "+") ? <mark key={i} className={tone(local)}>{line}</mark> : null
-    )}{text.slice(text.length - end)}</>;
+    return <>{text.slice(0, start)}{drawn.map(({ tag, line }, i) => <Fragment key={i}>
+      {i === first && <span data-sync-change="" />}
+      {tag === " " ? line : tag === (local ? "-" : "+") ? <mark className={tone(local)}>{line}</mark> : null}
+    </Fragment>)}{text.slice(text.length - end)}</>;
   };
 }
 
@@ -105,6 +107,15 @@ export function PageSyncConflict({ conflict, sync, proposed }: { conflict: Confl
   const draw = useMemo(() => comparison(local ?? "", remote ?? ""), [local, remote]);
   const meta = useMemo(() => path === "meta.json" ? metaRows(local, remote) : null, [path, local, remote]);
   const effect = consequence(conflict);
+  // Each version opens on the first change, even one far down the file. The
+  // side without the added words opens on the same place.
+  const versions = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    for (const box of versions.current?.querySelectorAll<HTMLElement>("pre, dl") ?? []) {
+      const change = box.querySelector("[data-sync-change], mark");
+      if (change) box.scrollTop += change.getBoundingClientRect().top - box.getBoundingClientRect().top - 48;
+    }
+  }, [local, remote]);
   async function keep(side: "local" | "remote") {
     if (await sync.resolve(conflict, side) && side === "remote" && PROPOSALS.includes(effect)) proposed();
   }
@@ -122,7 +133,7 @@ export function PageSyncConflict({ conflict, sync, proposed }: { conflict: Confl
   return <section className="@container/conflict space-y-3 border-t border-hairline pt-2">
     <p className="flex items-center gap-2 text-[13px] font-medium text-accent"><GitCompare size={16} />{t("pageSync.file", { path: remote === null || path === "records.json" ? folder + "/" + path : path })}</p>
     <h3 className="text-[18px] font-semibold">{canImport ? t("pageSync.question") : t(blocked ? `pageSync.${blocked}` : missingMeta ? "pageSync.missing_metadata" : path === "records.json" ? "pageSync.excluded" : "pageSync.inactive_file")}</h3>
-    <div className="grid gap-3 @min-[420px]/conflict:grid-cols-2">{version("local", "Sagax")}{version("remote", "GitHub")}</div>
+    <div ref={versions} className="grid gap-3 @min-[420px]/conflict:grid-cols-2">{version("local", "Sagax")}{version("remote", "GitHub")}</div>
     <p className="text-ink-secondary">{t(local === null ? "pageSync.removeEffect" : remote === null ? "pageSync.restoreEffect" : "pageSync.localEffect")} {canImport && t(effect)}</p>
   </section>;
 }

@@ -72,8 +72,14 @@ function Loading({ error }: { error: string | null }) {
  * inside GithubAccountSection. Connect GitHub is everyone's, with no admin
  * step (owner, 2026-10-28): always GitHub's link plus a code (owner 2026-11-08),
  * a pasted token only under Advanced. */
-export function MyGithubConnection({ initial }: { initial?: MyConnections }) {
+export function MyGithubConnection({ initial, onConnected }: { initial?: MyConnections; /** The account was just connected here. */ onConnected?: () => void }) {
   const { data, error, refresh } = useMyConnections(initial, (value) => value.github.state === "pending");
+  const state = data?.github.state;
+  const before = useRef(state);
+  useEffect(() => {
+    if (state === "connected" && before.current && before.current !== state) onConnected?.();
+    before.current = state;
+  }, [state]);
   if (!data) return <Loading error={error} />;
   return (
     <div className="flex flex-col gap-3" data-my-github>

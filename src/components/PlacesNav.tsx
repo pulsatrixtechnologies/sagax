@@ -51,13 +51,11 @@ const MODES = [
 export function PlacesTitleBar({ onCollapse }: { onCollapse: (() => void) | null }) {
   const { capabilities, sidebarInStrip } = useDesktopCapabilities();
   const dispatch = useStoreDispatch();
-  // Customize widens the strip's button by its grip and its eye
-  const customizing = useUiCustomize().active;
   const code = useStoreSelector((state) => state.activeView === "code");
   return (
     <div data-sidebar-head data-places-titlebar="" className="window-drag flex h-[46px] shrink-0 items-center gap-0.5 pl-3 pr-2.5">
       {/* room for the window's own buttons, and for the one the Mac strip draws beside them */}
-      {capabilities.windowChrome === "mac-inset" && <span aria-hidden="true" className={cn("shrink-0", !sidebarInStrip ? "w-[68px]" : customizing ? "w-[140px]" : "w-[98px]")} />}
+      {capabilities.windowChrome === "mac-inset" && <span aria-hidden="true" className={cn("shrink-0", !sidebarInStrip ? "w-[68px]" : "w-[98px]")} />}
       {onCollapse && (
         <button type="button" data-places-collapse="" aria-expanded onClick={onCollapse} aria-label={t("sidebar.collapse")} title={t("sidebar.collapse")} className={BAR_BUTTON}>
           <PanelLeft size={18} strokeWidth={1.6} aria-hidden="true" />
@@ -104,7 +102,7 @@ export function PlacesNav({ rail, startNew, onNavigate }: { rail: boolean; start
   }));
   const ids = orderedOf(zone, [...rows.map(row => row.key), "more"]);
   const at = ids.indexOf("more");
-  const movable = movablePlace(ids, "block w-full");
+  const movable = movablePlace(ids);
   const items: SidebarMenuItem[] = [
     ...more.map((place) => ({ ...placeMenuItem(place, { active: lit(place), onSelect: open(place) }), attention: place.id === "routines" && failed })),
     { key: "edit-sidebar", label: t("sidebar.places.edit"), separatorBefore: true, onSelect: () => customize.begin({ zoneId: "places", id: null }) },
@@ -121,7 +119,7 @@ export function PlacesNav({ rail, startNew, onNavigate }: { rail: boolean; start
       </div> : row)} />;
   return <nav aria-label={t("sidebar.places.destinations")} data-places-list="places" className="flex w-full flex-col gap-0.5">
     {destinations(at < 0 ? rows : rows.slice(0, at))}
-    {at >= 0 && <UiMovable zoneId="places" id="more" label={t("chat.more")} list={ids} className="block w-full">
+    {at >= 0 && <UiMovable zoneId="places" id="more" label={t("chat.more")} list={ids}>
       <SidebarPopoverMenu restoreOnSelect ariaLabel={t("chat.more")} placement="beside" items={items}
         renderTrigger={({ open: shown, attention }) => <span data-places-more="" className={cn(placeRowClass(false, rail), shown && "bg-sidebar-hover")}>
           <Ellipsis size={18} strokeWidth={1.6} aria-hidden="true" className="shrink-0" />

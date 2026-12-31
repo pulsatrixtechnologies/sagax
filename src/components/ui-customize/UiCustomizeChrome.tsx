@@ -1,7 +1,7 @@
 // Floating mode bar + Hidden panel while customizing (D-20261127-004, #5443).
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { createPortal } from "react-dom";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useActiveDialog } from "@/lib/active-dialog";
 import { t } from "@/lib/i18n";
@@ -13,7 +13,10 @@ import { composerBarIds, ZONE_IDS } from "@/lib/ui-layout/types";
 import { PLACES, type PlaceId } from "@/lib/places";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { layoutPieces, visibilityOnly, type Piece, type Position } from "@/lib/compact-positions";
+import type { MovableSpec } from "./movable-elements";
+import { UiCustomizeTargets } from "./UiCustomizeTargets";
 import { useUiCustomize, usePiecePosition } from "./UiCustomizeMode";
+import { UiMovable } from "./UiMovable";
 
 function labelFor(zoneId: ZoneId, id: string): string {
   if (zoneId === "appForm" && /^field[0-9]+$/.test(id)) return t("teach.field.field") + " " + id.slice(5);
@@ -62,7 +65,23 @@ function PiecePosition({ id }: { id: Piece }) {
   </label>;
 }
 
-export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boolean } = {}) {
+/** What this page does not draw now (folded at this width, or with nothing in
+ * it) is set from here: its name is the element the bar opens on. */
+function NotDrawn({ list }: { list: readonly MovableSpec[] }) {
+  if (!list.length) return null;
+  return <div data-ui-customize-undrawn="" className="mt-2 border-t border-hairline-weak pt-2">
+    <div className="text-[12px] text-ink-secondary">{t("ui.customize.undrawn")}</div>
+    <ul className="mt-1 flex max-w-md flex-wrap gap-1.5">
+      {list.map(spec => <li key={`${spec.zoneId}:${spec.id}`}>
+        <UiMovable {...spec}><span className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-ink touch:min-h-11">
+          {spec.label}<span className="text-[11px] text-ink-secondary">{t(ZONE_REGISTRY[spec.zoneId].labelKey as LocaleKey)}</span>
+        </span></UiMovable>
+      </li>)}
+    </ul>
+  </div>;
+}
+
+export function UiCustomizeChrome() {
   const api = useUiCustomize();
   const layout = useInterfaceLayout();
   const composer = layout.composer;
@@ -92,6 +111,11 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
   const chromeRef = useRef<HTMLDivElement>(null);
   const resetRef = useRef<HTMLButtonElement>(null);
   const [atTop, setAtTop] = useState(false);
+  const [missing, setMissing] = useState<readonly MovableSpec[]>([]);
+  const onUndrawn = useCallback((next: MovableSpec[]) => {
+    const names = (list: readonly MovableSpec[]) => list.map(spec => `${spec.zoneId}:${spec.id}:${spec.label}`).join();
+    setMissing(now => (names(now) === names(next) ? now : next));
+  }, []);
   const Move = atTop ? ArrowDown : ArrowUp;
   const moveLabel = t(atTop ? "sidebar.section.moveDown" : "sidebar.section.moveUp");
   useLayoutEffect(() => {
@@ -133,17 +157,17 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
   const split = layout.search === "split";
   if (typeof document === "undefined" || !document.body) return null;
 
-  return createPortal(
+  return <>{createPortal(
     <div
       ref={chromeRef}
       data-ui-customize-chrome=""
       data-ui-customize="1"
-      data-ui-jiggle-frame={jiggleFrame ? "1" : undefined}
       className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-center gap-2 px-3 pb-3"
     >
       <details className="pointer-events-auto min-h-10 overflow-auto overscroll-contain rounded-xl border border-hairline bg-panel px-3 py-2 shadow-lg">
         <summary className="cursor-pointer text-[13px] text-ink">{split && <>{t("settings.search")} · </>}{t("routines.title")} · {t("settings.group.conversation")}</summary>
         {layoutPieces(split).map(id => <PiecePosition key={id} id={id} />)}
+        <NotDrawn list={missing} />
       </details>
       {hiddenEntries.length > 0 && (
         <div
@@ -217,5 +241,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       </div>
     </div>,
     dialog ?? document.body,
-  );
+  )}
+    <UiCustomizeTargets host={dialog ?? document.body} onUndrawn={onUndrawn} />
+  </>;
 }

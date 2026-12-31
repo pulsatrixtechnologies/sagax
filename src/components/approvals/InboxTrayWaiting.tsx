@@ -9,7 +9,7 @@ import { useState } from "react";
 import { bulkPlan, type InboxApproval, type InboxBulkRefusal } from "../../../shared/approvals-inbox";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { WaitingCardFold } from "../WaitingCardFold";
-import { UiMovableBlock, useUiCustomize, useUiZoneProps } from "../ui-customize";
+import { UiMovable, useUiCustomize, useUiZoneProps } from "../ui-customize";
 import { zoneComponent } from "@/lib/ui-layout/registry";
 import { DeliveryRow, isFileDelivery, RoomDelivery } from "./InboxDelivery";
 import { SkeletonInbox } from "../Skeleton";
@@ -203,7 +203,7 @@ export function InboxTrayWaiting({ list }: { list: InboxTrayList }) {
         {list.sections.map(id => {
           const spec = zoneComponent("inbox", id);
           if (!spec || (!content[id] && !customize.active)) return null;
-          return <UiMovableBlock key={id} zoneId="inbox" id={id} list={list.sections} label={t(spec.labelKey as Parameters<typeof t>[0])}>{content[id]}</UiMovableBlock>;
+          return <UiMovable key={id} zoneId="inbox" id={id} list={list.sections} label={t(spec.labelKey as Parameters<typeof t>[0])}>{content[id]}</UiMovable>;
         })}
       </div>
       {list.stack.map(item => item.kind === "notice" &&

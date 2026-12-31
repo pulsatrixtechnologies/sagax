@@ -3,7 +3,7 @@
 import { ChevronDown, FileText, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
-import { UiMovableBlock, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
+import { UiMovable, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { orderedOf } from "@/lib/ui-layout/ordered-of";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { MEMORY_GAUGE_IDS } from "@/lib/ui-layout/types";
@@ -215,7 +215,6 @@ export function useMemoryGaugeIds() {
  * first lines load) is the section's info button; a cut that is happening
  * is one line under them. */
 export function MemoryGauge({ index }: { index: MemoryCapacity | null }) {
-  const ui = useUiCustomize();
   const zoneProps = useUiZoneProps("botPage");
   const ids = useMemoryGaugeIds().filter((id) => index || id === "memory:pressure");
   const status = index && capacityStatus(index);
@@ -233,22 +232,20 @@ export function MemoryGauge({ index }: { index: MemoryCapacity | null }) {
   return (
     <div {...zoneProps} data-memory-gauge={level} title={status?.sentence} className="flex flex-col gap-2">
       {ids.map((id) => (
-        <UiMovableBlock key={id} zoneId="botPage" id={id} list={ids}
+        <UiMovable key={id} zoneId="botPage" id={id} list={ids}
           label={id === "memory:pressure" ? pressure : t("ui.customize.item.memory.meters")}>
           {id === "memory:pressure" ? (
-            // Both words stay on the left: Customize lays its buttons over the right.
             <div role="status" className="flex items-center gap-2 text-[12px] text-ink-secondary">
               {pressure}
               <span key={level} className="animate-card-fade-in font-medium text-ink motion-reduce:animate-none">{label}</span>
             </div>
           ) : index && status && (
-            // In Customize the bars start under its buttons, not behind them.
-            <div className={ui.active ? "pt-7" : undefined}>
+            <div>
               <GaugeBar label={t("botPanel.memory.linesLabel")} value={`${index.lines} / ${index.maxLines}`} share={status.lineShare} fill={fill} />
               <GaugeBar label={t("botPanel.memory.sizeLabel")} value={`${formatMemoryBytes(index.bytes)} / ${formatMemoryBytes(index.maxBytes)}`} share={status.byteShare} fill={fill} />
             </div>
           )}
-        </UiMovableBlock>
+        </UiMovable>
       ))}
       {status?.warning && <p role="alert" className="text-[12.5px] leading-relaxed text-danger">{status.warning}</p>}
     </div>

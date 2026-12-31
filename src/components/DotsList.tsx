@@ -76,7 +76,7 @@ export function DotsListHead({ onCompose }: { onCompose: () => void }) {
           </UiMovable>
         )}
       </div>
-      <div className="window-no-drag mb-1"><SidebarPlaces places={rows} divider={false} wrap={movablePlace(["new"], "flex w-full")} /></div>
+      <div className="window-no-drag mb-1"><SidebarPlaces places={rows} divider={false} wrap={movablePlace(["new"])} /></div>
     </div>
   );
 }

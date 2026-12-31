@@ -928,7 +928,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
     onMenu={actions.setMenu} startRename={actions.renameBotId === bot.id} onRenameStarted={() => actions.setRenameBotId(null)}
     onConversationOpen={open ? onClose : undefined} selection={multi.selectionFor(bot.id)} />;
   const { unreadFilter, filteredRows } = useSidebarUnreadFilter({
-    roster, hidden: sidebarZone.hidden, places, customizing: uiCustomize.active, density, renderBot: renderBotRow,
+    roster, hidden: sidebarZone.hidden, places, density, renderBot: renderBotRow,
     renderGroup: group => <VirtualGroupListItem key={`group:${group.id}`} group={group} density={rowDensity} quiet={quietRows} query={roster.q} onMenu={actions.setRoomMenu} />,
   });
   const sectionIdsForList = orderedSidebarSections(sidebarZone, [

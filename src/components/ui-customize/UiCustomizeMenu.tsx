@@ -19,6 +19,7 @@ import { focusFirstMenuItem, moveMenuFocus } from "@/lib/menu-keys";
 import { LONG_PRESS_MS, LONG_PRESS_SLOP_PX } from "@/lib/long-press";
 import { ZONE_IDS, type ZoneId } from "@/lib/ui-layout/types";
 import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE, MenuDivider, useMenuInWindow } from "../menu-look";
+import { pointAt } from "./movable-elements";
 import { useUiCustomize, type UiSelection } from "./UiCustomizeMode";
 
 /** A touch device that fires its own contextmenu right after a long press is
@@ -127,6 +128,7 @@ export function UiCustomizeContextMenu() {
     const openAt = (left: number, top: number, node: Element | null, opener?: HTMLElement): boolean => {
       const target = targetFor(node);
       if (!target) return false;
+      pointAt(node?.closest<HTMLElement>("[data-ui-movable][data-ui-zone]") ?? null);
       setMenu({ left, top, target, dialog: node?.closest("dialog"), opener });
       return true;
     };

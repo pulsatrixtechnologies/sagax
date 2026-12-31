@@ -125,7 +125,7 @@ it("moves, hides and restores the reader with its Knowledge host in Customize", 
     api = useUiCustomize();
     const list = botProfileTabOrder(api.draft.zones.botPage);
     return createElement("div", null, list.map(id => createElement(UiMovable, {
-      key: id, zoneId: "botPage", id, list, inertContent: true,
+      key: id, zoneId: "botPage", id, list,
       children: id === "tab:knowledge"
         ? createElement(KnowledgeDocument, { doc, label: "Guide", load: "on-demand" })
         : id,

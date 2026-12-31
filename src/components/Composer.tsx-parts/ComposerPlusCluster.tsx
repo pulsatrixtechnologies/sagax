@@ -13,11 +13,9 @@ import { MemePicker, type MemeAttachmentPick } from "../MemePicker";
 import { TeachChooserDialog, TeachStepsDialog } from "../TeachStepsDialog";
 import { MyChromeRecordDialog } from "../MyChromeRecordDialog";
 
-/** Research, on for the next message: a press turns it off. In the Customize
- * mode it stands as it looks when on, so it can be moved or hidden. */
-export function ComposerResearchChip({ research, customizing }: { research: ResearchToggle; customizing: boolean }) {
+/** Research, on for the next message: a press turns it off. */
+export function ComposerResearchChip({ research }: { research: ResearchToggle }) {
   const look = "flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-accent/35 bg-accent/10 px-3 text-[13px] text-accent transition-colors";
-  if (customizing) return <span data-composer-research className={look}>{t("connectApps.filter.research")}</span>;
   if (!research.checked) return null;
   return (
     <button type="button" data-composer-research aria-pressed onClick={research.toggle} className={look}>

@@ -19,7 +19,7 @@ import { useConnectedApps } from "./SidebarFoot";
 import { SidebarPlaces, type SidebarPlace } from "./SidebarPlaces";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { ThreadSectionAction } from "./ThreadMenu";
-import { UiMovableBlock, useUiCustomize } from "./ui-customize";
+import { UiMovable, useUiCustomize } from "./ui-customize";
 
 type Arrangement = { names: string[]; pins: string[]; membership: Record<string, string> };
 type Shortcut = SidebarPlace & { pinned: boolean };
@@ -200,13 +200,13 @@ export function PlacesSections({ unreadFilter, pinned, recents, renderThread }: 
     if (active) ensureSidebarSections(["placesPinned", ...names.map(sectionId), "placesRecents", "placesMore", "placesAll"]);
   }, [active, ensureSidebarSections, names]);
   const builtIn = (id: string) => {
-    if (id === "unreadFilter") return <UiMovableBlock key={id} zoneId="sidebar" id={id} list={ids} label={t("ui.customize.item.unreadFilter")}>
+    if (id === "unreadFilter") return <UiMovable key={id} zoneId="sidebar" id={id} list={ids} label={t("ui.customize.item.unreadFilter")}>
       {unreadFilter}
-    </UiMovableBlock>;
+    </UiMovable>;
     const pins = id === "placesPinned";
-    return <UiMovableBlock key={id} zoneId="sidebar" id={id} list={ids} nestedControls={!pins} label={t(pins ? "sidebar.section.pinned" : "sidebar.recents.title")}>
+    return <UiMovable key={id} zoneId="sidebar" id={id} list={ids} label={t(pins ? "sidebar.section.pinned" : "sidebar.recents.title")}>
       {pins ? pinned : recents}
-    </UiMovableBlock>;
+    </UiMovable>;
   };
   if (!names.length) return ids.map(builtIn);
   return <SectionRows ids={ids} renderThread={renderThread} builtIn={builtIn} />;
@@ -226,7 +226,7 @@ function SectionRows({ ids, renderThread, builtIn }: {
   return ids.map(id => {
     if (id === "unreadFilter" || id === "placesPinned" || id === "placesRecents") return builtIn(id);
     const name = names.find(value => sectionId(value) === id)!;
-    return <UiMovableBlock key={id} zoneId="sidebar" id={id} list={ids} label={name}>
+    return <UiMovable key={id} zoneId="sidebar" id={id} list={ids} label={name}>
       <section data-places-section="" aria-label={name} className="mb-2"
         onDragOver={event => { if (event.dataTransfer.types.includes(DRAG)) event.preventDefault(); }}
         onDrop={event => {
@@ -244,6 +244,6 @@ function SectionRows({ ids, renderThread, builtIn }: {
         {shortcuts.filter(item => assigned(item.key) === name).map(item => <PlaceItem key={item.key} item={item} />)}
         {threads.filter(entry => assigned(conversationKey(entry)) === name).map(entry => <div key={conversationKey(entry)}>{renderThread(entry)}</div>)}
       </section>
-    </UiMovableBlock>;
+    </UiMovable>;
   });
 }

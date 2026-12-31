@@ -18,15 +18,10 @@ import { FileGlyph, PageRowGlyph } from "../bot-settings/LibraryGlyph";
 import { PageSearch } from "../content-page";
 import { PILL_TAB } from "../PillTabs";
 import { UiMovable, useUiCustomize, useUiZoneProps } from "../ui-customize";
-import { UiMovableBlock } from "../ui-customize/UiMovableBlock";
 import { ProjectCard } from "./ProjectContentCards";
 import { projectMembers, useProjectCreations, type Creation } from "./useProjectCreations";
 
 type Zone = "projectTabs" | "creationTools" | "creationFilters" | "creationRow" | "projectHead" | "projectPage" | "projectFacts" | "projectDetails" | "projectList";
-/** Zones whose elements take the whole width (UiMovableBlock). */
-const BLOCKS: ReadonlySet<Zone> = new Set(["creationTools", "projectPage", "projectDetails"]);
-/** The blocks that hold elements to hide or move in their turn; the others take no click in the mode. */
-const NESTED: ReadonlySet<string> = new Set(["creationTools.search", "creationTools.filters", "creationTools.results", "projectPage.facts", "projectPage.content"]);
 
 /** A zone of the project pages in the person's order, without what she hid: `render` draws the elements that have
  * something to show, each hideable and movable in the Customize mode. `slots`: the ids each place of the page holds, when
@@ -45,9 +40,7 @@ export function useProjectControls(zoneId: Zone, slots?: readonly (readonly stri
     const options = { zoneId, id, list: drawn.map(entry => entry.id), label };
     const place = slots?.find(ids => ids.includes(id));
     const slot = place && options.list.filter(other => place.includes(other));
-    return BLOCKS.has(zoneId)
-      ? <UiMovableBlock key={id} {...options} nestedControls={NESTED.has(`${zoneId}.${id}`)}>{control}</UiMovableBlock>
-      : <UiMovable key={id} {...options} slot={slot} inertContent>{control}</UiMovable>;
+    return <UiMovable key={id} {...options} slot={slot}>{control}</UiMovable>;
   });
   return { props, list, render };
 }
@@ -64,12 +57,11 @@ function Tabs({ members, viewer, children }: { members: ReturnType<typeof projec
   const tabs = useProjectControls("projectTabs");
   // Grok Bot: the layout's text tabs (PillTabs' measures), no line under them
   const pills = useInterfaceLayout().projectPages === "conversation";
-  const customizing = useUiCustomize().active;
   const [choice, choose] = useState("conversations");
   const tab = tabs.list.includes(choice) ? choice : tabs.list[0];
   const { rows, loading, failed, retry } = useProjectCreations(members, viewer);
   return <>
-    <div {...tabs.props} className={pills ? cn("flex flex-wrap gap-0.5", !customizing && "-mx-2") : "flex flex-wrap gap-4 border-b border-border"}>
+    <div {...tabs.props} className={pills ? "flex flex-wrap gap-0.5 -mx-2" : "flex flex-wrap gap-4 border-b border-border"}>
       {tabs.render((id, label) => (
         <button type="button" data-project-tab={id} aria-pressed={tab === id} onClick={() => choose(id)}
           className={pills ? PRESSED_TAB : "min-h-11 border-b-2 border-transparent text-[14px] text-ink-secondary hover:text-ink aria-pressed:border-current aria-pressed:font-semibold aria-pressed:text-accent-text motion-safe:transition-colors"}>

@@ -23,7 +23,8 @@ import {
 } from "../ComposerControls";
 import type { botCtaColors } from "@/lib/voice-cta";
 import type { ComposerBarItem } from "@/lib/composer-bar-layout";
-import { ComposerMovable, type ComposerCustomizeApi } from "./ComposerCustomize";
+import { UiMovable, useUiCustomize } from "../ui-customize";
+import { ComposerMovable } from "./ComposerCustomize";
 import { usePlanSeat } from "../ComposerMeter";
 
 type CtaTone = ReturnType<typeof botCtaColors> | null;
@@ -129,7 +130,6 @@ export function ComposerActionBar({
   trailingOrder = ["model", "context", "usage", "voice"],
   plusSlot,
   research,
-  customize,
 }: {
   bot?: Bot;
   /** A shared bot: the menu shows and saves this person's model and mode. */
@@ -185,16 +185,14 @@ export function ComposerActionBar({
   /** The + cluster when the layout puts it right of the field. */
   plusSlot?: ReactNode;
   research?: ResearchToggle;
-  customize?: ComposerCustomizeApi;
 }) {
-  const customizing = Boolean(customize?.customizing);
+  const { active: customizing } = useUiCustomize();
   // switched off with nothing to bring it back, the plan draws no seat (#10518 A)
   const planSeat = usePlanSeat();
   const wrap = (id: ComposerBarItem, node: ReactNode) => {
     if (!node) return null;
-    if (!customize) return node;
     return (
-      <ComposerMovable id={id} customizing={customizing} api={customize} className={id === "model" && !customizing ? COMPOSER_FOLDED_SLOT : undefined}>
+      <ComposerMovable id={id} className={id === "model" ? COMPOSER_FOLDED_SLOT : undefined}>
         {node}
       </ComposerMovable>
     );
@@ -245,8 +243,8 @@ export function ComposerActionBar({
   const slot = (id: ComposerBarItem): ReactNode => {
     switch (id) {
       case "plus": return wrap("plus", plusSlot ?? null);
-      case "research": return research && (research.checked || customize?.customizing)
-        ? wrap("research", <ComposerResearchChip research={research} customizing={Boolean(customize?.customizing)} />) : null;
+      case "research": return research?.checked ? wrap("research", <ComposerResearchChip research={research} />)
+        : research && customizing ? <UiMovable zoneId="composerBar" id="research" label={t("settings.messageBarLayout.item.research")} /> : null;
       case "model": return wrap("model", modelChip);
       case "context": return wrap("context", context);
       case "usage": return wrap("usage", planSeat ? plan : null);

@@ -457,7 +457,7 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
     <div data-settings-card="usage.breakdown" className="contents">
       <SettingsGroup title={t("usage.group.breakdown")} groupId="usage-breakdown">
         <div className="usage-chart @container flex min-w-0 flex-col gap-5 px-3.5 pb-3 pt-3" data-usage-breakdown={active}>
-          <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 [&>[data-ui-movable-block]]:min-w-0 [&>[data-ui-movable-block]]:basis-full" data-settings-row="month">
+          <div className="flex min-w-0 flex-wrap items-start justify-between gap-3" data-settings-row="month">
             <div className="flex min-w-0 flex-col">
               <span className="text-[26px] font-medium leading-8 tabular-nums text-ink" data-usage-cycle-turns="">{shownTotal ? t("usage.personal.turns", { turns: turnsNow }) : t("planUsage.loading")}</span>
               <span className="mt-0.5 text-[13px] leading-[18px] text-ink-secondary" data-usage-period="">

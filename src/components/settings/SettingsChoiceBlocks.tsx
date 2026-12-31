@@ -3,7 +3,7 @@ import { t } from "@/lib/i18n";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { zoneComponent } from "@/lib/ui-layout/registry";
 import type { LocaleKey } from "@/locales";
-import { UiMovableBlock } from "../ui-customize/UiMovableBlock";
+import { UiMovable } from "../ui-customize/UiMovable";
 import { useUiCustomize } from "../ui-customize/UiCustomizeMode";
 
 export function SettingsChoiceBlocks({ zoneId, items }: {
@@ -15,10 +15,9 @@ export function SettingsChoiceBlocks({ zoneId, items }: {
   const zone = (active ? draft : saved).zones[zoneId];
   const list = zone.order.filter(id => Object.hasOwn(items, id) && items[id] != null);
   return list.map(id => (
-    <UiMovableBlock key={id} zoneId={zoneId} id={id} list={list}
-      nestedControls={(zoneId === "achievementJournal" && id !== "recent") || (zoneId === "desktopFolderControls" && id === "folders") || (zoneId === "appConnections" && (id === "icloud" || id === "telegram"))}
+    <UiMovable key={id} zoneId={zoneId} id={id} list={list}
       label={t(zoneComponent(zoneId, id)!.labelKey as LocaleKey)}>
       {items[id]}
-    </UiMovableBlock>
+    </UiMovable>
   ));
 }

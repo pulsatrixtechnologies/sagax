@@ -64,14 +64,14 @@ export function LibraryHead({ query, onQuery, dragProps }: { query: string; onQu
     </span>,
   };
   const tools = orderedOf(useLibraryZone(), TOOLS).filter((id) => drawn[id]);
-  const tool = (id: string) => <div key={id} data-library-tool={id} className={cn("flex min-w-0 items-center", id === "search" && "w-[240px] @max-[560px]/library:w-auto @max-[560px]/library:flex-1")}><UiMovable zoneId="library" id={id} label={name(id)} list={tools} inertContent>{drawn[id]}</UiMovable></div>;
+  const tool = (id: string) => <div key={id} data-library-tool={id} className={cn("flex min-w-0 items-center", id === "search" && "w-[240px] @max-[560px]/library:w-auto @max-[560px]/library:flex-1")}><UiMovable zoneId="library" id={id} label={name(id)} list={tools}>{drawn[id]}</UiMovable></div>;
   return (
     <header {...dragProps} data-library-head="" data-page-column="" className="shrink-0"><div className="@container/library"><div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 @max-[560px]/library:gap-y-2">
       <h1 data-page-serif="" className="min-w-0 truncate">{t("botPanel.tab.library")}</h1>
       <div data-library-first="" className="flex min-w-0 justify-end @max-[560px]/library:order-2 @max-[560px]/library:col-span-2 @max-[560px]/library:justify-start">{tools.slice(0, 1).map(tool)}</div>
       <div role="tablist" aria-label={t("botPanel.tab.library")} data-native-scrollbar="" className="window-no-drag flex min-w-0 gap-[26px] overflow-x-auto @max-[560px]/library:order-3 @max-[560px]/library:col-span-2 @max-[560px]/library:justify-between @max-[560px]/library:gap-3">
         {tabs.map((each) => (
-          <UiMovable key={each} zoneId="library" id={each} label={name(each)} list={tabs} inertContent>
+          <UiMovable key={each} zoneId="library" id={each} label={name(each)} list={tabs}>
             <button type="button" role="tab" aria-selected={tab === each} data-library-tab={each} tabIndex={tab === each ? 0 : -1} onClick={() => libraryTab.set(each)}
               onKeyDown={(event) => {
                 const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -101,7 +101,7 @@ export function LibraryMakeNew() {
   const hidden = zone.hidden.includes("make");
   if (!creation.choices.length || hidden) return null;
   return (
-    <UiMovable zoneId="library" id="make" label={t("library.makeNew")} list={orderedOf(zone, ["syncEntry", "make"])} inertContent className="w-full rounded-2xl!"><section aria-label={t("library.makeNew")} data-library-make="" className="mb-8 w-full">
+    <UiMovable zoneId="library" id="make" label={t("library.makeNew")} list={orderedOf(zone, ["syncEntry", "make"])}><section aria-label={t("library.makeNew")} data-library-make="" className="mb-8 w-full">
       <h2 className="text-[13px] font-normal text-ink-secondary">{t("library.makeNew")}</h2>
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,119px)]">
         {creation.choices.map((choice) => (

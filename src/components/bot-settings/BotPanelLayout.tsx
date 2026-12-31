@@ -14,7 +14,7 @@ import { useUiLayout } from "@/lib/ui-layout/preference";
 import { BOT_PANEL_BUTTON_LABEL_KEYS, BOT_PANEL_SECTION_LABEL_KEYS } from "@/lib/ui-layout/registry";
 import type { BotPanelButtonId, BotPanelSectionId, ZoneId } from "@/lib/ui-layout/types";
 import type { LocaleKey } from "@/locales";
-import { UiMovable, UiMovableBlock, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
+import { UiMovable, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 
 /** What a surface offers for this bot: a node per id it can draw (the node
  * may still draw nothing, as an empty section does); an id it leaves out
@@ -28,10 +28,10 @@ function useZone(zoneId: ZoneId) {
   return { zone: ui.active ? ui.draft.zones[zoneId] : stored.zones[zoneId] };
 }
 
-/** Expanded details follow the button that owns them and stay out of the edit controls. */
+/** Expanded details follow the button that owns them. */
 export function usePanelButtonDetails(id: BotPanelButtonId) {
   const { zone } = useZone("botPanelButtons");
-  return !useUiCustomize().active && !zone.hidden.includes(id);
+  return !zone.hidden.includes(id);
 }
 
 /** The Activity tab's sections, top to bottom in the person's order; the
@@ -52,30 +52,26 @@ export function BotPanelSections({ offered, className, workReview }: { workRevie
   return (
     <div data-bot-panel-sections="" {...zoneProps} className={cn("flex flex-col gap-5 px-4 pb-6 max-lg:px-2", className)}>
       {ids.map((id) => (
-        <UiMovableBlock key={id} zoneId="botPanelSections" id={id} label={t(BOT_PANEL_SECTION_LABEL_KEYS[id] as LocaleKey)}
-          nestedControls={id === "desktopFolders" || id === "dotsProfile" || id === "dotsContact" || (workReview && id === "unfinishedWork")} list={ids} visibility={visibility[id]}>
+        <UiMovable key={id} zoneId="botPanelSections" id={id} label={t(BOT_PANEL_SECTION_LABEL_KEYS[id] as LocaleKey)}
+          list={ids} visibility={visibility[id]}>
           {offered[id]}
-        </UiMovableBlock>
+        </UiMovable>
       ))}
     </div>
   );
 }
 
 /** The round buttons at the panel's top right, left to right in the
- * person's order. In the Customize mode a button only moves: a press on
- * Close closes nothing then. */
+ * person's order. */
 export function BotPanelHeadButtons({ offered, children, pills, inline }: { inline?: boolean; pills?: boolean; offered: Offered<BotPanelButtonId>; children?: ReactNode }) {
   const { zone } = useZone("botPanelButtons");
   const zoneProps = useUiZoneProps("botPanelButtons");
   const ids = (orderedOf(zone, PANEL_BUTTONS) as BotPanelButtonId[]).filter((id) => offered[id] != null);
   const Container = inline ? "span" : "div";
   return (
-    <Container data-bot-panel-buttons="" {...zoneProps} onDragStart={pills || inline ? (event) => event.stopPropagation() : undefined}
-      className={inline ? "contents" : pills ? "relative flex flex-wrap items-stretch gap-2" : "pointer-events-auto flex items-center gap-2"}>
+    <Container data-bot-panel-buttons="" {...zoneProps} className={inline ? "contents" : pills ? "relative flex flex-wrap items-stretch gap-2" : "pointer-events-auto flex items-center gap-2"}>
       {ids.map((id) => (
-        <UiMovable key={id} zoneId="botPanelButtons" id={id} label={t(pills && id === "gear" ? "botPanel.editBot" : BOT_PANEL_BUTTON_LABEL_KEYS[id] as LocaleKey)} list={ids} inertContent
-          // in the mode, the handle and the eye sit on the panel's colour, readable over the banner
-          className="bg-[var(--bot-panel-bg)] pl-1 pr-0.5">
+        <UiMovable key={id} zoneId="botPanelButtons" id={id} label={t(pills && id === "gear" ? "botPanel.editBot" : BOT_PANEL_BUTTON_LABEL_KEYS[id] as LocaleKey)} list={ids}>
           {offered[id]}
         </UiMovable>
       ))}

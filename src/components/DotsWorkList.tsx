@@ -117,7 +117,6 @@ export function DotsWorkList({ bot, organization }: { bot: Bot; organization: bo
   const layout = useUiLayout();
   const showDate = !(ui.active ? ui.draft : layout).zones.sidebar.hidden.includes("dots-work-date");
   const date = cachedDateFormat({ day: "numeric", month: "short", year: "numeric" });
-  const Row = ui.active ? "div" : "button";
   const groups = dotsWork(bot, useDesktopBridgeStatus(), viewer, organization);
   return <div className="text-sm text-sidebar-ink">
     {(["local", "cloud"] as const).map((kind) => {
@@ -132,7 +131,7 @@ export function DotsWorkList({ bot, organization }: { bot: Bot; organization: bo
           const label = task.activity === "working" || (task.busy && task.activity !== "waiting-on-you" && !task.waitingForTeammates)
             ? t("sidebar.dots.active") : status.label;
           const at = threadRecency(task);
-          return <Row key={task.threadId} type="button" title={shownTitle} onClick={ui.active ? undefined : () => open(task)}
+          return <button key={task.threadId} type="button" title={shownTitle} onClick={() => open(task)}
             aria-current={chat && marked === task.threadId ? "page" : undefined}
             className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-focus aria-[current=page]:bg-sidebar-hover">
             <Icon size={16} className="shrink-0" aria-hidden="true" />
@@ -143,7 +142,7 @@ export function DotsWorkList({ bot, organization }: { bot: Bot; organization: bo
               </UiMovable>}
             </span>
             {status.active && <span className="ml-auto shrink-0 whitespace-nowrap text-xs text-ink-secondary">{label}</span>}
-          </Row>;
+          </button>;
         })}
       </section>;
     })}

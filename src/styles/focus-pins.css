@@ -34,9 +34,9 @@
 }
 
 /* On a phone the pill already opens the panel. Give its name the space
-   occupied by the second trigger, except while arranging the controls. */
+   occupied by the second trigger. Customize lists that one in its trays. */
 @container chathead (width < 30rem) {
-  html:not([data-ui-customize="1"]) [data-chathead-controls]:has([data-pin-toggle]):is([data-chat-header-bar]:has(button[data-bot-header-pill]) *) > [data-ui-movable="botPanel"] {
+  [data-chathead-controls]:has([data-pin-toggle]):is([data-chat-header-bar]:has(button[data-bot-header-pill]) *) > [data-ui-movable="botPanel"] {
     display: none;
   }
 }

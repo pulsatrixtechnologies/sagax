@@ -56,7 +56,7 @@ export function useDesktopStrip() {
 }
 
 // Keep the same focus target when the list folds. The drag region is a
-// earlier sibling so the button and its Customize controls win hit testing.
+// earlier sibling so the button wins hit testing.
 function MacSidebarButton() {
   const expanded = useSidebarDensity() !== "icons";
   const { left } = useInterfaceLayout();
@@ -71,7 +71,7 @@ function MacSidebarButton() {
   const label = t(expanded ? "sidebar.collapse" : "sidebar.expand");
   return (
     <div className="window-no-drag absolute left-20 top-[9px] z-30 flex items-center pr-2" style={{ marginLeft: offset }}>
-      <UiMovable zoneId="sidebar" id="collapse" label={t("ui.customize.item.collapse")} list={order} inertContent>
+      <UiMovable zoneId="sidebar" id="collapse" label={t("ui.customize.item.collapse")} list={order}>
         <button type="button" data-mac-sidebar="" aria-expanded={expanded} aria-label={label} title={label}
           className="flex size-7 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink focus-visible:-outline-offset-2!"
           onClick={() => toggleSidebarCollapsed()}>
@@ -89,13 +89,7 @@ export function DesktopStrip({ children }: { children: ReactNode }) {
   const chrome = desktop.capabilities.windowChrome;
   const retro = useRetroSkin();
   const viewport = useSidebarViewport();
-  const layout = useInterfaceLayout();
-  // In Customize, let the expanded bot list render all three movable
-  // controls in its ordered flex row, including their grips and hide buttons.
-  const density = useSidebarDensity();
-  const customize = useUiCustomize();
-  const inlineToggle = customize.active && layout.left === "bots" && density !== "icons";
-  const sidebarInStrip = !inlineToggle && chrome === "mac-inset" && !retro && viewport === "wide";
+  const sidebarInStrip = chrome === "mac-inset" && !retro && viewport === "wide";
   const content = useMemo<DesktopState>(() => ({
     ...desktop, sidebarInStrip,
     capabilities: chrome === "win-caption" ? { ...desktop.capabilities, windowChrome: "native" } : desktop.capabilities,

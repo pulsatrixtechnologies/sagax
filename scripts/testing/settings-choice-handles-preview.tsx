@@ -5,13 +5,16 @@ import { createRoot } from "react-dom/client";
 import { ConfirmProvider } from "../../src/components/ConfirmProvider";
 import { AppearanceThemeRows } from "../../src/components/settings/AppearanceSettings";
 import { ApprovalRulesSections } from "../../src/components/settings/ApprovalRulesSections";
+import { SettingsGroup } from "../../src/components/SettingsPrimitives";
 import { UiCustomizeProvider, useUiCustomize } from "../../src/components/ui-customize/UiCustomizeMode";
 import { interfaceLayoutChoice } from "../../src/lib/interface-layout";
 import { loadLocale } from "../../src/lib/i18n";
+import { applySettingsSearch } from "../../src/lib/settings-search";
 import { chooseSkin } from "../../src/lib/skins";
 import "../../src/styles.css";
 
 interfaceLayoutChoice.set("grok");
+document.documentElement.dataset.interfaceLayout = "grok";
 chooseSkin("reference-light", false);
 await loadLocale("en");
 
@@ -23,9 +26,10 @@ function Customize() {
 createRoot(document.getElementById("root")!).render(
   <ConfirmProvider>
     <UiCustomizeProvider>
-      <main className="bg-app p-4 text-ink">
+      <main data-settings-window="" className="bg-app p-4 text-ink">
         <Customize />
-        <AppearanceThemeRows />
+        <input aria-label="Search" onChange={(event) => applySettingsSearch(event.currentTarget.closest("main")!, event.currentTarget.value)} />
+        <SettingsGroup title="Appearance" groupId="generalAppearance"><AppearanceThemeRows /></SettingsGroup>
         <ApprovalRulesSections />
       </main>
     </UiCustomizeProvider>

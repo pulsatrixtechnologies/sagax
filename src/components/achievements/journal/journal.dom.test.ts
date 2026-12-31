@@ -7,8 +7,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ACHIEVEMENTS } from "../../../../shared/achievements-catalog";
-import { levelFor, type AchievementSnapshot } from "../../../../shared/achievements";
+import { ACHIEVEMENT_CATEGORIES, levelFor, type AchievementSnapshot } from "../../../../shared/achievements";
 import { resetAchievementsForTests } from "@/lib/achievements";
+import { UiCustomizeProvider, useUiCustomize } from "../../ui-customize/UiCustomizeMode";
+import { resetUiLayoutStoreForTests } from "@/lib/ui-layout/preference";
 import { setLocale } from "@/lib/i18n";
 import { initialState, reducer, type Action, type AppState } from "@/state/store";
 import { createStoreSource, StoreSourceContext, type StoreSource } from "@/state/store-selector";
@@ -37,7 +39,10 @@ const key = (name: string) => act(() => {
   get("[data-profile-frame]").dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
 });
 
+let customize: ReturnType<typeof useUiCustomize>;
+
 function ProfileFixture() {
+  customize = useUiCustomize();
   const current = useStoreSelector(currentProfileView);
   if (current !== "achievements" && current !== "profile-edit") return null;
   return createElement(ProfileViewFrame, {
@@ -56,7 +61,7 @@ function mount() {
   });
   const context = { organization: false, innerBack: { current: null }, close: () => {}, onRoutinesBack: () => {}, onOpenRoom: () => {} };
   act(() => root.render(createElement(StoreSourceContext.Provider, { value: source as unknown as StoreSource<unknown, never> },
-    createElement(ProfileHostContext.Provider, { value: context }, createElement(ProfileFixture)))));
+    createElement(ProfileHostContext.Provider, { value: context }, createElement(UiCustomizeProvider, { children: createElement(ProfileFixture) })))));
 }
 
 beforeEach(() => {
@@ -72,11 +77,234 @@ afterEach(() => {
   host.remove();
   document.querySelectorAll("[data-dialog-layer]").forEach((node) => node.remove());
   resetAchievementsForTests();
+  resetUiLayoutStoreForTests();
   vi.unstubAllGlobals();
 });
 
 describe("achievements journal", () => {
-  it("never closes the column on its own", () => {
+  it("puts results ahead of category navigation when filtering", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    click("[data-page-segment] button:nth-child(2)");
+    const list = get("[data-achievement-journal-list]");
+    expect(list).toBeTruthy();
+    const row = get("[data-achievement-category]");
+    expect(!row || !!(list.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  });
+
+  it("keeps the picked category row, its focus and its sub-categories beside the results", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    const pick = (id: string) => {
+      const row = get(`[data-achievement-category='${id}']`);
+      act(() => { row.focus(); row.click(); });
+      expect(get(`[data-achievement-category='${id}']`)).toBe(row);
+      expect(document.activeElement).toBe(row);
+      return row;
+    };
+    pick("voice");
+    const row = pick("productivity");
+    const list = () => get("[data-achievement-journal-list]");
+    const before = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(row.parentElement!.querySelector("[data-achievement-group]")).not.toBeNull();
+    expect(before(get("[data-achievement-group='productivity.routines']"), list())).toBe(true);
+    const group = get("[data-achievement-group='productivity.routines']");
+    act(() => { group.focus(); group.click(); });
+    expect(document.activeElement).toBe(group);
+    expect(host.querySelectorAll("[data-achievement-category]")).toHaveLength(ACHIEVEMENT_CATEGORIES.length);
+    // a filter brings the results back under the controls, the group kept
+    const status = get("[data-achievement-rail] [data-page-segment] button:nth-child(2)");
+    act(() => { status.focus(); status.click(); });
+    expect(document.activeElement).toBe(status);
+    expect(get("[data-achievement-group='productivity.routines']")).toBe(group);
+    expect(before(host.querySelector("[data-achievement-results]")!, row)).toBe(true);
+    const summary = get("[data-achievement-summary-pick]");
+    act(() => { summary.focus(); summary.click(); });
+    // still narrowed by the status: a pick like any other
+    expect(document.activeElement).toBe(summary);
+  });
+
+  it("returns to the start of the recent unlocks when Summary is picked, even when it already is", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    const scroller = get("[data-profile-frame-scroll]");
+    const pickSummary = () => {
+      scroller.scrollTop = 900;
+      const summary = get("[data-achievement-summary-pick]");
+      const reveal = vi.spyOn(summary, "scrollIntoView");
+      act(() => { summary.focus(); summary.click(); });
+      expect(scroller.scrollTop).toBe(0);
+      expect(reveal).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(get("[data-achievement-recent-title]"));
+    };
+    pickSummary();
+    click("[data-achievement-category='voice']");
+    pickSummary();
+  });
+
+  it("never scrolls later for a row that was already picked (#11425)", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    const scroller = get("[data-profile-frame-scroll]");
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+    const type = (value: string) => act(() => {
+      const input = get<HTMLInputElement>("[data-achievement-search]");
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    click("[data-achievement-category='productivity']");
+    for (const row of ["[data-achievement-group='productivity.routines']", "[data-achievement-summary-pick]"]) {
+      click(row);
+      click(row);
+      scroller.scrollTop = 40;
+      scrolled.mockClear();
+      type("b");
+      expect(scrolled).not.toHaveBeenCalled();
+      expect(scroller.scrollTop).toBe(40);
+      type("");
+    }
+    scrolled.mockRestore();
+  });
+
+  it("keeps the categories ahead of the results in the tab order when they stand side by side", () => {
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent = ".achievement-browse[data-split] { display: grid; }";
+    mount();
+    click("[data-achievement-rail-toggle]");
+    const row = get("[data-achievement-category='voice']");
+    click("[data-achievement-rail] [data-page-segment] button:nth-child(2)");
+    expect(row.compareDocumentPosition(get("[data-achievement-results]")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(get("[data-achievement-category='voice']")).toBe(row);
+    style.remove();
+  });
+
+  it("keeps the categories and Summary beside the results when Customize hides Filters", () => {
+    mount();
+    act(() => customize.begin());
+    click("[data-ui-movable-hide='filters']");
+    act(() => customize.save());
+    expect(host.querySelector("[data-achievement-rail-toggle]")).toBeNull();
+    const row = get("[data-achievement-category='productivity']");
+    act(() => { row.focus(); row.click(); });
+    expect(get("[data-achievement-journal-list]")).toBeTruthy();
+    expect(document.activeElement).toBe(row);
+    expect(get("[data-achievement-group='productivity.routines']")).toBeTruthy();
+    click("[data-achievement-summary-pick]");
+    expect(get("[data-recent-achievement]")).toBeTruthy();
+    expect(host.querySelector("[data-achievement-results]")).toBeNull();
+  });
+
+  it("offers a way back beside the results when Customize hides every other one", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    click("[data-achievement-category='voice']");
+    expect(host.querySelector("[data-achievement-way-back]")).toBeNull();
+    act(() => customize.begin());
+    click("[data-ui-movable-hide='filters']");
+    click("[data-ui-movable-hide='categories']");
+    act(() => customize.save());
+    click("[data-achievement-way-back]");
+    expect(document.activeElement).toBe(get("[data-achievement-recent-title]"));
+    expect(host.querySelector("[data-achievement-results]")).toBeNull();
+  });
+
+  it("keeps the results under the controls when Customize puts the categories first", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    act(() => customize.begin());
+    click("[data-ui-movable='categories'] > [data-ui-movable-bar] [data-ui-movable-step='up']");
+    click("[data-ui-movable='categories'] > [data-ui-movable-bar] [data-ui-movable-step='up']");
+    act(() => customize.save());
+    const row = get("[data-achievement-category='productivity']");
+    act(() => { row.focus(); row.click(); });
+    expect(document.activeElement).toBe(row);
+    expect(row.compareDocumentPosition(get("[data-achievement-search]")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(get("[data-achievement-search]").compareDocumentPosition(get("[data-achievement-journal-list]")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(host.querySelectorAll("[data-achievement-journal-list]")).toHaveLength(1);
+  });
+
+  it("keeps search ahead of recent unlocks and retains the input while typing", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    const input = get<HTMLInputElement>("[data-achievement-search]");
+    expect(input.compareDocumentPosition(get("[data-recent-achievement]")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "zzz");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(get("[data-achievement-search]")).toBe(input);
+    expect(get("[data-achievements-empty]")).toBeTruthy();
+  });
+
+  it("drags nested categories and controls independently of their containers", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    act(() => customize.begin());
+    const drag = (from: string, to: string) => {
+      const dataTransfer = new DataTransfer();
+      for (const [name, id] of [["dragstart", from], ["dragover", to], ["drop", to]] as const) {
+        act(() => {
+          const event = Object.assign(new Event(name, { bubbles: true, cancelable: true }), { dataTransfer });
+          get(`[data-ui-movable='${id}'] [data-ui-movable-handle]`).dispatchEvent(event);
+        });
+      }
+    };
+    drag("voice", "onboarding");
+    drag("reward", "search");
+    drag("recent", "voice");
+    act(() => customize.save());
+    expect(get("[data-achievement-category]").dataset.achievementCategory).toBe("voice");
+    expect([...host.querySelectorAll("[data-ui-zone='achievementJournal']")].map(node => node.getAttribute("data-ui-movable")))
+      .toEqual(["filters", "categories", "recent"]);
+    expect(get("[data-ui-zone='achievementFilters']").dataset.uiMovable).toBe("reward");
+  });
+
+  it("keeps Filters labelled and removes an empty heading after an overview pick", () => {
+    mount();
+    click("[data-achievement-overview-category='voice']");
+    expect(get("[data-achievement-rail-toggle]").textContent).toBe("Filters");
+    expect(get("[data-achievement-rail-toggle]").hasAttribute("aria-label")).toBe(false);
+    expect([...host.querySelectorAll("[data-achievement-journal] h2")].map(h => h.textContent)).not.toContain("Categories");
+  });
+
+  it("keeps a single set of counts and recent unlocks when opening filters", () => {
+    mount();
+    const categories = () => [...host.querySelectorAll("[data-achievement-category]")].map(row => row.textContent);
+    const before = categories();
+    expect(before).toHaveLength(ACHIEVEMENT_CATEGORIES.length);
+    expect(before.every(text => /\d+\/\d+$/.test(text ?? ""))).toBe(true);
+    const recent = get("[data-recent-achievement]");
+    click("[data-achievement-rail-toggle]");
+    expect(get("[data-recent-achievement]")).toBe(recent);
+    expect(categories()).toEqual(before);
+    expect(get("[data-achievement-journal]").textContent?.match(/Summary/g)).toHaveLength(1);
+    click("[data-achievement-rail-toggle]");
+    expect(get("[data-achievement-rail]").hidden).toBe(true);
+    expect(categories()).toEqual(before);
+  });
+
+  it("applies Customize order and visibility to sections and individual categories", () => {
+    mount();
+    click("[data-achievement-rail-toggle]");
+    act(() => customize.begin());
+    click("[data-ui-movable='recent'] [data-ui-movable-step='down']");
+    click("[data-ui-movable='productivity'] [data-ui-movable-step='up']");
+    click("[data-ui-movable-hide='voice']");
+    click("[data-ui-movable-hide='reward']");
+    act(() => customize.save());
+    expect(get("[data-achievement-category]").dataset.achievementCategory).toBe("productivity");
+    expect(host.querySelector("[data-achievement-category='voice']")).toBeNull();
+    expect(host.querySelector("[data-achievement-reward-select]")).toBeNull();
+    expect(get("[data-ui-zone='achievementJournal']:not([data-ui-movable='filters'])").dataset.uiMovable).toBe("categories");
+    act(() => customize.begin());
+    click("[data-ui-movable-hide='recent']");
+    act(() => customize.save());
+    expect(host.querySelector("[data-recent-achievement]")).toBeNull();
+    expect(get("[data-achievement-category='productivity']")).not.toBeNull();
+  });
+
+  it("never closes the filters on its own", () => {
     mount();
     const toggle = () => get("[data-achievement-rail-toggle]");
     expect(toggle().getAttribute("aria-expanded")).toBe("false");

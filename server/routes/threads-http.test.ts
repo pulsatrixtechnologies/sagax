@@ -3,7 +3,7 @@
 // reactions, threads/:id/events. Auth gate already ran; fake deps cover PASS,
 // refusals, and happy paths.
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { PassThrough } from "node:stream";
 import { join } from "node:path";
@@ -12,6 +12,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { effectiveBotOwner } from "../bots/bot-owner.ts";
+import { productInsightsActivationNotice } from "../insights/events-store.ts";
+import { PERSON_PLACES, type ErasedPerson, type PersonStores } from "../people/account-erasure.ts";
 import { PersonSettingsStore } from "../people/person-settings.ts";
 import { channelViewerId } from "../rooms/channel-visibility.ts";
 import { createActorPrincipalId } from "../index-leaves/actorPrincipalId.ts";
@@ -116,6 +118,7 @@ function baseDeps(over: Partial<ThreadsHttpRouteDeps> = {}): ThreadsHttpRouteDep
     defaultPage: 50,
     sseHeartbeatMs: 15_000,
     streamId: "stream1",
+    dataDir: tmpdir(),
     cfg: { profile: { name: "Ann" } },
     actorPrincipalId: () => "pr_member",
     requestCwAction: vi.fn(async () => ({ status: 200, body: { ok: true } })),
@@ -208,6 +211,62 @@ function call(
 }
 
 describe("createThreadsHttpRoutes", () => {
+  it("delivers the existing notice on first connection per account until account erasure", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "insights-"));
+    const confirm = async (id: string) => (await call(baseDeps({
+      dataDir, channelViewerId: () => id, cfg: { features: { productInsights: true } },
+    }), { path: "/api/insights/notice-shown", method: "POST" })).sent;
+    const connect = async (id: string, enabled = true, capable = true) => {
+      const deps = baseDeps({ dataDir, cfg: { features: { productInsights: enabled } }, channelViewerId: () => id });
+      const frames: string[] = [];
+      try {
+        await call(deps, { path: capable ? "/api/events?insightsNotice=1" : "/api/events", res: {
+          write: ((chunk: Buffer | string) => { frames.push(String(chunk)); return true; }) as ServerResponse["write"],
+        } });
+        return frames.slice(1).map((frame) => JSON.parse(frame.slice(6)));
+      } finally {
+        for (const client of deps.sseClients) client.close();
+      }
+    };
+    const notice = [{ kind: "notify", insightsNotice: true, notification: productInsightsActivationNotice() }];
+    try {
+      expect(await connect("ada", false)).toEqual([]);
+      expect(await connect("anon:device")).toEqual([]);
+      expect(await connect("ada")).toEqual(notice);
+      expect(await connect("ada")).toEqual(notice);
+      const replies = await Promise.all([confirm("ada"), confirm("ada")]);
+      expect(replies.map((reply) => reply.body)).toEqual([{ recorded: true }, { recorded: false }]);
+      expect(await connect("ada")).toEqual([]);
+      expect(await connect("sam", true, false)).toEqual([]);
+      expect(await connect("sam", true, false)).toEqual([]);
+      expect(await connect("sam")).toEqual(notice);
+      expect((await confirm("sam")).status).toBe(200);
+      const folder = PERSON_PLACES.find((place) => place.id === "principal-folder")!;
+      await folder.erase({ id: "ada" } as ErasedPerson, { dataDir } as PersonStores);
+      expect(await connect("ada")).toEqual(notice);
+      expect(await connect("sam")).toEqual([]);
+
+      // A marker that cannot be written: said as a failure, no repeat all the
+      // same, and written at the first connection once the disk accepts it.
+      const marker = join(dataDir, "principals", "kim", "insights-notice-seen");
+      writeFileSync(join(dataDir, "principals", "kim"), "");
+      expect(await connect("kim")).toEqual(notice);
+      expect((await confirm("kim")).status).toBe(503);
+      expect(await connect("kim")).toEqual([]);
+      rmSync(join(dataDir, "principals", "kim"));
+      expect(existsSync(marker)).toBe(false);
+      expect(await connect("kim")).toEqual([]);
+      expect(existsSync(marker)).toBe(true);
+      // What is held for a failed write goes with the account too.
+      writeFileSync(join(dataDir, "principals", "lee"), "");
+      expect((await confirm("lee")).status).toBe(503);
+      await folder.erase({ id: "lee" } as ErasedPerson, { dataDir } as PersonStores);
+      expect(await connect("lee")).toEqual(notice);
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true });
+    }
+  });
+
   it("flushes pending stream deltas before honouring Last-Event-ID (#1971)", async () => {
     const flushed: string[] = [];
     const deps = baseDeps({

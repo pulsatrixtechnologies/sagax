@@ -38,6 +38,7 @@ export function useShellNavigation() {
     inspectorOpen: current.inspectorOpen,
     memoryManagerOpen: current.memoryManagerOpen,
     notice: current.notice,
+    standingNotice: current.standingNotice,
     orgImportOpen: current.orgImportOpen,
     orgImportStaged: current.orgImportStaged,
     personPanelId: current.personPanelId,

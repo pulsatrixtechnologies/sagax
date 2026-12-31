@@ -7,8 +7,8 @@
 // row under it: the status segment (All, Unlocked, Locked), the search and
 // Filters (the category with each one's unlocked count, the reward).
 // Under it, AchievementsPage in the centred column. Inside My profile the
-// tab is the journal (journal/AchievementJournal.tsx): summary, the category
-// column behind one button, and the detail window. The settings open
+// tab is the journal (journal/AchievementJournal.tsx): recent unlocks, grouped
+// categories, inline filters and the detail window. The settings open
 // Edit profile (#6129, #6476).
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Flame, Settings, Trophy } from "lucide-react";

@@ -13,7 +13,7 @@ import { bulkable, inboxSkipAction, type InboxTrayList } from "./useInboxTrayLis
 /** The bell, wherever the sidebar draws it. */
 export const INBOX_BELL = "[data-sidebar-inbox-bell]";
 
-export function useInboxTrayKeys({ active, root, list, menuOpen, overlay, closeMenu, close }: {
+export function useInboxTrayKeys({ active, root, list, menuOpen, overlay, closeMenu, close, page }: {
   active: boolean;
   root: RefObject<HTMLElement | null>;
   list: InboxTrayList;
@@ -23,9 +23,12 @@ export function useInboxTrayKeys({ active, root, list, menuOpen, overlay, closeM
   overlay: boolean;
   closeMenu: () => void;
   close: () => void;
+  /** The full page (#11389): it answers keys only while it holds the keyboard,
+   * Enter opens the selected request. */
+  page?: { open: () => void };
 }): void {
-  const latest = useRef({ list, menuOpen, overlay, closeMenu, close });
-  latest.current = { list, menuOpen, overlay, closeMenu, close };
+  const latest = useRef({ list, menuOpen, overlay, closeMenu, close, page });
+  latest.current = { list, menuOpen, overlay, closeMenu, close, page };
   useEffect(() => {
     if (!active) return;
     const onKey = (event: KeyboardEvent) => {
@@ -34,6 +37,7 @@ export function useInboxTrayKeys({ active, root, list, menuOpen, overlay, closeM
       if (!tray || now.overlay || now.list.bulk.confirm) return;
       const focused = document.activeElement as HTMLElement | null;
       const inside = tray.contains(focused);
+      if (now.page && !inside && focused !== document.body && !now.menuOpen) return;
       if (event.key === "Escape") {
         if (event.defaultPrevented || event.isComposing) return;
         event.preventDefault();
@@ -55,6 +59,7 @@ export function useInboxTrayKeys({ active, root, list, menuOpen, overlay, closeM
         return;
       }
       if (!inside || event.repeat) return;
+      if (action === "open" && now.page) { event.preventDefault(); now.page.open(); return; }
       const current = now.list.current;
       if (action && INBOX_ANSWER_KEYS.has(action)) {
         if (action === "toggle") {

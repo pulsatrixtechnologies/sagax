@@ -120,6 +120,11 @@ export const boxes = {
   projectFacts: { place: [0, 0, 220, 24], instructions: [226, 0, 100, 24], files: [332, 0, 70, 24], edit: [408, 0, 110, 28] },
   projectDetails: { instructions: [12, 16, 456, 180], files: [12, 216, 456, 250] },
   projectList: { title: [0, 0, 960, 32], search: [780, 10, 36, 36], sort: [824, 10, 146, 36], new: [978, 10, 122, 36] },
+  inboxPage: {
+    back: [24, 18, 28, 28], title: [60, 16, 70, 32], subtitle: [60, 52, 190, 20], tabs: [24, 84, 220, 36], bot: [880, 84, 100, 32], kind: [988, 84, 100, 32],
+    filters: [1096, 84, 32, 32], options: [1132, 84, 32, 32], expand: [250, 10, 32, 32],
+  },
+  inboxPanes: { list: [0, 128, 400, 772], detail: [400, 128, 760, 772] },
   applicationGrant: {
     permissions: [32, 12, 86, 44], heading: [32, 64, 638, 32],
     success: [47, 131, 608, 24],

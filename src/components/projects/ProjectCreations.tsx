@@ -22,13 +22,13 @@ import { UiMovableBlock } from "../ui-customize/UiMovableBlock";
 import { ProjectCard } from "./ProjectContentCards";
 import { projectMembers, useProjectCreations, type Creation } from "./useProjectCreations";
 
-type Zone = "projectTabs" | "creationTools" | "creationFilters" | "creationRow" | "projectHead" | "projectPage" | "projectFacts" | "projectDetails" | "projectList";
+type Zone = "projectTabs" | "creationTools" | "creationFilters" | "creationRow" | "projectHead" | "projectPage" | "projectFacts" | "projectDetails" | "projectList" | "inboxPage" | "inboxPanes";
 /** Zones whose elements take the whole width (UiMovableBlock). */
-const BLOCKS: ReadonlySet<Zone> = new Set(["creationTools", "projectPage", "projectDetails"]);
+const BLOCKS: ReadonlySet<Zone> = new Set(["creationTools", "projectPage", "projectDetails", "inboxPanes"]);
 /** The blocks that hold elements to hide or move in their turn; the others take no click in the mode. */
-const NESTED: ReadonlySet<string> = new Set(["creationTools.search", "creationTools.filters", "creationTools.results", "projectPage.facts", "projectPage.content"]);
+const NESTED: ReadonlySet<string> = new Set(["creationTools.search", "creationTools.filters", "creationTools.results", "projectPage.facts", "projectPage.content", "inboxPanes.list"]);
 
-/** A zone of the project pages in the person's order, without what she hid: `render` draws the elements that have
+/** A zone of the project pages, or of the Inbox page (#11389), in the person's order, without what she hid: `render` draws the elements that have
  * something to show, each hideable and movable in the Customize mode. `slots`: the ids each place of the page holds, when
  * the zone is drawn in several. */
 export function useProjectControls(zoneId: Zone, slots?: readonly (readonly string[])[]) {

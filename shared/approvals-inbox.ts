@@ -226,7 +226,20 @@ export function isInboxHash(hash: string): boolean {
 export function parseInboxHash(hash: string): InboxFilters {
   if (!isInboxHash(hash)) return { ...DEFAULT_INBOX_FILTERS };
   const at = hash.indexOf("?");
-  const params = new URLSearchParams(at >= 0 ? hash.slice(at + 1) : "");
+  return parseInboxFilters(new URLSearchParams(at >= 0 ? hash.slice(at + 1) : ""));
+}
+
+/** The same filters written back, defaults left out. */
+export function inboxFilterParams(filters: InboxFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const field of ["tab", "scope", "bot", "kind", "q"] as const) {
+    if (filters[field] !== DEFAULT_INBOX_FILTERS[field]) params.set(field, filters[field]);
+  }
+  if (filters.risky) params.set("risky", "1");
+  return params;
+}
+
+export function parseInboxFilters(params: URLSearchParams): InboxFilters {
   const scope = params.get("scope") as InboxScopeFilter | null;
   const kind = params.get("kind");
   const bot = params.get("bot") ?? "";

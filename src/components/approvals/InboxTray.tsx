@@ -1,35 +1,39 @@
 // [D-20261212-052] The Inbox, a tray that opens above the bell at the foot of
-// the sidebar, over the conversation, never a screen of its own. Its head is
-// three text tabs (Waiting with its count, History, Journal) and three quiet
-// controls (Filters, More options, Close); its body stacks what waits on the
+// the sidebar, over the conversation. Its head is three text tabs (Waiting
+// with its count, History, Journal) and quiet controls (Expand, which opens
+// the same list on the full page, InboxPage.tsx, #11389; Filters, More
+// options, Close); its body stacks what waits on the
 // person: the first request open as the conversation's own card, the others
 // as rows. Answering one folds it and opens the next; the bell's count goes
 // down. It is the app's menu surface, placed by the shared anchored popover
 // and moved by the shared menu motion: a closing tray takes no key, no click
 // and no focus. The data, who sees what and the routes are the Inbox's own
 // (useInboxTrayList.ts); the keys are in useInboxTrayKeys.ts.
-import { MoreHorizontal, SlidersHorizontal, X } from "lucide-react";
+import { Maximize2, MoreHorizontal, SlidersHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import type { InboxTab } from "../../../shared/approvals-inbox";
 import { AnchoredPopover } from "@/components/AnchoredPopover";
 import { useHeldMenuMotion, type MenuMotion } from "@/components/MenuMotion";
 import { PillTabCount, PillTabs } from "@/components/PillTabs";
+import { useProjectControls } from "@/components/projects/ProjectCreations";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { noteInboxChanged } from "@/lib/approvals-inbox";
 import { closeInboxTray, publishInboxTrayCount, type InboxTrayOpen } from "@/lib/inbox-tray";
-import { useStoreSelector } from "@/state/store-selector";
+import { navigate } from "@/lib/view-transitions";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { ApprovalsHistory } from "./ApprovalsHistory";
 import { ApprovalsJournal } from "./ApprovalsJournal";
 import { TRAY_ICON_BUTTON } from "./InboxTrayCard";
 import { InboxFilterMenu, InboxKeysList, InboxOptionsMenu, JournalFilterMenu, TrayMenu, type InboxTrayMenu, type JournalFilter } from "./InboxTrayMenus";
 import { InboxBulkBar, InboxBulkConfirm, InboxTrayWaiting } from "./InboxTrayWaiting";
 import { INBOX_BELL, useInboxTrayKeys } from "./useInboxTrayKeys";
+import { useReadNotification } from "./useReadNotification";
 import { useInboxTrayList, type InboxTrayList } from "./useInboxTrayList";
 
-const TABS: readonly InboxTab[] = ["pending", "history", "journal"];
-const TAB_LABEL = { pending: "inbox.tray.tab.waiting", history: "approvals.tab.history", journal: "approvals.tab.journal" } as const;
+export const TABS: readonly InboxTab[] = ["pending", "history", "journal"];
+export const TAB_LABEL = { pending: "inbox.tray.tab.waiting", history: "approvals.tab.history", journal: "approvals.tab.journal" } as const;
 /** The tray's box: 420px wide and at most 640px tall, 10px over its anchor (12px over the bell). */
 const TRAY_MAX_HEIGHT = 640;
 const TRAY_GAP = 10;
@@ -52,7 +56,7 @@ function useTrayAnchor(fallback: RefObject<HTMLElement | null>): RefObject<HTMLE
 /** Keyboard focus stays in the tray while the person works in it: an
  * answered card leaves with the control that answered it, and the next key
  * must find the tray, not the page behind it. */
-function useKeepFocus(root: RefObject<HTMLElement | null>, active: boolean): void {
+export function useKeepFocus(root: RefObject<HTMLElement | null>, active: boolean): void {
   const inside = useRef(false);
   useEffect(() => {
     const node = root.current;
@@ -95,19 +99,22 @@ function useBottomAnchored(root: RefObject<HTMLElement | null>, anchor: RefObjec
   });
 }
 
-function TrayHead({ list, menu, onMenu, filterAnchor, optionsAnchor, journalFiltered, onClose }: {
+function TrayHead({ list, menu, onMenu, filterAnchor, optionsAnchor, journalFiltered, onExpand, onClose }: {
   list: InboxTrayList;
   menu: InboxTrayMenu | null;
   onMenu: (menu: InboxTrayMenu) => void;
   filterAnchor: RefObject<HTMLSpanElement | null>;
   optionsAnchor: RefObject<HTMLSpanElement | null>;
   journalFiltered: boolean;
+  onExpand: () => void;
   onClose: () => void;
 }) {
   const tab = list.filters.tab;
   const filtersLabel = t("triggers.typed.filters");
   const optionsLabel = t("chat.moreMenu.aria");
+  const expandLabel = t("screenPanel.expand");
   const closeLabel = t("common.close");
+  const expand = useProjectControls("inboxPage", [["expand"]]);
   const filtered = tab === "journal" ? journalFiltered : tab === "pending" && list.filtered;
   return (
     <header className="flex shrink-0 items-center gap-1 pb-[5px] pe-2 ps-[9px] pt-[9px]" data-inbox-tray-head="">
@@ -124,6 +131,13 @@ function TrayHead({ list, menu, onMenu, filterAnchor, optionsAnchor, journalFilt
         tabAttributes={(id) => ({ "data-page-tab": id })}
       />
       <span className="min-w-1 flex-1" />
+      <span {...expand.props} className="contents">
+        {expand.render((id) => id === "expand" && (
+          <button type="button" data-inbox-expand="" aria-label={expandLabel} title={expandLabel} className={TRAY_ICON_BUTTON} onClick={onExpand}>
+            <Maximize2 size={16} aria-hidden="true" />
+          </button>
+        ))}
+      </span>
       {/* the History has words to search and nothing to filter: no control that does nothing */}
       {tab !== "history" && (
         <span ref={filterAnchor} className="flex">
@@ -175,6 +189,13 @@ export function InboxTray({ request, open, motion }: {
     closeInboxTray();
     if (back) bell?.focus({ preventScroll: true });
   }, []);
+  /** The same list on the full page (#11389): its tab, its filters, its open request. */
+  const dispatch = useStoreDispatch();
+  const expand = () => {
+    const key = tab === "pending" ? list.selected : null;
+    closeInboxTray();
+    navigate(() => dispatch({ type: "showInbox", filters: list.filters, ...(key ? { key } : {}) }), "forward");
+  };
   const menuNow = useRef(menu);
   menuNow.current = menu;
   /** Escape or a pick: the keyboard goes back to the menu's button when it was in the menu. */
@@ -205,6 +226,8 @@ export function InboxTray({ request, open, motion }: {
     return () => window.removeEventListener("pointerdown", onDown);
   }, [open]);
   useInboxTrayKeys({ active: open, root, list, menuOpen: menu !== null, overlay, closeMenu, close });
+  // the open request is read: its conversation loses its dot, the bell keeps its count (#11389)
+  useReadNotification(open && tab === "pending" && !list.viewingIgnored ? list.current : null);
   // the bell says the Waiting tab's own number while the tray is open; closed, it reads the server again
   const said = open && !list.loading ? list.pendingCount : null;
   useEffect(() => { publishInboxTrayCount(said); }, [said]);
@@ -239,6 +262,7 @@ export function InboxTray({ request, open, motion }: {
             onMenu={(next) => setMenu((was) => (was === next || (next === "options" && was === "keys") ? null : next))}
             filterAnchor={filterAnchor}
             optionsAnchor={optionsAnchor}
+            onExpand={expand}
             journalFiltered={Boolean(journalFilter.outcome || journalFilter.bot)}
             onClose={close}
           />

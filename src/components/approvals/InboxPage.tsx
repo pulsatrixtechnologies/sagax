@@ -1,0 +1,382 @@
+// The Inbox as a full page (#11389, M-20261230-086; J-112 A): the list on the
+// left, the open request on the right, every bot together in the order the
+// requests came. It is the tray's own list (useInboxTrayList) with the tray's
+// own rows, cards, menus and keys, on a page of the content frame with an
+// address of its own (src/lib/inbox-page.ts). Reached from the tray's Expand,
+// from the bell with Cmd or Ctrl held, and by its address.
+//
+// Under WIDE px of page the list and the request are two steps: a row opens the
+// request in the list's place, and Back (the arrow, Escape, the browser's own)
+// returns to the same row. Answering there returns to the list by itself: the
+// next request never slides under the finger that answered the last one.
+import { ArrowLeft, CheckCheck, Inbox, ListFilter, MoreHorizontal, SlidersHorizontal } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+
+import type { InboxHistoryEntry, InboxKindFilter } from "../../../shared/approvals-inbox";
+import type { JournalEntry, JournalOutcomeFilter } from "../../../shared/action-journal";
+import { JOURNAL_OUTCOMES } from "./InboxTrayMenus";
+import { useHeldMenuMotion } from "@/components/MenuMotion";
+import { PillTabCount, PillTabs } from "@/components/PillTabs";
+import { PAGE_ACTION_BUTTON, PageHeader, PageTopStrip } from "@/components/content-page";
+import { useProjectControls } from "@/components/projects/ProjectCreations";
+import { OUTCOME_LABEL } from "@/lib/action-journal";
+import { noteInboxChanged, withoutIds } from "@/lib/approvals-inbox";
+import { cn } from "@/lib/cn";
+import { t } from "@/lib/i18n";
+import { inboxPageHash, leaveInboxPage, parseInboxPageHash, stepBackInboxAddress, writeInboxAddress } from "@/lib/inbox-page";
+import { closeInboxTray, publishInboxTrayCount, useInboxTrayOpen } from "@/lib/inbox-tray";
+import { useShowThreads } from "@/lib/thread-preferences";
+import { navigate } from "@/lib/view-transitions";
+import { useStoreDispatch, useStoreFields, useStoreGetter, useStoreSelector } from "@/state/store-selector";
+import { ApprovalsHistory, HistoryDetail, historyKey } from "./ApprovalsHistory";
+import { ApprovalsJournal, JournalDetail } from "./ApprovalsJournal";
+import { InboxOpenCard, TRAY_ICON_BUTTON } from "./InboxTrayCard";
+import { InboxFilterMenu, InboxKeysList, InboxOptionsMenu, JournalFilterMenu, TrayMenu, type InboxTrayMenu, type JournalFilter } from "./InboxTrayMenus";
+import { InboxNoticeItem, type InboxPageRows } from "./InboxTrayRows";
+import { InboxBulkBar, InboxBulkConfirm, InboxTrayWaiting } from "./InboxTrayWaiting";
+import { TAB_LABEL, TABS, useKeepFocus } from "./InboxTray";
+import { useInboxTrayKeys } from "./useInboxTrayKeys";
+import { useInboxTrayList } from "./useInboxTrayList";
+import { unreadOfRequest, useReadNotification } from "./useReadNotification";
+
+/** The page is wide enough for the list and the request side by side. */
+const WIDE = 736;
+const SELECT = "h-8 min-w-0 max-w-[180px] cursor-pointer truncate rounded-[9px] bg-inset px-2.5 text-[13px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-focus";
+/** The places of the head's controls: each moves among its own. */
+const HEAD_SLOTS = [["back", "title"], ["subtitle"], ["tabs"], ["bot", "kind", "filters", "options"]];
+const DETAIL = "[data-inbox-page-detail-pane]";
+
+function useWide(root: React.RefObject<HTMLElement | null>): boolean {
+  const [wide, setWide] = useState(() => typeof window === "undefined" || window.innerWidth >= WIDE);
+  useLayoutEffect(() => {
+    const node = root.current;
+    if (!node) return;
+    const read = () => { if (node.clientWidth) setWide(node.clientWidth >= WIDE); };
+    read();
+    const watch = typeof ResizeObserver === "function" ? new ResizeObserver(read) : null;
+    watch?.observe(node);
+    return () => watch?.disconnect();
+  }, [root]);
+  return wide;
+}
+
+/** What the page says in the middle when there is nothing to list. */
+function PageState({ icon: Icon, title, children, action, state }: { icon: typeof Inbox; title: string; children?: ReactNode; action?: ReactNode; state: string }) {
+  return (
+    <div data-inbox-page-state={state} role={state === "error" ? "alert" : "status"} className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-16 text-center">
+      <Icon size={32} strokeWidth={1.75} aria-hidden="true" className="text-ink-secondary" />
+      <h2 className="mt-1 text-[17px] font-semibold leading-6 text-ink">{title}</h2>
+      {children && <p className="max-w-sm text-[13px] leading-5 text-ink-secondary">{children}</p>}
+      {action && <div className="mt-2">{action}</div>}
+    </div>
+  );
+}
+
+type Option = readonly [value: string, label: string];
+function FilterSelect({ label, value, all, options, onPick, name }: { label: string; value: string; all: string; options: readonly Option[]; onPick: (value: string) => void; name: string }) {
+  return (
+    <select data-inbox-page-filter={name} aria-label={label} value={value} onChange={(event) => onPick(event.target.value)} className={SELECT}>
+      <option value="">{all}</option>
+      {options.map(([id, text]) => <option key={id} value={id}>{text}</option>)}
+    </select>
+  );
+}
+
+/** The bots of a list, by name, the picked one kept even when its last row left. */
+function botOptions(rows: ReadonlyArray<{ id: string; name: string }>, picked: string, name: string | undefined): Option[] {
+  const seen = new Map(rows.map((row) => [row.id, withoutIds(row.name)]));
+  if (picked && !seen.has(picked)) seen.set(picked, name ?? picked);
+  return [...seen].sort((a, b) => a[1].localeCompare(b[1]));
+}
+
+export function InboxPage() {
+  const root = useRef<HTMLElement | null>(null);
+  const filterAnchor = useRef<HTMLSpanElement>(null);
+  const optionsAnchor = useRef<HTMLSpanElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const dispatch = useStoreDispatch();
+  const getState = useStoreGetter();
+  const threads = useShowThreads();
+  const request = useStoreSelector((state) => state.inboxRequest);
+  const owners = useStoreFields("bots", "groups");
+  const overlay = useStoreSelector((state) => Boolean(state.appSettingsOpen || state.settingsOpen));
+  const list = useInboxTrayList(request, true);
+  const { filters, patch, selected, setSelected } = list;
+  const tab = filters.tab;
+  const wide = useWide(root);
+  const [menu, setMenu] = useState<InboxTrayMenu | null>(null);
+  const menuMotion = useHeldMenuMotion(menu);
+  const [journalFilter, setJournalFilter] = useState<JournalFilter>({ outcome: "", bot: "" });
+  // the History keeps names, not bots: its two filters are the page's own
+  const [historyBot, setHistoryBot] = useState("");
+  const [historyKind, setHistoryKind] = useState<InboxKindFilter | "">("");
+  const head = useProjectControls("inboxPage", HEAD_SLOTS);
+  const panes = useProjectControls("inboxPanes");
+
+  // ── what stands beside the list ───────────────────────────────────────
+  // On a narrow page nothing does until a row is opened; `opened` is that row.
+  const [opened, setOpened] = useState<string | null>(request.key);
+  const answered = useRef(request.nonce);
+  useEffect(() => {
+    if (answered.current === request.nonce) return;
+    answered.current = request.nonce;
+    setOpened(request.key);
+  }, [request]);
+  // the History's and the Journal's rows, and the one picked in each
+  const [pastRows, setPastRows] = useState<readonly (InboxHistoryEntry | JournalEntry)[]>([]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const lastTab = useRef(tab);
+  useEffect(() => {
+    if (lastTab.current === tab) return;
+    lastTab.current = tab;
+    setMenu(null);
+    setPicked(null);
+    setOpened(null);
+  }, [tab]);
+  const keyOf = (row: InboxHistoryEntry | JournalEntry) => ("key" in row ? row.key : historyKey(row));
+  const pastRow = tab === "pending" ? undefined
+    : pastRows.find((row) => keyOf(row) === picked) ?? (wide ? pastRows[0] : undefined);
+  const notice = tab === "pending" && selected ? list.stack.find((item) => item.kind === "notice" && item.key === selected) : undefined;
+  const beside = tab === "pending" ? (list.viewingIgnored ? null : list.current?.key ?? notice?.key ?? null) : pastRow ? keyOf(pastRow) : null;
+  // answered, ignored or gone elsewhere: the selection moved on, so the narrow page is the list again
+  const shown = beside !== null && panes.list.includes("detail") && (wide || opened === beside) ? beside : null;
+  const stacked = !wide && shown !== null;
+  useReadNotification(shown && tab === "pending" ? list.current : null);
+
+  const open = useCallback((key: string) => {
+    if (lastTab.current === "pending") setSelected(key);
+    else setPicked(key);
+    setOpened(key);
+  }, [setSelected]);
+  const toList = useCallback(() => {
+    // the browser's step comes back through the address (view-hash.ts)
+    if (!stepBackInboxAddress("request")) setOpened(null);
+  }, []);
+  const leave = useCallback(() => {
+    if (stepBackInboxAddress("page")) return;
+    navigate(() => leaveInboxPage(dispatch, getState(), threads), "back");
+  }, [dispatch, getState, threads]);
+
+  // ── the address ───────────────────────────────────────────────────────
+  const addressKey = tab === "pending" ? shown : null;
+  const hash = inboxPageHash(filters, addressKey);
+  const wasStacked = useRef(stacked);
+  useEffect(() => {
+    writeInboxAddress(hash, tab === "pending" && stacked && !wasStacked.current);
+    wasStacked.current = stacked;
+  }, [hash, tab, stacked]);
+  useEffect(() => {
+    // the browser went back past the page: the screen it was opened over returns
+    const onHash = (event: HashChangeEvent) => {
+      const at = event.newURL.indexOf("#");
+      if (at >= 0 && at < event.newURL.length - 1) return;
+      if (parseInboxPageHash(window.location.hash)) return;
+      navigate(() => leaveInboxPage(dispatch, getState(), threads), "back");
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [dispatch, getState, threads]);
+  // the bell, a widget, a link to the tray: the page takes what they ask for
+  const tray = useInboxTrayOpen();
+  useEffect(() => {
+    if (!tray) return;
+    dispatch({ type: "showInbox", filters: tray.filters, ...(tray.key ? { key: tray.key } : {}) });
+    closeInboxTray();
+  }, [tray, dispatch]);
+
+  // ── the keyboard ──────────────────────────────────────────────────────
+  useKeepFocus(root, true);
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    if (!focused || focused === document.body) root.current?.focus({ preventScroll: true });
+  }, []);
+  // opening a request in the list's place puts the keyboard on it; coming back returns it to its row
+  const cameFrom = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (stacked) {
+      cameFrom.current = shown;
+      root.current?.querySelector<HTMLElement>(DETAIL)?.focus({ preventScroll: true });
+    } else if (cameFrom.current) {
+      const key = cameFrom.current;
+      cameFrom.current = null;
+      if (wide) return;
+      const at = root.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
+      (at?.matches("button") ? at : at?.querySelector<HTMLElement>("button") ?? root.current)?.focus();
+    }
+  }, [stacked, shown, wide]);
+  const closeMenu = useCallback(() => {
+    const trigger = (menu === "filters" ? filterAnchor : optionsAnchor).current?.querySelector("button");
+    if (menuRef.current?.contains(document.activeElement)) trigger?.focus({ preventScroll: true });
+    setMenu(null);
+  }, [menu]);
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (!target || menuRef.current?.contains(target) || target.closest?.("[data-inbox-filters], [data-inbox-options]")) return;
+      setMenu(null);
+    };
+    window.addEventListener("pointerdown", onDown);
+    return () => window.removeEventListener("pointerdown", onDown);
+  }, [menu]);
+  useInboxTrayKeys({
+    active: true, root, menuOpen: menu !== null, overlay, closeMenu,
+    // an answer key only ever answers the request on screen
+    list: shown ? list : { ...list, current: null },
+    close: stacked ? toList : leave,
+    page: { open: () => { if (selected && tab === "pending") open(selected); } },
+  });
+
+  // the bell says the Waiting tab's own number while the page is open
+  const said = list.loading || !list.loaded ? null : list.pendingCount;
+  useEffect(() => { publishInboxTrayCount(said); }, [said]);
+  useEffect(() => () => { publishInboxTrayCount(null); noteInboxChanged(); }, []);
+
+  // ── the head ──────────────────────────────────────────────────────────
+  const history = useMemo(() => list.history.filter((row) => (!historyBot || row.botName === historyBot)
+    && (!historyKind || (historyKind === "question") === Boolean(row.question))), [list.history, historyBot, historyKind]);
+  const journalEntries = list.journal.data?.entries;
+  const bot = tab === "pending" ? filters.bot : tab === "history" ? historyBot : journalFilter.bot;
+  const bots = tab === "pending" ? botOptions(list.all.map((entry) => ({ id: entry.botId, name: entry.botName })), bot, list.bots.get(bot)?.name)
+    : tab === "history" ? botOptions(list.history.flatMap((row) => (row.botName ? [{ id: row.botName, name: row.botName }] : [])), bot, bot)
+      : botOptions((journalEntries ?? []).map((entry) => ({ id: entry.botId, name: entry.botName })), bot, list.bots.get(bot)?.name);
+  const kind = tab === "pending" ? filters.kind : tab === "history" ? historyKind : journalFilter.outcome;
+  const kinds: Option[] = tab === "journal" ? JOURNAL_OUTCOMES.map((value) => [value, t(OUTCOME_LABEL[value])] as const)
+    : [["permission", t("approvals.filter.permissions")], ["question", t("approvals.filter.questions")]];
+  const pickBot = (value: string) => {
+    if (tab === "pending") patch({ bot: value });
+    else if (tab === "history") setHistoryBot(value);
+    else setJournalFilter((was) => ({ ...was, bot: value }));
+  };
+  const pickKind = (value: string) => {
+    if (tab === "pending") patch({ kind: value as InboxKindFilter | "" });
+    else if (tab === "history") setHistoryKind(value as InboxKindFilter | "");
+    else setJournalFilter((was) => ({ ...was, outcome: value as JournalOutcomeFilter }));
+  };
+  const words = tab === "history" ? t("inbox.page.history") : tab === "journal" ? t("inbox.page.journal")
+    : said === 0 ? t("inbox.tray.empty") : t("inbox.page.needsReply");
+  const scope = [words, bots.find(([id]) => id === bot)?.[1] ?? t("approvals.filter.allBots"), kinds.find(([id]) => id === kind)?.[1]].filter(Boolean).join(" · ");
+
+  const drawn = head.render((id, label) => {
+    switch (id) {
+      case "back": return <button type="button" data-page-back="" data-inbox-page-back="" aria-label={label} title={label} onClick={leave} className={cn(TRAY_ICON_BUTTON, "-ml-1.5")}><ArrowLeft size={19} aria-hidden="true" /></button>;
+      case "title": return <h1 className="min-w-0 truncate text-[23px] font-semibold leading-8 tracking-[-0.02em] text-ink">{label}</h1>;
+      case "subtitle": return <p data-page-subtitle="" className="mt-1 text-[13px] leading-[18px] text-ink-secondary">{scope}</p>;
+      case "tabs": return (
+        <PillTabs
+          tabs={TABS} tab={tab} onTab={(next) => patch({ tab: next })} ariaLabel={t("sidebar.account.inbox")} idPrefix="inbox-page" variant="line" className="border-b-0"
+          label={(each) => t(TAB_LABEL[each])}
+          after={(each) => (each === "pending" && list.pendingCount > 0 ? <PillTabCount count={list.pendingCount} /> : null)}
+          tabAttributes={(each) => ({ "data-page-tab": each })}
+        />
+      );
+      case "bot": return <FilterSelect name="bot" label={label} all={t("approvals.filter.allBots")} value={bot} options={bots} onPick={pickBot} />;
+      case "kind": return <FilterSelect name="kind" label={label} all={t("connectApps.type.any")} value={kind} options={kinds} onPick={pickKind} />;
+      // the History has nothing more to filter: no control that does nothing
+      case "filters": return tab === "history" ? null : (
+        <span ref={filterAnchor} className="flex">
+          <button type="button" data-inbox-filters="" aria-haspopup="menu" aria-expanded={menu === "filters"} aria-label={label} title={label}
+            className={cn(TRAY_ICON_BUTTON, menu === "filters" && "bg-menu-active text-ink")} onClick={() => setMenu((was) => (was === "filters" ? null : "filters"))}>
+            <SlidersHorizontal size={17} aria-hidden="true" />
+            {tab === "pending" && (filters.scope !== "all" || filters.risky) && <span data-inbox-filtered="" aria-hidden="true" className="absolute right-px top-px size-2 rounded-full bg-accent" />}
+          </button>
+        </span>
+      );
+      case "options": return (
+        <span ref={optionsAnchor} className="flex">
+          <button type="button" data-inbox-options="" aria-haspopup="menu" aria-expanded={menu === "options" || menu === "keys"} aria-label={label} title={label}
+            className={cn(TRAY_ICON_BUTTON, (menu === "options" || menu === "keys") && "bg-menu-active text-ink")} onClick={() => setMenu((was) => (was ? null : "options"))}>
+            <MoreHorizontal size={18} aria-hidden="true" />
+          </button>
+        </span>
+      );
+      default: return null;
+    }
+  });
+  const slot = (ids: readonly string[]) => drawn.filter((control) => ids.includes(String(control.key)));
+  const controls = slot(HEAD_SLOTS[3]!);
+
+  // ── the body ──────────────────────────────────────────────────────────
+  const failed = tab === "journal" ? list.journalError : list.error;
+  const loaded = tab === "journal" ? Boolean(list.journal.data) : list.loaded;
+  const calm = tab === "pending" && loaded && !failed && !list.stack.length && !list.messages.length && !list.held.shown.length && !list.filtered;
+  const rows: InboxPageRows = {
+    current: wide ? shown : selected,
+    open,
+    unread: (entry) => unreadOfRequest(entry, owners).length > 0,
+  };
+  const pick = { current: wide ? shown : null, open, onShown: setPastRows };
+  const detail = shown && (tab === "pending"
+    ? list.current ? <InboxOpenCard entry={list.current} list={list} />
+      : notice?.kind === "notice" ? <InboxNoticeItem notice={notice.notice} open onOpen={() => {}} /> : null
+    : tab === "history" ? <HistoryDetail row={pastRow as InboxHistoryEntry} onOpenChat={list.historyOpener(pastRow as InboxHistoryEntry)} />
+      : <JournalDetail entry={pastRow as JournalEntry} onOpenThread={list.openJournalThread} />);
+
+  const body = panes.render((id) => {
+    if (id === "list") {
+      if (stacked) return null;
+      return (
+        <section data-inbox-page-list="" aria-label={t(TAB_LABEL[tab])}
+          className={cn("relative flex min-h-0 min-w-0 flex-col", detail ? "w-[36%] min-w-[310px] max-w-[460px] shrink-0 border-hairline/40 not-last:border-r" : "flex-1")}>
+          <div className={cn("flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-3 pb-6 pt-3 sm:px-4", !detail && "mx-auto w-full max-w-[820px]", list.bulk.selecting && tab === "pending" && "pb-16")}>
+            {failed && <p role="alert" className="px-1 text-[12.5px] leading-5 text-danger">{t("approvals.error")}</p>}
+            {list.note && <div role="status" className="px-1 text-[12.5px] leading-5 text-ink-secondary">{list.note}</div>}
+            {tab === "journal" ? (
+              <ApprovalsJournal data={list.journal.data} loading={!list.journal.data} days={list.journalDays} query={filters.q} onQuery={(q) => patch({ q })} onOpenThread={list.openJournalThread} filter={journalFilter} page={pick} />
+            ) : tab === "history" ? (
+              <ApprovalsHistory rows={history} query={filters.q} onQuery={(q) => patch({ q })} loading={list.loading} page={pick} />
+            ) : (
+              <InboxTrayWaiting list={list} page={rows} />
+            )}
+          </div>
+          {tab === "pending" && <InboxBulkBar bulk={list.bulk} />}
+        </section>
+      );
+    }
+    if (!detail) return null;
+    return (
+      // the cards' inner boxes take the page's own ground, as they take the menu's in the tray
+      <section data-inbox-page-detail-pane="" tabIndex={-1} aria-label={t("inbox.page.request")} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 pb-8 pt-3 outline-none [--menu-fill:var(--color-app)] sm:px-6 sm:pt-6">
+        {stacked && (
+          <button type="button" data-inbox-page-list-back="" onClick={toList} className="mb-2 flex min-h-11 items-center gap-1.5 rounded-full pe-3 text-[14px] text-ink hover:text-ink-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+            <ArrowLeft size={16} aria-hidden="true" />{t("library.view.list")}
+          </button>
+        )}
+        <div key={shown} className="mx-auto max-w-[720px] motion-safe:animate-rise">{detail}</div>
+      </section>
+    );
+  });
+
+  const shownMenu = menuMotion.value;
+  return (
+    <main ref={root} tabIndex={-1} data-inbox-page={tab} data-inbox-page-step={stacked ? "request" : "list"} aria-label={t("sidebar.account.inbox")}
+      className="group/tray relative flex h-full min-w-0 flex-1 flex-col bg-app text-ink outline-none">
+      <PageTopStrip />
+      <div {...head.props} className="shrink-0">
+        <PageHeader name="inbox" icon={Inbox} title={t("sidebar.account.inbox")} topbar
+          heading={<><div className="flex min-w-0 items-center gap-2">{slot(HEAD_SLOTS[0]!)}</div>{slot(HEAD_SLOTS[1]!)}</>}
+          primary={<>{slot(HEAD_SLOTS[2]!)}<div className="ms-auto flex min-w-0 flex-wrap items-center gap-1.5 max-sm:ms-0">{controls.length > 0 && <ListFilter size={15} aria-hidden="true" className="me-0.5 shrink-0 text-ink-secondary" />}{controls}</div></>} />
+      </div>
+      <div id={`inbox-page-panel-${tab}`} role="tabpanel" aria-labelledby={`inbox-page-tab-${tab}`} {...panes.props} className="content-card-body flex min-h-0 flex-1">
+        {failed && !loaded ? (
+          <PageState state="error" icon={Inbox} title={t("approvals.error")} action={<button type="button" data-inbox-page-retry="" onClick={list.retry} className={PAGE_ACTION_BUTTON}>{t("chat.retry")}</button>} />
+        ) : calm ? (
+          <PageState state="empty" icon={CheckCheck} title={t("inbox.tray.current")}>{t("approvals.empty.body")}</PageState>
+        ) : body}
+      </div>
+      {menuMotion.shown && shownMenu && (
+        <TrayMenu anchor={shownMenu === "filters" ? filterAnchor : optionsAnchor} menuRef={menuRef} motion={menuMotion} name={shownMenu}
+          label={shownMenu === "filters" ? t("triggers.typed.filters") : shownMenu === "keys" ? t("sidebar.menu.shortcuts") : t("chat.moreMenu.aria")}>
+          {shownMenu === "keys" ? <InboxKeysList />
+            : shownMenu === "options" ? <InboxOptionsMenu list={list} onKeys={() => setMenu("keys")} onClose={closeMenu} />
+              : tab === "journal" ? <JournalFilterMenu entries={journalEntries ?? []} filter={journalFilter} onFilter={setJournalFilter} days={list.journalDays} onDays={list.setJournalDays} />
+                : <InboxFilterMenu list={list} />}
+        </TrayMenu>
+      )}
+      {list.bulk.confirm && (
+        <InboxBulkConfirm decision={list.bulk.confirm} selected={list.bulk.checkedEntries} bots={list.bots} busy={list.bulk.busy}
+          onCancel={() => list.bulk.setConfirm(null)} onConfirm={(always) => void list.bulk.run(always)} />
+      )}
+    </main>
+  );
+}

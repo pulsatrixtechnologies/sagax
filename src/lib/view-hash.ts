@@ -4,20 +4,24 @@
 // `#approvals` and `#approvals?tab=…&scope=…&bot=…&kind=…&risky=1&q=…` open
 // the Inbox tray at the bell on that tab with those filters [D-20261212-052],
 // and `#inbox` (with its legacy `#todo`) opens it on Waiting. Any other hash
-// (a pairing `#code=…`) is left to its owner. `#achievements…` opens that view
+// (a pairing `#code=…`) is left to its owner. `#inbox/page` is the Inbox as a
+// full page (src/lib/inbox-page.ts, #11389): the one address that stays while
+// its page is shown, so a reload and the browser's Back find it. `#achievements…` opens that view
 // inside My profile and `#achievements/settings` opens Edit profile: the
 // store names the view the Achievements action opened
 // (src/state/store/reduce-profile.ts).
-import { isInboxHash, parseInboxHash } from "../../shared/approvals-inbox";
+import { isInboxHash, parseInboxHash, type InboxFilters } from "../../shared/approvals-inbox";
 import { ACHIEVEMENT_CATEGORIES } from "../../shared/achievements";
 import { codeHashTarget } from "@/lib/code-runs";
 import { parseInboxHash as parseInboxLink } from "@/lib/inbox-deep-link";
+import { parseInboxPageHash } from "@/lib/inbox-page";
 import { openInboxTray } from "@/lib/inbox-tray";
 import { profileHashTarget, type ProfileViewName } from "@/lib/profile-views";
 import type { AchievementsCategory } from "@/state/store";
 
 export type ViewHashAction =
   | { type: "showCode"; runId?: string }
+  | { type: "showInbox"; filters?: InboxFilters; key?: string }
   | { type: "showAchievements"; category?: AchievementsCategory }
   | { type: "showProfile"; view: ProfileViewName }
   | { type: "openBotWizard" }
@@ -51,8 +55,8 @@ export function editBotHashTarget(hash: string): { botId: string } | null {
   }
 }
 
-/** Opens the screen the hash names; true when it named one. Every hash
- * clears after open, so following the same address again works. */
+/** Opens the screen the hash names; true when it named one. Every hash but
+ * the Inbox page's clears after open, so following the same address again works. */
 export function followViewHash(
   dispatch: (action: ViewHashAction) => void,
   loc: Pick<Location, "hash" | "pathname" | "search"> = location,
@@ -62,6 +66,11 @@ export function followViewHash(
   if (profile) {
     dispatch({ type: "showProfile", view: profile.view });
     try { historyApi?.replaceState(historyApi.state, "", `${loc.pathname}${loc.search}`); } catch { /* ignore */ }
+    return true;
+  }
+  const inboxPage = parseInboxPageHash(loc.hash);
+  if (inboxPage) {
+    dispatch({ type: "showInbox", ...inboxPage });
     return true;
   }
   // The Inbox is a tray over whatever is on screen: no view changes.

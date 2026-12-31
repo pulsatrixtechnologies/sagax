@@ -375,6 +375,30 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "new", labelKey: "projects.new", fixed: false, hideable: true },
     ],
   },
+  // the Inbox as a full page (#11389)
+  inboxPage: {
+    id: "inboxPage",
+    labelKey: "sidebar.account.inbox",
+    components: [
+      { id: "back", labelKey: "breadcrumb.back", fixed: false, hideable: true },
+      { id: "title", labelKey: "sidebar.account.inbox", fixed: false, hideable: true },
+      { id: "subtitle", labelKey: "inbox.page.needsReply", fixed: false, hideable: true },
+      { id: "tabs", labelKey: "inbox.page.views", fixed: false, hideable: true },
+      { id: "bot", labelKey: "projects.field.bot", fixed: false, hideable: true },
+      { id: "kind", labelKey: "personProducts.key.kind", fixed: false, hideable: true },
+      { id: "filters", labelKey: "triggers.typed.filters", fixed: false, hideable: true },
+      { id: "options", labelKey: "chat.moreMenu.aria", fixed: false, hideable: true },
+      { id: "expand", labelKey: "screenPanel.expand", fixed: false, hideable: true },
+    ],
+  },
+  inboxPanes: {
+    id: "inboxPanes",
+    labelKey: "sidebar.account.inbox",
+    components: [
+      { id: "list", labelKey: "library.view.list", fixed: false, hideable: true },
+      { id: "detail", labelKey: "inbox.page.request", fixed: false, hideable: true },
+    ],
+  },
   applicationGrant: {
     id: "applicationGrant",
     labelKey: "authorizeApp.launch",

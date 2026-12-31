@@ -47,6 +47,8 @@ import { isEarlierSegment, isStreamSegment, opensBesideConversation, streamHomeT
 import { freshTopicLanding, noteNewChatTopic, onScreenBot } from "@/lib/fresh-topic";
 import { type BotRole } from "@/lib/bot-roles";
 import type { OnboardingStatus } from "@/lib/onboarding";
+import type { InboxTrayOpen } from "@/lib/inbox-tray";
+import { DEFAULT_INBOX_FILTERS, type InboxFilters } from "../../../shared/approvals-inbox";
 import { type ThreadPage } from "@/lib/thread-page-cache";
 import type { PluginsPage, PluginsPageRequest } from "./plugins-page";
 import { INITIAL_PROFILE_VIEW, type ProfileAction, type ProfileViewState } from "./profile-view";
@@ -1298,8 +1300,10 @@ export interface AppState {
   /** The person's sidebar hidden keys (src/lib/sidebar-hidden.ts): a
    * restored or fallback selection never lands on one of them. */
   sidebarHiddenKeys: ReadonlySet<string>;
-  activeView: "chat" | "team-map" | "routines" | "code" | "remote-sessions" | "achievements" | "pages" | "apps" | "memory" | "profile" | "browse-bots" | "projects";
+  activeView: "chat" | "team-map" | "routines" | "code" | "remote-sessions" | "achievements" | "pages" | "apps" | "memory" | "profile" | "browse-bots" | "projects" | "inbox";
   projectsFocus: { botId: string; projectId: string } | null; // the project page open in activeView "projects" (src/components/projects/ProjectsPage.tsx)
+  /** What the Inbox page was last asked to show (activeView "inbox", src/lib/inbox-page.ts); `nonce` grows with every request. */
+  inboxRequest: InboxTrayOpen;
   /** My profile's view (#6129, #6476, src/lib/profile-views.ts): kept by every Tools page action, drawn in the profile's frame. */
   profileView: ProfileViewState;
   /** Staged solo-Sagax copy for the org-import window. */
@@ -1638,6 +1642,7 @@ export type Action =
   | { type: "showCode"; runId?: string }
   | { type: "showRemoteSessions" | "showPublishedPages" }
   | { type: "showProjects"; botId?: string; projectId?: string } // the Projects page, or one project's page
+  | { type: "showInbox"; filters?: Partial<InboxFilters>; key?: string } // the Inbox as a full page (#11389)
   /** The Achievements page, on `category` when a link names one. */
   | { type: "showAchievements"; category?: AchievementsCategory; achievementId?: string }
   /** Archived bots centred window (restored after UX lot 5). */
@@ -2582,6 +2587,7 @@ export const initialState: AppState = {
   sidebarHiddenKeys: new Set<string>(),
   activeView: "chat",
   projectsFocus: null,
+  inboxRequest: { nonce: 0, filters: DEFAULT_INBOX_FILTERS, key: null },
   profileView: INITIAL_PROFILE_VIEW,
   orgImportStaged: null,
   orgImportOpen: false,

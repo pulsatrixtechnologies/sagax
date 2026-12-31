@@ -21,7 +21,7 @@ import type { InboxTrayList } from "./useInboxTrayList";
 
 export type InboxTrayMenu = "filters" | "options" | "keys";
 
-const JOURNAL_OUTCOMES: readonly JournalOutcome[] = ["allowed", "asked", "denied", "failed", "expired"];
+export const JOURNAL_OUTCOMES: readonly JournalOutcome[] = ["allowed", "asked", "denied", "failed", "expired"];
 
 /** A menu under a head button of the tray. */
 export function TrayMenu({ anchor, menuRef, motion, label, name, children }: {

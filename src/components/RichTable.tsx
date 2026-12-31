@@ -430,8 +430,10 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
             })}
             {order.length === 0 && (
               <tr>
-                <td colSpan={Math.max(1, width)} className="px-2.5 py-3 text-center text-[12px] text-ink-secondary">
-                  {t("rich.table.noMatch")}
+                <td colSpan={Math.max(1, width)} className="py-3 text-center text-[12px] text-ink-secondary">
+                  <span className="sticky left-0 block max-w-full px-2.5" style={{ width: available ?? undefined }}>
+                    {t("rich.table.noMatch")}
+                  </span>
                 </td>
               </tr>
             )}

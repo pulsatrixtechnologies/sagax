@@ -61,6 +61,30 @@ describe("installOverlayScrollbars", () => {
   const wheel = () => scroller.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 40 }));
   const scroll = () => scroller.dispatchEvent(new Event("scroll"));
 
+  it("keeps table thumbs between sticky titles and the composer (#11363)", () => {
+    const pane = document.createElement("div");
+    pane.dataset.transcriptViewport = "";
+    pane.style.scrollPaddingBottom = "24px";
+    pane.getBoundingClientRect = scroller.getBoundingClientRect;
+    document.body.append(pane);
+    pane.append(scroller);
+    try {
+      scroller.dataset.tableScroll = "";
+      scroller.style.scrollPaddingTop = "20px";
+      scroller.style.overflowX = "auto";
+      Object.defineProperties(scroller, { scrollWidth: { value: 900 }, clientWidth: { value: 300 } });
+      wheel();
+      scroll();
+      vi.advanceTimersByTime(20);
+      const thumb = (axis: string) => document.querySelector<HTMLElement>(`[data-overlay-scrollbar-part="${axis}"]`)!;
+      expect.soft(thumb("y").style.top).toBe("22px");
+      expect.soft(parseFloat(thumb("x").style.top)).toBeLessThan(76);
+      expect(thumb("x").dataset.visible).toBe("true");
+    } finally {
+      pane.remove();
+    }
+  });
+
   it("shares one track measurement across axes and successive scroll frames", () => {
     scroller.style.overflowX = "auto";
     Object.defineProperties(scroller, { scrollWidth: { value: 900 }, clientWidth: { value: 300 } });

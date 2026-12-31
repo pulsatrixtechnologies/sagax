@@ -505,6 +505,12 @@ one person. `KEPT_PLACES` there says what stays and why.
   can no longer read them from the roster or from their settings. The file
   names every person whose deletion started: a start goes on with each
   (`eraseAccountsAlreadyErased`, `server/index-leaves/personStores.ts`).
+- Work a stop interrupted goes on at the next start only for a person who has
+  an account (`server/people/person-gone.ts`, erased or being erased): the
+  runtime's rows of before the start (`coordinatorValidate`), cut turns and
+  routine runs (`resumeTurnsCutByRestart`), held words
+  (`resumeHeldSteersAfterCrash`) and queued lines
+  (`dropWaitingWordsOfPeopleGone`, `server/index-leaves/personStores.ts`). A new path that takes work up at a start asks it too.
 - The steps on a person's conversations
   (`server/index-leaves/erasePersonThreads.ts`) run from those records at
   every try, for the conversations any try removed from the roster; each step

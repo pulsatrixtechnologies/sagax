@@ -3,6 +3,7 @@
 import { takeHeldSteersForThread } from "../turns/held-steers.ts";
 import { failedTurnTool } from "../../shared/failed-turn.ts";
 import { DATA_DIR } from "../config.ts";
+import { personGone } from "../people/person-gone.ts";
 import { takeRemainingHeldSteers, joinHeldSteerTexts } from "../turns/held-steers.ts";
 export type Host = Record<string, any>;
 
@@ -23,13 +24,14 @@ function resumeHeldSteersAfterCrash(alreadyResumed: ReadonlySet<string>): void {
     // journal would invent a follow-up for words nobody sent.
     const path = host.store.activePath(threadId);
     if (!held.every((row) => path.some((message) => message.id === row.messageId))) continue;
+    const speaker = host.threadContinuationSpeaker(threadId);
+    if (personGone(host, speaker?.principalId)) continue;
     const prompt = joinHeldSteerTexts(held);
     if (!prompt.trim()) continue;
     host.store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: "Continuing messages sent before the restart", ok: true } });
     // cardContinuation: the held rows are already in the transcript; this turn
     // answers them once without appending another user line (same shape as a
     // cut-turn resume that carries held words).
-    const speaker = host.threadContinuationSpeaker(threadId);
     host.botmailConfined.goesOn(threadId);
     void host.startTurn(botId, prompt, {
       threadId,

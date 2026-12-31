@@ -3747,5 +3747,6 @@
   "approval.ruleCard.now": "変更後: {scope} が次を行うとき: {sentence}",
   "approval.departments.busy": "進行中の作業が終わってから部門の名前を変更してください",
   "approval.departments.roomBusy": "ルームの作業が終わってから部門の名前を変更してください",
-  "team.deleteKeepBotsDescription": "ボットとグループチャットは会話を残したまま「未割り当て」に移動します。チーム、共有指示、チームのモデルとコンピューターの設定は削除されます。元に戻せません。"
+  "team.deleteKeepBotsDescription": "ボットとグループチャットは会話を残したまま「未割り当て」に移動します。チーム、共有指示、チームのモデルとコンピューターの設定は削除されます。元に戻せません。",
+  "approval.bannerDenyFailed": "リクエストを拒否できませんでした。開いてもう一度お試しください。"
 }

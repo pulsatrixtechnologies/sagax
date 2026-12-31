@@ -3,6 +3,7 @@
 // answer, including one from another device, is the one that counts. A card
 // this screen has not loaded yet still goes to the same respond path, which
 // keeps that first answer.
+import { notifyDenyFailure, type NotificationTarget } from "./notify";
 import type { Action } from "@/state/store/model";
 import type { OptionCardData } from "@/state/store/model-cards";
 import { DENIED_BY_THE_USER } from "../../shared/refused-call-notes";
@@ -12,7 +13,7 @@ type MessageHolder = { threadId: string; messages?: Array<{ card?: CardFace }> }
 
 export function notificationDenyAction(
   state: { bots: MessageHolder[]; groups: MessageHolder[] },
-  target: { threadId?: string; requestId?: string },
+  target: Partial<NotificationTarget>,
 ): Extract<Action, { type: "decideRequest" }> | null {
   const threadId = target.threadId ?? "";
   const requestId = target.requestId ?? "";
@@ -29,5 +30,6 @@ export function notificationDenyAction(
     message: DENIED_BY_THE_USER,
     settle: { answered: "deny" },
     resumes: true,
+    onError: () => notifyDenyFailure({ ...target, botId: target.botId ?? "", threadId, requestId }),
   };
 }

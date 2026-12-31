@@ -2005,5 +2005,6 @@
   "approval.ruleCard.now": "Jetzt: Wenn {scope} möchte: {sentence}",
   "approval.departments.busy": "Warte, bis die laufende Arbeit beendet ist, bevor du eine Abteilung umbenennst",
   "approval.departments.roomBusy": "Warte, bis der Raum fertig ist, bevor du seine Abteilung umbenennst",
-  "team.deleteKeepBotsDescription": "Bots und Gruppenchats werden mit ihren Unterhaltungen nach „Nicht zugewiesen“ verschoben. Das Team, seine gemeinsamen Anweisungen sowie seine Modell- und Computereinstellungen werden unwiderruflich gelöscht."
+  "team.deleteKeepBotsDescription": "Bots und Gruppenchats werden mit ihren Unterhaltungen nach „Nicht zugewiesen“ verschoben. Das Team, seine gemeinsamen Anweisungen sowie seine Modell- und Computereinstellungen werden unwiderruflich gelöscht.",
+  "approval.bannerDenyFailed": "Anfrage nicht abgelehnt. Öffne die Anfrage und versuche es erneut."
 }

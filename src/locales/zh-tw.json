@@ -3630,5 +3630,6 @@
   "approval.ruleCard.confirmRemove": "確認後將移除這條規則。組織的「先詢問」和「拒絕」規則仍然適用。",
   "approval.ruleCard.now": "現在：當 {scope} 想要：{sentence}",
   "approval.departments.busy": "請等待進行中的工作完成後再重新命名部門",
-  "approval.departments.roomBusy": "請等待聊天室的工作完成後再重新命名其部門"
+  "approval.departments.roomBusy": "請等待聊天室的工作完成後再重新命名其部門",
+  "approval.bannerDenyFailed": "未能拒絕要求。請開啟要求後再試一次。"
 }

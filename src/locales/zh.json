@@ -2713,5 +2713,6 @@
   "approval.ruleCard.now": "现在：当 {scope} 想要：{sentence}",
   "approval.departments.busy": "请等待进行中的工作完成后再重命名部门",
   "approval.departments.roomBusy": "请等待房间的工作完成后再重命名其部门",
-  "team.deleteKeepBotsDescription": "机器人和群聊将移至“未分配”，所有对话都会保留。团队、共享指令以及团队的模型和电脑设置将被删除。此操作无法撤销。"
+  "team.deleteKeepBotsDescription": "机器人和群聊将移至“未分配”，所有对话都会保留。团队、共享指令以及团队的模型和电脑设置将被删除。此操作无法撤销。",
+  "approval.bannerDenyFailed": "未能拒绝请求。请打开请求并重试。"
 }

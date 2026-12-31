@@ -1,7 +1,11 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { GithubPageFolder, type GithubRequest } from "./page-github.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import { githubAuthorizedFetch } from "../github/github-connect.ts";
 import { PublishedPages } from "./published-pages.ts";
 import { PageStore } from "./page-store.ts";
 import { PageSyncJob } from "./page-sync-job.ts";
@@ -36,12 +40,12 @@ function setup() {
     else files.set(path, Buffer.from(body.content, "base64").toString());
     return Response.json({});
   });
-  const connect = vi.fn(async (_person: string) => request);
-  const open = () => new PageSyncJob({ dir, pages, store, connect });
+  const connect = vi.fn(async (_person: string): Promise<GithubRequest | undefined> => request);
+  const open = (busy?: (id: string) => boolean) => new PageSyncJob({ dir, pages, store, connect, busy });
   const job = open();
   job.settings.setRepository("one", "demo/book");
   job.settings.setPageChoice("one", id, { synced: true });
-  return { job, open, pages, id, other, files, store, request, connect, create };
+  return { job, open, pages, id, other, files, store, request, connect, create, dir };
 }
 
 it("runs for selected owners with the app closed and keeps conflicts across restarts", async () => {
@@ -138,7 +142,7 @@ it("does not import malformed rows or overwrite data after a failed fetch", asyn
   expect(store.sharedRows(id)).toEqual({ items: { a: 1 } });
   request.mockResolvedValueOnce(new Response(null, { status: 403 }));
   expect(await job.run("one")).toBe(false);
-  expect(job.status("one").error).toBe("sync_failed");
+  expect(job.status("one").error).toBe("access_denied");
   expect(files.get("notes/records.json")).toContain("bad key");
 });
 
@@ -205,6 +209,7 @@ it("rejects a choice from before a background refresh replaced the conflict", as
   await job.run("one");
   expect(await job.run("one", choice)).toBe(false);
   expect(files.get("notes/page.md")).toBe("second remote");
+  expect(job.status("one").states[id].error).toBe("stale_choice");
 });
 
 it("pulls consecutive remote edits without treating local formatting as an edit", async () => {
@@ -219,4 +224,223 @@ it("pulls consecutive remote edits without treating local formatting as an edit"
     expect(pages.get(id)?.title).toBe("Title " + n);
     expect(store.sharedRows(id)).toEqual({ items: { a: n } });
   }
+});
+
+it.each(["local", "remote"] as const)("waits for an explicit %s choice before applying a records deletion", async side => {
+  const { job, open, files, id, store } = setup();
+  store.put(id, "items", { id: "a", scope: "shared", by: "one", value: 1 });
+  job.settings.setPageChoice("one", id, { includeRecords: true });
+  await job.tick();
+  files.delete("notes/records.json");
+  await job.run("one");
+  const status = open().status("one");
+  expect(status.states[id].state).toBe("conflict");
+  expect(status.conflicts).toMatchObject([{ path: "records.json", remote: null }]);
+  const original = { items: { a: 1 } };
+  expect(store.sharedRows(id)).toEqual(original);
+  expect(await job.run("one", { ...status.conflicts[0], side })).toBe(true);
+  await open().tick();
+  expect(store.sharedRows(id)).toEqual(side === "local" ? original : {});
+  expect(files.has("notes/records.json")).toBe(side === "local");
+  expect(job.status("one").states[id].state).toBe("synced");
+});
+
+it("keeps both copies safe when a folder or the local page disappears", async () => {
+  const { job, open, files, id, pages, request } = setup();
+  await job.tick();
+  const saved = new Map(files);
+  files.clear();
+  expect(await job.run("one")).toBe(false);
+  expect(open().status("one").states[id].error).toBe("sync_failed");
+  expect(pages.content(id, 1)).toBe("first");
+  expect(files.size).toBe(0);
+  saved.forEach((content, path) => files.set(path, content));
+  pages.remove(id);
+  request.mockClear();
+  await open().tick();
+  expect(request).not.toHaveBeenCalled();
+  expect(files).toEqual(saved);
+});
+
+it("rejects paths outside managed files before any request", async () => {
+  const { request } = setup();
+  for (const folder of ["..", "../outside", "a\\b", "%2e%2e"]) {
+    expect(() => new GithubPageFolder(request, "demo/book", folder, () => true)).toThrow();
+  }
+  const repo = new GithubPageFolder(request, "demo/book", "notes", () => true);
+  await expect(repo.writeFile("notes", "../page.md", "test")).rejects.toThrow();
+  await expect(repo.load([".."])).rejects.toThrow();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("retries a broken HTTP upload, isolates connections and never returns provider errors", async () => {
+  const { job, open, pages, files, id, other, connect, request } = setup();
+  const origin = "https://api.github.com";
+  const seen = new Set<string>();
+  let interrupt = true;
+  let denied = false;
+  const server = createServer(async (req, res) => {
+    const path = req.url!;
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const who = path.startsWith("/repos/demo/book/") ? "one" : "two";
+    if (req.headers.authorization !== "Bearer sample-" + who) {
+      res.writeHead(401).end();
+      return;
+    }
+    seen.add(who);
+    if (denied) {
+      res.writeHead(403).end("sample-one");
+      return;
+    }
+    if (interrupt && req.method === "PUT" && path.endsWith("/page.md")) {
+      req.socket.destroy();
+      return;
+    }
+    const response = await request(origin + path.replace("/contents/notes/", "/contents/" + who + "/"), {
+      method: req.method, body: Buffer.concat(chunks).toString(),
+    });
+    res.writeHead(response.status).end(await response.text());
+  });
+  const logs = (["log", "warn", "error", "info", "debug"] as const).map(method => vi.spyOn(console, method).mockImplementation(() => {}));
+  server.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string") throw Error("Missing address");
+    const localFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (!url.startsWith(origin + "/repos/")) throw Error("Unexpected endpoint");
+      return fetch("http://" + address.address + ":" + address.port + new URL(url).pathname, init);
+    };
+    connect.mockImplementation(async person => githubAuthorizedFetch("sample-" + person, localFetch));
+    await job.tick();
+    expect([...files.keys()]).toEqual(["one/meta.json"]);
+    expect(open().status("one").states[id].error).toBe("network_error");
+    interrupt = false;
+    job.settings.setRepository("two", "demo/second");
+    job.settings.setPageChoice("two", other, { synced: true });
+    await open().tick();
+    expect(seen).toEqual(new Set(["one", "two"]));
+    expect(files.get("one/page.md")).toBe("first");
+    expect(files.get("two/page.md")).toBe("first");
+    files.set("one/page.md", "updated");
+    expect(await job.run("one")).toBe(true);
+    expect(pages.content(id, 2)).toBe("updated");
+    expect(pages.content(other, 1)).toBe("first");
+    denied = true;
+    expect(await job.run("one")).toBe(false);
+    expect(job.status("one").error).toBe("access_denied");
+    connect.mockRejectedValueOnce(Error("sample-one"));
+    expect(await job.run("one")).toBe(false);
+    expect(JSON.stringify(job.status("one"))).not.toContain("sample-one");
+    connect.mockResolvedValueOnce(undefined);
+    expect(await job.run("one")).toBe(false);
+    expect(open().status("one").error).toBe("github_disconnected");
+    expect(job.status("two").error).toBeNull();
+    expect(logs.flatMap(log => log.mock.calls).flat().some(value => String(value).includes("sample-"))).toBe(false);
+  } finally {
+    for (const log of logs) log.mockRestore();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});
+
+it.each([true, false])("keeps the original folder and base after a failed switch (rename %s)", async rename => {
+  const { job, id, pages, request, files, open } = setup();
+  await job.tick();
+  if (rename) pages.rename(id, "Plan", "one");
+  else pages.edit(id, { kind: "markdown", content: "ours" });
+  job.settings.setRepository("one", "demo/typo");
+  request.mockResolvedValueOnce(new Response(null, { status: 403 }));
+  expect(await job.run("one")).toBe(false);
+  expect(job.status("one").states[id].state).toBe("error");
+  job.settings.setRepository("one", "demo/book");
+  if (rename) files.set("notes/page.md", "remote");
+  expect(await open().run("one")).toBe(true);
+  expect(files.has("plan/page.md")).toBe(false);
+  expect(files.get("notes/page.md")).toBe(rename ? "remote" : "ours");
+  expect(pages.content(id, 2)).toBe(rename ? "remote" : "ours");
+  expect(job.status("one").states[id].state).toBe("synced");
+});
+
+it.each([true, false])("isolates unreadable state (selected %s)", async synced => {
+  const { job, id, create, dir, files, pages } = setup();
+  const broken = create("one");
+  pages.rename(broken, "Broken", "one");
+  job.settings.setPageChoice("one", broken, { synced });
+  await job.tick();
+  writeFileSync(join(dir, "published-pages", broken, "sync.json"), "{");
+  files.set("notes/page.md", "changed");
+  await job.run("one");
+  expect(pages.content(id, 2)).toBe("changed");
+  expect(job.status("one").states[broken].state).toBe("error");
+  expect(job.status("one").states[id].state).toBe("synced");
+});
+
+it("reports a busy page without blaming the repository", async () => {
+  const { open, id, files } = setup();
+  const held = open(() => true);
+  await held.tick();
+  expect(held.status("one").states[id]).toEqual({ state: "busy", error: null });
+  expect(files.size).toBe(0);
+  await held.run("one");
+  expect(await open().run("one")).toBe(true);
+  expect(files.get("notes/page.md")).toBe("first");
+});
+
+it("recognizes a missing repository on upload", async () => {
+  const { job, request } = setup();
+  request.mockImplementation(async () => new Response(null, { status: 404 }));
+  await job.tick();
+  expect(job.status("one").error).toBe("repository_not_found");
+});
+
+it("retains a pending deletion across a failed repository switch", async () => {
+  const { job, files, id, store, request, open } = setup();
+  store.put(id, "items", { id: "a", scope: "shared", by: "one", value: 1 });
+  job.settings.setPageChoice("one", id, { includeRecords: true });
+  await job.tick();
+  files.delete("notes/records.json");
+  await job.run("one");
+  const pending = job.status("one").conflicts;
+  expect(pending).toHaveLength(1);
+  job.settings.setRepository("one", "demo/typo");
+  request.mockResolvedValueOnce(new Response(null, { status: 403 }));
+  expect(await job.run("one")).toBe(false);
+  job.settings.setRepository("one", "demo/book");
+  expect(open().status("one").conflicts).toEqual(pending);
+});
+
+it.each(["local", "remote"] as const)("offers the %s choice for a missing document", async side => {
+  const { open, job, files, id, pages } = setup();
+  await job.tick();
+  files.delete("notes/page.md");
+  await job.run("one");
+  const status = open().status("one");
+  expect(status.conflicts).toMatchObject([{ path: "page.md", local: "first", remote: null }]);
+  expect(await job.run("one", { ...status.conflicts[0], side })).toBe(true);
+  await open().tick();
+  expect(files.has("notes/page.md")).toBe(side === "local");
+  if (side === "remote") expect(pages.content(id, 2)).toBe("");
+  expect(pages.content(id, 1)).toBe("first");
+  expect(job.status("one").conflicts).toEqual([]);
+});
+
+it.each(["local", "remote"] as const)("requires the %s choice for empty shared records", async side => {
+  const { job, files, id, store, open } = setup();
+  store.put(id, "items", { id: "a", scope: "shared", by: "one", value: 1 });
+  job.settings.setPageChoice("one", id, { includeRecords: true });
+  await job.tick();
+  files.set("notes/records.json", "{}");
+  await job.run("one");
+  expect(store.sharedRows(id)).toEqual({ items: { a: 1 } });
+  const choice = open().status("one").conflicts[0];
+  expect(choice.remote).toBe("{}");
+  expect(await job.run("one", { ...choice, side })).toBe(true);
+  await open().tick();
+  const expected = side === "local" ? { items: { a: 1 } } : {};
+  expect(store.sharedRows(id)).toEqual(expected);
+  expect(JSON.parse(files.get("notes/records.json")!)).toEqual(expected);
+  expect(job.status("one").states[id].state).toBe("synced");
 });

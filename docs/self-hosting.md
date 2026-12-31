@@ -797,7 +797,9 @@ What changes:
   their bots, conversations and browser profiles and, for each conversation,
   the names of its stored files, what finds its engine files and the paths of
   the files staged for its sends) waits in `account-erasures.json` until the
-  deletion is complete. Every try does every step again, so a deletion that
+  deletion is complete. When only content keys are left to destroy, the answer
+  is a success (`keysWaiting: true` from the app): the server's log says so and
+  the server destroys them by itself. Every try does every step again, so a deletion that
   stopped at any step leaves what a deletion in one go leaves. At each start,
   a deletion that a stop of the server cut goes on, and accounts erased
   earlier go through the same deletion.

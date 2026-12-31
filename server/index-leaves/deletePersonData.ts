@@ -3,7 +3,7 @@
 export type Host = Record<string, any>;
 
 export function createDeletePersonData(getHost: () => Host): any {
-function deletePersonData(principalId: string): Promise<{ bots: number; threads: number }> {
+function deletePersonData(principalId: string): Promise<{ bots: number; threads: number; keysWaiting?: true }> {
   const host = getHost();
 
   const key = principalId.trim().toLowerCase();

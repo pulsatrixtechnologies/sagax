@@ -62,10 +62,11 @@ describe("recurrence limits", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const events = parseIcs(cal(...series("FREQ=DAILY"), ...series("FREQ=MONTHLY;BYDAY=54MO"),
+        ...series("FREQ=WEEKLY;BYDAY=1TU"), ...series("FREQ=YEARLY;BYMONTH=13"),
         ...series("FREQ=WEEKLY;BYDAY=" + "TU,".repeat(100_000) + "TU"),
         "BEGIN:VEVENT", "UID:single", "DTSTART:20260303T150000Z", "END:VEVENT"));
       expect(instancesBetween(events, first, first + 6000 * day).map(({ event }) => event.uid)).toEqual(["single"]);
-      expect(warn).toHaveBeenCalledWith(expect.any(String), 3);
+      expect(warn).toHaveBeenCalledWith(expect.any(String), 5);
       expect(JSON.stringify(warn.mock.calls)).not.toContain("TU,");
     } finally {
       warn.mockRestore();

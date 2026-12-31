@@ -214,11 +214,16 @@ it("settles the links of a Graph calendar the same way", async () => {
         { ...invited, body: { content }, attendees: [person("visitor@example.net")] },
       ] }),
     });
+    if (error) {
+      const start = vi.fn();
+      await summarizeMeeting(start, outside, participants)("bot-1", "t1", "notes", { ...SESSION, transcript: "Hello" });
+      return start.mock.calls[0]![3].confined !== undefined;
+    }
     return participants(SESSION);
   };
   expect(await read("Focus")).toEqual(["ada@example.org", "ben@example.org"]);
   expect(await read(null)).toBeUndefined();
-  await expect(read(ZOOM, { code: "Partial" })).rejects.toThrow();
+  expect(await read(ZOOM, { code: "Partial" })).toBe(true);
   expect(await read(`<a href="${ZOOM}">Join</a> <a href="https://zoom.us/u/abc">Dial in</a>`)).toEqual(["ada@example.org", "ben@example.org"]);
   expect(await read(`<a href="${ZOOM}">Join</a> <a href="https://nam01.safelinks.protection.outlook.com/?url=x">Join</a>`)).toBeUndefined();
 });

@@ -27,6 +27,23 @@ function listValue(key: string, value: string): string | undefined {
   return [...unique].join(",");
 }
 
+function validParts(rule: ReadonlyMap<string, string>): boolean {
+  const freq = rule.get("FREQ");
+  if (!freq || !["SECONDLY", "MINUTELY", "HOURLY", "DAILY", "WEEKLY", "MONTHLY", "YEARLY"].includes(freq)) return false;
+  if (rule.has("COUNT") && rule.has("UNTIL")) return false;
+  for (const key of ["INTERVAL", "COUNT"]) {
+    const value = rule.get(key);
+    if (value && (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 2_147_483_647)) return false;
+  }
+  if (!DAYS.includes(rule.get("WKST") ?? "MO")) return false;
+  if (rule.has("BYWEEKNO") && freq !== "YEARLY") return false;
+  if (rule.has("BYMONTHDAY") && freq === "WEEKLY") return false;
+  if (rule.has("BYYEARDAY") && ["DAILY", "WEEKLY", "MONTHLY"].includes(freq)) return false;
+  if (rule.has("BYSETPOS") && ![...rule.keys()].some((key) => key.startsWith("BY") && key !== "BYSETPOS")) return false;
+  const numbered = /\d/.test(rule.get("BYDAY") ?? "");
+  return !numbered || freq === "MONTHLY" || (freq === "YEARLY" && !rule.has("BYWEEKNO"));
+}
+
 export function recurrenceRule(text: string): Map<string, string> | undefined {
   if (text.length > 16_384) return;
   const rule = new Map<string, string>();
@@ -37,7 +54,7 @@ export function recurrenceRule(text: string): Map<string, string> | undefined {
     if (!value) return;
     rule.set(key, value);
   }
-  return rule;
+  return validParts(rule) ? rule : undefined;
 }
 
 // Count candidate dates, including skipped dates. Share the total across a

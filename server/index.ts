@@ -8509,7 +8509,7 @@ const revokeEngineCapabilities = createRevokeEngineCapabilities(getLeafHost);
 const reloadProviders = createReloadProviders(getLeafHost);
 const meetingBrowserRefusal = createMeetingBrowserRefusal(getLeafHost);
 const openMeetingBrowser = createOpenMeetingBrowser(getLeafHost);
-const startMeetingSummary = createStartMeetingSummary(getLeafHost); const outsideVoice = createOutsideVoice({ people: () => principals.list().map((one) => ({ id: one.id, disabledAt: one.disabledAt, consoleDisabled: one.consoleDisabled, mergedInto: one.mergedInto, names: [personDisplayName(one), one.name, one.local ? cfg.profile?.name : undefined] })), numbersOf: (id) => ownerCallLookup.numbersOf?.(id) ?? [] });
+const startMeetingSummary = createStartMeetingSummary(getLeafHost); const outsideVoice = createOutsideVoice({ people: () => principals.list().map((one) => ({ id: one.id, kind: one.kind, disabledAt: one.disabledAt, consoleDisabled: one.consoleDisabled, mergedInto: one.mergedInto, email: one.email, names: [personDisplayName(one), one.name, one.local ? cfg.profile?.name : undefined] })), numbersOf: (id) => ownerCallLookup.numbersOf?.(id) ?? [] });
 const resolveAndSendMeeting = createResolveAndSendMeeting(getLeafHost);
 const resolveAndSendPhoneCallConsent = createResolveAndSendPhoneCallConsent(getLeafHost);
 const perspicaxReadAlone = createPerspicaxReadAlone(getLeafHost);
@@ -19286,7 +19286,7 @@ const perspicaxNativeReview = buildPerspicaxNativeReview({ misuseTextRefusal, sa
 const meetingService = buildMeetingService({
   createMeetingService, store, DATA_DIR, meetingNotetakerEnabled, cfg, keptCardRule, meetingBrowserRefusal,
   openMeetingBrowser, meetingVoiceTranscriber, personLanguageCode, languageOfPerson, startMeetingSummary,
-  summarizeMeeting, outsideVoice,
+  summarizeMeeting, outsideVoice, webhooks, triggerPollers, graphTokens, effectiveBotOwner,
 }, { get voiceModeDeps() { return voiceModeDeps; }, get deviceSettings() { return deviceSettings; } });
 try { meetingService.recoverInterrupted(); } catch (error) {
   console.warn(`meetings: interrupted cards not closed: ${error instanceof Error ? error.message : String(error)}`);

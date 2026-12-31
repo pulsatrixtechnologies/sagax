@@ -44,8 +44,12 @@ function runWaitingRowExpirySweep(notes?: ExpiryNotes) {
         const threads = new Map(takeSettledAutoPlaces().map((threadId) => [host.store.botByThread(threadId)?.id, threadId]));
         for (const threadId of threads.values()) {
           await new Promise((resolve) => setImmediate(resolve));
-          const bot = host.store.botByThread(threadId);
-          if (bot) host.broadcast({ kind: "bot", bot: host.wireBot(bot) });
+          try {
+            const bot = host.store.botByThread(threadId);
+            if (bot) host.broadcast({ kind: "bot", bot: host.wireBot(bot) });
+          } catch (error) {
+            warn("auto place update", error);
+          }
         }
         if (rewritten > 0) sweepWaitingRowExpiry(host.waitingCardSkip.waitingRowExpiryDeps());
       }).catch((error: unknown) => warn("waiting card age expiry of older sealed rows", error));

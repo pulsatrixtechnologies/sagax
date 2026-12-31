@@ -265,9 +265,12 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
     const clicked: string[] = [];
     for (const drawer of [false, true]) {
       const group = items.filter(item => item.drawer === drawer);
-      if (drawer && group.length) await page.locator("[data-drawer-button]").click();
       const seen = new Map<string, number>();
       for (const { zone, id } of group) {
+        if (drawer) {
+          await page.locator("[data-drawer-button]").click();
+          expect(await page.locator("[data-ui-customize-toolbar]").isVisible()).toBe(false);
+        }
         const key = zone + "/" + id;
         const index = seen.get(key) ?? 0;
         seen.set(key, index + 1);
@@ -283,6 +286,11 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
         const count = await restore.count();
         await hide.click();
         expect(await restore.count(), key).toBe(count + 1);
+        if (drawer) {
+          const scrim = page.locator("[data-drawer-scrim]");
+          const bounds = await scrim.boundingBox();
+          await scrim.click({ position: { x: bounds!.width - 8, y: bounds!.height / 2 } });
+        }
         await restore.last().click();
         expect(await restore.count(), key).toBe(count);
         await hide.waitFor();

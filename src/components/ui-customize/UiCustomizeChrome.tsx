@@ -105,7 +105,10 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
     const align = () => {
       const bar = document.querySelector('[data-composer-drop="above"], [data-composer-box]')?.getBoundingClientRect();
       const foot = document.querySelector("[data-sidebar-foot]")?.getBoundingClientRect();
-      const top = Math.min(bar?.height ? bar.top - 12 : innerHeight, foot?.height ? foot.top : innerHeight);
+      // The home composer sits in the middle with a greeting above it.
+      // Use the free space below it instead of covering the greeting.
+      const home = document.querySelector("[data-greeting-home]");
+      const top = Math.min(!home && bar?.height ? bar.top - 12 : innerHeight, foot?.height ? foot.top : innerHeight);
       node.style.bottom = atTop ? "auto" : `${Math.max(0, Math.min(innerHeight * 0.6, innerHeight - top))}px`;
       node.style.top = atTop ? "0.75rem" : "auto";
     };

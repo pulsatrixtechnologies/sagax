@@ -269,6 +269,9 @@ export function stripDictationFillers(parts: readonly DictationSegment[], open =
   const raw = words.join(" ");
   let before = "";
   let after = raw;
+  // A single period before a lowercase continuation can still end the
+  // sentence if every word after it turns out to be a hesitation.
+  let pendingPeriod: number | undefined;
   let index = 0;
   let start = 0;
   // where the kept words of the current segment begin in `whole`
@@ -303,7 +306,10 @@ export function stripDictationFillers(parts: readonly DictationSegment[], open =
       };
       if (isFiller(found[0], parts[index]?.language, segment)) break;
     }
-    if (!found) return whole.trim();
+    if (!found) {
+      const result = whole.trim();
+      return result.length === pendingPeriod ? result + "." : result;
+    }
     const tail = whole.slice(WORD.lastIndex);
     // A capital on the next chunk need not mean a new sentence.
     const pauseAtBoundary = /^(?:\.{2,}|…)$/.test(segment.rest) && /^\s+\p{Lu}/u.test(tail.slice(segment.rest.length));
@@ -314,9 +320,19 @@ export function stripDictationFillers(parts: readonly DictationSegment[], open =
     gone = { opens: segment.opens || ends, capital: segment.capital && segment.opens };
     const joined = closeGap(whole.slice(cut, found.index), tail, capital, pauseAtBoundary, open);
     before = whole.slice(0, cut) + joined.before;
+    if (/^\.\s*\p{Ll}/u.test(tail) && !opensSentence(whole.slice(cut, found.index))) pendingPeriod = before.trimEnd().length;
     after = joined.after;
     keptFrom = starts ? before.length : Math.min(keptFrom, before.length);
   }
+}
+
+/** Upload providers can return a locale tag or an English language name. */
+export function transcriptLanguage(value: unknown): string | undefined {
+  const tag = cleanVoiceLocale(value);
+  if (tag || typeof value !== "string") return tag;
+  const name = value.trim().toLowerCase();
+  return VOICE_MODE_LANGUAGES.find(({ code, label }) =>
+    code !== "auto" && label.split(" (")[0]!.toLowerCase() === name)?.code.split("-")[0];
 }
 
 /** The language of heard words when it is certain, else undefined: the one the
@@ -327,7 +343,7 @@ export function heardLanguage(source: { picked?: string; locale?: string; announ
   const base = (tag: string | undefined) => cleanVoiceLocale(tag)?.split("-")[0]!.toLowerCase();
   const picked = source.picked ?? "auto";
   const asked = picked === "auto" ? sttRequest(picked, source.locale).language : base(picked);
-  const announced = base(source.announced);
+  const announced = base(transcriptLanguage(source.announced));
   return asked && announced && asked !== announced ? undefined : asked ?? announced;
 }
 

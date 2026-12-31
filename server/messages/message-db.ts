@@ -648,6 +648,7 @@ export function eraseContentOwner(owner: string): { keys: number; rows: number; 
   // then files and logs, lines waiting in memory included (even with no key yet)
   const needed = ringNow.withParents([...held.keys, ...keysStillNeeded(keyIds, { owner })]);
   const gone = dropKeys(keyIds, needed, held.threads);
+  for (const threadId of threads) autoPlaces.invalidate(threadId);
   return { ...gone, waiting: keyIds.length - gone.keys };
 }
 

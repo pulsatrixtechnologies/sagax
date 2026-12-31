@@ -34,6 +34,11 @@ async function fakeRealtime(onMessage: (frame: Record<string, any>, send: (frame
 }
 
 describe("OpenAI speech to text (server/tts/openai-stt.ts)", () => {
+  it.each([["English", "en"], ["French", "fr"], ["de-DE", "de-DE"], ["?", undefined]])("retains the upload language %s on auto", async (language, expected) => {
+    const stt = createOpenAiStt({ fetch: async () => Response.json({ text: "um", language }) });
+    expect((await stt.transcribe(new Uint8Array([1]), "audio/wav", "")).language).toBe(expected);
+  });
+
   it("reads either a plain or a verbose JSON transcript from the selected catalog model", async () => {
     let response = new Response("La dictée est prête.", { headers: { "content-type": "text/plain; charset=utf-8" } });
     const stt = createOpenAiStt({ api: "https://studio.test/v1", catalog: true, fileModel: "dictation-demo", fetch: async (_url, init) => {
@@ -45,7 +50,7 @@ describe("OpenAI speech to text (server/tts/openai-stt.ts)", () => {
     const transcribe = () => stt.transcribe(new Uint8Array([1]), "audio/ogg", "", "fr");
     await expect(transcribe()).resolves.toEqual({ text: "La dictée est prête." });
     response = Response.json({ text: "L’enregistrement est prêt.", language: "fr", segments: [{ text: "L’enregistrement est prêt." }] });
-    await expect(transcribe()).resolves.toEqual({ text: "L’enregistrement est prêt." });
+    await expect(transcribe()).resolves.toEqual({ text: "L’enregistrement est prêt.", language: "fr" });
   });
 
   it("upsamples 16 kHz to 24 kHz, three samples for two, across frames", () => {

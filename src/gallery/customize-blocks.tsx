@@ -70,9 +70,13 @@ function Gallery() {
   const value = useMemo(() => ({ state, dispatch, ...commands }), [state, dispatch]);
   return (
     <BotEditorStore value={value as never}>
-      <div data-gallery-blocks="" className="app-content-frame relative flex h-screen min-w-0 bg-app text-ink">
+      <div className="fixed inset-0 flex flex-col bg-app text-ink">
+      <div className="relative flex min-h-0 flex-1">
+      <div data-gallery-blocks="" className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col">
         {view === "sync" ? <PublishedPagesPage />
           : <MyProfileHost organization={false} onRoutinesBack={() => {}} onOpenRoom={() => {}} />}
+      </div>
+      </div>
       </div>
     </BotEditorStore>
   );

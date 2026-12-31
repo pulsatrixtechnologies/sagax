@@ -141,7 +141,11 @@ export function UiCustomizeTargets({ host, onUndrawn }: { host: Element; onUndra
   }, [focusOn, pick]);
 
   useLayoutEffect(() => {
-    const edit = new EditStops(() => { onUndrawn(undrawn()); });
+    const edit = new EditStops(() => {
+      // Drawn anew, the element being set takes its solid outline back.
+      stops.current?.mark(anchor.current?.node ?? null, drag.current ? "dragging" : "selected");
+      onUndrawn(undrawn());
+    });
     stops.current = edit;
     return () => { edit.close(); stops.current = null; pointAt(null); };
   }, [onUndrawn]);
@@ -220,8 +224,8 @@ export function UiCustomizeTargets({ host, onUndrawn }: { host: Element; onUndra
       const pane = anchor.current?.panes.find((node) => node.scrollHeight > node.clientHeight && /auto|scroll/.test(getComputedStyle(node).overflowY));
       const edge = pane?.getBoundingClientRect();
       if (pane && edge) {
-        if (held.y < edge.top + EDGE_PX) pane.scrollTop -= 8;
-        else if (held.y > edge.bottom - EDGE_PX) pane.scrollTop += 8;
+        if (held.y < Math.max(edge.top, 0) + EDGE_PX) pane.scrollTop -= 8;
+        else if (held.y > Math.min(edge.bottom, innerHeight) - EDGE_PX) pane.scrollTop += 8;
       }
       const seat = held.spec.zoneId === "composerBar" && held.spec.id === "usage"
         ? [...document.querySelectorAll<HTMLElement>("[data-composer-drop]")].find((node) => {

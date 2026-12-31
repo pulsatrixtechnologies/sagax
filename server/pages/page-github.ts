@@ -2,6 +2,15 @@ import type { PageRemoteRepository } from "../../shared/page-sync.ts";
 
 export type GithubRequest = (url: string, init: RequestInit) => Promise<Response>;
 
+export class PageRequestError extends Error {
+  readonly code: "network_error" | "access_denied" | "repository_not_found";
+
+  constructor(code: PageRequestError["code"]) {
+    super(code);
+    this.code = code;
+  }
+}
+
 /** A single pass over a page. Read only managed paths, once each. GitHub
  * checks the observed blob SHA on updates and deletes, including resolutions. */
 export class GithubPageFolder implements PageRemoteRepository {
@@ -27,8 +36,10 @@ export class GithubPageFolder implements PageRemoteRepository {
       method, redirect: "error", signal: AbortSignal.timeout(30_000),
       headers: { "Content-Type": "application/json" },
       ...(body ? { body: JSON.stringify(body) } : {}),
-    });
+    }).catch(() => { throw new PageRequestError("network_error"); });
     if (method === "GET" && response.status === 404 && path.startsWith("/contents/")) return null;
+    if (response.status === 401 || response.status === 403) throw new PageRequestError("access_denied");
+    if (response.status === 404 && method === "PUT") throw new PageRequestError("repository_not_found");
     if (!response.ok) throw Error("GitHub request failed");
     const value: unknown = await response.json();
     if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Invalid GitHub response");

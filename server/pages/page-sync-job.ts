@@ -7,7 +7,7 @@ import {
 } from "../../shared/page-sync.ts";
 import { PAGE_LIMITS, PAGE_KINDS, parsePageTitle } from "../../shared/published-pages.ts";
 import { writeFileAtomicIfChanged } from "../atomic.ts";
-import { GithubPageFolder, type GithubRequest } from "./page-github.ts";
+import { GithubPageFolder, PageRequestError, type GithubRequest } from "./page-github.ts";
 import type { PageStore } from "./page-store.ts";
 import type { PageRecord, PublishedPages } from "./published-pages.ts";
 
@@ -27,7 +27,7 @@ function revision(repository: string, conflict: SyncConflict) {
   return digest(JSON.stringify([repository, conflict]));
 }
 
-type Failure = "github_disconnected" | "sync_failed" | "stale_choice";
+type Failure = PageRequestError["code"] | "busy" | "github_disconnected" | "sync_failed" | "stale_choice";
 class StaleChoice extends Error {}
 
 interface Saved extends PageSyncState {
@@ -53,7 +53,7 @@ export class PageSyncJob {
   private readonly deps: Dependencies;
   readonly settings;
   private readonly running = new Set<string>();
-  private readonly errors = new Map<string, Failure>();
+  private readonly errors = new Map<string, { repository: string; person: string; error: Failure }>();
   private next = 0;
 
   constructor(deps: Dependencies) {
@@ -76,6 +76,9 @@ export class PageSyncJob {
     const path = this.file(id);
     if (!existsSync(path)) return undefined;
     const saved: Saved = JSON.parse(readFileSync(path, "utf8"));
+    if (typeof saved.repository !== "string" || typeof saved.folder !== "string" || !Array.isArray(saved.conflicts)) {
+      throw Error("Invalid sync state");
+    }
     return saved.repository === repository && saved.person === person ? saved : undefined;
   }
 
@@ -84,15 +87,18 @@ export class PageSyncJob {
     const conflicts: SyncConflict[] = [];
     const states = this.owned(person).map(({ id }) => {
       const choice = pages[id];
-      if (!repository || !choice?.synced) return [id, { state: "local", error: null }] as const;
+      if (!repository) return [id, { state: "local", error: null }] as const;
       let saved;
       try {
         saved = this.saved(id, person, repository);
       } catch {
         return [id, { state: "error", error: "sync_failed" }] as const;
       }
-      const error = this.errors.get(id) ?? saved?.error ?? null;
+      if (!choice?.synced) return [id, { state: "local", error: null }] as const;
+      const pending = this.errors.get(id);
+      const error = pending?.repository === repository && pending.person === person ? pending.error : saved?.error ?? null;
       if (saved) conflicts.push(...saved.conflicts);
+      if (error === "busy") return [id, { state: "busy", error: null }] as const;
       const state = error ? "error" : saved?.conflicts.length ? "conflict" : saved?.synced ? "synced" : "pending";
       return [id, { state, error }] as const;
     });
@@ -136,9 +142,14 @@ export class PageSyncJob {
       const selected = owned.filter(page => pages[page.id]?.synced && (!resolution || page.id === resolution.pageId));
       if (!selected.length) return false;
       const saved = new Map<string, Saved>();
+      const unreadable = new Set<string>();
       for (const page of owned) {
-        const state = this.saved(page.id, person, repository);
-        if (state) saved.set(page.id, state);
+        try {
+          const state = this.saved(page.id, person, repository);
+          if (state) saved.set(page.id, state);
+        } catch {
+          unreadable.add(page.id);
+        }
       }
       const folders = assignPageFolders(selected.map(page => ({
         pageId: page.id, title: page.title ?? page.versions.at(-1)!.title,
@@ -152,15 +163,22 @@ export class PageSyncJob {
       }
       let ok = true;
       for (const page of selected) {
+        if (unreadable.has(page.id)) {
+          ok = false;
+          continue;
+        }
         const state = saved.get(page.id) ?? { repository, person, folder: folders[page.id], synced: null, conflicts: [] };
         try {
-          if (request) {
+          if (this.deps.busy?.(page.id)) {
+            this.recordFailure(page, state, "busy");
+          } else if (request) {
             await this.sync(request, page, state, pages[page.id].includeRecords, resolution);
             continue;
-          }
-          this.recordFailure(page, state, failure);
+          } else this.recordFailure(page, state, failure);
         } catch (error) {
-          this.recordFailure(page, state, error instanceof StaleChoice ? "stale_choice" : "sync_failed");
+          const reason = error instanceof PageRequestError ? error.code
+            : error instanceof StaleChoice ? "stale_choice" : this.deps.busy?.(page.id) ? "busy" : "sync_failed";
+          this.recordFailure(page, state, reason);
         }
         ok = false;
       }
@@ -176,10 +194,15 @@ export class PageSyncJob {
     const fresh = this.deps.pages.get(page.id);
     if (!fresh || fresh.ownerId !== page.ownerId || this.settings.repository(state.person) !== state.repository) return;
     try {
-      this.save(page.id, { ...state, error });
+      // A failed first pass must not take over another repository's checkpoint.
+      if (!existsSync(this.file(page.id)) || this.saved(page.id, state.person, state.repository)) {
+        this.save(page.id, { ...state, error });
+        return;
+      }
     } catch {
-      this.errors.set(page.id, error);
+      // Report the failure even if the checkpoint cannot be written.
     }
+    this.errors.set(page.id, { person: state.person, repository: state.repository, error });
   }
 
   private async sync(request: GithubRequest, page: PageRecord, state: Saved, includeRecords: boolean, resolution?: Resolution) {

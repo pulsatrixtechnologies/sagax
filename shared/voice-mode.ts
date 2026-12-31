@@ -269,6 +269,9 @@ export function stripDictationFillers(parts: readonly DictationSegment[], open =
   const raw = words.join(" ");
   let before = "";
   let after = raw;
+  // A single period before a lowercase continuation can still end the
+  // sentence if every word after it turns out to be a hesitation.
+  let pendingPeriod: number | undefined;
   let index = 0;
   let start = 0;
   // where the kept words of the current segment begin in `whole`
@@ -303,7 +306,10 @@ export function stripDictationFillers(parts: readonly DictationSegment[], open =
       };
       if (isFiller(found[0], parts[index]?.language, segment)) break;
     }
-    if (!found) return whole.trim();
+    if (!found) {
+      const result = whole.trim();
+      return result.length === pendingPeriod ? result + "." : result;
+    }
     const tail = whole.slice(WORD.lastIndex);
     // A capital on the next chunk need not mean a new sentence.
     const pauseAtBoundary = /^(?:\.{2,}|…)$/.test(segment.rest) && /^\s+\p{Lu}/u.test(tail.slice(segment.rest.length));
@@ -314,6 +320,7 @@ export function stripDictationFillers(parts: readonly DictationSegment[], open =
     gone = { opens: segment.opens || ends, capital: segment.capital && segment.opens };
     const joined = closeGap(whole.slice(cut, found.index), tail, capital, pauseAtBoundary, open);
     before = whole.slice(0, cut) + joined.before;
+    if (/^\.\s*\p{Ll}/u.test(tail) && !opensSentence(whole.slice(cut, found.index))) pendingPeriod = before.trimEnd().length;
     after = joined.after;
     keptFrom = starts ? before.length : Math.min(keptFrom, before.length);
   }

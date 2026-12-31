@@ -9,6 +9,8 @@ import { forgetMirrorMap } from "../memory/console-memory-mirror.ts";
 import { offlineReturnStore } from "../offline-return-store.ts";
 import type { PersonStores } from "../people/account-erasure.ts";
 import { PendingErasures } from "../people/account-erasure-pending.ts";
+import { personGone } from "../people/person-gone.ts";
+import { chatFollowups, settleChatFollowups } from "../messages/message-db.ts";
 import { personalProfilePartition, personSettingsPrincipal } from "../people/person-settings.ts";
 import { forgetPersonSectionContexts } from "../rooms/section-context.ts";
 import { forgetToolKeepPerson } from "../tools/tool-keep.ts";
@@ -108,5 +110,17 @@ export function createPersonStores(getHost: () => Host, serverStores: () => Serv
     }
   }
 
-  return { forgetBrowserSession, forgetBrowserProfile, personalBrowserProfileIds, personToolServers, personStores, eraseAccountsAlreadyErased };
+  /** At a start, before the queue is read back: the words still waiting from
+   * a person whose account is gone are neither run nor posted. */
+  function dropWaitingWordsOfPeopleGone(): void {
+    const host = getHost() as Host & Parameters<typeof personGone>[0];
+    const gone = chatFollowups().filter((row) => {
+      // a 1:1 row also keeps whom it speaks for (server/turns/steer-queue.ts)
+      const { sender, speaker } = row.payload as typeof row.payload & { speaker?: { principalId?: string } };
+      return personGone(host, sender?.id) || personGone(host, speaker?.principalId);
+    });
+    settleChatFollowups(gone.map((row) => row.id), null);
+  }
+
+  return { forgetBrowserSession, forgetBrowserProfile, personalBrowserProfileIds, personToolServers, personStores, eraseAccountsAlreadyErased, dropWaitingWordsOfPeopleGone };
 }

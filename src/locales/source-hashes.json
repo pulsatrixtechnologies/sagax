@@ -22672,9 +22672,6 @@
       "approval.departments.noUndo": "d4d2a06346dbba6c5e1615afe4ac6142c612ebdd22c8b9e6cf0ea1ca5d920fbe",
       "approval.departments.busy": "8fca64ef7e751a34bbab5fffadf2ebf7b232aae011932507ff345252618103e7",
       "approval.departments.roomBusy": "705cc6c769b810eddd6ad1126c410c41be7b952a609338e8eb73556b6e43f989",
-      "settings.theme.title": "efb52e7172b77731d996ff4f51cd7b3dcfd55fc6f07392994619418d58d170dd",
-      "settings.theme.system": "48b4e3ed58c7e81e7b4174310c676b31fab9682a2096f6960cea98952cddaa98",
-      "settings.accent.app": "9a2f165dc171aed80b5111c0a9e662193f801be233dd136c922a98c365dbe464",
       "pageSync.move": "8d81e77f0b2b75f7e06154e0d369f3c272ba0a239bf5ef1db800efba82835afd",
       "pageSync.recordsWarning": "56eac8ef244a7af48f08828206d038aaeddf2932a8a19952462c229cad15575d",
       "pageSync.deleteRemote": "77f59ffeb7da759d17553b8369ecda5680035d4cea09eeaae32f04308da3e85e",
@@ -22686,7 +22683,11 @@
       "pageSync.metaDocument": "d031d4574bbdcf55f2664a83483e1e3472b6a64a7ec0475d9cca25faafeec6ee",
       "pageSync.missing_document": "d27736d8823f42c96f24a290d6d21595728276a908b0ff2bf8a19390e39b17de",
       "pageSync.invalid_file": "3ddb0e4da5a4d35ed9c37d759cd94e8756408ca82ec1b09ed8a91bf701e39aa5",
-      "pageSync.askBot": "50ea0567a1dfde237440b988f6bad1f13453c645697cc937a53868694d232e3a"
+      "pageSync.askBot": "50ea0567a1dfde237440b988f6bad1f13453c645697cc937a53868694d232e3a",
+      "pageSync.fieldTitle": "7e8cd2056da73a7fefb6cd91f4e5d199d08d9058c517b9a2476b1b520324d674",
+      "pageSync.fieldFormat": "2f343666aaa88c44430b12e6ab8a29591a069de76541125e83ff1b5acc367bf2",
+      "pageSync.proposal": "cd8a76eec212dd9fcc96fba32e9f520372e19804279b9ae0319c1145660ea1ce",
+      "pageSync.openProposal": "7376180daa2e7627041fa4e685a86f936bd9bdb5821f91ce3f46b12c0cc01beb"
     },
     "hi": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",

@@ -18682,5 +18682,9 @@
   "pageSync.metaDocument": "Keeping GitHub applies its title immediately. Its format and its document wait in a proposal until you accept it.",
   "pageSync.missing_document": "meta.json on GitHub names a format whose document is missing. Add page.html or page.md to the folder, or restore the format in meta.json.",
   "pageSync.invalid_file": "Sagax cannot import a file from GitHub because it is invalid or too large. Fix it on GitHub, then try again.",
-  "pageSync.askBot": "To connect GitHub, open a chat with one of your bots and write: “Connect GitHub.” The bot shows a link and a code. Open the link, enter the code and authorize Sagax, then come back here."
+  "pageSync.askBot": "To connect GitHub, open a chat with one of your bots and write: “Connect GitHub.” The bot shows a link and a code. Open the link, enter the code and authorize Sagax, then come back here.",
+  "pageSync.fieldTitle": "Title",
+  "pageSync.fieldFormat": "Format",
+  "pageSync.proposal": "The GitHub version was added to this page as a proposal.",
+  "pageSync.openProposal": "Open the proposal"
 }

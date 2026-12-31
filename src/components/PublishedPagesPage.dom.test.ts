@@ -39,19 +39,26 @@ let conflict: Record<string, unknown> | undefined;
 let storeConfig: unknown = null;
 let github: "connected" | "none" | undefined;
 let pageError: string | null = null;
+let keepWorks = false;
+let deviceCode = false;
 
 vi.mock("@/state/store", () => ({
   api: vi.fn(async (path: string, init?: RequestInit) => {
     calls.push({ path, init });
     if (path === "/api/me/connections" && github) throw new ApiError("Not here", 404, { code: "not_organization" });
-    if (path === "/api/me/connections") return { github: { state: "none" } };
+    if (path === "/api/me/connections") return { github: deviceCode ? { state: "pending", deviceFlow: true, userCode: "ABCD-1234", verificationUri: "https://github.com/login/device", expiresAt: 1 } : { state: "none" } };
+    if (path === "/api/me/github/device") { deviceCode = true; return {}; }
     if (path.startsWith("/api/pages/sync")) {
       if (init?.method === "PUT") {
         const next = JSON.parse(String(init.body)).repository;
         if (next !== null && !next.includes("/")) throw new ApiError("Bad", 400, { code: "bad_request" });
         repository = next;
       }
-      if (path.endsWith("/resolve")) throw new ApiError("Changed", 409);
+      if (path.endsWith("/resolve") && keepWorks) {
+        const kept = JSON.parse(String((conflict as { remote?: string }).remote ?? "null") || "null")?.title;
+        myPages = (myPages as Array<{ id: string }>).map(entry => entry.id === conflict!.pageId && kept ? { ...entry, title: kept } : entry);
+        conflict = undefined;
+      } else if (path.endsWith("/resolve")) throw new ApiError("Changed", 409);
       return {
         repository, ...(github ? { github } : {}), pages: { livePage01: { synced: true, includeRecords } },
         states: Object.fromEntries((myPages as Array<{ id: string }>).map(({ id }) =>
@@ -88,6 +95,7 @@ vi.mock("@/lib/open-page", async (importOriginal) => ({ ...await importOriginal<
 vi.mock("@/lib/perspicax-org", () => ({ usePerspicaxOrg: () => null }));
 
 import { openPage } from "@/lib/open-page";
+import { UiCustomizeProvider, useUiCustomize } from "./ui-customize";
 import { PublishedPagesSettings } from "./PublishedPages";
 import { resetInstalledApps } from "@/lib/installed-apps";
 import { pageTileLine, PublishedPagesPage } from "./PublishedPagesPage";
@@ -117,6 +125,8 @@ beforeEach(() => {
   includeRecords = false;
   github = undefined;
   pageError = null;
+  keepWorks = false;
+  deviceCode = false;
   conflict = undefined;
   calls.length = 0;
   dispatch.mockClear();
@@ -279,7 +289,113 @@ describe("the published pages page", () => {
     await mount();
     const menu = await more(host.querySelector('[data-page-app="livePage01"]')!);
     await click([...menu.querySelectorAll("button")].find(node => node.textContent === "Compare versions")!);
-    expect(document.activeElement).toBe(host.querySelector("[data-sync-detail]"));
+    expect(document.activeElement?.textContent).toBe(live().title);
+    expect(document.activeElement?.closest("[data-sync-detail]")).toBeTruthy();
+  });
+
+  it("keeps every part a full card within reach in Customize", async () => {
+    myPages = [live()];
+    let customize: ReturnType<typeof useUiCustomize>;
+    const Probe = () => { customize = useUiCustomize(); return null; };
+    act(() => root!.render(createElement(UiCustomizeProvider, null, createElement(Probe), createElement(PublishedPagesPage))));
+    await flush();
+    await click(host.querySelector("[data-sync-entry]"));
+    act(() => customize.begin());
+    for (const id of ["syncRepo", "syncList", "syncDetail", "syncOptions", "syncPage", "syncRecords"]) {
+      const part = host.querySelector(`[data-ui-movable="${id}"]`)!;
+      expect(part.className, id).toContain("rounded-2xl!");
+      expect(part.className, id).not.toContain("inline-flex");
+      expect(part.querySelector("[inert] [data-ui-movable-hide]"), id).toBeNull();
+      expect(part.closest("[inert]"), id).toBeNull();
+    }
+    // a step moves the part that has the focus, not the one around it
+    const parts = () => customize.draft.zones.library.order.filter(id => ["syncRepo", "syncList", "syncDetail", "syncOptions"].includes(id));
+    act(() => { host.querySelector('[data-ui-movable="syncOptions"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })); });
+    expect(parts()).toEqual(["syncRepo", "syncList", "syncOptions", "syncDetail"]);
+    await click(host.querySelector('[data-ui-movable-hide="syncDetail"]'));
+    expect(host.querySelector("[data-sync-detail]")).toBeNull();
+    act(() => customize.cancel());
+  });
+
+  it("opens on its title, never on the whole view", async () => {
+    myPages = [live()];
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    expect(document.activeElement?.tagName).toBe("H1");
+  });
+
+  it("puts the focus on Edit after the first Save", async () => {
+    myPages = [live()];
+    repository = null;
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const input = host.querySelector<HTMLInputElement>("input[name=repository]")!;
+    input.focus();
+    input.value = "example/pages";
+    await act(async () => { input.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    await flush();
+    expect(document.activeElement?.textContent).toBe("Edit");
+  });
+
+  it.each(["Escape", "back"])("gives the focus back to the card's menu button (%s)", async way => {
+    myPages = [live()];
+    await mount();
+    const menu = await more(host.querySelector('[data-page-app="livePage01"]')!);
+    await click([...menu.querySelectorAll("button")].find(node => node.textContent === "Compare versions")!);
+    if (way === "back") await click(host.querySelector("[data-sync-bar] button"));
+    else await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    await act(async () => { await new Promise(done => requestAnimationFrame(done)); });
+    expect(document.activeElement).toBe(host.querySelector('[data-page-app="livePage01"] [data-page-tile-more]'));
+  });
+
+  it("keeps the focus on the card after Connect GitHub", async () => {
+    myPages = [live()];
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const connect = host.querySelector<HTMLElement>("[data-github-connect]")!;
+    connect.focus();
+    // a browser drops the focus of a disabled button
+    act(() => { connect.click(); });
+    connect.blur();
+    await flush();
+    expect(document.activeElement?.textContent).toBe("Copy code");
+  });
+
+  it("shows a meta.json conflict in words, without its date", async () => {
+    myPages = [live()];
+    conflict = { pageId: live().id, path: "meta.json", local: '{"title":"List for Monday","kind":"markdown","updatedAt":1}', remote: '{"title":"List for Friday","kind":"presentation","updatedAt":2}' };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const fields = [...host.querySelectorAll("[data-sync-detail] dl")];
+    expect(fields.map(list => [...list.querySelectorAll("dt, dd")].map(node => node.textContent))).toEqual([
+      ["Title", "List for Monday", "Format", "Text (Markdown)"], ["Title", "List for Friday", "Format", "Presentation"],
+    ]);
+    expect(fields.map(list => [...list.querySelectorAll("mark")].map(mark => mark.textContent))).toEqual([["Monday", "Text (Markdown)"], ["Friday", "Presentation"]]);
+  });
+
+  it.each([
+    ["text that is not JSON", "broken {", ["broken {"]],
+    ["an unknown format and one more entry", '{"title":"List","kind":"poster","author":"Ada"}', ["poster", "Ada"]],
+  ])("stays readable with %s", async (_, remote, words) => {
+    myPages = [live()];
+    conflict = { pageId: live().id, path: "meta.json", local: '{"title":"List","kind":"markdown"}', remote };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    const detail = host.querySelector("[data-sync-detail]")!;
+    for (const word of words) expect(detail.textContent).toContain(word);
+    expect(detail.querySelectorAll("mark").length).toBeGreaterThan(1);
+  });
+
+  it("shows the title kept from GitHub at once, and leads to the proposal", async () => {
+    myPages = [live()];
+    keepWorks = true;
+    conflict = { pageId: live().id, path: "meta.json", local: '{"title":"Page livePage01","kind":"markdown"}', remote: '{"title":"Named on GitHub","kind":"html"}' };
+    await mount();
+    await click(host.querySelector("[data-sync-entry]"));
+    await click([...host.querySelectorAll("[data-sync-detail] button")].find(node => node.textContent === "Keep GitHub")!);
+    expect(host.querySelector("[data-sync-detail] h2")?.textContent).toBe("Named on GitHub");
+    await click(host.querySelector("[data-sync-proposal]"));
+    expect(host.querySelector('[data-my-apps-open-app="livePage01"]')).toBeTruthy();
   });
 
   it("gives the focus back after a switch", async () => {

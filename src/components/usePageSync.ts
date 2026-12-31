@@ -50,7 +50,7 @@ export function usePageSync(visible: boolean) {
     used.current = null;
     if (document.activeElement && document.activeElement !== document.body) return;
     const free = control.isConnected && !control.matches(":disabled");
-    (free ? control : document.querySelector<HTMLElement>("[data-sync-detail]"))?.focus({ preventScroll: true });
+    (free ? control : document.querySelector<HTMLElement>("[data-sync-page]"))?.focus({ preventScroll: true });
   }, [busy]);
 
   // A read started before a choice must never undo its response.

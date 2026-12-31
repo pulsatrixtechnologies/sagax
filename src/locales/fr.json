@@ -18682,5 +18682,9 @@
   "pageSync.metaDocument": "Si tu choisis GitHub, le titre change tout de suite. Son format et son document attendent dans une proposition que tu pourras accepter.",
   "pageSync.missing_document": "Le fichier meta.json sur GitHub indique un format dont le document manque. Ajoute page.html ou page.md au dossier, ou rétablis le format dans meta.json.",
   "pageSync.invalid_file": "Sagax ne peut pas importer un fichier de GitHub, car il est invalide ou trop gros. Corrige-le sur GitHub, puis réessaie.",
-  "pageSync.askBot": "Pour connecter GitHub, ouvre une conversation avec un de tes bots et écris : « Connecte GitHub. » Le bot affiche un lien et un code. Ouvre le lien, entre le code et autorise Sagax, puis reviens ici."
+  "pageSync.askBot": "Pour connecter GitHub, ouvre une conversation avec un de tes bots et écris : « Connecte GitHub. » Le bot affiche un lien et un code. Ouvre le lien, entre le code et autorise Sagax, puis reviens ici.",
+  "pageSync.fieldTitle": "Titre",
+  "pageSync.fieldFormat": "Format",
+  "pageSync.proposal": "La version GitHub a été ajoutée à cette page comme proposition.",
+  "pageSync.openProposal": "Ouvrir la proposition"
 }

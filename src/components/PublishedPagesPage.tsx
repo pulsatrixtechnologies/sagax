@@ -48,7 +48,7 @@ import { pageOpenWindowAction } from "./PageOpenWindowItem";
 import { refreshPageRead, usePagesSession } from "./pages-session";
 import { PageSurface } from "./PageViewer";
 import { ArtifactDialogs, useArtifactActions } from "./artifacts/ArtifactsSection";
-import { PageSyncView, SyncEntry, SyncMenu } from "./PageSyncView";
+import { focusSyncDetail, PageSyncView, SyncEntry, SyncMenu } from "./PageSyncView";
 import { usePageSync, type Sync } from "./usePageSync";
 import { useWidgetTheme } from "./WidgetFrame";
 
@@ -288,7 +288,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
     if (previous === null) return;
     const frame = requestAnimationFrame(() => {
       const card = mainRef.current?.querySelector<HTMLElement>(`[${previous.sample ? "data-page-sample" : "data-page-app"}="${CSS.escape(previous.id)}"] [data-page-tile-open]`);
-      (card ?? mainRef.current)?.focus({ preventScroll: true });
+      (card ?? mainRef.current?.querySelector<HTMLElement>("[data-sync-proposal]") ?? mainRef.current)?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
   }, [openApp, gallery.opened]);
@@ -322,21 +322,38 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
 
   const [syncId, setSyncId] = useState<string | null>(null);
   const sync = usePageSync(syncId !== null);
+  // A choice, or a pass on the server, can change a page's title: with each
+  // status of the open view, read the pages again.
+  useEffect(() => {
+    if (syncId === null || !sync.status) return;
+    let live = true;
+    const before = cache.pages.value;
+    void fetchPageCatalog(true).then((next) => {
+      // a change made here meanwhile wins; the next status reads again
+      if (!live || cache.pages.value !== before || JSON.stringify(next) === JSON.stringify(before)) return;
+      cache.pages.value = next;
+      setPagesState(next);
+    }, () => { /* the status says what failed */ });
+    return () => { live = false; };
+  }, [cache, sync.status, syncId === null]);
+  // the control that opened the view: a card's "⋯", or the GitHub button ("")
+  const syncFrom = useRef("");
+  const openSync = (id: string) => { syncFrom.current = id; setSyncId(id); };
   const closeSync = () => {
     setSyncId(null);
-    requestAnimationFrame(() => mainRef.current?.querySelector<HTMLElement>("[data-sync-entry]")?.focus());
+    requestAnimationFrame(() => {
+      const more = syncFrom.current && mainRef.current?.querySelector<HTMLElement>(`[data-page-app="${CSS.escape(syncFrom.current)}"] [data-page-tile-more]`);
+      (more || mainRef.current?.querySelector<HTMLElement>("[data-sync-entry]") || mainRef.current)?.focus();
+    });
   };
   const choose = (id: string) => {
     setSyncId(id);
+    // the view picks a first page by itself when it opens on none
     if (!syncId) return;
-    requestAnimationFrame(() => {
-      const detail = mainRef.current?.querySelector<HTMLElement>("[data-sync-detail]");
-      detail?.focus({ preventScroll: true });
-      detail?.scrollIntoView?.({ block: "nearest" });
-    });
+    requestAnimationFrame(() => focusSyncDetail(mainRef.current)?.scrollIntoView?.({ block: "nearest" }));
   };
   const tile = (page: PublishedPageSummary, menuOnly = false) => (
-    <OwnTile key={page.id} page={page} bot={botName(page.botId)} look={look} library={library} menuOnly={menuOnly} sync={sync} compare={() => choose(page.id)}
+    <OwnTile key={page.id} page={page} bot={botName(page.botId)} look={look} library={library} menuOnly={menuOnly} sync={sync} compare={() => (syncId === null ? openSync : choose)(page.id)}
       onOpen={() => setOpenApp(page.id)}
       onManage={(intent) => (page.artifact ? artifactActions.remove(page.artifact) : setManaged({ id: page.id, intent }))}
       onInstall={(on) => { setError(""); void installApp(page.id, page.title, on, browser.install).then((failed) => { if (failed) setError(t("pages.installFailed")); }); }} />
@@ -392,7 +409,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
       <PageTopStrip />
       {/* under an open app the list stays mounted (its scroll kept) and inert */}
       <div className="contents" data-my-apps-list="" inert={opened || gallery.opened ? true : undefined}>
-      {syncId !== null ? <PageSyncView home={t(library ? "botPanel.tab.library" : "settings.section.pages")} sync={sync} back={closeSync} pages={ownPages} selected={syncId} select={choose} menu={page => tile(page, true)} /> : <>
+      {syncId !== null ? <PageSyncView home={t(library ? "botPanel.tab.library" : "settings.section.pages")} sync={sync} back={closeSync} pages={ownPages} selected={syncId} select={choose} open={setOpenApp} bar={dragProps} menu={page => tile(page, true)} /> : <>
       {library ? <LibraryHead query={query} onQuery={setQuery} dragProps={dragProps} /> : <PageHeader
         name="published-pages"
         icon={AppWindow}
@@ -409,7 +426,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
         {tab === "recents" ? <LibraryRecents projects={projects} query={query} pages={[...ownPages, ...shared]} onOpenPage={(page) => (page.sharedBy !== undefined ? page.url && window.open(page.url, "_blank", "noopener,noreferrer") : setOpenApp(page.id))} />
           : tab === "chats" ? <LibraryConversations query={query} /> : <LibraryScheduled query={query} />}
       </PageBody> : <PageBody data-published-pages-body="" data-library-panel={library ? tab : undefined} data-library-look={library ? libraryLayout : undefined}>
-        <SyncEntry open={() => setSyncId("")} make={library && !query.trim() && <LibraryMakeNew />} />
+        <SyncEntry open={() => openSync("")} make={library && !query.trim() && <LibraryMakeNew />} />
         {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
         {projects.entries.length > 0 && <div className="@container/library -mx-2.5 flex flex-col"><LibraryProjectRows entries={projects.entries} /></div>}
         {filtering && !projects.entries.length && pages !== null && gallery.samples !== null && !unpublished.length && !samples.length && !published.length && !shared.length && <p role="status" data-library-no-match="" className="text-[14px] text-ink-secondary">{t("palette.typed.none")}</p>}

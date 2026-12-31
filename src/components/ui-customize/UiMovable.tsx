@@ -92,7 +92,10 @@ export function movableDragProps(api: UiCustomizeApi, zoneId: ZoneId, id: string
         ? raw.slice(prefix.length)
         : (api.dragging?.zoneId === zoneId ? api.dragging.id : null);
       api.setDragging(null);
-      if (!fullFrom || fullFrom === id) return;
+      if (!fullFrom) return;
+      // taken here: a parent of the same zone must not move it again
+      event.stopPropagation();
+      if (fullFrom === id) return;
       const toIndex = api.draft.zones[zoneId].order.indexOf(id);
       if (toIndex < 0) return;
       api.move(zoneId, fullFrom, toIndex);
@@ -143,6 +146,8 @@ export function UiMovable({
   const phase = jigglePhase(api.draft.zones[zoneId].order.indexOf(id));
 
   const onKeyDown = (event: ReactKeyboardEvent) => {
+    // an element inside this one already took the step
+    if (event.defaultPrevented) return;
     if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
       event.preventDefault();
       stepMovable(api, zoneId, id, -1, list);

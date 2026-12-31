@@ -1,13 +1,14 @@
 import { ArrowLeft, ChevronRight, Database, FileText, GitBranch, GitCompare, RefreshCw } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import { usePageLiveUpdates } from "@/lib/page-live-updates";
+import { shellTopbar } from "@/lib/shell-facts";
 import { orderedOf } from "@/lib/ui-layout/ordered-of";
 import type { PublishedPageSummary as Page } from "../../shared/published-pages";
 import { PAGE_ACTION_BUTTON, PAGE_PRIMARY_BUTTON, PAGE_ROW, PageBody, PageEmpty, PageMenuItem, PageMenuSeparator, PageMenuSwitch } from "./content-page";
 import { PLAIN_CARD, PLAIN_FIELD } from "./SettingsPrimitives";
 import { useLibraryZone } from "./library-tabs";
-import { UiMovable } from "./ui-customize";
+import { UiMovable, useUiCustomize } from "./ui-customize";
 import { PageSyncConflict } from "./PageSyncConflict";
 import { failure, type Sync } from "./usePageSync";
 import { MyGithubConnection, useMyConnections } from "./settings/MyConnectionsSettings";
@@ -16,11 +17,24 @@ const card = PLAIN_CARD + " min-w-0 gap-3 border border-hairline p-4! sm:p-5!";
 const button = PAGE_ACTION_BUTTON + " justify-center";
 const heading = "text-[18px] font-semibold";
 const hint = "text-[13px] text-ink-secondary";
+// In Customize each part keeps its width and a card's corners: the handle and
+// the eye stand on its edges.
+const PART = "ui-movable-block flex w-full rounded-2xl! [&>.ui-movable-handle]:absolute [&>.ui-movable-handle]:-left-3 [&>.ui-movable-hide]:absolute [&>.ui-movable-hide]:-right-3 [&>.ui-movable-hide]:z-1 [&>.ui-movable-hide]:bg-app";
+/** Parts that hold other parts: those stay in reach in Customize. */
+const GROUPS = ["syncList", "syncOptions"];
+
+/** Keyboard focus after a change: the page's name over its comparison, never
+ * the whole card. */
+export function focusSyncDetail(within: ParentNode | null | undefined = document) {
+  const title = within?.querySelector<HTMLElement>("[data-sync-page]");
+  title?.focus({ preventScroll: true });
+  return title;
+}
 
 function Parts({ items }: { items: Record<string, [string, ReactNode]> }) {
   const list = orderedOf(useLibraryZone(), Object.keys(items));
-  return list.map(id => id === "make" ? <div key={id}>{items[id][1]}</div> : <UiMovable key={id} zoneId="library" id={id} label={items[id][0]} list={list} inertContent className="w-full">
-    {items[id][1]}
+  return list.map(id => id === "make" ? <div key={id}>{items[id][1]}</div> : <UiMovable key={id} zoneId="library" id={id} label={items[id][0]} list={list} inertContent={!GROUPS.includes(id)} className={id === "syncEntry" ? undefined : PART}>
+    <div className="min-w-0 flex-1">{items[id][1]}</div>
   </UiMovable>);
 }
 
@@ -73,14 +87,19 @@ function Repository({ sync }: { sync: Sync }) {
   const [mode, setMode] = useState<"read" | "edit" | "remove">("read");
   const [problem, setProblem] = useState("");
   const root = useRef<HTMLElement | null>(null);
-  const drawn = useRef(mode);
-  // Each step replaces the control that opened it: keep the focus inside.
+  const step = repo ? mode : "choose";
+  const drawn = useRef(step);
+  const acted = useRef(false);
+  // Each step replaces the control that opened it: keep the focus inside,
+  // unless the repository changed on another device.
   useEffect(() => {
-    if (drawn.current === mode) return;
-    drawn.current = mode;
+    if (drawn.current === step) return;
+    drawn.current = step;
     setProblem("");
-    root.current?.querySelector<HTMLElement>("input, button")?.focus();
-  }, [mode]);
+    if (acted.current) root.current?.querySelector<HTMLElement>("input, button")?.focus();
+    acted.current = false;
+  }, [step]);
+  const go = (next: typeof mode) => { acted.current = true; setMode(next); };
   const hold = (node: HTMLElement | null) => { root.current = node; };
   // Escape leaves the step, then the view.
   function escape(event: KeyboardEvent<HTMLElement>) {
@@ -88,22 +107,24 @@ function Repository({ sync }: { sync: Sync }) {
     const field = root.current?.querySelector("input");
     if (!repo && !field?.value) return;
     event.preventDefault();
-    if (repo) setMode("read");
+    if (repo) go("read");
     else if (field) field.value = "";
   }
-  const cancel = <button type="button" disabled={sync.busy} className={button} onClick={() => setMode("read")}>{t("common.cancel")}</button>;
+  const cancel = <button type="button" disabled={sync.busy} className={button} onClick={() => go("read")}>{t("common.cancel")}</button>;
   async function save(value: string | null) {
+    acted.current = true;
     const refused = await sync.repository(value);
     setProblem(refused);
-    if (!refused) setMode("read");
+    if (refused) acted.current = false;
+    else setMode("read");
   }
   if (repo && mode === "read") return <div ref={hold} className={card + " flex-row! items-center"}>
     <GitBranch className="shrink-0" size={18} />
     <div className="min-w-0 flex-1"><strong>{repo}</strong><p className={hint}>{t("pageSync.repository")}</p></div>
-    <button className="font-medium text-accent hover:underline" onClick={() => setMode("edit")}>{t("pages.edit")}</button>
+    <button className="font-medium text-accent hover:underline" onClick={() => go("edit")}>{t("pages.edit")}</button>
   </div>;
   const remove = repo && <button type="button" className={button + " text-danger!"} disabled={sync.busy}
-    onClick={() => mode === "remove" ? void save(null) : setMode("remove")}>{t("pageSync.remove")}</button>;
+    onClick={() => mode === "remove" ? void save(null) : go("remove")}>{t("pageSync.remove")}</button>;
   if (repo && mode === "remove") return <section ref={hold} onKeyDown={escape} className={card}>
     <h2 className={heading}>{t("pageSync.confirm", { repo })}</h2>
     <p>{t("pageSync.stop")}</p>{problem && <p role="alert" className="text-danger">{problem}</p>}{cancel}{remove}
@@ -126,9 +147,9 @@ function Repository({ sync }: { sync: Sync }) {
 }
 
 type Menu = (page: Page) => ReactNode;
-type Props = { sync: Sync; pages: Page[]; menu: Menu; selected: string; select(id: string): void; back(): void; home: string };
+type Props = { sync: Sync; pages: Page[]; menu: Menu; selected: string; select(id: string): void; open(id: string): void; back(): void; home: string; bar?: HTMLAttributes<HTMLElement> };
 
-function PageList({ sync, pages, selected, select, menu }: Omit<Props, "back" | "home">) {
+function PageList({ sync, pages, selected, select, menu }: Omit<Props, "back" | "home" | "open" | "bar">) {
   const status = sync.status!;
   const count = pages.filter(page => status.pages[page.id]?.synced).length;
   return <section className={card}>
@@ -152,24 +173,30 @@ function PageList({ sync, pages, selected, select, menu }: Omit<Props, "back" | 
   </section>;
 }
 
-function Detail({ sync, page, menu }: { sync: Sync; page: Page; menu: Menu }) {
+function Detail({ sync, page, menu, open }: { sync: Sync; page: Page; menu: Menu; open(id: string): void }) {
   const { id } = page;
+  // The page whose GitHub version was just kept as a proposal.
+  const [proposed, setProposed] = useState("");
   const { state, error } = sync.status!.states[id];
   const conflicts = sync.status!.conflicts.filter(item => item.pageId === id);
   usePageLiveUpdates(id, { onVersion: sync.refresh, onData: sync.refresh });
   return <div className="flex min-w-0 flex-col gap-4">
     <Parts items={{
-      syncDetail: [t("pageSync.compare"), <section data-sync-detail="" tabIndex={-1} className={card}>
-        <div className="flex items-center gap-2"><FileText className="shrink-0" size={18} /><h2 className={heading + " flex-1"}>{page.title}</h2>{menu(page)}</div>
+      syncDetail: [t("pageSync.compare"), <section data-sync-detail="" className={card}>
+        <div className="flex items-center gap-2"><FileText className="shrink-0" size={18} /><h2 data-sync-page="" tabIndex={-1} className={heading + " mr-auto min-w-0 scroll-mt-10 rounded-sm"}>{page.title}</h2>{menu(page)}</div>
         {error ? <div role="alert" className="space-y-3">
           <p className="text-danger">{failure(error)}</p>
           {error === "github_disconnected" && !sync.status!.github ? <MyGithubConnection /> : <button className={button} disabled={sync.busy || sync.cooling} onClick={sync.retry}>{t(error === "stale_choice" ? "pageSync.refresh" : "chat.retry")}</button>}
         </div> : !conflicts.length && <p role="status">{t(`pageSync.${state}`)}</p>}
+        {proposed === id && <div role="status" className="flex flex-wrap items-center gap-3">
+          <p className="min-w-0 flex-1 basis-48">{t("pageSync.proposal")}</p>
+          <button data-sync-proposal="" className={button} onClick={() => open(id)}>{t("pageSync.openProposal")}</button>
+        </div>}
         {conflicts.map(item => {
           // A settings change can arrive before the next comparison.
           const outdated = item.path === "records.json" &&
             !!sync.status?.pages[id]?.includeRecords !== (item.local !== null);
-          if (!outdated) return <PageSyncConflict key={item.path} conflict={item} sync={sync} />;
+          if (!outdated) return <PageSyncConflict key={item.path} conflict={item} sync={sync} proposed={() => setProposed(id)} />;
           return error ? null : <button key={item.path} className={button} disabled={sync.busy || sync.cooling}
             onClick={sync.retry}>{t("pageSync.refresh")}</button>;
         })}
@@ -182,9 +209,10 @@ function Detail({ sync, page, menu }: { sync: Sync; page: Page; menu: Menu }) {
 }
 
 export function PageSyncView(props: Props) {
-  const { sync, selected, menu, back, home } = props;
+  const { sync, selected, menu, back, home, open, bar } = props;
   const { status } = sync;
   const root = useRef<HTMLDivElement>(null);
+  const customizing = useUiCustomize().active;
   const pages = props.pages.filter(page => status && Object.hasOwn(status.states, page.id));
   const current = pages.find(page => page.id === selected)
     ?? pages.find(page => status?.states[page.id].state === "conflict") ?? pages[0];
@@ -192,26 +220,29 @@ export function PageSyncView(props: Props) {
     if (current && current.id !== selected) props.select(current.id);
   }, [current, selected, props.select]);
   useEffect(() => {
-    // Opened on one page: its comparison, not a ring around the whole view.
-    const detail = selected ? root.current?.querySelector<HTMLElement>("[data-sync-detail]") : null;
-    (detail ?? root.current)?.focus({ preventScroll: true });
+    // Opened on one page: its comparison. A title takes the focus, so no ring
+    // surrounds the whole view.
+    if (!selected || !focusSyncDetail(root.current)) root.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
   }, []);
-  return <PageBody data-page-sync="">
-    <div ref={root} tabIndex={-1} className="@container/sync mx-auto flex w-full max-w-[1120px] flex-col gap-4 text-[14px] wrap-anywhere outline-none">
-      <nav className="flex max-sm:pt-6 items-center gap-3 text-ink-secondary"><button className="flex items-center gap-2 hover:text-ink" onClick={back}><ArrowLeft size={16} />{home}</button><ChevronRight size={14} />GitHub</nav>
-      <div><h1 className="text-[24px] font-semibold">{t("pageSync.title")}</h1><p className="mt-1 text-ink-secondary">{t("pageSync.intro")}</p></div>
+  // The way back stands in the page's own bar, on the row of the bot list
+  // button: the body scrolls under both.
+  return <><header {...bar} ref={shellTopbar} data-sync-bar="" className="content-topbar flex shrink-0 items-center px-6 text-[14px] max-sm:px-4 max-drawer:pl-13">
+    <nav className="mx-auto flex w-full max-w-[1120px] items-center gap-3 text-ink-secondary"><button className="flex items-center gap-2 hover:text-ink" onClick={back}><ArrowLeft size={16} />{home}</button><ChevronRight size={14} />GitHub</nav>
+  </header><PageBody data-page-sync="">
+    <div ref={root} className="@container/sync mx-auto -mt-3 flex w-full max-w-[1120px] flex-col gap-4 text-[14px] wrap-anywhere">
+      <div><h1 tabIndex={-1} className="w-fit rounded-sm text-[24px] font-semibold">{t("pageSync.title")}</h1><p className="mt-1 text-ink-secondary">{t("pageSync.intro")}</p></div>
       {sync.error && <div role="alert" className="flex flex-wrap items-center gap-2 text-danger">{sync.error}<button className={button} disabled={sync.busy || sync.cooling} onClick={sync.retry}>{t("pageSync.refresh")}</button></div>}
       {!status ? !sync.error && <p role="status">{t("botPanel.loading")}</p> : <Parts items={{
-        syncRepo: [t("pageSync.repository"), <>
+        syncRepo: [t("pageSync.repository"), <div className="flex flex-col gap-4">
           {status.github ? status.github === "none" && <AskBot />
             : (!current || status.states[current.id].error !== "github_disconnected") && <Connection />}
           <Repository sync={sync} />
-        </>],
+        </div>],
         syncList: [t("pageSync.mine"), <div className="grid min-w-0 items-start gap-4 @min-[680px]/sync:grid-cols-[minmax(220px,31%)_1fr]">
-          <div className="min-w-0 @max-[680px]/sync:order-last"><PageList {...props} pages={pages} /></div>
-          {current && <Detail page={current} sync={sync} menu={menu} />}
+          <div inert={customizing} className="min-w-0 @max-[680px]/sync:order-last"><PageList {...props} pages={pages} /></div>
+          {current && <Detail page={current} sync={sync} menu={menu} open={open} />}
         </div>],
       }} />}
     </div>
-  </PageBody>;
+  </PageBody></>;
 }

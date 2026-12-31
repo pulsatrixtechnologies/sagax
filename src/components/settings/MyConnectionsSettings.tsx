@@ -112,7 +112,18 @@ function GithubCard({ data, onChanged }: { data: MyConnections; onChanged: () =>
   // one action is the existing Reset saved keys: this card names it and the Apps panel's notice above holds it
   // (SavedKeysResetNotice), so the same button is never drawn twice in one window.
   const savedKeysUnreadable = useSavedKeysUnreadable();
+  // The button used is disabled, then replaced by the code or the account:
+  // the focus goes to what took its place, never to the page's body.
+  const card = useRef<HTMLDivElement>(null);
+  const used = useRef(false);
+  useEffect(() => {
+    if (busy || !used.current) return;
+    // still waiting for GitHub: the code leaves by itself later
+    used.current = github.state === "pending";
+    if (!document.activeElement || document.activeElement === document.body) card.current?.querySelector<HTMLElement>("[tabindex='-1'], button:not(:disabled)")?.focus();
+  }, [busy, github.state]);
   const run = async (work: () => Promise<unknown>, device = false) => {
+    used.current = card.current?.contains(document.activeElement) ?? false;
     setBusy(true);
     setError(null);
     setDeviceError(null);
@@ -135,10 +146,10 @@ function GithubCard({ data, onChanged }: { data: MyConnections; onChanged: () =>
     );
   }
   return (
-      <div className="flex flex-col gap-2.5 text-[13px]" data-github-state={github.state}>
+      <div ref={card} className="flex flex-col gap-2.5 text-[13px]" data-github-state={github.state}>
         {github.state === "connected" && (
           <div className="flex items-center justify-between gap-3">
-            <span className="text-ink">{t("myConnections.github.connectedAs", { login: github.login })}</span>
+            <span tabIndex={-1} className="rounded-sm text-ink">{t("myConnections.github.connectedAs", { login: github.login })}</span>
             <button type="button" className="ui-button" disabled={busy} onClick={() => void run(disconnectGithub)}>{t("myConnections.github.disconnect")}</button>
           </div>
         )}

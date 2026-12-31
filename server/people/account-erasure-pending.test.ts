@@ -89,6 +89,21 @@ describe("the ids of an account deletion that is not complete", () => {
     expect(new PendingErasures(dir).remember("p1", none).threads).toEqual([thread("t1", { attachments: ["a1.png"], engineKeys: [] })]);
   });
 
+  it("name apart a person with only their keys left, until those are gone or a new deletion is complete", () => {
+    const pending = new PendingErasures(dir);
+    pending.remember("p1", { ...none, ownedBotIds: ["b1"] });
+    pending.remember("p2", { ...none, threadIds: ["t7"] });
+    pending.onlyKeysLeft("p1");
+    expect([pending.people(), pending.keys()]).toEqual([["p2"], ["p1"]]);
+    pending.done("p2");
+    expect(new PendingErasures(dir).keys()).toEqual(["p1"]);
+    // deleted again: what the earlier deletion read is not theirs any more, and this one is whole again
+    expect(pending.remember("p1", { ...none, ownedBotIds: ["b7"] }).ownedBotIds).toEqual(["b7"]);
+    expect([pending.people(), pending.keys()]).toEqual([["p1"], ["p1"]]);
+    pending.done("p1");
+    expect(existsSync(file())).toBe(false);
+  });
+
   it("go on from what is read now when the file does not read", () => {
     writeFileSync(file(), "{ not json");
     const pending = new PendingErasures(dir);

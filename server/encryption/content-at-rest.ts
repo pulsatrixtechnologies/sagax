@@ -75,10 +75,10 @@ import {
   type FileKey,
   type SealedHeader,
 } from "./content-file-crypto.ts";
-import { contentAutoMigrate, contentEncryptionOn, contentKeyById, contentKeyForBot, contentKeyForOwner, contentKeyForThread, contentOwnerOfThread, destroyRetiredThreadKeys, onContentAtRest } from "../messages/message-db.ts";
-import { atRestChanges } from "../messages/at-rest-listeners.ts";
+import { contentAutoMigrate, contentEncryptionOn, contentKeyById, contentKeyForBot, contentKeyForOwner, contentKeyForThread, contentKeysOf, contentOwnerOfThread, anyKeySetAside, destroyKeysSetAside, onContentAtRest } from "../messages/message-db.ts";
+import { atRestChanges, type KeysToGo } from "../messages/at-rest-listeners.ts";
 import { reportBackgroundError } from "../background-error.ts";
-import { type ContentScope, endsBlock, type LogItem, logsUnder, placedOwner, rewriteLines, type RewriteKeys, sealRows, survivorsOf, syncFolderOf, transferredLogs } from "./log-handover.ts";
+import { type ContentScope, endsBlock, type LogItem, logsUnder, placedOwner, readLogKeys, rewriteLines, type RewriteKeys, sealRows, survivorsOf, syncFolderOf, transferredLogs } from "./log-handover.ts";
 import { PendingLog } from "./pending-log.ts";
 import { threadLogsForgotten } from "../threads/forgotten-threads.ts";
 import { lineCountAppended } from "../threads/log-line-count.ts";
@@ -1491,14 +1491,14 @@ function rewriteLogSync(file: string, choose: (items: LogItem[], spec: SealedLog
 }
 
 /** Every line that stays leaves the keys `doomed` (survivorsOf); answers the keys one of them could not leave. */
-function moveSurvivors(doomed: ReadonlySet<string>, erased: string | null): Set<string> {
+function moveSurvivors(doomed: ReadonlySet<string>, erased: string | null, threads?: readonly string[]): Set<string> {
   const stuck = new Set<string>();
   const canMove = (scope: ContentScope) => {
     if (!contentEncryptionOn()) return true;
     const key = sealingKeySafe(scope) ?? rewriteKeys.shared();
     return key !== null && !doomed.has(key.keyId);
   };
-  for (const file of logsUnder(logs, doomed)) {
+  for (const file of logsUnder(logs, doomed, threads)) {
     let moving = new Set<string>();
     const outcome = rewriteLogSync(file, (items, spec) => {
       const found = survivorsOf(spec, file, items, doomed, erased, (id) => openKey(id) !== null, canMove);
@@ -1605,7 +1605,7 @@ function scheduleAtRest(delay = PAUSE_MS): void {
 onContentAtRest({
   // a key changed or goes: nothing opened under the old ones stays in memory
   changed: () => { pendingLog.wake(); seen.clear(); logSeen.clear(); forgetCachedBlocks(); scheduleAtRest(); },
-  beforeErase: (owner, keyIds) => { forgetCachedBlocks(); return resealBeforeErase(owner, new Set(keyIds)); },
+  beforeErase: (keyIds, going) => { forgetCachedBlocks(); return resealBeforeErase(new Set(keyIds), going); },
   moved: (threadIds, botIds) => { forgetCachedBlocks(); pendingLog.refresh(); resealMoved(threadIds, botIds); },
 });
 
@@ -1650,6 +1650,11 @@ function resealMoved(threadIds: readonly string[], botIds: readonly string[]): v
   }
   seen.clear();
   logSeen.clear();
+}
+
+/** Before eraseContentOwner, off the event loop: which logs are under which keys, read ahead of it. */
+export async function readKeysBeforeErase(owner: string): Promise<void> {
+  if (contentKeysOf(owner)) await readLogKeys(logs);
 }
 
 const keyWaits = new Set<() => void>();
@@ -1803,7 +1808,10 @@ export function runAtRestMigration(options: { sliceMs?: number; pauseMs?: number
     pruneAtRestHints();
     if (triedAt.changes !== atRestChanges() || Date.now() - triedAt.at >= SAFETY_PASS_MS) {
       triedAt = { changes: atRestChanges(), at: Date.now() };
-      destroyRetiredThreadKeys();
+      if (anyKeySetAside()) {
+        await readLogKeys(logs);
+        destroyKeysSetAside();
+      }
       for (const again of keyWaits) again();
     }
     return pass;
@@ -1845,13 +1853,14 @@ async function cleanStaleTemps(dirs: Iterable<string>): Promise<void> {
  * sealed under one of them that now belongs to someone else (a bot that
  * changed hands, an upload another thread still uses) is re-sealed under
  * that key first; the rest stays sealed under the destroyed key: erased.
- * `owner` null: a key a thread left behind, no one is erased. Answers the
- * keys something that stays could not leave: they are not destroyed yet. */
-function resealBeforeErase(owner: string | null, doomed: ReadonlySet<string>): Set<string> {
+ * `owner` null: keys set aside earlier, everything that is there now stays.
+ * Answers the keys something that stays could not leave: they are not
+ * destroyed yet. */
+function resealBeforeErase(doomed: ReadonlySet<string>, { owner, threads, erased }: KeysToGo): Set<string> {
   if (owner !== null) pendingLog.discard(owner);
   if (!doomed.size) return new Set();
-  const stuck = moveSurvivors(doomed, owner);
-  if (owner === null) return stuck; // a thread's own key: files never take one
+  const stuck = moveSurvivors(doomed, owner, threads);
+  if (threads) return stuck; // threads' own keys: files never take one
   for (const root of roots) {
     let files: Array<{ path: string; scope: ContentScope }>;
     try { files = [...root.files()]; } catch { continue; }
@@ -1859,13 +1868,16 @@ function resealBeforeErase(owner: string | null, doomed: ReadonlySet<string>): S
       const info = atRestInfoSync(path);
       if (!info?.sealed || !info.keyId || !doomed.has(info.keyId)) continue;
       const hint = scopeHints.get(path);
-      if (hint && "owner" in hint && hint.owner === owner) continue;
+      const at = hint ?? scope;
+      // the erased person's: never sealed again, it goes with the key. Once the key is set aside, only what is theirs
+      // directly: a bot or a conversation that is theirs now came to them since
+      if (owner !== null ? placedOwner(at) === owner : "owner" in at && at.owner === erased?.get(info.keyId)) continue;
       let keep = true;
       try { keep = root.keepOnErase ? root.keepOnErase(path) : true; } catch { keep = true; }
       if (!keep) continue;
-      const target = contentEncryptionOn() ? sealingKeySafe(hint ?? scope) : null;
+      const target = contentEncryptionOn() ? sealingKeySafe(at) : null;
       const moves = target ? !doomed.has(target.keyId) : !contentEncryptionOn();
-      if ((moves && replaceInPlaceSync(path, target) === "done") || placedOwner(hint ?? scope) === owner) continue;
+      if (moves && replaceInPlaceSync(path, target) === "done") continue;
       // someone else's, still under a key that goes: it stays for them, unless it does not open with it either
       try { readAtRestSync(path); stuck.add(info.keyId); } catch (error) { if (error instanceof ContentKeyUnavailable) stuck.add(info.keyId); }
     }

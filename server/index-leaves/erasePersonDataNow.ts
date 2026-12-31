@@ -7,9 +7,12 @@ import { forgetCallerSendReceipts } from "../commands.ts";
 import { isSurfaceBot } from "../temporary-agents.ts";
 import { setImmediate as yieldLoop } from "node:timers/promises";
 import { erasePersonThreads } from "./erasePersonThreads.ts";
+import { readKeysBeforeErase } from "../encryption/content-at-rest.ts";
+import { contentKeysOf } from "../messages/message-db.ts";
 export type Host = Record<string, any>;
 
-/** People whose deletion waits for their content keys (finishKeyErasures, personStores.ts). */
+/** People whose deletion is tried again, whole, once their content keys are gone (finishKeyErasures, personStores.ts):
+ * something else of it is not complete either. */
 export const keysWaiting = new Set<string>();
 
 export function createErasePersonDataNow(getHost: () => Host): any {
@@ -101,7 +104,9 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
   // (the inventory below removes the files themselves)
   // A key someone else's lines are still under waits for them to take another: the deletion is not complete until then
   let keysLeft = false;
-  try { keysLeft = host.eraseContentOwner(person)?.waiting > 0; } catch (error) { keysLeft = true; console.warn(`account deletion: content keys not destroyed: ${error instanceof Error ? error.message : "unknown"}`); }
+  let keysFailed = false;
+  await readKeysBeforeErase(person).catch(() => undefined);
+  try { keysLeft = host.eraseContentOwner(person)?.waiting > 0; } catch (error) { keysLeft = keysFailed = true; console.warn(`account deletion: content keys not destroyed: ${error instanceof Error ? error.message : "unknown"}`); }
   if (keysLeft) keysWaiting.add(person); else keysWaiting.delete(person);
   step("keys");
   host.presence.forget(principalId);
@@ -150,7 +155,14 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
   host.principals.eraseMergedInto(person);
   host.principals.erase(person);
   step("erased");
-  if (keysLeft) failed.push("content-keys");
+  const keysAside = contentKeysOf(person, true);
+  // a pass may have finished them since
+  if (keysLeft && !keysAside && !keysFailed) { keysLeft = false; keysWaiting.delete(person); }
+  if (keysLeft) {
+    // everything else is gone: from here on only the keys set aside are left, whatever they make if they come back
+    if (!botsLeft && !failed.length && keysAside) { pending.onlyKeysLeft(person); keysWaiting.delete(person); }
+    failed.push("content-keys");
+  }
   if (botsLeft || failed.length) {
     throw new Error(`account deletion is not complete (${botsLeft} bot(s) kept, not erased: ${failed.join(", ") || "none"}); it is tried again`);
   }

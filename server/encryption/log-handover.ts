@@ -4,7 +4,8 @@
 // there: with no other key open it keeps the one it has (or stays plain, from
 // before encryption).
 import { closeSync, fsyncSync, lstatSync, openSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { open as openHandle } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { BLOCK_PREFIX, parseBlockLine, PLACEHOLDER_LENGTH, sealBlock, type FileKey } from "./content-file-crypto.ts";
 import { contentPlacedOwner } from "../messages/message-db.ts";
 
@@ -158,12 +159,42 @@ function keysOfLog(file: string): ReadonlySet<string> {
   return keyIds;
 }
 
-/** The log files that hold a block under one of `keyIds`. Throws when a log cannot be read. */
-export function logsUnder(logs: readonly LogFolder[], keyIds: ReadonlySet<string>): string[] {
+const KEY_SCAN_BYTES = 1024 * 1024;
+
+/** Reads ahead, off the event loop, what logsUnder asks of every log: it then opens only the ones written since. */
+export async function readLogKeys(logs: readonly LogFolder[]): Promise<void> {
+  const buffer = Buffer.allocUnsafe(KEY_SCAN_BYTES);
+  for (const file of logs.flatMap((spec) => logFiles(spec, () => undefined))) {
+    try {
+      const handle = await openHandle(file, "r");
+      try {
+        const stat = await handle.stat();
+        const known = keysSeen.get(file);
+        if (!stat.isFile() || (known && known.ino === stat.ino && known.size === stat.size && known.mtimeMs === stat.mtimeMs)) continue;
+        const keyIds = new Set<string>();
+        let carry = "";
+        for (let position = 0; position < stat.size;) {
+          const { bytesRead } = await handle.read(buffer, 0, buffer.length, position);
+          if (!bytesRead) break;
+          position += bytesRead;
+          const text = carry + buffer.toString("latin1", 0, bytesRead);
+          for (const match of text.matchAll(/"sealed":"([^":]+):/g)) keyIds.add(match[1]!);
+          // a key id cut in two by the read
+          carry = text.slice(-256);
+        }
+        keysSeen.set(file, { ino: stat.ino, size: stat.size, mtimeMs: stat.mtimeMs, keyIds });
+      } finally { await handle.close(); }
+    } catch { /* logsUnder reads it itself, and says so */ }
+  }
+}
+
+/** The log files that hold a block under one of `keyIds` (`threads`: in these conversations' own logs and the shared
+ * ones). Throws when a log cannot be read. */
+export function logsUnder(logs: readonly LogFolder[], keyIds: ReadonlySet<string>, threads?: readonly string[]): string[] {
   if (!keyIds.size) return [];
-  const files = logs.flatMap((spec) => logFiles(spec, (error) => { throw error; }));
+  const files = logs.flatMap((spec) => logFiles(spec, (error) => { throw error; }).filter((file) => !threads || !spec.perFile || threads.includes(basename(file).replace(/\.ndjson(\.\d+)?$/, ""))));
   const there = new Set(files);
-  for (const file of keysSeen.keys()) if (!there.has(file)) keysSeen.delete(file);
+  if (!threads) for (const file of keysSeen.keys()) if (!there.has(file)) keysSeen.delete(file);
   return files.filter((file) => {
     try { return [...keysOfLog(file)].some((id) => keyIds.has(id)); } catch (error) { if (absent(error)) return false; throw error; }
   });

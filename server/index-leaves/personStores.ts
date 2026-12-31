@@ -10,7 +10,7 @@ import { offlineReturnStore } from "../offline-return-store.ts";
 import type { PersonStores } from "../people/account-erasure.ts";
 import { PendingErasures } from "../people/account-erasure-pending.ts";
 import { personGone } from "../people/person-gone.ts";
-import { chatFollowups, settleChatFollowups } from "../messages/message-db.ts";
+import { chatFollowups, contentKeysOf, settleChatFollowups } from "../messages/message-db.ts";
 import { personalProfilePartition, personSettingsPrincipal } from "../people/person-settings.ts";
 import { forgetPersonSectionContexts } from "../rooms/section-context.ts";
 import { forgetToolKeepPerson } from "../tools/tool-keep.ts";
@@ -95,13 +95,15 @@ export function createPersonStores(getHost: () => Host, serverStores: () => Serv
     };
   }
 
-  /** After an at-rest pass (a key that came back asks for one): the keys a deletion could not destroy yet. Once they
-   * are gone the deletion runs again and finishes. An account in use again is left to the next start. */
+  /** After an at-rest pass that tried again the keys a deletion could not destroy yet (destroyKeysSetAside). With the
+   * keys gone, a deletion that had nothing else left is complete, their account in use again or not. Another one runs
+   * again; there, an account in use again is left to the next start. */
   function finishKeyErasures(): void {
     const host = getHost();
+    const pending = new PendingErasures(host.DATA_DIR);
+    for (const person of pending.keys()) if (!host.personErasures.has(person) && !contentKeysOf(person, true)) pending.done(person);
     for (const person of keysWaiting) {
-      if (host.personErasures.has(person) || host.principals.byId(person)?.erasedAt === undefined) continue;
-      try { if (host.eraseContentOwner(person).waiting) continue; } catch { continue; }
+      if (host.personErasures.has(person) || host.principals.byId(person)?.erasedAt === undefined || contentKeysOf(person, true)) continue;
       keysWaiting.delete(person);
       void host.deletePersonData(person).catch(host.reportBackgroundError);
     }

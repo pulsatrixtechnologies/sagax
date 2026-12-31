@@ -410,10 +410,19 @@ A key is destroyed only after everything that stays has left it, on the disk:
 the lines, memory or uploads of someone else are re-sealed first. When their
 key and the workspace's are both closed, or the file cannot be written, the
 key is kept and the deletion is not complete (`eraseContentOwner` answers
-`waiting`): the request answers `account_deletion_pending`, the person stays
-in `account-erasures.json`, and the erasure is tried again after a background
-pass when a key changed (or every 5 minutes) and at each start. A key a vault
-reset retired does not hold an erasure back. The person's rows in
+`waiting`): the request answers `account_deletion_pending` and the person stays
+in `account-erasures.json`. A row or a queued follow-up of someone else's
+conversation holds its key the same way.
+
+A kept key is set aside (`content_keys.aside`): it opens what it sealed and
+seals nothing new, so a person who comes back takes a new key. The keys set
+aside are tried again (`destroyKeysSetAside`) after a background pass when a
+key opened, else every 5 minutes, and after each start; content that changes
+hands does not ask for a try. The logs are read ahead off the event loop, and
+only the ones written since are read again. What is there at that moment
+stays, whoever owns it; the rest goes with the key. A confidential thread's
+earlier key is set aside the same way when the thread changes hands, open or
+not. A key a vault reset retired does not hold an erasure back. The person's rows in
 `messages.db` and what waited of theirs in memory go at the first try. Until
 the key goes, the decision rows of their deleted conversations still open for
 the server, and so for an administrator's journal; everything else of theirs

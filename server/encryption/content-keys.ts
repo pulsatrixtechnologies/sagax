@@ -77,6 +77,18 @@ export interface LiveKey {
   tokenizer(): BlindTokenizer;
 }
 
+/** Why a key is set aside: it seals nothing new and only waits to be destroyed. */
+const LEFT_BY_THREAD = 1;
+const OWNER_ERASED = 2;
+
+export interface KeySetAside {
+  keyId: string;
+  /** a confidential thread's own key: that thread */
+  threadId: string | null;
+  /** its owner, who was erased; null: a thread left it at a change of hands */
+  erased: string | null;
+}
+
 interface KeyRow {
   key_id: string;
   owner: string;
@@ -99,8 +111,6 @@ export function ensureContentKeySchema(db: DatabaseSync): void {
       wrapped BLOB NOT NULL,
       created_at INTEGER NOT NULL
     );
-    CREATE UNIQUE INDEX IF NOT EXISTS content_keys_owner ON content_keys(owner) WHERE thread_id IS NULL;
-    CREATE UNIQUE INDEX IF NOT EXISTS content_keys_thread ON content_keys(thread_id) WHERE thread_id IS NOT NULL;
     -- Keys wrapped by a vault key that "Reset saved keys" dropped (retireLocalContentKeys): kept, never deleted, so
     -- what they sealed opens again if the old credential file is put back; no longer an owner's or a thread's key.
     CREATE TABLE IF NOT EXISTS content_keys_retired (
@@ -116,6 +126,18 @@ export function ensureContentKeySchema(db: DatabaseSync): void {
     );
     CREATE INDEX IF NOT EXISTS content_keys_retired_owner ON content_keys_retired(owner);
   `);
+  for (const table of ["content_keys", "content_keys_retired"]) {
+    const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+    if (!columns.some((column) => column.name === "aside")) db.exec(`ALTER TABLE ${table} ADD COLUMN aside INTEGER NOT NULL DEFAULT 0`);
+  }
+  // one key at a time answers for an owner or a thread; one set aside does not count. The names stay: an earlier
+  // release finds its indexes there and makes none
+  for (const [name, on, where] of [["content_keys_owner", "owner", "thread_id IS NULL"], ["content_keys_thread", "thread_id", "thread_id IS NOT NULL"]]) {
+    const made = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?").get(name!) as { sql: string } | undefined;
+    if (made?.sql.includes("aside")) continue;
+    db.exec(`DROP INDEX IF EXISTS ${name}; CREATE UNIQUE INDEX ${name} ON content_keys(${on}) WHERE ${where} AND aside = 0;`);
+  }
+  db.exec("CREATE INDEX IF NOT EXISTS content_keys_aside ON content_keys(aside) WHERE aside > 0");
 }
 
 /** After "Reset saved keys" (server/vault/vault-key-reset.ts) the vault key is new, so the keys the local provider
@@ -138,8 +160,8 @@ export function retireLocalContentKeys(db: DatabaseSync, resetAt: string, madeBe
     frontier = next;
   }
   const hasBindings = Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'thread_keys'").get());
-  const keep = db.prepare(`INSERT OR IGNORE INTO content_keys_retired (key_id, owner, thread_id, parent_id, provider, ref, wrapped, created_at, retired_at)
-    SELECT key_id, owner, thread_id, parent_id, provider, ref, wrapped, created_at, ? FROM content_keys WHERE key_id = ?`);
+  const keep = db.prepare(`INSERT OR IGNORE INTO content_keys_retired (key_id, owner, thread_id, parent_id, provider, ref, wrapped, created_at, aside, retired_at)
+    SELECT key_id, owner, thread_id, parent_id, provider, ref, wrapped, created_at, aside, ? FROM content_keys WHERE key_id = ?`);
   const unbind = hasBindings ? db.prepare("DELETE FROM thread_keys WHERE key_id = ?") : null;
   const drop = db.prepare("DELETE FROM content_keys WHERE key_id = ?");
   db.exec("BEGIN IMMEDIATE");
@@ -249,7 +271,7 @@ export class ContentKeyring {
   /** The owner's key, created on first use when the provider can wrap
    * synchronously. Null while a remote provider is still creating it. */
   ownerKey(owner: string): LiveKey | null {
-    const row = this.row("owner = ? AND thread_id IS NULL", owner);
+    const row = this.row("owner = ? AND thread_id IS NULL AND aside = 0", owner);
     if (row) {
       const cached = this.cache.get(row.key_id);
       return cached ?? this.unwrapSync(row);
@@ -274,11 +296,11 @@ export class ContentKeyring {
     const pending = this.creating.get(owner);
     if (pending) return pending;
     const run = (async () => {
-      if (this.row("owner = ? AND thread_id IS NULL", owner)) return;
+      if (this.row("owner = ? AND thread_id IS NULL AND aside = 0", owner)) return;
       const keyId = randomBytes(8).toString("hex");
       const dek = newContentKey();
       const wrapped = await this.active.wrap(dek, keyAad(keyId, owner, null));
-      if (this.row("owner = ? AND thread_id IS NULL", owner)) return;
+      if (this.row("owner = ? AND thread_id IS NULL AND aside = 0", owner)) return;
       this.insert({ key_id: keyId, owner, thread_id: null, parent_id: null, ...this.columns(wrapped) });
       this.cache.set(keyId, live({ key_id: keyId, owner, thread_id: null }, dek));
       this.onReady();
@@ -289,7 +311,7 @@ export class ContentKeyring {
 
   /** A confidential thread's own key, wrapped under its owner's. */
   threadKey(owner: string, threadId: string): LiveKey | null {
-    const row = this.row("thread_id = ?", threadId);
+    const row = this.row("thread_id = ? AND aside = 0", threadId);
     // A thread keeps the key it was given, under the owner it had then: the
     // key's own owner is what its rows' additional data names.
     if (row) return this.cache.get(row.key_id) ?? this.unwrapSync(row);
@@ -352,22 +374,27 @@ export class ContentKeyring {
     return { unlocked, failed, rewrapped };
   }
 
-  /** A thread's own key, from now on under a name of its own: it still opens
-   * (here, after a restart and on an earlier release) but no longer answers
-   * for the thread. False: it does not open now, and is left as it is. */
-  retireThreadKey(threadId: string): boolean {
-    const row = this.row("thread_id = ?", threadId);
-    if (!row) return true;
-    const key = this.key(row.key_id);
-    const parent = row.parent_id ? this.key(row.parent_id) : null;
-    if (!key || key === "destroyed" || !parent || parent === "destroyed") return false;
-    const name = `retired:${row.key_id}`;
-    this.statement("UPDATE content_keys SET thread_id = ?, wrapped = ? WHERE key_id = ?").run(name, seal(parent.raw, key.raw, keyAad(row.key_id, row.owner, name)), row.key_id);
-    return true;
+  /** A thread's own key answers for it no more: its new rows take another.
+   * It still opens what it sealed, also when it is closed right now. */
+  setThreadKeyAside(threadId: string): void {
+    this.statement(`UPDATE content_keys SET aside = ${LEFT_BY_THREAD} WHERE thread_id = ? AND aside = 0`).run(threadId);
   }
 
-  retiredThreadKeyIds(): string[] {
-    return (this.statement("SELECT key_id FROM content_keys WHERE thread_id LIKE 'retired:%'").all() as Array<{ key_id: string }>).map((row) => row.key_id);
+  /** The same for every key of an erased owner: were they to come back, what
+   * they write takes a new key, and the erasure takes only these. */
+  setOwnerKeysAside(owner: string): void {
+    for (const table of ["content_keys", "content_keys_retired"]) this.statement(`UPDATE ${table} SET aside = ${OWNER_ERASED} WHERE owner = ?`).run(owner);
+  }
+
+  /** The keys that wait to be destroyed. */
+  keysSetAside(): KeySetAside[] {
+    const rows = this.statement(`SELECT key_id, owner, thread_id, aside FROM content_keys WHERE aside > 0 UNION ALL SELECT key_id, owner, thread_id, aside FROM content_keys_retired WHERE aside = ${OWNER_ERASED}`).all() as Array<{ key_id: string; owner: string; thread_id: string | null; aside: number }>;
+    return rows.map((row) => ({ keyId: row.key_id, threadId: row.thread_id, erased: row.aside === OWNER_ERASED ? row.owner : null }));
+  }
+
+  /** Whether a key of this erased owner is still there. */
+  erasedKeysLeft(owner: string): boolean {
+    return Boolean(this.statement(`SELECT 1 FROM content_keys WHERE owner = ? AND aside = ${OWNER_ERASED} UNION ALL SELECT 1 FROM content_keys_retired WHERE owner = ? AND aside = ${OWNER_ERASED} LIMIT 1`).get(owner, owner));
   }
 
   /** These keys and the ones that open them. A key a vault reset retired is
@@ -390,7 +417,7 @@ export class ContentKeyring {
   }
 
   threadKeyId(threadId: string): string | null {
-    return this.row("thread_id = ?", threadId)?.key_id ?? null;
+    return this.row("thread_id = ? AND aside = 0", threadId)?.key_id ?? null;
   }
 
   /** Delete keys for good. secure_delete zeroes their cells, and the WAL

@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ProviderAdapter, RuntimeEvent } from "../contracts.ts";
 import type { Message } from "../store.ts";
 import { createStoppedTurnText } from "../index-leaves/stoppedTurnText.ts";
-import { TurnStops, stoppedTurnOutcome } from "./turn-outcome.ts";
+import { TurnStops, noRecordedWork, stoppedTurnOutcome } from "./turn-outcome.ts";
 import { engineCommandCpuMs, engineProcessExited, engineProcessGone, ENGINE_EXIT_STALL_MS, stallLimitMs, stallNotice, stuckCommand, TurnWatchdog, type StallReason, type TurnWatchdogOptions, type WatchedTurn } from "./turn-watchdog.ts";
 
 const STALL = 10_000;
@@ -447,7 +447,7 @@ describe("the stall handler", () => {
       { id: "a", role: "bot", kind: "activity", at: 1, turnId: "turn-1", tool: { name: "Bash", ok: true, itemId: "i1" } } as Message,
       { id: "b", role: "bot", kind: "text", at: 2, turnId: "turn-1", text: "Exporting the second half now." } as Message,
     ];
-    const settled: Array<{ generation?: string; text: string }> = [], delegations: string[] = [];
+    const settled: Array<{ generation?: string; text: string; exitNoticeId?: string }> = [], delegations: string[] = [];
     // the loop guard's counts end with the turn the watchdog stopped
     const guardSettled: string[] = [];
     const shellLoopGuard = { settle: (threadId: string) => { guardSettled.push(threadId); } };
@@ -457,14 +457,14 @@ describe("the stall handler", () => {
       TurnStops, stoppedTurnOutcome, createStoppedTurnText, reportsToRequester: () => true, stallLimitMs,
       stallNotice, ENGINE_EXIT_STALL_MS, engineProcessExited, engineCommandCpuMs,
       TurnWatchdog: class { options: unknown; constructor(options: { onStall: (turn: WatchedTurn) => void }) { this.options = options; } },
-      store: { messagesFor: () => messages, activePath: () => messages, appendMessage() {} },
+      store: { messagesFor: () => messages, activePath: () => messages, appendMessage() { return { id: "exit" }; } },
       turnResourceOwners: new Map(), directTurnGenerationByThread: new Map([["t1", "gen-1"]]), directRequestOwners: new Map(),
       localVmThreadTargets: new Map(), liveTurnByThread: new Map([["t1", "turn-1"]]), turnUsage: new Map(), turnContext: new Map(),
       cancelDirectTurnDispatch() {}, revokeInternalCapabilitiesForThread() {}, shellLoopGuard, directTurnBudget: { settle() {} }, closeOpenApprovals() {}, closeCutToolRows() { return 0; }, endedToolOutput: () => "",
       botForThread: () => ({ id: "eli" }), activeRoutineRunForThread: () => undefined,
       runningTurnInstance: () => ({ adapter: { interruptTurn: async () => {} } }),
       failedTurnTool: (name: string) => ({ name, ok: false }), reportIncident() {},
-      settleDirectFollowup: (generation: string | undefined, outcome: { text: string }) => settled.push({ generation, text: outcome.text }),
+      settleDirectFollowup: (generation: string | undefined, outcome: { text: string; exitNoticeId?: string }) => settled.push({ generation, text: outcome.text, ...(outcome.exitNoticeId ? { exitNoticeId: outcome.exitNoticeId } : {}) }),
       finalizeDelegationWatch: (_threadId: string, _ok: boolean, _reply: string, why: string) => delegations.push(why),
       reportBackgroundError: () => {},
       setTimeout: () => ({ unref() {} }),
@@ -478,6 +478,28 @@ describe("the stall handler", () => {
     context.leafHost.stoppedTurnOutcome = stoppedTurnOutcome;
     return { context, settled, delegations, guardSettled };
   }
+
+  it("remembers a completed tool even when the transcript has no tool row", () => {
+    const { dog, stalls, adapters, tick } = rig();
+    adapters.set("t1", tracked(ENGINE_PID));
+    dog.watch("t1", "bot1");
+    dog.observe(toolStarted("send"));
+    dog.observe(toolEnded("send"));
+    tick(ENGINE_EXIT_STALL + 1);
+    dog.sweep();
+    const { context, settled } = load();
+    context.watchdog.options.onStall(stalls[0], ENGINE_EXIT_STALL, "engine-exited");
+    expect(settled[0]).not.toHaveProperty("exitNoticeId");
+  });
+
+  it("only forwards an exit notice when no tool or person is pending", () => {
+    for (const runningTools of [new Set(), new Set(["send"])]) {
+      const { context, settled } = load();
+      context.watchdog.options.onStall({ threadId: "t1", botId: "eli", runningTools,
+        waitingOnHuman: false, waitingOnComputer: false }, 120_000, "engine-exited");
+      expect(settled[0]?.exitNoticeId).toBe(runningTools.size ? undefined : "exit");
+    }
+  });
 
   it("tells a stalled turn's requester why it stopped and what it did", () => {
     const { context, settled, delegations, guardSettled } = load();
@@ -663,4 +685,34 @@ describe("TurnWatchdog peek (#3461: the live state of a team bot)", () => {
     expect(dog.openTurns("bot1").map((turn) => turn.threadId).sort()).toEqual(["t1", "t2"]);
     expect(dog.openTurns("bot3")).toEqual([]);
   });
+});
+
+it("verifies the host record and shows recovery in the requesting conversation", () => {
+  const source = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+  const section = (start: string, end: string) => {
+    const at = source.indexOf(start), stop = source.indexOf(end, at);
+    if (at < 0 || stop < 0) throw new Error("Handoff section moved");
+    return source.slice(at, stop);
+  };
+  const request = { role: "bot", kind: "text", roomRequest: { phase: "request", id: "job" } };
+  const notice = { role: "bot", kind: "activity", id: "exit", tool: { ok: false, name: "stalled" } };
+  const appendMessage = vi.fn();
+  const context = vm.createContext({
+    computerParks: new Map(), noRecordedWork, turnRows: () => [request, notice], resumableCards: () => [],
+    node: { id: "job", parentId: "root", threadId: "task" }, parent: { threadId: "origin" },
+    bot: { id: "worker", name: "Scout" }, group: undefined, store: { appendMessage, taskByThread: () => undefined },
+  });
+  vm.runInContext(transpileTs(section("function turnEvidence(", "function claimGroupMemberBot(") +
+    section("function hostTurnResult(", "function settleDirectCoordination(")), context);
+  const result = context.hostTurnResult(context.node, "gen", { ok: false, stalled: true, exitNoticeId: "exit" });
+  expect(result).toMatchObject({ cleanEngineExit: true, evidence: { toolCalls: 0 } });
+  const show = transpileTs(section("// A cut turn running again", "if (sender && parent && isUnattended"));
+  vm.runInContext(show, context);
+  expect(appendMessage).not.toHaveBeenCalled();
+  context.node.recovering = true;
+  vm.runInContext(show, context);
+  expect(appendMessage).toHaveBeenCalledExactlyOnceWith("origin", expect.objectContaining({
+    kind: "activity", threadRef: expect.objectContaining({ threadId: "task" }),
+    tool: { name: "Scout was cut off by a restart; resuming", ok: true },
+  }));
 });

@@ -58,6 +58,8 @@ export type DirectTurnOutcome = {
   /** The `NEEDS INPUT:` line, read off the reply before it was clipped (server/coordinator.ts handoffReply). */
   question?: string | null;
   stalled?: boolean;
+  exitNoticeId?: string;
+  cleanEngineExit?: boolean;
   evidence?: { toolCalls?: number; tools?: string[]; commands?: number; summary?: string; okToolCalls?: number };
   cap?: { note: string; handoffPath?: string };
   cards?: { question: string; ids: string[] };

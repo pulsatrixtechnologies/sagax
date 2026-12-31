@@ -762,7 +762,7 @@ import { toolWorkingStep } from "./working-step.ts";
 import { autoRecallLogLine, turnStartLogLine } from "./turns/turn-log.ts";
 import { CONFIDENTIAL_INCIDENT_TEXT, CONFIDENTIAL_PEER_REFUSED, ConfidentialMemoryPasses, confidentialBrowserSession } from "./threads/confidential-threads.ts";
 import { makeCapContinuationSubscriber } from "./turns/turn-continuation.ts";
-import { TurnStops, outwardActions, stoppedTurnOutcome, turnFailureCause as turnFailureCauseOf } from "./turns/turn-outcome.ts";
+import { TurnStops, noRecordedWork, outwardActions, stoppedTurnOutcome, turnFailureCause as turnFailureCauseOf } from "./turns/turn-outcome.ts";
 import { buildRecoveryText, buildTurnContext, engineIsFresh, replaysNatively } from "./turns/turn-context.ts";
 import { ReplayBuffer } from "./streams/sse-replay.ts";
 import { createSseHub } from "./streams/sse-hub.ts";
@@ -10638,7 +10638,13 @@ function hostTurnResult(node: HandoffView | undefined, generation: string, outco
   const seat = computerParks.get(generation);
   computerParks.delete(generation);
   if (!node) return outcome;
-  const result: DirectTurnOutcome = { ...outcome, evidence: { ...outcome.evidence, ...turnEvidence(turnRows(node)) } };
+  const rows = turnRows(node);
+  const clean = outcome.exitNoticeId && !seat && !node.goalRunId && !node.groupId && node.parentId &&
+    noRecordedWork(rows, outcome.exitNoticeId, node.id);
+  // The local evidence collector counts even the watchdog notice as a tool.
+  const result: DirectTurnOutcome = clean
+    ? { ...outcome, cleanEngineExit: true, evidence: { toolCalls: 0, ...outcome.evidence } }
+    : { ...outcome, evidence: { ...outcome.evidence, ...turnEvidence(rows) } };
   if (node.goalRunId) return result;
   if (seat) {
     parkedSeats.set(node.id, seat);
@@ -13620,7 +13626,7 @@ const coordinator: Coordinator = createCoordinator({
       }
       // A cut turn running again, a review too, says so where it was asked
       // for. Said as it starts: whether it finishes, its result says.
-      if (node.restart === "rerun" && !group && parent && !parent.groupId) store.appendMessage(parent.threadId, { role: "bot", kind: "activity",
+      if ((node.restart === "rerun" || node.recovering) && !group && parent && !parent.groupId) store.appendMessage(parent.threadId, { role: "bot", kind: "activity",
         from: { botId: bot.id, name: bot.name, color: bot.color },
         tool: { name: `${bot.name} was cut off by a restart; resuming`, ok: true },
         threadRef: { botId: bot.id, threadId: node.threadId, title: store.taskByThread(bot.id, node.threadId)?.title ?? "Teammate work" } });

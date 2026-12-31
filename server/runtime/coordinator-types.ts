@@ -30,6 +30,8 @@ export type HandoffStatus =
 /** A coordinated turn as the server reads it: who runs it where, what it
  * was asked, how far it got. Projected from an Assignment row. */
 export interface HandoffView {
+  /** Only on the execution dispatched after a verified idle engine exit. */
+  recovering?: boolean;
   id: string;
   rootId: string;
   parentId?: string;
@@ -150,6 +152,7 @@ export interface BeginTurnRequest {
  * here, and null says "read the whole reply: it has none". Left out by a host
  * that hands back plain text, which is then parsed itself. */
 export interface HostTurnResult {
+  cleanEngineExit?: boolean;
   ok: boolean;
   text: string;
   question?: string | null;

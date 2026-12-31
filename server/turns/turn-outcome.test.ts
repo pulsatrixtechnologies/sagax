@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import type { RuntimeEvent } from "../contracts.ts";
 import type { Message } from "../store.ts";
-import { TurnStops, lookupOutward, outwardActions, stoppedTurnOutcome, turnEvidence } from "./turn-outcome.ts";
+import { TurnStops, noRecordedWork, lookupOutward, outwardActions, stoppedTurnOutcome, turnEvidence } from "./turn-outcome.ts";
 
 const event = (fields: Record<string, unknown>): RuntimeEvent =>
   ({ eventId: "e", provider: "fake", threadId: "t1", createdAt: "", ...fields }) as unknown as RuntimeEvent;
@@ -184,4 +184,16 @@ describe("turnEvidence", () => {
     expect(evidence.outward).toBeUndefined();
     expect(turnEvidence([])).toEqual({ toolCalls: 0, okToolCalls: 0, errors: [] });
   });
+});
+
+it("requires the exact exit notice and no action or reply before retrying", () => {
+  const notice = { id: "exit", role: "bot", kind: "activity", tool: { name: "stalled", ok: false } } as Message;
+  const request = { role: "bot", kind: "text", roomRequest: { id: "job", phase: "request" } } as Message;
+  expect(noRecordedWork([request, notice], "exit", "job")).toBe(true);
+  expect(noRecordedWork([], "exit", "job")).toBe(false);
+  expect(noRecordedWork([notice], "other", "job")).toBe(false);
+  for (const row of [tool("send", true), tool("send", false), { role: "bot", kind: "text", text: "done" },
+    { ...request, attachments: [{}] }, { ...notice, id: "unknown" }]) {
+    expect(noRecordedWork([row as Message, notice], "exit", "job")).toBe(false);
+  }
 });

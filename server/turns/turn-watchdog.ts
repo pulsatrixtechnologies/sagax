@@ -49,6 +49,8 @@ export interface WatchedTurn {
   waitingOnComputer: boolean;
   /** Tool items this turn started and has not reported ended. */
   runningTools: Set<string>;
+  /** A completed or untracked tool can still have acted outside the conversation. */
+  sawTool?: boolean;
   /** When each of runningTools started (#3461: "Running tests · 6 min"). */
   toolStartedAt: Map<string, number>;
   /** The shell command a running tool runs, when its start named one. */
@@ -250,6 +252,8 @@ export class TurnWatchdog {
     const turn = this.turns.get(event.threadId);
     if (!turn) return;
     turn.lastEventAt = this.now();
+    if ((event.type === "item.started" || event.type === "item.updated" || event.type === "item.completed") &&
+        event.itemType === "tool") turn.sawTool = true;
     if ((event.type !== "item.started" && event.type !== "item.completed") || event.itemType !== "tool" || !event.itemId) return;
     if (event.type === "item.completed") {
       turn.runningTools.delete(event.itemId);

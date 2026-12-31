@@ -73,6 +73,8 @@ export function createTurnWatchdogWiring(getHost: () => Host): any {
     // #3300: a conversation shown working that nothing holds is freed.
     unheld: { threads: () => idleThreads.unheld(), free: (threadId, botId) => idleThreads.free(botId, threadId) },
     onStall: (turn, silentMs, reason) => {
+      const idleExit = reason === "engine-exited" && !turn.sawTool && turn.runningTools?.size === 0 &&
+        turn.waitingOnHuman === false && turn.waitingOnComputer === false;
       const stalledResourceOwner = host().turnResourceOwners.get(turn.threadId);
       const stalledGeneration = host().directTurnGenerationByThread.get(turn.threadId);
       const stalledProviderTurn = host().directRequestOwners.get(turn.threadId);
@@ -104,7 +106,7 @@ export function createTurnWatchdogWiring(getHost: () => Host): any {
         host().routines?.failThread(turn.threadId, reason === "engine-exited" ? cause : `No activity for ${minutes} minutes — the routine was stopped`, { cause: "stalled" });
         host().pendingDelegationWakes.delete(turn.threadId);
       }
-      host().store.appendMessage(turn.threadId, {
+      const notice = host().store.appendMessage(turn.threadId, {
         role: "bot",
         kind: "activity",
         tool: host().failedTurnTool(cause)
@@ -113,7 +115,8 @@ export function createTurnWatchdogWiring(getHost: () => Host): any {
       if (bot && routineRun?.target !== "bot") {
         host().reportIncident({ kind: "stalled", bot, threadId: turn.threadId, detail: cause });
       }
-      host().settleDirectFollowup(stalledGeneration, { ok: false, text: stalled, stalled: true });
+      host().settleDirectFollowup(stalledGeneration, { ok: false, text: stalled, stalled: true,
+        ...(idleExit && notice?.id ? { exitNoticeId: notice.id } : {}) });
       host().finalizeDelegationWatch(turn.threadId, false, "", `Delegated turn did not finish — ${stalled}`);
       host().turnUsage.delete(turn.threadId);
       host().turnContext.delete(turn.threadId);

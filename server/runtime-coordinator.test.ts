@@ -1656,3 +1656,40 @@ describe("who may answer a teammate's question, and what it counts as (#9796)", 
     expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting", cards: ["card-1"] });
   });
 });
+
+describe("direct handoff engine recovery", () => {
+  const exit = { ok: false, text: "engine exited", stalled: true, cleanEngineExit: true, evidence: { toolCalls: 0 } };
+
+  it("continues the same assignment once and reports just the final result", async () => {
+    const w = world(node => node.executions === 1 ? exit : "hold");
+    const { node } = send(w, chief, "gen-1", undefined, builder, "Build");
+    w.coordinator.tick(); await flush();
+    expect(w.coordinator.node(node.id)?.status).toBe("queued");
+    w.coordinator.tick(); await flush();
+    expect(w.host.runs[1]?.node).toMatchObject({ id: node.id, recovering: true });
+    await w.host.release(node.id, { ok: true, text: "built" });
+    expect(w.coordinator.node(node.id)).toMatchObject({ status: "completed", executions: 2 });
+    expect(w.host.reports.filter(r => r.child.id === node.id)).toHaveLength(1);
+  });
+
+  it.each([
+    { evidence: {} }, { evidence: { toolCalls: 1 } }, { evidence: { toolCalls: 0, commands: 1 } },
+    { evidence: { toolCalls: 0, filesChanged: ["draft.md"] } }, { evidence: { toolCalls: 0, outward: ["send"] } },
+    { cleanEngineExit: false }, { question: "Send?" },
+  ])("does not repeat work with %j", async change => {
+    const w = world(() => ({ ...exit, ...change }));
+    const { node } = send(w, chief, "gen-1", undefined, builder, "Build");
+    w.coordinator.tick(); await flush();
+    expect(w.coordinator.node(node.id)).toMatchObject({ status: "failed", executions: 1 });
+  });
+
+  it.each([true, false])("never schedules a third execution (cancelled %s)", async cancelled => {
+    const w = world(() => exit);
+    const { node } = send(w, chief, "gen-1", undefined, builder, "Build");
+    w.coordinator.tick(); await flush();
+    if (cancelled) w.coordinator.cancelDirect(builder.threadId);
+    for (let i = 0; i < 2; i++) { w.coordinator.tick(); await flush(); }
+    expect(w.coordinator.node(node.id)).toMatchObject(cancelled
+      ? { status: "cancelled", executions: 1 } : { status: "failed", executions: 2 });
+  });
+});

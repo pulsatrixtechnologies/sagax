@@ -219,6 +219,21 @@ export function turnEvidence(rows: readonly Message[]): TurnEvidence {
   return { toolCalls: tools.filter((row) => row.tool!.itemId !== undefined).length, okToolCalls, errors, ...(outward.length ? { outward } : {}) };
 }
 
+/** Only the original assignment and this watchdog's notice are inert.
+ * Missing history, partial replies and pending or failed tools cannot prove an idle exit. */
+export function noRecordedWork(rows: readonly Message[], noticeId: string, assignmentId: string): boolean {
+  let notice = false, request = false;
+  for (const row of rows) {
+    if (row.role !== "bot" || row.attachments?.length || row.card) return false;
+    if (row.id === noticeId && row.kind === "activity" && row.tool?.ok === false && !row.tool.itemId) {
+      notice = true;
+    } else if (row.kind === "text" && !row.tool && row.roomRequest?.phase === "request" && row.roomRequest.id === assignmentId) {
+      request = true;
+    } else return false;
+  }
+  return request && notice;
+}
+
 function clip(text: string, max: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;

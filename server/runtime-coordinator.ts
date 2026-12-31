@@ -155,6 +155,8 @@ export function endWorkRows(store: Pick<RuntimeStore, "get" | "update">, ids: re
   return rows;
 }
 
+const ENGINE_RECOVERY = "The engine exited before any work was recorded. Continue the same assignment once, checking saved state first.";
+
 export class RuntimeCoordinator implements Coordinator {
   private readonly host: CoordinatorHost;
   private readonly store: RuntimeStore;
@@ -944,6 +946,7 @@ export class RuntimeCoordinator implements Coordinator {
   private async run(a: Assignment, input: RunInput, signal: AbortSignal): Promise<RunResult> {
     const parent = a.parentId ? this.store.get(a.parentId) : undefined;
     const node = view(a, parent);
+    if (input.continuation?.note === ENGINE_RECOVERY) node.recovering = true;
     // The host's "resumed" is the requester's resume with its teammates'
     // results, never a rerun after a restart or the turn after an answer:
     // those open with the envelope again (and the restart note first).
@@ -1002,6 +1005,13 @@ export class RuntimeCoordinator implements Coordinator {
     if ((!result.ok || !result.text.trim()) && resumed && root && settled.length && !asked.length &&
       !node.groupId && a.origin.kind === "person" && a.origin.source === "chat") {
       this.publishPeerReport(a, settled);
+    }
+    const work = result.evidence;
+    if (!root && !node.groupId && !parent?.assignee.destination.groupId && a.mode === "work" && a.executions === 1 &&
+        !result.ok && result.stalled && result.cleanEngineExit && !handoffQuestion(result) &&
+        work?.toolCalls === 0 && !work.commands && !work.filesChanged?.length && !work.outward?.length &&
+        !work.tools?.length && !work.okToolCalls && !this.store.children(a.id).length) {
+      return { kind: "continue", text: result.text, note: ENGINE_RECOVERY, ...evidence(result) };
     }
     if (!result.ok) return { kind: "failed", outcome: result.stalled ? "stalled" : "provider_error", text: result.text, ...evidence(result) };
     // A root is the person's own conversation: a NEEDS INPUT line there is a

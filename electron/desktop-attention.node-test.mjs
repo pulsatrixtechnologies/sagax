@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createDesktopAttention, normalizeAttentionRequest, notificationUrgency } from "./desktop-attention.mjs";
+import { createDesktopAttention, normalizeAttentionRequest, notificationReceipt, notificationUrgency } from "./desktop-attention.mjs";
 
 function fakeNotificationClass() {
   const made = [];
@@ -582,4 +582,32 @@ test("a restored Personal Deny follows this computer's server to its new port, n
   assert.deepEqual(await tap(), ["http://127.0.0.1:8800", "https://org.example"]);
   local = { key: "/data/b", origin: "http://127.0.0.1:8799" };
   assert.deepEqual(await tap(), [null, "https://org.example"], "another data folder on the old port is not the posting account");
+});
+
+test("a receipt says what the system said: shown, failed, or nothing", () => {
+  const { FakeNotification, made } = fakeNotificationClass();
+  const attention = createDesktopAttention({ platform: "linux", app: fakeApp().app, Notification: FakeNotification, getWindow: () => null, onClick: () => {} });
+  const heard = [];
+  assert.equal(attention.notify({ title: "Notice" }, (shown) => heard.push(shown)), true);
+  assert.deepEqual(heard, []);
+  made[0].handlers.show();
+  assert.deepEqual(heard, [true]);
+  attention.notify({ title: "Notice" }, (shown) => heard.push(shown));
+  made[1].handlers.failed();
+  assert.deepEqual(heard, [true, false]);
+  attention.notify({ title: "Plain" });
+  assert.equal(made[2].handlers.show, undefined);
+});
+
+test("a receipt goes to the page that asked while it is open, and a system without notifications says not shown", () => {
+  const sent = [];
+  let gone = false;
+  const page = { isDestroyed: () => gone, send: (...args) => sent.push(args) };
+  assert.equal(notificationReceipt(page, { id: "a" }), undefined);
+  const none = createDesktopAttention({ platform: "linux", app: fakeApp().app, getWindow: () => null, onClick: () => {} });
+  const request = { id: "a", title: "Notice", receipt: true };
+  assert.equal(none.notify(request, notificationReceipt(page, request)), false);
+  gone = true;
+  none.notify(request, notificationReceipt(page, request));
+  assert.deepEqual(sent, [["desktop:notification-receipt", "a", false]]);
 });

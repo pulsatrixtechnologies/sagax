@@ -48,6 +48,7 @@ export interface LiveEventsPlatform {
 }
 
 export interface LiveEventsHandlers {
+  insightsNotice?: boolean;
   onFrame: (frame: LiveFrame) => void;
   /** Rebuild the consumer's complete snapshot after the server says its
    * replay gap cannot be filled. The transport commits the new cursor only
@@ -62,10 +63,11 @@ export interface LiveEventsHandlers {
 }
 
 /** `screens: false` asks the server to leave out live screen frames. */
-export function liveEventsUrl(options?: { since?: string | null; screens?: boolean }): string {
+export function liveEventsUrl(options?: { since?: string | null; screens?: boolean; insightsNotice?: boolean }): string {
   const params = new URLSearchParams();
   if (options?.since) params.set("since", options.since);
   if (options?.screens === false) params.set("screens", "off");
+  if (options?.insightsNotice) params.set("insightsNotice", "1");
   const query = params.toString();
   return query ? `${LIVE_EVENTS_PATH}?${query}` : LIVE_EVENTS_PATH;
 }
@@ -326,7 +328,7 @@ export function openLiveEvents(
     let current: LiveEventSourceLike;
     try {
       sourceScreens = screensWanted();
-      current = platform.createEventSource(liveEventsUrl({ since: cursor, screens: sourceScreens }));
+      current = platform.createEventSource(liveEventsUrl({ since: cursor, screens: sourceScreens, insightsNotice: handlers.insightsNotice }));
     } catch {
       handlers.onError?.();
       scheduleReconnect();

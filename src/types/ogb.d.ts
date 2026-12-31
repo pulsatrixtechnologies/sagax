@@ -551,7 +551,12 @@ const __BUILD_DATE__: string;
         actions?: Array<{ type: "button"; text: string }>;
         /** Local file path for the sender avatar when available. */
         icon?: string;
+        /** Ask for onNotificationReceipt. */
+        receipt?: true;
       }): void;
+      /** Whether the system showed a notification sent with `receipt`. Absent
+       * on older shells, and a system may never say. */
+      onNotificationReceipt?(cb: (id: string, shown: boolean) => void): () => void;
       /** Close the shell notifications shown with this withdraw key. */
       withdrawNotification?(withdrawKey: string): void;
       /** Whether notifications reach the OS notification center (macOS can

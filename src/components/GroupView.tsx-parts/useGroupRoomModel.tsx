@@ -33,7 +33,7 @@ async function loadRemoteActor(): Promise<{ id: string; role: "owner" | "admin" 
 }
 
 export function useGroupRoomModel(group: Group) {
-  const state = useStoreFields("config", "bots", "connected", "disconnectedAt", "error", "everConnected", "notice", "panelOwner", "personPanelId", "routines", "settingsOpen");
+  const state = useStoreFields("config", "bots", "connected", "disconnectedAt", "error", "everConnected", "notice", "standingNotice", "panelOwner", "personPanelId", "routines", "settingsOpen");
   const dispatch = useStoreDispatch();
   const remoteClient = useRemoteClient();
   const [remoteActor, setRemoteActor] = useState<{ id: string; role: "owner" | "admin" | "member" | null }>({ id: "", role: null });

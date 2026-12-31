@@ -25,8 +25,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { assertOutsideProtected, createSharedCua, personalSecretPaths, protectedIdentities, sharedComputerError } from "./shared-computer-access.mjs";
 import { createLendingActivity, describeBridgeOperation } from "./lending-activity.mjs";
-import { bridgePower } from "./desktop-bridge-power.mjs";
-import { capabilityOffers, computerIdentity, registerComputer } from "./computer-identity.mjs";
+import { bridgePower, bridgeRegistration } from "./desktop-bridge-power.mjs";
+import { capabilityOffers, computerIdentity } from "./computer-identity.mjs";
 import { openDesktopTunnel } from "./desktop-tunnel.mjs";
 import { loginShellArgv, openBridgeTerminal } from "./desktop-terminal.mjs";
 import { createLocalVm } from "./local-vm.mjs";
@@ -680,7 +680,7 @@ export function createDesktopBridge({
     const signal = abort.signal;
     let tunnel = null;
     let cua = null;
-    let registered = null;
+    const sessionPower = bridgeRegistration({ env, request, signal, journal });
     // The current registration's on-demand probe (the model picker opening).
     let refreshNow = null;
     // The current registration's report of the Apple apps On (a switch changed).
@@ -711,10 +711,8 @@ export function createDesktopBridge({
             capabilities: { shell: true, files: true, fetch: true, browser: Boolean(browse), computer: Boolean(cuaConnection), localVm: true },
           };
           const offers = capabilityOffers(registration, macApp && platform === "darwin", agentSessions);
-          // Older servers reject unknown capability fields but ignore extension headers.
-          const send = body => request(env, "/api/desktop-bridge/connect", body, signal, secret, { "x-sagax-chunked-return": "1", "x-sagax-return-read": "1" });
-          const reply = await registerComputer({ hostname, identity, registration, offers, send: body => journal.connect(env.origin, body, send) });
-          registered = { ...reply, id, secret };
+          await sessionPower.connect({ hostname, identity, registration, offers, secret });
+          if (signal.aborted) break;
           backoff.reset();
           set({ connected: true, error: undefined });
           const preferences = async () => {
@@ -936,12 +934,10 @@ export function createDesktopBridge({
     void loop();
     return {
       stop(sleeping = false) {
-        if (registered) journal.disconnect(env.origin, registered, sleeping, body =>
-          request(env, `/api/desktop-bridge/${registered.id}/disconnect`, body, undefined, registered.secret));
+        sessionPower.disconnect(sleeping);
         abort.abort();
         tunnel?.close();
         cua?.close();
-        registered = null;
         set({ connected: false, tunnel: false });
       },
       refreshLocalModels: (options) => (refreshNow ? refreshNow(options) : Promise.resolve()),

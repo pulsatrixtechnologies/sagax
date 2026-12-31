@@ -47,19 +47,30 @@ function fixture() {
   return { home, call, devices, onSleep, bridges: () => current, restart: () => { routes = start(); }, expire: () => { now += DEVICE_ASPLEEP_WINDOW_MS + 1; } };
 }
 
-function desktop({ home, call }, power, loss, returning = () => false) {
+function desktop({ home, call }, power, loss, returning = () => false, retry) {
+  let connects = 0;
+  const hold = signal => new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("stopped")), { once: true }));
   const bridge = createDesktopBridge({
-    power, home, hostname: "Laptop", WebSocketImpl: null, cookieHeader: async () => "",
+    power, home, retryMs: retry ? 1 : undefined, hostname: "Laptop", WebSocketImpl: null, cookieHeader: async () => "",
     environment: () => ({ origin: "https://example.invalid", org: true }),
     attachmentsDir: home, activityFile: join(home, "activity"),
     fetch: async (url, init) => {
       const path = new URL(url).pathname;
       if (path === "/api/auth/session") return Response.json({ kind: "session", identity: "perspicax" });
-      if (path.endsWith("/poll") && !returning()) return new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(new Error("stopped")), { once: true }));
+      if (retry && path.endsWith("/connect") && ++connects === 2) {
+        if (retry.accept) await call(path, "1-a", JSON.parse(init.body), init.headers);
+        retry.waiting = true;
+        return hold(init.signal);
+      }
+      if (path.endsWith("/poll") && !returning()) {
+        if (retry && connects === 1) throw new Error("offline");
+        return hold(init.signal);
+      }
       if (!/\/(connect|disconnect|poll|result|lease|progress)$/.test(path)) return Response.json({ preferences: {}, expose: false });
       const sleep = JSON.parse(init.body).powerHint === "sleep";
       if (sleep && loss === "request") throw new Error("offline");
       const { status, value } = await call(path, "1-a", JSON.parse(init.body), init.headers);
+      if (sleep && retry) retry.responses.push(status);
       if (sleep && loss === "reply") throw new Error("offline");
       return Response.json(value, { status });
     },
@@ -91,6 +102,37 @@ it.each(["none", "request", "reply"])("suspend, wake and quit through the connec
   bridge.close();
   await vi.waitFor(async () => expect((await current()).powerState).toBe("offline"));
   expect(f.onSleep).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["the confirmed id still active", "none", false],
+  ["no network until wake", "request", false],
+  ["the new id already active", "none", true],
+])("suspends during re-registration with %s", async (_, loss, accept) => {
+  const f = fixture();
+  const power = new EventEmitter();
+  const retry = { accept, waiting: false, responses: [] };
+  const bridge = desktop(f, power, loss, undefined, retry);
+  await vi.waitFor(() => expect(retry.waiting).toBe(true));
+  const [device] = await f.devices("1-a");
+  const edge = { person: "1", computerId: device.computerId, sequence: 1 };
+  const job = f.bridges().request("1", { action: "write_file", path: join(f.home, "result.txt"), content: "maple" },
+    () => true, undefined, device.desktopId, { botId: "bot-1", threadId: "thread-1" });
+  const ended = job.catch(error => error.message);
+  power.emit("suspend");
+  if (loss === "request") {
+    expect(f.onSleep).not.toHaveBeenCalled();
+  } else {
+    await vi.waitFor(() => expect(retry.responses).toContain(200));
+    expect((await f.devices("1-a"))[0].powerState).toBe("asleep");
+    expect(retry.responses).toContain(403);
+    expect(await ended).toMatch(/disconnect/i);
+    expect(readdirSync(f.home, { recursive: true }).some(name => name.endsWith("bundle.json"))).toBe(true);
+  }
+  power.emit("resume");
+  await vi.waitFor(() => expect(bridge.state().connected).toBe(true));
+  expect(f.onSleep).toHaveBeenCalledExactlyOnceWith(edge);
+  expect((await f.devices("1-a"))[0]).toMatchObject({ computerId: device.computerId, powerState: "awake" });
 });
 
 it("scopes the same id to each session, persists expiry and rejects stale registrations", async () => {

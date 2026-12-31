@@ -34,8 +34,8 @@ interface Microphone {
 
 /** The browser's locale is left out on purpose: French there says nothing of
  * the words said, and it would erase "heu" in Catalan or "hum" in English. */
-function dictatedWords(text: string, language: string | undefined): string {
-  return readVoiceModeSettings().removeFillers === false ? text : stripUploadFillers(text, language);
+function dictatedWords(text: string, language: string | undefined, prefix = ""): string {
+  return readVoiceModeSettings().removeFillers === false ? `${prefix} ${text}`.trim() : stripUploadFillers(text, language, prefix);
 }
 
 /** Opens the microphone: 16 kHz frames for xAI (`onFrame`), loudness for the bars. */
@@ -230,7 +230,7 @@ export function useComposerDictation({
     // socket is ready wait in the utterance and go out once it is
     const transcriber = new LiveTranscriber({
       botId, language: readDictationLanguage, threadId: () => threadId, finalTimeoutMs: DICTATION_FINAL_TIMEOUT_MS,
-      dictation: (text, announced) => dictatedWords(text, heardLanguage({ picked: readDictationLanguage(), announced })),
+      dictation: (text, announced, prefix) => dictatedWords(text, heardLanguage({ picked: readDictationLanguage(), announced }), prefix),
     });
     ears.current = transcriber;
     transcriber.onPartial((heard) => {

@@ -78,7 +78,9 @@ const KEPT = [
 ];
 // A French browser does not make the words French.
 const KEPT_ON_FRENCH = ["No heu vist que va ploure?", "The servers hum all night"];
-it.each<{ language: string; announced?: string; locale?: string; heardPartial: string; heard: string; removeFillers?: boolean; partial: string; final: string }>([
+it.each<{ language: string; prefix?: string; announced?: string; locale?: string; heardPartial: string; heard: string; removeFillers?: boolean; partial: string; final: string }>([
+  { language: "en", prefix: "the server is,", heardPartial: "um, do", heard: "um, down", partial: "the server is do", final: "the server is down" },
+  { language: "fr", prefix: "On est 5,", heardPartial: "euh, 6", heard: "euh, 6.", partial: "On est 5, 6", final: "On est 5, 6." },
   { ...EN, removeFillers: undefined, partial: "So the", final: "So the server is down." },
   { ...EN, removeFillers: true, partial: "So the", final: "So the server is down." },
   { ...EN, removeFillers: false, partial: "Um so the uh", final: "Um so the uh server is down." },
@@ -91,7 +93,7 @@ it.each<{ language: string; announced?: string; locale?: string; heardPartial: s
   { language: "auto", heardPartial: "Tu viens, eu", heard: "Tu viens, euh?", removeFillers: false, partial: "Tu viens, eu", final: "Tu viens, euh?" },
   { language: "de", heardPartial: "Er kommt um", heard: "Er kommt um acht Uhr", removeFillers: true, partial: "Er kommt um", final: "Er kommt um acht Uhr" },
   { language: "fr", heardPartial: "le, euh,", heard: "le, euh, billet", removeFillers: true, partial: "le", final: "le billet" },
-])("writes the streamed words by the person's filler choice ($language, announced=$announced, locale=$locale, removeFillers=$removeFillers): $heard", async ({ language, announced, locale = "en-US", heardPartial, heard, removeFillers, partial, final }) => {
+])("writes the streamed words by the person's filler choice ($language, announced=$announced, locale=$locale, removeFillers=$removeFillers): $heard", async ({ language, prefix, announced, locale = "en-US", heardPartial, heard, removeFillers, partial, final }) => {
   localStorage.clear();
   vi.stubGlobal("navigator", { language: locale });
   setDictationLanguage(language);
@@ -118,6 +120,7 @@ it.each<{ language: string; announced?: string; locale?: string; heardPartial: s
     await vi.waitFor(() => expect(mic.phase).toBe("recording"));
     microphone.frame(new Float32Array(512).fill(0.1));
 
+    if (prefix) socket.say({ type: "transcript", text: prefix, language: announced, final: true, speechFinal: false });
     socket.say({ type: "transcript", text: heardPartial, language: announced, final: false, speechFinal: false });
     expect(editText).toHaveBeenLastCalledWith(`Note: ${partial}`);
 

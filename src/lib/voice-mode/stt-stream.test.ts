@@ -49,7 +49,7 @@ class Socket {
   close() {}
 }
 
-async function ears(finalTimeoutMs = 300) {
+async function ears(finalTimeoutMs = 300, dictation?: typeof stripUploadFillers) {
   const socket = new Socket();
   const uploads: Blob[] = [];
   const transcriber = new LiveTranscriber({
@@ -58,7 +58,7 @@ async function ears(finalTimeoutMs = 300) {
     threadId: () => "t-1",
     socket: () => socket as unknown as WebSocket,
     transcribe: async (_botId, audio) => { uploads.push(audio); return "uploaded"; },
-    finalTimeoutMs,
+    finalTimeoutMs, dictation,
   });
   expect(await transcriber.connect()).toBe(true);
   const speak = () => {
@@ -75,7 +75,7 @@ it("keeps each chunk's language through revised partials and a language switch",
   const hearing = new LiveTranscriber({
     botId: "quasar", threadId: () => undefined, language: () => "auto",
     socket: () => socket as unknown as WebSocket,
-    dictation: (text, language) => stripUploadFillers(text, heardLanguage({ announced: language })),
+    dictation: (text, language, prefix) => stripUploadFillers(text, heardLanguage({ announced: language }), prefix),
   });
   const shown: string[] = [];
   hearing.onPartial((text) => shown.push(text));
@@ -116,6 +116,7 @@ it.each([true, false])("uses the upload result once when the socket fails (dicta
     hearing.begin([]);
     hearing.push(new Float32Array(VAD_FRAME).fill(0.05));
     expect(await hearing.finish()).toBe("Er kommt um acht Uhr");
+    expect(transcribe.mock.calls[0]![8]).toBe(dictation);
     expect(transcribe.mock.calls[0]![7]).toBe(dictation ? undefined : true);
   } finally {
     hearing.close();
@@ -192,6 +193,21 @@ describe("LiveTranscriber finalize", () => {
     socket.transcript("Cherche le billet.", true, true, undefined, socket.requestIds[0]);
     expect((await Promise.all([first, second])).map((heard) => heard.text)).toEqual(["Cherche le billet.", "Finalement, annule."]);
     transcriber.close();
+  });
+
+  it("joins a hesitation to the preceding comma even when the second probe arrives first", async () => {
+    const { socket, transcriber, speak } = await ears(300, stripUploadFillers);
+    try {
+      speak();
+      transcriber.probe();
+      transcriber.push(new Float32Array(VAD_FRAME).fill(0.05));
+      const finished = transcriber.finish();
+      socket.transcript("euh, billet", true, true, undefined, socket.requestIds[1]);
+      socket.transcript("le,", true, true, undefined, socket.requestIds[0]);
+      expect(await finished).toBe("le billet");
+    } finally {
+      transcriber.close();
+    }
   });
 
   it("reassembles probes in audio order and replaces each segment's partial with its final", async () => {

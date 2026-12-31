@@ -37,8 +37,8 @@ export interface LiveTranscriberOptions {
   threadId: () => string | undefined;
   /** #4100: what the hearing serves, for the usage ledger (`listening`) */
   purpose?: "listening";
-  /** Only dictation filters socket text. Uploads already use the language reported by the provider. */
-  dictation?: (text: string, language?: string) => string;
+  /** Append a segment to the filtered prefix using this segment’s language. */
+  dictation?: (text: string, language?: string, prefix?: string) => string;
   /** injected in tests */
   socket?: (url: string) => WebSocket;
   transcribe?: typeof transcribeVoiceMode;
@@ -56,7 +56,7 @@ export interface LiveTranscriberOptions {
 interface Utterance {
   /** One entry per finalize, in audio order. OpenAI echoes these ids so
    * late results and probes cannot be mistaken for another turn. */
-  requests: Map<string, { text: string; final: boolean; dictated?: string }>;
+  requests: Map<string, { text: string; final: boolean; language?: string }>;
   frames: Float32Array[];
   /** frames already sent on the socket */
   sent: number;
@@ -474,19 +474,19 @@ export class LiveTranscriber {
       const segment = utterance.requests.get(frame.requestId)!;
       if (segment.final) return;
       segment.text = frame.text.trim();
-      segment.dictated = this.options.dictation?.(segment.text, frame.language);
+      segment.language = frame.language ?? segment.language;
       segment.final = frame.final && frame.speechFinal;
       // Each identified segment is cumulative; replace its partial, never
       // append it or deduplicate a repeated phrase in another segment.
       const parts: string[] = [];
-      const dictated: string[] = [];
+      let dictated = "";
       for (const part of utterance.requests.values()) {
         if (part.text) parts.push(part.text);
-        if (part.dictated) dictated.push(part.dictated);
+        if (part.text && this.options.dictation) dictated = this.options.dictation(part.text, part.language, dictated);
         if (!part.final) break;
       }
       utterance.text = parts.join(" ");
-      if (this.options.dictation) utterance.dictated = dictated.join(" ");
+      if (this.options.dictation) utterance.dictated = dictated;
       const pending = [...utterance.requests.values()].some((part) => !part.final);
       this.forcedFlush = !pending && segment.final && !utterance.discard;
       if (!utterance.discard && (!this.current || this.current === utterance)) {
@@ -514,15 +514,14 @@ export class LiveTranscriber {
       utterance.interim = frame.text;
       utterance.forced = false;
       this.forcedFlush = false;
-      const tail = this.options.dictation?.(frame.text, language) ?? frame.text;
-      if (!utterance.discard) for (const fn of Array.from(this.partialWatchers)) fn(`${utterance.dictated ?? utterance.text} ${tail}`.trim());
+      const preview = this.options.dictation?.(frame.text, language, utterance.dictated) ?? `${utterance.text} ${frame.text}`.trim();
+      if (!utterance.discard) for (const fn of Array.from(this.partialWatchers)) fn(preview);
       return;
     }
     utterance.interimLanguage = undefined;
     if (frame.text.trim() && !resentChunk(utterance, frame.text)) {
       if (this.options.dictation) {
-        const chunk = this.options.dictation(frame.text, language);
-        utterance.dictated = `${utterance.dictated ?? ""} ${chunk}`.trim();
+        utterance.dictated = this.options.dictation(frame.text, language, utterance.dictated);
       }
       utterance.lastChunk = frame.text.trim();
       utterance.text = `${utterance.text} ${frame.text.trim()}`.trim();
@@ -570,7 +569,7 @@ export class LiveTranscriber {
         utterance.text = await transcribe(
           this.options.botId, new Blob([new Uint8Array(wav)], { type: "audio/wav" }),
           this.options.language(), this.options.threadId(), undefined, undefined, this.options.provider,
-          this.options.dictation ? undefined : true,
+          this.options.dictation ? undefined : true, Boolean(this.options.dictation),
         );
         utterance.failed = false;
         this.uploadError = null;

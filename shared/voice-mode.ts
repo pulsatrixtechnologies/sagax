@@ -169,8 +169,10 @@ function isFiller(word: string, before: string, after: string, language: string 
   if (/^\p{Lu}+$/u.test(word) || /\p{N}\s*$/u.test(before)) return false;
   const opens = opensSentence(before);
   const capital = word !== lower;
-  // a capital inside a sentence is a name
+  // A period can end a title or initial. Two adjacent capitals can
+  // also start a name ("Er Wang") at the beginning of a sentence.
   if (capital && !opens) return false;
+  if (capital && (/(?:^|\s)(?:\p{Lu}|Mr|Mrs|Ms|Dr|Prof|Rev|Mme|Mlle|Me|Dre|Pr|St)\.\s*$/u.test(before) || /^\s+\p{Lu}/u.test(after))) return false;
   if (UNIT_FILLERS.has(lower)) return capital && opens && /^(?:$|[,.\u2026])/.test(after);
   return FILLER_WORDS.any.has(lower)
     || (language === "en" || language === "fr" ? (FILLER_WORDS[language] as ReadonlySet<string>).has(lower) : false);
@@ -190,21 +192,24 @@ function closeGap(before: string, after: string, capital: boolean): { before: st
   }
   // its own comma, or the pause it trails into while the sentence goes on
   const rest = after.replace(/^\s*(?:[,;:]+|(?:\.{2,}|\u2026)(?=\s*\p{Ll}))/u, "");
-  // Paired commas belong to the hesitation. Keep a lone preceding comma.
+  // A comma or trailing pause pairs with the preceding comma, except between numbers.
   const left = before.trimEnd();
-  const paired = left.endsWith(",") && /^\s*,/.test(after);
+  const numbers = /\p{N},$/u.test(left) && /^\s*\p{N}/u.test(rest);
+  const paired = left.endsWith(",") && !numbers && /^\s*(?:,|(?:\.{2,}|\u2026)(?=\s*\p{Ll}))/u.test(after);
   const kept = paired ? left.slice(0, -1).trimEnd() : left;
   // a sentence that ends here leaves no comma behind: "Tu viens, euh?"
   if (/^\s*(?:$|[.!?\u2026])/.test(rest)) return { before: kept.replace(/[\s,;:]+$/, ""), after: rest };
-  const gap = /\s+$/.exec(before)?.[0] ?? /^\s+/.exec(rest)?.[0] ?? (paired ? " " : "");
+  const gap = /\s+$/.exec(before)?.[0] ?? /^\s+/.exec(rest)?.[0] ?? (paired || numbers ? " " : "");
   return { before: kept + gap, after: rest.trimStart() };
 }
 
 /** Remove hesitation sounds from dictated or uploaded text.
  * `language` is the one spoken (`heardLanguage`), undefined when not known for
  * certain: only sounds that are a word nowhere are removed then. */
-export function stripUploadFillers(text: string, language?: string): string {
-  let before = "";
+export function stripUploadFillers(text: string, language?: string, prefix = ""): string {
+  // Only scan the new segment. Its punctuation can still affect the
+  // previous one, whose words may have been spoken in another language.
+  let before = prefix ? prefix + " " : "";
   let after = text.trim();
   for (;;) {
     const whole = before + after;

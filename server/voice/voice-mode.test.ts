@@ -939,6 +939,18 @@ describe("voice mode routes", () => {
   });
 
   it.each([
+    ["en", undefined, "Yes. Um, hello.", "Yes. Hello."],
+    ["fr", undefined, "5,euh,6", "5, 6"],
+    ["en", undefined, "Mr. Um called.", "Mr. Um called."],
+    ["en", undefined, "Er Wang joined.", "Er Wang joined."],
+    ["fr", undefined, "M. Hum a appelé.", "M. Hum a appelé."],
+    ["fr", undefined, "le, euh… billet", "le billet"],
+    ["fr", undefined, "On est 5, euh, 6.", "On est 5, 6."],
+    ["auto&locale=fr-CA&dictation=1", undefined, "Que heu fet avui?", "Que heu fet avui?"],
+    ["auto&locale=fr-CA&dictation=1", "en", "Um, servers hum.", "Servers hum."],
+    ["auto&locale=fr-CA&dictation=1", "fr", "Heu, on y va.", "On y va."],
+    ["auto&locale=fr-CA&dictation=1", undefined, "Er komt er een.", "Er komt er een."],
+    ["auto&locale=fr-CA&dictation=1", undefined, "Han er her.", "Han er her."],
     ["de", undefined, "Er kommt um acht Uhr", "Er kommt um acht Uhr"],
     ["fr", undefined, "le, euh, billet", "le billet"],
     ["fr", undefined, "le,euh,billet", "le billet"],

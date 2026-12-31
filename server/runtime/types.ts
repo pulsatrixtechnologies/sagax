@@ -176,6 +176,10 @@ export interface Assignment {
    * routine run), harness-set. One request has one root (invariant I11): a
    * turn that takes the same request again continues that root. */
   request?: string;
+  /** On a room turn's root only: the message id of the line that asked, ""
+   * when no person's did. The whole tree speaks for whoever wrote it
+   * (server/turns/room-work-asker.ts). An id, never a person. */
+  askedIn?: string;
   /** send_to_bot priority now: admitted ahead of other queued work, and a
    * one-way notice starts without waiting for its sender's turn to end. */
   priority?: "now";

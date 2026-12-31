@@ -65,8 +65,8 @@ export interface BeginRequest {
   goalRunId?: string;
   /** Who the tree acts for (Assignment.person). */
   person?: string;
-  /** The request the root answers (Assignment.request). */
-  request?: string;
+  /** The request the root answers (Assignment.request), and a room's asking line. */
+  request?: string; askedIn?: string;
 }
 
 const BRIEF_MAX = 12_000;
@@ -258,7 +258,7 @@ export class Runtime {
       level: req.level, levelSource: "own", executions: 1, restarts: 0, createdAt: now, startedAt: now, lastActivityAt: now,
       result: "", rework: false, budgets: { since: now, requests: 0, executions: 1, wakes: 0 }, version: 1,
 ...(req.goalRunId ? { goalRunId: req.goalRunId } : {}),
-      ...(req.person ? { person: req.person } : {}), ...(req.request ? { request: req.request } : {}),
+      ...(req.person ? { person: req.person } : {}), ...(req.request ? { request: req.request } : {}), ...(req.askedIn !== undefined ? { askedIn: req.askedIn } : {}),
     };
     this.store.transaction(() => {
       this.store.insert(root, { kind: "enqueued", at: now, detail: "queued: root" });

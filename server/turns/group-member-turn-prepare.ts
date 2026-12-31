@@ -7,6 +7,7 @@ import { NO_ENGINE_PERSON } from "../bots/bot-engine.ts";
 import { followHostModel } from "../machine-turn-model.ts";
 import { noteGroupTurn } from "../room-round-turns.ts";
 import { machineTurnActivity } from "../workers.ts";
+import { routineLineage } from "../engines/engine-access.ts";
 import type { GroupMemberTurnCtx, GroupPrepareResult } from "./group-member-turn-ctx.ts";
 
 /** The words Auto reads for a room turn: a goal run's goal and the work
@@ -46,8 +47,9 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
     registry,
     replaceQueuedWorkerTurns,
     revokeEarlierTurnCapabilities,
-    roomRoutineSpeaker,
+    roomTurnAsker,
     roomTurnApprovalMode,
+    roomTurnLines,
     roomTurnRuns,
     sandboxPrincipalForTurn,
     speakerTurnSelection,
@@ -60,6 +62,7 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
     turnRunFor,
     turnSpeakerPrincipals,
     turnSpeakers,
+    turnTriggers,
     warmPayerAccountModels,
     workspaceMaintenance,
     destinationForBot,
@@ -156,10 +159,19 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
   // Auto (docs/plans/2026-10-08-auto-model.md): a goal run's step or a room
   // hand-off is work handed out (worker pick on its text); an ordinary
   // round runs on the orchestration model. The bot keeps its base model.
-  const roomAutoSpeakerId = store.activePath(threadId).findLast((message) => message.role === "user" && message.sender?.id)?.sender?.id;
+  // Organization server (slice 3, D13): a room turn needs engine access for
+  // the person whose message it answers, as a Direct turn does; work handed
+  // on, for the person who asked for it (server/turns/room-work-asker.ts).
+  const asker = roomTurnAsker({ threadId, groupId, nodeId: orchestration?.roomHandoffId, askedIn: orchestration?.askedIn ?? operation?.askedIn, cardId: cardContinuation ? heldTurnId : undefined });
+  if (asker.gone) {
+    if (orchestration) orchestration.result.outcome = "cancelled";
+    return { kind: "return", value: true };
+  }
+  const roomAccessSpeaker: TurnSpeaker = asker.speaker;
+  const roomSpeakerId = roomAccessSpeaker.origin === "person" ? roomAccessSpeaker.principalId : undefined;
   const roomAuto = bot.modelSelection.auto === true ? autoPickForTurn({
     bot, threadId,
-    speaker: roomAutoSpeakerId ? { origin: "person", principalId: roomAutoSpeakerId, groupId } : roomRoutineSpeaker(threadId) ?? { origin: "operator" },
+    speaker: roomAccessSpeaker,
     role: orchestration ? "worker" : "orchestration",
     text: roomAutoText(ctx),
     // #8129: read by the decision model before this phase (group-member-turn.ts)
@@ -168,15 +180,15 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
   // #1137, #1154: the bot's model cannot run for the person who wrote (no
   // credentials of theirs for its engine, or their session does not offer
   // it), so the bot answers with a model they can run, for this turn only.
-  if (!roomAuto && roomAutoSpeakerId && !cardContinuation) {
-    warmPayerAccountModels(bot, { origin: "person", principalId: roomAutoSpeakerId, groupId });
+  if (!roomAuto && roomSpeakerId && !cardContinuation) {
+    warmPayerAccountModels(bot, roomAccessSpeaker);
   }
-  const roomSwitch = !roomAuto && roomAutoSpeakerId
-    ? speakerTurnSelection(bot, { origin: "person", principalId: roomAutoSpeakerId, groupId })
+  const roomSwitch = !roomAuto && roomSpeakerId
+    ? speakerTurnSelection(bot, roomAccessSpeaker)
     : null;
   const roomOwnDefault = roomSwitch?.selection ?? null;
   if (roomSwitch) {
-    turnModelSwitches.set(threadId, { botId: bot.id, requested: roomSwitch.requested, actual: roomSwitch.selection, principalId: roomAutoSpeakerId!.trim().toLowerCase() });
+    turnModelSwitches.set(threadId, { botId: bot.id, requested: roomSwitch.requested, actual: roomSwitch.selection, principalId: roomSpeakerId!.trim().toLowerCase() });
     roomTurnRuns.set(threadId, { botId: bot.id, run: turnRunFor(roomSwitch.selection, roomSwitch.requested) });
   } else {
     turnModelSwitches.delete(threadId);
@@ -215,24 +227,24 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
     onDispatchError?.(message);
     return { kind: "return", value: true };
   }
-  // Organization server (slice 3, D13): a room turn needs engine access for
-  // the person whose message it answers, as a Direct turn does.
-  const roomSpeakerId = store.activePath(threadId).findLast((message) => message.role === "user" && message.sender?.id)?.sender?.id;
   // A room turn no person asked for (a goal routine, other automation)
   // marks its thread, so a bot hop it starts carries the routine lineage.
-  if (!cardContinuation) {
-    if (roomSpeakerId) {
+  if (!cardContinuation || orchestration?.roomHandoffId) {
+    if (roomAccessSpeaker.origin === "person") {
       turnRoutineLineage.delete(threadId);
       turnRoutinePayers.delete(threadId);
       turnRoutineTriggers.delete(threadId);
     } else {
       turnRoutineLineage.add(threadId);
-      // a room routine runs on this bot's owner's credentials
-      owner = effectiveBotOwner(bot);
+      // a room routine runs on this bot's owner's credentials; a routine's
+      // hand-off keeps the routine's own payer and trigger
+      const hop = roomAccessSpeaker.origin === "peer" ? roomAccessSpeaker : undefined;
+      owner = hop?.routinePayer ?? effectiveBotOwner(bot);
       if (owner) turnRoutinePayers.set(threadId, owner);
+      if (hop?.routineTrigger) turnRoutineTriggers.set(threadId, hop.routineTrigger);
+      else turnRoutineTriggers.delete(threadId);
     }
   }
-  const roomAccessSpeaker: TurnSpeaker = roomSpeakerId ? { origin: "person", principalId: roomSpeakerId, groupId } : roomRoutineSpeaker(threadId) ?? { origin: "operator" };
   const roomAccessRefusal = cardContinuation ? null
     : orgEngineRefusal(bot, instance, roomAccessSpeaker, roomTurnSelection(bot).model) ?? ownerModelOfflineRefusal(bot, instance, roomAccessSpeaker, roomTurnSelection(bot).model);
   if (roomAccessRefusal) {
@@ -277,7 +289,7 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
     return { kind: "return", value: true };
   }
   const internalGeneration = beginInternalCapabilityGeneration(threadId);
-  const roomRoutine = !roomSpeakerId && roomRoutineSpeaker(threadId) !== null;
+  const roomRoutine = routineLineage(roomAccessSpeaker);
   const roomPrincipal = sandboxPrincipalForTurn({
     botOwnerPrincipalId: effectiveBotOwner(bot),
     routine: roomRoutine,
@@ -286,7 +298,11 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
   });
   // work a routine without the saved secrets handed to this room (index-leaves/botmailConfined.ts)
   turnSpeakers.set(threadId, !roomSpeakerId && botmailConfined.withheldHandoff?.(orchestration?.roomHandoffId) ? { ...roomAccessSpeaker, withoutSecrets: true } : roomAccessSpeaker);
-  turnSpeakerPrincipals.set(threadId, roomPrincipal ?? "");
+  // the usage ledger books work that goes on to whoever asked for it too
+  if (orchestration?.roomHandoffId && roomSpeakerId && host.IDENTITY.kind === "perspicax" && turnTriggers.get(threadId)?.principalId !== roomSpeakerId) {
+    turnTriggers.set(threadId, { kind: "user", principalId: roomSpeakerId });
+  }
+  turnSpeakerPrincipals.set(threadId, (roomAccessSpeaker.origin === "peer" ? roomAccessSpeaker.principalId : undefined) ?? roomPrincipal ?? "");
   if (roomGuestConfined) guestDrivenTurns.set(threadId, internalGeneration);
   if (roomUnprovenBy) host.unprovenTurns?.set(threadId, { generation: internalGeneration, source: roomUnprovenBy });
   // A room turn is never provably the owner's alone (server/lending-memory.ts).
@@ -307,6 +323,8 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
     ctx.preparedSelection = preparedSelection;
     ctx.resourceOwner = resourceOwner;
     ctx.roomAccessSpeaker = roomAccessSpeaker;
+    ctx.roomAskedIn = asker.askedIn;
+    roomTurnLines.set(threadId, asker.askedIn);
     ctx.roomGuestConfined = roomGuestConfined;
     ctx.roomEngineConfinement = roomEngineConfinement;
     ctx.roomPrincipal = roomPrincipal;

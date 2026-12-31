@@ -68,6 +68,7 @@ async function runGroupGoalStep(args: {
           followMentions: false,
           result,
           goalRunId: run.runId,
+          ...(args.operation.askedIn ? { askedIn: args.operation.askedIn } : {}),
           onClaimed: () => {
             if (claimed || run.finished || args.operation.cancelled) return;
             claimed = true;

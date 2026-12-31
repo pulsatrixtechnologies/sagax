@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** routineAdmission (#1388). Pure move from server/index.ts. */
 import { ROUTINE_UNREACHABLE_RETRIED, ROUTINE_UNREACHABLE_RETRY_MS, ROUTINE_UNREACHABLE_SKIPPED } from "../routines/routines.ts";
+import { personGone } from "../people/person-gone.ts";
 export type Host = Record<string, any>;
 
 export function createRoutineAdmission(getHost: () => Host): any {
@@ -14,7 +15,8 @@ async function routineAdmission(run: RoutineRun, _routine: Routine | undefined) 
     return { ok: false, error: "This routine runs as someone who is not in this organization", suspend: "no_right" };
   }
   const name = person.name || person.login || "its person";
-  if (person.disabledAt !== undefined) return { ok: false, error: "The person this routine runs as was signed out by Perspicax", suspend: "person_out" };
+  // their deletion may have started and not be complete: nothing new runs as them
+  if (person.disabledAt !== undefined || personGone(host, principalId)) return { ok: false, error: "The person this routine runs as was signed out by Perspicax", suspend: "person_out" };
   if (person.consoleDisabled) return { ok: false, error: "The person this routine runs as is disabled on this server by an administrator" };
   if (!host.principalMayRunRoutine(principalId, run)) return { ok: false, error: `${name} can no longer run this bot's routines`, suspend: "no_right" };
   if (!host.routineConsents) return { ok: false, error: "Perspicax is unreachable; this run is skipped" };

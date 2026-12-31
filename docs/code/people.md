@@ -511,6 +511,13 @@ one person. `KEPT_PLACES` there says what stays and why.
   routine runs (`resumeTurnsCutByRestart`), held words
   (`resumeHeldSteersAfterCrash`) and queued lines
   (`dropWaitingWordsOfPeopleGone`, `server/index-leaves/personStores.ts`). A new path that takes work up at a start asks it too.
+- A room turn speaks for the person who asked for the work, never for whoever
+  wrote last there (`server/turns/room-work-asker.ts`). A root keeps the id of
+  the asking line (`Assignment.askedIn`); hand-offs, resumes and turns run
+  again read the person from it. That person has no account any more: the work
+  is dropped. A room row that names no asking line speaks for nobody known.
+- A deletion that is not complete also holds the person's queued routine runs
+  (`routineAdmission`) and drops their waits (`server/routines/readiness-deps.ts`).
 - The steps on a person's conversations
   (`server/index-leaves/erasePersonThreads.ts`) run from those records at
   every try, for the conversations any try removed from the roster; each step

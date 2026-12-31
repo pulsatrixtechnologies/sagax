@@ -1761,7 +1761,7 @@ import { settlePersonRequestCard } from "./approvals/today-rows.ts";
 import type { PersonRequestSettle } from "./approvals/waiting-card-skip.ts";
 import { handedWaits, waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
 import { createProvideSecretFromPhone } from "./index-leaves/provideSecretFromPhone.ts";
-import { roomReadable } from "./index-leaves/roomIncidentAudience.ts";
+import { roomReadable } from "./index-leaves/roomIncidentAudience.ts"; import { handedSpeaker, roomTurnAsker as resolveRoomTurnAsker, type RoomTurn } from "./turns/room-work-asker.ts";
 import { createReportIncident } from "./index-leaves/reportIncident.ts";
 import { createBotZipAccess } from "./index-leaves/botZipAccess.ts";
 import { createRespondToCard } from "./index-leaves/respondToCard.ts";
@@ -8104,7 +8104,7 @@ const handleDesktopTrustedApprovalMessage = createHandleDesktopTrustedApprovalMe
 const publicBot = createPublicBot(getLeafHost);
 const groupThreadIsWorking = createGroupThreadIsWorking(getLeafHost);
 const activeGroupSpeaker = createActiveGroupSpeaker(getLeafHost);
-const roomSpeakers = createRoomSpeakers(getLeafHost);
+const roomSpeakers = createRoomSpeakers(getLeafHost), roomTurnLines = new Map<string, string | undefined>(), roomTurnAsker = (turn: RoomTurn) => resolveRoomTurnAsker(getLeafHost(), turn);
 const queuedStatus = createQueuedStatus(getLeafHost);
 const groupGoalCoordinatorTurnForEvent = createGroupGoalCoordinatorTurnForEvent(getLeafHost);
 const groupIsWorking = createGroupIsWorking(getLeafHost);
@@ -13305,7 +13305,7 @@ const coordinator: Coordinator = createCoordinator({
     botOfThread: threadId => store.botByThread(threadId)?.id,
   },
   host: {
-    validate: coordinatorValidate,
+    validate: coordinatorValidate, roomAskedIn: (threadId) => roomTurnLines.get(threadId),
     // Delegations' admission (canAdmitDirectTurn): a free slot admits work
     // beside a sibling that is running (#1589) or waiting on the person, so a
     // card holds only its own thread. Never overlap the addressed thread,
@@ -13663,7 +13663,7 @@ const coordinator: Coordinator = createCoordinator({
         // A delegated turn speaks for whoever the asking turn spoke for, as an
         // ask_bot hop does; a resume keeps the speaker its thread was admitted
         // with (slice 5: MCP runs as that person, never as nobody or the owner).
-        const hopSpeaker = parent && sender ? peerSpeaker(sender.id, parent.threadId) : turnSpeakers.get(node.threadId);
+        const hopSpeaker = parent && sender ? handedSpeaker(getLeafHost(), parent, sender.id) : turnSpeakers.get(node.threadId);
         void startTurn(bot.id, turnText, {
           ...(accountRetry ? { accountRetry } : {}),
           threadId: node.threadId, cardContinuation: true, commsDepth: MAX_COMMS_DEPTH,
@@ -25679,7 +25679,7 @@ const runGroupMemberTurnRunner = buildRunGroupMemberTurnRunner({
   registerComputerResume, releaseLocalVmThread, releaseTurnResources, remoteComputerForTurn,
   renderSkillInstructions, replaceQueuedWorkerTurns, resolveComputerPromptKind, retireProviderTurn,
   retryDelegationsWaitingOn, revokeEarlierTurnCapabilities, revokeInternalCapabilityGeneration,
-  roomConsumedMessageId, roomRoutineSpeaker, roomStallCompletions, roomTurnApprovalMode, roomTurnLevels,
+  roomConsumedMessageId, roomRoutineSpeaker, roomStallCompletions, roomTurnApprovalMode, roomTurnAsker, roomTurnLevels, roomTurnLines,
   roomTurnRuns, rulesSystemPrompt, runAsBotEngine, runLifecycleEvent, runningTurnEngines,
   sandboxPrincipalForTurn, scopedSkillsPrompt, sectionContextSystemPrompt, selectBundledSkills,
   semanticEmbeddingEndpoint, serializeRoomContext, shouldIgnoreProviderEvent, skillAuthoringEnabled,
@@ -25688,7 +25688,7 @@ const runGroupMemberTurnRunner = buildRunGroupMemberTurnRunner({
   teamComputerPrompt, teamMemoryPromptFor, toolErrorCorrectiveRoundsFor, toolScopeForTurn,
   turnCommandEnvironment, turnHolder, turnModelSwitches, turnNetworkProxy, turnPromptBytes, turnProvider,
   turnResourceOwners, turnRoutineLineage, turnRoutinePayers, turnRoutineTriggers, turnRunFor,
-  turnSpeakerPrincipals, turnSpeakers, typedCommandForTurn, unansweredApprovals, userProfileSystemPrompt,
+  turnSpeakerPrincipals, turnSpeakers, turnTriggers, typedCommandForTurn, unansweredApprovals, userProfileSystemPrompt,
   usesCompactPrompt, usesStablePrompt, vaultPrincipalForThread, videoFramesWithin, vps, vpsThreadEnded,
   vpsThreadStarted, waitForChatRoomMember, warmPayerAccountModels, watchdog, withDesktopModelPerson,
   withRecalled, withholdHostToolsFor, workplaceTurnText, workspaceCwdPrompt, workspaceLocationsPrompt,

@@ -4154,6 +4154,11 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   background: var(--color-panel);
 }
 @container composer (width < 35rem) {
+  /* Restoring + can put it at the trailing end, beside the meters.
+     Use the first free slot after the leading button on a narrow row. */
+  [data-composer-customize="1"] [data-composer-row]:not(:has([data-composer-movable="model"])) [data-composer-movable="usage"]:has(.meter-preview) {
+    left: 2.75rem;
+  }
   [data-composer-customize="1"] [data-composer-row] [data-composer-movable="model"] {
     position: absolute;
     left: 19%;

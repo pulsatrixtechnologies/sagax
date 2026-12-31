@@ -33,6 +33,8 @@ export interface HandedDeps {
   isViewer(person: string): boolean;
   /** Check a candidate, or the current viewer when omitted. */
   mayAnswer(threadId: string, person?: string): boolean;
+  /** A room's card: the person whose work it holds. */
+  roomAsker?(threadId: string, message: HandedMessage): string | undefined;
   place(bot: HandedBot, threadId: string): { roomName?: string; threadTitle?: string; routineName?: string };
   project(threadId: string, message: HandedMessage): unknown;
 }
@@ -49,7 +51,7 @@ function recipient(deps: HandedDeps, bot: HandedBot, threadId: string, before: r
   const saved = card.secret?.vault?.principalId || card.secret?.product?.for || card.secret?.savedFor;
   if (saved && deps.mayAnswer(threadId, saved)) return saved;
   // a bot's line, a routine or a webhook names nobody
-  const asker = before.findLast((line) => line.role === "user" && !line.peerAsk && line.sender?.id)?.sender?.id;
+  const asker = deps.roomAsker?.(threadId, card) ?? before.findLast((line) => line.role === "user" && !line.peerAsk && line.sender?.id)?.sender?.id;
   if (asker && deps.mayAnswer(threadId, asker)) return asker;
   const person = deps.conversationPerson(bot, threadId);
   return person && deps.mayAnswer(threadId, person) ? person : deps.ownerId(bot, threadId);

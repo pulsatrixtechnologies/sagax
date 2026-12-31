@@ -54,6 +54,8 @@ export interface HandoffView {
   request?: string;
   /** A room root: the line that asked, "" when no person's did (runtime Assignment.askedIn). */
   askedIn?: string;
+  /** A room root asked for elsewhere: the node whose tree it goes on for (runtime Assignment.askedUnder). */
+  askedUnder?: string;
   /** Turns of this node a restart cut and ran again in place. */
   restarts: number;
   /** Its next turn, or the one running now, follows a restart (runtime types.ts). */
@@ -136,8 +138,9 @@ export interface BeginTurnRequest {
    * root keeps it, so requestRoot finds the tree again after a restart and
    * a nested approval returns to that exact request. */
   request?: string;
-  /** A room turn's asking line (HandoffView.askedIn). */
+  /** What a room turn answers (HandoffView.askedIn, askedUnder). */
   askedIn?: string;
+  askedUnder?: string;
 }
 
 /** How a host-run turn ended. `cap` continues the same node in place (a
@@ -237,8 +240,8 @@ export interface LiveHandoffEdge {
 export interface CoordinatorHost {
   /** Recheck addresses and route permission immediately before every dispatch. */
   validate(node: HandoffView, parent?: HandoffView): string | undefined;
-  /** The line the turn running in this room thread answers (HandoffView.askedIn), for the poll root of what it hands out. */
-  roomAskedIn?(threadId: string): string | undefined;
+  /** What the turn running in this room thread answers (HandoffView.askedIn, askedUnder), for the poll root of what it hands out. */
+  roomWork?(threadId: string): { askedIn?: string; askedUnder?: string } | undefined;
   /** The assignee cannot take a turn now (slot-aware admission). */
   busy(node: HandoffView): boolean;
   /**

@@ -1761,7 +1761,7 @@ import { settlePersonRequestCard } from "./approvals/today-rows.ts";
 import type { PersonRequestSettle } from "./approvals/waiting-card-skip.ts";
 import { handedWaits, waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
 import { createProvideSecretFromPhone } from "./index-leaves/provideSecretFromPhone.ts";
-import { roomReadable } from "./index-leaves/roomIncidentAudience.ts"; import { handedSpeaker, roomTurnAsker as resolveRoomTurnAsker, type RoomTurn } from "./turns/room-work-asker.ts";
+import { roomReadable } from "./index-leaves/roomIncidentAudience.ts"; import { handedSpeaker, roomTurnAsker as resolveRoomTurnAsker, type RoomTurn, type RoomWork } from "./turns/room-work-asker.ts";
 import { createReportIncident } from "./index-leaves/reportIncident.ts";
 import { createBotZipAccess } from "./index-leaves/botZipAccess.ts";
 import { createRespondToCard } from "./index-leaves/respondToCard.ts";
@@ -8104,7 +8104,7 @@ const handleDesktopTrustedApprovalMessage = createHandleDesktopTrustedApprovalMe
 const publicBot = createPublicBot(getLeafHost);
 const groupThreadIsWorking = createGroupThreadIsWorking(getLeafHost);
 const activeGroupSpeaker = createActiveGroupSpeaker(getLeafHost);
-const roomSpeakers = createRoomSpeakers(getLeafHost), roomTurnLines = new Map<string, string | undefined>(), roomTurnAsker = (turn: RoomTurn) => resolveRoomTurnAsker(getLeafHost(), turn);
+const roomSpeakers = createRoomSpeakers(getLeafHost), roomTurnWork = new Map<string, RoomWork>(), roomTurnAsker = (turn: RoomTurn) => resolveRoomTurnAsker(getLeafHost(), turn);
 const queuedStatus = createQueuedStatus(getLeafHost);
 const groupGoalCoordinatorTurnForEvent = createGroupGoalCoordinatorTurnForEvent(getLeafHost);
 const groupIsWorking = createGroupIsWorking(getLeafHost);
@@ -13305,7 +13305,7 @@ const coordinator: Coordinator = createCoordinator({
     botOfThread: threadId => store.botByThread(threadId)?.id,
   },
   host: {
-    validate: coordinatorValidate, roomAskedIn: (threadId) => roomTurnLines.get(threadId),
+    validate: coordinatorValidate, roomWork: (threadId) => roomTurnWork.get(threadId),
     // Delegations' admission (canAdmitDirectTurn): a free slot admits work
     // beside a sibling that is running (#1589) or waiting on the person, so a
     // card holds only its own thread. Never overlap the addressed thread,
@@ -18318,6 +18318,8 @@ async function runClaimedGroupMemberTurn(
   setupRetry = 0,
   /** Transcript or handoff id of this call. Absent means this call is not a held turn. */
   heldTurnId?: string,
+  /** What the turn this one goes on for answered (turns/room-work-asker.ts). */
+  work?: RoomWork,
 ): Promise<boolean> {
   // Capture the admitted round, never the latest line in a busy room. The
   // runtime persists its id on the root before the round ends or hands on.
@@ -18327,7 +18329,7 @@ async function runClaimedGroupMemberTurn(
     return await runGroupMemberTurnRunner(
       groupId, threadId, botId, hop, spoken, cardContinuation, onDispatchError,
       isCancelled, onProviderHandshakeStarted, onProviderHandshakeSettled,
-      skillAuthoringClaim, orchestration, operation, setupRetry, heldTurnId,
+      skillAuthoringClaim, orchestration, operation, setupRetry, heldTurnId, work,
     );
   } finally {
     if (groupApprovalRequests.get(threadId) === request) groupApprovalRequests.delete(threadId);
@@ -25679,7 +25681,7 @@ const runGroupMemberTurnRunner = buildRunGroupMemberTurnRunner({
   registerComputerResume, releaseLocalVmThread, releaseTurnResources, remoteComputerForTurn,
   renderSkillInstructions, replaceQueuedWorkerTurns, resolveComputerPromptKind, retireProviderTurn,
   retryDelegationsWaitingOn, revokeEarlierTurnCapabilities, revokeInternalCapabilityGeneration,
-  roomConsumedMessageId, roomRoutineSpeaker, roomStallCompletions, roomTurnApprovalMode, roomTurnAsker, roomTurnLevels, roomTurnLines,
+  roomConsumedMessageId, roomRoutineSpeaker, roomStallCompletions, roomTurnApprovalMode, roomTurnAsker, roomTurnLevels, roomTurnWork,
   roomTurnRuns, rulesSystemPrompt, runAsBotEngine, runLifecycleEvent, runningTurnEngines,
   sandboxPrincipalForTurn, scopedSkillsPrompt, sectionContextSystemPrompt, selectBundledSkills,
   semanticEmbeddingEndpoint, serializeRoomContext, shouldIgnoreProviderEvent, skillAuthoringEnabled,
@@ -26294,7 +26296,15 @@ console.log(describeEdition(await loadEnterpriseLayer()));
 const PERSPICAX_LINKED = "Perspicax is not linked on this server";
 await loadOutboundFeatures(SERVER_ROOT, {
   dataDir: DATA_DIR,
-  store: store as OutboundLayerHooks["store"],
+  // the row of a call or a purchase keeps what its room turn answers: it wakes the bot later, for the same person
+  store: {
+    messagesFor: (threadId) => store.messagesFor(threadId),
+    patchMessage: (threadId, messageId, patch) => store.patchMessage(threadId, messageId, patch),
+    appendMessage: (threadId, message) => {
+      const work = store.groupByThread(threadId) && !message.outbound?.result ? roomTurnWork.get(threadId) : undefined;
+      return store.appendMessage(threadId, { ...message, ...(work ? { roomWork: work } : {}) });
+    },
+  } as OutboundLayerHooks["store"],
   botName: (botId) => store.bot(botId)?.name || "Bot",
   // on whose behalf the call says it is made: the person, else the organization
   personName: (botId, threadId) => {

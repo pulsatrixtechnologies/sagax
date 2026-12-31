@@ -1,5 +1,5 @@
 // #1388 wave 4 step 3: host bag for runGroupMemberTurn phases.
-import type { RoomTurn, RoomTurnAsker } from "./room-work-asker.ts";
+import type { RoomTurn, RoomTurnAsker, RoomWork } from "./room-work-asker.ts";
 export type GroupMemberTurnHost = {
   BOTMAIL_ENGINE_REFUSAL: any,
   BUILT_IN_BROWSER_SYSTEM_PROMPT: any,
@@ -222,9 +222,9 @@ export type GroupMemberTurnHost = {
   roomRoutineSpeaker: any,
   roomStallCompletions: any,
   roomTurnApprovalMode: any,
-  /** Whom a room turn speaks for (room-work-asker.ts), and the line that asked, per room thread. */
+  /** Whom a room turn speaks for (room-work-asker.ts), and what its turn answers, per room thread. */
   roomTurnAsker: (turn: RoomTurn) => RoomTurnAsker,
-  roomTurnLines: Map<string, string | undefined>,
+  roomTurnWork: Map<string, RoomWork>,
   roomTurnBrief: any,
   directCoordinationSettlers: any,
   handoffOpener: any,

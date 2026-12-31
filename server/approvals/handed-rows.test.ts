@@ -67,6 +67,12 @@ describe("work handed to a person", () => {
     expect(handedRows(deps(path, {}, "ada"), [])).toEqual([]);
   });
 
+  it("in a room, is for the person whose work the card holds, whoever wrote last", () => {
+    const over = { roomAsker: () => "ada" };
+    expect(handedRows(deps([asked("ada", 5), asked("grace", 10), key()], over, "ada"), [])).toHaveLength(1);
+    expect(handedRows(deps([asked("ada", 5), asked("grace", 10), key()], over, "grace"), [])).toEqual([]);
+  });
+
   it("reads past a bot's line to the person, else the conversation's starter, else the owner", () => {
     const peer = { id: "peer", at: 15, role: "user", peerAsk: { name: "Echo" } } as HandedMessage;
     expect(handedRows(deps([asked("grace"), peer, signIn()], {}, "grace"), [])).toHaveLength(1);

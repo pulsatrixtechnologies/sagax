@@ -180,6 +180,8 @@ export interface Assignment {
    * when no person's did. The whole tree speaks for whoever wrote it
    * (server/turns/room-work-asker.ts). An id, never a person. */
   askedIn?: string;
+  /** The same, asked outside this room: the node whose tree the turn goes on for. */
+  askedUnder?: string;
   /** send_to_bot priority now: admitted ahead of other queued work, and a
    * one-way notice starts without waiting for its sender's turn to end. */
   priority?: "now";

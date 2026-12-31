@@ -4,7 +4,6 @@
 // a teammate's results and a turn run again after a restart all speak for
 // the same person, whatever was written meanwhile.
 import { routineLineage, type TurnSpeaker } from "../engines/engine-access.ts";
-import { requestSourceForCard } from "../auth/guarded-requests.ts";
 import { roomTurnNode } from "../index-leaves/roomIncidentAudience.ts";
 import { personGone } from "../people/person-gone.ts";
 import type { Coordinator, HandoffView } from "../runtime/coordinator-types.ts";
@@ -12,14 +11,29 @@ import type { Message } from "../store.ts";
 
 export type Host = Record<string, any>;
 
+/** What a room turn answers, as its root and the rows it posts keep it
+ * (runtime Assignment, WireMessage.roomWork): the asking line when it is in
+ * this room ("" when no person's did), else the node whose tree it goes on for. */
+export interface RoomWork {
+  askedIn?: string;
+  askedUnder?: string;
+}
+
 const NOBODY_KNOWN: TurnSpeaker = { origin: "person" };
 
 const personOf = (line: Message | null | undefined): string | undefined =>
   line?.role === "user" && !line.peerAsk ? line.sender?.id?.trim() || undefined : undefined;
 
+/** The root whose asking line a tree follows: its own, or the one it goes on for. */
 function rootOf(host: Host, node: HandoffView): HandoffView {
   const coordinator: Coordinator | undefined = host.coordinator;
-  return node.parentId ? coordinator?.node(node.rootId) ?? node : node;
+  let at = node;
+  for (let steps = 0; steps < 32; steps++) {
+    const next = at.parentId ? coordinator?.node(at.rootId) : at.askedUnder ? coordinator?.node(at.askedUnder) : undefined;
+    if (!next || next.id === at.id) break;
+    at = next;
+  }
+  return at;
 }
 
 /** No person asked: a room goal's run speaks for its own person, any other
@@ -42,15 +56,17 @@ export function workSpeaker(host: Host, node: HandoffView): TurnSpeaker {
     // The routine's own lineage (payer, trigger, authorization) comes with
     // the hop, from the nearest conversation outside a room.
     let from = node;
-    for (let steps = 0; from.parentId && steps < 32; steps++) {
-      from = host.coordinator?.node(from.parentId) ?? root;
+    for (let steps = 0; (from.parentId ?? from.askedUnder) && steps < 32; steps++) {
+      from = host.coordinator?.node(from.parentId ?? from.askedUnder) ?? root;
       if (!from.groupId) break;
     }
     return host.peerSpeaker(from.botId, from.threadId);
   }
   const principalId = String(host.turnSpeakerPrincipals?.get(root.threadId)
     || (speaker && "principalId" in speaker ? speaker.principalId : "")
-    || host.store.taskByThread?.(root.botId, root.threadId)?.ownerPrincipalId || "").trim();
+    || host.store.taskByThread?.(root.botId, root.threadId)?.ownerPrincipalId
+    // no turn known there, no recorded owner: the conversation is its bot's owner's (threads/thread-privacy.ts)
+    || (!speaker && organization && host.effectiveBotOwner?.(host.store.bot(root.botId))) || "").trim();
   if (principalId) return { origin: "person", principalId, ...(node.groupId ? { groupId: node.groupId } : {}) };
   return organization ? NOBODY_KNOWN : { origin: "operator" };
 }
@@ -95,6 +111,27 @@ export function roomCardAsker(host: Host, threadId: string, card: Message): stri
   return speaker?.origin === "person" ? speakerPerson(speaker) : undefined;
 }
 
+/** The person the turn of a room thread works for, on an organization server:
+ * whom a conversation it opens belongs to. `person` is absent for automation's
+ * turn. Undefined: not a room, a personal server, or no turn since the start. */
+export function roomTurnPerson(host: Host, threadId: string): { person?: string } | undefined {
+  if (host.IDENTITY?.kind !== "perspicax" || !host.store.groupByThread?.(threadId)) return undefined;
+  const speaker: TurnSpeaker | undefined = host.turnSpeakers?.get(threadId);
+  return speaker && { person: speakerPerson(speaker) };
+}
+
+/** delegate_bot from a room (a goal's member turn) may ask the same teammate for
+ * several people: each has a work thread of their own there. `owner` is the
+ * reader of a new one; `mine` says whether an existing one is theirs.
+ * Undefined outside a room's turn: one per conversation. */
+export function roomWorkThreads(host: Host, from: unknown, threadId: string, target: unknown): { owner?: string; mine(workThreadId: string): boolean } | undefined {
+  const turn = roomTurnPerson(host, threadId);
+  return turn && {
+    owner: host.openedThreadOwner(from, threadId, target),
+    mine: (workThreadId) => host.threadStarters.get(workThreadId) === turn.person,
+  };
+}
+
 export interface RoomTurn {
   threadId: string;
   groupId: string;
@@ -102,42 +139,57 @@ export interface RoomTurn {
   nodeId?: string;
   /** The line that opened its round. */
   askedIn?: string;
-  /** The card it goes on after. */
+  /** What the turn it goes on for answered. */
+  work?: RoomWork;
+  /** The row of this room it goes on after. */
   cardId?: string;
 }
 
 export interface RoomTurnAsker {
   speaker: TurnSpeaker;
-  /** The line of this room that asked, "" when no person's did: what this
-   * turn's root keeps. Absent when it was asked somewhere else. */
-  askedIn?: string;
+  /** What this turn's root and rows keep. */
+  work: RoomWork;
   /** Whoever asked has no account any more: the turn does not run. */
   gone: boolean;
+  /** Nobody can say who asked: the turn does not run either. */
+  unknown?: true;
 }
 
 /** Whom one turn in a room speaks for. A turn of the runtime's follows its
- * tree; a round follows the line that opened it; a turn that goes on after a
- * card, the request that card came from. */
+ * tree; a round follows the line that opened it; a turn that goes on for an
+ * earlier one, what that one answered. */
 export function roomTurnAsker(host: Host, turn: RoomTurn): RoomTurnAsker {
   const { threadId, groupId } = turn;
   const goneNow = (speaker: TurnSpeaker) => personGone(host as Parameters<typeof personGone>[0], speakerPerson(speaker));
-  const node = turn.nodeId ? (host.coordinator as Coordinator | undefined)?.node(turn.nodeId) : undefined;
+  const unknown: RoomTurnAsker = { speaker: NOBODY_KNOWN, work: {}, gone: false, unknown: true };
+  const work: RoomWork = turn.work ?? (turn.askedIn !== undefined ? { askedIn: turn.askedIn }
+    : (turn.cardId && (host.store.messageById(threadId, turn.cardId) as Message | null)?.roomWork) || {});
+  const under = turn.nodeId ?? work.askedUnder;
+  const node = under ? (host.coordinator as Coordinator | undefined)?.node(under) : undefined;
   if (node) {
     const speaker = workSpeaker(host, node);
+    if (speaker === NOBODY_KNOWN) return unknown;
     const root = rootOf(host, node);
     const asked = root.threadId === threadId ? root.askedIn ?? root.request : undefined;
-    return { speaker, ...(asked !== undefined ? { askedIn: asked } : {}), gone: goneNow(speaker) };
+    return { speaker, work: asked !== undefined ? { askedIn: asked } : { askedUnder: node.id }, gone: goneNow(speaker) };
   }
-  const askedIn = turn.askedIn ?? (turn.cardId ? requestSourceForCard(host.store.messagesFor(threadId), turn.cardId) : undefined);
-  const person = askedIn ? personOf(host.store.messageById(threadId, askedIn)) : undefined;
+  const { askedIn } = work;
+  const line: Message | null | undefined = askedIn ? host.store.messageById(threadId, askedIn) : undefined;
+  const person = personOf(line);
   if (askedIn && person) {
     const speaker: TurnSpeaker = { origin: "person", principalId: person, groupId };
-    return { speaker, askedIn, gone: goneNow(speaker) };
+    return { speaker, work: { askedIn }, gone: goneNow(speaker) };
+  }
+  if (host.IDENTITY?.kind === "perspicax") {
+    if (askedIn === "") return { speaker: automation(host, threadId), work: { askedIn }, gone: false };
+    // The asking line is not there any more, or nothing says which it was:
+    // whoever wrote last did not ask for this work.
+    if (!line) return unknown;
   }
   // A line that names nobody (automation, this computer's own app) goes on
   // for the room's latest person, unless their account is gone.
   const last: Message | undefined = host.store.activePath(threadId).findLast((message: Message) => message.role === "user" && message.sender?.id);
   const speaker: TurnSpeaker | undefined = last && { origin: "person", principalId: last.sender!.id!, groupId };
-  if (last && speaker && !goneNow(speaker)) return { speaker, askedIn: last.id, gone: false };
-  return { speaker: automation(host, threadId), askedIn: "", gone: false };
+  if (last && speaker && !goneNow(speaker)) return { speaker, work: { askedIn: last.id }, gone: false };
+  return { speaker: automation(host, threadId), work: { askedIn: "" }, gone: false };
 }

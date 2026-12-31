@@ -515,7 +515,13 @@ one person. `KEPT_PLACES` there says what stays and why.
   wrote last there (`server/turns/room-work-asker.ts`). A root keeps the id of
   the asking line (`Assignment.askedIn`); hand-offs, resumes and turns run
   again read the person from it. That person has no account any more: the work
-  is dropped. A room row that names no asking line speaks for nobody known.
+  is dropped. A room row that names no asking line, or one that is not there any
+  more, speaks for nobody known: the turn does not run.
+- A turn started again later (a free computer, a call or a purchase that ended)
+  takes what the first one answered (`RoomWork`: the asking line, or
+  `askedUnder`, the node whose tree it goes on for). A conversation a room turn
+  opens belongs to that same person (`threadPersonKey`), and `delegate_bot`
+  keeps one work thread per person there.
 - A deletion that is not complete also holds the person's queued routine runs
   (`routineAdmission`) and drops their waits (`server/routines/readiness-deps.ts`).
 - The steps on a person's conversations

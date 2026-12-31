@@ -288,6 +288,8 @@ export function createClaimRoomMemberTurn(host: GroupMemberTurnHost) {
         orchestration,
         operation,
         1,
+        undefined,
+        ctx.roomWork,
       );
     }
     if (orchestration) {
@@ -373,7 +375,10 @@ export function createClaimRoomMemberTurn(host: GroupMemberTurnHost) {
   } else if (!orchestration?.roomHandoffId) {
     const path = store.activePath(threadId);
     const request = operation?.humanRequestMessageId;
-    const latestUser = [...path].reverse().find(
+    // A turn that goes on for an earlier one: its request is that one's asking line, not a later one of somebody else's.
+    const { askedIn, askedUnder } = (operation ? undefined : ctx.roomWork) ?? {};
+    const noLineHere = askedUnder !== undefined || (askedIn === "" && IDENTITY.kind === "perspicax");
+    const latestUser = noLineHere ? undefined : (askedIn && path.find((message) => message.id === askedIn)) || [...path].reverse().find(
       (message) => message.role === "user" && message.kind === "text" && message.text,
     );
     const opener = handoffOpener({ botId: bot.id, threadId }, threadId);
@@ -385,7 +390,7 @@ export function createClaimRoomMemberTurn(host: GroupMemberTurnHost) {
       origin: operation && !request ? OUTSIDE : requestWorkOrigin({ line: request ? path.find(row => row.id === request) : latestUser }),
       ...(orchestration?.goalRunId ? { goalRunId: orchestration.goalRunId } : {}),
       ...(operation?.humanRequestMessageId ? { request: operation.humanRequestMessageId } : {}),
-      ...(ctx.roomAskedIn !== undefined ? { askedIn: ctx.roomAskedIn } : {}),
+      ...ctx.roomWork,
     });
   }
   ctx.roomRootOpened = !orchestration?.roomHandoffId;

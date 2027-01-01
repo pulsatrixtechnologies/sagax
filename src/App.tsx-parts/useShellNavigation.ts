@@ -25,7 +25,7 @@ import { navigate } from "@/lib/view-transitions";
 import { useLayoutChords } from "./useLayoutChords";
 
 /** Reuse the displayed order and each row's own handling of bots, rooms
- * and routine runs. Missing or folded rows never redirect a key to a bot. */
+ * and routine runs. Without a list, keep the usual bot shortcuts. */
 function selectRecent(event: KeyboardEvent, closeDrawer: () => void): boolean {
   const { key, code, shiftKey, ctrlKey, metaKey, altKey } = event;
   if (altKey || ctrlKey === metaKey) return false;
@@ -39,6 +39,7 @@ function selectRecent(event: KeyboardEvent, closeDrawer: () => void): boolean {
   const rows = Array.from(document.querySelectorAll<HTMLButtonElement>(
     "[data-recent-threads] button[data-sidebar-thread-row]:not(:disabled)",
   )).filter(row => !row.closest("[inert], [hidden]"));
+  if (!rows.length) return false;
   const current = rows.findIndex(row => row.getAttribute("aria-current") === "page");
   const start = current < 0 && delta < 0 ? 0 : current;
   const target = rows[index >= 0 ? index : (start + delta + rows.length) % rows.length];

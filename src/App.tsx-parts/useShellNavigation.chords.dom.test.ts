@@ -71,13 +71,9 @@ afterEach(async () => {
 });
 
 describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok"))("the shell's keys in the %s layout", (layout) => {
-  it("wraps between bots except when the layout navigates conversations", async () => {
+  it("wraps between bots with no conversation list", async () => {
     await mount(layout);
-    if (layout === "claude") {
-      for (const key of ["[", "]"]) expect(await press(key, { metaKey: true, shiftKey: true })).toBe(false);
-      expect(state.selectedId).toBe("atlas");
-      return;
-    }
+    // With no conversation rows (rail or closed sidebar), preserve bot navigation.
     expect(await press("]", { metaKey: true, shiftKey: true })).toBe(true);
     expect(state.selectedId).toBe("nova");
     await press("[", { metaKey: true, shiftKey: true });
@@ -327,4 +323,19 @@ it("keeps Claude shortcuts beside a docked panel but stops at a dialog over it",
   await keys();
   expect.soft(select).toHaveBeenCalledTimes(2);
   expect(dispatched).toHaveBeenCalledWith({ type: "newTask", botId: "atlas" });
+});
+
+it.each(["hidden", "inert", "empty"])("falls back to bots when the Claude list is %s", async (mode) => {
+  await mount("claude");
+  const list = document.createElement("section");
+  list.dataset.recentThreads = "";
+  if (mode !== "empty") {
+    list.setAttribute(mode, "");
+    list.innerHTML = "<button data-sidebar-thread-row></button>";
+  }
+  container.append(list);
+  await press("3", { metaKey: true });
+  expect(state.selectedId).toBe("iris");
+  await press("]", { metaKey: true, shiftKey: true });
+  expect(state.selectedId).toBe("atlas");
 });

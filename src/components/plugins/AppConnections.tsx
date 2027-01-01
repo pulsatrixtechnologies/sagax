@@ -115,41 +115,54 @@ function telegram(team: Team, action: "refresh" | "status" | "link" | "unlink", 
 function CalendarChoices({ connectedAt }: { connectedAt: number }) {
   const [items, setItems] = useState<CalendarChoice[]>([]);
   const [busy, setBusy] = useState(true);
-  const [error, setError] = useState(false);
+  const [attempt, reload] = useState(0);
+  const [failure, setFailure] = useState<CalendarChoice | "list" | null>(null);
   useEffect(() => {
     let live = true;
     void api<{ calendars: CalendarChoice[] }>(calendarPath + "/credentials", {
       method: "PUT", body: JSON.stringify({ connectedAt, list: true }),
     }).then(result => { if (live) setItems(result.calendars); })
-      .catch(() => { if (live) setError(true); })
+      .catch(() => { if (live) setFailure("list"); })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
-  }, [connectedAt]);
+  }, [connectedAt, attempt]);
 
   async function toggle(item: CalendarChoice) {
+    if (busy) return;
     setBusy(true);
-    setError(false);
+    setFailure(null);
     try {
       const saved = await api<Pick<CalendarChoice, "id" | "allowed">>(calendarPath + "/credentials", {
         method: "PUT", body: JSON.stringify({ connectedAt, id: item.id, allowed: !item.allowed }),
       });
       setItems(rows => rows.map(row => row.id === saved.id ? { ...row, allowed: saved.allowed } : row));
     } catch {
-      setError(true);
+      setFailure(item);
     } finally {
       setBusy(false);
     }
   }
 
-  return <div aria-busy={busy}>
-    <p className="text-ink-secondary">{t("appConnections.calendarActive")}</p>
-    {busy && !items.length && <p role="status">{t("myConnections.loading")}</p>}
-    {error && <p role="alert" className={note}>{t("appConnections.unavailable")}</p>}
-    {items.map(item => <div key={item.id} className="flex min-h-10 items-center justify-between gap-3">
-      <span dir="auto">{item.name}</span>
-      <Switch aria-label={item.name} checked={item.allowed} disabled={busy} onClick={() => void toggle(item)} />
-    </div>)}
-  </div>;
+  function retry() {
+    if (failure && failure !== "list") return void toggle(failure);
+    setFailure(null);
+    setBusy(true);
+    reload(n => n + 1);
+  }
+
+  return <Parts items={{
+    calendarActive: <p className="text-ink-secondary">{t("appConnections.calendarActive")}</p>,
+    calendarStatus: failure ? <div className={actions}>
+      <p role="alert" className={note}>{t("appConnections.unavailable")}</p>
+      <button type="button" className={secondary} onClick={retry}>{t("connectors.action.retry")}</button>
+    </div> : !items.length && <p role="status">{t(busy ? "myConnections.loading" : "appConnections.calendarEmpty")}</p>,
+    calendarList: items.length > 0 && <div aria-busy={busy}>
+      {items.map(item => <label key={item.id} className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
+        <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">{item.name}</span>
+        <Switch aria-label={item.name} checked={item.allowed} aria-disabled={busy} onClick={() => void toggle(item)} />
+      </label>)}
+    </div>,
+  }} />;
 }
 
 export function AppConnections({ team, summary, back }: { team?: Team; summary?: boolean; back: () => void }) {
@@ -220,7 +233,7 @@ export function AppConnections({ team, summary, back }: { team?: Team; summary?:
             icloud: calendar.connected ? <section className={card}>
               <AppName active />
               <div className="border-t border-hairline pt-3 font-medium">{calendar.appleId}</div>
-              <Parts items={{ calendarActive: <CalendarChoices key={calendar.connectedAt} connectedAt={calendar.connectedAt} /> }} />
+              <CalendarChoices key={calendar.connectedAt} connectedAt={calendar.connectedAt} />
               <div className={actions}><Parts items={{
                 manage: <button className={secondary} onClick={() => void openExternalLink("https://account.apple.com/")}>{t("appConnections.manage")}</button>,
                 disconnect: <button className={secondary} disabled={busy} onClick={() => changeCalendar()}>{t("engineConnect.disconnect")}</button>,

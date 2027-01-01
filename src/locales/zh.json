@@ -2717,6 +2717,7 @@
   "approval.bannerDenyFailed": "未能拒绝请求。请打开请求并重试。",
   "appConnections.calendarHint": "选择允许你的机器人读取的 iCloud 日历。",
   "appConnections.calendarInfo": "连接后，选择允许机器人读取的日历。默认不选中任何日历。",
-  "appConnections.calendarActive": "你的机器人只能读取所选日历中的日程。",
+  "appConnections.calendarActive": "你的机器人只能读取所选日历中的日程。这也适用于你的例程和机器人之间的任务交接。在有其他人的房间中，机器人无法读取日程。",
+  "appConnections.calendarEmpty": "iCloud 中没有可用的日历。",
   "approval.departments.full": "部门偏好设置已达上限"
 }

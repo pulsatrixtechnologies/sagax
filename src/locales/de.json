@@ -2009,6 +2009,7 @@
   "approval.bannerDenyFailed": "Anfrage nicht abgelehnt. Öffne die Anfrage und versuche es erneut.",
   "appConnections.calendarHint": "Wähle aus, welche iCloud-Kalender deine Bots lesen dürfen.",
   "appConnections.calendarInfo": "Wähle nach dem Verbinden die Kalender aus, die deine Bots lesen dürfen. Standardmäßig ist keiner ausgewählt.",
-  "appConnections.calendarActive": "Deine Bots können nur Termine aus den ausgewählten Kalendern lesen.",
+  "appConnections.calendarActive": "Deine Bots können nur Termine aus den ausgewählten Kalendern lesen. Das gilt auch für deine Routinen und die Übergabe zwischen deinen Bots. In Räumen mit anderen Personen ist kein Zugriff möglich.",
+  "appConnections.calendarEmpty": "Keine Kalender in iCloud verfügbar.",
   "approval.departments.full": "Das Limit für Abteilungseinstellungen ist erreicht"
 }

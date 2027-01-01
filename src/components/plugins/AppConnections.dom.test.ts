@@ -36,7 +36,10 @@ it("clears the masked password even on failure and removes the connection", asyn
   const switches = host.querySelectorAll<HTMLButtonElement>('[role="switch"]');
   expect(switches).toHaveLength(2);
   request.mockResolvedValueOnce({ id: "a", allowed: true });
-  await act(async () => switches[0]!.click());
+  switches[0]!.focus();
+  await act(async () => switches[0]!.closest("label")!.click());
+  expect(document.activeElement).toBe(switches[0]);
+  expect(switches[0]!.closest('[data-ui-movable="calendarList"]')).toBeTruthy();
   expect(request).toHaveBeenLastCalledWith("/api/me/icloud-calendar/credentials", {
     method: "PUT", body: JSON.stringify({ connectedAt: 42, id: "a", allowed: true }),
   });
@@ -74,4 +77,17 @@ it("uses saved card order and visibility in each layout", async () => {
     interfaceLayoutChoice.set("sagax");
     resetUiLayoutStoreForTests();
   }
+});
+
+it("retries failed calendar discovery and shows an empty result", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  vi.mocked(api).mockResolvedValueOnce({ connected: true, appleId: "ada@example.test", connectedAt: 1 })
+    .mockRejectedValueOnce(new Error()).mockResolvedValueOnce({ calendars: [] });
+  await act(async () => root.render(createElement(AppConnections, { summary: true, back: () => {} })));
+  const retry = host.querySelector<HTMLButtonElement>('[data-ui-movable="calendarStatus"] button');
+  expect(retry).toBeTruthy();
+  await act(async () => retry!.click());
+  expect(host.textContent).toContain("No calendars");
+  await act(async () => root.unmount());
 });

@@ -2913,6 +2913,7 @@
   "approval.bannerDenyFailed": "A solicitação não foi recusada. Abra a solicitação e tente de novo.",
   "appConnections.calendarHint": "Escolha quais calendários do iCloud seus bots podem ler.",
   "appConnections.calendarInfo": "Depois de conectar, escolha os calendários que seus bots podem ler. Nenhum vem selecionado por padrão.",
-  "appConnections.calendarActive": "Seus bots só podem ler os eventos dos calendários que você selecionar.",
+  "appConnections.calendarActive": "Seus bots só podem ler os eventos dos calendários que você selecionar. Isso vale também para suas rotinas e quando seus bots passam tarefas entre si. Eles não podem ler eventos em salas com outras pessoas.",
+  "appConnections.calendarEmpty": "Nenhum calendário disponível no iCloud.",
   "approval.departments.full": "O limite de preferências de departamento foi atingido"
 }

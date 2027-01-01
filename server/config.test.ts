@@ -2874,3 +2874,10 @@ it("adds OMP alongside pi to new and saved product fleets and keeps custom comma
   expect(instanceConfigs({ instances }).omp.config).toEqual({ cli: "custom-omp" });
   expect(instanceConfigs(withInstanceCli({ instances }, "omp", "").config).omp.config).toEqual({ cli: "omp" });
 });
+
+it("allows a room reply limit independent of the timeout", () => {
+  expect(parseConfigPatch({ rooms: { automaticReplies: 3 } })).toEqual({ rooms: { automaticReplies: 3 } });
+  for (const automaticReplies of [0, -1, 1.2, "3", null]) {
+    expect(() => parseConfigPatch({ rooms: { automaticReplies } })).toThrow();
+  }
+});

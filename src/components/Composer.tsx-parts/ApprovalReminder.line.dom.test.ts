@@ -136,15 +136,17 @@ describe("the floating approval in the grok layout", () => {
 
   it("stays the same card when its email gets another sender, so it keeps its scroll", async () => {
     interfaceLayoutChoice.set("sagax");
-    const email = { id: "email-1", from: "ada@example.org" };
-    ask({ requestId: "first", emailSendRequest: email });
+    const email = (id: string, from: string) => ({
+      id, draftKey: "draft", draft: { from, to: ["cleo@example.org"], cc: [], bcc: [], subject: "Notes", body: "Hello" }, connector: { kind: "bot", id: "mail", label: "mail" },
+    });
+    ask({ requestId: "first", emailSendRequest: email("first", "ada@example.org") });
     expect(approvalSurfaceKey(shown.message, "report-thread")).toBe(approvalSurfaceKey({ ...shown.message, card: { ...shown.message.card, requestId: "second" } } as Message, "report-thread"));
     await mount();
     const card = floating()!;
     const gone = vi.fn();
     const watch = new MutationObserver(gone);
     watch.observe(card.parentElement!, { childList: true });
-    ask({ requestId: "second", emailSendRequest: { ...email, from: "ben@example.org" } });
+    ask({ requestId: "second", emailSendRequest: email("second", "ben@example.org") });
     await mount();
     watch.disconnect();
     expect(floating()).toBe(card);

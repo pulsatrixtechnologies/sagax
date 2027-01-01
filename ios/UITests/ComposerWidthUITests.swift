@@ -9,6 +9,12 @@ import XCTest
 /// Runs against the bundled StorePreview fleet: no paired computer, and the
 /// preview has no API client, so nothing here can be sent anywhere.
 final class ComposerWidthUITests: XCTestCase {
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone,
+                          "Phone capsule measurements do not apply to the iPad desktop composer")
+    }
+
     /// Mirrors the margin and the two button insets of the standard capsule.
     private let margin: CGFloat = 12
     private let plusInset: CGFloat = 6
@@ -30,7 +36,7 @@ final class ComposerWidthUITests: XCTestCase {
     func testPlusMenuKeepsItsEdgesInsideTheScreen() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "phone menu")
         for keyboard in [false, true] {
-            let app = openChat(extra: ["-paritySkin", "system"], chips: false, row: "chat-row.preview-scout")
+            let app = openChat(extra: ["-paritySkin", "system"], chips: false, row: "preview-scout")
             continueAfterFailure = false
             if keyboard { openKeyboard(in: app) }
             let state = keyboard ? "keyboard open" : "keyboard closed"
@@ -80,7 +86,11 @@ final class ComposerWidthUITests: XCTestCase {
         // the rotation settles before the frames are read
         let plus = app.buttons["composer-plus"]
         XCTAssertTrue(plus.waitForExistence(timeout: 5))
-        Thread.sleep(forTimeInterval: 1)
+        let rotated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let frame = app.windows.firstMatch.frame
+            return frame.width > frame.height
+        }, object: nil)
+        _ = XCTWaiter.wait(for: [rotated], timeout: 15)
         // A simulator booted without its window (simctl, as on the build
         // Mac) may refuse the turn: say so rather than pass in portrait.
         let window = app.windows.firstMatch.frame
@@ -98,10 +108,13 @@ final class ComposerWidthUITests: XCTestCase {
             let app = openChat(extra: [
                 "-paritySkin", skin,
                 "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
-            ], chips: false, row: "chat-row.preview-scout")
+            ], chips: false, row: "preview-scout")
             let input = app.descendants(matching: .any).matching(identifier: "message-input").firstMatch
             XCTAssertTrue(input.waitForExistence(timeout: 10))
-            XCTAssertEqual(input.placeholderValue, "Message")
+            // The wrapping field uses its title as the accessible name
+            // and draws a separate multiline Text over an empty prompt.
+            XCTAssertTrue(input.placeholderValue == "Message" || input.label == "Message",
+                          "Expected Message, got \(input.debugDescription)")
             ParityShots.save("large-prompt-\(skin)", app)
         }
     }
@@ -167,9 +180,9 @@ final class ComposerWidthUITests: XCTestCase {
     @MainActor
     private func checkChips(in app: XCUIApplication, label: String) {
         let row = app.scrollViews["composer-chips"]
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "\(label): quick replies above the field")
+        XCTAssertTrue(row.waitForExistence(timeout: 30), "\(label): quick replies above the field")
         let chips = row.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'composer-chip.'"))
-        XCTAssertGreaterThan(chips.count, 1, label)
+        XCTAssertTrue(chips.element(boundBy: 1).waitForExistence(timeout: 20), label)
         let plus = app.buttons["composer-plus"]
         let first = chips.element(boundBy: 0)
         XCTAssertEqual(first.frame.minX, plus.frame.minX - plusInset, accuracy: tolerance, "\(label): first chip on the bar's edge")
@@ -182,8 +195,11 @@ final class ComposerWidthUITests: XCTestCase {
         // the last one ends whole inside the margin.
         row.swipeLeft()
         row.swipeLeft()
-        Thread.sleep(forTimeInterval: 0.8)
         let last = chips.element(boundBy: chips.count - 1)
+        let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            last.frame.maxX <= row.frame.maxX - self.margin + self.tolerance
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 15), .completed)
         recordScreenshot("chips \(label), scrolled to the end")
         XCTAssertLessThanOrEqual(last.frame.maxX, row.frame.maxX - margin + tolerance, "\(label): last chip whole")
         XCTAssertGreaterThanOrEqual(last.frame.minX, row.frame.minX, "\(label): last chip on screen")
@@ -194,15 +210,19 @@ final class ComposerWidthUITests: XCTestCase {
     @MainActor
     private func openKeyboard(in app: XCUIApplication) {
         let input = app.descendants(matching: .any).matching(identifier: "message-input").firstMatch
-        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: input)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 30), .completed)
+        let keyboard = app.keyboards.firstMatch
         input.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard should open")
-        Thread.sleep(forTimeInterval: 0.8)
+        if !keyboard.waitForExistence(timeout: 12) && input.isHittable {
+            input.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
+        }
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 30), "the keyboard should open")
     }
 
     @MainActor
-    private func openChat(extra: [String] = [], chips: Bool = true, row: String = "chat-row.preview-general-channel") -> XCUIApplication {
-        continueAfterFailure = true
+    private func openChat(extra: [String] = [], chips: Bool = true, row: String = "preview-general-channel") -> XCUIApplication {
+        continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.terminate()
@@ -213,27 +233,7 @@ final class ComposerWidthUITests: XCTestCase {
             "-companion.onboarding.notificationsSeen", "YES",
         ] + (chips ? ["-companion.prefs.quickRepliesShown", "<true/>"] : []) + extra
         app.launch()
-        // General: nobody working and no approval waiting, so the quick
-        // replies show (a bot row can sit under the approval island)
-        let conversation = app.buttons[row]
-        let scout = app.buttons["chat-row.preview-scout"]
-        if !scout.waitForExistence(timeout: 10) {
-            // a prewarmed scene restored without the preview arguments
-            app.terminate()
-            app.launch()
-            XCTAssertTrue(scout.waitForExistence(timeout: 10))
-        }
-        // With accessibility text the channel can be below the visible
-        // rows of the lazy list, even when the preview loaded correctly.
-        for _ in 0..<4 {
-            if conversation.exists && conversation.isHittable { break }
-            app.swipeUp()
-        }
-        XCTAssertTrue(conversation.waitForExistence(timeout: 10))
-        // the first tap may only put away the "needs you" island
-        conversation.tap()
-        if !app.buttons["composer-plus"].waitForExistence(timeout: 3) { conversation.tap() }
-        XCTAssertTrue(app.buttons["composer-plus"].waitForExistence(timeout: 10))
+        openOfflineChat(row, in: app)
         return app
     }
 

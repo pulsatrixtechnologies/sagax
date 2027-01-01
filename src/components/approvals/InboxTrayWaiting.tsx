@@ -200,6 +200,9 @@ export function InboxTrayWaiting({ list }: { list: InboxTrayList }) {
     </>,
     empty: empty && <EmptyCalm filtered={false} onClear={clear} onHistory={history} />,
   };
+  // Nothing at all in the tray: what is left to show has nothing in it (#11438).
+  const blank = !list.sections.some(id => content[id]) && !list.stack.some(item => item.kind === "notice")
+    && !list.held.shown.length && !list.error && !(list.filtered && list.shown.length === 0);
   return (
     <>
       <div {...zone} className="contents">
@@ -208,7 +211,7 @@ export function InboxTrayWaiting({ list }: { list: InboxTrayList }) {
           if (!spec || (!content[id] && !customize.active)) return null;
           return <UiMovable key={id} zoneId="inbox" id={id} list={list.sections} label={t(spec.labelKey as Parameters<typeof t>[0])}>{content[id]}</UiMovable>;
         })}
-        {!list.sections.length && <UiAllHidden zoneId="inbox" ids={INBOX_IDS} />}
+        {blank && <UiAllHidden zoneId="inbox" ids={INBOX_IDS} empty />}
       </div>
       {list.stack.map(item => item.kind === "notice" &&
         <InboxNoticeItem key={item.key} notice={item.notice} bot={item.notice.botId ? list.bots.get(item.notice.botId) : undefined} open={list.selected === item.key} onOpen={() => list.setSelected(item.key)} />)}

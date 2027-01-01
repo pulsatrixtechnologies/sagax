@@ -4182,6 +4182,9 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   to { transform: translateX(28px); opacity: 0; }
 }
 /* A page's detail panel (DetailPanel.tsx) slides in, never under reduced motion. */
+/* "Everything here is hidden" leaves as soon as one section of the bot panel draws something (#11438). */
+[data-bot-panel-sections]:has(> [data-ui-movable] > :not([hidden], :empty)) > [data-ui-all-hidden] { display: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .detail-panel { animation: none; }
 }

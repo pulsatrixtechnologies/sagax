@@ -17,7 +17,7 @@ import type { LocaleKey } from "@/locales";
 import { FileGlyph, PageRowGlyph } from "../bot-settings/LibraryGlyph";
 import { PageSearch } from "../content-page";
 import { PILL_TAB } from "../PillTabs";
-import { UiMovable, useUiCustomize, useUiZoneProps } from "../ui-customize";
+import { UiAllHidden, UiMovable, useUiCustomize, useUiZoneProps } from "../ui-customize";
 import { ProjectCard } from "./ProjectContentCards";
 import { projectMembers, useProjectCreations, type Creation } from "./useProjectCreations";
 
@@ -53,6 +53,8 @@ export function ProjectTabs({ projectId, children }: { projectId: string; childr
   return <Tabs key={JSON.stringify([viewer, projectId, scope])} members={members} viewer={viewer}>{children}</Tabs>;
 }
 
+const TAB_IDS = defaultZoneOrder("projectTabs");
+
 function Tabs({ members, viewer, children }: { members: ReturnType<typeof projectMembers>; viewer: string; children: ReactNode }) {
   const tabs = useProjectControls("projectTabs");
   // Grok Bot: the layout's text tabs (PillTabs' measures), no line under them
@@ -69,6 +71,7 @@ function Tabs({ members, viewer, children }: { members: ReturnType<typeof projec
         </button>
       ))}
     </div>
+    {!tab && <UiAllHidden zoneId="projectTabs" ids={TAB_IDS} />}
     {tab === "conversations" && children}
     {tab === "creations" && (loading ? <p role="status">{t("projects.loading")}</p>
       : rows.length ? <Creations rows={rows} /> : (

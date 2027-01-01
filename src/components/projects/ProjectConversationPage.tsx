@@ -190,7 +190,7 @@ export function ProjectConversationPage({ bot, project, words, menu, content, fr
           </ProjectHead>
           <div {...page.props} className="flex min-h-0 flex-1 flex-col">
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 pb-6 pt-[72px]">
-              <div data-project-column="" className={cn(column, "shrink-0", fresh && "mt-auto")}>{flow}{!blocks.length && <UiAllHidden zoneId="projectPage" ids={PAGE_IDS} />}</div>
+              <div data-project-column="" className={cn(column, "shrink-0", fresh && "mt-auto")}>{flow}{!blocks.length && <UiAllHidden zoneId="projectPage" ids={PAGE_IDS} empty />}</div>
             </div>
             {docked && <ChatBottomEdge><div className={dock}><div className="pointer-events-auto">{docked}</div></div></ChatBottomEdge>}
           </div>

@@ -57,7 +57,9 @@ export function BotPanelSections({ offered, className, workReview }: { workRevie
           {offered[id]}
         </UiMovable>
       ))}
-      <UiAllHidden zoneId="botPanelSections" ids={PANEL_SECTIONS.filter((id) => offered[id] !== undefined && !visibility[id])} />
+      {/* A section can draw nothing: only the page knows, and styles.css shows this when none draws. */}
+      <UiAllHidden zoneId="botPanelSections" ids={PANEL_SECTIONS.filter((id) => offered[id] !== undefined)} empty
+        off={offered.suggestions !== undefined && !zone.hidden.includes("suggestions") && visibility.suggestions?.shown === false} />
     </div>
   );
 }

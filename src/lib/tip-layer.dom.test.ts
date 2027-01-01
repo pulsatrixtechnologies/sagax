@@ -38,6 +38,19 @@ afterEach(() => {
 });
 
 describe("the one tooltip", () => {
+  it("never draws over a tall block of words, and leaves that one to the system", async () => {
+    const row = $("row");
+    const box = vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 300));
+    over(row);
+    await wait(TIP_DELAY_MS * 4);
+    expect([shown(), row.getAttribute("title")]).toEqual([null, "Two tickets"]);
+    box.mockReturnValue(new DOMRect(0, 0, 400, 40));
+    over($("else"));
+    over(row);
+    await wait(TIP_DELAY_MS);
+    expect(shown()).toBe("Two tickets");
+  });
+
   it("waits, then shows at once on the next control, and waits again after a pause", async () => {
     over($("one"));
     await wait(TIP_DELAY_MS - 1);

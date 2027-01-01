@@ -273,6 +273,8 @@ export function installTipLayer(doc: Document = document): () => void {
   const due = (element: Element, source: Source) => {
     pending = null;
     const target = source === "pointer" ? hovered!.target : element;
+    // a tall block of words (a message): whatever is drawn by the pointer lands on what is being read
+    if (source === "pointer" && element.textContent?.trim() && element.getBoundingClientRect().height > TALL_CONTROL) { hide(); return; }
     const silent = answersItself(element, target);
     if (source === "pointer") take();
     const words = silent ? null : wordsFor(element, source);

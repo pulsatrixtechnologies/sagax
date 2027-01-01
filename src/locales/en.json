@@ -1,4 +1,6 @@
 {
+  "backup.essentials": "Essentials backups omit conversation work folders and virtual desktop files. Restoring keeps those already on the destination.",
+  "backup.replaceEssentials": "Only the included data is replaced. A safety copy is kept. Restart required.",
   "kept.keptParts": "Kept files",
   "kept.keptTools": "File actions",
   "kept.keptBulk": "Group actions",

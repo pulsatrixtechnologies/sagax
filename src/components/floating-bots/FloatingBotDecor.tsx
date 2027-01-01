@@ -150,7 +150,6 @@ export function StageEffects({
   asleep,
   fxSide,
   lane,
-  controlsShown,
 }: {
   snapshot: FloatingSnapshot;
   activity: MascotActivity;
@@ -159,7 +158,6 @@ export function StageEffects({
   asleep: boolean;
   fxSide: EffectSide;
   lane: { x: number; y: number; width: number; height: number };
-  controlsShown: boolean;
 }) {
   const retro = snapshot.retro || snapshot.mascot?.character === "trombi";
   return (
@@ -167,7 +165,6 @@ export function StageEffects({
       className="fb-fx"
       data-character={snapshot.mascot?.character ?? "owl"}
       data-side={fxSide}
-      data-controls={controlsShown ? "" : undefined}
       aria-hidden="true"
       style={{ left: lane.x, top: lane.y, width: lane.width, height: lane.height }}
     >

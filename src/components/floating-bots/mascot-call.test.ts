@@ -261,11 +261,11 @@ describe("the mascot's call pill", () => {
     expect(off).not.toContain("data-caption-line");
   });
 
-  it("the hover controls are drawn beside the character, hidden until hovered; the tray where the chat goes", () => {
+  it("no column of buttons stands beside the character; the activity card opens on its snapshot", () => {
     const mover = { coords: "screen" as const, moveBy: () => undefined, moved: () => undefined };
     const html = renderToStaticMarkup(createElement(FloatingBotView, { snapshot: snapshot({}), onEvent: () => undefined, mover }));
-    expect(html).toContain('class="fb-controls"');
-    expect(html).not.toMatch(/fb-controls"[^>]*data-shown/);
+    expect(html).not.toContain("fb-controls");
+    expect(html).not.toContain('role="toolbar"');
     const tray = renderToStaticMarkup(createElement(FloatingBotView, { snapshot: snapshot({ tray: { loading: false, items: [{ id: "a0", kind: "approval", title: "Needs you: click", detail: "Export", canStop: true, canOpen: true }] } }), onEvent: () => undefined, mover }));
     expect(tray).toContain("data-tray-allow");
     expect(tray).toContain("data-tray-stop");

@@ -233,6 +233,8 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `settings.mascots.menu` | `mascotPoint.menu` | `settings.mascotPoint.menu` | no | yes | 0, 0, 620, 44 | 28 x 28 | 1440 x 900 |
 | `settings.mascots.mascot` | `mascotPoint.mascot` | `settings.mascotPoint.mascot` | no | yes | 0, 44, 620, 44 | 28 x 28 | 1440 x 900 |
 | `settings.mascots.label` | `mascotPoint.label` | `settings.mascotPoint.label` | no | yes | 0, 88, 620, 44 | 28 x 28 | 1440 x 900 |
+| `settings.mascots.field` | `mascotHover.field` | `settings.mascotHover.field` | no | yes | 0, 132, 620, 44 | 28 x 28 | 1440 x 900 |
+| `settings.mascots.badge` | `mascotHover.badge` | `settings.mascotHover.badge` | no | yes | 0, 176, 620, 44 | 28 x 28 | 1440 x 900 |
 | `settings.general.skinMode` | `appearanceChoices.skinMode` | `settings.theme.title` | no | yes | 0, 0, 616, 56 | 28 x 28 | 1440 x 900 |
 | `settings.general.chatAccent` | `appearanceChoices.chatAccent` | `settings.chatAccent.title` | no | yes | 0, 56, 616, 56 | 28 x 28 | 1440 x 900 |
 | `settings.general.botAccent` | `appearanceChoices.botAccent` | `settings.accent.app` | no | yes | 0, 112, 616, 56 | 28 x 28 | 1440 x 900 |
@@ -531,6 +533,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 - `appForm`: `approvals.kind.form`
 - `waitingActions`: `task.sheet.waiting`
 - `mascotPoint`: `floatingBots.menu.point`
+- `mascotHover`: `settings.mascotsCard.title`
 - `inbox`: `sidebar.account.inbox`
 - `desktopFolderControls`: `desktopFolders.title`
 - `appearanceChoices`: `settings.group.appearance`

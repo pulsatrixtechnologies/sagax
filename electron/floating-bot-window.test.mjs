@@ -686,7 +686,7 @@ describe("floating bots: payload validation", () => {
   });
 });
 
-describe("floating bots: the hover controls' activity tray", () => {
+describe("floating bots: the activity tray", () => {
   it("passes opaque ids and short texts only, bounded", () => {
     const tray = sanitizeTray({
       loading: true,
@@ -706,6 +706,15 @@ describe("floating bots: the hover controls' activity tray", () => {
     expect(sanitizeTray(null)).toBeNull();
     expect(sanitizeFloatingSnapshot({ ...SNAPSHOT, tray: { items: [{ id: "a0", kind: "approval", title: "Needs you" }] } }).tray.items).toHaveLength(1);
     expect(sanitizeFloatingSnapshot(SNAPSHOT).tray).toBeNull();
+  });
+
+  it("passes what waits as a count and short words, and the prompt field's texts (#11704)", () => {
+    const clean = (extra) => sanitizeFloatingSnapshot({ ...SNAPSHOT, ...extra });
+    expect(clean({ waiting: { count: 2, latest: "Send an email", at: 5, requestId: "req-1" } }).waiting).toEqual({ count: 2, latest: "Send an email", at: 5 });
+    expect(clean({ waiting: { count: 1, latest: "x".repeat(200), at: -1, hidden: true } }).waiting).toEqual({ count: 1, latest: "x".repeat(80), at: 0, hidden: true });
+    for (const waiting of [undefined, null, { count: 0 }, { count: "2" }, { count: 1.5 }]) expect(clean({ waiting }).waiting).toBeNull();
+    expect(clean({ field: { label: "Message to Ada", placeholder: "Ask Ada", send: "Send", token: "x" } }).field).toEqual({ label: "Message to Ada", placeholder: "Ask Ada", send: "Send" });
+    expect(clean({}).field).toBeNull();
   });
 
   it("takes back the bell and a row's buttons only with a listed id's shape", () => {

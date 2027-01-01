@@ -52,6 +52,7 @@ export function labelsFor(bot: Pick<Bot, "name">, liveliness: FloatingLiveliness
     menuHideMascot: t("floatingBots.menu.hideMascot"),
     menuOptions: t("floatingBots.menu.options"),
     menuSettings: t("floatingBots.menu.settings"),
+    menuActivity: t("floatingBots.controls.activity"),
     attach: t("composer.attach"),
   };
   return labels;

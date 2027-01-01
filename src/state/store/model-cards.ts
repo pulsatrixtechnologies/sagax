@@ -10,7 +10,7 @@ import type { RuleRequestCardData } from "../../../shared/rule-request";
 import type { RoutineRequestCardData } from "../../../shared/routine-request";
 import type { SkillRequestCardData } from "../../../shared/skill-request";
 
-export type WaitingRequest = Pick<WaitingItem, "threadId" | "messageId">;
+export type WaitingRequest = Pick<WaitingItem, "threadId" | "messageId" | "title" | "at">;
 
 export type ChoiceAction =
   | { type: "waitingRequests"; botId: string; items: WaitingItem[] }

@@ -31,7 +31,7 @@ async function stopDirectThreadByPerson(botId: string, threadId: string, utteran
   // interrupted; a turn an engine has ends on its own.
   const free = host.idleThreads.stopping(botId, threadId);
   const liveTurnId = host.liveTurnByThread?.get?.(threadId);
-  await host.stopDirectThread(botId, threadId, utteranceId);
+  await host.stopDirectThread(botId, threadId, utteranceId, "person");
   free();
   // the bot's own sub-agents of this conversation stop with it
   await host.stopOwnSubagents(botId, threadId);

@@ -2,7 +2,7 @@ import { CornerLeftUp } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
-import { approvalSurfaceKey, useApprovalLocations, useApprovalSurface } from "@/lib/approval-visibility";
+import { approvalSurfaceKey, currentRequest, followRequest, useApprovalLocations, useApprovalSurface } from "@/lib/approval-visibility";
 import { MAX_DROP, SURFACE_TEXT_GAP, surfaceDropClearOfText } from "@/lib/approval-surface-clearance";
 import { pinnedWaitingFace } from "@/lib/waiting-card-face";
 import { useStoreDispatch } from "@/state/store-selector";
@@ -138,7 +138,14 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
   // whole card: hiding never takes away the way to answer (M-20261220-058).
   const place = usePiecePosition("approvalLine");
   const compact = useInterfaceLayout().floatingApproval === "line" && place !== "hidden";
-  const items = new Map(pinned.approvalItems.map((item) => [approvalSurfaceKey(item.pending.message, item.pending.threadId ?? item.item.threadId), item]));
+  useLayoutEffect(() => {
+    for (const item of pinned.approvalItems) followRequest(item.pending.message, item.pending.threadId ?? item.item.threadId);
+  }, [pinned.approvalItems]);
+  const items = new Map<string, typeof pinned.approvalItems[number]>();
+  for (const item of pinned.approvalItems) {
+    const key = approvalSurfaceKey(item.pending.message, item.pending.threadId ?? item.item.threadId);
+    if (currentRequest(key, item.pending.message)) items.set(key, item);
+  }
   useApprovalSurface(ref, [...items.keys()], true);
   const { locations, destinations, jumps } = useApprovalLocations();
   const dispatch = useStoreDispatch();

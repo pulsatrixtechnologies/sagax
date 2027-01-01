@@ -58,6 +58,7 @@ export function defaultUiLayout(): LoadedLayout {
       appForm: { order: defaultZoneOrder("appForm"), hidden: [] },
       waitingActions: { order: defaultZoneOrder("waitingActions"), hidden: [] },
       mascotPoint: { order: defaultZoneOrder("mascotPoint"), hidden: [] },
+      mascotHover: { order: defaultZoneOrder("mascotHover"), hidden: [] },
       desktopFolderControls: { order: defaultZoneOrder("desktopFolderControls"), hidden: [] },
       appearanceChoices: { order: defaultZoneOrder("appearanceChoices"), hidden: [] },
       projectTabs: { order: defaultZoneOrder("projectTabs"), hidden: [] },

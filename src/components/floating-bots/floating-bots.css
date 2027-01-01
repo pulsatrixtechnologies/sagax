@@ -668,7 +668,12 @@ html[data-floating-bot] #root {
   background: var(--color-elevated);
   box-shadow: 0 4px 14px rgb(0 0 0 / 0.3);
   cursor: pointer;
-  animation: fb-pop 0.2s ease-out both;
+  /* solid from its first frame: the mascot is never drawn see-through */
+  animation: fb-away-in 0.2s ease-out both;
+}
+@keyframes fb-away-in {
+  from { transform: translateY(6px) scale(0.97); }
+  to { transform: none; }
 }
 .fb-root .fb-away:focus-visible {
   outline: 2px solid var(--color-accent);
@@ -1269,57 +1274,165 @@ html[data-floating-bot] #root {
   }
 }
 
-/* The hover controls (quick chat, voice, activity), ChatGPT Pets style: a
-   column of round buttons in the effects' lane beside the character, never
-   over it. They fade in 150 ms after the pointer arrives and out 400 ms
-   after it leaves (hover-controls.ts times both; the fade is the CSS's);
-   under reduced motion they show and go without a fade. The effects in the
-   same lane step aside while they show. */
-.fb-root .fb-controls {
-  position: absolute;
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s ease-out;
-}
-.fb-root .fb-controls[data-side="above"] {
-  flex-direction: row;
-  align-items: flex-end;
-}
-.fb-root .fb-controls[data-shown] {
-  opacity: 1;
-  pointer-events: auto;
-}
-.fb-root .fb-controls > button {
-  pointer-events: inherit;
-}
-.fb-root .fb-fx[data-controls] {
-  opacity: 0;
-  transition: opacity 0.15s ease-out;
-}
-.fb-root .fb-controls[data-reduced],
-.fb-root[data-reduced] .fb-fx[data-controls] {
-  transition: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .fb-root .fb-controls,
-  .fb-root .fb-fx[data-controls] {
-    transition: none;
-  }
-}
-
-/* The activity tray: where the chat goes, like the call's card. */
+/* The activity card: over the mascot's place (placement.ts cardPlacement), out
+   of the count on its shoulder and back into it. Above everything the stage
+   draws (the count, the effects). */
 .fb-root .fb-tray {
   position: relative;
-  z-index: 2;
+  z-index: 5;
   width: 280px;
   max-width: calc(100vw - 16px);
-  animation: fb-pop 0.16s ease-out both;
+  animation: fb-card-in var(--transition-duration-ui) var(--ease-emphasized) both;
+}
+.fb-root .fb-tray[data-closing] {
+  pointer-events: none;
+  animation: fb-card-out var(--transition-duration-micro) var(--ease-exit) both;
+}
+@keyframes fb-card-in {
+  from { opacity: 0; transform: scale(0.72); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fb-card-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(0.8); }
+}
+
+/* What waits on the person (MascotWaiting.tsx): a count on the character's
+   shoulder (every silhouette stands on the same point of its box), grown with
+   it. A request that arrives is said in words over the head, the count at
+   their end; then the words go and the count comes down to the shoulder.
+   Transform and opacity only: the words have their own box behind the count. */
+.fb-root .fb-badge-holder {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  transition: transform var(--transition-duration-micro) var(--ease-out-quint);
+}
+@media (hover: hover) {
+  .fb-root .fb-stage[data-hover] .fb-badge-holder {
+    transform: scale(var(--fb-grow));
+  }
+}
+.fb-root .fb-badge {
+  position: absolute;
+  top: 28px;
+  right: 22px;
+  height: 22px;
+  min-width: 22px;
+  padding: 0;
+  border: 2px solid var(--color-elevated);
+  border-radius: 999px;
+  background: var(--color-warning);
+  color: var(--color-app);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: translate var(--transition-duration-ui) var(--ease-emphasized), opacity var(--transition-duration-micro) var(--ease-standard);
+  /* backwards only: once in, the card's opening may fade it */
+  animation: fb-badge-in var(--transition-duration-enter) var(--ease-spring-out) backwards;
+}
+.fb-root .fb-badge[data-spelled] {
+  /* the words behind it cast the shadow */
+  box-shadow: none;
+  translate: calc(30px + var(--fb-words-x, 0px)) -26px;
+}
+/* a finger-sized target around a small count */
+.fb-root .fb-badge::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 999px;
+}
+.fb-root .fb-badge[data-open] {
+  opacity: 0;
+  pointer-events: none;
+}
+.fb-root .fb-badge[data-leaving] {
+  pointer-events: none;
+  animation: fb-badge-out var(--transition-duration-micro) var(--ease-exit) both;
+}
+.fb-root .fb-badge:focus-visible,
+.fb-root .fb-bell-count:focus-visible,
+.fb-root .fb-reply-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.fb-root .fb-badge-words {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  max-width: 196px;
+  height: 22px;
+  padding: 0 20px 0 9px;
+  overflow: hidden;
+  border: 2px solid var(--color-elevated);
+  border-radius: 999px;
+  background: var(--color-warning);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+  transform: scale(0.3);
+  transform-origin: calc(100% - 11px) 50%;
+  pointer-events: none;
+  transition: transform var(--transition-duration-ui) var(--ease-emphasized), opacity var(--transition-duration-micro) var(--ease-standard);
+}
+.fb-root .fb-badge[data-spelled] .fb-badge-words {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.fb-root .fb-badge-count {
+  position: relative;
+  display: block;
+  min-width: 18px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  animation: fb-count-in var(--transition-duration-ui) var(--ease-spring-out) both;
+}
+/* the character near a screen's left edge: the count and its words open to the right */
+.fb-root.fb-left .fb-badge {
+  right: auto;
+  left: 22px;
+}
+.fb-root.fb-left .fb-badge[data-spelled] {
+  translate: calc(-30px + var(--fb-words-x, 0px)) -26px;
+}
+.fb-root.fb-left .fb-badge-words {
+  right: auto;
+  left: -2px;
+  padding: 0 9px 0 20px;
+  transform-origin: 11px 50%;
+}
+.fb-root .fb-bell-count {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--color-warning);
+  color: var(--color-app);
+}
+@keyframes fb-badge-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.3); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fb-badge-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(0.5); }
+}
+@keyframes fb-count-in {
+  from { opacity: 0; transform: translateY(-5px); }
+  to { opacity: 1; transform: none; }
 }
 .fb-root[data-reduced] .fb-tray {
   animation: none;
@@ -1504,6 +1617,42 @@ html[data-floating-bot] #root {
 }
 .fb-root .fb-reply-call {
   width: min(240px, 100%);
+  translate: var(--fb-pill-x, 0) 0;
+}
+/* pinned it holds one button more: the field keeps its room to write, and takes
+   it on the side the window holds room on */
+.fb-root .fb-reply-call:not([data-peek]) {
+  right: 0;
+  left: auto;
+  width: calc(100% + 30px);
+  transform: none;
+}
+.fb-root.fb-left .fb-reply-call:not([data-peek]) {
+  right: auto;
+  left: 0;
+}
+/* a window that fits what is drawn (Linux) has no such room */
+.fb-root.fb-fitted .fb-reply-call:not([data-peek]) {
+  width: 100%;
+}
+/* out under the pointer (#11704): from under the mascot, and back */
+.fb-root .fb-reply-call[data-peek] {
+  z-index: 3;
+  opacity: 0;
+  translate: var(--fb-pill-x, 0) -6px;
+  pointer-events: none;
+  transition: opacity var(--transition-duration-micro) var(--ease-standard), translate var(--transition-duration-ui) var(--ease-emphasized);
+}
+.fb-root .fb-reply-call[data-peek][data-pill-side="above"] {
+  translate: var(--fb-pill-x, 0) 6px;
+}
+.fb-root .fb-reply-call[data-peek][data-shown] {
+  opacity: 1;
+  translate: var(--fb-pill-x, 0) 0;
+  pointer-events: auto;
+}
+.fb-root .fb-reply-call[data-peek]:not([data-shown]) .fb-reply-pill {
+  pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .fb-root .fb-reply,
@@ -1514,14 +1663,13 @@ html[data-floating-bot] #root {
 }
 
 /* ─── asleep (sleep.ts): every character, on top of its own sleep move ──── */
-/* Dimmed a little and floating bold "z Z" beside the head, outlined so they
+/* A little darker, never see-through, and floating bold "z Z" beside the head, outlined so they
    read on any wallpaper. Under reduced motion the glyphs stand still, "z Z"
    side by side, and the character keeps its sleeping face with no bob. */
 .fb-root .fb-stage[data-asleep] .fb-body,
 .fb-root .fb-stage[data-3d][data-asleep] .fb-body {
   filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.22)) brightness(0.8) saturate(0.7);
-  opacity: 0.86;
-  transition: filter 0.6s ease-out, opacity 0.6s ease-out;
+  transition: filter 0.6s ease-out;
 }
 .fb-root .fb-stage[data-asleep] .fb-zzz {
   color: var(--color-ink, #e8eaf0);

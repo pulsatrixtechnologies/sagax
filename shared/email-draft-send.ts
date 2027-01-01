@@ -79,6 +79,8 @@ export type EmailSendStatus = "pending" | "denied" | "sending" | "handed-off" | 
 
 export interface EmailSendRequestCard {
   id: string;
+  /** Increases on each change of sender on this message, independent of the clock. */
+  senderRevision?: number;
   /** A stable key of the draft as the bot wrote it, so the card in the chat
    * finds its send again after a reload. */
   draftKey: string;

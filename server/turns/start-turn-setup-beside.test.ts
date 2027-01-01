@@ -15,7 +15,7 @@ class Stop extends Error {}
 function run(options: {
   endpoint: boolean; memoryEnabled?: boolean; agentsMounted?: boolean; compactOnly?: boolean; stoppedDuringContext?: boolean;
   /** Reach context selection (#6573) instead of stopping at the conversation read. */
-  replay?: { selectReplay: (...args: never[]) => unknown; localModel?: boolean };
+  replay?: { selectReplay: (...args: never[]) => unknown; localModel?: boolean; context?: { id: string; keep?: boolean }[]; stopped?: string[] };
 }) {
   const order: string[] = [];
   const prepareSemanticRecall = vi.fn(() => { order.push("embedding"); return new Promise<void>(() => {}); });
@@ -23,7 +23,7 @@ function run(options: {
   const host = {
     store: { taskByThread: () => undefined },
     turnTrace: () => undefined,
-    handoffs: { unread: new UnreadWords() },
+    handoffs: { unread: new UnreadWords(), withdrawnFrom: () => new Set(options.replay?.stopped) },
     cfg: {},
     autoRecallEnabled: () => true,
     semanticEmbeddingEndpoint: () => (options.endpoint ? "http://embeddings.invalid" : undefined),
@@ -45,7 +45,7 @@ function run(options: {
   (host.store as any).setTaskActivity = () => {};
   if (options.replay) {
     (host.store as any).activePath = () => [];
-    Object.assign(host, { selectReplay: options.replay.selectReplay, directContext: () => [], latestCompaction: () => undefined, DEFAULT_REBUILD_BYTES: 24_000 });
+    Object.assign(host, { selectReplay: options.replay.selectReplay, directContext: () => options.replay?.context ?? [], latestCompaction: () => undefined, DEFAULT_REBUILD_BYTES: 24_000 });
   }
   const setup = createSetupStartTurn(host as never);
   const state = {
@@ -124,4 +124,12 @@ describe("the replay of a turn on a local model server (#6573)", () => {
     expect(await done).toBe("stopped");
     expect(selectReplay).toHaveBeenCalledWith([], expect.objectContaining({ stableStart, budgetBytes: 24_000 }));
   });
+});
+
+it("excludes stopped input from replay while keeping fresh and teammate messages", async () => {
+  const selectReplay = vi.fn(() => { throw new Stop(); });
+  const context = [{ id: "old" }, { id: "report", keep: true }, { id: "fresh" }];
+  const { done } = run({ endpoint: false, replay: { selectReplay, context, stopped: ["old", "report"] } });
+  expect(await done).toBe("stopped");
+  expect(selectReplay).toHaveBeenCalledWith(context, expect.objectContaining({ excludedIds: new Set(["message-1", "old"]) }));
 });

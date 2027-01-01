@@ -252,9 +252,9 @@ export const GUIDES: Guide[] = [
     id: "pages",
     title: "Publish an app to share",
     where: "bot tool propose_page; manage in the account menu > My apps (Mes apps)",
-    keywords: "app apps application page web publier publish partager share lien link site html canevas canvas mes apps my apps",
-    text: "The bot proposes it with propose_page; the person reviews it on the card and decides whether to publish and who sees it (only them, the organization, or anyone with the link). Not available in rooms. Published apps are managed, shared or revoked in My apps, in the account menu. For named edits from a private ConnectWise page, see the page-actions guide.",
-    refs: ["tool:propose_page"],
+    keywords: "app apps application page web publier publish partager share lien link site html canevas canvas mes apps my apps dashboard tableau de bord watch monitor surveiller console consoles terminal terminals session sessions coding",
+    text: "A page or a dashboard the person asks for is a Sagax page made with propose_page, not an HTML file served or exposed from a computer unless they ask for that by name. The person reviews it on the card and decides whether to publish and who sees it (only them, the organization, or anyone with the link). Not available in rooms. Published apps are managed, shared or revoked in My apps, in the account menu. A page can refresh itself from a source: a read tool, or a read-only command that runs only on the bot's Local VM, never directly on the person's computer. A command source also needs the Approve for me or Full access level. So a page cannot carry live consoles or coding sessions of that computer: say so, then offer what the app has, list_coding_sessions and send_to_coding_session for the sessions, offer_shell_terminal for a new live terminal in the chat. For named edits from a private ConnectWise page, see the page-actions guide.",
+    refs: ["tool:propose_page", "tool:list_coding_sessions", "tool:send_to_coding_session", "tool:offer_shell_terminal", "file:server/artifacts/artifact-sources.ts"],
   },
   {
     id: "page-actions",

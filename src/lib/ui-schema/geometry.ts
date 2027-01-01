@@ -13,6 +13,7 @@ export const boxes = {
   },
   waitingActions: { done: [0, 0, 112, 28] },
   mascotPoint: { menu: [0, 0, 620, 44], mascot: [0, 44, 620, 44], label: [0, 88, 620, 44] },
+  mascotHover: { field: [0, 132, 620, 44], badge: [0, 176, 620, 44] },
   tableTools: {
     filter: [372, 6, 173, 28], csv: [549, 7, 45, 26], markdown: [598, 7, 77, 26], fullscreen: [679, 12, 19, 15],
   },

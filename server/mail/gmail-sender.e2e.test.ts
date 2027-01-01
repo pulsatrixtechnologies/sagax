@@ -101,6 +101,7 @@ it("sends from a verified Gmail alias and refuses another account's address", as
     expect(await lookup()).toMatchObject({ requestId: switched.body.requestId, from: "sales@acme.test", status: "pending" });
     const messages = (await api("GET", `/api/threads/${threadId}/messages?limit=80`)).body.messages;
     const updated = messages.find((row: any) => row.card?.requestId === switched.body.requestId).card;
+    expect(updated.emailSendRequest.senderRevision).toBe(1);
     expect(updated.subtitle).toContain("sales@acme.test");
     expect(updated.emailSendRequest.draft).toMatchObject({ ...draft, from: "sales@acme.test" });
     expect(await change(original, "ada@acme.test")).toMatchObject({ status: 409 });

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Timer } from "lucide-react";
-import { approvalSurfaceKey, followRequest, reserveApproval, reopenApproval, settleApproval, setMessageExpanded, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
+import { approvalSurfaceKey, currentRequest, followRequest, reserveApproval, reopenApproval, settleApproval, setMessageExpanded, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { approvalTimeLeft } from "@/lib/approval-expiry";
@@ -205,18 +205,19 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   const surface = fallback?.source ?? ref.current;
   // Keep the scroll target and its geometry while the reminder owns this request.
   const withdrawn = !fallback && locations.get(key)?.fallback;
-  const canAnswer = staticMarkup || Boolean(surface && locations.get(key)?.element === surface);
+  const latest = currentRequest(key, message);
+  const canAnswer = staticMarkup || Boolean(latest && surface && locations.get(key)?.element === surface);
   const reserve = () => {
     const current = fallback?.source ?? ref.current;
-    return current ? reserveApproval(key, current) : false;
+    return current && currentRequest(key, message) ? reserveApproval(key, current) : false;
   };
-  const settle = () => settleApproval(key);
+  const settle = () => { if (currentRequest(key, message)) settleApproval(key); };
   const decided = () => {
     if (!reserve()) return false;
     settle();
     return true;
   };
-  const failed = () => reopenApproval(key);
+  const failed = () => { if (currentRequest(key, message)) reopenApproval(key); };
   useLayoutEffect(() => followRequest(message, pending.threadId ?? threadId), [message, pending.threadId, threadId]);
   const [now, setNow] = useState(Date.now);
   const allowFirst = useFloatingPhoneWidth(Boolean(fallback), ref, Boolean(line));
@@ -249,7 +250,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   }, [fold?.open]);
   const deadline = message.card?.expiresAt;
   const seconds = deadline === undefined ? undefined : Math.max(0, Math.ceil((deadline - now) / 1000));
-  useApprovalSurface(ref, fallback || seconds === 0 ? [] : [key], false);
+  useApprovalSurface(ref, !latest || fallback || seconds === 0 ? [] : [key], false);
   useEffect(() => {
     if (deadline === undefined || seconds === 0) return;
     // a delay read in days changes at most once a minute here

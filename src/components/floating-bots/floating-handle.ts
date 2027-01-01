@@ -56,6 +56,7 @@ export function handleFloatingEvent(botId: string, event: FloatingEvent, deps: F
     runMascotCallEvent(botId, event.action, event, callDeps(botId));
     return;
   }
+  if (event.type === "menu" && event.id === "activity") event = { type: "tray", open: trayFor !== botId };
   if (event.type === "tray") {
     // the tray opens where the chat goes: one or the other
     if (event.open) patch(botId, { open: false });
@@ -89,9 +90,9 @@ export function handleFloatingEvent(botId: string, event: FloatingEvent, deps: F
   if ((event.type === "click" && !session.open) || (event.type === "menu" && event.id === "balloon" && !session.open)) setTrayFor((current) => (current === botId ? null : current));
   switch (event.type) {
     case "point":
-      // asked at the press: where pointing cannot start now, the press opens the balloon as before
+      // asked at the press: where pointing cannot start now, the press opens the prompt field, as a click does
       if (window.ogb?.quickBar?.pointing?.()) startPointing();
-      else patch(botId, { open: !session.open });
+      else handleFloatingEvent(botId, { type: "click" }, deps);
       break;
     case "click":
       patch(botId, { open: !session.open });

@@ -79,6 +79,15 @@ export function buildPeerOutcomeDeps({
 
 export function buildHandoffs({ Handoffs, store, isContextMessage }: Record<string, any>) {
   const handoffs = new Handoffs({
+    withdrawn: threadId => {
+      const owner = store.botByThread(threadId);
+      return owner && store.taskByThread(owner.id, threadId)?.withdrawnIds;
+    },
+    saveWithdrawn: (threadId, ids) => store.setWithdrawnIds(threadId, ids),
+    personInput: (threadId, id) => {
+      const message = store.messageById(threadId, id);
+      return message?.role === "user" && !message.peerAsk && !message.teamNote && !message.from?.botId && !message.roomRequest;
+    },
     order: (threadId) => store.activePath(threadId).filter(isContextMessage).map((m) => m.id),
     read: (botId, threadId, instanceId) => store.taskByThread(botId, threadId)?.handedMessages?.[instanceId],
     write: (botId, threadId, instanceId, state) => store.setHandedMessages(botId, threadId, instanceId, state),

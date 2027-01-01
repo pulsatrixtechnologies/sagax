@@ -172,18 +172,19 @@ describe("the floating approval in the grok layout", () => {
     const email = (id: string, from: string) => ({
       id, draftKey: "draft", draft: { from, to: ["cleo@example.org"], cc: [], bcc: [], subject: "Notes", body: "Hello" }, connector: { kind: "bot", id: "mail", label: "mail" },
     });
-    ask({ requestId: "first", emailSendRequest: email("first", "ada@example.org") });
+    ask({ requestId: "first", emailSendRequest: { ...email("first", "ada@example.org"), at: 20 } });
     expect(approvalSurfaceKey(shown.message, "report-thread")).toBe(approvalSurfaceKey({ ...shown.message, card: { ...shown.message.card, requestId: "second" } } as Message, "report-thread"));
     await mount();
     const card = floating()!;
     const gone = vi.fn();
     const watch = new MutationObserver(gone);
     watch.observe(card.parentElement!, { childList: true });
-    ask({ requestId: "second", emailSendRequest: email("second", "ben@example.org") });
+    ask({ requestId: "second", emailSendRequest: { ...email("second", "ben@example.org"), at: 10, senderRevision: 1 } });
     await mount();
     watch.disconnect();
     expect(floating()).toBe(card);
     expect(gone).not.toHaveBeenCalled();
+    expect(card.querySelector("[data-decision=deny]")).not.toBeNull();
     // any other kind of request is a new card under a new id
     ask({ requestId: "third" });
     expect(approvalSurfaceKey(shown.message, "report-thread")).toContain("third");

@@ -1,3 +1,5 @@
+import en from "../../src/locales/en.json" with { type: "json" };
+import fr from "../../src/locales/fr.json" with { type: "json" };
 import type { Store } from "../store.ts";
 import type { SectionChannels } from "../rooms/section-channels.ts";
 import type { RemoteHostTeams } from "../remote-support/remote-host-teams.ts";
@@ -18,7 +20,7 @@ type Move = { from: string; to: string; id?: string };
 /** The sidebar and department plans change the same records. Hold live events
  * until the whole batch (including preferences or recovery) has settled. */
 export function renameOwnerTeams(deps: OwnerTeamStores, owner: string, moves: Move[],
-  proposing?: ProposingTurn, save?: () => void): string | undefined {
+  proposing?: ProposingTurn, save?: () => void, french = false): string | undefined {
   const undo: Array<{ move: Move; restore: () => void }> = [];
   const events = new Set<() => void>();
   const defer = (notify: () => void) => events.add(notify);
@@ -53,9 +55,12 @@ export function renameOwnerTeams(deps: OwnerTeamStores, owner: string, moves: Mo
     const failed = new Set<string>();
     for (const { move, restore } of undo.reverse()) {
       try { restore(); }
-      catch { failed.add(JSON.stringify(move.to) + " to " + JSON.stringify(move.from)); }
+      catch { failed.add(JSON.stringify(move.to) + " → " + JSON.stringify(move.from)); }
     }
-    if (failed.size) throw new Error(`${(error as Error).message}. Some names may have changed. Could not restore ${[...failed].join(", ")}.`, { cause: error });
+    if (failed.size) {
+      const warning = (french ? fr : en)["approval.departments.restoreFailed"].replace("{names}", () => [...failed].join(", "));
+      throw new Error(`${(error as Error).message}. ${warning}`, { cause: error });
+    }
     if (refusal) return refusal;
     throw error;
   } finally {

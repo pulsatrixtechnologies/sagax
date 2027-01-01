@@ -13,7 +13,7 @@ export interface Departments {
   read(chief: BotRecord): DepartmentState;
   hasOtherMembers?(chief: BotRecord, name: string): boolean;
   settled?(plan: DepartmentPlan): void;
-  write(chief: BotRecord, next: DepartmentState, renames: DepartmentPlan["renameTeams"], proposing?: ProposingTurn): void;
+  write(chief: BotRecord, next: DepartmentState, renames: DepartmentPlan["renameTeams"], proposing?: ProposingTurn, french?: boolean): void;
 }
 
 /** #2045: display names this person already holds (bots, rooms, section channels).
@@ -106,7 +106,7 @@ export function createDepartmentAdapter(deps: OwnerTeamStores & {
         tree, collapsed: collapsed ? parseStringList(collapsed) : undefined, order,
       };
     },
-    write(chief, next, renames, proposing) {
+    write(chief, next, renames, proposing, french) {
       const owner = deps.owner(chief);
       const personal = { sections: next.rows.map(({ name, items }) => ({ name, items })) };
       const order = JSON.stringify(next.order);
@@ -122,14 +122,15 @@ export function createDepartmentAdapter(deps: OwnerTeamStores & {
         // A detached folder can rejoin a team. Undo of that join moves
         // only the folder back, even though its current name now matches.
         if (!expected && (id || !teams.has(from))) return [];
-        if (id !== expected || teams.has(to)) throw new Error(en["approval.departments.changed"]);
+        if (id !== expected) throw new Error(en["approval.departments.changed"]);
+        if (teams.has(to)) throw new Error(en["approval.departments.nameTaken"]);
         return [{ from, to, id }];
       });
       const error = renameOwnerTeams(deps, owner, moves, proposing, () => {
         preferences.merge(owner, {
           ...layout, [PERSONAL_SECTIONS_KEY]: serializePersonalSections(personal), [SIDEBAR_SECTION_ORDER_KEY]: order,
         }, []);
-      });
+      }, french);
       if (error) throw new Error(error.startsWith("Stop this team") ? en["approval.departments.busy"] : error);
     },
   };

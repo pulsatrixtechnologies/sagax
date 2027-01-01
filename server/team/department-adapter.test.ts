@@ -204,7 +204,7 @@ it("renames only the owner's team with its folder and reverses both on undo", ()
   expect(chief.section).toBe("Work");
 
   channels.ensure("Studio", owner);
-  expect(() => adapter.write(chief, next, plan.renameTeams)).toThrow(en["approval.departments.changed"]);
+  expect(() => adapter.write(chief, next, plan.renameTeams)).toThrow("Another team already uses this name.");
   expect(chief.section).toBe("Work");
   expect(adapter.read(chief).rows).toEqual(before.rows);
 });
@@ -274,8 +274,8 @@ it("moves only the owner's placements and published record before a single saved
   expect(readPublishedTeam(team.id)?.packageId).toBe("demo");
 });
 
-it("continues rollback after a failed reversal and reports the remaining name", () => {
-  const { channels, owner, preferences, apply, chief } = organization();
+it.each([false, true])("continues rollback and reports the remaining name (French %s)", french => {
+  const { channels, owner, preferences, adapter, read, chief } = organization();
   const ops = channels.ensure("Ops", owner);
   const folder = { sections: ["Work", "Ops"].map(name => ({ name, items: [] })) };
   preferences.merge(owner, { [PERSONAL_SECTIONS_KEY]: JSON.stringify(folder) }, []);
@@ -285,7 +285,10 @@ it("continues rollback after a failed reversal and reports the remaining name", 
     return rename(id, name);
   });
   vi.spyOn(preferences, "merge").mockImplementationOnce(() => { throw new Error("preferences failed"); });
-  expect(() => apply([...plan.renameTeams, { from: "Ops", to: "Desk" }])).toThrow(/preferences failed.*Desk.*Ops/);
+  const renameTeams = [...plan.renameTeams, { from: "Ops", to: "Desk" }];
+  const next = projectDepartments(read(), { renameTeams, deleteEmptyTeams: [], sectionOrder: [], revision: "" }, fail);
+  expect(() => adapter.write(chief, next, renameTeams, undefined, french)).toThrow(
+    french ? /preferences failed.*Impossible de rétablir.*Desk.*Ops/ : /preferences failed.*Could not restore.*Desk.*Ops/);
   expect(channels.byNameForOwner("Work", owner)).toBeTruthy();
   expect(chief.section).toBe("Work");
   expect(channels.byNameForOwner("Desk", owner)?.id).toBe(ops.id);

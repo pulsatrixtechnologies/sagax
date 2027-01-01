@@ -924,7 +924,7 @@ describe("department review", () => {
     let rows = [{ name: "Work", items: ["bot:Ada"] }, { name: "Empty", items: [] }, { name: "Design", items: [] }];
     const departments = {
       read: () => ({ rows }),
-      write: vi.fn((_chief: BotRecord, next: { rows: typeof rows }, _renames?: unknown, _proposing?: unknown) => { rows = next.rows; }),
+      write: vi.fn((_chief: BotRecord, next: { rows: typeof rows }, _renames?: unknown, _proposing?: unknown, _french?: boolean) => { rows = next.rows; }),
     };
     const h = harness(undefined, { departments, french: () => french });
     const propose = (input: unknown = plan) => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: input });
@@ -943,6 +943,7 @@ describe("department review", () => {
     h.autoApply.mockReturnValue(true);
     await h.service.submit({ botId: h.chief.id, threadId: h.chief.threadId, plan });
     expect(h.messages[0].card?.title).toBe("Départements réorganisés");
+    expect(h.departments.write.mock.lastCall?.[4]).toBe(true);
   });
   it("reviews all three edits once and restores the original departments on undo", async () => {
     const h = setup();
@@ -958,6 +959,33 @@ describe("department review", () => {
     const undo = h.propose({ reason: "Restore", undoDepartments: true });
     expect((await h.resolve(undo.requestId))?.result.state).toBe("applied");
     expect(h.rows()).toEqual(before);
+  });
+  it.each([
+    ["rename", { reason: "Rename", renameTeams: plan.renameTeams }],
+    ["order only", { reason: "Sort", sectionOrder: ["Design", "Work", "Empty"] }],
+  ] as const)("restores a released %s receipt when another folder now exposes its team", async (_, change) => {
+    const h = setup();
+    const original = structuredClone(h.rows());
+    expect((await h.resolve(h.propose(change).requestId))?.result.state).toBe("applied");
+    // The released adapter read just the folders. After restart it also sees team ids.
+    Object.assign(h.rows().find(row => row.name === "Design")!, { teamId: "design" });
+    const undo = h.propose({ reason: "Restore", undoDepartments: true });
+    expect((await h.resolve(undo.requestId))?.result.state).toBe("applied");
+    expect(h.rows()).toEqual(original);
+  });
+  it("rejects a current undo after a team is replaced under the same name", async () => {
+    const h = setup();
+    Object.assign(h.rows()[2]!, { teamId: "original" });
+    await h.resolve(h.propose().requestId);
+    Object.assign(h.rows()[0]!, { teamId: "replacement" });
+    expect(() => h.propose({ reason: "Restore", undoDepartments: true })).toThrow("No unchanged department plan to undo");
+  });
+  it.each([false, true])("checks a pending card across an update (folder edited %s)", async edited => {
+    const h = setup();
+    const card = h.propose();
+    Object.assign(h.rows()[2]!, { teamId: "design" });
+    if (edited) h.rows()[2]!.items.push("bot:New");
+    expect((await h.resolve(card.requestId))?.result.state).toBe(edited ? "cancelled" : "applied");
   });
   it("says on the undo card which departments come back, without a second Cancel", async () => {
     for (const french of [false, true]) {
@@ -1039,7 +1067,7 @@ describe("department review", () => {
     await submit({ reason: "Restore", undoDepartments: true });
     expect(h.departments.write.mock.lastCall?.[3]).toBeUndefined();
   });
-  it.each(["approval.departments.busy", "approval.departments.roomBusy", "approval.departments.full"] as const)("gives %s a code the card can translate", async (key) => {
+  it.each(["approval.departments.nameTaken", "approval.departments.busy", "approval.departments.roomBusy", "approval.departments.full"] as const)("gives %s a code the card can translate", async (key) => {
     const h = setup(true);
     h.autoApply.mockReturnValue(true);
     expect(en[key]).toBeTruthy();

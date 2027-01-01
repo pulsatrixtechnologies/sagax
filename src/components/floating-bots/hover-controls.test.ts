@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { MascotHoverControls } from "./MascotControls";
 import { hotkeyAction, type HotkeyContext } from "./hotkey";
 import type { FloatingEvent } from "./protocol";
-import { DRAG_SLOP, HOVER_IN_MS, HOVER_OUT_MS, hoverControlsShown, isDrag, mascotClick } from "./hover-controls";
+import { DRAG_SLOP, grownPoint, grownUnderPointer, HOVER_GROWTH, HOVER_IN_MS, HOVER_OUT_MS, hoverControlsShown, isDrag, mascotClick } from "./hover-controls";
 
 describe("hoverControlsShown", () => {
   it("shows HOVER_IN_MS after the pointer arrives, not before", () => {
@@ -33,6 +33,33 @@ describe("hoverControlsShown", () => {
 
   it("a clock that went back counts as no time", () => {
     expect(hoverControlsShown({ over: true, since: 1000, now: 900, shown: false, blocked: false })).toEqual({ shown: false, recheckIn: HOVER_IN_MS });
+  });
+});
+
+describe("the character under the pointer", () => {
+  const standing = { over: true, away: false, character: "owl", activity: "idle" };
+
+  it("is grown while the pointer is over it, and only then", () => {
+    expect(grownUnderPointer(standing)).toBe(true);
+    expect(grownUnderPointer({ ...standing, over: false })).toBe(false);
+    expect(grownUnderPointer({ ...standing, away: true })).toBe(false);
+  });
+
+  it("does the one move that crosses its stage at its own size", () => {
+    expect(grownUnderPointer({ ...standing, character: "ogre", activity: "dance" })).toBe(false);
+    expect(grownUnderPointer({ ...standing, character: "ogre", activity: "wave" })).toBe(true);
+    expect(grownUnderPointer({ ...standing, character: "owl", activity: "dance" })).toBe(true);
+  });
+
+  it("finds a point of its outline at rest where the growth moved it, whatever the step of the transition", () => {
+    const rest = { left: 100, top: 200, width: 120, height: 120 };
+    expect(grownPoint({ x: 130, y: 210 }, rest, 120)).toEqual({ x: 130, y: 210 });
+    const side = 120 * HOVER_GROWTH;
+    const grown = { left: 160 - side / 2, top: 260 - side / 2, width: side, height: side };
+    const tip = grownPoint({ x: 130, y: 210 }, grown, 120);
+    expect(tip.x).toBeCloseTo(160 - 30 * HOVER_GROWTH);
+    expect(tip.y).toBeCloseTo(260 - 50 * HOVER_GROWTH);
+    expect(grownPoint({ x: 160, y: 260 }, grown, 120)).toEqual({ x: 160, y: 260 });
   });
 });
 

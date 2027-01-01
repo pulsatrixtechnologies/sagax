@@ -1,5 +1,6 @@
 // Card payload types of the client store (split out of model.ts).
 
+import type { WaitingItem } from "../../../shared/waiting-items";
 import type { CardAnswerer } from "../../../shared/wire";
 import type { QuestionRequestCardData } from "../../../shared/ask-question";
 import type { ProfileRequestCardData } from "../../../shared/profile-request";
@@ -8,6 +9,16 @@ import type { RulesChangeRequestCardData } from "../../../shared/rules-change-re
 import type { RuleRequestCardData } from "../../../shared/rule-request";
 import type { RoutineRequestCardData } from "../../../shared/routine-request";
 import type { SkillRequestCardData } from "../../../shared/skill-request";
+
+export type WaitingRequest = Pick<WaitingItem, "threadId" | "messageId">;
+
+export type ChoiceAction =
+  | { type: "waitingRequests"; botId: string; items: WaitingItem[] }
+  /** #4489: a button choice was taken. The working line comes on now. */
+  | { type: "choiceContinuing"; botId: string; threadId?: string }
+  /** #4489: a decideRequest with `settle` / `resumes` did not reach the
+   * server: `settle` puts the card back, and the turn waits again. */
+  | { type: "decideFailed"; threadId: string; requestId: string; settle?: Partial<OptionCardData>; resumes?: boolean };
 
 export interface OptionCardData {
   mascotProposal?: import("../../../shared/mascot-proposal").MascotProposal;

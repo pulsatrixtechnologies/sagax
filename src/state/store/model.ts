@@ -50,7 +50,6 @@ import type { OnboardingStatus } from "@/lib/onboarding";
 import { type ThreadPage } from "@/lib/thread-page-cache";
 import type { PluginsPage, PluginsPageRequest } from "./plugins-page";
 import { INITIAL_PROFILE_VIEW, type ProfileAction, type ProfileViewState } from "./profile-view";
-import type { ChoiceAction, WaitingRequest } from "./choice-continuing";
 import type { SendAction, SendGroupAction } from "./send-actions";
 
 export const MAX_ROUTINE_RUNS = 2_000;
@@ -80,7 +79,7 @@ export type RoutineRunCardReport = { text: string; at: number };
 
 export type { OptionCardData, SecretRequestCardData } from "./model-cards";
 export type { PluginsPage, PluginsPageRequest } from "./plugins-page";
-import type { OptionCardData, SecretRequestCardData } from "./model-cards";
+import type { ChoiceAction, OptionCardData, SecretRequestCardData, WaitingRequest } from "./model-cards";
 
 export interface Message extends Pick<import("../../../shared/wire").WireMessage, "peerPost" | "widget" | "app" | "routineToggle" | "pagePublish" | "artifactCard" | "requested" | "finalCapture" | "outbound" | "dataContext" | "roster" | "signIn" | "relayVia" | "webhookPost" | "relayOf" | "relayTrace" | "relayAsk" | "relayGroup" | "recordText" | "attachmentDelivery" | "chatPost" | "followUpSuggestions" | "memoryLean" | "turnSucceeded"> {
   id: string;

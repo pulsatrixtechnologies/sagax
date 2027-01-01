@@ -2,19 +2,8 @@
 // activity the server sets once the answer is in (request.resolved).
 // Set here so the working line shows at the click, not on the next frame.
 import type { WaitingItem } from "../../../shared/waiting-items";
-import type { OptionCardData } from "./model-cards";
 import type { AppState, Bot } from "./model";
 import { updateBot, withMascotMotion } from "./model";
-
-export type WaitingRequest = Pick<WaitingItem, "threadId" | "messageId">;
-
-export type ChoiceAction =
-  | { type: "waitingRequests"; botId: string; items: WaitingItem[] }
-  /** #4489: a button choice was taken. The working line comes on now. */
-  | { type: "choiceContinuing"; botId: string; threadId?: string }
-  /** #4489: a decideRequest with `settle` / `resumes` did not reach the
-   * server: `settle` puts the card back, and the turn waits again. */
-  | { type: "decideFailed"; threadId: string; requestId: string; settle?: Partial<OptionCardData>; resumes?: boolean };
 
 export function rememberWaitingRequests(state: AppState, botId: string, items: WaitingItem[]): AppState {
   const waitingRequests = items

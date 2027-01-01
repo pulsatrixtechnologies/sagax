@@ -386,6 +386,7 @@ describe("Settings split: the approval rules fold under a summary (#2080)", () =
     await act(async () => { view.click(); });
     expect(host.querySelector("[data-my-rules-list]")).toBeTruthy();
     expect(rows()).toHaveLength(23);
+    expect(host.querySelector("[data-my-rule-row] > div")?.classList.contains("max-sm:col-span-full")).toBe(true);
     expect(rows()[0]).toContain("Rule 01");
     expect(host.querySelector('[data-filter-chips]')).toBeTruthy();
     const deny = host.querySelector<HTMLButtonElement>('[data-filter-chip="deny"]')!;

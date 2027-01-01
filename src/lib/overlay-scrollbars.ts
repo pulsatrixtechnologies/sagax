@@ -190,15 +190,22 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
   function measureTrack(el: Element) {
     const target = host(el);
     const style = win!.getComputedStyle(el);
+    const table = el.hasAttribute("data-table-scroll");
+    const pane = table ? el.closest("[data-transcript-viewport]") : null;
+    const viewport = pane && win!.getComputedStyle(pane);
     // Rectangles and the pointer are in window pixels, the thumb's own style in
     // the pixels of a page the text size zooms (#11362). A browser that does not
     // report the zoom also leaves it out of its rectangles.
     const zoom = target.currentCSSZoom ?? 1;
+    const px = (length: string) => (parseFloat(length) || 0) * zoom;
     return {
-      zoom, target, layer: String(scrollerLayer(el, target, win!)),
+      zoom, pane,
+      insetTop: viewport ? px(viewport.scrollPaddingTop) : 0,
+      insetBottom: viewport ? px(viewport.scrollPaddingBottom) : 0,
+      target, layer: String(scrollerLayer(el, target, win!)),
       ink: style.getPropertyValue("--color-ink").trim(),
-      top: (parseFloat(style.getPropertyValue("--glass-top")) || 0) * zoom,
-      bottom: (parseFloat(style.getPropertyValue("--glass-bottom")) || 0) * zoom,
+      top: px(table ? style.scrollPaddingTop : style.getPropertyValue("--glass-top")),
+      bottom: px(style.getPropertyValue("--glass-bottom")),
       rtl: style.direction === "rtl", y: scrollsOn(style, "y"), x: scrollsOn(style, "x"),
     };
   }
@@ -218,14 +225,19 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     const [inset, hit, corner] = [INSET_PX * zoom, HIT_PX * zoom, 8 * zoom];
     // A sibling can move the scroller without triggering ResizeObserver.
     const rect = el.getBoundingClientRect();
-    const x = info.x && overflows(el, "x");
+    // A fixed thumb escapes the transcript's clipping. Follow the visible
+    // part of a message table as it moves behind the header or composer.
+    const pane = info.pane?.getBoundingClientRect();
+    const start = Math.max(rect.top + top, pane ? pane.top + info.insetTop : rect.top);
+    const end = Math.min(rect.bottom, pane ? pane.bottom - info.insetBottom : rect.bottom);
+    const x = info.x && (!pane || end - start >= hit + inset) && overflows(el, "x");
     const y = info.y && overflows(el, "y");
     return {
       ...info,
-      y: { visible: y, length: rect.height - top - bottom - inset * 2 - (x ? corner : 0),
-        start: rect.top + top + inset, cross: rtl ? rect.left + inset : rect.right - inset - hit },
+      y: { visible: y, length: end - start - bottom - inset * 2 - (x ? corner : 0),
+        start: start + inset, cross: rtl ? rect.left + inset : rect.right - inset - hit },
       x: { visible: x, length: rect.width - inset * 2 - (y ? corner : 0),
-        start: rect.left + inset, cross: rect.bottom - inset - hit },
+        start: rect.left + inset, cross: end - inset - hit },
     };
   }
 

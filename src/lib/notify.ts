@@ -9,6 +9,7 @@ import {
   notificationGroupKey,
   type NotificationTypeSettings,
 } from "./native-notification-payload";
+import { t } from "./i18n";
 import { bannerDeny, canDenyFromBanner } from "./approval-appearance";
 import { attentionSettings } from "./notification-preferences";
 import { notificationSoundPlan, playNotificationSound, toneReady } from "./notification-sound";
@@ -175,6 +176,19 @@ export function listenForBannerDenials(deny: (target: NotificationTarget) => voi
     pendingClicks.take(id);
     clearPendingForTarget(target);
     deny(target);
+  });
+}
+
+/** A failed action can belong to a hidden account. Keep the same click
+ * destination without repeating the request or offering another decision. */
+export function notifyDenyFailure(target: NotificationTarget) {
+  if (bannerDeny.get() !== "on") return;
+  presentNotification({
+    target,
+    title: "Sagax",
+    body: t("approval.bannerDenyFailed"),
+    attention: { sound: false, persistent: attentionSettings().persistent, bounce: null, flash: false },
+    open: () => openByTarget?.(target),
   });
 }
 

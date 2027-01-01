@@ -185,6 +185,8 @@ describe.each([undefined, "on", "off"])("waiting questions with docking %s (#111
     await render([person, question({ answered: "answer", answeredText: "Alerts" })]);
     expect(pinned()).toBeNull();
     const settled = transcript().querySelector('[data-ask-card="settled"]')!;
+    const { chatBubbleWidthClasses } = await import("@/lib/chat-bubble-width");
+    expect(settled.className).toContain(chatBubbleWidthClasses().fit);
     expect(settled.textContent).toContain("Alerts");
     expect(settled.textContent).not.toContain("Billing");
     expect(settled.querySelector("button")).toBeNull();
@@ -193,7 +195,7 @@ describe.each([undefined, "on", "off"])("waiting questions with docking %s (#111
 
 describe("an ask that waits is drawn once (#3681)", () => {
   beforeEach(() => { localStorage.setItem("sagax.dockQuestions.v1", "on"); });
-  it("sizes only the pinned question as a bubble and keeps the full approval command (#9892)", async () => {
+  it("keeps the docked question at composer width and the full approval command (#11220)", async () => {
     const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
     const { chatBubbleWidthClasses } = await import("@/lib/chat-bubble-width");
     interfaceLayoutChoice.set("grok");
@@ -208,7 +210,7 @@ describe("an ask that waits is drawn once (#3681)", () => {
       expect(document.querySelectorAll("[data-approval-actions]")).toHaveLength(1);
       act(() => document.querySelector<HTMLElement>("[data-approval-sheet]")!.click());
       expect(document.querySelector("[data-approval-sheet]")).toBeNull();
-      expect(pinned()?.className).toContain(chatBubbleWidthClasses().fit);
+      expect(pinned()?.className).not.toContain(chatBubbleWidthClasses().fit);
     } finally {
       act(() => interfaceLayoutChoice.set("sagax"));
     }

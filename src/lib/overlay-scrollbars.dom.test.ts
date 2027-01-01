@@ -61,6 +61,33 @@ describe("installOverlayScrollbars", () => {
   const wheel = () => scroller.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 40 }));
   const scroll = () => scroller.dispatchEvent(new Event("scroll"));
 
+  it.each([1, 1.25])("keeps table thumbs between sticky titles and the composer, page zoom %s (#11363, #11362)", (zoom) => {
+    Object.defineProperty(document.body, "currentCSSZoom", { configurable: true, value: zoom });
+    const pane = document.createElement("div");
+    pane.dataset.transcriptViewport = "";
+    pane.style.scrollPaddingBottom = "24px";
+    pane.getBoundingClientRect = scroller.getBoundingClientRect;
+    document.body.append(pane);
+    pane.append(scroller);
+    try {
+      scroller.dataset.tableScroll = "";
+      scroller.style.scrollPaddingTop = "20px";
+      scroller.style.overflowX = "auto";
+      Object.defineProperties(scroller, { scrollWidth: { value: 900 }, clientWidth: { value: 300 } });
+      wheel();
+      scroll();
+      vi.advanceTimersByTime(20);
+      const thumb = (axis: string) => document.querySelector<HTMLElement>(`[data-overlay-scrollbar-part="${axis}"]`)!;
+      expect.soft(thumb("y").style.top).toBe("22px");
+      // The pane ends at 100 window pixels: 24 for the composer and 12 for the thumb above it, zoomed.
+      expect.soft(parseFloat(thumb("x").style.top)).toBeCloseTo(100 / zoom - 36);
+      expect(thumb("x").dataset.visible).toBe("true");
+    } finally {
+      delete (document.body as { currentCSSZoom?: number }).currentCSSZoom;
+      pane.remove();
+    }
+  });
+
   it("shares one track measurement across axes and successive scroll frames", () => {
     scroller.style.overflowX = "auto";
     Object.defineProperties(scroller, { scrollWidth: { value: 900 }, clientWidth: { value: 300 } });

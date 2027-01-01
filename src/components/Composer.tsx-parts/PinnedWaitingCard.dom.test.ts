@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createPinnedHold, PinnedHoldContext } from "@/lib/pinned-waiting";
 import { mockApprovalGeometry } from "@/testing/approval-geometry";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { loadLocale } from "@/lib/i18n";
 import { getUiLayout, setUiLayout } from "@/lib/ui-layout/preference";
 import type { Bot, Message } from "@/state/store";
@@ -152,6 +153,18 @@ describe("the pinned waiting card (#3214)", () => {
       questionRequest: { version: 1, questions: [{ question: "Room", kind: "text", options: [] }] } })]);
     expect(card()?.textContent?.match(/Room finder/g)).toHaveLength(1);
     expect(card()?.textContent).not.toContain("Orla");
+  });
+
+  it("lets a docked Grok question stretch across the composer (#11220)", async () => {
+    const previous = interfaceLayoutChoice.get();
+    try {
+      interfaceLayoutChoice.set("grok");
+      await render([], [ask("q1", 1, "Continue?")]);
+      expect(card()?.getAttribute("data-pinned-waiting")).toBe("open");
+      expect(card()?.classList.contains("w-fit")).toBe(false);
+    } finally {
+      act(() => interfaceLayoutChoice.set(previous));
+    }
   });
 
   it("draws the open question, names who waits, and stays while the transcript scrolls", async () => {

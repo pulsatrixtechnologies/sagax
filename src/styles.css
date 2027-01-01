@@ -3095,10 +3095,20 @@
   --color-hairline: var(--color-sidebar-hairline);
   --color-raised: var(--color-sidebar-hover);
   --color-raised-hover: var(--color-sidebar-selected);
+  /* Keep the primary pill opaque on hover over the navy band. */
+  & [data-projects-new].ui-button-primary {
+    background: var(--color-sidebar-ink);
+    color: var(--color-sidebar);
+  }
   /* the round controls and the pill on the navy band (#4163) */
   --circle-fill: var(--sidebar-circle-fill);
   --circle-ring: var(--sidebar-circle-ring);
   --circle-glyph: var(--sidebar-circle-glyph);
+}
+/* Grok's light page uses dark ink for the pill. The usual 60% fill
+   drops its light label below 4.5:1 on hover. */
+[data-skin="pulsatrix-light"][data-interface-layout="grok"] [data-projects-new].ui-button-primary:enabled:hover {
+  background: color-mix(in srgb, var(--color-ink) 80%, transparent);
 }
 /* The chat header's top fade (ChatEdgeFade) belongs to skins where the
    header floats over the transcript. Here the header is the flat navy band,

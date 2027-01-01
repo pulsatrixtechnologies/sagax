@@ -107,6 +107,11 @@ export function handleFloatingEvent(botId: string, event: FloatingEvent, deps: F
     case "menu": {
       if (event.id === "call") runMascotCallEvent(botId, currentCall() === botId ? "end" : "start", {}, callDeps(botId));
       else if (event.id === "open") openInApp();
+      // the same start as the composer's own row: the Quick bar opens on this bot and points
+      else if (event.id === "point") {
+        patch(botId, { open: false });
+        window.ogb?.quickBar?.point?.(botId);
+      }
       else if (event.id === "balloon") patch(botId, { open: !session.open });
       else if (event.id === "dock") unfloatBot(botId);
       else if (event.id === "snooze") {

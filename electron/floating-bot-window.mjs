@@ -410,13 +410,16 @@ function menuItems(value, depth = 0) {
 /**
  * The native menu's template for the snapshot's items: separators, checks,
  * greyed items and one level of submenus. `choose` gets the item's id.
+ * `pointKey` is the key that starts pointing now: shown on its row, never
+ * taken here (the Quick bar holds it).
  */
-export function menuTemplate(items, choose) {
+export function menuTemplate(items, choose, pointKey = null) {
   return items.map((item) => {
     if (item.type === "separator") return { type: "separator" };
     if (item.items) return { label: item.label, ...(item.enabled === false ? { enabled: false } : {}), submenu: menuTemplate(item.items, choose) };
     return {
       label: item.label,
+      ...(item.id === "point" && pointKey ? { accelerator: pointKey, registerAccelerator: false } : {}),
       ...(typeof item.checked === "boolean" ? { type: "checkbox", checked: item.checked } : {}),
       ...(item.enabled === false ? { enabled: false } : {}),
       click: () => choose(item.id),
@@ -756,6 +759,7 @@ export function savedSpotFor(positions, displaySpots, botId, displays) {
  * @param {(event: any) => boolean} [deps.isTrustedMain]  the sender is this app's own UI (local, or bundled on an organization server)
  * @param {() => Promise<unknown>} [deps.whenReady]  resolves once Electron's app is ready (the screen module needs it)
  * @param {typeof import("electron").Menu} [deps.Menu]  native right-click menu (required for the mascot's menu to pop)
+ * @param {() => ({ shortcut: string | null } | null)} [deps.pointing]  whether pointing at the screen can start now, and its key
  * @param {() => void} [deps.focusMain]     bring the app window forward ("Open in the app")
  * @param {() => (import("electron").Session | null)} [deps.session]  the session for the page (server mode without a local server)
  * @param {string} [deps.platform]          process.platform by default
@@ -1266,7 +1270,9 @@ export function createFloatingBotWindows(deps) {
     // a right click (or a long press) on the mascot: its menu, natively, right at the pointer
     "floating-bots:menu": (event, at) => {
       const found = senderFloat(event);
-      const items = found?.entry.snapshot?.menu ?? [];
+      // asked as the menu opens: a row that could not start pointing now is left out
+      const pointing = deps.pointing?.() ?? null;
+      const items = (found?.entry.snapshot?.menu ?? []).filter((item) => item.id !== "point" || pointing);
       if (!found || !items.length) return;
       if (!deps.Menu) {
         note("right-click menu skipped: Menu was not given");
@@ -1299,7 +1305,7 @@ export function createFloatingBotWindows(deps) {
         const botId = idOf(entry);
         if (botId) notifyMain("floating-bots:event", { botId, event: { type: "menu", id } });
       };
-      const menu = deps.Menu.buildFromTemplate(menuTemplate(items, choose));
+      const menu = deps.Menu.buildFromTemplate(menuTemplate(items, choose, pointing?.shortcut));
       menu.popup({ window: win, x: point.x, y: point.y });
     },
     // the call's levels, many times a second: straight to that bot's window, never kept

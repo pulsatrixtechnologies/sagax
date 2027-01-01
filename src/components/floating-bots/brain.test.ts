@@ -114,6 +114,17 @@ describe("floating bot brain: poses and balloons", () => {
     expect(menu.find((item) => item.id === "options")!.items!.map((item) => item.id)).toEqual(["top", "fly", "lively"]);
   });
 
+  it("puts Point and chat first where the desktop app can point, then the call, and loses nothing (#11705)", () => {
+    const labelled = { ...full, menuPoint: "menuPoint" };
+    const menu = (point: boolean, open = false) => floatingMenu(labelled, { ...newFloatingSession(), open }, true, true, { call: "start", bots, moves, point }, "bot_a");
+    const ids = (items: FloatingMenuItem[]) => items.map((item) => item.type === "separator" ? "-" : item.id);
+    expect(ids(menu(true))).toEqual(["point", "call", "-", "balloon", "switch", "moves", "-", "snooze", "dock", "-", "options", "settings", "open"]);
+    // every action of the menu without it is still there, under the same id
+    expect(ids(menu(true)).filter((id) => id !== "-" && id !== "point").sort()).toEqual(ids(menu(false)).filter((id) => id !== "-").sort());
+    expect(ids(menu(false))[0]).toBe("balloon");
+    expect(menu(true, true).find((item) => item.id === "balloon")).toMatchObject({ label: "menuCloseChat" });
+  });
+
   it("names the chat item after its state, the call item after the call, and leaves out what has nothing to offer", () => {
     const open = floatingMenu(full, { ...newFloatingSession(), open: true }, null, true, { call: "end", bots: bots.slice(0, 1), moves: [] }, "bot_a");
     expect(open[0]).toMatchObject({ id: "balloon", label: "menuCloseChat" });

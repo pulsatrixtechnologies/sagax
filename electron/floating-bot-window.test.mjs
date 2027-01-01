@@ -117,6 +117,7 @@ function setup(extra = {}) {
     writePositions: (positions) => { saved.positions = JSON.parse(JSON.stringify(positions)); },
     focusMain,
     Menu: extra.Menu,
+    pointing: extra.pointing,
     log: (line) => logs.push(line),
   });
   const fromMain = { sender: fake.main.webContents };
@@ -838,6 +839,25 @@ describe("floating bots: the mascot's right-click menu", () => {
     return { ...ctx, a, popup, template: () => template };
   };
   const sentToBrain = (fake) => fake.main.webContents.sent.filter(([channel]) => channel === "floating-bots:event").map(([, value]) => value.event.id);
+
+  it("shows the key that points beside Point and chat, and leaves the row out when pointing cannot start (#11705)", () => {
+    const pop = (pointing) => {
+      let template = null;
+      const Menu = { buildFromTemplate: (items) => { template = items; return { popup() {} }; } };
+      const ctx = setup({ Menu, pointing });
+      const a = ctx.open("bot_a");
+      ctx.emit("floating-bots:update", ctx.fromMain, { botId: "bot_a", snapshot: { ...SNAPSHOT, menu: [{ id: "point", label: "Point and chat" }, ...MENU] } });
+      ctx.emit("floating-bots:menu", a.from, { x: 10, y: 10 });
+      return { ctx, template };
+    };
+    const { ctx, template } = pop(() => ({ shortcut: "Alt+Space" }));
+    // the Quick bar holds the key: the menu only shows it
+    expect(template[0]).toMatchObject({ label: "Point and chat", accelerator: "Alt+Space", registerAccelerator: false });
+    template[0].click();
+    expect(sentToBrain(ctx.fake)).toEqual(["point"]);
+    expect(pop(() => ({ shortcut: null })).template[0]).not.toHaveProperty("accelerator");
+    for (const cannot of [() => null, undefined]) expect(pop(cannot).template[0].label).toBe("Talk");
+  });
 
   it("passes the balloon's composer row labels, bounded, and nothing else", () => {
     const clean = sanitizeFloatingSnapshot({ ...SNAPSHOT, balloon: { ...SNAPSHOT.balloon, input: { ...SNAPSHOT.balloon.input, attach: "Joindre", model: "m".repeat(200), modelTitle: "t", url: "https://x" } } });

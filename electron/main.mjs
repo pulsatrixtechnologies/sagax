@@ -4604,6 +4604,7 @@ const floatingBotWindows = createFloatingBotWindows({
   // the page on screen drives it (each account has its page)
   getMainWindow: () => pageHandle(mainPage()),
   isTrustedMain: (event) => isDesktopUiSender(event),
+  pointing: () => quickBar.pointing(),
   pageUrl: () => `${detachedPageOrigin()}/?${FLOATING_QUERY}`,
   session: detachedUiSessionIfNeeded,
   preload: path.join(__dirname, "floating-bot-preload.cjs"),

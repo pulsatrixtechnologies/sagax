@@ -9,7 +9,7 @@
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useStreaming, type Bot } from "@/state/store";
-import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
+import { useStoreFields, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { activeLocale, t } from "@/lib/i18n";
 import { useRetroSkin } from "@/components/RetroChromeHost";
 import {
@@ -34,6 +34,8 @@ import { floatingContext } from "./context";
 import { useAppTheme } from "./theme";
 import { moodNow, raiseMood, readMoods, writeMoods, type MoodGain, type MoodRecord } from "./mood";
 import { isFloatingEvent, type FloatingAvatar, type FloatingEvent } from "./protocol";
+import { viewerOwnsBot } from "@/lib/primary-bot";
+import { viewerActorId } from "@/lib/viewer";
 import { useVoiceModeAvailable } from "@/lib/voice-mode/api";
 import { voiceSettingsForBot } from "@/lib/voice-mode/settings";
 import { callPose, mascotCallSnapshot } from "./mascot-call";
@@ -50,6 +52,7 @@ const CELEBRATE_MS = 1400;
 export function FloatingBots() {
   const state = useStoreFields("bots", "instances", "groups", "selectedId");
   const dispatch = useStoreDispatch();
+  const viewer = useStoreSelector((store) => viewerActorId(store.config));
   const { streaming } = useStreaming();
   const entries = useSyncExternalStore(subscribeFloatingBots, floatingBots, floatingBots);
   const prefs = useSyncExternalStore(subscribeFloatingBots, floatingBotPrefs, floatingBotPrefs);
@@ -225,6 +228,8 @@ export function FloatingBots() {
         model: { label: composerModelLabel(state.instances, bot.modelSelection), title: t("floatingBots.modelChip") },
         menu: {
           call: thisCall ? "end" : canCall ? "start" : null,
+          // pointing writes to a bot of the person's own; only the Mac app can start it
+          point: Boolean(bridge && window.ogb?.quickBar?.point) && viewerOwnsBot(bot, viewer),
           bots: switchable,
           moves: characterMoves(bot.mascotLook ?? undefined).filter((move) => isMoveClip(move.clip)).map((move) => ({ clip: move.clip, label: t(move.label) })),
         },

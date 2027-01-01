@@ -42,10 +42,14 @@ describe("on-demand system references (#1997)", () => {
     const served = buildSystemPrompt("You are Osprey, a Sagax bot.", "", onDemandPromptParts(parts, true));
     const text = served.stable + served.volatile;
     expect(text).toContain("propose_page");
-    expect(text).toMatch(/a page, a dashboard or a view/i);
+    expect(text).toMatch(/a page or a dashboard/i);
     expect(text).toContain("not an HTML file served or exposed from a computer");
     expect(text).toContain("unless they ask for that by name");
     expect(text).toContain("cannot read the data");
+    // "view" names an inline widget in this section: the page rule must not claim it
+    const rule = /When the person asks for a page.*?what the app has\./.exec(text)?.[0];
+    expect(rule).toBeDefined();
+    expect(rule).not.toMatch(/\bview\b/i);
   });
   it("requires the actual help tool, respecting allow/deny and invalid scopes", () => {
     expect(promptReferencesAvailable(true, undefined)).toBe(true);

@@ -3,8 +3,8 @@
 exports[`prompt size by engine and turn kind (#1997) > measures each section and both cache halves using the production builders 1`] = `
 [
   {
-    "approxTokens": 6614,
-    "bytes": 26456,
+    "approxTokens": 6612,
+    "bytes": 26448,
     "engine": "claudeAgent",
     "kind": "chat",
     "sections": [
@@ -93,7 +93,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -110,7 +110,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25205,
+    "stableBytes": 25197,
     "volatileBytes": 1251,
   },
   {
@@ -328,8 +328,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 1251,
   },
   {
-    "approxTokens": 6498,
-    "bytes": 25992,
+    "approxTokens": 6496,
+    "bytes": 25984,
     "engine": "claudeAgent",
     "kind": "sub-agent",
     "sections": [
@@ -418,7 +418,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -435,12 +435,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 24793,
+    "stableBytes": 24785,
     "volatileBytes": 1199,
   },
   {
-    "approxTokens": 6614,
-    "bytes": 26456,
+    "approxTokens": 6612,
+    "bytes": 26448,
     "engine": "codex",
     "kind": "chat",
     "sections": [
@@ -529,7 +529,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -546,7 +546,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26264,
+    "stableBytes": 26256,
     "volatileBytes": 192,
   },
   {
@@ -764,8 +764,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6498,
-    "bytes": 25992,
+    "approxTokens": 6496,
+    "bytes": 25984,
     "engine": "codex",
     "kind": "sub-agent",
     "sections": [
@@ -854,7 +854,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -871,12 +871,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25852,
+    "stableBytes": 25844,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6614,
-    "bytes": 26456,
+    "approxTokens": 6612,
+    "bytes": 26448,
     "engine": "piAgent",
     "kind": "chat",
     "sections": [
@@ -965,7 +965,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -982,7 +982,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26264,
+    "stableBytes": 26256,
     "volatileBytes": 192,
   },
   {
@@ -1200,8 +1200,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6498,
-    "bytes": 25992,
+    "approxTokens": 6496,
+    "bytes": 25984,
     "engine": "piAgent",
     "kind": "sub-agent",
     "sections": [
@@ -1290,7 +1290,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -1307,12 +1307,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25852,
+    "stableBytes": 25844,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6614,
-    "bytes": 26456,
+    "approxTokens": 6612,
+    "bytes": 26448,
     "engine": "grokAgent",
     "kind": "chat",
     "sections": [
@@ -1401,7 +1401,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -1418,7 +1418,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26264,
+    "stableBytes": 26256,
     "volatileBytes": 192,
   },
   {
@@ -1636,8 +1636,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6498,
-    "bytes": 25992,
+    "approxTokens": 6496,
+    "bytes": 25984,
     "engine": "grokAgent",
     "kind": "sub-agent",
     "sections": [
@@ -1726,7 +1726,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -1743,12 +1743,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25852,
+    "stableBytes": 25844,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6614,
-    "bytes": 26456,
+    "approxTokens": 6612,
+    "bytes": 26448,
     "engine": "geminiAgent",
     "kind": "chat",
     "sections": [
@@ -1837,7 +1837,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -1854,7 +1854,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26264,
+    "stableBytes": 26256,
     "volatileBytes": 192,
   },
   {
@@ -2072,8 +2072,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6498,
-    "bytes": 25992,
+    "approxTokens": 6496,
+    "bytes": 25984,
     "engine": "geminiAgent",
     "kind": "sub-agent",
     "sections": [
@@ -2162,7 +2162,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -2179,12 +2179,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25852,
+    "stableBytes": 25844,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6614,
-    "bytes": 26456,
+    "approxTokens": 6612,
+    "bytes": 26448,
     "engine": "kimiAgent",
     "kind": "chat",
     "sections": [
@@ -2273,7 +2273,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -2290,7 +2290,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26264,
+    "stableBytes": 26256,
     "volatileBytes": 192,
   },
   {
@@ -2508,8 +2508,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6498,
-    "bytes": 25992,
+    "approxTokens": 6496,
+    "bytes": 25984,
     "engine": "kimiAgent",
     "kind": "sub-agent",
     "sections": [
@@ -2598,7 +2598,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -2615,12 +2615,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25852,
+    "stableBytes": 25844,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6614,
-    "bytes": 26456,
+    "approxTokens": 6612,
+    "bytes": 26448,
     "engine": "opencodeGo",
     "kind": "chat",
     "sections": [
@@ -2709,7 +2709,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -2726,7 +2726,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26264,
+    "stableBytes": 26256,
     "volatileBytes": 192,
   },
   {
@@ -2944,8 +2944,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6498,
-    "bytes": 25992,
+    "approxTokens": 6496,
+    "bytes": 25984,
     "engine": "opencodeGo",
     "kind": "sub-agent",
     "sections": [
@@ -3034,7 +3034,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -3051,12 +3051,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25852,
+    "stableBytes": 25844,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6614,
-    "bytes": 26456,
+    "approxTokens": 6612,
+    "bytes": 26448,
     "engine": "antigravityAgent",
     "kind": "chat",
     "sections": [
@@ -3145,7 +3145,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -3162,7 +3162,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26264,
+    "stableBytes": 26256,
     "volatileBytes": 192,
   },
   {
@@ -3380,8 +3380,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6498,
-    "bytes": 25992,
+    "approxTokens": 6496,
+    "bytes": 25984,
     "engine": "antigravityAgent",
     "kind": "sub-agent",
     "sections": [
@@ -3470,7 +3470,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -3487,12 +3487,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25852,
+    "stableBytes": 25844,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6614,
-    "bytes": 26456,
+    "approxTokens": 6612,
+    "bytes": 26448,
     "engine": "droidAgent",
     "kind": "chat",
     "sections": [
@@ -3581,7 +3581,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -3598,7 +3598,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26264,
+    "stableBytes": 26256,
     "volatileBytes": 192,
   },
   {
@@ -3816,8 +3816,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6498,
-    "bytes": 25992,
+    "approxTokens": 6496,
+    "bytes": 25984,
     "engine": "droidAgent",
     "kind": "sub-agent",
     "sections": [
@@ -3906,7 +3906,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -3923,12 +3923,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25852,
+    "stableBytes": 25844,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6614,
-    "bytes": 26456,
+    "approxTokens": 6612,
+    "bytes": 26448,
     "engine": "cursorAgent",
     "kind": "chat",
     "sections": [
@@ -4017,7 +4017,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -4034,7 +4034,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26264,
+    "stableBytes": 26256,
     "volatileBytes": 192,
   },
   {
@@ -4252,8 +4252,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6498,
-    "bytes": 25992,
+    "approxTokens": 6496,
+    "bytes": 25984,
     "engine": "cursorAgent",
     "kind": "sub-agent",
     "sections": [
@@ -4342,7 +4342,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -4359,12 +4359,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25852,
+    "stableBytes": 25844,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6614,
-    "bytes": 26456,
+    "approxTokens": 6612,
+    "bytes": 26448,
     "engine": "qwenAgent",
     "kind": "chat",
     "sections": [
@@ -4453,7 +4453,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -4470,7 +4470,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26264,
+    "stableBytes": 26256,
     "volatileBytes": 192,
   },
   {
@@ -4688,8 +4688,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6498,
-    "bytes": 25992,
+    "approxTokens": 6496,
+    "bytes": 25984,
     "engine": "qwenAgent",
     "kind": "sub-agent",
     "sections": [
@@ -4778,7 +4778,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -4795,12 +4795,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25852,
+    "stableBytes": 25844,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6614,
-    "bytes": 26456,
+    "approxTokens": 6612,
+    "bytes": 26448,
     "engine": "hermesAgent",
     "kind": "chat",
     "sections": [
@@ -4889,7 +4889,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -4906,7 +4906,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26264,
+    "stableBytes": 26256,
     "volatileBytes": 192,
   },
   {
@@ -5124,8 +5124,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6498,
-    "bytes": 25992,
+    "approxTokens": 6496,
+    "bytes": 25984,
     "engine": "hermesAgent",
     "kind": "sub-agent",
     "sections": [
@@ -5214,7 +5214,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -5231,12 +5231,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25852,
+    "stableBytes": 25844,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6614,
-    "bytes": 26456,
+    "approxTokens": 6612,
+    "bytes": 26448,
     "engine": "clineAgent",
     "kind": "chat",
     "sections": [
@@ -5325,7 +5325,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -5342,7 +5342,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26264,
+    "stableBytes": 26256,
     "volatileBytes": 192,
   },
   {
@@ -5560,8 +5560,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6498,
-    "bytes": 25992,
+    "approxTokens": 6496,
+    "bytes": 25984,
     "engine": "clineAgent",
     "kind": "sub-agent",
     "sections": [
@@ -5650,7 +5650,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -5667,12 +5667,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25852,
+    "stableBytes": 25844,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6614,
-    "bytes": 26456,
+    "approxTokens": 6612,
+    "bytes": 26448,
     "engine": "customAcp",
     "kind": "chat",
     "sections": [
@@ -5761,7 +5761,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -5778,7 +5778,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26264,
+    "stableBytes": 26256,
     "volatileBytes": 192,
   },
   {
@@ -5996,8 +5996,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6498,
-    "bytes": 25992,
+    "approxTokens": 6496,
+    "bytes": 25984,
     "engine": "customAcp",
     "kind": "sub-agent",
     "sections": [
@@ -6086,7 +6086,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -6103,12 +6103,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25852,
+    "stableBytes": 25844,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6558,
-    "bytes": 26231,
+    "approxTokens": 6556,
+    "bytes": 26223,
     "engine": "grok",
     "kind": "chat",
     "sections": [
@@ -6193,7 +6193,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -6210,7 +6210,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26039,
+    "stableBytes": 26031,
     "volatileBytes": 192,
   },
   {
@@ -6420,8 +6420,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6442,
-    "bytes": 25767,
+    "approxTokens": 6440,
+    "bytes": 25759,
     "engine": "grok",
     "kind": "sub-agent",
     "sections": [
@@ -6506,7 +6506,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -6523,12 +6523,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25627,
+    "stableBytes": 25619,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6558,
-    "bytes": 26231,
+    "approxTokens": 6556,
+    "bytes": 26223,
     "engine": "openai-compat",
     "kind": "chat",
     "sections": [
@@ -6613,7 +6613,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -6630,7 +6630,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26039,
+    "stableBytes": 26031,
     "volatileBytes": 192,
   },
   {
@@ -6840,8 +6840,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6442,
-    "bytes": 25767,
+    "approxTokens": 6440,
+    "bytes": 25759,
     "engine": "openai-compat",
     "kind": "sub-agent",
     "sections": [
@@ -6926,7 +6926,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -6943,12 +6943,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25627,
+    "stableBytes": 25619,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6558,
-    "bytes": 26231,
+    "approxTokens": 6556,
+    "bytes": 26223,
     "engine": "minimax",
     "kind": "chat",
     "sections": [
@@ -7033,7 +7033,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -7050,7 +7050,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26039,
+    "stableBytes": 26031,
     "volatileBytes": 192,
   },
   {
@@ -7260,8 +7260,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6442,
-    "bytes": 25767,
+    "approxTokens": 6440,
+    "bytes": 25759,
     "engine": "minimax",
     "kind": "sub-agent",
     "sections": [
@@ -7346,7 +7346,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -7363,12 +7363,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25627,
+    "stableBytes": 25619,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6558,
-    "bytes": 26231,
+    "approxTokens": 6556,
+    "bytes": 26223,
     "engine": "mistral",
     "kind": "chat",
     "sections": [
@@ -7453,7 +7453,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -7470,7 +7470,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26039,
+    "stableBytes": 26031,
     "volatileBytes": 192,
   },
   {
@@ -7680,8 +7680,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6442,
-    "bytes": 25767,
+    "approxTokens": 6440,
+    "bytes": 25759,
     "engine": "mistral",
     "kind": "sub-agent",
     "sections": [
@@ -7766,7 +7766,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -7783,12 +7783,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25627,
+    "stableBytes": 25619,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6558,
-    "bytes": 26231,
+    "approxTokens": 6556,
+    "bytes": 26223,
     "engine": "cerebras",
     "kind": "chat",
     "sections": [
@@ -7873,7 +7873,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -7890,7 +7890,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26039,
+    "stableBytes": 26031,
     "volatileBytes": 192,
   },
   {
@@ -8100,8 +8100,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6442,
-    "bytes": 25767,
+    "approxTokens": 6440,
+    "bytes": 25759,
     "engine": "cerebras",
     "kind": "sub-agent",
     "sections": [
@@ -8186,7 +8186,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -8203,12 +8203,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25627,
+    "stableBytes": 25619,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6558,
-    "bytes": 26231,
+    "approxTokens": 6556,
+    "bytes": 26223,
     "engine": "groq",
     "kind": "chat",
     "sections": [
@@ -8293,7 +8293,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -8310,7 +8310,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26039,
+    "stableBytes": 26031,
     "volatileBytes": 192,
   },
   {
@@ -8520,8 +8520,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6442,
-    "bytes": 25767,
+    "approxTokens": 6440,
+    "bytes": 25759,
     "engine": "groq",
     "kind": "sub-agent",
     "sections": [
@@ -8606,7 +8606,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -8623,12 +8623,12 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25627,
+    "stableBytes": 25619,
     "volatileBytes": 140,
   },
   {
-    "approxTokens": 6558,
-    "bytes": 26231,
+    "approxTokens": 6556,
+    "bytes": 26223,
     "engine": "meta",
     "kind": "chat",
     "sections": [
@@ -8713,7 +8713,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -8730,7 +8730,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 26039,
+    "stableBytes": 26031,
     "volatileBytes": 192,
   },
   {
@@ -8940,8 +8940,8 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
     "volatileBytes": 192,
   },
   {
-    "approxTokens": 6442,
-    "bytes": 25767,
+    "approxTokens": 6440,
+    "bytes": 25759,
     "engine": "meta",
     "kind": "sub-agent",
     "sections": [
@@ -9026,7 +9026,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
         "id": "learn",
       },
       {
-        "bytes": 1120,
+        "bytes": 1112,
         "id": "rich-output",
       },
       {
@@ -9043,7 +9043,7 @@ exports[`prompt size by engine and turn kind (#1997) > measures each section and
       },
     ],
     "skillsBytes": 10282,
-    "stableBytes": 25627,
+    "stableBytes": 25619,
     "volatileBytes": 140,
   },
 ]

@@ -31,7 +31,8 @@ suite("a jump lands on its message (#11475)", () => {
     page.setDefaultTimeout(15_000);
     const query = new URLSearchParams({ layout, lang: "en", page: "closed", thread: "long", ...scene });
     const url = `${gallery!.base.replace("record-window.html", "interface-layouts.html")}?${query}`;
-    const ready = page.locator('[data-mid="a11"] [data-chat-bubble]');
+    const last = scene.pin === "far" || scene.pin === "outside" ? "a159" : "a11";
+    const ready = page.locator(`[data-mid="${last}"] [data-chat-bubble]`);
     await page.goto(url);
     // A cold Vite server can invalidate the first document while optimizing dependencies.
     await ready.waitFor({ state: "attached", timeout: 20_000 }).catch(async () => {
@@ -138,8 +139,9 @@ suite("a jump lands on its message (#11475)", () => {
   // The pinned message is whole on screen near the end of the thread, which gets shorter for as
   // long as that row holds its estimate: a slow machine paints that, and the browser pulls the
   // thread back from an end that is no longer there.
-  it.each([4, 6])("a jump to a message in view never throws the thread aside (processor %i times slower)", async (rate) => {
-    const page = await open(1440, "sagax", "no-preference", { pin: "near" });
+  it.each([[4, "no-preference", "sagax"], [6, "no-preference", "sagax"], [1, "reduce", "sagax"], [4, "reduce", "claude"]] as const)(
+    "a jump to a message in view never throws the thread aside (processor %i times slower, %s, %s)", async (rate, motion, layout) => {
+    const page = await open(1440, layout, motion, { pin: "near" });
     try {
       const cdp = await page.context().newCDPSession(page);
       await cdp.send("Emulation.setCPUThrottlingRate", { rate });
@@ -164,6 +166,10 @@ suite("a jump lands on its message (#11475)", () => {
       const places = await page.evaluate(() => (window as unknown as { __places: [number, number][] }).__places);
       const tops = places.map(([, top]) => top);
       const [low, high] = [Math.min(tops[0]!, tops.at(-1)!) - 4, Math.max(tops[0]!, tops.at(-1)!) + 4];
+      if (motion === "reduce") {
+        // Every paint after the click must already show the final position.
+        expect(tops.slice(1).filter(top => Math.abs(top - tops.at(-1)!) > 4)).toEqual([]);
+      }
       expect(tops.length, "frames read").toBeGreaterThan(10);
       expect((await landed(page, "a11")).hidden, "px of the message out of view").toBe(0);
       expect(places.filter(([, top]) => top < low || top > high), `[ms, px] outside ${low} to ${high}`).toEqual([]);
@@ -171,6 +177,32 @@ suite("a jump lands on its message (#11475)", () => {
       await page.close();
     }
   }, 150_000);
+
+  it.each([["wheel", "far"], ["touchstart", "far"], ["keydown", "far"], ["wheel", "outside"]])(
+    "keeps the original rows until a distant jump leaves (%s, %s, #11609)", async (gesture, pin) => {
+    const page = await open(1440, "sagax", "no-preference", { pin });
+    try {
+      const frames = await page.evaluate(async ({ type, target }) => {
+        const pane = document.querySelector("[data-transcript-viewport]")!;
+        const visible = (id: string) => {
+          const box = pane.querySelector(`[data-mid="${id}"] [data-chat-bubble]`)?.getBoundingClientRect();
+          return !!box && box.bottom > pane.getBoundingClientRect().top && box.top < document.querySelector("[data-composer-box]")!.getBoundingClientRect().top;
+        };
+        const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        const places: boolean[] = [visible("a159")];
+        document.querySelector<HTMLElement>('button[title="Jump to the pinned message"]')!.click();
+        for (let i = 0; i < 30; i++) {
+          await frame();
+          places.push(visible("a159") || visible(target));
+          if (i === 0) pane.dispatchEvent(new Event(type, { bubbles: true }));
+        }
+        return places;
+      }, { type: gesture, target: pin === "outside" ? "a80" : "a122" });
+      expect(frames).not.toContain(false);
+    } finally {
+      await page.close();
+    }
+  }, 90_000);
 
   // Slowed down, the rows on the way take several frames to be drawn: the wheel turns in that wait.
   it("a wheel turned before the jump leaves keeps the reader there", async () => {

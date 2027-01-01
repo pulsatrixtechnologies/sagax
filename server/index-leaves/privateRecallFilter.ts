@@ -1,10 +1,11 @@
 // @ts-nocheck
 /** privateRecallFilter (#1388). Pure move from server/index.ts. */
+import { sharedRecallFilter } from "./turnAudience.ts";
 export type Host = Record<string, any>;
 
 export function createPrivateRecallFilter(getHost: () => Host): any {
-function privateRecallFilter(bot: BotRecord, threadId: string): ((candidate: string) => boolean) | null{
-  const host = getHost();
+/** What the turn's own person may have recalled here. */
+function ownRecallFilter(host: Host, bot: BotRecord, threadId: string): ((candidate: string) => boolean) | null {
   const { privateThreadOwner } = host;
 
   // A confidential thread (server/threads/confidential-threads.ts) feeds no other
@@ -24,6 +25,14 @@ function privateRecallFilter(bot: BotRecord, threadId: string): ((candidate: str
     return privateThreadOwner(host.store.taskByThread(bot.id, candidate), botOwner) === person;
   };
 
+}
+/** The person's own rule, narrowed to what everyone else who reads the
+ * turn's answer can open (turnAudience.ts). */
+function privateRecallFilter(bot: BotRecord, threadId: string): ((candidate: string) => boolean) | null {
+  const host = getHost();
+  const own = ownRecallFilter(host, bot, threadId);
+  const shared = sharedRecallFilter(host, bot, threadId);
+  return own && shared ? (candidate) => own(candidate) && shared(candidate) : own ?? shared;
 }
   return privateRecallFilter;
 }

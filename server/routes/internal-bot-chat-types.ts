@@ -113,4 +113,7 @@ export interface AssignmentStatusView {
 export interface SendStatusDeps {
   store: Pick<InternalBotChatStore, "messagesFor">;
   coordinator: Pick<InternalBotChatCoordinator, "node">;
+  /** Why this conversation may not read the result of that piece of work
+   * (server/index-leaves/turnAudience.ts). */
+  resultWithheld?(id: string, reader: { botId: string; threadId: string }): string | undefined;
 }

@@ -204,17 +204,22 @@ function ProjectsList() {
 
 /** The main view: a project's page when one is open, else the list. */
 export function ProjectsView() {
-  const { projectsFocus } = useStoreFields("projectsFocus");
-  // A deleted project takes its page and the focus with it: the list's first project gets it, else New project.
-  const deleted = useRef(false);
+  const { projectsFocus, bots } = useStoreFields("projectsFocus", "bots");
+  // A deleted project takes its page, its row and the focus with it, wherever it was deleted
+  // from: the list's first project gets the focus, else New project.
+  const open = useRef(projectsFocus);
   useEffect(() => {
-    if (projectsFocus || !deleted.current) return;
-    deleted.current = false;
-    if (document.activeElement && document.activeElement !== document.body) return;
+    const left = open.current;
+    open.current = projectsFocus;
+    if (projectsFocus || !left) return;
+    if (bots.find((bot) => bot.id === left.botId)?.projects?.some((folder) => folder.id === left.projectId)) return;
+    // The phone's drawer closes with it and hands the focus to its own button.
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && !focused.matches("[data-drawer-button]")) return;
     const list = document.querySelector("[data-projects-page]");
     (list?.querySelector<HTMLElement>("[data-project-card]") ?? list?.querySelector<HTMLElement>("[data-projects-new]"))?.focus();
-  }, [projectsFocus]);
+  }, [projectsFocus]); // eslint-disable-line react-hooks/exhaustive-deps
   return projectsFocus
-    ? <ProjectPage key={`${projectsFocus.botId}:${projectsFocus.projectId}`} botId={projectsFocus.botId} projectId={projectsFocus.projectId} onDeleted={() => { deleted.current = true; }} />
+    ? <ProjectPage key={`${projectsFocus.botId}:${projectsFocus.projectId}`} botId={projectsFocus.botId} projectId={projectsFocus.projectId} />
     : <ProjectsList />;
 }

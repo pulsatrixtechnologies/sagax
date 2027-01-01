@@ -18735,5 +18735,20 @@
   "approval.bannerDenyFailed": "La demande n’a pas été refusée. Ouvre-la et réessaie.",
   "backup.waitingForWrites": "En attente de la fin de l’écriture des fichiers…",
   "backup.downloadDestination": "Cherche {filename} dans tes téléchargements.",
-  "chat.turnCause.retiredFreeModel": "OpenCode ne propose plus ce modèle gratuit. Choisis un modèle pour ce bot."
+  "chat.turnCause.retiredFreeModel": "OpenCode ne propose plus ce modèle gratuit. Choisis un modèle pour ce bot.",
+  "botAccess.permission.tool": "Utiliser {tool} dans {service} avec tous les paramètres possibles",
+  "botAccess.permission.configured": "Avec {provider} et la configuration enregistrée",
+  "botAccess.permission.artifact": "Écrire dans les bases de données ArtifactData, même durant les routines sans surveillance",
+  "botAccess.permission.formerPerson": "une personne qui ne figure plus dans le répertoire",
+  "botAccess.permission.quoted": "« {name} »",
+  "botAccess.permission.unavailableName": "Nom indisponible",
+  "botAccess.permission.ambiguous": "Utiliser cet outil MCP avec tous les paramètres possibles ({key})",
+  "botAccess.permission.person": "Envoyer tout message à {target}",
+  "botAccess.permission.computer": "Utiliser l’ordinateur {target} lors des prochains tours",
+  "botAccess.permission.payment": "Toute action de paiement, y compris les achats, virements et abonnements",
+  "botAccess.permission.send": "Tout envoi, y compris les publications, signatures et téléversements",
+  "botAccess.permission.delete": "Toute suppression, y compris les réinitialisations et fermetures de comptes",
+  "botAccess.permission.step": "Toute étape, y compris enregistrer, approuver et créer",
+  "botAccess.permission.unknown": "Permission inconnue",
+  "botAccess.permission.fullKey": "Clé complète"
 }

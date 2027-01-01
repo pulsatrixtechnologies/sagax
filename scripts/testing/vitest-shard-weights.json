@@ -24,6 +24,7 @@
   "scripts/testing/known-failures.test.ts": 11,
   "scripts/testing/madge-cycles.guard.test.ts": 74,
   "scripts/testing/mascot-one-size.e2e.test.ts": 1,
+  "scripts/testing/message-jump-ui.e2e.test.ts": 1,
   "scripts/testing/org-library-ui.e2e.test.ts": 1,
   "scripts/testing/page-state-vote.e2e.test.ts": 1,
   "scripts/testing/pages-open-ui.e2e.test.ts": 1,

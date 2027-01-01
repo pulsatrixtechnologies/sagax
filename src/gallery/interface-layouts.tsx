@@ -29,6 +29,7 @@
  * &set=<name> (a set of charts, diagrams or cards of src/gallery/phone-cards-scene.ts instead of the usual rows)
  * &page=closed (no page beside the conversation in Claude's layout)
  * &posted=1 (a post webhook's message)
+ * &thread=long (a dozen long exchanges, an older answer pinned, and a last message that quotes another, #11475)
  * &widgets=<case> (the chat widgets of #10171 and #10172, chat-widget-cases.ts)
  * &tools=1 (players, a diagram, a wide table and suggestions, each under its
  * own message, #10166 and #10177; the media addresses are made up) */
@@ -201,6 +202,18 @@ if (params.get("card") === "question") {
       } } as unknown as Message,
   );
 }
+const longThread = params.get("thread") === "long";
+const pinNear = params.get("pin") === "near";
+if (longThread) {
+  const more = fr ? "Le détail est dans la file, billet par billet, avec la personne qui s'en occupe." : "The detail is in the queue, ticket by ticket, with the person who takes care of it.";
+  conversation.splice(0, conversation.length, ...Array.from({ length: 12 }, (_, i) => [
+    line(`q${i}`, "user", fr ? `Et pour la journée ${i + 1} ?` : `And for day ${i + 1}?`, i * 2, i ? `a${i - 1}` : undefined, i === 11 ? { replyToId: "a6" } : {}),
+    // the third and the seventh are the ones jumped to: short enough to be whole on a phone
+    line(`a${i}`, "bot", i === 2 || i === 6 ? `${fr ? "Journée" : "Day"} ${i + 1}. ${more}` : `${longReply}\n\n${Array.from({ length: i % 4 }, () => more).join("\n\n")}`, i * 2 + 1, `q${i}`),
+  ]).flat());
+  // &pin=near: the last long answer is pinned and whole on screen, with more short rows under it than the drawn tail holds
+  if (pinNear) conversation.push(...Array.from({ length: 4 }, (_, i) => line(`n${i}`, i % 2 ? "bot" : "user", fr ? "Merci." : "Thanks.", 24 + i, i ? `n${i - 1}` : "a11")));
+}
 /** A card whose yes covers its words (wire.ts `wholeText`), for the tests that read what its answer says it showed. */
 const words = params.get("words") === "1";
 const stepCount = params.get("routine") === "short" ? 1 : Number(params.get("routine")) || 24;
@@ -346,6 +359,9 @@ if (params.has("pins")) {
     if (task) Object.assign(task, { updatedAt: at - index, pinned: true, unread: member.id === "iris" && screen === "chat" });
   }
 }
+
+// the open thread carries the pin
+if (longThread) team[1]!.tasks = team[1]!.tasks?.map((task) => (task.threadId === "t-atlas" ? { ...task, pinnedMessageId: pinNear ? "a11" : "a2" } : task));
 
 function galleryReducer(state: AppState, action: Action): AppState {
   // &late=1: the card that was left out comes now

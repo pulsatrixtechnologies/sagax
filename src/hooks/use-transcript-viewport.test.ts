@@ -114,6 +114,11 @@ class Scroller {
   clientHeight = 400;
   clientWidth = 400;
   calls: ScrollToOptions[] = [];
+  /** What the pane holds, and whether a page is drawn over it. */
+  inside = new Set<unknown>();
+  inert = false;
+  contains(node: unknown) { return this.inside.has(node); }
+  closest(selector: string) { return selector === "[inert]" && this.inert ? this : null; }
   /** Which effect phase issued each scrollTo (layout runs before paint). */
   phases: string[] = [];
   get scrollHeight() {
@@ -661,6 +666,42 @@ describe("transcript viewport", () => {
     });
     expect(view.current.following).toBe(true);
     expect(preventDefault).toHaveBeenCalledOnce();
+    expect(scroller.scrollTop).toBe(scroller.bottom);
+  });
+
+  it("leaves End to another pane, a player, a modified key and a page over the chat", () => {
+    const view = mount({ messages: rows(30) });
+    view.act(() => press("PageUp"));
+    scroller.scrollTop -= 300;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    const held = scroller.scrollTop;
+    const send = (event: Record<string, unknown>) => view.act(() => {
+      for (const listener of keyListeners) listener({ target: {}, preventDefault: vi.fn(), ...event } as unknown as KeyboardEvent);
+    });
+    const stays = () => {
+      expect(view.current.following).toBe(false);
+      expect(scroller.scrollTop).toBe(held);
+    };
+    for (const modifier of ["ctrlKey", "metaKey", "altKey", "shiftKey"]) { send({ key: "End", [modifier]: true }); stays(); }
+    vi.stubGlobal("document", { body: null });
+    const player = new FakeElement("video");
+    Object.assign(player, { tagName: "VIDEO" });
+    scroller.inside.add(player);
+    send({ key: "End", target: player });
+    stays();
+    // the last press was in the other pane of a split view
+    send({ type: "pointerdown", target: new FakeElement() });
+    send({ key: "End" });
+    stays();
+    const row = new FakeElement();
+    scroller.inside.add(row);
+    send({ type: "pointerdown", target: row });
+    scroller.inert = true;
+    send({ key: "End" });
+    stays();
+    scroller.inert = false;
+    send({ key: "End" });
+    expect(view.current.following).toBe(true);
     expect(scroller.scrollTop).toBe(scroller.bottom);
   });
 

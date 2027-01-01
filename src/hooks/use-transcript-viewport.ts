@@ -354,6 +354,18 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     });
   }, [setBottomFollow, transcriptKey, tailStart]);
 
+  // Whether the reader last pressed in this transcript: with the focus on the
+  // body, that decides which scroller End belongs to. Kept as a yes or no,
+  // since the pressed row can leave the page once scrolled away.
+  const pressedHereRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    const onPress = (e: PointerEvent) => {
+      if (e.type === "pointerdown") pressedHereRef.current = Boolean(scrollRef.current?.contains(e.target as Node));
+    };
+    window.addEventListener("pointerdown", onPress, true);
+    return () => window.removeEventListener("pointerdown", onPress, true);
+  }, []);
+
   // PageUp, Home and ArrowUp detach like an upward wheel. End resumes follow.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -372,10 +384,14 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
       }
       if (e.key === "End") {
         const pane = scrollRef.current;
-        if (!pane || e.shiftKey || e.isComposing) return;
+        if (!pane || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
         // A split view can have more than one transcript listening.
-        if (target && target !== document.body && !pane.contains(target)) return;
+        if (target && target !== document.body ? !pane.contains(target) : pressedHereRef.current === false) return;
+        // A focused player seeks to its own end with this key.
+        if (target && /^(audio|video)$/i.test(target.tagName)) return;
         if (target instanceof HTMLElement && target.isContentEditable) return;
+        // A page drawn over the chat keeps it mounted, out of reach.
+        if (pane.closest("[inert]")) return;
         // Native End can land at the old bottom after the reply has grown.
         // Arm follow now, before the scroll, just like the latest pill.
         e.preventDefault();

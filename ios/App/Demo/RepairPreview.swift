@@ -27,6 +27,12 @@ struct RepairPreview: View {
                                     metrics: SearchSheetMetrics(width: 402, mode: .search),
                                     typeScale: 1, large: false)
                 }
+            case "dictation":
+                ForEach([false, true], id: \.self) { remove in
+                    let settings = VoiceModeSettings.decode(remove ? #"{"removeFillers":true}"# : #"{"removeFillers":false}"#)
+                    Text(verbatim: LiveDictation.deviceWords("Euh, bonjour le monde.", language: "fr",
+                                                            settings: settings, open: false))
+                }
             default:
                 EmptyView()
             }

@@ -56,4 +56,13 @@ final class RepairScreensUITests: XCTestCase {
             capture(name)
         }
     }
+
+    @MainActor
+    func testDictationFillerChoice() {
+        play("dictation") { app, name in
+            XCTAssertTrue(app.staticTexts["Euh, bonjour le monde."].waitForExistence(timeout: 30))
+            XCTAssertTrue(app.staticTexts["Bonjour le monde."].exists)
+            capture(name)
+        }
+    }
 }

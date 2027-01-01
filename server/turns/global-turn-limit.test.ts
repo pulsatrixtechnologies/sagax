@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { GlobalTurnLimit } from "./global-turn-limit.ts";
+import { awaitedPerson, awaitedTurn, enterGlobalTurn, GlobalTurnLimit } from "./global-turn-limit.ts";
 import { parseConfigPatch, parseStoredConfig } from "../config.ts";
 
 it("stores a positive server limit and clears it independently of per-bot settings", () => {
@@ -12,7 +12,7 @@ function setup(limit?: number) {
   const cfg = { limit };
   const queue = new GlobalTurnLimit(() => cfg.limit);
   const start = (person: string) => {
-    const request = { person, current: () => true, paused: () => false, waiting: vi.fn() };
+    const request = { person, threadId: `t-${person}`, current: () => true, paused: () => false, waiting: vi.fn() };
     const granted = vi.fn();
     const done = Promise.resolve(queue.enter(request)).then(release => { granted(release); return release; });
     return { request, done, granted };
@@ -72,4 +72,96 @@ it("rotates between people and keeps FIFO within each person, removing cancelled
   expect(c.granted).not.toHaveBeenCalled();
   finishA?.();
   (await c.done)?.();
+});
+
+function server(limit?: number) {
+  const host = {
+    store: {}, cfg: { threads: { maxGlobalTurns: limit } }, turnSpeakerPrincipals: new Map(), joinPerson: () => "one",
+    watchdog: { peek: () => undefined, setWaitingOnComputer: () => {} }, coordinator: { node: () => undefined }, awaitedAsks: new Set(),
+    sandboxWakeNoted: new Map(),
+  };
+  Object.assign(host.store, { appendMessage: () => ({ id: "row" }), removeMessage: () => {} });
+  const enter = (turn: string) => {
+    const granted = vi.fn();
+    // The setup claim ends once the engine has the turn: it says nothing of work going on.
+    let claimed = true;
+    const slot = enterGlobalTurn(host, `t-${turn}`, turn, () => claimed);
+    const done = Promise.resolve(slot).then(release => { claimed = false; granted(); return release; });
+    return { slot, granted, done };
+  };
+  return { host, enter };
+}
+
+it("the turn that waited goes on before the next in line when its answer comes", async () => {
+  const { host, enter } = server(1);
+  const caller = await enter("caller").done;
+  const resume = awaitedTurn(host.store, "t-caller", "t-part").begin();
+  const part = await enter("part").done;
+  const next = enter("next");
+  part?.();
+  // The answer has not reached its caller yet: the place is already the caller's.
+  await new Promise(resolve => setTimeout(resolve, 250));
+  expect(next.granted).not.toHaveBeenCalled();
+  resume();
+  caller?.();
+  (await next.done)?.();
+});
+
+it("an answer carried to another engine gives the caller's place to that turn", async () => {
+  const { host, enter } = server(1);
+  const caller = await enter("caller").done;
+  const resume = awaitedTurn(host.store, "t-caller", "t-part").begin();
+  (await enter("part").done)?.();
+  (await enter("part").done)?.();
+  resume();
+  const next = enter("next");
+  await Promise.resolve();
+  expect(next.granted).not.toHaveBeenCalled();
+  caller?.();
+  (await next.done)?.();
+});
+
+it("without a limit a turn enters and leaves in the same tick, with no timer", () => {
+  const later = [vi.spyOn(globalThis, "setImmediate"), vi.spyOn(globalThis, "setTimeout"), vi.spyOn(globalThis, "setInterval")];
+  try {
+    const { host, enter } = server();
+    const caller = enter("caller").slot;
+    const resume = awaitedTurn(host.store, "t-caller", "t-part").begin();
+    const part = enter("part").slot;
+    expect([typeof caller, typeof part]).toEqual(["function", "function"]);
+    (part as () => void)(); resume(); (caller as () => void)();
+    for (const spy of later) expect(spy).not.toHaveBeenCalled();
+  } finally {
+    for (const spy of later) spy.mockRestore();
+  }
+});
+
+it("a card asked from inside a call gives the place back until the person answers", async () => {
+  const { host, enter } = server(1);
+  const caller = await enter("caller").done;
+  let answer!: (value: string) => void;
+  const asked = awaitedPerson(host.store, "t-caller", new Promise<string>(resolve => { answer = resolve; }));
+  const during = enter("during").slot;
+  expect(typeof during).toBe("function");
+  (during as () => void)();
+  answer("allow");
+  await expect(asked).resolves.toBe("allow");
+  const next = enter("next");
+  await Promise.resolve();
+  expect(next.granted).not.toHaveBeenCalled();
+  caller?.();
+  (await next.done)?.();
+});
+
+it("a wait left by an ended turn does not exempt the next turn of its conversation", async () => {
+  const { host, enter } = server(1);
+  const caller = await enter("caller").done;
+  const resume = awaitedTurn(host.store, "t-caller", "t-part").begin();
+  caller?.();
+  const later = await enter("caller").done;
+  const next = enter("next");
+  await Promise.resolve();
+  expect(next.granted).not.toHaveBeenCalled();
+  resume(); later?.();
+  (await next.done)?.();
 });

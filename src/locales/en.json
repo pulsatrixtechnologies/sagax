@@ -7640,7 +7640,7 @@
   "settings.roomTurns.range": "Enter a whole number from 1 to 1,440.",
   "settings.roomTurns.subtitle": "Longest a bot may answer in a group. A conversation can set its own.",
   "settings.globalTurns": "Simultaneous turns across all bots",
-  "settings.globalTurns.help": "Extra turns wait in line. A turn that resumes after approval can temporarily exceed the limit. Leave blank for no limit.",
+  "settings.globalTurns.help": "Extra turns wait in line. Short helper calls (titles, summaries, memory) and engines warming up are not counted. A turn that resumes after an approval or after waiting for another turn can briefly exceed the limit. Leave blank for no limit.",
   "settings.globalTurns.error": "Could not save the simultaneous turn limit.",
   "settings.roomTurns.title": "Group turns",
   "settings.routinesBadge.show": "Show active routines on the account row",

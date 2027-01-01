@@ -1,9 +1,20 @@
 // @ts-nocheck
 /** askBotAndWait (#1388). Pure move from server/index.ts. */
+import { awaitedTurn } from "../turns/global-turn-limit.ts";
 export type Host = Record<string, any>;
 
+export interface AskBotOptions {
+  timeoutMs?: number;
+  selfRelay?: boolean;
+  speaker?: TurnSpeaker;
+  /** Nothing waits for the answer: the caller goes on working (a comparison). */
+  detached?: boolean;
+  /** timeoutMs is the part's own work, without its wait for a turn slot. */
+  workBudget?: boolean;
+}
+
 export function createAskBotAndWait(getHost: () => Host): any {
-function askBotAndWait(targetBotId: string, message: string, depth: number, fromBotId?: string, fromThreadId?: string, targetThreadId?: string,   options: { timeoutMs?: number; selfRelay?: boolean; speaker?: TurnSpeaker } = {}) {
+function askBotAndWait(targetBotId: string, message: string, depth: number, fromBotId?: string, fromThreadId?: string, targetThreadId?: string,  options: AskBotOptions = {}) {
   const host = getHost();
 
   const target = host.store.bot(targetBotId);
@@ -16,12 +27,14 @@ function askBotAndWait(targetBotId: string, message: string, depth: number, from
     // next engine of the chain has not started it yet in this thread.
     let carried: AskBotOutcome | null = null;
     let carryTimer: ReturnType<typeof setTimeout> | undefined;
-    const awaited = { threadId, callerGeneration: fromThreadId && host.activeInternalGenerationByThread?.get(fromThreadId) };
+    const awaited = { threadId };
     host.awaitedAsks.add(awaited);
+    const resume = awaitedTurn(host.store, options.detached ? undefined : fromThreadId, threadId).begin();
     const finish = (out: AskBotOutcome) => {
       if (done) return;
       done = true;
       host.awaitedAsks.delete(awaited);
+      resume();
       clearTimeout(timer);
       clearTimeout(carryTimer);
       unsub();
@@ -67,9 +80,9 @@ function askBotAndWait(targetBotId: string, message: string, depth: number, from
     let started = Date.now();
     const expire = () => finish({ status: "timeout", text });
     let timer = setTimeout(expire, remaining);
-    // Heavy plan and expert turns have a work budget. Preserve the time
-    // already spent before admission, but exclude the server queue.
-    if (options.selfRelay && options.timeoutMs !== undefined) {
+    // A work budget keeps the time already spent before admission and leaves
+    // out the server queue. Never for a call its caller's own tool timeout bounds.
+    if (options.workBudget) {
       awaited.capacityWait = (waiting: boolean) => {
         if (done) return;
         if (waiting) {

@@ -167,3 +167,85 @@ it("the watchdog frees a silent engine's slot without timing out the queued turn
   await settledBots(f, [a.id, b.id]);
   expect((await f.messages(b.threadId)).filter(m => m.text === "After stall")).toHaveLength(1);
 }, true), 120_000);
+
+const names = ["Ana", "Ben", "Cyd", "Dov"];
+/** The engine markers seen while every gate stays closed. */
+const seen = async (f: Fixture, keys: string[], ms: number) => {
+  await delay(ms);
+  return keys.filter(key => ready(f, key));
+};
+const part = (args: Record<string, unknown>) => ({ tool: "run_with_engine", arguments: { engine: "claude", model: "claude-opus-5", message: "PARTWORK", ...args } });
+
+it("four bots compare two models and go on working, limit 1", () => withFixture(async f => {
+  await cap(f, 1);
+  const bots: Awaited<ReturnType<typeof mk>>[] = [];
+  for (const name of names) bots.push(await mk(f, name));
+  for (const b of bots) f.plan[b.id] = { byPrompt: [
+    { promptIncludes: "PARTWORK", plan: gated(f, `part-${b.name}`) },
+    { promptIncludes: "", plan: { steps: [part({ also: [{ engine: "claude", model: "claude-sonnet-5" }] })], ...gated(f, b.name) } },
+  ] };
+  f.save();
+  for (const b of bots) await send(f, b, "compare and keep working");
+  await until(() => bots.some(b => ready(f, b.name)));
+  const keys = bots.flatMap(b => [b.name, `part-${b.name}`]);
+  expect(await seen(f, keys, 8_000)).toHaveLength(1);
+  for (const key of keys) go(f, key);
+  await settledBots(f, bots.map(b => b.id));
+  // Every comparison ran: nothing in line was lost.
+  expect(keys.filter(key => !ready(f, key))).toEqual([]);
+}), 180_000);
+
+it("three bots wait for their own part, then go on working, limit 1", () => withFixture(async f => {
+  await cap(f, 1);
+  const bots: Awaited<ReturnType<typeof mk>>[] = [];
+  // Three: the fixture gives up on a call after 20 s, and the last one waits for the others.
+  for (const name of names.slice(0, 3)) bots.push(await mk(f, name));
+  for (const b of bots) f.plan[b.id] = { byPrompt: [
+    { promptIncludes: "PARTWORK", plan: { reply: "part done", delayMs: 300 } },
+    { promptIncludes: "", plan: { steps: [part({})], ...gated(f, b.name) } },
+  ] };
+  f.save();
+  for (const b of bots) await send(f, b, "ask a part and keep working");
+  // Each one in turn: the slot goes to the requester, never also to the next in line.
+  for (let round = 1; round <= bots.length; round += 1) {
+    await until(() => names.filter(name => ready(f, name)).length >= round);
+    const working = await seen(f, names, 1_500);
+    expect(working).toHaveLength(round);
+    for (const name of working) go(f, name);
+  }
+  await settledBots(f, bots.map(b => b.id));
+}), 180_000);
+
+it("several hand-offs and a one-way notice, then a room and a routine, limit 1", () => withFixture(async f => {
+  await cap(f, 1);
+  const a = await mk(f, "Alpha"), b = await mk(f, "Bravo"), c = await mk(f, "Charlie");
+  const hand = (to: { id: string }, message: string, extra = {}) => ({ arguments: { bot_ids: [to.id], message, ...extra } });
+  f.plan[a.id] = { steps: [hand(b, "one"), hand(c, "two"), hand(b, "fyi", { reply: "none" })], ...gated(f, "a"), resumeReply: "FINAL" };
+  f.plan[b.id] = gated(f, "b"); f.plan[c.id] = gated(f, "c"); f.save();
+  await send(f, a, "several");
+  await until(() => ready(f, "a"));
+  expect(await seen(f, ["a", "b", "c"], 3_000)).toEqual(["a"]);
+  for (const key of ["a", "b", "c"]) go(f, key);
+  await until(async () => (await bodies(f, a.threadId)).some(t => t.includes("FINAL")));
+  await settledBots(f, [a.id, b.id, c.id]);
+
+  const room = (await f.api("/api/groups", { name: "Room", memberIds: [a.id, b.id], setup: { bulletin: "Brief.", defaultResponder: { kind: "member", botId: a.id } } })).group;
+  f.plan[a.id] = { steps: [hand(b, "Check it")], ...gated(f, "room-a"), resumeReply: "ROOM-FINAL" };
+  f.plan[b.id] = gated(f, "room-b"); f.save();
+  await f.api(`/api/groups/${room.id}/messages`, { text: "please check", threadId: room.threadId });
+  await until(() => ready(f, "room-a"));
+  expect(await seen(f, ["room-a", "room-b"], 3_000)).toEqual(["room-a"]);
+  go(f, "room-a"); go(f, "room-b");
+  await until(async () => (await bodies(f, room.threadId)).some(t => t.includes("ROOM-FINAL")), 60_000);
+  await settledBots(f, [a.id, b.id]);
+
+  f.plan[a.id] = { steps: [hand(b, "Routine check")], ...gated(f, "routine-a"), resumeReply: "ROUTINE-FINAL" };
+  f.plan[b.id] = gated(f, "routine-b"); f.save();
+  const { routine } = await f.api("/api/routines", { name: "Digest", prompt: "Write it.", target: "bot", botId: a.id, enabled: true, schedule: { type: "daily", time: "23:00" } });
+  const { run } = await f.api(`/api/routines/${routine.id}/run`, {});
+  await until(() => ready(f, "routine-a"));
+  expect(await seen(f, ["routine-a", "routine-b"], 3_000)).toEqual(["routine-a"]);
+  go(f, "routine-a"); go(f, "routine-b");
+  await until(async () => (await f.api("/api/routines", undefined, "GET")).runs.find((x: any) => x.id === run.id)?.status === "completed", 60_000);
+  await settledBots(f, [a.id, b.id]);
+}), 240_000);

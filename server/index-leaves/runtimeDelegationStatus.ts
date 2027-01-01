@@ -2,6 +2,7 @@
 /** runtimeDelegationStatus (#1388). Pure move from server/index.ts. */
 import { peerStatus } from "../peers/peer-roster.ts";
 import { summarizeDelegatedActivity } from "../peers/delegation-receipts.ts";
+import { awaitedTurn } from "../turns/global-turn-limit.ts";
 export type Host = Record<string, any>;
 
 export function createRuntimeDelegationStatus(getHost: () => Host): any {
@@ -9,6 +10,7 @@ async function runtimeDelegationStatus(taskId: string, from: BotRecord, fromThre
   const host = getHost();
   const { canReachPeer } = host;
 
+  const answer = awaitedTurn(host.store, fromThreadId, host.coordinator.node(taskId)?.threadId ?? "");
   for (;;) {
     const node = host.coordinator.node(taskId);
     const parent = node?.parentId ? host.coordinator.node(node.parentId) : undefined;
@@ -35,7 +37,7 @@ async function runtimeDelegationStatus(taskId: string, from: BotRecord, fromThre
             threadTitle: host.store.taskByThread(node.botId, node.threadId)?.title,
           } } : {}) }];
     }
-    await new Promise(resolve => setTimeout(resolve, 500));
+    await answer.pause(500);
   }
 
 }

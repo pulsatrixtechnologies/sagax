@@ -6,6 +6,7 @@ import { destructiveKindOf, wholeCallDigest } from "../approvals/owner-approval.
 import { openSafetyHold, safetyHoldOpen } from "../safety/safety-review.ts";
 import { HELD_NOTE } from "../approvals/auto-approve.ts";
 import { argumentRecordTexts } from "../../shared/card-record-texts.ts";
+import { awaitedPerson } from "../turns/global-turn-limit.ts";
 export type Host = Record<string, any>;
 
 export function createConfirmHeldCard(getHost: () => Host): any {
@@ -78,7 +79,8 @@ async function confirmHeldCard(request: { threadId?: string; botId?: string; too
     requestId: held.requestId,
     ...(holdNeedsKey ? { needsKey: true } : {})
   }));
-  const answer = await held.answer;
+  // The turn is held in the call that asked; a closing lid's card holds none.
+  const answer = await awaitedPerson(host.store, request.lidReturn ? undefined : threadId, held.answer);
   if (answer === "timeout") {
     const stale = host.store.messagesFor(threadId).find((row) => row.id === message.id);
     if (stale?.card && !stale.card.answered) {

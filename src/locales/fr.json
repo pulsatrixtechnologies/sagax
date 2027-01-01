@@ -5787,7 +5787,7 @@
   "settings.roomTurns.range": "Saisis un nombre entier de 1 à 1 440.",
   "settings.roomTurns.subtitle": "Durée maximale d'une réponse de bot dans un groupe. Une conversation peut fixer la sienne.",
   "settings.globalTurns": "Tours simultanés pour tous les bots",
-  "settings.globalTurns.help": "Les tours en surplus sont mis en attente. Un tour qui reprend après une approbation peut dépasser temporairement la limite. Laisse le champ vide pour enlever la limite.",
+  "settings.globalTurns.help": "Les tours en surplus sont mis en attente. Les petits appels d’appoint (titres, résumés, mémoire) et les moteurs qui se préparent ne comptent pas. Un tour qui reprend après une approbation ou après avoir attendu un autre tour peut dépasser brièvement la limite. Laisse le champ vide pour enlever la limite.",
   "settings.globalTurns.error": "Impossible d’enregistrer la limite de tours simultanés.",
   "settings.roomTurns.title": "Tours en groupe",
   "settings.routinesBadge.show": "Afficher les routines actives sur la ligne du compte",

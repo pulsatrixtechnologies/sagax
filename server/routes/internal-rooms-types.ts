@@ -157,7 +157,7 @@ export interface InternalRoomsDeps {
     fromBotId: string,
     fromThreadId: string,
     targetThreadId: string,
-    opts: { timeoutMs: number; selfRelay: boolean },
+    opts: { timeoutMs: number; selfRelay: boolean; detached?: boolean; workBudget?: boolean },
   ): Promise<{ status: string; text?: string }>;
   mcpCallTimeoutMinutes(): number;
   externalCompletion(capability: InternalCapabilityView): { completionOwner?: "external" };

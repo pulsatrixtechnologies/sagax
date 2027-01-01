@@ -2,11 +2,16 @@ import { showCapacityWait } from "../index-leaves/noteSandboxClusterWait.ts";
 
 type Request = {
   person: string;
+  threadId: string;
   current(): boolean;
   paused(): boolean;
   waiting(value: boolean): void;
 };
 type Release = () => void;
+/** A working turn held inside a call until the turn of another thread (or a
+ * person, no thread) answers. `returned`: that turn gave its place back, so the
+ * caller is about to go on and counts again, before the next one is let in. */
+type Wait = { caller?: Request; threadId?: string; returned: boolean };
 type Pending = { request: Request; resolve(value?: Release): void };
 
 /** One queue per server. Claims already own their normal thread or room,
@@ -15,6 +20,7 @@ type Pending = { request: Request; resolve(value?: Release): void };
 export class GlobalTurnLimit {
   private readonly running = new Set<Request>();
   private readonly line = new Map<string, Pending[]>();
+  private readonly waits = new Set<Wait>();
   private last?: string;
   private timer?: ReturnType<typeof setInterval>;
 
@@ -22,7 +28,27 @@ export class GlobalTurnLimit {
 
   constructor(limit: () => number | undefined) { this.limit = limit; }
 
+  /** Counts the turn now running on a thread as waiting, until the returned
+   * function runs. That turn only: a later one there is not waiting. */
+  hold(callerThreadId: string, wait: Wait): Release {
+    for (const request of this.running) if (request.threadId === callerThreadId) wait.caller = request;
+    if (!wait.caller) return () => {};
+    this.waits.add(wait);
+    return () => { this.waits.delete(wait); };
+  }
+
+  private awaits(caller: Request): boolean {
+    for (const wait of this.waits) if (wait.caller === caller && !wait.returned) return true;
+    return false;
+  }
+
+  private mark(threadId: string, returned: boolean) {
+    for (const wait of this.waits) if (wait.threadId === threadId) wait.returned = returned;
+  }
+
   enter(request: Request): Release | Promise<Release | undefined> {
+    // The awaited turn, or the one that takes it over, now needs a place.
+    this.mark(request.threadId, false);
     if (!this.line.size && this.available()) return this.start(request);
     request.waiting(true);
     return new Promise(resolve => {
@@ -39,7 +65,7 @@ export class GlobalTurnLimit {
     const cap = this.limit();
     if (cap === undefined || this.running.size < cap) return true;
     let used = 0;
-    for (const r of this.running) if (!r.paused() && ++used >= cap) return false;
+    for (const r of this.running) if (!r.paused() && !this.awaits(r) && ++used >= cap) return false;
     return true;
   }
 
@@ -47,7 +73,10 @@ export class GlobalTurnLimit {
     this.running.add(request);
     this.last = request.person;
     return () => {
-      if (this.running.delete(request) && this.line.size) this.drain();
+      if (!this.running.delete(request)) return;
+      // Its callers go on before anyone in line takes the place.
+      this.mark(request.threadId, true);
+      if (this.line.size) this.drain();
     };
   }
 
@@ -83,6 +112,29 @@ export class GlobalTurnLimit {
 
 const servers = new WeakMap<object, GlobalTurnLimit>();
 
+/** A call of a working turn that blocks until another thread's turn answers:
+ * the caller gives its place back meanwhile. Never for a call that returns at
+ * once (a hand-off, a comparison): its caller goes on working. No caller
+ * thread: nothing here waits (an external runtime, a person's own client). */
+export function awaitedTurn(store: object, callerThreadId: string | undefined, threadId?: string) {
+  const wait: Wait = { threadId, returned: false };
+  const begin = (): Release => (callerThreadId && servers.get(store)?.hold(callerThreadId, wait)) || (() => {});
+  return {
+    begin,
+    /** One sleep of a polling call; what the wait saw is kept for the next. */
+    async pause(ms: number) {
+      const end = begin();
+      try { await new Promise<void>(resolve => setTimeout(resolve, ms)); } finally { end(); }
+    },
+  };
+}
+
+/** The same for a card asked from inside a call, which a person answers. */
+export async function awaitedPerson<T>(store: object, callerThreadId: string | undefined, answer: Promise<T>): Promise<T> {
+  const end = awaitedTurn(store, callerThreadId).begin();
+  try { return await answer; } finally { end(); }
+}
+
 export function enterGlobalTurn(host: Record<string, any>, threadId: string, generation: string, current: () => boolean) {
   let queue = servers.get(host.store);
   if (!queue) {
@@ -91,12 +143,12 @@ export function enterGlobalTurn(host: Record<string, any>, threadId: string, gen
   }
   let hide: Release | undefined;
   return queue.enter({
+    threadId,
     person: host.turnSpeakerPrincipals.get(threadId) || host.joinPerson(threadId) || "local",
     current,
     // A dispatched assignment can outlive its requester or run alongside it.
     // Only a wait belonging to this generation yields the slot.
     paused: () => host.watchdog.peek(threadId)?.waitingOnHuman ||
-      [...host.awaitedAsks].some(ask => ask.callerGeneration === generation) ||
       host.coordinator.node(generation)?.status === "waiting",
     waiting(value) {
       if (value) hide = showCapacityWait(host, threadId, generation);

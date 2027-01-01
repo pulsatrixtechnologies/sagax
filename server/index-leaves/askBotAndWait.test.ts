@@ -32,7 +32,7 @@ function host(grace = 1_000) {
     for (const listener of listeners) listener({ threadId: "t-part", ...event });
   };
   const ask = createAskBotAndWait(() => h);
-  return { deps: h, ask: () => ask("bot-1", "verify the plan", 0, "bot-1", "t-run", "t-part", { timeoutMs: 60_000, selfRelay: true }) as Promise<{ status: string; text: string }>, emit, started };
+  return { deps: h, ask: (options = {}) => ask("bot-1", "verify the plan", 0, "bot-1", "t-run", "t-part", { timeoutMs: 60_000, selfRelay: true, ...options }) as Promise<{ status: string; text: string }>, emit, started };
 }
 
 afterEach(() => { vi.useRealTimers(); });
@@ -69,21 +69,27 @@ describe("askBotAndWait and the usage-limit failover (#4878)", () => {
   });
 });
 
-it("a bot waiting for a synchronous reply gives its only slot to the called bot", async () => {
+it.each([
+  ["gives its only slot to the bot it waits for", {}, true],
+  ["keeps its only slot when it goes on without the answer", { detached: true }, false],
+])("a bot %s", async (_what, options, runs) => {
   const h = host();
+  Object.assign(h.deps.store, { appendMessage: () => ({ id: "row" }), removeMessage: () => {} });
   const server = Object.assign(h.deps, {
+    sandboxWakeNoted: new Map(),
     cfg: { threads: { maxGlobalTurns: 1 } },
     turnSpeakerPrincipals: new Map([["t-run", "one"], ["t-part", "one"]]),
     activeInternalGenerationByThread: new Map([["t-run", "parent"]]),
-    watchdog: { peek: () => ({ waitingOnHuman: false }) },
+    watchdog: { peek: () => ({ waitingOnHuman: false }), setWaitingOnComputer: () => {} },
     coordinator: { outstandingDirect: () => [], node: () => undefined },
   });
   const end = await enterGlobalTurn(server, "t-run", "parent", () => true);
-  const reply = h.ask();
+  const reply = h.ask(options);
   try {
-    const release = enterGlobalTurn(server, "t-part", "child", () => true);
-    expect(typeof release).toBe("function");
-    if (typeof release === "function") release();
+    const slot = enterGlobalTurn(server, "t-part", "child", () => true);
+    expect(typeof slot === "function").toBe(runs);
+    end?.();
+    (await slot)?.();
   } finally {
     h.emit({ type: "turn.completed", turnId: "child", ok: true });
     await reply;
@@ -95,7 +101,7 @@ it("a bot waiting for a synchronous reply gives its only slot to the called bot"
 it("does not charge a Heavy expert for time queued behind another turn", async () => {
   vi.useFakeTimers();
   const h = host();
-  const result = h.ask();
+  const result = h.ask({ workBudget: true });
   const [ask] = h.deps.awaitedAsks as Set<{ capacityWait?(waiting: boolean): void }>;
   await vi.advanceTimersByTimeAsync(10_000);
   ask.capacityWait?.(true);
@@ -105,5 +111,15 @@ it("does not charge a Heavy expert for time queued behind another turn", async (
   await vi.advanceTimersByTimeAsync(49_999);
   expect(h.deps.awaitedAsks.size).toBe(1);
   await vi.advanceTimersByTimeAsync(1);
+  await expect(result).resolves.toMatchObject({ status: "timeout" });
+});
+
+it("a part its caller waits on in a tool call still ends its wait on time in line", async () => {
+  vi.useFakeTimers();
+  const h = host();
+  const result = h.ask();
+  const [ask] = h.deps.awaitedAsks as Set<{ capacityWait?(waiting: boolean): void }>;
+  ask.capacityWait?.(true);
+  await vi.advanceTimersByTimeAsync(60_000);
   await expect(result).resolves.toMatchObject({ status: "timeout" });
 });

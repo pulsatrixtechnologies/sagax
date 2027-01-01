@@ -74,6 +74,7 @@ export function defaultUiLayout(): LoadedLayout {
       planFigures: { order: defaultZoneOrder("planFigures"), hidden: [] },
       botLimits: { order: defaultZoneOrder("botLimits"), hidden: [] },
       accountEmail: { order: defaultZoneOrder("accountEmail"), hidden: [] },
+      permissionRow: { order: defaultZoneOrder("permissionRow"), hidden: [] },
       appConnections: { order: defaultZoneOrder("appConnections"), hidden: [] },
       drawing: { order: defaultZoneOrder("drawing"), hidden: [] },
       achievementJournal: { order: defaultZoneOrder("achievementJournal"), hidden: [] },

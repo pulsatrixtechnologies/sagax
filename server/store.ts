@@ -24,6 +24,7 @@ import { discardNativeLog } from "./drivers/native.ts";
 import { applyHumanIds } from "./rooms/channel-membership.ts";
 import { narrowToolScope, parseToolScope, toolScopeWidens, type ToolScope } from "../shared/tool-scope.ts";
 import { isForcedModelMode } from "../shared/model-mode.ts";
+import { isProposingRoom } from "./team/department-plan.ts";
 import { SoloDepartments } from "./team/solo-departments.ts";
 import { ensureSections, readSections, changeEmptySection } from "./rooms/section-context.ts";
 import { isSectionId, migrateSectionLinks, sameTeamLink } from "./rooms/section-link.ts";
@@ -142,7 +143,7 @@ export const ENGINE_SESSIONS_KEPT = 64;
 /** TaskRecord fields no client may see. Everything else must be on WireTask:
  * the exactness assertion below fails to compile when either side drifts,
  * so a new server field forces a decision — wire-visible or private here. */
-export type TaskWirePrivateKeys = "resumeCursors" | "lastInstanceId" | "handedMessages" | "appliedCompactionId" | "contextSummaries" | "contextFloor" | "engineCompactAt" | "lastContextModel" | "surfaceSource" | "askedAt" | "autoWorkspace" | "streamSegment" | "segmentDigest" | "engineSessions" | "carriedThreads" | "forgetSessionsAtNextTurn" | "speaker" | "stagedFiles" | "toolScope" | "heavyExpert" | "progress" | "remoteCwd";
+export type TaskWirePrivateKeys = "resumeCursors" | "lastInstanceId" | "handedMessages" | "appliedCompactionId" | "contextSummaries" | "contextFloor" | "engineCompactAt" | "lastContextModel" | "surfaceSource" | "askedAt" | "autoWorkspace" | "streamSegment" | "segmentDigest" | "engineSessions" | "carriedThreads" | "carriedEarlier" | "forgetSessionsAtNextTurn" | "speaker" | "stagedFiles" | "toolScope" | "heavyExpert" | "progress" | "remoteCwd";
 export type TaskWireProjection = Pick<TaskRecord, Exclude<keyof TaskRecord, TaskWirePrivateKeys>> & Pick<WireTask, TaskWireDerivedKeys>;
 type AssertExact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 type AssertSameKeys<A, B> = [keyof A] extends [keyof B] ? ([keyof B] extends [keyof A] ? true : never) : never;
@@ -159,7 +160,7 @@ export function toWireTask(task: TaskRecord, botModel: ModelSelection): WireTask
   const { resumeCursors: _resumeCursors, lastInstanceId: _lastInstanceId, handedMessages: _handedMessages,
     appliedCompactionId: _appliedCompactionId, contextSummaries: _contextSummaries, contextFloor: _contextFloor, lastContextModel: _lastContextModel,
     surfaceSource, askedAt: _askedAt, autoWorkspace: _autoWorkspace, streamSegment: _streamSegment, segmentDigest: _segmentDigest,
-    engineSessions: _engineSessions, carriedThreads: _carriedThreads, forgetSessionsAtNextTurn: _forgetSessionsAtNextTurn, speaker: _speaker,
+    engineSessions: _engineSessions, carriedThreads: _carriedThreads, carriedEarlier: _carriedEarlier, forgetSessionsAtNextTurn: _forgetSessionsAtNextTurn, speaker: _speaker,
     stagedFiles: _stagedFiles, toolScope: _toolScope, heavyExpert: _heavyExpert, progress: _progress, engineCompactAt: _engineCompactAt, remoteCwd, ...stored } = task;
   const wire: WireTask = { ...stored, ...lastAutoCompactMark(task), ...(remoteCwd ? { cwd: remoteCwd } : {}), modelSelection: structuredClone(task.modelSelection ?? botModel), followsBotModel: task.modelSelection === undefined,
     // only the fact, never when (shared/background-threads.ts)
@@ -1569,6 +1570,8 @@ export class Store {
     return undefined;
   }
 
+  private readonly notifySections = () => this.emit({ type: "sections" });
+
   /** #2045: rename one person's team without touching another person's bots
    * that share the same display name. When `sectionId` is set, membership
    * follows that id so a rename only rewrites the displayed name. */
@@ -1578,6 +1581,8 @@ export class Store {
     ownerKey: string,
     computers?: TeamComputers,
     sectionId?: string,
+    proposing?: import("./team/department-plan.ts").ProposingTurn,
+    defer: (notify: () => void) => void = notify => notify(),
   ): string | undefined {
     if (!name) return "No such team";
     const wanted = nextName.trim();
@@ -1585,16 +1590,10 @@ export class Store {
       return "Team name must be 1 to 60 characters without control characters";
     }
     if (name === wanted) return undefined;
-    // #2045: another person's same display name (or their computer) is fine.
-    // Only refuse when this team's own rename would collide with a different
-    // computer already labeled `wanted` without a distinct section id.
-    const computerConflict = computers?.list().some((entry) => {
-      if (entry.section === null || entry.section !== wanted) return false;
-      if (sectionId && entry.sectionId === sectionId) return false;
-      if (sectionId && entry.sectionId) return false;
-      return true;
-    });
-    if (computerConflict) return "A team with that name already exists";
+    // A name collision is ambiguous only when one of the placements lacks a stable id.
+    if (computers?.list().some(entry => entry.section === wanted && !(sectionId && entry.sectionId))) {
+      return "A team with that name already exists";
+    }
     const owner = ownerKey.trim().toLowerCase();
     const link = { name, id: sectionId };
     const members = this.bots.filter((bot) => sameTeamLink(bot, link) && this.botOwnerKey(bot) === owner);
@@ -1611,7 +1610,8 @@ export class Store {
     const affected = this.bots.filter((bot) => this.botOwnerKey(bot) === owner && (
       members.includes(bot) || managedHit(bot)
     ));
-    if (affected.some((bot) => bot.busy || bot.tasks?.some((task) => task.busy)) || rooms.some((group) => group.busyBotId)) {
+    if (affected.some((bot) => bot.id !== proposing?.botId && (bot.busy || bot.tasks?.some((task) => task.busy)))
+      || rooms.some(group => group.busyBotId && !isProposingRoom(group, proposing))) {
       return "Stop this team's active work before renaming the team";
     }
     const nextBots = this.bots.map((bot) => ({
@@ -1636,12 +1636,12 @@ export class Store {
       this.saveBots(nextBots, false);
       this.saveGroups(nextGroups, false);
       computers?.renameSection(name, wanted, sectionId);
-      this.rememberSections([wanted]);
+      ensureSections([wanted]);
       // Name-only leftovers (another person's same display name) keep the registry entry.
       const nameStillHeld = nextBots.some((bot) => sectionKey(bot.section) === name)
         || nextGroups.some((group) => sectionKey(group.section) === name)
         || Boolean(computers?.forSection(name, sectionId));
-      if (!nameStillHeld && this.sections.includes(name)) changeEmptySection(name, null);
+      if (!nameStillHeld && this.sections.includes(name)) changeEmptySection(name, null, { keepPublished: Boolean(sectionId) });
     } catch (error) {
       this.saveBots(this.bots, false);
       this.saveGroups(this.groups, false);
@@ -1649,9 +1649,11 @@ export class Store {
     }
     for (let i = 0; i < nextBots.length; i++) Object.assign(this.bots[i], nextBots[i]);
     for (let i = 0; i < nextGroups.length; i++) Object.assign(this.groups[i], nextGroups[i]);
-    for (const bot of affected) this.emit({ type: "bot", botId: bot.id });
-    for (const room of rooms) this.emit({ type: "group", groupId: room.id });
-    this.emit({ type: "sections" });
+    defer(() => {
+      for (const bot of affected) this.emit({ type: "bot", botId: bot.id });
+      for (const room of rooms) this.emit({ type: "group", groupId: room.id });
+    });
+    defer(this.notifySections);
     return undefined;
   }
 
@@ -2558,6 +2560,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     task.resumeCursors = {};
     delete task.handedMessages;
     delete task.engineSessions;
+    if (task.carriedThreads?.length) task.carriedEarlier = { until: Date.now(), threads: [...new Set([...task.carriedEarlier?.threads ?? [], ...task.carriedThreads])] };
     delete task.carriedThreads;
     // a session that took in a confidential thread while its turn ran is
     // rebuilt even when no cursor of it was kept

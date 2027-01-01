@@ -16,6 +16,7 @@ describe("motion tokens", () => {
       exit: "exit",
       outSoft: "out-soft",
       inOutStrong: "in-out-strong",
+      inOutSoft: "in-out-soft",
       springOut: "spring-out",
     };
     for (const [key, value] of Object.entries(EASE)) {

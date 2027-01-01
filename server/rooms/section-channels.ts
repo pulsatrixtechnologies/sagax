@@ -339,8 +339,10 @@ export class SectionChannels {
   renameById(id: string, nextName: string): SectionRecord | null {
     const found = this.records.find((record) => record.id === id);
     if (!found) return null;
+    const prior = found.name;
     found.name = nextName.trim();
-    this.save();
+    try { this.save(); }
+    catch (error) { found.name = prior; throw error; }
     return structuredClone(found);
   }
 

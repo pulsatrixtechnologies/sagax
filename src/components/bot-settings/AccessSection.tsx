@@ -11,6 +11,7 @@ import { ArrowUpRight, FolderOpen, Globe, Power } from "lucide-react";
 
 import { type Bot } from "@/state/store";
 import { useStoreDispatch, useStoreFields } from "@/state/store-selector";
+import { PermissionDetails, usePermissionLabel } from "./PermissionDetails";
 import { DeveloperLink } from "../settings/DeveloperLink";
 import { useBotEditor } from "./BotEditorContext";
 import { cn } from "@/lib/cn";
@@ -27,7 +28,6 @@ import { CloudBackendPicker } from "../CloudBackendPicker";
 import { RemoteFolderField } from "../remote-session/RemoteFolderField";
 import { PILL, PLAIN_FIELD, PillSelect, Switch, useSettingsSurface } from "../SettingsPrimitives";
 import { ProposalStatus } from "./ProposalStatus";
-import { toolLabel } from "./ToolSelectionCard";
 import { inputCls } from "./field";
 import { PaneEmpty, PaneSection, usePaneRows } from "./PaneSection";
 import { BackgroundBriefCard } from "./BackgroundBriefCard";
@@ -145,15 +145,6 @@ function ManageInConnectApps({ surface }: { surface: "apps" | "mcp" }) {
   );
 }
 
-/** An Always allow key in words ("mcp:mail:read_notes" reads "Mail · Read
- * notes"); anything else (a command) stays as written. */
-function alwaysLabel(entry: string): string | null {
-  const mcp = /^mcp:([^:]+):(.+)$/.exec(entry);
-  if (mcp) return `${readableName(mcp[1])} · ${toolLabel(mcp[2])}`;
-  const native = /^native:(.+)$/.exec(entry);
-  return native ? toolLabel(native[1]) : null;
-}
-
 function McpServersCard({ bot, patch }: {
   bot: Bot;
   patch: (patch: { mcpServers: string[] | null } | { mcpAccounts: Record<string, string> | null }) => void;
@@ -240,25 +231,29 @@ function McpServersCard({ bot, patch }: {
 export function AlwaysAllowedCard({ bot, patch }: { bot: Bot; patch: (p: { alwaysAllow: string[] }) => void }) {
   const rows = usePaneRows();
   const alwaysAllow = bot.alwaysAllow ?? [];
+  const labelFor = usePermissionLabel(alwaysAllow);
   return (
     <PaneSection data-bot-always-allowed="" title={<>{t("botPanel.access.always")}<ProposalStatus bot={bot} /></>} help={t("botPanel.access.alwaysHelp")}>
       {alwaysAllow.length === 0 ? (
         <PaneEmpty>{t("botPanel.access.nothing")}</PaneEmpty>
       ) : (
         <div className={cn(rows.bleed, "-my-1", rows.list)}>
-          {alwaysAllow.map((entry) => (
-            <div key={entry} className={cn("flex min-h-[44px] items-center justify-between gap-3 py-2", rows.row)}>
-              <span title={entry} className={cn("min-w-0 flex-1 truncate text-ink", alwaysLabel(entry) ? rows.title : "font-mono text-[12.5px]")}>{alwaysLabel(entry) ?? entry}</span>
-              <button
-                type="button"
-                aria-label={t("botPanel.access.removeAlways", { entry })}
-                onClick={() => patch({ alwaysAllow: alwaysAllow.filter((key) => key !== entry) })}
-                className={cn(PILL, "shrink-0")}
-              >
-                {t("botPanel.access.remove")}
-              </button>
-            </div>
-          ))}
+          {alwaysAllow.map((entry) => {
+            const label = labelFor(entry);
+            return (
+              <div key={entry} className={cn("flex min-h-[44px] items-center justify-between gap-3 py-2", rows.row)}>
+                <PermissionDetails entry={entry} label={label} />
+                <button
+                  type="button"
+                  aria-label={t("botPanel.access.removeAlways", { entry: label })}
+                  onClick={() => patch({ alwaysAllow: alwaysAllow.filter((key) => key !== entry) })}
+                  className={cn(PILL, "shrink-0")}
+                >
+                  {t("botPanel.access.remove")}
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
     </PaneSection>

@@ -35,7 +35,8 @@ export const ZONE_IDS = [
   // the project pages of the Grok Bot layout (#11368)
   "projectHead", "projectPage", "projectFacts", "projectDetails", "projectList",
   "achievementJournal", "achievementFilters", "achievementCategories",
-  "planFigures", "botLimits", "accountEmail", "usageBreakdown", "appAccess", "emailApproval", "applicationGrant",
+  "emailApproval", "planFigures", "botLimits", "accountEmail", "usageBreakdown", "appAccess", "applicationGrant",
+  "permissionRow",
   "appConnections",
 ] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];

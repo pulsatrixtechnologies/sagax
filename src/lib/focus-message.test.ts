@@ -29,7 +29,7 @@ beforeEach(() => {
   highlights = new Map();
   const node = { data: "alpha\nbeta a.b", length: 14 };
   target = { scrollIntoView: vi.fn(), classList: { add: vi.fn(), remove: vi.fn() }, querySelector: () => target, querySelectorAll: () => ({ item: () => target, length: 1 }) };
-  vi.stubGlobal("window", { matchMedia: () => ({ matches: true }) });
+  vi.stubGlobal("window", { matchMedia: () => ({ matches: true }), addEventListener: vi.fn(), removeEventListener: vi.fn() });
   vi.stubGlobal("NodeFilter", { SHOW_TEXT: 4 });
   vi.stubGlobal("CSS", { escape: (value: string) => value, highlights });
   vi.stubGlobal("Highlight", class { constructor(readonly range: unknown) {} });
@@ -71,16 +71,18 @@ describe("search match highlighting", () => {
     focus(text as string);
     expect(ranges).toMatchObject([{ start, end }]);
     expect(highlights.has("search-result-text")).toBe(true);
-    expect(requestAnimationFrame).toHaveBeenCalledOnce();
   });
 });
 
 it("centers only in the transcript, accounting for space reserved for the composer", () => {
   const scrollTo = vi.fn();
-  const parentElement = { scrollTo, scrollTop: 60, clientHeight: 450, getBoundingClientRect: () => ({ top: 20 }) };
+  const children = [{ contains: () => true, getBoundingClientRect: () => ({ top: 0 }) }];
+  const parentElement = { children, scrollTo, scrollTop: 60, clientHeight: 450, getBoundingClientRect: () => ({ top: 20 }) };
   Object.assign(target, { parentElement, getBoundingClientRect: () => ({ top: 410, height: 30 }) });
   vi.stubGlobal("getComputedStyle", () => ({ overflowY: "auto", scrollPaddingBottom: "90px" }));
   focus("");
   expect(target.scrollIntoView).not.toHaveBeenCalled();
   expect(scrollTo).toHaveBeenCalledWith({ top: 285, behavior: "auto" });
+  // and stays with it until the thread rests (scroll-within.test.ts)
+  expect(requestAnimationFrame).toHaveBeenCalledOnce();
 });

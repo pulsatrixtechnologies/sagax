@@ -3,7 +3,7 @@ import type { DepartmentPlan } from "../../shared/team-setup.ts";
 import type { TeamComputers } from "../computer/team-computers.ts";
 import { changeEmptySection, departmentRegistry, readSections, saveDepartmentRegistry } from "../rooms/section-context.ts";
 import type { BotRecord } from "../store-records.ts";
-import type { DepartmentState, ProposingTurn } from "./department-plan.ts";
+import { isProposingRoom, type DepartmentState, type ProposingTurn } from "./department-plan.ts";
 
 interface DepartmentHost<Room> {
   bots: BotRecord[];
@@ -37,8 +37,6 @@ export class SoloDepartments<Room extends { id: string; section?: string; busyBo
     if (!next.registry) throw new Error("Missing department registry");
     const rename = new Map(renames.map(({ from, to }) => [from, to]));
     const grants = new Map(next.grants);
-    const proposes = (room: Room) => room.busyBotId === proposing?.botId &&
-      (room.threadId === proposing?.threadId || room.tasks?.some(task => task.threadId === proposing?.threadId));
     const bots = this.host.bots.map(bot => {
       const section = rename.get(this.host.sectionKey(bot.section));
       const managedSections = grants.get(bot.id);
@@ -51,7 +49,7 @@ export class SoloDepartments<Room extends { id: string; section?: string; busyBo
     const groups = this.host.groups.map(room => {
       const section = rename.get(this.host.sectionKey(room.section));
       if (!section) return room;
-      if (room.busyBotId && !proposes(room)) throw new Error(en["approval.departments.roomBusy"]);
+      if (room.busyBotId && !isProposingRoom(room, proposing)) throw new Error(en["approval.departments.roomBusy"]);
       return { ...room, section };
     });
     const moved: typeof renames = [];

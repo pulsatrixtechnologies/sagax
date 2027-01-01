@@ -19,6 +19,7 @@ const prefixes = {
   emailApproval: "chat.waitingActions",
   applicationGrant: "settings.applicationGrant",
   appAccess: "settings.apps",
+  permissionRow: "bot.permissions",
   appConnections: "windows.connections",
   drawing: "surfaces.page",
   achievementJournal: "work.achievements",

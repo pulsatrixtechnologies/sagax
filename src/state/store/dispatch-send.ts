@@ -208,8 +208,10 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
                 message: action.message,
               }),
             }).catch((error) => {
-              // 409: settled elsewhere, the server's own patch says how
-              if ((error as { status?: number })?.status === 409) return;
+              // 409: settled elsewhere, the server's own patch says how. An email
+              // whose sender just changed waits on under a new id: its card
+              // is the same one, and takes its answers back.
+              if ((error as { status?: number })?.status === 409) return void action.onError?.(readableError(error), true);
               if (action.settle) {
                 const settle = Object.fromEntries(Object.keys(action.settle).map((key) => [key, undefined]));
                 rawDispatch({ type: "decideFailed", threadId: action.threadId, requestId: action.requestId, settle, ...(action.resumes ? { resumes: true } : {}) });

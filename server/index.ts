@@ -2295,7 +2295,7 @@ import { createMayPlaceRoomIn } from "./index-leaves/mayPlaceRoomIn.ts";
 import { createMakeThreadConfidential } from "./index-leaves/makeThreadConfidential.ts";
 import { createLastAutoPlace } from "./index-leaves/lastAutoPlace.ts";
 import { createGroupThreadIsWorking } from "./index-leaves/groupThreadIsWorking.ts";
-import { createForgetThreadEngineSessions } from "./index-leaves/forgetThreadEngineSessions.ts";
+import { createForgetThreadEngineSessions } from "./index-leaves/forgetThreadEngineSessions.ts"; import { createTurnAudience } from "./index-leaves/turnAudience.ts";
 import { createEngineInstalled } from "./index-leaves/engineInstalled.ts";
 import { createBindOwnedTrigger } from "./index-leaves/bindOwnedTrigger.ts";
 
@@ -8172,7 +8172,7 @@ const makeThreadConfidential = createMakeThreadConfidential(getLeafHost);
 const engineHomes = createEngineHomes(getLeafHost);
 const purgeConfidentialEngineKeys = createPurgeConfidentialEngineKeys(getLeafHost);
 const purgeDeletedThreadEngines = createPurgeDeletedThreadEngines(getLeafHost);
-const forgetThreadEngineSessions = createForgetThreadEngineSessions(getLeafHost);
+const forgetThreadEngineSessions = createForgetThreadEngineSessions(getLeafHost), turnAudience = createTurnAudience(getLeafHost);
 const confidentialThreadAttachments = createConfidentialThreadAttachments(getLeafHost);
 const wipeConfidentialThread = createWipeConfidentialThread(getLeafHost);
 const peerThreadFor = createPeerThreadFor(getLeafHost);
@@ -8381,7 +8381,7 @@ const sendReceipts = createSendReceipts({
   patchMessage: (threadId, messageId, patch) => store.patchMessage(threadId, messageId, patch),
   openerOf: (botId, threadId) => store.taskByThread(botId, threadId)?.openedBy,
   botName: (botId) => store.bot(botId)?.name,
-  resume: createResumeSenderOfReply(getLeafHost),
+  resume: createResumeSenderOfReply(getLeafHost), withheld: (id, threadId, botId) => turnAudience.withheld(id, { botId, threadId }),
 });
 const surfacePeerNotice = createSurfacePeerNotice(getLeafHost);
 const replayPendingProactive = createReplayPendingProactive(getLeafHost);
@@ -13545,7 +13545,7 @@ const coordinator: Coordinator = createCoordinator({
     },
     run: async (node, resumed, signal, composed: ComposedTurn) => {
       const group = node.groupId ? store.group(node.groupId) : undefined;
-      const bot = store.bot(node.botId)!;
+      const bot = store.bot(node.botId)!; if (!group) turnAudience.freshStart(bot, node.threadId); // before the next route check reads its session
       // A root's own turn run again (after a restart, after the person acted
       // on its cards, after a step cap or a seat it could not get): the
       // person's own conversation going on, never internal. Its resume with
@@ -19383,7 +19383,7 @@ const INTERNAL_ROUTES = buildINTERNAL_ROUTES({
   personSearchRoutes, personalFeatureOn, personalRoutes, personalSkillInputs, personalSkills,
   perspicaxNativeReview, phoneLineContacts, phoneToolTaintedThreads, phoneTools, placedBotReactions,
   pollOnlyCaller, primaryApprovals, primaryAskedProposal, primaryBotSameOwner, primaryTurnGate, principalCan,
-  principalIsOrgAdmin, principals, privateRecallFilter, privateThreads, proactiveAskTurnFacts,
+  principalIsOrgAdmin, principals, privateRecallFilter, turnAudience, privateThreads, proactiveAskTurnFacts,
   proactiveHopsFromThread, profileRequests, proposalPersistence, publicGroupState, publishedPageOrigin,
   publishedPages, raiseHarnessQuestion, recordLinksInReply, recordMastery, registry, relayEnginesFor, relayViaOf,
   remoteHostBotGate, remoteSessionSpeaker, remoteSessions, resolveOrgGrantee, resourceUsage, roomFeedsBot,
@@ -25701,7 +25701,7 @@ const startTurnRunner = createStartTurn({
   followUpPreference,
   summaryModelFor,
   AUTO_COMPUTER_RULES,
-  forgetThreadEngineSessions,
+  forgetThreadEngineSessions, turnAudience,
   proactiveAskForTurn,
   handoffOpener,
   personForJoin,

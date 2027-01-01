@@ -155,6 +155,8 @@
 //   FAKE_CLAUDE_REPLIES JSON array of strings (or string arrays for multiple
 //                      assistant items) used in order across turns. This makes
 //                      bounded multi-turn orchestration deterministic.
+//   FAKE_CLAUDE_REPEAT    a pattern: what matches it in the turn's whole prompt
+//                      is said again in the reply ("REPEATED <match>")
 //   FAKE_CLAUDE_REPLY_STATE Optional counter file shared by fresh CLI
 //                      processes so scripted replies keep their order.
 //   FAKE_CLAUDE_TOOL_CALLS JSON array of {name, input?, ok?}: the tool calls
@@ -1639,6 +1641,11 @@ async function runFakeMcpCalls(calls: FakeMcpCall[], configPath: string | null):
 const playReply = (prompt: JsonValue, mcpNote: string) => {
   let replyParts = nextScriptedReply();
   if (mcpNote) replyParts = [...replyParts.slice(0, -1), `${replyParts.at(-1) ?? ""}\n${mcpNote}`];
+  // FAKE_CLAUDE_REPEAT: what matches it in all this turn was given is said again in the reply
+  if (process.env.FAKE_CLAUDE_REPEAT) {
+    const told = new RegExp(process.env.FAKE_CLAUDE_REPEAT).exec(JSON.stringify([launchFiles?.systemPrompt, volatileNote, prompt]))?.[0];
+    if (told) replyParts = [...replyParts.slice(0, -1), `${replyParts.at(-1) ?? ""}\nREPEATED ${told}`];
+  }
   const defaultToolId = `tu-${process.pid}-${++toolUseCount}`;
   // FAKE_CLAUDE_TURN_STATE: a counter file so "second turn" survives a
   // respawn between turns (the harness may relaunch the CLI legitimately)

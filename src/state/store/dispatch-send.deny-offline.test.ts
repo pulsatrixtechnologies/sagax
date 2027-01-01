@@ -52,10 +52,13 @@ it("deny stays settled when the card was already answered elsewhere", async () =
   const rawDispatch = vi.fn();
   const showError = vi.fn();
   const env = { rawDispatch, stateRef: { current: { bots: [] } }, waitForExecutionSettings: async () => {}, showError, executionBotsBeforeAction: [] } as unknown as DispatchEnv;
-  dispatchSendEffects({ type: "decideRequest", threadId: "demo-thread", requestId: "demo-approval", behavior: "deny", settle: { answered: "deny" } }, env);
+  const onError = vi.fn();
+  dispatchSendEffects({ type: "decideRequest", threadId: "demo-thread", requestId: "demo-approval", behavior: "deny", settle: { answered: "deny" }, onError }, env);
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(showError).not.toHaveBeenCalled();
   expect(rawDispatch).toHaveBeenCalledTimes(1);
+  // the card that said no is told, as settled: the same email under another sender takes answers again
+  expect(onError).toHaveBeenCalledExactlyOnceWith("already answered", true);
 });
 
 it("allow still requires the API and reports failure when it is down", async () => {

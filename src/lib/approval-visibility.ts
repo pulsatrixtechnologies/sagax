@@ -495,7 +495,17 @@ export function reopenApproval(id: string) {
 }
 
 /** The request ids an email's card has stood for, by card. */
-const requests = new Map<string, Set<string>>();
+const requests = new Map<string, { current: string; at: number; seen: Set<string> }>();
+
+/** Check again in deferred rule and error callbacks, after a sender change. */
+export function currentRequest(id: string, message: Message) {
+  const latest = requests.get(id);
+  const card = message.card;
+  if (!latest || !card?.requestId || latest.current === card.requestId) return true;
+  // The new sender renders before its layout effect registers it. Keep
+  // the floating surface mounted for that frame so it retains its scroll.
+  return !latest.seen.has(card.requestId) && (card.emailSendRequest?.at ?? 0) >= latest.at;
+}
 
 /** An answer given on an id that a change of sender replaced counted for
  * nothing: the same card takes answers again once its new request is here. An
@@ -507,10 +517,18 @@ export function followRequest(message: Message, threadId: string) {
   if (!card?.emailSendRequest || !card.requestId || card.approvalOrigin) return;
   const id = approvalSurfaceKey(message, threadId);
   const known = requests.get(id);
-  if (!known) { requests.set(id, new Set([card.requestId])); return; }
-  if (known.has(card.requestId)) return;
-  known.add(card.requestId);
-  reopenApproval(id);
+  const at = card.emailSendRequest.at ?? 0;
+  if (known?.seen.has(card.requestId)) return;
+  const seen = known?.seen ?? new Set<string>();
+  seen.add(card.requestId);
+  if (!known || at >= known.at) {
+    requests.set(id, { current: card.requestId, at, seen });
+    if (known) reopenApproval(id);
+  }
+  if (!known) return;
+  // Even an unanswered request can have a stale copy on another surface.
+  snapshot = { ...snapshot };
+  for (const listener of listeners) listener();
 }
 
 export function useApprovalSurface(ref: RefObject<HTMLElement | null>, ids: readonly string[], fallback: boolean) {

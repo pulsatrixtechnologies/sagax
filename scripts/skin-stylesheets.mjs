@@ -33,13 +33,25 @@ export function skinBlockSheets(root = ROOT) {
  * Every stylesheet the contrast check measures, in its order: src/styles.css,
  * the richer variants (full colours, duo-tones, moods, textures), Hibou 98's
  * Windows editions (src/styles/retro-editions/*.css, measured as retro98
- * tints), then the family sheets.
+ * tints), then the family sheets and remaining app sheets.
  */
 export function skinStylesheets(root = ROOT) {
-  return [
+  const ordered = [
     join(root, "src/styles.css"),
     ...VARIANT_SHEETS.map((name) => join(root, `src/styles/skin-${name}.css`)),
     ...cssFiles(join(root, "src/styles/retro-editions")),
     ...familySheets(root),
-  ].map(read).join("\n");
+  ];
+  // The generators consume this list. Their outputs are checked separately
+  // against the generated text, so they cannot feed back into their inputs.
+  const known = new Set([...ordered, join(root, "src/styles/skin-switch.css"), join(root, "src/styles/skin-bubble.css")]);
+  const src = join(root, "src");
+  const extra = readdirSync(src, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".css"))
+    .map((entry) => join(entry.parentPath, entry.name))
+    .filter((file) => !known.has(file))
+    .sort();
+  // Structural sheets can repeat a skin selector without setting colours
+  // (retro98.css). They must not replace the palette in the skin parser.
+  return [...ordered.map(read), ...extra.map(read).filter((css) => /--color-[\w-]+\s*:/.test(css))].join("\n");
 }

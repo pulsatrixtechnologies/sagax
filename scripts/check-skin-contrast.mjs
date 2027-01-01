@@ -30,7 +30,7 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { skinStylesheets } from "./skin-stylesheets.mjs";
 
 
@@ -458,6 +458,9 @@ const skinHighContrast = (id) => `[data-skin="${id}"][data-contrast="high"]:not(
 // that declares a `--color-*` token and is neither read above nor listed here
 // fails the check.
 export const UNMEASURED_RULES = new Map([
+  [':root[data-interface-layout="claude"] >> & [data-plugins-as-page]', "inset aliases app on the plugins page; app inks are measured on app"],
+  [':root[data-interface-layout="claude"][data-skin="claude-dark"]', "layout greys need the nested selected-row ink override; measuring the root alone would report a false failure"],
+  [':root[data-interface-layout="claude"][data-skin="claude-dark"] >> & [data-sidebar] .bg-sidebar-selected', "this ink applies only over the layout’s selected row, outside the skin-wide sidebar pairs"],
   [".bg-bubble-user", "the person's bubble, measured with every skin, colour and accent by src/lib/bubble-colors.test.ts"],
   [
     '[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer, [data-chat-accent] [data-approval-fallback].approval-float-fill',
@@ -639,7 +642,7 @@ export function checkContrast(css, { verbose = false } = {}) {
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-if (isMain) {
+async function main() {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const args = process.argv.slice(2);
   const cssArg = args.indexOf("--css");
@@ -647,6 +650,16 @@ if (isMain) {
   // Hibou 98's Windows editions and the families' own sheets with styles.css
   const css = cssArg >= 0 ? readFileSync(args[cssArg + 1], "utf8") : skinStylesheets(root);
   const result = checkContrast(css, { verbose: args.includes("--verbose") });
+  if (cssArg < 0) {
+    const { SWITCH_CSS, switchStylesheet } = await import("./gen-switch-tokens.mjs");
+    const { BUBBLE_CSS, bubbleStylesheet } = await import("./gen-bubble-tokens.mjs");
+    for (const [path, generate] of [[SWITCH_CSS, switchStylesheet], [BUBBLE_CSS, bubbleStylesheet]]) {
+      if (readFileSync(path, "utf8") !== generate(css)) {
+        result.failed = true;
+        result.lines.push(`✗ unexpected generated colours in ${basename(path)}`);
+      }
+    }
+  }
   for (const line of result.lines) console.log(line);
   console.log(result.failed ? `\n${result.failingPairs} pair(s) below target` : "\nall skins clear their targets in every context");
   // exitCode, not exit(): a pipe's writes are asynchronous on Linux, and exit()
@@ -654,3 +667,5 @@ if (isMain) {
   // one page (fs.pipe-user-pages-soft), so the report was cut short there.
   process.exitCode = result.failed ? 1 : 0;
 }
+
+if (isMain) void main();

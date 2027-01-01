@@ -113,6 +113,13 @@ describe("the skin stylesheets", () => {
     });
   });
 
+  it("includes new colour rules outside the skin families, even in nested folders", () => {
+    const rule = ".new-band { --color-ink: #fff; }";
+    fixture({ ...files, "src/components/panel/band.css": rule, "src/styles/retro.css": '[data-skin="retro98"] { --font: serif; }' }, (root) => {
+      expect(skinStylesheets(root)).toBe([...texts, rule].join("\n"));
+    });
+  });
+
   it("is the one list the contrast check and the switch and bubble generators read", async () => {
     const generators = (await import(pathToFileURL(join(ROOT, "scripts", "gen-switch-tokens.mjs")).href)) as { stylesheets: () => string };
     expect(generators.stylesheets()).toBe(skinStylesheets());

@@ -54,6 +54,8 @@ const PRINT = "print-of-the-request";
 let shown: Pending = pending;
 /** false: the request comes from another thread, with no card in this one. */
 let inTranscript = true;
+/** the card of this thread is its row, as the layout draws it (#9890): it has no copy of the request's text */
+let asRow = false;
 let parallelTitle: string | undefined;
 const ask = (card: Record<string, unknown>) => {
   shown = pendingApprovals([{ ...message, card: { ...message.card, ownerRule: undefined, ...card } } as Message])[0]!;
@@ -64,7 +66,8 @@ const pinnedNow = () => ({
 
 function Harness() {
   return createElement("div", { "data-approval-column": "" },
-    inTranscript && createElement(InlineApproval, { pending: shown, threadId: "report-thread", bot }),
+    inTranscript && createElement(InlineApproval, { pending: shown, threadId: "report-thread", bot,
+      conversationLine: asRow ? { card: shown.message.card!, name: bot.name, end: false, status: "Waiting" } : undefined }),
     createElement(ApprovalReminder, {
       pinned: pinnedNow(), threadId: "report-thread", storeBots: [bot] as unknown as Bot[], nameFor: () => bot.name, onCancelTurn: () => {},
     }),
@@ -86,6 +89,7 @@ beforeEach(() => {
   reopenApproval(key);
   shown = pending;
   inTranscript = true;
+  asRow = false;
   parallelTitle = undefined;
   room = 800;
   setLocale("en");
@@ -338,7 +342,9 @@ describe("the floating approval in the grok layout", () => {
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "decideRequest", behavior: "allow" }));
   });
 
-  it("opens a request to be read whole into its card, the request shown, at the first press", async () => {
+  it.each(["its card", "its row", "nothing"])("opens a request to be read whole into its card, the request shown, at the first press: the thread draws %s", async (drawn) => {
+    asRow = drawn === "its row";
+    inTranscript = drawn !== "nothing";
     ask({ ...routine, subtitle: "Action: Create routine\nName: Invoices\nSaved logins and keys: once confirmed.\n\nInstructions:\nFile it.", routineRequest: { ...routine.routineRequest, reviewFirst: true, shown: PRINT } });
     await mount();
     expect(floating()!.hasAttribute("data-approval-line")).toBe(true);
@@ -641,6 +647,32 @@ function threadCardAt(top: () => number) {
   const buttons = () => inThread()?.querySelectorAll("[data-approval-buttons] button") ?? [];
   Object.defineProperty(document, "elementsFromPoint", { configurable: true, value: () => [...buttons()].slice(0, 1).map((button) => button.parentElement) });
 }
+
+it("hands over a request its pane leaves two lines to, with the keyboard the press left on it", async () => {
+  interfaceLayoutChoice.set("sagax");
+  ask({ tool: "schedule_routine", toolInput: undefined, subtitle: "Action: Create routine\nName: Invoices\n\nInstructions:\nFile it.", routineRequest: { version: 1, requestId: "r1", botId: bot.id, threadId: "report-thread", createdAt: 1, reviewFirst: true, shown: PRINT, operation: { action: "create", routine: { name: "Invoices" } } } });
+  threadCardAt(() => 100);
+  const buttons = () => Array.from(inThread()?.querySelectorAll("[data-approval-buttons] button") ?? []);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(Math.max(0, buttons().indexOf(this)) * 20, 100, 20, 20);
+  });
+  Object.defineProperty(document, "elementsFromPoint", { configurable: true, value: (x: number) => [buttons()[Math.floor(x / 20)]] });
+  let height = 200;
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) { return this.matches("[data-request-text]") ? height : 0; });
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) { return this.matches("[data-request-text]") ? 900 : 0; });
+  const settle = () => act(async () => { window.dispatchEvent(new Event("resize")); await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())); });
+  await mount();
+  const review = inThread()!.querySelector<HTMLElement>("[data-decision=review]")!;
+  review.focus();
+  await click(review);
+  await settle();
+  expect(inThread()!.querySelector("[data-request-text]")).not.toBeNull();
+  expect(floating(), "room to read it in the thread").toBeNull();
+  height = 48;
+  await settle();
+  expect(floating()?.querySelector("[data-request-text]")).toBeTruthy();
+  expect(document.activeElement).toBe(floating()!.querySelector("[data-decision=review]"));
+});
 
 it("keeps the card in the conversation while the keyboard is on any of its controls, and hands it over once the card is gone", async () => {
   interfaceLayoutChoice.set("sagax");

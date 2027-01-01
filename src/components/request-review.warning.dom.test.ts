@@ -8,6 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import type { Bot, Message } from "@/state/store";
 import { useWordsLeft, watchWholeText, wholeTextShown } from "@/lib/request-review";
 import { ApprovalCard } from "./ApprovalCard";
@@ -303,6 +304,15 @@ describe("the receipt", () => {
   it("after Allow once, or for a call a rule let through, says nothing of a rule on its line", () => {
     expect(receipt({}).closed).not.toContain("rule kept");
     expect(receipt({ ruleSaved: { id: "rule-1", behavior: "allow", description: "Create routines" } }).closed).not.toContain("rule kept");
+  });
+  it("the row of the grok layout says it as well, closed", () => {
+    interfaceLayoutChoice.set("grok");
+    try {
+      expect(receipt({ ruleKept: false }).closed).toContain("Allowed once · no rule kept");
+      expect(receipt({}).closed).not.toContain("rule kept");
+    } finally {
+      interfaceLayoutChoice.set("sagax");
+    }
   });
   it("a routine's own receipt says it as well", () => {
     const { closed } = receipt({ botActRequest: undefined, tool: "schedule_routine", ruleKept: false,

@@ -1,4 +1,4 @@
-import { useLayoutEffect, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { moveReadingPlace } from "@/lib/reading-place";
 
 /** Subpixel slack for "at the rest position" — not a magnet zone. A larger
@@ -50,15 +50,37 @@ export function barHeld(scroller: Element, held: boolean): void {
   scroller.dispatchEvent(new CustomEvent(BAR_HELD, { detail: held }));
 }
 
+/** A press on the bar shorter than this, that moved nothing, is a click. */
+export const BAR_CLICK_MS = 500;
+
 /** A held bar keeps the pane where it is: the reply being written goes on
- * below (#10866). Let go of at the end, the pane follows it again. */
-export function useBarHeld(scrollRef: RefObject<HTMLElement | null>, setFollow: (next: boolean) => void): void {
+ * below (#10866). Let go of at the end, the pane follows it again. So does a
+ * click by a reader who was following: they took the bar nowhere, and the
+ * lines written under the click are not their own scroll away. */
+export function useBarHeld(
+  scrollRef: RefObject<HTMLElement | null>,
+  setFollow: (next: boolean) => void,
+  followingRef: RefObject<boolean>,
+  smoothRef: RefObject<boolean>,
+): void {
+  // Kept across renders: the listener is set again at each one.
+  const press = useRef<{ at: number; top: number } | null>(null);
   useLayoutEffect(() => {
     const scroller = scrollRef.current;
     if (!scroller) return;
     const onHeld = (event: Event) => {
-      if ((event as CustomEvent<boolean>).detail) setFollow(false);
-      else if (atEnd(scroller)) setFollow(true);
+      if ((event as CustomEvent<boolean>).detail) {
+        press.current = followingRef.current ? { at: event.timeStamp, top: scroller.scrollTop } : null;
+        setFollow(false);
+        return;
+      }
+      const from = press.current;
+      press.current = null;
+      const clicked = from !== null && event.timeStamp - from.at < BAR_CLICK_MS && Math.abs(scroller.scrollTop - from.top) <= 1;
+      if (!clicked && !atEnd(scroller)) return;
+      setFollow(true);
+      // The reply may be over: no later growth would close the gap.
+      if (clicked) followBottomGrowth(scroller, true, smoothRef.current);
     };
     scroller.addEventListener(BAR_HELD, onHeld);
     return () => scroller.removeEventListener(BAR_HELD, onHeld);

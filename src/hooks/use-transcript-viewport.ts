@@ -171,7 +171,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   useBottomFollowResize(scrollRef, transcriptRef, followRef, transcriptShown ? transcriptKey : null, smoothFollowRef, landingRef, keptEndRef);
 
   useReaderOpens(scrollRef, () => setBottomFollow(false));
-  useBarHeld(scrollRef, setBottomFollow);
+  useBarHeld(scrollRef, setBottomFollow, followRef, smoothFollowRef);
 
   // A thread switch keeps the same owner, so the key is the transcript.
   // The search-focus effect below still turns follow off for a jump.

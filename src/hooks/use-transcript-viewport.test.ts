@@ -127,15 +127,15 @@ class Scroller {
   getBoundingClientRect() {
     return { top: this.paneTop };
   }
-  private listeners = new Map<string, Set<() => void>>();
-  addEventListener(type: string, listener: () => void) {
+  private listeners = new Map<string, Set<(event?: unknown) => void>>();
+  addEventListener(type: string, listener: (event?: unknown) => void) {
     this.listeners.set(type, (this.listeners.get(type) ?? new Set()).add(listener));
   }
-  removeEventListener(type: string, listener: () => void) {
+  removeEventListener(type: string, listener: (event?: unknown) => void) {
     this.listeners.get(type)?.delete(listener);
   }
-  fire(type: string) {
-    for (const listener of this.listeners.get(type) ?? []) listener();
+  fire(type: string, event?: unknown) {
+    for (const listener of this.listeners.get(type) ?? []) listener(event);
   }
   /** The browser's scroll event, after a move. */
   scrolled() {
@@ -589,6 +589,25 @@ describe("transcript viewport", () => {
     scrollTo(200);
     scrollTo(scroller.bottom);
     expect(view.current.following).toBe(true);
+  });
+
+  it.each([
+    { press: "a click", ms: 120, drag: 0, away: 0, follows: true },
+    { press: "a press held without moving", ms: 900, drag: 0, away: 0, follows: false },
+    { press: "a quick drag away from the end", ms: 120, drag: -60, away: 0, follows: false },
+    { press: "a click by a reader already higher up", ms: 120, drag: 0, away: 300, follows: false },
+  ])("$press on the drawn thumb while the reply grows: follows again is $follows (#10866)", ({ ms, drag, away, follows }) => {
+    const view = mount({ messages: rows(30) });
+    const held = (detail: boolean, timeStamp: number) => view.act(() => scroller.fire("sagax:bar-held", { detail, timeStamp }));
+    if (away) view.act(() => { press("PageUp"); scroller.scrollTop -= away; view.current.scrollHandlers.onScroll(); });
+    held(true, 1_000);
+    expect(view.current.following).toBe(false);
+    view.act(() => { if (drag) { scroller.scrollTop += drag; view.current.scrollHandlers.onScroll(); } });
+    const place = scroller.scrollTop;
+    scroller.extra = 66; // three lines written under the press
+    held(false, 1_000 + ms);
+    expect(view.current.following).toBe(follows);
+    expect(scroller.scrollTop).toBe(follows ? scroller.bottom : place);
   });
 
   it("treats scrollbar grabs, scroll keys and a dragging finger as leaving the bottom", () => {

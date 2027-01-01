@@ -30,6 +30,7 @@ import {
   VOICE_MODE_MAX_TEXT,
   VOICE_MODE_MIN_SPEED,
   isVoiceModeLanguage,
+  cleanVoiceLocale,
   heardLanguage,
   stripFillers,
   stripUploadFillers,
@@ -1257,7 +1258,11 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     for (const [name, value] of Object.entries(keyHeaders(used, skipped))) res.setHeader(name, value);
     // Match live dictation: the system locale guides recognition only.
     const dictation = url.searchParams.get("dictation") === "1";
-    const spoken = heardLanguage({ picked: language, locale: dictation ? undefined : locale, announced: heard.language });
+    // Canonicalize only the language subtag. Providers can send ISO 639-2
+    // codes with a region, and "und" supplies no evidence either way.
+    const code = cleanVoiceLocale(heard.language)?.split("-")[0];
+    const announced = code?.length === 3 ? new Intl.Locale(code).language : heard.language;
+    const spoken = heardLanguage({ picked: language, locale: dictation ? undefined : locale, announced: announced === "und" ? undefined : announced });
     const requested = url.searchParams.get("removeFillers");
     const remove = requested === "0" || requested === "1" ? requested === "1" : cleanVoiceModeSettings(preference).removeFillers !== false;
     return json(res, 200, { text: remove ? stripUploadFillers(heard.text, spoken) : heard.text, ...transcriptWords(heard.words), key: voiceKeyRef(used), ...(skipped.length ? { skipped } : {}) });

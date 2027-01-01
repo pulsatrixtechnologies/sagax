@@ -32,6 +32,7 @@ function hostFor(turnFailed = vi.fn(async () => true)) {
       endMemoryTurn: vi.fn(),
       releasePlain: vi.fn(),
       turnHolder: vi.fn(),
+      clearThreadStopping: vi.fn(),
       clearTurnDigestState: vi.fn(),
       releaseLocalVmThread: vi.fn(),
       vpsThreadEnded: vi.fn(),
@@ -88,5 +89,23 @@ describe("Auto signed-out finish", () => {
     const { finishCatch } = createFinishStartTurn(host as never);
     await finishCatch(refused(false), new TurnAuthenticationRefusedError("turn-1", "Not logged in"));
     expect(turnFailed).not.toHaveBeenCalled();
+  });
+});
+
+describe("a stop during setup (#11558)", () => {
+  it("drops the stop's mark before the waiting lines start, since no turn.completed will", async () => {
+    const { host } = hostFor();
+    const { finishCatch } = createFinishStartTurn(host as never);
+    await finishCatch(refused(false), new DirectTurnSetupCancelled("turn stopped during command lookup"));
+    expect(host.clearThreadStopping).toHaveBeenCalledExactlyOnceWith("t1");
+    expect(host.clearThreadStopping.mock.invocationCallOrder[0]!).toBeLessThan(host.drainQueuedSends.mock.invocationCallOrder[0]!);
+  });
+
+  it("leaves the mark of a newer turn on the thread", async () => {
+    const { host } = hostFor();
+    host.directTurnGenerationByThread.set("t1", "g2");
+    const { finishCatch } = createFinishStartTurn(host as never);
+    await finishCatch(refused(false), new DirectTurnSetupCancelled("turn stopped during command lookup"));
+    expect(host.clearThreadStopping).not.toHaveBeenCalled();
   });
 });

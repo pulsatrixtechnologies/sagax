@@ -172,7 +172,7 @@ export function useShellNavigation() {
         e.preventDefault();
         const dialog = document.activeElement?.closest('[role="dialog"], [role="alertdialog"]');
         const covered = document.querySelector("dialog[open], [aria-modal=true]") !== null
-          || (dialog != null && !dialog.matches(".app-docked-panel, [data-panel-page]"));
+          || (dialog != null && !dialog.matches(".app-docked-panel, [data-panel-page], [data-dots-profile-card], [data-dots-work-card]"));
         if (!covered) toggleSidebarCollapsed();
         return;
       }

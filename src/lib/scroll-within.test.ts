@@ -176,6 +176,18 @@ describe("with ordinary motion the thread glides to the target", () => {
     expect(held.style.contentVisibility).toBe("");
   });
 
+  it("holds its own row drawn from the start, before that row has a box again", () => {
+    scroller.scrollTop = 1_400;
+    const target = glide();
+    release();
+    const row = target.parentElement!;
+    row.className = "transcript-row";
+    release = holdCentered(() => ({ target }), true);
+    expect(row.style.contentVisibility).toBe("visible");
+    release();
+    expect(row.style.contentVisibility).toBe("");
+  });
+
   it("does not wait for ever for a row that is never drawn", () => {
     const target = glide();
     const held = document.createElement("div");

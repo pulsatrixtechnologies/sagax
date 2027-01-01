@@ -26,10 +26,10 @@ suite("a jump lands on its message (#11475)", () => {
     gallery?.stop();
   });
 
-  async function open(width: number, layout: string, motion: "reduce" | "no-preference"): Promise<Page> {
+  async function open(width: number, layout: string, motion: "reduce" | "no-preference", scene: Record<string, string> = {}): Promise<Page> {
     const page = await browser!.newPage({ viewport: { width, height: 900 }, reducedMotion: motion });
     page.setDefaultTimeout(15_000);
-    const query = new URLSearchParams({ layout, lang: "en", page: "closed", thread: "long" });
+    const query = new URLSearchParams({ layout, lang: "en", page: "closed", thread: "long", ...scene });
     const url = `${gallery!.base.replace("record-window.html", "interface-layouts.html")}?${query}`;
     const ready = page.locator('[data-mid="a11"] [data-chat-bubble]');
     await page.goto(url);
@@ -130,6 +130,43 @@ suite("a jump lands on its message (#11475)", () => {
         expect(Math.max(...blanks), "rows shown before they are drawn").toBe(0);
         expect([...way].sort((a, b) => a - b), "one way, never back").toEqual(way);
       }
+    } finally {
+      await page.close();
+    }
+  }, 150_000);
+
+  // The pinned message is whole on screen near the end of the thread, which gets shorter for as
+  // long as that row holds its estimate: a slow machine paints that, and the browser pulls the
+  // thread back from an end that is no longer there.
+  it.each([4, 6])("a jump to a message in view never throws the thread aside (processor %i times slower)", async (rate) => {
+    const page = await open(1440, "sagax", "no-preference", { pin: "near" });
+    try {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate });
+      await page.evaluate(() => {
+        const places: [number, number][] = [];
+        Object.assign(window, { __places: places });
+        const message = () => document.querySelector('[data-mid="a11"] [data-chat-bubble]')!.getBoundingClientRect().top;
+        // read just after each frame, where it was painted
+        const painted = new MessageChannel();
+        painted.port1.onmessage = () => places.push([Math.round(performance.now()), Math.round(message())]);
+        const look = () => { painted.port2.postMessage(0); requestAnimationFrame(look); };
+        look();
+      });
+      await page.waitForTimeout(300);
+      const bar = page.locator('button[title="Jump to the pinned message"]');
+      await bar.evaluate((button: HTMLElement) => {
+        const places = (window as unknown as { __places: unknown[] }).__places;
+        places.splice(0, places.length - 1); // where it is before the click
+        button.click();
+      });
+      await page.waitForTimeout(1_500);
+      const places = await page.evaluate(() => (window as unknown as { __places: [number, number][] }).__places);
+      const tops = places.map(([, top]) => top);
+      const [low, high] = [Math.min(tops[0]!, tops.at(-1)!) - 4, Math.max(tops[0]!, tops.at(-1)!) + 4];
+      expect(tops.length, "frames read").toBeGreaterThan(10);
+      expect((await landed(page, "a11")).hidden, "px of the message out of view").toBe(0);
+      expect(places.filter(([, top]) => top < low || top > high), `[ms, px] outside ${low} to ${high}`).toEqual([]);
     } finally {
       await page.close();
     }

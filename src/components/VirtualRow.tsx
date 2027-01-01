@@ -176,6 +176,13 @@ function watcherFor(root: Element | null): Watcher | null {
 /** Rows a jump drew before it goes there: still far from the pane, they stay drawn. */
 const aheadRows = new WeakSet<Element>();
 
+/** Keeps one row drawn at its own size, on screen or not, until letRowsRest gives `marked` back. */
+export function keepRowDrawn(row: HTMLElement, marked: Set<HTMLElement>): void {
+  marked.add(row);
+  aheadRows.add(row);
+  row.style.contentVisibility = "visible";
+}
+
 /** Draws the rows of `scroller` between two places of its content before it goes there, so a
  * jump never shows their empty boxes: a held row renders, and the browser lays out a row it
  * skips off screen. `marked` keeps the rows to give back (letRowsRest). True once they are
@@ -189,9 +196,7 @@ export function drawRowsAhead(scroller: Element, from: number, to: number, marke
   let drawn = true;
   for (const { row, box } of near) {
     if (!marked.has(row)) {
-      marked.add(row);
-      aheadRows.add(row);
-      row.style.contentVisibility = "visible";
+      keepRowDrawn(row, marked);
       drawn = false;
     }
     // a row just rendered keeps its placeholder's height until the next frame

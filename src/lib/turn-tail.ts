@@ -21,6 +21,8 @@ export function showWorkingDots(
 ): boolean {
   if (!busy) return false;
   if (!lastMessage) return true;
+  const wait = lastMessage.kind === "activity" ? lastMessage.tool?.sandboxWake : undefined;
+  if (wait?.waitingFor === "capacity" && wait.endedAt === undefined) return false;
   const settledReply = lastMessage.role === "bot" && lastMessage.kind === "text";
   if (!settledReply) return true;
   return speakerBotId !== undefined && lastMessage.from?.botId !== speakerBotId;

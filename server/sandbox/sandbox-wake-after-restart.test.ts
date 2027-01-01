@@ -26,7 +26,7 @@ import { createRevokeEarlierTurnCapabilities } from "../index-leaves/revokeEarli
 import { createRevokeInternalCapabilityGeneration } from "../index-leaves/revokeInternalCapabilityGeneration.ts";
 import { drainSteeredMessages, queuedSteerSnapshot, queueSteeredMessage, restoreSteeredMessages, type SteerStore } from "../turns/steer-queue.ts";
 import type { BotRecord, Message } from "../store.ts";
-import { SANDBOX_WAKE_NOTICE, SANDBOX_WAKE_TIMEOUT_NOTICE } from "../../shared/sandbox-wake.ts";
+import { CAPACITY_WAIT_NOTICE, SANDBOX_WAKE_NOTICE, SANDBOX_WAKE_TIMEOUT_NOTICE } from "../../shared/sandbox-wake.ts";
 import { DEFAULT_WAKE_TIMEOUT_MS, SandboxClusterWaker } from "./sandbox-k8s-wake.ts";
 import type { SandboxExecOutput, SandboxStatus } from "./sandboxd-core.ts";
 import type { SandboxdClient } from "./user-sandbox-client.ts";
@@ -303,7 +303,7 @@ function waitingConversation(messages: Message[], rowsFile: string) {
   };
 }
 
-const wakeRows = (messages: Message[]) => messages.filter((message) => message.tool?.name === SANDBOX_WAKE_NOTICE).map((message) => message.tool!.sandboxWake!);
+const wakeRows = (messages: Message[]) => messages.filter((message) => message.tool?.name === SANDBOX_WAKE_NOTICE || message.tool?.name === CAPACITY_WAIT_NOTICE).map((message) => message.tool!.sandboxWake!);
 
 describe("#3296 a wait row never outlives its turn (D-20261130-041: interrupted leaves the chat)", () => {
   it("clears a capacity wait after restart without an old release erasing a replacement", () => {
@@ -312,6 +312,7 @@ describe("#3296 a wait row never outlives its turn (D-20261130-041: interrupted 
     const server = waitingConversation(messages, file);
     server.host.watchdog = { setWaitingOnComputer: vi.fn() };
     showCapacityWait(server.host, "thread", "first");
+    expect(messages[0].tool?.name).toBe("notice: All turn slots are in use. Waiting for a bot to finish.");
     expect(wakeRows(messages)).toMatchObject([{ waitingFor: "capacity" }]);
     const restarted = waitingConversation(messages, file);
     expect(restarted.startAgain()).toBe(1);

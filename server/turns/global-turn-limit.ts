@@ -93,13 +93,17 @@ export function enterGlobalTurn(host: Record<string, any>, threadId: string, gen
   return queue.enter({
     person: host.turnSpeakerPrincipals.get(threadId) || host.joinPerson(threadId) || "local",
     current,
+    // A dispatched assignment can outlive its requester or run alongside it.
+    // Only a wait belonging to this generation yields the slot.
     paused: () => host.watchdog.peek(threadId)?.waitingOnHuman ||
       [...host.awaitedAsks].some(ask => ask.callerGeneration === generation) ||
-      host.coordinator.outstandingDirect(threadId).length > 0 ||
       host.coordinator.node(generation)?.status === "waiting",
     waiting(value) {
       if (value) hide = showCapacityWait(host, threadId, generation);
       else hide?.();
+      for (const ask of host.awaitedAsks) {
+        if (ask.threadId === threadId) ask.capacityWait?.(value);
+      }
     },
   });
 }

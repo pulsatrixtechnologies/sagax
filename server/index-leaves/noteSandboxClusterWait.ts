@@ -6,6 +6,7 @@
  * SANDBOX_WAKE_REFRESH_MS), and says when it ended, so a first turn after a
  * restart never sits on one notice and silence. */
 import { existsSync, readFileSync, rmSync } from "node:fs";
+import { CAPACITY_WAIT_NOTICE } from "../../shared/sandbox-wake.ts";
 import { writeFileAtomic } from "../atomic.ts";
 export type Host = Record<string, any>;
 
@@ -132,7 +133,7 @@ export function createEndSandboxWakeRows(getHost: () => Host): (match?: { thread
       try {
         host.store.removeMessage(threadId, row.messageId);
         const since = new Date(row.line.since).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-        console.info(`[sandbox] The turn waited for the server environment from ${since} and ended before it was ready.`);
+        console.info(`[sandbox] The turn waited for ${row.line.waitingFor === "capacity" ? "a turn slot" : "the server environment"} from ${since} and ended before it was ready.`);
         ended += 1;
       } catch (error) {
         console.warn(`[sandbox] could not end a wait row: ${error instanceof Error ? error.message : String(error)}`);
@@ -161,12 +162,12 @@ function settleLeftOpen(host: Host): number {
   for (const { threadId, messageId } of rows) {
     try {
       const message = host.store.messagesFor(threadId)?.find((m) => m.id === messageId);
-      const line = message?.tool?.name === host.SANDBOX_WAKE_NOTICE ? message.tool.sandboxWake : undefined;
+      const line = message?.tool?.name === host.SANDBOX_WAKE_NOTICE || message?.tool?.name === CAPACITY_WAIT_NOTICE ? message.tool.sandboxWake : undefined;
       if (!line || line.endedAt !== undefined) continue;
       // D-20261130-041: leave the conversation; keep one server log line.
       host.store.removeMessage(threadId, messageId);
       const since = new Date(line.since).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-      console.info(`[sandbox] The turn waited for the server environment from ${since} and ended before it was ready.`);
+      console.info(`[sandbox] The turn waited for ${line.waitingFor === "capacity" ? "a turn slot" : "the server environment"} from ${since} and ended before it was ready.`);
       ended += 1;
     } catch (error) {
       console.warn(`[sandbox] could not end a wait row left open: ${error instanceof Error ? error.message : String(error)}`);
@@ -180,7 +181,7 @@ function settleLeftOpen(host: Host): number {
 export function showCapacityWait(host: Host, threadId: string, generation: string): () => void {
   const line = { waitingFor: "capacity" as const, since: Date.now() };
   const message = host.store.appendMessage(threadId, {
-    role: "bot", kind: "activity", tool: { name: host.SANDBOX_WAKE_NOTICE, ok: true, sandboxWake: line },
+    role: "bot", kind: "activity", tool: { name: CAPACITY_WAIT_NOTICE, ok: true, sandboxWake: line },
   });
   host.sandboxWakeNoted.set(threadId, { generation, messageId: message.id, line });
   saveOpenRows(host);

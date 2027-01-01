@@ -7566,6 +7566,14 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
    cancel the same inset when its sort button takes focus. Leave room for
    the focus outline even at fractional row positions (#11269). */
 .rich-table { --table-focus-inset: calc(var(--table-head-height, 0px) + 2px); }
+/* The frame clips the scroll box and may reserve space beside it for tools.
+   Draw keyboard focus on the frame, clear of the column markers. */
+.rich-table:has([data-table-scroll]:focus-visible:not([data-pointer-focus])) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+  & [data-table-scroll]:focus-visible { outline: none; }
+}
+.rich-table [data-table-more] { padding-inline: 2px; }
 .rich-table [data-table-scroll] { scroll-padding-top: var(--table-focus-inset); }
 .rich-table [data-block-sort] { scroll-margin-top: calc(-1 * var(--table-focus-inset)); }
 

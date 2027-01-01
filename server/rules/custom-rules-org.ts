@@ -35,11 +35,13 @@ export const ORG_RULE_LOCKED = {
   code: "org_rule_locked",
 } as const;
 
-let source: (() => OrgApprovalPolicy) | null = null;
+// The bundled store and source-loaded call handlers share one server.
+const policyKey = Symbol.for("sagax.orgApprovalPolicySource");
+const server = globalThis as typeof globalThis & { [policyKey]?: (() => OrgApprovalPolicy) | null };
 
 /** The store that holds the policy registers itself here (one per server). */
 export function setOrgApprovalPolicySource(read: (() => OrgApprovalPolicy) | null): void {
-  source = read;
+  server[policyKey] = read;
 }
 
 /** Whether "Toujours permettre" may save or use a standing grant now. With
@@ -48,6 +50,7 @@ export function setOrgApprovalPolicySource(read: (() => OrgApprovalPolicy) | nul
  * person's own sandbox, where the switch never applies (#1098). */
 export function standingGrantsAllowed(where?: { ownSandbox?: boolean }): boolean {
   if (where?.ownSandbox === true) return true;
+  const source = server[policyKey];
   if (!source) return true;
   try {
     return source().alwaysAllow;

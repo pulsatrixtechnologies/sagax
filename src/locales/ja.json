@@ -78,6 +78,7 @@
   "settings.close": "設定を閉じる",
   "settings.noMatch": "「{query}」に一致するものはありません",
   "settings.section.general": "一般",
+  "usage.limits.credits": "利用可能なクレジット",
   "usage.limits.title": "マイプラン",
   "usage.limits.showAll": "全{count}件のアカウントを表示",
   "usage.limits.showFirst": "最初のアカウントのみ表示",
@@ -3752,5 +3753,6 @@
   "appConnections.calendarHint": "今すぐカレンダーを接続できます。ボットが読めるようになるのは今後のバージョンです。",
   "appConnections.calendarInfo": "ここでカレンダーを接続します。今後のバージョンでボットが読めるようになります。",
   "appConnections.calendarActive": "カレンダーは接続済みです。今後のバージョンでボットが読めるようになります。",
-  "approval.departments.full": "部門の設定が上限に達しました"
+  "approval.departments.full": "部門の設定が上限に達しました",
+  "chat.turnCause.retiredFreeModel": "OpenCode ではこの無料モデルの提供が終了しました。このボットのモデルを選んでください。"
 }

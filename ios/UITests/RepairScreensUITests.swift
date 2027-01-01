@@ -2,7 +2,7 @@ import XCTest
 
 final class RepairScreensUITests: XCTestCase {
     @MainActor
-    private func play(_ screen: String, check: (XCUIApplication, String) -> Void) {
+    private func play(_ screen: String, earlier: Int? = nil, check: (XCUIApplication, String) -> Void) {
         continueAfterFailure = false
         let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
         for (skin, mode) in [("daylight", "light"), ("black", "dark")] {
@@ -12,6 +12,10 @@ final class RepairScreensUITests: XCTestCase {
                 "-companion.onboarding.welcomeSeen", "YES",
                 "-companion.onboarding.notificationsSeen", "YES",
             ] + (["call", "paste"].contains(screen) ? ["-demo", "-demo-skip-terms"] : ["-store-preview", "-repair-preview", screen])
+            if let earlier {
+                app.launchArguments.removeLast(2)
+                app.launchArguments += ["-threads-preview", "-threads-hidden", "-previewEarlierTopics", String(earlier)]
+            }
             app.launch()
             defer { app.terminate() }
             check(app, "\(device)-fr-\(mode)-\(screen)")
@@ -120,6 +124,44 @@ final class RepairScreensUITests: XCTestCase {
             capture(name + "-hidden")
             app.buttons["meter-toggle"].tap()
             sides(context, plan, "restored")
+        }
+    }
+
+    @MainActor
+    func testOneDateAtTheLiveBoundary() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for count in 0...2 {
+            play("topics", earlier: count) { app, name in
+                openOfflineChat("preview-pepper", in: app)
+                XCUIDevice.shared.orientation = .landscapeLeft
+                let wide = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    let frame = app.windows.firstMatch.frame
+                    return frame.width > frame.height
+                }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [wide], timeout: 20), .completed)
+                let all = app.descendants(matching: .any)
+                let load = app.buttons["chat.earlierTopic.load"].firstMatch
+                if count == 2 {
+                    for _ in 0..<5 {
+                        if load.exists && load.isHittable { break }
+                        app.swipeDown()
+                    }
+                    XCTAssertTrue(load.waitForExistence(timeout: 20))
+                    load.tap()
+                    XCTAssertTrue(load.waitForNonExistence(timeout: 20))
+                }
+                let expected = count == 0 ? "chat.liveDate.0" : "chat.topicDivider"
+                let line = all[expected].firstMatch
+                for _ in 0..<5 {
+                    if line.exists && line.frame.intersects(app.windows.firstMatch.frame) { break }
+                    app.swipeUp()
+                }
+                XCTAssertTrue(line.waitForExistence(timeout: 20))
+                XCTAssertTrue(line.frame.intersects(app.windows.firstMatch.frame))
+                XCTAssertEqual(all.matching(NSPredicate(format: "identifier IN %@",
+                                                       ["chat.topicDivider", "chat.liveDate.0"])).count, 1)
+                capture(name + "-\(count)")
+            }
         }
     }
 }

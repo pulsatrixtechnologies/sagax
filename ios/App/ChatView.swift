@@ -1526,6 +1526,7 @@ struct ChatView: View {
                         // day, 13 pt ink-secondary, 12 above and below
                         if desktopStartsANewDay(at: index, in: transcript), index > 0 || !topicDividerShown {
                             Text(verbatim: DesktopChatMetrics.dayLabel(row.head.date))
+                                .accessibilityIdentifier("chat.liveDate.\(index)")
                                 .font(desktop.font(13))
                                 .frame(minHeight: 19.5)
                                 .foregroundStyle(desktop.inkSecondary)
@@ -1547,6 +1548,7 @@ struct ChatView: View {
                         // under the previous bubble and 17.6 pt
                         // above the next one (reference 02).
                         TranscriptStamp(date: row.head.date)
+                            .accessibilityIdentifier("chat.liveDate.\(index)")
                             .frame(maxWidth: .infinity)
                             .padding(.top, index == 0 ? 8 : 22.6)
                             .padding(.bottom, 17.6)

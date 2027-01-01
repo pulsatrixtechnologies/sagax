@@ -922,6 +922,19 @@ final class Session: ObservableObject {
                let pagesData = try? Data(contentsOf: pagesURL),
                let pages = try? JSONDecoder().decode([String: ThreadPage].self, from: pagesData) {
                 for (threadID, page) in pages { state.merge(page, intoThread: threadID) }
+                // Keep iCloud live. Weekend is normally outside the stream.
+                if let count = UserDefaults.standard.string(forKey: "previewEarlierTopics"),
+                   let pepper = state.bots.firstIndex(where: { $0.id == "preview-pepper" }),
+                   var tasks = state.bots[pepper].tasks {
+                    if count == "0" {
+                        tasks.removeAll { $0.threadId == "preview-gmail" }
+                    } else if count == "2", let weekend = tasks.firstIndex(where: { $0.threadId == "preview-weekend" }),
+                              let gmail = tasks.first(where: { $0.threadId == "preview-gmail" }) {
+                        tasks[weekend].openedBy = nil
+                        tasks[weekend].createdAt = gmail.createdAt - 60_000
+                    }
+                    state.bots[pepper].tasks = tasks
+                }
             }
             if arguments.contains("-reset-list-density") {
                 // The fresh-install default is checked in UI tests; an

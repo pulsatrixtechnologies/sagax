@@ -27,11 +27,13 @@ import { installAnimationPause } from "./lib/animation-pause";
 import { installConsoleRing } from "./lib/console-ring";
 import { installOverlayScrollbars } from "./lib/overlay-scrollbars";
 import { trackInputModality } from "./lib/input-modality";
+import { installTipLayer } from "./lib/tip-layer";
 import { syncDesktopAppearance } from "./lib/desktop-appearance-sync";
 import { JoinPage, takeInviteTokenFromLocation } from "./pair/JoinPage";
 import { PageBoundary } from "./components/PageBoundary";
 import { isPageWindowLocation, PageWindowFrame } from "./components/artifacts/PageWindowChrome";
 import "./styles.css";
+import "./styles/tip-layer.css";
 
 // Before the first paint, not inside a component: stamping the skin during
 // render would show one frame of the default palette first. The brand (window
@@ -55,6 +57,10 @@ installConsoleRing();
 installOverlayScrollbars();
 // a mouse click never draws the keyboard focus ring (#4156)
 trackInputModality();
+// One tooltip for every `title` (#11696). Not in the small windows cut to
+// their content: a tooltip drawn inside would be cut at their edge, the
+// system's goes past it.
+if (!detachedAssistant && !floatingBot && !quickPanel) installTipLayer();
 
 // Slice 7: an "Open in Sagax" link survives the sign-in (/pair, Perspicax).
 rememberOpenThreadHash();

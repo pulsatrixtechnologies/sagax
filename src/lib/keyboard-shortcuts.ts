@@ -240,3 +240,20 @@ export function shortcutKeysForPlatform(
 ): string[] {
   return isMac ? item.macKeys : item.winKeys;
 }
+
+const ARIA_KEYS: Record<string, string> = { "⌘": "Meta", "⇧": "Shift", "⌥": "Alt", "⌃": "Control", Ctrl: "Control", Esc: "Escape", Return: "Enter" };
+const ariaKeys = (keys: readonly string[]) => keys.map((key) => ARIA_KEYS[key] ?? key).join("+");
+
+/** A catalog row's keys as `aria-keyshortcuts` writes them ("Meta+B"). */
+export function ariaKeyShortcuts(id: string, isMac: boolean = isMacPlatform()): string | undefined {
+  const item = SHORTCUT_GROUPS.flatMap((group) => group.items).find((entry) => entry.id === id);
+  return item ? ariaKeys(shortcutKeysForPlatform(item, isMac)) || undefined : undefined;
+}
+
+/** The way back, for a tooltip (tip-layer.ts): the keys the catalog shows for
+ * a control's `aria-keyshortcuts`, null for a chord it does not hold. */
+export function shortcutForAriaKeys(value: string | null, isMac: boolean = isMacPlatform()): string | null {
+  if (!value) return null;
+  const item = SHORTCUT_GROUPS.flatMap((group) => group.items).find((entry) => ariaKeys(shortcutKeysForPlatform(entry, isMac)) === value);
+  return item ? shortcutKeysForPlatform(item, isMac).join(" ") : null;
+}

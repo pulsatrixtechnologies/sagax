@@ -20,6 +20,7 @@ export type StartTurnHost = {
   DESKTOP_BRIDGE_MCP_NAME: any,
   DirectTurnSetupCancelled: any,
   forgetThreadEngineSessions: any,
+  turnAudience?: any,
   EngineAccessLost: any,
   HOSTED_WORKSPACE: any,
   HOST_COMPUTER_RESOURCE: any,

@@ -326,7 +326,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       { id: "project", label: "Project", text: projectSystemPrompt(state.bot.id, turnProject(state.bot, state.threadId, () => effectiveBotOwner(state.bot))) },
       { id: "memory", label: "Memory", text: external !== null
         ? "Personal notebook in use. Save new durable notes with memory_update (append)."
-        : memoryPromptFor(state.bot, { managedWrites: Boolean(state.integrations.agents), fileTools: state.worksInWorkspace, withholdHostTools: withholdHostToolsFor(state.instance) }) },
+        : memoryPromptFor(state.bot, { threadId: state.threadId, managedWrites: Boolean(state.integrations.agents), fileTools: state.worksInWorkspace, withholdHostTools: withholdHostToolsFor(state.instance) }) },
       { id: "host-tools", label: "Host tools", text: withholdHostToolsFor(state.instance) ? WITHHELD_HOST_TOOLS_PROMPT : "" },
       // docs/: an index only, never the documents (server/workspace/workspace-files.ts)
       { id: "docs", label: "Documents index", text: docsIndexPrompt(state.bot.id, { tools: state.integrations.agents ? "agents" : state.worksInWorkspace && serverFiles ? "files" : "none" }) },

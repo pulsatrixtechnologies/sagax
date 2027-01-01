@@ -786,6 +786,24 @@ describe("access rechecked while work runs", () => {
   });
 });
 
+describe("an answer shared between two trees", () => {
+  it.each([[undefined, 1], ["Not for this room", 2]])("is given only where it may be read (%s)", async (problem, runs) => {
+    const w = world(() => "hold");
+    const [one, two] = ["a", "b"].map(at => w.runtime.begin(beginReq({ person: "ada",
+      assignee: { botId: "chief", destination: { kind: "standing_thread", threadId: `chief-${at}` } } })));
+    const first = ok(w.runtime.enqueue(toBot("builder", one!.id, "Same words")));
+    const joined = ok(w.runtime.enqueue(toBot("builder", two!.id, "Same words",
+      { assignee: { botId: "builder", destination: { kind: "work_thread", threadId: "builder-room" } } })));
+    expect(joined.joins).toBe(first.id);
+    w.runtime.tick();
+    w.runner.validate = a => a.id === joined.id && a.status === "completed" ? problem : undefined;
+    await w.runner.release(first.id, { kind: "completed", text: "PRIVATE_RESULT" });
+    w.runtime.tick();
+    expect(w.runner.runs.filter(r => r.a.assignee.botId === "builder")).toHaveLength(runs);
+    expect(w.store.get(joined.id)).toMatchObject(problem ? { status: "running", result: "" } : { status: "completed", result: "PRIVATE_RESULT" });
+  });
+});
+
 describe("a resume turn a restart cut", () => {
   it("runs again with the same settled results, as a rerun, not as a fresh resume", async () => {
     const store = openRuntimeStore(":memory:");

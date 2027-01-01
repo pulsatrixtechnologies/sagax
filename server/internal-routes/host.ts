@@ -541,7 +541,7 @@ export interface InternalRoutesHostDeps {
   principalCan: (principalId: string | undefined | null, key: PermissionKey) => boolean;
   principalIsOrgAdmin: (principalId: string | undefined | null) => boolean;
   principals: InstanceType<typeof PrincipalRegistry>;
-  privateRecallFilter: ReturnType<typeof createPrivateRecallFilter>;
+  privateRecallFilter: ReturnType<typeof createPrivateRecallFilter>; turnAudience: ReturnType<typeof import("../index-leaves/turnAudience.ts").createTurnAudience>;
   privateThreads: () => boolean; proactiveAsk: () => InstanceType<typeof ProactiveAsk>;
   proactiveAskTurnFacts: (bot: BotRecord, threadId: string, depth: number) => AskTurnFacts;
   proactiveHopsFromThread: (threadId: string | undefined) => number;
@@ -708,7 +708,7 @@ export function createInternalRoutesHost(deps: InternalRoutesHostDeps) {
     personalSkillInputs, personalSkills, perspicaxNativeReview, phoneLineContacts,
     phoneToolTaintedThreads, phoneTools, placedBotReactions, pollOnlyCaller, primaryApprovals,
     primaryAskedProposal, primaryBotSameOwner, primaryTurnGate, principalCan,
-    principalIsOrgAdmin, principals, privateRecallFilter, privateThreads,
+    principalIsOrgAdmin, principals, privateRecallFilter, turnAudience, privateThreads,
     proactiveAskTurnFacts, proactiveHopsFromThread, profileRequests, proposalPersistence,
     publicGroupState, publishedPageOrigin, publishedPages, raiseHarnessQuestion,
     recordLinksInReply, recordMastery, registry, relayEnginesFor, relayViaOf,
@@ -1276,7 +1276,7 @@ const INTERNAL_ROUTES = [
     isPerspicax: () => IDENTITY.kind === "perspicax",
     botOwner: (bot) => effectiveBotOwner(bot),
     groupMemoryWritable,
-    memorySource: (botId, threadId) => memorySourceLabel({
+    notesDestination: turnAudience.notes, memorySource: (botId, threadId) => memorySourceLabel({
       room: store.groupByThread(threadId),
       task: store.taskByThread(botId, threadId),
       threadId
@@ -1564,7 +1564,7 @@ const INTERNAL_ROUTES = [
       runtime: opts.runtime as "container" | "docker" | "podman"
     }),
     roomFeedsBot: (group, bot) => roomFeedsBot(group as unknown as GroupRecord, bot as Pick<BotRecord, "visibility">),
-    privateRecallFilter: (bot, threadId) => privateRecallFilter(bot as unknown as BotRecord, threadId),
+    privateRecallFilter: (bot, threadId) => privateRecallFilter(bot as unknown as BotRecord, threadId), turnAudience,
     noteCarriedThreads: (botId, threadId, carried) => store.noteCarriedThreads(botId, threadId, carried),
     turnSpeaker: (threadId) => turnSpeakerPrincipals.get(threadId),
     localPrincipalId,
@@ -1708,7 +1708,7 @@ const INTERNAL_ROUTES = [
     runtimeDelegationStatus: (taskId, from, fromThreadId, deadline) =>
       runtimeDelegationStatus(taskId, from as unknown as BotRecord, fromThreadId, deadline),
     openPersonCard,
-    roomHandoffProblem: (node, parent) => roomHandoffProblem(node as never, parent as never),
+    roomHandoffProblem: (node, parent) => roomHandoffProblem(node as never, parent as never), resultWithheld: turnAudience.withheld,
     turnOrigin: (capability) => turnOrigin(capability as InternalCapability),
     joinPerson,
     applyDelegatedLevel: (from, fromThreadId, target, threadId, fromNodeId) =>

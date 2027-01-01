@@ -44,6 +44,7 @@ import type {
   InternalBotChatGroup,
   InternalBotChatStore,
   InternalBotChatTask,
+  SendStatusDeps,
 } from "./internal-bot-chat-types.ts";
 export type {
   AssignmentRow,
@@ -123,6 +124,7 @@ export interface InternalBotChatDeps {
     node: { groupId?: string; threadId: string; botId: string },
     parent?: { groupId?: string; threadId: string; botId: string },
   ): string | undefined;
+  resultWithheld?: SendStatusDeps["resultWithheld"];
   turnOrigin(capability: InternalCapabilityView): unknown;
   /** What confines the conversation work is handed on from, or undefined (botmailConfined.verdict): the work asks the same way. */
   confinedVerdict?(threadId: string): ConfinedBy | undefined;
@@ -195,7 +197,7 @@ export function openInternalBotChat(deps: InternalBotChatDeps, ctx: InternalRout
     connectorThread, pollOnlyCaller, delegateOnRuntime, peerThreadFor, threadBusy,
     runningTurnInstance, orgJoinsRunningTurn, peerSpeaker, isUnattended,
     peerReviewRequired, cloudGuestDriven, idempotencyKeyOf, runtimeDelegationStatus,
-    openPersonCard, roomHandoffProblem, turnOrigin, joinPerson, applyDelegatedLevel, confinedVerdict: deps.confinedVerdict,
+    openPersonCard, roomHandoffProblem, turnOrigin, joinPerson, applyDelegatedLevel, confinedVerdict: deps.confinedVerdict, resultWithheld: deps.resultWithheld,
     adoptReservedWorkThread, openerFrom, latestFailedTurnCause, internalSender, url,
     requireActiveInternalCapability, delegatedThisTurn, beginExternalRoot, callerTurn,
   };
@@ -880,10 +882,11 @@ export async function handleAssignmentStatus(opened: OpenedBotChat): Promise<typ
   const id = url.searchParams.get("id")?.trim() ?? "";
   const fromThreadId = internalCapability.threadId;
   if (!connectorThread(internalSender.id, fromThreadId)) return json(res, 403, { error: "source conversation does not belong to sender" });
-  const shape = (a: AssignmentRow) => ({
+  const shape = (a: AssignmentRow) => shown(a, opened.resultWithheld?.(a.id, { botId: internalSender.id, threadId: fromThreadId }));
+  const shown = (a: AssignmentRow, withheld: string | undefined) => ({
     id: a.id, botId: a.assignee.botId, botName: store.bot(a.assignee.botId)?.name ?? a.assignee.botId, status: a.status,
-    ...(a.outcome !== undefined ? { outcome: a.outcome } : {}), ...(a.outcomeDetail !== undefined ? { outcomeDetail: a.outcomeDetail } : {}),
-    result: a.result, ...(a.question !== undefined ? { question: a.question } : {}), mode: a.mode, reply: a.reply,
+    ...(a.outcome !== undefined ? { outcome: a.outcome } : {}), ...(a.outcomeDetail !== undefined && !withheld ? { outcomeDetail: a.outcomeDetail } : {}),
+    result: withheld ? `Result withheld: ${withheld}` : a.result, ...(a.question !== undefined && !withheld ? { question: a.question } : {}), mode: a.mode, reply: a.reply,
     createdAt: a.createdAt, ...(a.startedAt !== undefined ? { startedAt: a.startedAt } : {}), ...(a.finishedAt !== undefined ? { finishedAt: a.finishedAt } : {}),
   });
   // Only this conversation's own tree: the root of every row it may read
@@ -959,7 +962,7 @@ export async function handleSendStatus(opened: OpenedBotChat): Promise<typeof PA
     if (!by || by.botId !== sender.id || !by.delegationId || !by.threadId || by.kind === "work") return false;
     return by.threadId === fromThreadId || owner(by.threadId) === personOfCaller;
   };
-  const view = createSendStatusView(opened);
+  const view = createSendStatusView(opened, { botId: sender.id, threadId: fromThreadId });
   const threadId = url.searchParams.get("thread_id")?.trim() ?? "";
   if (!threadId) {
     const sends: Array<ReturnType<typeof view>> = [];

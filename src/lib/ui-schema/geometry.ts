@@ -154,6 +154,7 @@ export const boxes = {
   planFigures: { windows: [14, 12, 280, 28], credits: [14, 44, 280, 28] },
   botLimits: { global: [0, 0, 616, 104], turns: [0, 104, 616, 68], replies: [0, 172, 616, 86], calls: [0, 258, 616, 68] },
   accountEmail: { email: [88, 57, 124, 20], copy: [216, 55, 24, 24] },
+  permissionRow: { description: [0, 0, 480, 40], key: [0, 40, 480, 28] },
   appConnections: {
     add: [0, 0, 180, 44],
     mine: [180, 0, 180, 44],

@@ -91,6 +91,7 @@ const ACTION_KEY = {
 } as const satisfies Record<ConnectionAction, LocaleKey>;
 
 const STATE_KEY = {
+  signOutPending: "engineSetup.minimax.pending",
   connected: "providers.state.connected",
   reconnect: "providers.state.reconnect",
   keyMissing: "providers.state.keyMissing",
@@ -132,7 +133,7 @@ export function canSignOut(row: ProviderRow, list: Pick<ProviderList, "organizat
   if (mine && row.slot) return mine.accounts?.find((account) => account.slot === row.slot)?.signedIn === true;
   if (mine) return mine.subscription.signedIn;
   return list.instances.some((instance) => row.instanceIds.includes(instance.instanceId)
-    && instance.authentication?.signOut === true && instance.snapshot.authenticated === true
+    && instance.authentication?.signOut === true && (instance.snapshot.authenticated === true || (row.state === "signOutPending" && row.manage))
     // An API-key login has no ChatGPT sign-out that can work.
     && instance.snapshot.account?.method !== "api-key");
 }
@@ -618,9 +619,8 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   const name = row.slot ? t("engineConnect.account.second") : accountName(row, group, list.instances, index, total);
   // A sign-in the engine made with an API key has no address: the line says
   // so, and canSignOut offers no Sign out that cannot work.
-  const pending = !mine && instance?.snapshot.reason === MINIMAX_PENDING;
   const address = row.onApiKey ? null : row.slot ? mine?.accounts?.find((account) => account.slot === row.slot)?.email?.trim() || null : accountAddress(row, list.instances);
-  const state = pending ? t("engineSetup.minimax.pending") : row.state === "connected" ? t("providers.state.connected") : t(STATE_KEY[row.state]);
+  const state = t(STATE_KEY[row.state]);
   const plan = accountPlan(row, useAccountPlans());
   const { bots, selectedId } = useStoreFields("bots", "selectedId");
   const bot = bots?.find(candidate => candidate.id === selectedId);
@@ -630,7 +630,7 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   const confirmed = selection?.auto ? bot?.tasks?.find(task => task.threadId === bot.threadId)?.autoModel?.instanceId : selection?.instanceId;
   const { active, remaining } = accountStatus(row.instanceIds, confirmed, useAccountBalances(), !!row.slot);
   const tone = row.state === "connected" ? "success" : row.state === "reconnect" ? "warning" : "neutral";
-  const action = pending && instance.authentication?.signOut && row.manage ? "signOut" : lineAction(row, list);
+  const action = lineAction(row, list);
   const way = signInWay(instance, mine, row.slot);
   const refresh = async () => {
     await Promise.all([

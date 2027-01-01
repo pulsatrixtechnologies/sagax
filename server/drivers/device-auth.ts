@@ -254,24 +254,25 @@ export class DeviceAuthController {
       if (state !== "signed-in") {
         throw new Error(`${product} did not confirm a ${account} sign-in. Other authentication methods will not be removed; ask the server administrator to check the account.`);
       }
+      let failed = false;
       if (logoutArgs) {
         const commands = typeof logoutArgs === "function" ? logoutArgs(env) : [[...logoutArgs]];
         for (const args of commands) {
           const logout = await this.exec(args, env, home);
-          if (logout.code !== 0) {
-            const pending = this.spec.pendingSignOut?.(env);
-            throw new Error(pending ?? `${product} could not remove the sign-in on this server. Check the server's ${product} installation and try again.`);
-          }
+          // Regional sessions are independent. Check pending revocation
+          // after trying them all, when no other login can mask it.
+          if (logout.code !== 0) failed = true;
         }
       } else {
         try {
           await removeCredentials!(env);
         } catch {
-          throw new Error(`${product} could not remove the sign-in on this server. Check the server's ${product} installation and try again.`);
+          failed = true;
         }
       }
       const pending = this.spec.pendingSignOut?.(env);
       if (pending) throw new Error(pending);
+      if (failed) throw new Error(`${product} could not remove the sign-in on this server. Check the server's ${product} installation and try again.`);
       if (await held() !== "signed-out") {
         throw new Error(`${product} still reports a sign-in on this server. Update ${product} and check its login status before trying again.`);
       }

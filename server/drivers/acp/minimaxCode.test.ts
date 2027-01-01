@@ -160,8 +160,15 @@ it.skipIf(process.platform === "win32").each([0, 1])("reports offline sign-out e
   const dir = join(home, "auth", "prod", "en", "mcode-public");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "auth-state.json"), JSON.stringify({ status: "authenticated" }));
+  const second = join(home, "auth", "prod", "cn", "mcode-public");
+  mkdirSync(second, { recursive: true });
+  writeFileSync(join(second, "auth-state.json"), JSON.stringify({ status: "authenticated" }));
   writeFileSync(cli, `#!/bin/sh
 if [ "$*" = "--version" ]; then echo 'Demo 1.0.0'; exit 0; fi
+if [ "$*" = "logout --region cn" ]; then
+  echo '{"status":"anonymous"}' > "$MINIMAX_DATA_DIR/auth/prod/cn/mcode-public/auth-state.json"
+  exit 0
+fi
 echo '{"status":"logout_pending"}' > "$MINIMAX_DATA_DIR/auth/prod/en/mcode-public/auth-state.json"
 exit ${code}
 `, { mode: 0o700 });
@@ -171,6 +178,7 @@ exit ${code}
   });
   try {
     await expect.soft(instance.signOut!()).rejects.toThrow(/network/);
+    expect(JSON.parse(readFileSync(join(second, "auth-state.json"), "utf8")).status).toBe("anonymous");
     expect(await instance.snapshot()).toMatchObject({ authenticated: false, reason: expect.stringContaining("network") });
   } finally { await instance.dispose(); await removeTempDir(home); }
 });

@@ -192,7 +192,7 @@ export class StdioMcp {
     this.child.stdin.write(JSON.stringify(frame) + "\n");
   }
 
-  private call(method: string, params: unknown, timeoutMs: number, signal?: AbortSignal): Promise<unknown> {
+  private call(method: string, params: unknown, timeoutMs: number | undefined, signal?: AbortSignal): Promise<unknown> {
     if (this.disposed) return Promise.reject(new Error("MCP client is closed"));
     if (signal?.aborted) return Promise.reject(new Error(`MCP ${method} aborted`));
 
@@ -219,8 +219,8 @@ export class StdioMcp {
         settle(() => reject(new Error(reason)));
       };
       const onAbort = () => cancel(`MCP ${method} aborted`);
-      const timer = setTimeout(() => cancel(`MCP ${method} timed out after ${timeoutMs}ms`), timeoutMs);
-      timer.unref?.();
+      const timer = timeoutMs === undefined ? undefined : setTimeout(() => cancel(`MCP ${method} timed out after ${timeoutMs}ms`), timeoutMs);
+      timer?.unref?.();
       signal?.addEventListener("abort", onAbort, { once: true });
       this.pending.set(id, {
         resolve: (value) => settle(() => resolve(value)),
@@ -305,7 +305,9 @@ export class StdioMcp {
     const res = (await this.call(
       "tools/call",
       { name, arguments: args ?? {} },
-      MCP_TOOL_TIMEOUT_MS,
+      // Match the desktop proxy. The server bounds the sleep wait and
+      // the turn's abort signal still cancels this request.
+      this.def.env?.SAGAX_TOOL_SERVER === "sagax-desktop" && name === "write_file" ? undefined : MCP_TOOL_TIMEOUT_MS,
       signal,
     )) as { content?: unknown; structuredContent?: unknown; isError?: boolean } | undefined;
     const converted = await mcpContentToPiContent(res?.content, folder);

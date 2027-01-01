@@ -160,3 +160,26 @@ it("reports the saved binary resource to Pi", async () => {
     expect(result.content).toEqual([{ type: "text", text: expect.stringContaining(path) }]);
   } finally { rmSync(folder, { recursive: true, force: true }); }
 });
+
+it("accepts a desktop write reply after ten minutes of sleep", async () => {
+  vi.useFakeTimers();
+  try {
+    const child = server();
+    const client = new StdioMcp({ ...spec, env: { SAGAX_TOOL_SERVER: "sagax-desktop" } });
+    const pending = client.callTool("write_file", {}).catch(error => String(error));
+    await vi.advanceTimersByTimeAsync(721_000);
+    child.stdout.write('{"id":1,"result":{"content":[{"type":"text","text":"returned"}]}}\n');
+    expect(await pending).toMatchObject({ content: [{ text: "returned" }] });
+  } finally { vi.useRealTimers(); }
+});
+
+it.each([["sagax-desktop", "read_file"], ["other", "write_file"]])("keeps the ordinary timeout for %s %s", async (name, tool) => {
+  vi.useFakeTimers();
+  try {
+    server();
+    const client = new StdioMcp({ ...spec, env: { SAGAX_TOOL_SERVER: name } });
+    const pending = client.callTool(tool, {}).catch(error => String(error));
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(await pending).toContain("timed out");
+  } finally { vi.useRealTimers(); }
+});

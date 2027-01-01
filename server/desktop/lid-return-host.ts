@@ -15,6 +15,7 @@
 // registration (server/encryption/content-at-rest.ts, through the host: that
 // module's own imports reach the desktop bridge, so nothing the bridge loads
 // may import it): a bundle is sealed as the rest of its conversation is.
+import { computerWaitDuration, computerStoppedWaitingText } from "../computer/computer-wait.ts";
 import { randomUUID } from "node:crypto";
 
 import { matchOwnerRule, type OwnerRule } from "../approvals/owner-approval.ts";
@@ -90,6 +91,19 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
     return inWords("deny") ?? onTool("deny") ?? inWords("ask") ?? onTool("ask");
   };
   return {
+    waitNotice(input) {
+      if (!threadOpen(input)) return;
+      const { store, languageOfPerson } = host();
+      const bot = store.groupByThread(input.threadId) ? store.bot(input.botId) : undefined;
+      const from = bot?.name ? { botId: input.botId, name: bot.name, color: bot.color ?? "" } : undefined;
+      const french = languageOfPerson(input.person).toLowerCase().startsWith("fr");
+      const duration = computerWaitDuration(input.limitMs, french);
+      const text = input.expired
+        ? french ? `J’ai cessé d’attendre ton ordinateur après ${duration}.` : computerStoppedWaitingText(undefined, input.limitMs)
+        : french ? `J’attends le réveil de ton ordinateur pendant au plus ${duration}. Tu peux arrêter le tour.`
+          : `Waiting for your computer to wake up for up to ${duration}. You can stop the turn.`;
+      store.appendMessage(input.threadId, { ...(from ? { from } : {}), role: "bot", kind: "text", text });
+    },
     publishWait: event => host().bus.publish(event),
     turnStartFor: threadId => host().turnStartFor?.(threadId) ?? "person",
     threadOpen,

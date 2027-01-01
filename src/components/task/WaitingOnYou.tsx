@@ -8,9 +8,9 @@
 // the sheet can read (a routine's own question) shows what it asks and
 // opens the bot's chat ("Open {bot}'s chat", never a thread, #2936).
 import { Hand, ExternalLink, GitFork } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
-import { approvalSurfaceKey, useApprovalLocations } from "@/lib/approval-visibility";
+import { approvalSurfaceKey, followRequest, useApprovalLocations } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { usePinnedHeldNearby } from "@/lib/pinned-waiting";
@@ -39,6 +39,9 @@ export function waitingKind(items: readonly (WaitingItem | WaitingNote)[]): "app
  * drawn there only, never a second time in a "Waiting on you" head. What
  * the head draws of `items`; its holder leaves its slot out when empty. */
 export function useWaitingNotPinned<T extends WaitingItem | WaitingNote>(items: readonly T[]): readonly T[] {
+  useLayoutEffect(() => {
+    for (const item of items) if (item.kind === "approval") followRequest(item.pending.message, item.pending.threadId ?? item.threadId);
+  }, [items]);
   const held = usePinnedHeldNearby();
   const { locations, answered, modal } = useApprovalLocations();
   if (held.size === 0 && locations.size === 0 && answered.size === 0 && !modal) return items;

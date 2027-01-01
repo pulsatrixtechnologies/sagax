@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Timer } from "lucide-react";
-import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, setMessageExpanded, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
+import { approvalSurfaceKey, followRequest, reserveApproval, reopenApproval, settleApproval, setMessageExpanded, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { approvalTimeLeft } from "@/lib/approval-expiry";
@@ -217,6 +217,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
     return true;
   };
   const failed = () => reopenApproval(key);
+  useLayoutEffect(() => followRequest(message, pending.threadId ?? threadId), [message, pending.threadId, threadId]);
   const [now, setNow] = useState(Date.now);
   const allowFirst = useFloatingPhoneWidth(Boolean(fallback), ref, Boolean(line));
   const { under, low, more } = useAnswersUnderFoot(Boolean(fallback) && !line, ref);

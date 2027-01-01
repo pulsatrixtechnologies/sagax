@@ -57,8 +57,8 @@ it("deny stays settled when the card was already answered elsewhere", async () =
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(showError).not.toHaveBeenCalled();
   expect(rawDispatch).toHaveBeenCalledTimes(1);
-  // the card that said no is told, as settled: the same email under another sender takes answers again
-  expect(onError).toHaveBeenCalledExactlyOnceWith("already answered", true);
+  // nobody is told that the answer failed: the tray and the task panel would bring the request back
+  expect(onError).not.toHaveBeenCalled();
 });
 
 it("allow still requires the API and reports failure when it is down", async () => {

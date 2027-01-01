@@ -494,6 +494,25 @@ export function reopenApproval(id: string) {
   update();
 }
 
+/** The request ids an email's card has stood for, by card. */
+const requests = new Map<string, Set<string>>();
+
+/** An answer given on an id that a change of sender replaced counted for
+ * nothing: the same card takes answers again once its new request is here. An
+ * id it already stood for (a list that is late) changes nothing. */
+export function followRequest(message: Message, threadId: string) {
+  const card = message.card;
+  // Every other card has its request id in its key; a relayed one is drawn
+  // under two ids for one request.
+  if (!card?.emailSendRequest || !card.requestId || card.approvalOrigin) return;
+  const id = approvalSurfaceKey(message, threadId);
+  const known = requests.get(id);
+  if (!known) { requests.set(id, new Set([card.requestId])); return; }
+  if (known.has(card.requestId)) return;
+  known.add(card.requestId);
+  reopenApproval(id);
+}
+
 export function useApprovalSurface(ref: RefObject<HTMLElement | null>, ids: readonly string[], fallback: boolean) {
   const idKey = ids.join("\u0000");
   useLayoutEffect(() => {

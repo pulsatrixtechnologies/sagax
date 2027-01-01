@@ -2,8 +2,8 @@
 // fake-perspicax-runner.ts) and a fake engine adapter: the whole cycle of the
 // contract runner <-> Perspicax, with no network beyond loopback and no real
 // engine. The git endpoint is real smart HTTP over a local bare repository.
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -474,15 +474,49 @@ describe("sagax-runner review cases", () => {
   }, 60_000);
 
   it("kills what setup left running, so no process keeps setup_only secrets", async () => {
-    await setup({ setup: 'sleep 30 & echo $! > "$HOME/bg.pid"; echo started', verify: [] });
+    // Git Bash's $! can differ from the Windows PID. Have the child report
+    // its native id before setup exits and the runner starts its cleanup.
+    const child = [
+      'const fs = require("node:fs")',
+      'fs.writeFileSync("../native.pid", String(process.pid))',
+      'setInterval(() => { if (!fs.existsSync("../native.pid")) process.exit() }, 50)',
+      'setTimeout(() => process.exit(), 30000)',
+    ].join("; ");
+    await setup({ setup: `node -e '${child}' & echo $! > ../bg.pid
+      for i in {1..200}; do [ -s ../native.pid ] && break; sleep 0.05; done`, verify: [] });
     engine.scripts.push(writeHello);
     const { result, dirs } = start();
-    await fake.waitFor((e) => e.kind === "state" && e.data.state === "running");
-    const pid = Number(readFileSync(join(dirs.workspace, "bg.pid"), "utf8").trim());
-    expect(pid).toBeGreaterThan(0);
-    await expectEventually(() => { try { process.kill(pid, 0); return false; } catch { return true; } }, 5_000);
-    fake.push("stop");
-    await result;
+    try {
+      await fake.waitFor((e) => e.kind === "state" && e.data.state === "running");
+      const shellPid = Number(readFileSync(join(dirs.workspace, "bg.pid"), "utf8").trim());
+      const pid = Number(readFileSync(join(dirs.workspace, "native.pid"), "utf8").trim());
+      expect(shellPid).toBeGreaterThan(0);
+      expect(pid).toBeGreaterThan(0);
+      console.info({ shellPid, nativePid: pid });
+      try {
+        await expectEventually(() => {
+          try { process.kill(pid, 0); return false; }
+          catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "ESRCH") return true;
+            throw error;
+          }
+        }, 5_000);
+      } catch (cause) {
+        // Only the two relevant rows. Never log command lines or environments.
+        const rows = [...new Set([pid, shellPid])].map(id => {
+          const windows = process.platform === "win32";
+          const list = spawnSync(windows ? "tasklist.exe" : "ps",
+            windows ? ["/FI", `PID eq ${id}`, "/FO", "CSV"] : ["-p", String(id), "-o", "pid,ppid,stat,comm"],
+            { encoding: "utf8", windowsHide: true, timeout: 3000 });
+          return list.error?.message ?? (list.stdout || list.stderr);
+        });
+        throw new Error(`Setup child check failed (shellPid=${shellPid}, nativePid=${pid})\n${rows.join("\n")}`, { cause });
+      }
+    } finally {
+      fake.push("stop");
+      rmSync(join(dirs.workspace, "native.pid"), { force: true });
+      await result;
+    }
   }, 60_000);
 
   it("shows a refused bundle as a warning and sends the branch again next time", async () => {

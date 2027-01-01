@@ -11,7 +11,7 @@ import { isRegistryMarker, MISSING_INDEX, REGISTRY_VERSION, registryVersion, wri
 // Keep one connection per owner. Closing the last connection between saves
 // lets a snapshot race a deferred write for the exclusive WAL recovery lock.
 class RegistryConnection {
-  private current?: { db: DatabaseSync; dev: number; ino: number };
+  private current?: { db: DatabaseSync; dev: bigint; ino: bigint };
 
   close(): void {
     this.current?.db.close();
@@ -19,7 +19,7 @@ class RegistryConnection {
   }
 
   transaction<T>(path: string, run: (db: DatabaseSync) => T): T {
-    const stat = existsSync(path) ? lstatSync(path) : undefined;
+    const stat = existsSync(path) ? lstatSync(path, { bigint: true }) : undefined;
     if (stat && !stat.isFile()) throw new Error("Invalid registry file");
     if (this.current && (stat?.dev !== this.current.dev || stat.ino !== this.current.ino)) this.close();
     // Closing an unrelated descriptor for a live SQLite file can release its locks.
@@ -28,7 +28,7 @@ class RegistryConnection {
     else chmodSync(path, 0o600);
     accessSync(path, constants.W_OK);
     if (!this.current) {
-      const { dev, ino } = stat ?? lstatSync(path);
+      const { dev, ino } = stat ?? lstatSync(path, { bigint: true });
       this.current = { db: new DatabaseSync(path), dev, ino };
     }
     const { db } = this.current;

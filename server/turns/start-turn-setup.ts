@@ -268,7 +268,9 @@ export function createSetupStartTurn(host: StartTurnHost) {
     const cursor = state.task.resumeCursors[state.instanceId];
     const handed = state.strictResume && !state.rewound && !state.contextReset && !fresh && !state.externalContextMarker && cursor !== undefined
       ? state.task.handedMessages?.[state.instanceId] : undefined;
-    const unseen = handed && handedStateUsable(handed, cursor, state.contextOrder) ? unseenMessages(replayable, state.contextOrder, handed) : undefined;
+    // words a Stop withdrew before their turn had a handoff; a teammate's stay
+    const withdrawn = handoffs.withdrawnFrom(state.threadId);
+    const unseen = handed && handedStateUsable(handed, cursor, state.contextOrder) ? unseenMessages(replayable.filter((m: any) => m.keep || !withdrawn.has(m.id)), state.contextOrder, handed) : undefined;
     // A teammate's result or reply: without records this turn would replay.
     const externalUpdate = Boolean(state.opts?.coordination?.resumed || unseen?.some((m: any) => m.keep));
     // What a resumed session keeps from its launch: the standing instructions
@@ -368,7 +370,7 @@ export function createSetupStartTurn(host: StartTurnHost) {
       // What this turn puts in front of the provider, for each session it can end
       // up in (server/context/delta-context.ts). buildTurnContext prepends a replay only
       // when it replays, so a changed text means the transcript was sent.
-      const carried = [...skipTranscript];
+      const carried = [...skipTranscript, ...context.filter((m: any) => !m.keep && withdrawn.has(m.id)).map((m: any) => m.id)];
       const windowIds = state.selection.representedIds;
       return {
         turnText: withUnseenMessages(unseenBlock || unreadBlock, contextTurnText),
@@ -380,7 +382,9 @@ export function createSetupStartTurn(host: StartTurnHost) {
           started: sessionStart(state.contextOrder, contextTurnText !== userTurnText ? windowIds : [], carried),
           recovery: sessionStart(state.contextOrder, recoveryText !== undefined ? windowIds : [], carried),
           resumed: sessionStart(state.contextOrder, [], [...placed, ...carried]),
-          placed, carried, own: [state.userMessage.id, ...(state.opts?.excludeMessageIds ?? [])]
+          placed, carried, own: [state.userMessage.id, ...(state.opts?.excludeMessageIds ?? []),
+            // earlier turns the server cut: Stop withdraws the person's words, never a teammate's
+            ...[...handoffs.unread.of(state.threadId).keys()].filter((id) => context.some((m: any) => m.id === id && !m.keep))]
         } : undefined
       };
     };

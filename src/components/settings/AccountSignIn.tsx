@@ -27,7 +27,7 @@ import { signInHostIsHere } from "@/lib/sign-in";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { readableError } from "@/lib/plain-error";
 import type { MyEngine } from "@/lib/perspicax-org";
-import { MINIMAX_UPDATE_REQUIRED } from "../../../shared/engine-sign-in-words";
+import { MINIMAX_SIGN_IN_FAILED, MINIMAX_UPDATE_REQUIRED } from "../../../shared/engine-sign-in-words";
 import { cursorSignInLink } from "../../../shared/cli-sign-in";
 import { deviceSignInLink, isDeviceSignInCode, type DeviceSignInProvider } from "../../../shared/device-sign-in";
 import { claudeSignInLink } from "../../../shared/cli-sign-in";
@@ -156,6 +156,11 @@ export function useAccountSignIn(
     if (account) setAuth(flowId ? { phase: "waiting", flowId, authorizationUrl: null, expiresAt: null } : null);
   }, [account]);
 
+  const failureText = (message?: string) => {
+    if (account && message === MINIMAX_UPDATE_REQUIRED) return t("engineSetup.minimax.update");
+    if (account && message === MINIMAX_SIGN_IN_FAILED) return t("providers.signIn.failed");
+    return undefined;
+  };
   const waiting = auth?.phase === "waiting" && Boolean(auth.flowId);
   useEffect(() => {
     if (!way || !waiting || !auth) return;
@@ -211,7 +216,7 @@ export function useAccountSignIn(
       if (link) void openExternalLink(link).catch(() => {});
     } catch (cause) {
       setAuth(null);
-      setError(account && cause instanceof Error && cause.message === MINIMAX_UPDATE_REQUIRED ? t("engineSetup.minimax.update") : explain(cause));
+      setError(failureText(cause instanceof Error ? cause.message : undefined) ?? explain(cause));
     } finally {
       setBusy(null);
     }
@@ -263,7 +268,7 @@ export function useAccountSignIn(
   const running = busy === "start" || auth?.phase === "waiting";
   const outcome = error
     ?? (auth?.phase === "expired" ? t("providers.signIn.expired")
-      : auth?.phase === "failed" ? auth.message || t("providers.signIn.failed")
+      : auth?.phase === "failed" ? failureText(auth.message) || auth.message || t("providers.signIn.failed")
         : null);
   return { running, auth, busy, outcome, code, setCode, start, finish, cancel };
 }

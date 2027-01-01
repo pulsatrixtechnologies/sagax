@@ -28,7 +28,6 @@ export const ZONE_IDS = [
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
   "desktopFolderControls", "appearanceChoices",
-  "serverTurnLimits",
   "backupOptions",
   "reviewChoices",
   "drawing",
@@ -36,7 +35,7 @@ export const ZONE_IDS = [
   // the project pages of the Grok Bot layout (#11368)
   "projectHead", "projectPage", "projectFacts", "projectDetails", "projectList",
   "achievementJournal", "achievementFilters", "achievementCategories",
-  "planFigures", "accountEmail", "usageBreakdown", "appAccess", "applicationGrant",
+  "planFigures", "botLimits", "accountEmail", "usageBreakdown", "appAccess", "applicationGrant",
   "appConnections",
 ] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];

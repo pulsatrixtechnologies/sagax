@@ -84,10 +84,11 @@ export function DeveloperSettings({ remoteActive }: { remoteActive: boolean }) {
       {editConfig && (
         <div data-settings-card="developer.bots">
           <SettingsGroup title={t("settings.developer.bots")} groupId="developerBots">
-            <SettingsChoiceBlocks zoneId="serverTurnLimits" items={{
+            <SettingsChoiceBlocks zoneId="botLimits" items={{
               global: !organization || organization.viewerRole === "admin" ? <GlobalTurnLimitSettings /> : null,
-              room: <RoomTurnTimeoutSettings />,
-              mcp: <McpCallTimeoutSettings />,
+              turns: <RoomTurnTimeoutSettings />,
+              replies: <RoomTurnTimeoutSettings replies />,
+              calls: <McpCallTimeoutSettings />,
             }} />
           </SettingsGroup>
         </div>

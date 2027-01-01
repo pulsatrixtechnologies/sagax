@@ -152,6 +152,7 @@ export const boxes = {
     cancel: [170, 524, 72, 44], confirm: [250, 524, 130, 44],
   },
   planFigures: { windows: [14, 12, 280, 28], credits: [14, 44, 280, 28] },
+  botLimits: { global: [0, 0, 616, 104], turns: [0, 104, 616, 68], replies: [0, 172, 616, 86], calls: [0, 258, 616, 68] },
   accountEmail: { email: [88, 57, 124, 20], copy: [216, 55, 24, 24] },
   appConnections: {
     add: [0, 0, 180, 44],
@@ -227,7 +228,6 @@ export const boxes = {
     streaks: [1, 275.5, 854, 39], mastery: [1, 314.5, 854, 39], tiers: [1, 353.5, 854, 39], secrets: [1, 392.5, 854, 38],
   },
   usageBreakdown: { segments: [303, 14, 299, 24], figures: [14, 86, 588, 58] },
-  serverTurnLimits: { global: [0, 0, 640, 72], room: [0, 72, 640, 72], mcp: [0, 144, 640, 72] },
   backupOptions: { scope: [0, 0, 640, 72], password: [0, 72, 640, 72] },
   reviewChoices: {
     reviewMode: [0, 0, 640, 279], exceptions: [0, 291, 640, 278],

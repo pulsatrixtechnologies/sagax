@@ -427,6 +427,16 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "credits", labelKey: "usage.limits.credits", fixed: false, hideable: true },
     ],
   },
+  botLimits: {
+    id: "botLimits",
+    labelKey: "settings.developer.bots",
+    components: [
+      { id: "global", labelKey: "settings.globalTurns", fixed: false, hideable: true },
+      { id: "turns", labelKey: "settings.roomTurns.title", fixed: false, hideable: true },
+      { id: "replies", labelKey: "settings.roomReplies.title", fixed: false, hideable: true },
+      { id: "calls", labelKey: "settings.mcpCalls.title", fixed: false, hideable: true },
+    ],
+  },
   accountEmail: {
     id: "accountEmail",
     labelKey: "settings.section.account",
@@ -537,15 +547,6 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     components: [
       { id: "segments", labelKey: "usage.breakdown.segmentAria", fixed: false, hideable: true },
       { id: "figures", labelKey: "usage.group.breakdown", fixed: false, hideable: true },
-    ],
-  },
-  serverTurnLimits: {
-    id: "serverTurnLimits",
-    labelKey: "settings.developer.bots",
-    components: [
-      { id: "global", labelKey: "settings.globalTurns", fixed: false, hideable: true },
-      { id: "room", labelKey: "settings.roomTurns.title", fixed: false, hideable: false },
-      { id: "mcp", labelKey: "settings.mcpCalls.title", fixed: false, hideable: false },
     ],
   },
   backupOptions: {

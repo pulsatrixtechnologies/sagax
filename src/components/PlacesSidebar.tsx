@@ -68,7 +68,7 @@ function PlacesColumn({ unreadFilter, filteredRows, rail, onNavigate, onCollapse
     </>;
   }
   return <>
-    <PlacesTitleBar onCollapse={onCollapse} />
+    <PlacesTitleBar onNavigate={onNavigate} onCollapse={onCollapse} />
     <div data-virtual-root="" className="overscroll-y-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-3">
       {nav}
       {filteredRows ?? <PlacesSections
@@ -145,12 +145,13 @@ function SectionThread({ entry }: { entry: AttentionThread }) {
 }
 
 function ConversationRow({ entry, bots, groups, now }: { entry: AttentionThread; bots: Bot[]; groups: Group[]; now: number }) {
+  const { onNavigate } = useOrganizer();
   const current = useStoreSelector((state) => {
     if (state.activeView !== "chat") return false;
     if (entry.kind === "bot") return state.selectedId === entry.botId && state.bots.find((bot) => bot.id === entry.botId)?.threadId === entry.task.threadId;
     return state.selectedId === entry.groupId && state.groups.find((group) => group.id === entry.groupId)?.threadId === entry.task.threadId;
   });
-  return <PlaceItem id={conversationKey(entry)}><OwnerThreadRow bubble entry={entry} bots={bots} groups={groups} current={current} now={now} /></PlaceItem>;
+  return <PlaceItem id={conversationKey(entry)}><OwnerThreadRow bubble onNavigate={current ? onNavigate : undefined} entry={entry} bots={bots} groups={groups} current={current} now={now} /></PlaceItem>;
 }
 
 const DAY = 86_400_000;

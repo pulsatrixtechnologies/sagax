@@ -10,7 +10,7 @@ function content(kind, value) {
   if (!value?.app?.trim()) return null;
   const { app, text = "", title = "", png } = value;
   if (kind === "region") return png?.length ? { kind, app, png } : null;
-  const pick = { kind, app, text, ...(value.icon ? { icon: value.icon } : {}) };
+  const pick = { kind, app, text, ...(value.icon ? { icon: value.icon } : {}), ...(value.window ? { window: value.window } : {}) };
   if (kind === "selection") return text.trim() ? pick : null;
   return title.trim() || text.trim() ? { ...pick, title } : null;
 }
@@ -110,8 +110,9 @@ export function createPickSession({ currentTarget, onPick, onClose, ...deps }) {
         const found = await hovering;
         hovering = null;
         if (!current() || choosing || drag || typeof found?.app !== "string") return null;
-        const { app, icon, title } = found;
-        return { app, ...typeof icon === "string" ? { icon } : {}, ...typeof title === "string" ? { title } : {} };
+        const { app, icon, title, window } = found;
+        return { app, ...typeof icon === "string" ? { icon } : {}, ...typeof title === "string" ? { title } : {},
+          ...typeof window === "string" ? { window } : {} };
       },
       element(point, more = false) {
         const at = { ...point };

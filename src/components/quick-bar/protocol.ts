@@ -46,8 +46,8 @@ export type PermissionView = {
 };
 /** What a person picked in another app, as the main process read it. */
 export type PickContent =
-  | { kind: "element"; app: string; icon?: string; title: string; text: string }
-  | { kind: "selection"; app: string; icon?: string; text: string };
+  | { kind: "element"; app: string; window?: string; icon?: string; title: string; text: string }
+  | { kind: "selection"; app: string; window?: string; icon?: string; text: string };
 /** A chip of the bar: the app it came from and what was taken there, quoted when it is the person's highlighted text. */
 export type PickChip = { id: string; app: string; icon?: string; label: string; quoted: boolean };
 export type PickNote = keyof typeof import("./pick-messages").pickMessages;
@@ -66,10 +66,16 @@ export type QuickView = {
   /** Set on the window that covers the screen while the person picks: the outline under the pointer, the
    * system's role for it, its app's name and icon (PNG in base64) and its own title, and the outlines already picked. */
   picking?: { frame?: PickFrame | null; role?: string; app?: string; icon?: string; title?: string; picked?: PickFrame[];
+    /** The title of the window the element stands in. */
+    window?: string;
+    /** Point and chat (#11705): the bot's mascot left the desktop and follows the pointer here. */
+    mascot?: boolean;
     /** Where the system's pointer was when the main process last drew the layer, so the arrow shows before any move. */
     pointer?: { x: number; y: number };
     /** Where the Quick bar's window is inside the layer (D-20261217-017): the layer draws the bar in that frame. */
     bar?: { x: number; y: number; width: number } };
+  /** What the person kept of the mascot's layer (Customize, zone mascotPoint); all of it when absent. */
+  pointParts?: string[];
   voice?: QuickVoice;
   bots: Choice[];
   selected: string;
@@ -92,6 +98,8 @@ export type QuickAction =
   | { kind: "pickEnd"; reason: string }
   | { kind: "unpick"; id: string }
   | { kind: "pickAt"; more?: boolean }
+  /** The layer's field holds words (or no longer does): the layer does not close by itself under them. */
+  | { kind: "typing"; on: boolean }
   | { kind: "choose" | "open" | "read"; botId: string; threadId?: string }
   | { kind: "send"; botId: string; text: string }
   | { kind: "close" };

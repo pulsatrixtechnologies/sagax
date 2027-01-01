@@ -29,6 +29,7 @@ const prefixes = {
   botLimits: "settings.botLimits",
   accountEmail: "settings.account", usageBreakdown: "settings.usage",
   inbox: "shell.inbox",
+  mascotPoint: "settings.mascots",
   routineNotice: "chat.routineNotice", waitingActions: "chat.waitingActions", appForm: "chat.appForm",
   desktopFolderControls: "bot.folders",
   backupOptions: "settings.general",

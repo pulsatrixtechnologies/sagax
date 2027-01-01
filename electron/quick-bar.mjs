@@ -169,6 +169,8 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       event.returnValue = fromPage(event) ? pointing() : null;
     });
     ipcMain.on("quick:point", (event, botId) => {
+      // The second press of a double click opens the app instead: the pointing the first one began is dropped.
+      if (fromPage(event) && botId === null) return held || permissions?.pick?.active?.() ? close() : undefined;
       if (fromPage(event) && typeof botId === "string" && roster?.bots.some(bot => bot.id === botId)) point(botId);
     });
     ipcMain.on("quick:permissions", event => {

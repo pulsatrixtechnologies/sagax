@@ -241,7 +241,7 @@ export function FloatingBotStage({
       lastClick.current = gesture === "double" ? null : now();
       const click = mascotClick({ moved: false, menu: false, onCall: Boolean(snapshot.call), botAudible: Boolean(snapshot.call?.botAudible), gesture });
       if (click === "interrupt") onEvent({ type: "call", action: "interrupt" });
-      else if (click === "chat" || click === "open") for (const event of eventsForClick(gesture)) onEvent(event);
+      else if (click === "chat" || click === "open") for (const event of eventsForClick(gesture, snapshot.point)) onEvent(event);
     }
     if (!hovering.current) interactive?.(false);
   };
@@ -316,7 +316,7 @@ export function FloatingBotStage({
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
-                onEvent({ type: "click" });
+                onEvent({ type: snapshot.point ? "point" : "click" });
               } else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
                 event.preventDefault();
                 const at = artCenter();

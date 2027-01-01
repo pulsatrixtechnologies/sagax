@@ -556,6 +556,8 @@ export function sanitizeFloatingSnapshot(value) {
     liveliness: LIVELINESS.has(value.liveliness) ? value.liveliness : "normal",
     context: context(value.context),
     mascot: mascotLook(value.mascot) ?? { character: "owl" },
+    // a press on the mascot starts point and chat
+    ...(value.point === true ? { point: true } : {}),
   };
   const theme = appTheme(value.theme);
   if (theme) snapshot.theme = theme;
@@ -596,7 +598,7 @@ export function sanitizeFloatingSnapshot(value) {
   return snapshot;
 }
 
-const EVENT_TYPES = new Set(["click", "context", "dismiss", "open", "menu", "send", "play", "pet", "call", "tray", "work"]);
+const EVENT_TYPES = new Set(["click", "context", "dismiss", "open", "menu", "send", "play", "pet", "call", "tray", "work", "point"]);
 const WORK_ACTIONS = new Set(["allow", "stop", "open"]);
 const CALL_ACTIONS = new Set(["start", "end", "mute", "unmute", "hold", "resume", "interrupt", "retry", "talk", "release", "voices", "enroll", "forget", "preview", "settings", "call-settings"]);
 /** The settings a mascot's call may change, and how each is checked. */
@@ -951,7 +953,7 @@ export function createFloatingBotWindows(deps) {
     created.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     created.webContents.on("will-navigate", (event) => event.preventDefault());
     created.once("ready-to-show", () => {
-      if (created.isDestroyed()) return;
+      if (created.isDestroyed() || entry.pointing) return;
       created.showInactive();
       // showing a window partly off screen may pull it back on: the character goes back where it was left
       const shown = created.getBounds();
@@ -1383,6 +1385,25 @@ export function createFloatingBotWindows(deps) {
     open,
     close,
     closeAll,
+    /** Whether this bot's mascot is on the desktop. */
+    stands: (botId) => live(floats.get(botId)),
+    /** Point and chat (#11705): the mascot leaves its place, and is back at the same spot after. */
+    hide(botId) {
+      const entry = floats.get(botId);
+      if (!live(entry) || entry.pointing) return;
+      entry.pointing = true;
+      entry.win.hide();
+    },
+    show(botId) {
+      const entry = floats.get(botId);
+      if (!live(entry) || !entry.pointing) return;
+      entry.pointing = false;
+      const at = entry.win.getBounds();
+      entry.win.showInactive();
+      // showing a window partly off screen may pull it back on, as when it first opens
+      const now = entry.win.getBounds();
+      if (now.x !== at.x || now.y !== at.y) place(entry.win, at);
+    },
     /** The main window is gone (closed or crashed): its brain went with it. */
     mainWindowGone: closeAll,
     dispose() {

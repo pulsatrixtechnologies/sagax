@@ -26,4 +26,26 @@ describe("Point and chat in the mascot's menu (#11705)", () => {
     expect(point).toHaveBeenCalledExactlyOnceWith("wren");
     expect(given.patch).toHaveBeenCalledWith("wren", { open: false });
   });
+
+  it("a press starts it too; where pointing cannot start now, the press opens the balloon as before", () => {
+    const point = vi.fn();
+    const pointing = vi.fn<() => { shortcut: string | null } | null>(() => ({ shortcut: null }));
+    window.ogb = { quickBar: { point, pointing } } as unknown as Window["ogb"];
+    handleFloatingEvent("wren", { type: "point" }, deps());
+    expect(point).toHaveBeenCalledExactlyOnceWith("wren");
+    pointing.mockReturnValue(null);
+    const given = deps();
+    handleFloatingEvent("wren", { type: "point" }, given);
+    expect(point).toHaveBeenCalledOnce();
+    expect(given.patch).toHaveBeenCalledWith("wren", { open: true });
+  });
+
+  it("a double click opens the app and drops the pointing its first press began", () => {
+    const point = vi.fn();
+    window.ogb = { quickBar: { point } } as unknown as Window["ogb"];
+    const given = deps();
+    handleFloatingEvent("wren", { type: "open" }, given);
+    expect(point).toHaveBeenCalledExactlyOnceWith(null);
+    expect(given.dispatch).toHaveBeenCalled();
+  });
 });

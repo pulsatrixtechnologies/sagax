@@ -12,6 +12,7 @@ static id target(void) {
         @{@"AXRole":@"AXTextField", @"AXSubrole":@"AXSecureTextField", @"AXParent":app}};
     if (scenario == 3) return @{@"AXRole":@"AXPasswordField", @"AXParent":app};
     if (scenario == 4) return @{@"AXRole":@"AXTextField"};
+    if (scenario == 6) return @{@"AXRole":@"AXTextArea", @"AXParent":app, @"AXWindow":@{@"AXRole":@"AXWindow"}};
     return @{@"AXRole":@"AXTextArea", @"AXParent":app};
 }
 
@@ -145,6 +146,10 @@ int main(void) {
         NSDictionary *picked = inspect(@"element", 0, 0);
         if (![picked[@"title"] isEqual:@"AXTitle"]) return 6;
         if (![picked[@"icon"] isEqual:about[@"icon"]]) return 14;
+        // The window it stands in is named too, when the app says it has one (#11705).
+        if (about[@"window"] || picked[@"window"]) return 16;
+        scenario = 6;
+        if (![inspect(@"source", 0, 0)[@"window"] isEqual:@"AXTitle"] || ![inspect(@"element", 0, 0)[@"window"] isEqual:@"AXTitle"]) return 17;
     }
     return 0;
 }

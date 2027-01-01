@@ -18398,6 +18398,8 @@
   "pageSync.stale_choice": "La page a changé. Actualise les versions et compare-les avant de refaire ton choix.",
   "pageSync.refresh": "Actualiser les versions",
   "pageSync.github_disconnected": "GitHub déconnecté. Reconnecte ton compte pour reprendre la synchronisation.",
+  "pageSync.rate_limited": "GitHub te demande de patienter.",
+  "pageSync.rateLimitedRetry": "GitHub te demande de patienter. Sagax va réessayer.",
   "pageSync.access_denied": "Accès refusé. Vérifie tes droits de lecture et d’écriture sur le dépôt.",
   "pageSync.repository_not_found": "Dépôt introuvable. Il a peut-être été renommé ou supprimé, ou ton compte n’y a plus accès. Vérifie son nom, puis réessaie.",
   "pageSync.network_error": "Erreur réseau. Vérifie ta connexion et réessaie.",

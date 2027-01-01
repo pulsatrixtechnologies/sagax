@@ -18398,6 +18398,8 @@
   "pageSync.stale_choice": "The page changed. Refresh the versions and compare again before choosing.",
   "pageSync.refresh": "Refresh versions",
   "pageSync.github_disconnected": "GitHub disconnected. Reconnect your account to resume syncing.",
+  "pageSync.rate_limited": "GitHub asks you to wait.",
+  "pageSync.rateLimitedRetry": "GitHub asks you to wait. Sagax will try again.",
   "pageSync.access_denied": "Access denied. Check your read and write permissions on the repository.",
   "pageSync.repository_not_found": "Repository not found. It may have been renamed or deleted, or your account may have lost access. Check its name, then try again.",
   "pageSync.network_error": "Network error. Check your connection and try again.",

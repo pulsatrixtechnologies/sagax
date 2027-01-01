@@ -2,8 +2,7 @@ import { customRuleNoticeLine } from "@/components/CustomRuleNotice";
 import { confinedWords } from "./approval-confined-words";
 import { approvalAction, approvalPlain, describeApproval, isTechnicalText, parseToolId, type ApprovalRisk, type ToolHints } from "@/lib/approval-describe";
 import { outboundSummary } from "@/lib/approval-summary";
-import { activeLocale, t } from "@/lib/i18n";
-import { emailSendSummary } from "../../shared/email-draft-send";
+import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import type { OptionCardData } from "@/state/store";
 import type { CustomRuleBehavior } from "../../shared/custom-rules.ts";
@@ -114,7 +113,6 @@ export function toolLabel(tool?: string, input?: string, hints?: ToolHints): str
  * title, a short summary, a risk chip, and the raw bits for the collapsed
  * technical details. A command or URL stays visible: it is what runs. */
 export interface ToolApprovalView {
-  senderPicker?: boolean;
   title: string;
   action?: string;
   summary?: string;
@@ -175,13 +173,6 @@ export function localizedMasked(text: string): string {
 
 export function toolApprovalView(raw: OptionCardData, botName?: string): ToolApprovalView {
   const card = maskedCard(raw);
-  const email = card.emailSendRequest;
-  // The picker owns From on screen. Other clients still need the complete
-  // sentence and the raw arguments on the wire.
-  const senderPicker = Boolean(email?.draft.from && email.connector.kind === "bot" && !card.answered);
-  if (email && senderPicker) {
-    card.subtitle = maskedInput(emailSendSummary({ ...email.draft, from: undefined }, email.connector, activeLocale()));
-  }
   const input = card.toolInput ?? card.subtitle;
   // the engine's own `<server>__<tool>` when `tool` is only a kind ("other")
   const tool = card.mcpTool ?? card.tool;
@@ -208,7 +199,6 @@ export function toolApprovalView(raw: OptionCardData, botName?: string): ToolApp
   return {
     // 2026-10-20 (after the reference design): one plain line, "Ottoline wants to
     // run a command on your cloud computer", never a question to parse
-    ...(senderPicker ? { senderPicker } : {}),
     title: outbound ? outbound.headline : botName?.trim()
       ? t("approval.card.namedWantsTo", { name: botName.trim(), action })
       : t("approval.card.wantsTo", { action }),

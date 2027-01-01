@@ -384,6 +384,7 @@ export function PinnedWaitingCard({
           <PendingApprovalPanel
             key={`${current.key}-panel`}
             pending={current.pending}
+            threadId={askedIn}
             count={1}
             index={0}
             bot={botFor(current.pending)}

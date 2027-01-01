@@ -189,7 +189,6 @@ function normalizeZone(zoneId: ZoneId, raw: unknown, fallback: ZoneLayout): Zone
       : (fallback.usagePlacement ?? "inBar");
     return { ...record, order, hidden, left, usagePlacement };
   }
-  if (zoneId === "emailApproval") hidden = hidden.filter(id => id !== "answers");
   if (zoneId === "sidebar") {
     // the names on Claude's rows were hidden here; the Recents menu holds that choice, off by default (#10941)
     order = order.filter((id) => id !== "threadOwner");

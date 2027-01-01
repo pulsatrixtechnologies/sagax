@@ -10,7 +10,7 @@
 import { memo, useState, type ReactNode } from "react";
 import { Bot as BotIcon, ChevronDown, ChevronLeft, ChevronRight, GitFork } from "lucide-react";
 import type { Bot } from "@/state/store";
-import { EmailApproval } from "./EmailApproval";
+import { ApprovalAnswers, useEmailSender } from "./EmailApproval";
 import { useStoreDispatch } from "@/state/store-selector";
 import { approvalSurfaceKey, reopenApproval, reserveApproval, settleApproval } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
@@ -226,8 +226,11 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   messageFold,
   hostNamesAsker = false,
   line,
+  threadId,
 }: {
   pending: Pending;
+  /** the conversation that holds the card: an email's sender is changed there */
+  threadId?: string;
   count: number;
   index: number;
   /** who asks, for the "Name wants to" title */
@@ -274,6 +277,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
     : relayAsk?.by?.trim() || bot?.name;
   const view = !proposal && card ? toolApprovalView(card, inline && !card.confinedRequest ? undefined : titleName ?? askerName) : undefined;
   const paths = card?.tool === "mcp__sagax-desktop__write_file" ? returnPathsOf(view) : undefined;
+  const { control: sender } = useEmailSender(pending, pending.threadId ?? threadId, bot);
   const files = paths && <ReturnPaths paths={paths} floating={floating} />;
   // #3414: the bot is named once, in the title. A background conversation's
   // card (another bot, a proactive wake) says who asked only when that is
@@ -290,7 +294,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   // over a room's composer still names the bot it waits on.
   const inlineAction = view?.action;
   const batch = card?.skillRequest?.batch;
-  const title = card?.emailSendRequest ? t("rich.email.title") : batch?.length
+  const title = batch?.length
     ? t("approval.skillBatch.title")
     : !view
       ? inline && proposal && card ? approvalProposalTitle(card, titleName ?? askerName) : label(pending)
@@ -349,6 +353,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
             command={commandLine}
             tool={view ? view.tool ?? pending.tool : undefined}
             facts={view && !paths ? approvalFacts(view, commandLine) : []}
+            sender={sender}
             aside={controls}
             onJump={line.onJump}
             notes={<>
@@ -443,7 +448,8 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
         ) : undefined}
       />
       {files}
-      {inline && view && !view.senderPicker && !paths && <ApprovalFacts view={view} tool={pending.tool} shownText={commandLine} />}
+      {inline && view && !paths && <ApprovalFacts view={view} tool={pending.tool} shownText={commandLine} sender={sender} />}
+      {!inline && sender && <div className="ms-[23px] mt-1.5 flex min-w-0 items-center gap-2 text-[13px] text-ink-secondary"><span>{t("rich.email.from")}</span>{sender}</div>}
       {!inline && !proposal && (visibleText || view?.args || pending.tool) && (
         // #3414: the raw detail (the command, the arguments) stays behind
         // one quiet, folded "Details", the way the chat's step rows open
@@ -518,7 +524,6 @@ export function PendingApprovalActions({
   canRemember = true,
   active = true,
   allowFirst = false,
-  line,
   needsDetail,
   onDecided,
   onDecideFailed,
@@ -535,7 +540,6 @@ export function PendingApprovalActions({
   active?: boolean;
   /** phone-width floating card (#10228): Allow once shown first */
   allowFirst?: boolean;
-  line?: boolean;
   needsDetail?: () => boolean;
   /** told once an answer was sent (the Inbox tray shows what follows) */
   /** `ruleKept`: what becomes of "Always allow" on a card whose yes covers its words (D-20261226-002) */
@@ -687,22 +691,14 @@ export function PendingApprovalActions({
   const denyLabel = isSuggestion ? t("approval.action.notNow") : isRoutineRequest || isProfileRequest || isRuleRequest || isTeamSetup ? t("approval.action.cancel") : t("approval.action.deny");
   // The compact answers use the same reservation and dispatch as the sheet.
   // A shortened request opens in full before permission can be given.
-  const email = pending.message.card?.emailSendRequest;
-  const withSender = (answers: ReactNode) => email?.draft.from && email.connector.kind === "bot" ? (
-    <EmailApproval details={variant === "inline" && !needsDetail && !line ? toolApprovalView(pending.message.card!) : undefined}
-      key={email.id} from={email.draft.from} requestId={email.id}
-      botId={pending.message.from?.botId ?? bot?.id} threadId={answerAddress?.threadId ?? pending.threadId ?? threadId}>
-      {answers}
-    </EmailApproval>
-  ) : answers;
   if (needsDetail) {
-    return withSender(
-      <div className="flex shrink-0 items-center gap-1 [&_button]:px-2 [&_button]:text-xs" onClickCapture={(event) => { click.byKeyboard = event.detail === 0; }}>
+    return (
+      <ApprovalAnswers pending={pending} threadId={pending.threadId ?? threadId} bot={bot} className="flex shrink-0 items-center gap-1 [&_button]:px-2 [&_button]:text-xs" onClickCapture={(event) => { click.byKeyboard = event.detail === 0; }}>
         <button type="button" data-decision="deny" className={secondary} onClick={() => decide("deny")}>{denyLabel}</button>
         <button type="button" data-decision="allow" className={ASK_PRIMARY_BUTTON} onClick={() => {
           if (!needsDetail()) decide("allow");
         }}>{allowLabel}</button>
-      </div>
+      </ApprovalAnswers>
     );
   }
   // 2026-10-20 (after the reference design): one "Always allow", one click. It
@@ -849,8 +845,8 @@ export function PendingApprovalActions({
   const ruleError = ruleSaveError && (
     <div role="alert" className="basis-full text-[12px] text-danger">{t("botPanel.rules.error", { error: ruleSaveError })}</div>
   );
-  return withSender(
-    <div ref={answersRef} className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined} onClickCapture={(event) => { click.byKeyboard = event.detail === 0; }}>
+  return (
+    <ApprovalAnswers pending={pending} threadId={pending.threadId ?? threadId} bot={bot} ref={answersRef} className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined} onClickCapture={(event) => { click.byKeyboard = event.detail === 0; }}>
       {appLine}
       {riskHint}
       {toolRuleCovers}
@@ -887,7 +883,7 @@ export function PendingApprovalActions({
         )}
       </div>
       {ruleError}
-    </div>
+    </ApprovalAnswers>
   );
 }
 
@@ -937,6 +933,7 @@ export function PendingApprovalBox({
       <PendingApprovalPanel
         key={stepperKey(pending)}
         pending={pending}
+        threadId={threadId}
         count={approvals.length}
         index={index}
         bot={botFor(pending)}

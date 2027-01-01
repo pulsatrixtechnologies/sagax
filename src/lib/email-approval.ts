@@ -1,44 +1,112 @@
 import { useCallback, useSyncExternalStore } from "react";
+import { api } from "@/state/store/api";
 
-// Chat, sheet and floating reminder may mount at different times. Keep the
-// old id locked through a successful response until its last copy leaves.
-const listeners = new Map<string, Set<() => void>>();
-const changing = new Set<string>();
-const revisions = new Map<string, number>();
-
-export function refreshEmailSender(id: string) {
-  if (!listeners.has(id)) return;
-  revisions.set(id, (revisions.get(id) ?? 0) + 1);
-  for (const update of listeners.get(id)!) update();
+/** The addresses a waiting Gmail send may leave from. The chat, its sheet and
+ * the floating copy draw the same request: what one of them learns or starts
+ * is kept here by request id, so all of them show and lock the same thing. */
+export interface EmailSenderState {
+  addresses: readonly string[];
+  /** The server is checking another address: no answer may leave meanwhile. */
+  changing: boolean;
+  error?: unknown;
 }
 
-export function beginSenderChange(id: string) {
-  if (changing.has(id)) return false;
-  changing.add(id);
-  for (const update of listeners.get(id) ?? []) update();
-  return true;
+export interface EmailSenderTarget { requestId: string; threadId: string; botId?: string }
+
+interface Entry {
+  target: EmailSenderTarget;
+  state: EmailSenderState;
+  listeners: Set<() => void>;
+  read: number;
+  failures: number;
+  retry?: ReturnType<typeof setTimeout>;
 }
 
-export function failSenderChange(id: string) {
-  changing.delete(id);
-  refreshEmailSender(id);
+const IDLE: EmailSenderState = { addresses: [], changing: false };
+/** The server checks for 8 s at most at each of its two steps. */
+export const SENDER_CHANGE_MS = 20_000;
+/** A list that failed is asked for again on its own, then left alone. */
+export const SENDER_RETRY_MS = [5_000, 15_000, 45_000, 120_000];
+
+const entries = new Map<string, Entry>();
+/** The last list read for a bot: the card that replaces this one starts with
+ * it, from its first paint, so it never folds and grows again under the
+ * reader. The server checks the address again at each step. */
+const known = new Map<string, EmailSenderState>();
+const ownerOf = (threadId: string, botId?: string) => JSON.stringify([threadId, botId]);
+
+export const emailSenderPath = (threadId: string) => `/api/threads/${encodeURIComponent(threadId)}/email-drafts`;
+
+function put(entry: Entry, next: Partial<EmailSenderState>) {
+  entry.state = { ...entry.state, ...next };
+  for (const listener of entry.listeners) listener();
 }
 
-export function useEmailSenderState(id: string) {
-  const subscribe = useCallback((update: () => void) => {
-    const group = listeners.get(id) ?? new Set();
-    listeners.set(id, group);
-    group.add(update);
+function load(entry: Entry) {
+  const { requestId, threadId, botId } = entry.target;
+  const read = ++entry.read;
+  clearTimeout(entry.retry);
+  const current = () => entries.get(requestId) === entry && entry.read === read;
+  void api<{ addresses: string[]; unchecked?: boolean }>(emailSenderPath(threadId), {
+    method: "POST", body: JSON.stringify({ action: "senderOptions", requestId, botId }), timeoutMs: SENDER_CHANGE_MS,
+  }).then((result) => {
+    if (result.unchecked) throw new Error("unchecked");
+    if (!current()) return;
+    entry.failures = 0;
+    known.set(ownerOf(threadId, botId), { ...IDLE, addresses: result.addresses });
+    put(entry, { addresses: result.addresses });
+  }).catch(() => {
+    if (!current()) return;
+    const wait = SENDER_RETRY_MS[entry.failures++];
+    if (wait !== undefined) entry.retry = setTimeout(() => load(entry), wait);
+  });
+}
+
+/** The server refused the address after the yes: read the list again. */
+export function refreshEmailSender(requestId: string) {
+  const entry = entries.get(requestId);
+  if (entry) load(entry);
+}
+
+/** Ask for another address. The server closes this request and opens one that
+ * names it, so this one stays locked until its last copy leaves the screen.
+ * Resolves to the new request's id, or to nothing when it was refused. */
+export async function changeEmailSender(requestId: string, from: string): Promise<string | undefined> {
+  const entry = entries.get(requestId);
+  if (!entry || entry.state.changing) return;
+  const { threadId, botId } = entry.target;
+  put(entry, { changing: true, error: undefined });
+  try {
+    const next = await api<{ requestId: string }>(emailSenderPath(threadId), {
+      method: "POST", body: JSON.stringify({ action: "changeSender", requestId, botId, from }), timeoutMs: SENDER_CHANGE_MS,
+    });
+    return next.requestId;
+  } catch (error) {
+    put(entry, { changing: false, error });
+    load(entry);
+    return;
+  }
+}
+
+export function useEmailSenderState(target: EmailSenderTarget | undefined): EmailSenderState {
+  const { requestId, threadId, botId } = target ?? {};
+  const subscribe = useCallback((listener: () => void) => {
+    if (!requestId || !threadId) return () => {};
+    let entry = entries.get(requestId);
+    if (!entry) {
+      entry = { target: { requestId, threadId, botId }, state: known.get(ownerOf(threadId, botId)) ?? IDLE, listeners: new Set(), read: 0, failures: 0 };
+      entries.set(requestId, entry);
+      load(entry);
+    }
+    const mine = entry;
+    mine.listeners.add(listener);
     return () => {
-      group.delete(update);
-      if (!group.size) {
-        listeners.delete(id);
-        changing.delete(id);
-        revisions.delete(id);
-      }
+      mine.listeners.delete(listener);
+      if (mine.listeners.size) return;
+      clearTimeout(mine.retry);
+      entries.delete(requestId);
     };
-  }, [id]);
-  const revision = useSyncExternalStore(subscribe, () => revisions.get(id) ?? 0, () => 0);
-  const busy = useSyncExternalStore(subscribe, () => changing.has(id), () => false);
-  return { revision, busy };
+  }, [requestId, threadId, botId]);
+  const read = () => !requestId || !threadId ? IDLE : entries.get(requestId)?.state ?? known.get(ownerOf(threadId, botId)) ?? IDLE;
+  return useSyncExternalStore(subscribe, read, () => IDLE);
 }

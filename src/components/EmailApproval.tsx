@@ -1,104 +1,76 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
+import { changeEmailSender, useEmailSenderState, type EmailSenderTarget } from "@/lib/email-approval";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { useUiCustomize } from "./ui-customize/UiCustomizeMode";
-import { api } from "@/state/store";
 import { emailSendErrorText } from "./EmailCard";
 import { PillSelect } from "./SettingsPrimitives";
 import { SettingsChoiceBlocks } from "./settings/SettingsChoiceBlocks";
-import { beginSenderChange, failSenderChange, useEmailSenderState } from "@/lib/email-approval";
-import { ApprovalFacts } from "./ApprovalFacts";
-import type { ToolApprovalView } from "./approval-card-display";
+import type { Pending } from "./PendingApproval";
 
-// A change replaces the keyed card. Its options and the response may arrive
-// in either order, so try both when returning focus to the live trigger.
+// A change replaces the card: the focus goes to the menu of the card that
+// takes its place, whichever copy of it is on screen.
 let focusRequest: string | undefined;
 function restoreSenderFocus() {
   if (!focusRequest || document.activeElement !== document.body) return;
   for (const row of document.querySelectorAll<HTMLElement>("[data-email-sender]")) {
     if (row.dataset.emailSender !== focusRequest || row.closest("[inert]")) continue;
     const trigger = row.querySelector<HTMLButtonElement>("button");
-    if (!trigger) continue;
-    trigger.focus({ preventScroll: true });
+    trigger?.focus({ preventScroll: true });
+    if (!trigger || document.activeElement !== trigger) continue;
     focusRequest = undefined;
-    break;
+    return;
   }
 }
 
-/** The request id changes with From. Keep the old answer unavailable while
- * the server checks the choice and publishes the replacement card. */
-export function EmailApproval({ from, threadId, requestId, botId, details, children }: {
-  from: string;
-  threadId: string;
-  requestId: string;
-  botId?: string;
-  details?: ToolApprovalView;
-  children: ReactNode;
-}) {
+/** The menu of addresses of an email that waits for its yes. `control` is
+ * absent when there is nothing to choose (another kind of card, one address,
+ * hidden from Customize): the card is then drawn as any other. */
+export function useEmailSender(pending: Pending, threadId: string | undefined, bot?: { id: string }): { control?: ReactNode; changing: boolean } {
   const saved = useUiLayout();
-  const { active: customizing, draft } = useUiCustomize();
-  const hidden = (customizing ? draft : saved).zones.emailApproval.hidden.includes("sender");
-  const path = `/api/threads/${encodeURIComponent(threadId)}/email-drafts`;
-  const [addresses, setAddresses] = useState<string[]>([]);
-  const { busy: changing, revision } = useEmailSenderState(requestId);
+  const { active, draft } = useUiCustomize();
+  const { card, from: author } = pending.message;
+  const email = card?.emailSendRequest;
+  const from = email?.connector.kind === "bot" && !card?.answered ? email.draft.from : undefined;
+  const hidden = (active ? draft : saved).zones.emailApproval.hidden.includes("sender");
+  const target = email && from && threadId && !hidden ? { requestId: email.id, threadId, botId: author?.botId ?? bot?.id } : undefined;
+  const { addresses, changing, error } = useEmailSenderState(target);
+  const offered = target && (error !== undefined || addresses.some((address) => address !== from));
+  return {
+    changing,
+    control: offered ? <EmailSender key={target.requestId} target={target} from={from!} addresses={addresses} changing={changing} error={error} /> : undefined,
+  };
+}
+
+function EmailSender({ target, from, addresses, changing, error }: {
+  target: EmailSenderTarget; from: string; addresses: readonly string[]; changing: boolean; error?: unknown;
+}) {
   const field = useRef<HTMLDivElement>(null);
   useEffect(restoreSenderFocus, [addresses, changing]);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    if (hidden) return;
-    let active = true;
-    void api<{ addresses: string[] }>(path, {
-      method: "POST", body: JSON.stringify({ action: "senderOptions", requestId, botId }),
-    }).then(result => {
-      if (active) setAddresses(result.addresses);
-    }, failure => {
-      if (active) setError(emailSendErrorText(failure));
-    });
-    return () => { active = false; };
-  }, [path, requestId, botId, revision, hidden]);
-
   const change = async (next: string) => {
-    if (next === from || !beginSenderChange(requestId)) return;
     const keyboard = field.current?.querySelector("button")?.matches(":focus-visible");
-    setError("");
-    try {
-      const replacement = await api<{ requestId: string }>(path, {
-        method: "POST", body: JSON.stringify({ action: "changeSender", requestId, botId, from: next }),
-      });
-      if (keyboard) {
-        focusRequest = replacement.requestId;
-        restoreSenderFocus();
-      }
-    } catch (failure) {
-      setError(emailSendErrorText(failure));
-      failSenderChange(requestId);
-      if (keyboard) focusRequest = requestId;
-    }
+    const replacement = await changeEmailSender(target.requestId, next);
+    if (!keyboard) return;
+    focusRequest = replacement ?? target.requestId;
+    restoreSenderFocus();
   };
-  const label = t("rich.email.from");
-  const control = (
-    <div ref={field} data-email-sender={requestId} className="min-w-0 text-[13px]">
-      {!hidden && addresses.some(address => address !== from) ? (
-        <PillSelect wrapLabel value={from} ariaLabel={label} disabled={changing}
-          options={addresses.map(address => ({ value: address, label: address }))}
-          onChange={next => void change(next)} />
-      ) : <span className="min-w-0 break-all text-ink">{from}</span>}
-      {error && <p role="alert" className="break-words text-danger">{error}</p>}
-    </div>
+  return (
+    <SettingsChoiceBlocks zoneId="emailApproval" items={{ sender: (
+      <div ref={field} data-email-sender={target.requestId} className="inline-block min-w-0 max-w-full align-middle text-[13px]">
+        {addresses.some((address) => address !== from) ? (
+          <PillSelect wrapLabel value={from} ariaLabel={t("rich.email.from")} disabled={changing}
+            options={addresses.map((address) => ({ value: address, label: address }))}
+            onChange={(next) => void change(next)} />
+        ) : <span className="break-all text-ink">{from}</span>}
+        {error !== undefined && <p role="alert" className="break-words text-danger">{emailSendErrorText(error)}</p>}
+      </div>
+    ) }} />
   );
-  const sender = details ? (
-    <div className="min-w-0 px-4">
-      <ApprovalFacts view={details} tool={details.tool ?? ""} sender={control} />
-    </div>
-  ) : (
-    <div className="flex min-w-0 items-center gap-2 px-3 py-1 text-[13px] text-ink-secondary">
-      <span>{label}</span>{control}
-    </div>
-  );
-  // Hiding the picker still leaves the draft details and plain From visible.
-  const answers = <div data-email-answers="" inert={changing} aria-busy={changing}>{children}</div>;
-  return <>
-    {hidden && sender}
-    <SettingsChoiceBlocks zoneId="emailApproval" items={{ sender, answers }} />
-  </>;
+}
+
+/** The answers of a card. While its address changes they are seen locked, and
+ * out of reach of the pointer, the keyboard and assistive tech. */
+export function ApprovalAnswers({ pending, threadId, bot, ...row }: { pending: Pending; threadId: string; bot?: { id: string } } & ComponentProps<"div">) {
+  const { changing } = useEmailSender(pending, threadId, bot);
+  return <div {...row} {...(changing ? { "data-email-answers": "", inert: true, "aria-busy": true, style: { opacity: 0.45 } } : {})} />;
 }

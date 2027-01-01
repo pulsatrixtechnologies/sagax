@@ -104,6 +104,9 @@ it("sends from a verified Gmail alias and refuses another account's address", as
     expect(updated.subtitle).toContain("sales@acme.test");
     expect(updated.emailSendRequest.draft).toMatchObject({ ...draft, from: "sales@acme.test" });
     expect(await change(original, "ada@acme.test")).toMatchObject({ status: 409 });
+    // a list that cannot be read says so: the card asks for it again later
+    writeFileSync(script, FAKE_GMAIL.replace("text: JSON", "text: \"Busy\" + JSON"));
+    expect(await change(switched.body.requestId)).toMatchObject({ status: 200, body: { addresses: [], unchecked: true } });
     writeFileSync(script, FAKE_GMAIL.replace("accepted", "pending"));
     const revoked = await api("POST", `/api/threads/${threadId}/respond`, { requestId: switched.body.requestId, behavior: "allow" });
     expect(revoked).toMatchObject({ status: 400, body: { code: "sender_not_verified" } });

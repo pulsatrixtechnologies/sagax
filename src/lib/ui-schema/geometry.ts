@@ -120,7 +120,7 @@ export const boxes = {
   projectFacts: { place: [0, 0, 220, 24], instructions: [226, 0, 100, 24], files: [332, 0, 70, 24], edit: [408, 0, 110, 28] },
   projectDetails: { instructions: [12, 16, 456, 180], files: [12, 216, 456, 250] },
   projectList: { title: [0, 0, 960, 32], search: [780, 10, 36, 36], sort: [824, 10, 146, 36], new: [978, 10, 122, 36] },
-  emailApproval: { sender: [14, 12, 280, 28], answers: [14, 44, 280, 28] },
+  emailApproval: { sender: [14, 12, 280, 28] },
   applicationGrant: {
     permissions: [32, 12, 86, 44], heading: [32, 64, 638, 32],
     success: [47, 131, 608, 24],

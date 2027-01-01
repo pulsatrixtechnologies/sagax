@@ -48,7 +48,7 @@ async function requestEmailDraftSend(auth: RequestAuth, threadId: string, body: 
     const input = { connector, servers: host.engineMcpServers(bot, undefined, person), disabled: mcpDisabledTools(host.cfg) };
     if (body.action === "senderOptions") {
       const options = await emailSenderOptions(input);
-      return { status: 200, body: { addresses: options?.addresses ?? [] } };
+      return { status: 200, body: { addresses: options?.addresses ?? [], ...(options === null ? { unchecked: true } : {}) } };
     }
     if (prior && (typeof wantedFrom !== "string" || !wantedFrom)) return { status: 400, body: { error: "Missing sender" } };
     const sender = await checkEmailSender({ ...input, from: wantedFrom ?? "" });

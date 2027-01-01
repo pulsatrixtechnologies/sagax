@@ -8,6 +8,7 @@ import { scrollMotion } from "@/lib/motion";
 import { readInChat, reviewPrintOf, useRequestReview } from "@/lib/request-review";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
+import { useEmailSender } from "./EmailApproval";
 import { ConversationApproval, type ApprovalLineProps } from "./ConversationApproval";
 import { CardCloseButton } from "./AskCard";
 import { isRuleApproval, PendingApprovalActions, PendingApprovalPanel, type Pending } from "./PendingApproval";
@@ -245,6 +246,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   }, [deadline, seconds, now]);
   const requestId = message.card?.approvalOrigin?.requestId ?? pending.requestId;
   const askedIn = pending.threadId ?? threadId;
+  const { control: sender } = useEmailSender(pending, askedIn, bot);
   const stop = fallback?.cancel ?? (() => {
     if (groupId) dispatch({ type: "interruptGroup", groupId, threadId: askedIn });
     else if (bot || conversationBotId) dispatch({ type: "interrupt", botId: bot?.id ?? conversationBotId!, threadId: askedIn });
@@ -273,11 +275,11 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   const answers = (needsDetail?: () => boolean) => (
     heldXDraftOf(message)
       ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>
-      : <PendingApprovalActions line={Boolean(line)} needsDetail={needsDetail} variant="inline" active={canAnswer} allowFirst={allowFirst} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />
+      : <PendingApprovalActions needsDetail={needsDetail} variant="inline" active={canAnswer} allowFirst={allowFirst} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />
   );
   const detail = (
     <>
-      <PendingApprovalPanel inline floating={Boolean(fallback)} pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={controls} line={line}
+      <PendingApprovalPanel inline floating={Boolean(fallback)} pending={pending} threadId={threadId} count={1} index={0} bot={bot} askerName={askerName} controls={controls} line={line}
         messageFold={message.card?.confinedRequest?.kind === "person-message" ? {
           expanded: expandedMessages.has(key), onToggle: (open) => setMessageExpanded(key, open), lines: fallback ? 2 : 4,
         } : undefined} />
@@ -317,9 +319,12 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
       ? "w-full scroll-m-4 text-start focus-visible:outline-2 focus-visible:outline-focus"
       : "w-full max-w-[28rem] scroll-m-4 rounded-[20px] bg-composer pb-1 text-start ring-1 ring-composer-ring focus-visible:outline-2 focus-visible:outline-focus"}>
       {conversationLine ? (
-        <div data-approval-buttons="" inert={seconds !== 0 && (!canAnswer || covered)}>
+        <div data-approval-buttons="" inert={seconds !== 0 && (!canAnswer || covered)}
+          // the menu made the row taller: under the composer for a moment, its
+          // answers must still be found where they stand to come back to it
+          className={sender && !canAnswer ? "invisible [&:not([inert])]:visible" : undefined}>
           <ConversationApproval {...conversationLine} status={seconds === 0 ? t("approval.pill.expired") : conversationLine.status}
-            actions={quick ? answers : undefined}>
+            actions={quick ? answers : undefined} sender={sender}>
             {detail}
           </ConversationApproval>
         </div>

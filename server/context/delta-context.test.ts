@@ -481,6 +481,33 @@ describe("Handoffs", () => {
     expect(handedStateUsable(f.records.get("claude")!, "surprise", order)).toBe(false);
   });
 
+  it.each(["stop", "answer", "error"])("scripted strict resume after a second message cuts the first: %s", (ending) => {
+    const order = ["seed"];
+    const f = setup(order, { session: "s", through: "seed", ids: [] });
+    const offers = () => unseenIds(order, f.records.get("claude")!);
+    const send = (id: string) => {
+      const placed = offers();
+      const earlier = [...f.handoffs.unread.of("t").keys()];
+      order.push(id);
+      f.handoffs.unread.begin("t", "claim", "claude", [id]);
+      f.handoffs.unread.carry("t", "claim", [...f.handoffs.unread.of("t").keys()]);
+      f.start({ resumeCursor: "s", placed, carried: [id], own: [id, ...earlier] });
+      f.event({ type: "session.started", sessionId: "s" });
+      return placed;
+    };
+    expect(send("first")).toEqual([]);
+    f.handoffs.cutByServer("t");
+    f.event({ type: "turn.completed", ok: false, stopReason: "interrupted" });
+    expect(send("second")).toEqual(["first"]);
+    if (ending === "stop") f.handoffs.stoppedByPerson("t");
+    if (ending === "answer") f.event(output);
+    f.event({ type: "turn.completed", ok: ending === "answer",
+      stopReason: ending === "answer" ? "end_turn" : ending === "stop" ? "interrupted" : "error" });
+    // a failure proves nothing of what the session read: the record offers again
+    expect(send("next")).toEqual(ending === "error" ? ["first", "second"] : []);
+    expect(f.handoffs.unread.of("t").size).toBe(0);
+  });
+
   it("does not treat frames that arrive only after Stop as the provider acting", () => {
     // A process torn down after Stop can still emit. Those frames are not
     // the provider acting, or a result the turn carried would be swallowed.

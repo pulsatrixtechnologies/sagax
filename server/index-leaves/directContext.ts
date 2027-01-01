@@ -14,10 +14,23 @@ function directContext(bot: BotRecord, threadId: string, messages: Message[]) {
   const { isContextMessage, peerLineText } = host;
 
   const messagesById = new Map(host.store.messagesFor(threadId).map(message => [message.id, message]));
-  return messages.filter(isContextMessage).map(m => isOutsideLine(m) ? { id: m.id, ...outsideHistory(m), keep: false } : ({
+  // the bot's words of before, when the session of now may not be given them
+  // (turnAudience.ts), and what a person's line quotes of them
+  const task = host.store.taskByThread?.(bot.id, threadId);
+  const earlier = task?.carriedEarlier;
+  // what the room's own turn asked for stays with the conversation
+  const askedInRoom = Boolean(earlier?.leftOut && task.openedBy?.threadId && host.store.groupByThread(task.openedBy.threadId));
+  const sentFromRoom = (id: string) => {
+    const parent = host.coordinator?.node(host.coordinator.node(id)?.parentId ?? "");
+    return !parent || Boolean(host.store.groupByThread(parent.threadId));
+  };
+  const leftOut = (m: Message) => Boolean(earlier?.leftOut) && m.at <= earlier.until && (m.role !== "user" || Boolean(m.peerAsk)) && !isOutsideLine(m)
+    && !(askedInRoom && m.roomRequest?.phase === "request" && m.from?.botId !== bot.id && sentFromRoom(m.roomRequest.id));
+  if (earlier?.leftOut) for (const [id, m] of messagesById) if (leftOut(m)) messagesById.delete(id);
+  return messages.filter((m) => isContextMessage(m) && !leftOut(m)).map(m => isOutsideLine(m) ? { id: m.id, ...outsideHistory(m), keep: false } : ({
     id: m.id, role: m.role === "user" ? "user" : "assistant",
     text: m.kind === "compaction" ? ""
-      : m.roomRequest?.phase === "result" ? host.teammateReportContext(m.roomRequest.id, bot.id)
+      : m.roomRequest?.phase === "result" ? host.teammateReportContext(m.roomRequest.id, bot.id, m, threadId)
         : m.kind === "digest" && m.digest ? digestPromptLine(m.digest, m.from?.name ?? bot.name)
           // #3461: the person's words to a team bot, as a note from the app
           : m.teamNote ? teamNoteContext(m.teamNote)

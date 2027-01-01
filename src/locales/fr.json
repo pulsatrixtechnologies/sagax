@@ -10419,7 +10419,7 @@
   "usageDetail.other": "Autre",
   "usageDetail.limiting": "Requêtes limitées",
   "usageDetail.limitReached": "Limite atteinte",
-  "usageDetail.resets": "Remise à zéro à {time}",
+  "usageDetail.resets": "Remise à zéro : {time}",
   "usageDetail.noLimit": "sans limite",
   "usageDetail.noFigure": "aucun chiffre",
   "usageDetail.reading": "lecture des chiffres…",

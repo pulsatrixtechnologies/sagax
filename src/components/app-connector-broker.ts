@@ -16,10 +16,8 @@ import {
   type PageCapDenyReason,
   type PageCapError,
 } from "../../shared/page-capabilities";
+import { CARD_GUARD_MS } from "../lib/card-guard";
 import { capFailure, fromPageFrame, PAGE_FRAME_ORIGIN } from "../page-reader/capabilities";
-
-/** Same pause as the page card: a card ignores the click that landed as it appeared. */
-const CARD_GUARD_MS = 600;
 
 export interface AppCapCard {
   id: number;

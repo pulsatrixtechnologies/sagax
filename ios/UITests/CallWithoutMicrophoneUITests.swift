@@ -8,7 +8,7 @@ final class CallWithoutMicrophoneUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [
-            "-demo", "-demo-skip-terms", "-AppleLanguages", "(fr-CA)", "-AppleLocale", "fr_CA",
+            "-reset-pairings", "-demo", "-demo-skip-terms", "-AppleLanguages", "(fr-CA)", "-AppleLocale", "fr_CA",
             "-companion.onboarding.welcomeSeen", "YES",
             "-companion.onboarding.notificationsSeen", "YES",
         ]

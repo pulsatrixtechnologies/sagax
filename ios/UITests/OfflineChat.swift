@@ -7,15 +7,21 @@ extension XCTestCase {
             format: "identifier IN %@", ["chat-row.", "desktop-row.", "desktop-pinned."].map { $0 + id }
         )).firstMatch
         if UIDevice.current.userInterfaceIdiom == .pad {
+            let expand = app.buttons["desktop-sidebar-expand"].firstMatch
             let accept = app.buttons["terms-accept"].firstMatch
             if accept.waitForExistence(timeout: 12) {
                 accept.tap()
                 XCTAssertTrue(accept.waitForNonExistence(timeout: 20))
             }
-            let expand = app.buttons["desktop-sidebar-expand"].firstMatch
             if !row.exists && expand.exists { expand.tap() }
         }
-        if !row.waitForExistence(timeout: 30) || !row.isHittable {
+        // A restored scene may not have received the store preview arguments.
+        if app.launchArguments.contains("-store-preview"), !row.waitForExistence(timeout: 30),
+           UIDevice.current.userInterfaceIdiom == .phone, !app.buttons["chat-row.preview-scout"].exists {
+            app.terminate()
+            app.launch()
+        }
+        if !row.waitForExistence(timeout: 15) || !row.isHittable {
             for _ in 0..<4 {
                 if row.exists && row.isHittable { break }
                 app.swipeUp()

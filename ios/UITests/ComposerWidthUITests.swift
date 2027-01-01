@@ -34,7 +34,6 @@ final class ComposerWidthUITests: XCTestCase {
 
     @MainActor
     func testPlusMenuKeepsItsEdgesInsideTheScreen() throws {
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "phone menu")
         for keyboard in [false, true] {
             let app = openChat(extra: ["-paritySkin", "system"], chips: false, row: "preview-scout")
             continueAfterFailure = false
@@ -77,9 +76,6 @@ final class ComposerWidthUITests: XCTestCase {
 
     @MainActor
     func testLandscapeBarSpansTheSafeArea() throws {
-        // A landscape iPad is 768 pt or wider: the desktop shell and its
-        // pill, not this composer.
-        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "the iPad turns into the desktop shell")
         let app = openChat()
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
@@ -103,7 +99,6 @@ final class ComposerWidthUITests: XCTestCase {
 
     @MainActor
     func testAccessibilityPromptFitsThePhone() throws {
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
         for skin in ["system", "reference-light"] {
             let app = openChat(extra: [
                 "-paritySkin", skin,
@@ -155,22 +150,12 @@ final class ComposerWidthUITests: XCTestCase {
         let leading = plus.frame.minX - plusInset - window.minX
         let fieldEnd = voice.frame.maxX + capsuleInset
         let trailing = window.maxX - fieldEnd
-        let phone = UIDevice.current.userInterfaceIdiom == .phone
-        if phone {
-            XCTAssertEqual(leading, trailing, accuracy: tolerance, "\(label): margins should match (\(leading) vs \(trailing))")
-            if window.width < window.height {
-                XCTAssertEqual(leading, margin, accuracy: tolerance, "\(label): leading margin")
-                XCTAssertEqual(trailing, margin, accuracy: tolerance, "\(label): trailing margin")
-            } else {
-                XCTAssertGreaterThanOrEqual(leading, margin - tolerance, label)
-            }
+        XCTAssertEqual(leading, trailing, accuracy: tolerance, "\(label): margins should match (\(leading) vs \(trailing))")
+        if window.width < window.height {
+            XCTAssertEqual(leading, margin, accuracy: tolerance, "\(label): leading margin")
+            XCTAssertEqual(trailing, margin, accuracy: tolerance, "\(label): trailing margin")
         } else {
-            // iPad phone UI (under 768 pt, so narrower than the 760 pt
-            // cap): the same 12 pt on both sides as on the iPhone
-            XCTAssertEqual(leading, trailing, accuracy: tolerance, "\(label): centred")
-            if window.width <= 760 {
-                XCTAssertEqual(leading, margin, accuracy: tolerance, "\(label): leading margin")
-            }
+            XCTAssertGreaterThanOrEqual(leading, margin - tolerance, label)
         }
     }
 
@@ -187,7 +172,7 @@ final class ComposerWidthUITests: XCTestCase {
         let first = chips.element(boundBy: 0)
         XCTAssertEqual(first.frame.minX, plus.frame.minX - plusInset, accuracy: tolerance, "\(label): first chip on the bar's edge")
         let window = app.windows.firstMatch.frame
-        if UIDevice.current.userInterfaceIdiom == .phone, window.width < window.height {
+        if window.width < window.height {
             XCTAssertEqual(row.frame.minX, window.minX, accuracy: tolerance, "\(label): row starts at the screen edge")
             XCTAssertEqual(row.frame.maxX, window.maxX, accuracy: tolerance, "\(label): row ends at the screen edge")
         }
@@ -210,7 +195,7 @@ final class ComposerWidthUITests: XCTestCase {
     @MainActor
     private func openKeyboard(in app: XCUIApplication) {
         let input = app.descendants(matching: .any).matching(identifier: "message-input").firstMatch
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: input)
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: input)
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 30), .completed)
         let keyboard = app.keyboards.firstMatch
         input.tap()

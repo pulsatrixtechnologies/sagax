@@ -7,14 +7,19 @@ final class RepairScreensUITests: XCTestCase {
         let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
         for (skin, mode) in [("daylight", "light"), ("black", "dark")] {
             let app = XCUIApplication()
+            app.terminate()
             app.launchArguments = [
                 "-AppleLanguages", "(fr-CA)", "-AppleLocale", "fr_CA", "-paritySkin", skin,
                 "-companion.onboarding.welcomeSeen", "YES",
                 "-companion.onboarding.notificationsSeen", "YES",
-            ] + (["call", "paste"].contains(screen) ? ["-demo", "-demo-skip-terms"] : ["-store-preview", "-repair-preview", screen])
+            ]
             if let earlier {
-                app.launchArguments.removeLast(2)
-                app.launchArguments += ["-threads-preview", "-threads-hidden", "-previewEarlierTopics", String(earlier)]
+                app.launchArguments += ["-store-preview", "-threads-preview", "-threads-hidden",
+                                        "-previewEarlierTopics", String(earlier)]
+            } else if screen == "call" || screen == "paste" {
+                app.launchArguments += ["-reset-pairings", "-demo", "-demo-skip-terms"]
+            } else {
+                app.launchArguments += ["-store-preview", "-repair-preview", screen]
             }
             app.launch()
             defer { app.terminate() }
@@ -129,10 +134,10 @@ final class RepairScreensUITests: XCTestCase {
 
     @MainActor
     func testOneDateAtTheLiveBoundary() {
-        defer { XCUIDevice.shared.orientation = .portrait }
         for count in 0...2 {
             play("topics", earlier: count) { app, name in
                 openOfflineChat("preview-pepper", in: app)
+                defer { XCUIDevice.shared.orientation = .portrait }
                 XCUIDevice.shared.orientation = .landscapeLeft
                 let wide = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                     let frame = app.windows.firstMatch.frame
@@ -152,6 +157,8 @@ final class RepairScreensUITests: XCTestCase {
                 }
                 let expected = count == 0 ? "chat.liveDate.0" : "chat.topicDivider"
                 let line = all[expected].firstMatch
+                // Come back down from the older messages after loading the second topic.
+                if count < 2 && !line.waitForExistence(timeout: 10) { app.swipeDown() }
                 for _ in 0..<5 {
                     if line.exists && line.frame.intersects(app.windows.firstMatch.frame) { break }
                     app.swipeUp()

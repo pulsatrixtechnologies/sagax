@@ -2017,7 +2017,8 @@
       "backup.waitingForWrites": "197bc41e6940dc6aa52f76c9adc37a1d8e91657b1f0fa5b2f9e8507b3e476a99",
       "backup.downloadDestination": "5bf16daa137292298f9e81e02c3e28ae66fee47d55cc5e0a0fe538e3ed2e492e",
       "chat.turnCause.retiredFreeModel": "8db41ba9b456dce06f281e20ca4a0f001c4904c481acb88ee6a9309d38050d38",
-      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a"
+      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a",
+      "usage.limits.creditsLine": "7df1c5e66dbdb993e0cde1c7891e5e1413efe18b0dc5bbe12fcd1a07149893a2"
     },
     "es": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -4017,7 +4018,8 @@
       "backup.waitingForWrites": "197bc41e6940dc6aa52f76c9adc37a1d8e91657b1f0fa5b2f9e8507b3e476a99",
       "backup.downloadDestination": "5bf16daa137292298f9e81e02c3e28ae66fee47d55cc5e0a0fe538e3ed2e492e",
       "chat.turnCause.retiredFreeModel": "8db41ba9b456dce06f281e20ca4a0f001c4904c481acb88ee6a9309d38050d38",
-      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a"
+      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a",
+      "usage.limits.creditsLine": "7df1c5e66dbdb993e0cde1c7891e5e1413efe18b0dc5bbe12fcd1a07149893a2"
     },
     "fr": {
       "kept.keptParts": "9f5f6392ac78a02836703fa46236ebe052689f4effe716cdc6ceeac2139c11a0",
@@ -22725,7 +22727,8 @@
       "backup.waitingForWrites": "197bc41e6940dc6aa52f76c9adc37a1d8e91657b1f0fa5b2f9e8507b3e476a99",
       "backup.downloadDestination": "5bf16daa137292298f9e81e02c3e28ae66fee47d55cc5e0a0fe538e3ed2e492e",
       "chat.turnCause.retiredFreeModel": "8db41ba9b456dce06f281e20ca4a0f001c4904c481acb88ee6a9309d38050d38",
-      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a"
+      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a",
+      "usage.limits.creditsLine": "7df1c5e66dbdb993e0cde1c7891e5e1413efe18b0dc5bbe12fcd1a07149893a2"
     },
     "hi": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -24715,7 +24718,8 @@
       "backup.waitingForWrites": "197bc41e6940dc6aa52f76c9adc37a1d8e91657b1f0fa5b2f9e8507b3e476a99",
       "backup.downloadDestination": "5bf16daa137292298f9e81e02c3e28ae66fee47d55cc5e0a0fe538e3ed2e492e",
       "chat.turnCause.retiredFreeModel": "8db41ba9b456dce06f281e20ca4a0f001c4904c481acb88ee6a9309d38050d38",
-      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a"
+      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a",
+      "usage.limits.creditsLine": "7df1c5e66dbdb993e0cde1c7891e5e1413efe18b0dc5bbe12fcd1a07149893a2"
     },
     "ja": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -28475,7 +28479,8 @@
       "backup.waitingForWrites": "197bc41e6940dc6aa52f76c9adc37a1d8e91657b1f0fa5b2f9e8507b3e476a99",
       "backup.downloadDestination": "5bf16daa137292298f9e81e02c3e28ae66fee47d55cc5e0a0fe538e3ed2e492e",
       "chat.turnCause.retiredFreeModel": "8db41ba9b456dce06f281e20ca4a0f001c4904c481acb88ee6a9309d38050d38",
-      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a"
+      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a",
+      "usage.limits.creditsLine": "7df1c5e66dbdb993e0cde1c7891e5e1413efe18b0dc5bbe12fcd1a07149893a2"
     },
     "pt-br": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -31397,7 +31402,8 @@
       "backup.waitingForWrites": "197bc41e6940dc6aa52f76c9adc37a1d8e91657b1f0fa5b2f9e8507b3e476a99",
       "backup.downloadDestination": "5bf16daa137292298f9e81e02c3e28ae66fee47d55cc5e0a0fe538e3ed2e492e",
       "chat.turnCause.retiredFreeModel": "8db41ba9b456dce06f281e20ca4a0f001c4904c481acb88ee6a9309d38050d38",
-      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a"
+      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a",
+      "usage.limits.creditsLine": "7df1c5e66dbdb993e0cde1c7891e5e1413efe18b0dc5bbe12fcd1a07149893a2"
     },
     "uk": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -33869,7 +33875,8 @@
       "backup.waitingForWrites": "197bc41e6940dc6aa52f76c9adc37a1d8e91657b1f0fa5b2f9e8507b3e476a99",
       "backup.downloadDestination": "5bf16daa137292298f9e81e02c3e28ae66fee47d55cc5e0a0fe538e3ed2e492e",
       "chat.turnCause.retiredFreeModel": "8db41ba9b456dce06f281e20ca4a0f001c4904c481acb88ee6a9309d38050d38",
-      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a"
+      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a",
+      "usage.limits.creditsLine": "7df1c5e66dbdb993e0cde1c7891e5e1413efe18b0dc5bbe12fcd1a07149893a2"
     },
     "zh": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -36595,7 +36602,8 @@
       "backup.waitingForWrites": "197bc41e6940dc6aa52f76c9adc37a1d8e91657b1f0fa5b2f9e8507b3e476a99",
       "backup.downloadDestination": "5bf16daa137292298f9e81e02c3e28ae66fee47d55cc5e0a0fe538e3ed2e492e",
       "chat.turnCause.retiredFreeModel": "8db41ba9b456dce06f281e20ca4a0f001c4904c481acb88ee6a9309d38050d38",
-      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a"
+      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a",
+      "usage.limits.creditsLine": "7df1c5e66dbdb993e0cde1c7891e5e1413efe18b0dc5bbe12fcd1a07149893a2"
     },
     "zh-tw": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -40238,7 +40246,8 @@
       "backup.waitingForWrites": "197bc41e6940dc6aa52f76c9adc37a1d8e91657b1f0fa5b2f9e8507b3e476a99",
       "backup.downloadDestination": "5bf16daa137292298f9e81e02c3e28ae66fee47d55cc5e0a0fe538e3ed2e492e",
       "chat.turnCause.retiredFreeModel": "8db41ba9b456dce06f281e20ca4a0f001c4904c481acb88ee6a9309d38050d38",
-      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a"
+      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a",
+      "usage.limits.creditsLine": "7df1c5e66dbdb993e0cde1c7891e5e1413efe18b0dc5bbe12fcd1a07149893a2"
     }
   }
 }

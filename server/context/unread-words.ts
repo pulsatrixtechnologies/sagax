@@ -34,6 +34,11 @@ export class UnreadWords {
     return this.unread.get(threadId) ?? new Map();
   }
 
+  /** The messages of the turn that has the thread now. */
+  running(threadId: string): string[] {
+    return [...this.turns.get(threadId)?.carried ?? []];
+  }
+
   /** The turn has the thread. `own`: the stored messages it was started for. */
   begin(threadId: string, claimId: string, instanceId: string, own: string[]): void {
     this.turns.set(threadId, { claimId, instanceId, dispatched: false, acted: false, stopped: false, cut: false, carried: new Set(own) });

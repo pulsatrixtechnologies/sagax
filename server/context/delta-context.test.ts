@@ -487,10 +487,11 @@ describe("Handoffs", () => {
     const offers = () => unseenIds(order, f.records.get("claude")!);
     const send = (id: string) => {
       const placed = offers();
+      const earlier = [...f.handoffs.unread.of("t").keys()];
       order.push(id);
       f.handoffs.unread.begin("t", "claim", "claude", [id]);
       f.handoffs.unread.carry("t", "claim", [...f.handoffs.unread.of("t").keys()]);
-      f.start({ resumeCursor: "s", placed, carried: [id], own: [id] });
+      f.start({ resumeCursor: "s", placed, carried: [id], own: [id, ...earlier] });
       f.event({ type: "session.started", sessionId: "s" });
       return placed;
     };

@@ -296,7 +296,7 @@ export function atRestInfoSync(path: string, borrowed?: number): { sealed: boole
   }
 }
 
-const sizeCache = new Map<string, { ino: string; size: number; mtimeMs: number; plain: number }>();
+const sizeCache = new Map<string, { ino: string; size: number; mtimeMs: number; ctimeMs: number; plain: number }>();
 /** Reuse plaintext sizes only when the file id matches without rounding. */
 export function plainSizeFor(path: string, stat: Pick<Stats, "ino" | "size" | "mtimeMs">): number {
   if (stat.size < 5) return stat.size;
@@ -305,7 +305,7 @@ export function plainSizeFor(path: string, stat: Pick<Stats, "ino" | "size" | "m
   const info = atRestInfoSync(path);
   if (!info) return stat.size;
   if (sizeCache.size > 20_000) sizeCache.clear();
-  sizeCache.set(path, { ino: info.stat.ino, size: info.stat.size, mtimeMs: info.stat.mtimeMs, plain: info.size });
+  sizeCache.set(path, { ino: info.stat.ino, size: info.stat.size, mtimeMs: info.stat.mtimeMs, ctimeMs: info.stat.ctimeMs, plain: info.size });
   return info.size;
 }
 

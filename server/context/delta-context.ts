@@ -300,6 +300,8 @@ export class Handoffs {
   private readonly receipts = new Map<string, number>();
   /** The same promise for engines without such a record (#11607). */
   readonly unread = new UnreadWords();
+  /** Words stopped before their turn had a handoff: thread -> message ids. */
+  private readonly withdrawn = new Map<string, Set<string>>();
 
   constructor(store: HandoffStore, now: () => number = Date.now) {
     this.store = store;
@@ -335,6 +337,7 @@ export class Handoffs {
   /** The thread is gone. */
   forget(threadId: string): void {
     this.unread.forget(threadId);
+    this.withdrawn.delete(threadId);
     this.pending.delete(threadId);
   }
 
@@ -414,13 +417,16 @@ export class Handoffs {
 
   /** The person pressed Stop: what they sent into this turn is withdrawn. */
   stoppedByPerson(threadId: string): void {
-    const pending = this.pending.get(threadId);
-    if (pending && !pending.stopped) {
-      pending.stopped = true;
-      // Capture earlier cut turns before Stop clears their unread ids.
-      pending.own = [...pending.own, ...this.unread.of(threadId).keys()];
-    }
+    const ids = [...this.unread.of(threadId).keys(), ...this.unread.running(threadId)];
     this.unread.stoppedByPerson(threadId);
+    const pending = this.pending.get(threadId);
+    if (pending) pending.stopped = true;
+    else if (ids.length > 0) this.withdrawn.set(threadId, new Set([...this.withdrawnFrom(threadId), ...ids]));
+  }
+
+  /** Ids a Stop withdrew while no handoff was registered: a resume must not offer them. */
+  withdrawnFrom(threadId: string): ReadonlySet<string> {
+    return this.withdrawn.get(threadId) ?? new Set();
   }
 
   /** The server cuts the turn without the person asking it to stop. */
@@ -486,6 +492,7 @@ export class Handoffs {
   }
 
   private accept(threadId: string, pending: PendingHandoff): void {
+    this.withdrawn.delete(threadId);
     const session = pending.session ?? pending.resumeCursor;
     if (session === undefined) return;
     // A cursor replaced without the driver saying it rebuilt the session from

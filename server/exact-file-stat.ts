@@ -34,13 +34,13 @@ export function sameFileVersion(a: ExactFileStat, b: ExactFileStat): boolean {
 export function matchesListedFile(
   path: string,
   listed: Pick<Stats, "ino" | "size" | "mtimeMs">,
-  cached: Pick<ExactFileStat, "ino" | "size" | "mtimeMs">,
+  cached: Pick<ExactFileStat, "ino" | "size" | "mtimeMs" | "ctimeMs">,
 ): boolean {
   if (cached.size !== listed.size || cached.mtimeMs !== listed.mtimeMs) return false;
   if (Number.isSafeInteger(listed.ino)) return cached.ino === String(listed.ino);
   try {
     const current = exactFileStat(statSync(path, { bigint: true }));
-    return cached.ino === current.ino && cached.size === current.size && cached.mtimeMs === current.mtimeMs;
+    return cached.ino === current.ino && cached.size === current.size && cached.mtimeMs === current.mtimeMs && cached.ctimeMs === current.ctimeMs;
   } catch {
     return false;
   }

@@ -5,7 +5,9 @@
 //     the grab (#10866);
 //   - a reply with a table and a chart keeps its blocks at one size when it is
 //     done (#10845);
-//   - at every text size the thumb is drawn inside what it scrolls (#11362).
+//   - a click on the thumb keeps the thread following, a press held does not (#10866);
+//   - at every text size the thumb is drawn inside what it scrolls (#11362), and
+//     a table in full screen fits the window, its two bars within reach (#11527).
 //
 // Needs the built client (pnpm exec vite build) and a Chromium for Playwright
 // (its own, or SAGAX_CAPTURE_CHROME). Without them it is skipped with a
@@ -89,8 +91,8 @@ suite("the conversation under the reader's hand", () => {
     await fixture?.close();
   }, 60_000);
 
-  const open = async (layout: string, width = 1440, storage: Record<string, string> = {}): Promise<Page> => {
-    const page = await browser!.newPage({ viewport: { width, height: 900 } });
+  const open = async (layout: string, width = 1440, storage: Record<string, string> = {}, height = 900): Promise<Page> => {
+    const page = await browser!.newPage({ viewport: { width, height } });
     await page.addInitScript((entries) => { for (const [key, value] of entries) localStorage.setItem(key, value); },
       Object.entries({ [INTERFACE_LAYOUT_KEY]: layout, "omb-language": "en", ...storage }));
     await page.goto(url);
@@ -140,6 +142,67 @@ suite("the conversation under the reader's hand", () => {
         await outside(sheet, ["x", "y"], "dialog");
       } finally { await page.close(); }
     }, 60_000);
+  });
+
+  // Before the turns below, for the same reason.
+  describe.each(["default", "large", "xlarge"])("a table in full screen at the %s text size", (size) => {
+    const looks = [["sagax", "light"], ["sagax", "dark"], ["claude", "dark"], ["grok", "light"], ["dots", "dark"]] as const;
+    it.each(size === "xlarge" ? looks : looks.slice(0, 2))("fits the window, both bars within reach: %s, %s", async (layout, tone) => {
+      const skin = layout === "dots" ? `dots-${tone}` : tone === "light" ? "daylight" : "claude-dark";
+      for (const [width, height] of [[390, 844], [768, 900], [1440, 900], [1920, 1080]] as const) {
+        const page = await open(layout, width, { "sagax.a11y.textSize.v1": size, [SKIN_KEY]: skin }, height);
+        try {
+          const label = `${layout} ${tone} ${size} ${width}`;
+          // The first reply holds the table: bring its row in, then press the button
+          // itself, whether or not its tools are folded at this width.
+          const opens = page.locator('button[aria-label="Open the table in full screen"]').first();
+          await expect.poll(async () => {
+            await page.locator("[data-transcript-viewport]").evaluate((node) => { node.scrollTop = 0; });
+            return opens.count();
+          }, { timeout: 10_000 }).toBe(1);
+          await opens.evaluate((button: HTMLElement) => button.click());
+          const sheet = page.locator("dialog[open] [data-table-scroll]");
+          await sheet.waitFor();
+          await page.waitForTimeout(400);
+          /** Whether the middle of a box can be pressed, and how far the box leaves the window. */
+          const look = (target: Locator) => target.evaluate((node) => {
+            const rect = node.getBoundingClientRect();
+            const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+            return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, reached: Boolean(hit && node.contains(hit)),
+              outside: Math.max(0, -rect.left, -rect.top, rect.right - innerWidth, rect.bottom - innerHeight) };
+          });
+          const dialog = await look(page.locator("dialog[open]"));
+          const close = await look(page.locator("dialog[open] > header button"));
+          expect.soft(dialog.outside, `${label}: dialog`).toBeLessThanOrEqual(0.5);
+          expect.soft(close, `${label}: Close`).toMatchObject({ outside: 0, reached: true });
+          const box = await look(sheet);
+          expect.soft(box.outside, `${label}: table`).toBeLessThanOrEqual(0.5);
+          const log: Record<string, unknown> = { label, dialog, close };
+          for (const axis of ["x", "y"] as const) {
+            await page.mouse.move((Math.max(0, box.left) + Math.min(width, box.right)) / 2, (Math.max(0, box.top) + Math.min(height, box.bottom)) / 2);
+            await page.mouse.wheel(axis === "x" ? 60 : 0, axis === "y" ? 60 : 0);
+            await page.waitForTimeout(250);
+            const thumb = await look(page.locator(`[data-overlay-scrollbar-part="${axis}"]`));
+            expect.soft(thumb, `${label}: ${axis} bar`).toMatchObject({ outside: 0, reached: true });
+            if (outDir && axis === "x") {
+              mkdirSync(outDir, { recursive: true });
+              await page.screenshot({ path: join(outDir, `fullscreen-${label.replaceAll(" ", "-")}.png`) });
+            }
+            const at = () => sheet.evaluate((node, way) => way === "x" ? node.scrollLeft : node.scrollTop, axis);
+            const before = await at();
+            const [x, y] = [(thumb.left + thumb.right) / 2, (thumb.top + thumb.bottom) / 2];
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+            await page.mouse.move(x + (axis === "x" ? 40 : 0), y + (axis === "y" ? 40 : 0), { steps: 4 });
+            await page.mouse.up();
+            const dragged = await at() - before;
+            expect.soft(dragged, `${label}: table scrolled by the ${axis} bar`).toBeGreaterThan(20);
+            log[axis] = { thumb, dragged };
+          }
+          if (process.env.SAGAX_CHAT_SCROLL_LOG) console.log(JSON.stringify(log));
+        } finally { await page.close(); }
+      }
+    }, 90_000);
   });
 
   describe.each(LAYOUTS)("in the %s layout", (layout) => {
@@ -202,6 +265,53 @@ suite("the conversation under the reader's hand", () => {
         await settled();
         await page.waitForTimeout(500);
         expect(await page.locator("[data-transcript-viewport]").evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThanOrEqual(4);
+      } finally { await page.close(); }
+    }, 90_000);
+
+    it.each([["a click on", true], ["a press held on", false]] as const)("%s the drawn thumb while the reply is written: follows again, %s", async (_press, follows) => {
+      await engine("prose quickly", { FAKE_CLAUDE_MODE: "voice", FAKE_CLAUDE_TOKEN_MS: "10", FAKE_CLAUDE_VOICE_REPLY: words.repeat(30) });
+      const page = await open(layout);
+      try {
+        const viewport = page.locator("[data-transcript-viewport]");
+        const pane = (await viewport.boundingBox())!;
+        await send("Write a long one.");
+        await page.locator("[data-live-reply]").waitFor({ timeout: 30_000 });
+        await page.mouse.move(pane.x + pane.width - 7, pane.y + pane.height / 2);
+        const thumb = page.locator('[data-overlay-scrollbar-part="y"][data-visible="true"]');
+        await thumb.waitFor();
+        const box = (await thumb.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        // The reply grows under the press: at its release the thread is no longer at its end.
+        await viewport.evaluate((node) => {
+          const press = { top: 0, grewAfter: null as number | null };
+          (window as unknown as { press: typeof press }).press = press;
+          document.querySelector('[data-overlay-scrollbar-part="y"]')!.addEventListener("pointerdown", () => {
+            const [took, height] = [performance.now(), node.scrollHeight];
+            press.top = node.scrollTop;
+            const look = () => {
+              if (node.scrollHeight > height + 8) press.grewAfter = performance.now() - took;
+              else requestAnimationFrame(look);
+            };
+            look();
+          });
+        });
+        await page.mouse.down();
+        await page.waitForFunction(() => (window as unknown as { press: { grewAfter: number | null } }).press.grewAfter !== null, undefined, { timeout: 10_000 });
+        if (!follows) await page.waitForTimeout(900);
+        await page.mouse.up();
+        expect(await page.locator("[data-live-reply]").count(), "the reply is still being written").toBe(1);
+        await settled();
+        await page.waitForTimeout(700);
+        const { moved, below, grewAfter } = await viewport.evaluate((node) => {
+          const { press } = window as unknown as { press: { top: number; grewAfter: number } };
+          return { moved: node.scrollTop - press.top, below: node.scrollHeight - node.clientHeight - node.scrollTop, grewAfter: press.grewAfter };
+        });
+        if (process.env.SAGAX_CHAT_SCROLL_LOG) console.log(JSON.stringify({ layout, follows, moved, below, grewAfter }));
+        if (follows) expect(below).toBeLessThanOrEqual(4);
+        else {
+          expect(Math.abs(moved)).toBeLessThanOrEqual(1);
+          expect(below).toBeGreaterThan(40);
+        }
       } finally { await page.close(); }
     }, 90_000);
 

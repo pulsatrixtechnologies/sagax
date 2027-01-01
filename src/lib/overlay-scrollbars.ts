@@ -137,6 +137,20 @@ function overlayDisabled(doc: Document): boolean {
   return doc.documentElement?.dataset.skin === "retro98";
 }
 
+/** The ancestors of `el`, up to `host`, that cut off what leaves them. */
+function clippers(el: Element, position: string, host: Element, win: Window): Element[] {
+  const found: Element[] = [];
+  for (let node = el.parentElement; node && node !== win.document.body && position !== "fixed"; node = node.parentElement) {
+    const style = win.getComputedStyle(node);
+    // An absolute box is cut only from the ancestor that places it.
+    if (position === "absolute" && style.position === "static" && (style.transform || "none") === "none") continue;
+    if (style.display !== "contents" && /auto|scroll|hidden|clip|overlay/.test(`${style.overflowX} ${style.overflowY}`)) found.push(node);
+    if (node === host) break;
+    position = style.position;
+  }
+  return found;
+}
+
 interface Part {
   axis: Axis;
   node: HTMLDivElement;
@@ -199,7 +213,7 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     const zoom = target.currentCSSZoom ?? 1;
     const px = (length: string) => (parseFloat(length) || 0) * zoom;
     return {
-      zoom, pane,
+      zoom, pane, clips: clippers(el, style.position, target, win!),
       insetTop: viewport ? px(viewport.scrollPaddingTop) : 0,
       insetBottom: viewport ? px(viewport.scrollPaddingBottom) : 0,
       target, layer: String(scrollerLayer(el, target, win!)),
@@ -225,19 +239,29 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     const [inset, hit, corner] = [INSET_PX * zoom, HIT_PX * zoom, 8 * zoom];
     // A sibling can move the scroller without triggering ResizeObserver.
     const rect = el.getBoundingClientRect();
-    // A fixed thumb escapes the transcript's clipping. Follow the visible
-    // part of a message table as it moves behind the header or composer.
+    // A fixed thumb escapes what clips its scroller. Keep it on the part that
+    // shows: inside the window, every clipping ancestor and, for a message
+    // table, between the header and the composer.
     const pane = info.pane?.getBoundingClientRect();
-    const start = Math.max(rect.top + top, pane ? pane.top + info.insetTop : rect.top);
-    const end = Math.min(rect.bottom, pane ? pane.bottom - info.insetBottom : rect.bottom);
-    const x = info.x && (!pane || end - start >= hit + inset) && overflows(el, "x");
-    const y = info.y && overflows(el, "y");
+    const shown = { left: Math.max(rect.left, 0), top: Math.max(rect.top, 0),
+      right: Math.min(rect.right, win!.innerWidth), bottom: Math.min(rect.bottom, win!.innerHeight) };
+    for (const clip of info.clips) {
+      const around = clip.getBoundingClientRect();
+      shown.left = Math.max(shown.left, around.left);
+      shown.top = Math.max(shown.top, around.top);
+      shown.right = Math.min(shown.right, around.right);
+      shown.bottom = Math.min(shown.bottom, around.bottom);
+    }
+    const start = Math.max(rect.top + top, shown.top, pane ? pane.top + info.insetTop : shown.top);
+    const end = Math.min(shown.bottom, pane ? pane.bottom - info.insetBottom : shown.bottom);
+    const x = info.x && end - start >= hit + inset && overflows(el, "x");
+    const y = info.y && shown.right - shown.left >= hit + inset && overflows(el, "y");
     return {
       ...info,
       y: { visible: y, length: end - start - bottom - inset * 2 - (x ? corner : 0),
-        start: start + inset, cross: rtl ? rect.left + inset : rect.right - inset - hit },
-      x: { visible: x, length: rect.width - inset * 2 - (y ? corner : 0),
-        start: rect.left + inset, cross: end - inset - hit },
+        start: start + inset, cross: rtl ? shown.left + inset : shown.right - inset - hit },
+      x: { visible: x, length: shown.right - shown.left - inset * 2 - (y ? corner : 0),
+        start: shown.left + inset, cross: end - inset - hit },
     };
   }
 

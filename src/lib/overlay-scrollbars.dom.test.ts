@@ -88,6 +88,48 @@ describe("installOverlayScrollbars", () => {
     }
   });
 
+  describe("a scroller only part of which shows (#11362)", () => {
+    const thumbBox = (axis: string) => {
+      const { style } = document.querySelector<HTMLElement>(`[data-overlay-scrollbar-part="${axis}"][data-visible="true"]`)!;
+      const [left, top] = [parseFloat(style.left), parseFloat(style.top)];
+      return { left, top, right: left + (parseFloat(style.width) || 10), bottom: top + (parseFloat(style.height) || 10) };
+    };
+    const show = (rect: DOMRect) => {
+      scroller.style.overflowX = "auto";
+      Object.defineProperties(scroller, { scrollWidth: { value: 9000 }, clientWidth: { value: rect.width } });
+      scroller.getBoundingClientRect = () => rect;
+      scroller.scrollTop = 900;
+      scroller.scrollLeft = 9000;
+      wheel();
+      scroll();
+      vi.advanceTimersByTime(20);
+    };
+
+    it("keeps both bars inside the window", () => {
+      show(new DOMRect(-50, -50, innerWidth + 200, innerHeight + 200));
+      for (const axis of ["x", "y"]) {
+        const box = thumbBox(axis);
+        expect.soft(Math.min(box.left, box.top), axis).toBeGreaterThanOrEqual(0);
+        expect.soft(box.right, axis).toBeLessThanOrEqual(innerWidth);
+        expect.soft(box.bottom, axis).toBeLessThanOrEqual(innerHeight);
+      }
+    });
+
+    it.each([["static", 200], ["fixed", 300]])("keeps both bars inside an ancestor that cuts it, %s scroller", (position, edge) => {
+      const frame = document.body.appendChild(document.createElement("div"));
+      frame.style.overflowX = "hidden";
+      frame.getBoundingClientRect = () => new DOMRect(0, 0, 200, 200);
+      frame.append(scroller);
+      scroller.style.position = position;
+      try {
+        show(new DOMRect(0, 0, 300, 300));
+        // A fixed box is not cut by the ancestors it sits in.
+        expect.soft(thumbBox("y").right).toBe(edge - 2);
+        expect.soft(thumbBox("x").bottom).toBe(edge - 2);
+      } finally { frame.remove(); }
+    });
+  });
+
   it("shares one track measurement across axes and successive scroll frames", () => {
     scroller.style.overflowX = "auto";
     Object.defineProperties(scroller, { scrollWidth: { value: 900 }, clientWidth: { value: 300 } });

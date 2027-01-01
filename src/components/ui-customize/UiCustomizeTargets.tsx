@@ -20,6 +20,10 @@ import { useUiCustomize } from "./UiCustomizeMode";
 
 /** What belongs to the mode itself answers its own events. */
 const OWN = "[data-ui-customize-bar], [data-ui-customize-toolbar], [data-ui-customize-hidden], [data-ui-customize-menu], [data-confirm-dialog], [role='alertdialog']";
+/** The trays and the bar: a press there is not a press outside what is open. */
+const FLOATS = "[data-ui-customize-chrome], [data-ui-customize-bar]";
+/** In a field, these keys set its value. */
+const FIELD_KEYS = new Set(["PageUp", "PageDown", "Home", "End"]);
 const DRAG_PX = 5;
 const EDGE_PX = 64;
 const GAP = 8;
@@ -354,7 +358,9 @@ export function UiCustomizeTargets({ host, onUndrawn }: { host: Element; onUndra
       if (own(target)) return;
       const node = [...ancestors(target)].find((around) => stops.current?.of(around) === target) ?? target?.closest<HTMLElement>(EDIT) ?? null;
       const spec = specOf(node);
-      if (!node || !spec || event.metaKey || event.ctrlKey || event.altKey || ["Tab", "Escape", "Shift", "ContextMenu", "F10"].includes(event.key)) return;
+      if (!node || !spec || event.metaKey || event.ctrlKey || event.altKey || ["Tab", "Escape", "Shift", "ContextMenu"].includes(event.key) || /^F\d+$/.test(event.key)) return;
+      // The page still scrolls under the element that has the focus.
+      if (FIELD_KEYS.has(event.key) && !target?.matches("input, textarea, select, [contenteditable]")) return;
       event.preventDefault();
       event.stopPropagation();
       if (event.key === "Enter" || event.key === " ") {

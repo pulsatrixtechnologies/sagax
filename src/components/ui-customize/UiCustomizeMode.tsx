@@ -206,6 +206,11 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
       if (dragging || document.activeElement?.closest("[data-ui-customize-bar]")) return;
       event.preventDefault();
       event.stopPropagation();
+      // A click leaves the focus on the element: its open bar still closes first.
+      if (document.querySelector("[data-ui-customize-bar]")) {
+        setSelected(null);
+        return;
+      }
       setDraft(cloneLayout(getUiLayout()));
       setDragging(null);
       setSelected(null);

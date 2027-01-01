@@ -183,6 +183,7 @@ export function UiCustomizeChrome() {
                   data-ui-customize-restore-zone={row.zoneId}
                   onClick={event => {
                     api.restore(row.zoneId, row.id);
+                    const at = hiddenEntries.indexOf(row);
                     if (row.zoneId === "teamMenu" && event.detail === 0) {
                       requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-team-map-add] summary")?.focus());
                     }

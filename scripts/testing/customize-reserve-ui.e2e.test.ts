@@ -426,7 +426,12 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
           return by;
         });
         const leave = async (how: string) => {
-          if (how === "escape") await page.keyboard.press("Escape");
+          if (how === "escape") {
+            // The bar of the element that opened the mode closes first (#11443).
+            if (await page.locator("[data-ui-customize-bar]").count()) await page.keyboard.press("Escape");
+            await page.locator("[data-ui-customize-bar]").waitFor({ state: "detached" });
+            await page.keyboard.press("Escape");
+          }
           else await page.locator(`[data-ui-customize-${how}]`).click();
           await page.locator("[data-ui-customize-toolbar]").waitFor({ state: "detached" });
           await still();

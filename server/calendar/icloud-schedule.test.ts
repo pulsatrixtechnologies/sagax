@@ -1,0 +1,65 @@
+import { expect, it } from "vitest";
+import { scheduleIntervals } from "./icloud-schedule.ts";
+
+function read(body: string, from = "2026-03-01", to = "2026-03-20") {
+  const window: [number, number] = [Date.parse(from), Date.parse(to)];
+  const text = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:demo\n" + body + "\nEND:VEVENT\nEND:VCALENDAR";
+  return [...scheduleIntervals(text, "UTC", window, window, () => true, () => { throw Error("incomplete"); })]
+    .sort((a, b) => a.start - b.start);
+}
+
+it("uses a named zone behind a calendar vendor path", () => {
+  const [item] = read("DTSTART;TZID=/vendor/calendar/2026/America/New_York:20260307T120000");
+  expect(item.unknownZone).toBe(false);
+  expect(item.start).toBe(Date.parse("2026-03-07T17:00Z"));
+});
+
+it.each([["P1D", 23], ["P1W", 167], ["P1DT2H", 25], ["PT24H", 24]] as const)("adds civil days before elapsed hours for %s", (duration, hours) => {
+  const [item] = read("DTSTART;TZID=America/New_York:20260307T120000\nDURATION:" + duration);
+  expect(item.end - item.start).toBe(hours * 3600000);
+});
+
+it("moves later instances into the window, respecting individual replacements", () => {
+  const items = read(`DTSTART:20260301T090000Z
+RRULE:FREQ=DAILY;COUNT=5
+END:VEVENT
+BEGIN:VEVENT
+UID:demo
+RECURRENCE-ID;RANGE=THISANDFUTURE:20260302T090000Z
+DTSTART:20260302T110000Z
+DURATION:PT1H
+SUMMARY:Moved
+END:VEVENT
+BEGIN:VEVENT
+UID:demo
+RECURRENCE-ID:20260304T090000Z
+DTSTART:20260304T090000Z
+STATUS:CANCELLED`, "2026-03-03T10:30Z", "2026-03-06");
+  expect(items.map(i => [new Date(i.start).toISOString(), i.end - i.start, i.event.summary])).toEqual([
+    ["2026-03-03T11:00:00.000Z", 3600000, "Moved"],
+    ["2026-03-05T11:00:00.000Z", 3600000, "Moved"],
+  ]);
+});
+
+it("keeps a civil day through the extra hour, separately for each occurrence", () => {
+  const items = read("DTSTART;TZID=America/New_York:20261031T120000\nDURATION:P1D\nRRULE:FREQ=DAILY;COUNT=2",
+    "2026-11-01T16:30Z", "2026-11-03");
+  expect(items.map(i => (i.end - i.start) / 3600000)).toEqual([25, 24]);
+});
+
+it("ends a moved range at a later range cancellation", () => {
+  const items = read(`DTSTART:20260301T090000Z
+RRULE:FREQ=DAILY;COUNT=6
+END:VEVENT
+BEGIN:VEVENT
+UID:demo
+RECURRENCE-ID;RANGE=THISANDFUTURE:20260302T090000Z
+DTSTART:20260302T080000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:demo
+RECURRENCE-ID;RANGE=THISANDFUTURE:20260304T090000Z
+DTSTART:20260304T090000Z
+STATUS:CANCELLED`);
+  expect(items.map(i => new Date(i.start).getUTCHours())).toEqual([9, 8, 8]);
+});

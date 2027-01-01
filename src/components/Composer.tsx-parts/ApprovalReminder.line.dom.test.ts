@@ -59,7 +59,7 @@ const ask = (card: Record<string, unknown>) => {
   shown = pendingApprovals([{ ...message, card: { ...message.card, ownerRule: undefined, ...card } } as Message])[0]!;
 };
 const pinnedNow = () => ({
-  approvalItems: [{ key, at: 1, item: { id: "request", threadId: "report-thread", botId: bot.id }, kind: "approval", pending: { ...shown, ...(parallelTitle ? { parallelTitle, threadId: "report-thread" } : {}) } }],
+  approvalItems: [{ key: approvalSurfaceKey(shown.message, "report-thread"), at: 1, item: { id: "request", threadId: "report-thread", botId: bot.id }, kind: "approval", pending: { ...shown, ...(parallelTitle ? { parallelTitle, threadId: "report-thread" } : {}) } }],
 }) as unknown as PinnedWaiting;
 
 function Harness() {
@@ -132,6 +132,26 @@ describe("the floating approval in the grok layout", () => {
     // no card body, and no band under it
     expect(line.querySelector("[data-approval-title]")?.closest("[data-approval-line-head]")).not.toBeNull();
     expect(line.style.paddingBottom).toBe("");
+  });
+
+  it("stays the same card when its email gets another sender, so it keeps its scroll", async () => {
+    interfaceLayoutChoice.set("sagax");
+    const email = { id: "email-1", from: "ada@example.org" };
+    ask({ requestId: "first", emailSendRequest: email });
+    expect(approvalSurfaceKey(shown.message, "report-thread")).toBe(approvalSurfaceKey({ ...shown.message, card: { ...shown.message.card, requestId: "second" } } as Message, "report-thread"));
+    await mount();
+    const card = floating()!;
+    const gone = vi.fn();
+    const watch = new MutationObserver(gone);
+    watch.observe(card.parentElement!, { childList: true });
+    ask({ requestId: "second", emailSendRequest: { ...email, from: "ben@example.org" } });
+    await mount();
+    watch.disconnect();
+    expect(floating()).toBe(card);
+    expect(gone).not.toHaveBeenCalled();
+    // any other kind of request is a new card under a new id
+    ask({ requestId: "third" });
+    expect(approvalSurfaceKey(shown.message, "report-thread")).toContain("third");
   });
 
   it("opens into the whole card and folds back", async () => {

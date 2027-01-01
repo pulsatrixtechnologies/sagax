@@ -3,7 +3,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ESSENTIALS_WARNING, type WorkspaceBackupSummary } from "../../shared/workspace-backup";
 
-const fixture = vi.hoisted(() => ({ values: [] as unknown[], index: 0, effects: [] as EffectCallback[], api: vi.fn() }));
+const fixture = vi.hoisted(() => ({ hidden: false, values: [] as unknown[], index: 0, effects: [] as EffectCallback[], api: vi.fn() }));
+vi.mock("@/lib/ui-layout/preference", async original => {
+  const actual = await original<typeof import("@/lib/ui-layout/preference")>();
+  return { ...actual, useUiLayout: () => {
+    const layout = actual.defaultUiLayout();
+    if (fixture.hidden) layout.zones.backupOptions = { order: ["password"], hidden: ["scope"] };
+    return layout;
+  } };
+});
 vi.mock("react", async (original) => ({ ...await original<typeof import("react")>(),
   useState: (initial: unknown) => {
     const index = fixture.index++;
@@ -56,7 +64,7 @@ const change = (input: Node, value: string) => input.props.onChange!({ target: {
 const summary: WorkspaceBackupSummary = { format: "openmaus.workspace-backup", version: 1, id: "archive-id", createdAt: "2026-09-11T00:00:00Z", appVersion: "0.1.71", files: 9, directories: 3, bytes: 1234, bots: 2, groups: 1, threads: 4, messages: 8, warnings: ["Fixture warning"], exclusions: ["Saved account credentials and connections", "External CLI sign-ins"] };
 let storage: Map<string, string>;
 beforeEach(() => {
-  fixture.values = []; fixture.index = 0; fixture.effects = []; fixture.api.mockReset();
+  fixture.hidden = false; fixture.values = []; fixture.index = 0; fixture.effects = []; fixture.api.mockReset();
   storage = new Map();
   vi.stubGlobal("localStorage", { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) });
   vi.stubGlobal("window", { location: { reload: vi.fn() } });
@@ -161,18 +169,35 @@ describe("Settings full backups", () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it.each([false, true])("exports encrypted state by POST and downloads without putting the password in a URL or storage (essentials %s)", async (essentials) => {
+  it("tracks the open export choice in help and drops it when Customize hides the switch", async () => {
+    await ready();
+    openForm("export");
+    render().nodes.find(node => (node.props as Record<string, unknown>)["aria-label"] === "Essentials only")!.props.onClick!();
+    const help = () => render().nodes.find(node => "data-backup-included" in node.props)!;
+    expect.soft(renderToStaticMarkup(help())).toContain("Essentials backups omit");
+    fixture.hidden = true;
+    expect(render().html).toContain("Export full backup");
+    expect(renderToStaticMarkup(help())).not.toContain("Essentials backups omit");
+  });
+
+  it.each(["full", "essentials", "hidden"])("exports encrypted state by POST without putting the password in a URL or storage (%s)", async (mode) => {
+    const essentials = mode === "essentials";
     await ready();
     storage.set("omb-drafts", "private draft"); storage.set("auth-token", "not exported"); storage.set("omb-webhook-credentials", "not exported either");
     openForm("export");
     let view = render();
     expect(view.html).toContain("Essentials only");
     expect(view.html).toContain("Export full backup");
-    if (essentials) {
+    if (mode !== "full") {
       view.nodes.find(node => (node.props as Record<string, unknown>)["aria-label"] === "Essentials only")!.props.onClick!();
       view = render();
       expect(view.html).toContain("Export essentials");
       expect(view.html).not.toContain("Export full backup");
+    }
+    if (mode === "hidden") {
+      fixture.hidden = true;
+      view = render();
+      expect(view.html).not.toContain("Essentials only");
     }
     const passwords = view.nodes.filter((node) => node.type === "input" && node.props.type === "password");
     change(passwords[0], "correct horse battery"); change(passwords[1], "correct horse battery");

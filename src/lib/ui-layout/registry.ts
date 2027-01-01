@@ -434,6 +434,15 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "credits", labelKey: "usage.limits.credits", fixed: false, hideable: true },
     ],
   },
+  botLimits: {
+    id: "botLimits",
+    labelKey: "settings.developer.bots",
+    components: [
+      { id: "turns", labelKey: "settings.roomTurns.title", fixed: false, hideable: true },
+      { id: "replies", labelKey: "settings.roomReplies.title", fixed: false, hideable: true },
+      { id: "calls", labelKey: "settings.mcpCalls.title", fixed: false, hideable: true },
+    ],
+  },
   accountEmail: {
     id: "accountEmail",
     labelKey: "settings.section.account",

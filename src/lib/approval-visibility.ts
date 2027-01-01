@@ -452,7 +452,11 @@ export function useApprovalLocations() {
 
 export function approvalSurfaceKey(message: Message, threadId: string) {
   const origin = message.card?.approvalOrigin;
-  return JSON.stringify([origin?.threadId ?? threadId, origin?.requestId ?? message.card?.requestId, origin?.messageId ?? message.id]);
+  // A change of sender gives an email a new request id under the same
+  // message. Its card stays the same one, or it would come back scrolled to
+  // the top, with another request's answers under the pointer.
+  const request = origin?.requestId ?? (message.card?.emailSendRequest ? "" : message.card?.requestId);
+  return JSON.stringify([origin?.threadId ?? threadId, request, origin?.messageId ?? message.id]);
 }
 
 // The transcript and reminder draw the same request, even when one of

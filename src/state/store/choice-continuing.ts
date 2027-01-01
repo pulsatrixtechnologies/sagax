@@ -4,7 +4,7 @@
 import type { AppState, Bot } from "./model";
 import { updateBot, withMascotMotion } from "./model";
 
-function withActivity(bot: Bot, threadId: string | undefined, activity: "working" | "waiting-on-you"): Bot {
+function withActivity(bot: Bot, threadId: string | undefined, activity: "working" | "waiting-on-you" | "idle"): Bot {
   const where = threadId || bot.threadId;
   const now = Date.now();
   const tasks = bot.tasks?.map((task) => {
@@ -12,7 +12,7 @@ function withActivity(bot: Bot, threadId: string | undefined, activity: "working
     return {
       ...task,
       activity,
-      busy: true,
+      busy: activity !== "idle",
       ...(activity === "working" ? { turnStartedAt: task.turnStartedAt ?? now } : {}),
     };
   });
@@ -23,15 +23,24 @@ function withActivity(bot: Bot, threadId: string | undefined, activity: "working
     ...(here
       ? {
           activity,
-          busy: true,
+          busy: activity !== "idle",
           ...(activity === "working" ? { turnStartedAt: bot.turnStartedAt ?? now } : {}),
         }
       : {}),
   };
 }
 
+function openRequest(message: Bot["messages"][number]) {
+  const card = message.card;
+  return card?.requestId && !card.answered && !card.dismissed && !card.expired;
+}
+
 /** The bot picked the work back up after the choice. */
-export function choiceContinuing(state: AppState, botId: string, threadId?: string): AppState {
+export function choiceContinuing(state: AppState, botId: string, threadId?: string, requestId?: string): AppState {
+  if (requestId) {
+    const bot = state.bots.find(row => row.id === botId && row.threadId === threadId);
+    if (bot?.activity === "waiting-on-you" && bot.messages.some(m => openRequest(m) && m.card?.requestId !== requestId)) return state;
+  }
   return updateBot(withMascotMotion(state, botId, "working"), botId, (bot) => withActivity(bot, threadId, "working"));
 }
 
@@ -43,4 +52,25 @@ export function choiceWaitingAgain(state: AppState, botId: string, threadId?: st
 /** The bot that owns a thread (its main thread or one of its tasks). */
 export function threadOwnerId(state: AppState, threadId: string): string | undefined {
   return state.bots.find((bot) => bot.threadId === threadId || bot.tasks?.some((task) => task.threadId === threadId))?.id;
+}
+
+/** A refusal restores the waiting activity locally. Clear it only on the
+ * transition from an open request to none, never on a partial transcript. */
+export function reconcileClosedChoice(before: AppState, after: AppState, threadId: string): AppState {
+  const bot = after.bots.find(row => row.threadId === threadId);
+  if (bot?.activity !== "waiting-on-you") return after;
+  const previous = before.bots.find(row => row.id === bot.id);
+  if (!previous || previous.messages === bot.messages) return after;
+  if (!previous.messages.some(openRequest) || bot.messages.some(openRequest)) return after;
+  if (bot.waitingApprovals?.some(row => row.threadId === threadId)) return after;
+  return updateBot(after, bot.id, current => {
+    const next = withActivity(current, threadId, "idle");
+    const other = next.tasks?.find(task => task.activity === "waiting-on-you")
+      ?? next.tasks?.find(task => task.activity === "working");
+    return {
+      ...next,
+      ...(other ? { activity: other.activity, busy: true } : {}),
+      waitingOn: current.waitingOn?.threadId === threadId ? undefined : current.waitingOn,
+    };
+  });
 }

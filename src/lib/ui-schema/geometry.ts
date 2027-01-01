@@ -153,6 +153,7 @@ export const boxes = {
     cancel: [170, 524, 72, 44], confirm: [250, 524, 130, 44],
   },
   planFigures: { windows: [14, 12, 280, 28], credits: [14, 44, 280, 28] },
+  botLimits: { turns: [0, 0, 616, 68], replies: [0, 68, 616, 86], calls: [0, 154, 616, 68] },
   accountEmail: { email: [88, 57, 124, 20], copy: [216, 55, 24, 24] },
   appConnections: {
     add: [0, 0, 180, 44],

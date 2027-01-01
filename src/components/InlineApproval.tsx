@@ -320,9 +320,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
       : "w-full max-w-[28rem] scroll-m-4 rounded-[20px] bg-composer pb-1 text-start ring-1 ring-composer-ring focus-visible:outline-2 focus-visible:outline-focus"}>
       {conversationLine ? (
         <div data-approval-buttons="" inert={seconds !== 0 && (!canAnswer || covered)}
-          // the menu made the row taller: under the composer for a moment, its
-          // answers must still be found where they stand to come back to it
-          className={sender && !canAnswer ? "invisible [&:not([inert])]:visible" : undefined}>
+          className={seconds !== 0 && !canAnswer ? "invisible [&:not([inert])]:visible" : undefined}>
           <ConversationApproval {...conversationLine} status={seconds === 0 ? t("approval.pill.expired") : conversationLine.status}
             actions={quick ? answers : undefined} sender={sender}>
             {detail}

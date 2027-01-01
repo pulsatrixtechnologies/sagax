@@ -114,8 +114,10 @@ export interface TaskRecord extends Omit<WireTask, TaskWireDerivedKeys> {
    * Ids only. */
   carriedThreads?: string[];
   /** The same of the sessions forgotten before `until`: what the work that
-   * ended by then was told of (server/index-leaves/turnAudience.ts). */
-  carriedEarlier?: { until: number; threads: string[] };
+   * ended by then was told of (server/index-leaves/turnAudience.ts).
+   * `leftOut`: the bot's own words up to then were left out of what the
+   * session of now was given. */
+  carriedEarlier?: { until: number; threads: string[]; leftOut?: true };
   /** #4407: this thread's turn was running when a thread its session carried
    * was made confidential. That turn keeps its process to the end, so its
    * engine sessions are forgotten again before its next turn starts: the

@@ -314,6 +314,34 @@ describe("createInternalSessionsRoutes", () => {
     expect(await hits({ turnAudience: { notes: () => ({ kind: "room", id: "r1" }), dailyLog: () => false } })).toEqual([]);
   });
 
+  it("names no conversation the readers of this one cannot open, and keeps the row", async () => {
+    const carried: string[][] = [];
+    const over = (titles: ((id: string) => boolean) | null): Partial<InternalSessionsDeps> => ({
+      turnAudience: { notes: () => undefined, dailyLog: () => true, titles: () => titles }, noteCarriedThreads: (_bot, _thread, ids) => { carried.push([...ids]); } });
+    const list = async (from: Partial<InternalSessionsDeps>) => (await call(createInternalSessionsRoutes(baseDeps(from)), { path: "/api/internal/threads", method: "GET", capability: { botId: BOT.id, threadId: "t-main", generation: "g1" } })).sent[0]!.body as { threads: any[] };
+    const all = await list({});
+    expect(await list(over(null))).toEqual(all);
+    expect(carried).toEqual([["t-1"]]);
+    const hidden = await list(over(() => false));
+    expect(hidden).toEqual({ threads: [{ ...all.threads[0], title: "Title not shown here" }] });
+    expect(carried.at(-1)).toEqual([]);
+    const { sent } = await call(createInternalSessionsRoutes(baseDeps(over(() => false))), { path: "/api/internal/threads/t-1/close", method: "POST", capability: { botId: BOT.id, threadId: "t-main", generation: "g1" } });
+    expect(sent[0]).toMatchObject({ status: 200, body: { closed: true, title: "Title not shown here" } });
+  });
+
+  it("reads back none of the bot's own words its readers of now may not see", async () => {
+    const withheldUntil = (until?: number) => baseDeps({ turnAudience: { notes: () => undefined, dailyLog: () => true, withheldUntil: () => until }, ownsThread: () => ({}) });
+    const main = { botId: BOT.id, threadId: "t-main", generation: "g1" };
+    const read = async (until: number | undefined, query: string) => (await call(createInternalSessionsRoutes(withheldUntil(until)), { path: "/api/internal/session-read", method: "GET", query: `fromBotId=${BOT.id}&${query}`, capability: main })).sent[0]!.status;
+    expect(await read(undefined, "threadId=t-main&messageId=m1")).toBe(200);
+    expect(await read(1, "threadId=t-main&messageId=m1")).toBe(404);
+    expect(await read(1, "threadId=t-main&messageId=m-app")).toBe(200);
+    expect(await read(1, "threadId=t-main")).toBe(200);
+    const hits = async (until?: number) => ((await call(createInternalSessionsRoutes(withheldUntil(until)), { path: "/api/internal/session-search", method: "GET", query: `fromBotId=${BOT.id}&q=harbour&scope=conversations`, capability: main })).sent[0]!.body as { hits: any[] }).hits.length;
+    expect(await hits()).toBe(1);
+    expect(await hits(1)).toBe(0);
+  });
+
   it("GET /session-search refuses an unknown sender (403)", async () => {
     const route = createInternalSessionsRoutes(baseDeps());
     const { sent } = await call(route, {

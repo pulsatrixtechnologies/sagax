@@ -104,6 +104,10 @@ export interface InternalSessionsDeps {
   turnAudience?: {
     notes(bot: InternalSessionsBot, threadId: string): MemoryDestination | undefined;
     dailyLog(bot: InternalSessionsBot, threadId: string): boolean;
+    /** Which titles of other conversations the turn may name; null: all. */
+    titles?(bot: InternalSessionsBot, threadId: string): ((candidate: string) => boolean) | null;
+    /** The bot's own words of this conversation up to then are not read back. */
+    withheldUntil?(bot: InternalSessionsBot, threadId: string): number | undefined;
   };
   turnSpeaker(threadId: string): string | undefined;
   localPrincipalId(): string;

@@ -42,6 +42,13 @@ private final class FakeListenSocket: DictationListenSocket, @unchecked Sendable
 
 @MainActor
 final class LiveDictationTests: XCTestCase {
+    func testDeviceUsesTheSameChoiceAndLanguageAsTheStream() {
+        let keep = VoiceModeSettings.decode(#"{"removeFillers":false}"#)
+        XCTAssertEqual(LiveDictation.deviceWords("Um, hello", language: "en", settings: keep, open: false), "Um, hello")
+        XCTAssertEqual(LiveDictation.deviceWords("Um, hello", language: "en", settings: .default, open: false), "Hello")
+        XCTAssertEqual(LiveDictation.deviceWords("um dia", language: "pt", settings: .default, open: false), "um dia")
+    }
+
     func testPartialsReachTheFieldAndStopWaitsForFinalize() async throws {
         let socket = FakeListenSocket()
         var uploads = 0
@@ -66,7 +73,7 @@ final class LiveDictationTests: XCTestCase {
 
         ears.push(Array(repeating: 0.05, count: 320))
         socket.transcript("bonjour", final: false, speechFinal: false)
-        socket.transcript("bonjour le monde", final: false, speechFinal: false)
+        socket.transcript("euh bonjour le monde", final: false, speechFinal: false)
         // the listen task hops onto MainActor; wait until both partials land
         let partialDeadline = Date().addingTimeInterval(0.5)
         while partials.last != "bonjour le monde", Date() < partialDeadline {
@@ -81,7 +88,7 @@ final class LiveDictationTests: XCTestCase {
             try await Task.sleep(nanoseconds: 5_000_000)
         }
         let requestId = try XCTUnwrap(socket.lastFinalizeId)
-        socket.transcript("Bonjour le monde.", final: true, speechFinal: true, requestId: requestId)
+        socket.transcript("Euh, bonjour le monde.", final: true, speechFinal: true, requestId: requestId)
         let heard = await finished.value
 
         XCTAssertEqual(heard.text, "Bonjour le monde.")

@@ -4063,7 +4063,8 @@ final class Session: ObservableObject {
             return .apple(reason: VoiceWords.refusalLines(cause: status.refusal?.cause ?? "no_credentials", admin: status.refusal?.admin == true).joined(separator: " "))
         }
         let threadId = chat.threadId
-        let language = VoiceModeSettings.decode(UserDefaults.standard.string(forKey: VoiceModeSettings.storageKey)).language
+        let settings = VoiceModeSettings.decode(UserDefaults.standard.string(forKey: VoiceModeSettings.storageKey))
+        let language = settings.language
         let botId = bot.id
         return .xai(SpeechDictation.ServerEars(key: status.key) {
             LiveDictation(
@@ -4073,8 +4074,9 @@ final class Session: ObservableObject {
                     return (socket, socket.events)
                 },
                 upload: { samples in
-                    try await client.voiceModeTranscription(botId: botId, wav: CallWav.encode(samples), language: language, threadId: threadId)
-                }
+                    try await client.voiceModeTranscription(botId: botId, wav: CallWav.encode(samples), language: language, threadId: threadId, removeFillers: settings.removeFillers)
+                },
+                settings: settings
             )
         })
     }
@@ -4094,7 +4096,8 @@ final class Session: ObservableObject {
     func transcribeVoiceNote(pcm: Data, sampleRate: Int, botId: String, threadId: String?) async -> String? {
         guard let client else { return nil }
         guard let status = await voiceModeStatus(botId: botId), status.available else { return nil }
-        return (try? await client.transcribeRecording(pcm: pcm, sampleRate: sampleRate, botId: botId, threadId: threadId)) ?? ""
+        let settings = VoiceModeSettings.decode(UserDefaults.standard.string(forKey: VoiceModeSettings.storageKey))
+        return (try? await client.transcribeRecording(pcm: pcm, sampleRate: sampleRate, botId: botId, threadId: threadId, removeFillers: settings.removeFillers)) ?? ""
     }
 
     /// Switch the workspace's voice engine. The fresh status comes back so

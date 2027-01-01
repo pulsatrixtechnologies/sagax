@@ -19,7 +19,7 @@ let package = Package(
     targets: [
         // shape-engine.js: the open-bot-avatar engine with the desktop's
         // runtimeStill, run in JavaScriptCore for a person's own shape (#4159).
-        .target(name: "CompanionCore", resources: [.copy("Resources/shape-engine.js")]),
+        .target(name: "CompanionCore", resources: [.copy("Resources/shape-engine.js"), .copy("Resources/dictation.js")]),
         .testTarget(
             name: "CompanionCoreTests",
             dependencies: ["CompanionCore"],

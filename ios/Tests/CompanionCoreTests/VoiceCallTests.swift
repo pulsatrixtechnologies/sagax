@@ -1210,6 +1210,15 @@ final class VoiceModeClientTests: XCTestCase {
         XCTAssertEqual(restored, fixture.restored)
     }
 
+    func testDictationUploadIncludesFillerChoice() async throws {
+        VoiceStub.body = Data(#"{"text":"hello"}"#.utf8)
+        for (raw, flag) in [(nil, "1"), (#"{"removeFillers":false}"#, "0"), (#"{"removeFillers":true}"#, "1")] as [(String?, String)] {
+            let settings = VoiceModeSettings.decode(raw)
+            _ = try await client.voiceModeTranscription(botId: "ara", wav: Data(count: 64), language: "auto", threadId: nil, removeFillers: settings.removeFillers)
+            XCTAssertTrue(VoiceStub.requests.last?.0.url?.query?.contains("removeFillers=" + flag) == true)
+        }
+    }
+
     func testTheWordsAndTheClipComeWithTheKeyThatServed() async throws {
         VoiceStub.headers = ["Content-Type": "application/json", "x-voice-key": "perspicax-key:c0Je", "x-voice-key-skipped": "voice-key:Wez8:quota"]
         VoiceStub.body = Data(#"{"text":"allo","key":{"source":"perspicax-key","last4":"c0Je"}}"#.utf8)

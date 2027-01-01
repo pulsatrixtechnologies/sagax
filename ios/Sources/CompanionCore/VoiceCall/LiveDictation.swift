@@ -15,7 +15,7 @@ public let DICTATION_FINAL_TIMEOUT_MS: UInt64 = 1_500
 public enum ListenFrame: Equatable, Sendable {
     case ready
     case reconnected
-    case transcript(text: String, final: Bool, speechFinal: Bool, requestId: String?)
+    case transcript(text: String, final: Bool, speechFinal: Bool, requestId: String?, language: String? = nil)
     case error(String)
     case unknown
 
@@ -33,7 +33,8 @@ public enum ListenFrame: Equatable, Sendable {
                 text: (json["text"] as? String) ?? "",
                 final: json["final"] as? Bool == true,
                 speechFinal: json["speechFinal"] as? Bool == true,
-                requestId: json["requestId"] as? String
+                requestId: json["requestId"] as? String,
+                language: json["language"] as? String
             )
         default: return .unknown
         }
@@ -90,7 +91,16 @@ public final class LiveDictation {
     private var closing = false
     private var frames: [[Float]] = []
     private var sent = 0
-    private var text = ""
+    private static let rules = ComposerRules("dictation")
+
+    public static func deviceWords(_ text: String, language: String, settings: VoiceModeSettings, open: Bool) -> String {
+        guard settings.removeFillers else { return text }
+        return rules.call("words", [[["text": text, "language": language]], settings.language, open]) as? String ?? text
+    }
+
+    private let settings: VoiceModeSettings
+    private var segments: [[String: String]] = []
+    private var interimLanguage: String?
     private var interim: String?
     private var requestSequence = 0
     private var pendingRequestId: String?
@@ -108,11 +118,13 @@ public final class LiveDictation {
     public init(
         openListen: @escaping DictationListenOpener,
         upload: @escaping @MainActor ([Float]) async throws -> VoiceTranscription,
+        settings: VoiceModeSettings = .default,
         finalTimeoutMs: UInt64 = DICTATION_FINAL_TIMEOUT_MS,
         connectTimeoutMs: UInt64 = 6_000
     ) {
         self.openListen = openListen
         self.upload = upload
+        self.settings = settings
         self.finalTimeoutMs = finalTimeoutMs
         self.connectTimeoutMs = connectTimeoutMs
     }
@@ -164,7 +176,7 @@ public final class LiveDictation {
     /// The person stopped: wait for the last words, or upload the clip.
     public func finish() async -> DictationHeard {
         if closing {
-            return DictationHeard(text: text.trimmingCharacters(in: .whitespacesAndNewlines), streamed: streaming)
+            return DictationHeard(text: spoken, streamed: streaming)
         }
         let recorded = audio()
         if recorded.isEmpty {
@@ -208,16 +220,22 @@ public final class LiveDictation {
         }
         frames = []
         sent = 0
-        text = ""
+        segments.removeAll()
         interim = nil
     }
 
     // MARK: - Internals
 
-    private var spoken: String {
-        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !words.isEmpty { return words }
-        return interim?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    private var spoken: String { rendered(open: false) }
+
+    private func rendered(open: Bool) -> String {
+        var parts = segments
+        if let interim, open || parts.isEmpty {
+            parts.append(["text": interim, "language": interimLanguage ?? ""])
+        }
+        if settings.removeFillers,
+           let words = Self.rules.call("words", [parts, settings.language, open]) as? String { return words }
+        return parts.compactMap { $0["text"]?.trimmingCharacters(in: .whitespacesAndNewlines) }.joined(separator: " ")
     }
 
     private func handle(_ event: ListenEvent) {
@@ -242,15 +260,15 @@ public final class LiveDictation {
             case .reconnected:
                 // xAI's side was replaced: resend from the first frame
                 sent = 0
-                text = ""
+                segments.removeAll()
                 interim = nil
                 pendingRequestId = nil
                 probing = false
                 ended = false
                 closedAt = nil
                 flush()
-            case let .transcript(chunk, isFinal, speechFinal, requestId):
-                heard(text: chunk, final: isFinal, speechFinal: speechFinal, requestId: requestId)
+            case let .transcript(chunk, isFinal, speechFinal, requestId, language):
+                heard(text: chunk, final: isFinal, speechFinal: speechFinal, requestId: requestId, language: language)
             case .error:
                 open = false
                 streaming = false
@@ -261,10 +279,13 @@ public final class LiveDictation {
         }
     }
 
-    private func heard(text chunk: String, final: Bool, speechFinal: Bool, requestId: String?) {
+    private func heard(text chunk: String, final: Bool, speechFinal: Bool, requestId: String?, language: String?) {
         let trimmed = chunk.trimmingCharacters(in: .whitespacesAndNewlines)
         if let requestId, pendingRequestId == requestId {
-            if !trimmed.isEmpty { text = trimmed }
+            if !trimmed.isEmpty {
+                segments = [["text": trimmed, "language": language ?? ""]]
+                interim = nil
+            }
             notifyPartial()
             if final && speechFinal {
                 probing = false
@@ -274,12 +295,14 @@ public final class LiveDictation {
             return
         }
         if !final {
+            interimLanguage = language
             interim = chunk
             notifyPartial()
             return
         }
         if !trimmed.isEmpty {
-            text = text.isEmpty ? trimmed : "\(text) \(trimmed)"
+            segments.append(["text": trimmed, "language": language ?? ""])
+            interim = nil
         }
         notifyPartial()
         guard speechFinal else { return }
@@ -291,7 +314,7 @@ public final class LiveDictation {
     }
 
     private func notifyPartial() {
-        let words = spoken
+        let words = rendered(open: true)
         guard !words.isEmpty else { return }
         onPartial?(words)
     }

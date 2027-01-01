@@ -30,8 +30,17 @@ function withActivity(bot: Bot, threadId: string | undefined, activity: "working
   };
 }
 
+function openRequest(message: Bot["messages"][number]) {
+  const card = message.card;
+  return card?.requestId && !card.answered && !card.dismissed && !card.expired;
+}
+
 /** The bot picked the work back up after the choice. */
-export function choiceContinuing(state: AppState, botId: string, threadId?: string): AppState {
+export function choiceContinuing(state: AppState, botId: string, threadId?: string, requestId?: string): AppState {
+  if (requestId) {
+    const bot = state.bots.find(row => row.id === botId && row.threadId === threadId);
+    if (bot?.activity === "waiting-on-you" && bot.messages.some(m => openRequest(m) && m.card?.requestId !== requestId)) return state;
+  }
   return updateBot(withMascotMotion(state, botId, "working"), botId, (bot) => withActivity(bot, threadId, "working"));
 }
 
@@ -52,11 +61,16 @@ export function reconcileClosedChoice(before: AppState, after: AppState, threadI
   if (bot?.activity !== "waiting-on-you") return after;
   const previous = before.bots.find(row => row.id === bot.id);
   if (!previous || previous.messages === bot.messages) return after;
-  const open = (message: Bot["messages"][number]) => {
-    const card = message.card;
-    return card?.requestId && !card.answered && !card.dismissed && !card.expired;
-  };
-  if (!previous.messages.some(open) || bot.messages.some(open)) return after;
+  if (!previous.messages.some(openRequest) || bot.messages.some(openRequest)) return after;
   if (bot.waitingApprovals?.some(row => row.threadId === threadId)) return after;
-  return updateBot(after, bot.id, current => ({ ...withActivity(current, threadId, "idle"), waitingOn: undefined }));
+  return updateBot(after, bot.id, current => {
+    const next = withActivity(current, threadId, "idle");
+    const other = next.tasks?.find(task => task.activity === "waiting-on-you")
+      ?? next.tasks?.find(task => task.activity === "working");
+    return {
+      ...next,
+      ...(other ? { activity: other.activity, busy: true } : {}),
+      waitingOn: current.waitingOn?.threadId === threadId ? undefined : current.waitingOn,
+    };
+  });
 }

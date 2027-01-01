@@ -95,6 +95,50 @@ describe("a choice and the working line", () => {
     expect(activity()).not.toBe("waiting-on-you");
   });
 
+  it("shows the inline choices again when the store rolls back a refused X", () => {
+    const message = card(plan);
+    mount(message);
+    act(() => host.querySelector<HTMLButtonElement>("[data-card-skip]")!.click());
+    expect(dispatch).toHaveBeenCalledWith({ type: "skipCard", threadId: "t1", requestId: "req-1" });
+    mount({ ...message, card: { ...message.card!, answered: "skipped", skipped: true } });
+    expect(host.querySelector("[data-card-skip]")).toBeNull();
+    mount(message);
+    expect(host.querySelector("[data-card-skip]")).not.toBeNull();
+    expect(pick("Pro")).toBeDefined();
+  });
+
+  it.each(["skip", "typed", "deny"])("restores a refused %s without a resume flag", (kind) => {
+    mount(card(plan));
+    const waitingOn = { threadId: "t1", messageId: "m1", text: "Which plan?" };
+    Object.assign(state.bots[0]!, { activity: "waiting-on-you", busy: true, waitingOn });
+    const target = { threadId: "t1", requestId: "req-1" };
+    state = reducer(state, { type: "cardSettled", ...target, patch: kind === "skip"
+      ? { answered: "skipped", skipped: true } : kind === "typed" ? { answered: "answer", answeredText: "Pro" } : { answered: "deny" } });
+    state = reducer(state, kind === "deny"
+      ? { type: "decideFailed", ...target, settle: { answered: undefined } }
+      : { type: "cardSettled", ...target, patch: { answered: undefined, skipped: undefined, answeredText: undefined } });
+    expect(state.bots[0]).toMatchObject({ activity: "waiting-on-you", busy: true, waitingOn });
+  });
+
+  it.each(["working", "waiting-on-you"] as const)("keeps another thread %s when the last local card closes", (other) => {
+    mount(card(plan));
+    Object.assign(state.bots[0]!, { busy: true, activity: "waiting-on-you", tasks: [
+      { threadId: "t1", busy: true, activity: "waiting-on-you" }, { threadId: "t2", busy: true, activity: other },
+    ] });
+    state = reducer(state, { type: "dismissCard", botId: "a", messageId: "m1" });
+    expect(state.bots[0]).toMatchObject({ activity: other, busy: true });
+    expect(state.bots[0]!.tasks![0]).toMatchObject({ activity: "idle", busy: false });
+  });
+
+  it("does not resume past a second open question", () => {
+    mount(card(plan));
+    const bot = state.bots[0]!;
+    bot.messages.push({ ...card(plan), id: "m2", card: { ...bot.messages[0]!.card!, requestId: "req-2" } });
+    state = reducer(state, { type: "decideFailed", threadId: "t1", requestId: "req-1", resumes: true });
+    state = reducer(state, { type: "decideRequest", threadId: "t1", requestId: "req-1", behavior: "answer", settle: { answered: "answer" }, resumes: true });
+    expect(activity()).toBe("waiting-on-you");
+  });
+
   it("keeps waiting until the last question closes", () => {
     mount(card(plan));
     const bot = state.bots[0]!;

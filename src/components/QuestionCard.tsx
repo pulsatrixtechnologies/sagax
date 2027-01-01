@@ -267,8 +267,6 @@ function QuestionBody({
   const [sent, setSent] = useState<string | null>(null);
   // the last answer did not reach the bot: said on the card until the next try (in words: why the server refused it)
   const [failed, setFailed] = useState<boolean | string>(() => kept?.refused ?? kept?.failed === true);
-  /** #3471: skipped here, before the server's patch lands */
-  const [skippedHere, setSkippedHere] = useState(false);
   /** #2048: remember this publish target as the bot's default. */
   const [rememberTarget, setRememberTarget] = useState(false);
   const sheet = useRef<HTMLDivElement>(null);
@@ -298,7 +296,7 @@ function QuestionBody({
   );
 
   if (!card || !questions.length) return null;
-  const skipped = Boolean(card.skipped) || skippedHere;
+  const skipped = Boolean(card.skipped);
   // expired (#1940), it is closed too: never a live sheet again
   const settled = Boolean(card.answered) || sent !== null || skipped || card.expired === true;
   const single = questions.length === 1;
@@ -553,8 +551,7 @@ function QuestionBody({
   function skipCard() {
     const requestId = card?.requestId;
     if (!requestId) return;
-    setSkippedHere(true);
-    forgetQuestionDraft(draftKey);
+    // The store folds immediately and reopens on refusal. It forgets the draft on success.
     dispatch({ type: "skipCard", threadId, requestId });
     returnFocus();
   }

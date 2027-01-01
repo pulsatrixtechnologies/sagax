@@ -2,7 +2,7 @@
 // the box it draws. What it holds (the buttons of a card, a field) waits until
 // the person leaves. Attributes only, given back on the way out: they change
 // no size. `data-ui-target` carries the outline (styles.css).
-import { boxesOf, EDIT, specOf } from "./movable-elements";
+import { boxesOf, EDIT, specOf, undrawn, type MovableSpec } from "./movable-elements";
 
 const FOCUSABLE = "a[href], button, input, select, textarea, summary, iframe, audio, video, [tabindex], [contenteditable]";
 type Kept = { value: string | null; set: string | null };
@@ -15,9 +15,9 @@ export class EditStops {
   private observer: MutationObserver;
   private frame = 0;
 
-  constructor(private changed: () => void) {
+  constructor(private changed: (undrawn: MovableSpec[]) => void) {
     this.observer = new MutationObserver((records) => this.read(records));
-    this.observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["tabindex", "disabled", "hidden", "data-ui-edit"] });
+    this.observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["tabindex", "disabled", "hidden", "open", "data-ui-edit"] });
     this.pass();
     // What the page draws after this one in the tree is known a moment later.
     this.frame = requestAnimationFrame(() => { this.frame = 0; this.pass(); });
@@ -71,12 +71,17 @@ export class EditStops {
   pass() {
     // A change of the app's own that is still waiting to be read.
     this.read(this.observer.takeRecords());
+    // Measured first, written after: a write between two measures makes the
+    // browser lay the whole page out again for each element.
+    const nodes = [...document.querySelectorAll<HTMLElement>(EDIT)];
+    const drawn = new Map<Element, HTMLElement[]>(nodes.map((node) => [node, boxesOf(node)]));
+    const missing = undrawn(drawn);
     const targets = new Set<HTMLElement>();
     const stops = new Map<Element, HTMLElement>();
     const taken = new Set<HTMLElement>();
     // The innermost first: a block that is only the box of one element inside leaves it the stop.
-    for (const node of [...document.querySelectorAll<HTMLElement>(EDIT)].reverse()) {
-      const boxes = boxesOf(node);
+    for (const node of nodes.reverse()) {
+      const boxes = drawn.get(node)!;
       boxes.forEach((box) => targets.add(box));
       const box = boxes[0];
       // A disabled control takes no focus: its icon or its words do.
@@ -85,6 +90,8 @@ export class EditStops {
       taken.add(stop);
       stops.set(node, stop);
     }
+    const fresh = [...targets].filter((box) => !box.hasAttribute("data-ui-target"))
+      .map((box) => ({ box, tight: parseFloat(getComputedStyle(box).paddingInlineStart) < 3 && !box.matches("button, img, svg") }));
     for (const [node, stop] of stops) {
       if (stop.tabIndex !== 0 || !stop.hasAttribute("tabindex")) this.put(stop, "tabindex", "0");
       if (!stop.matches("a, button, input, select, textarea, [role]")) {
@@ -96,15 +103,15 @@ export class EditStops {
       }
     }
     for (const old of this.targets) if (!targets.has(old)) this.clear(old);
-    for (const box of targets) if (!box.hasAttribute("data-ui-target")) {
+    for (const { box, tight } of fresh) {
       box.setAttribute("data-ui-target", "");
-      box.toggleAttribute("data-ui-target-tight", parseFloat(getComputedStyle(box).paddingInlineStart) < 3 && !box.matches("button, img, svg"));
+      box.toggleAttribute("data-ui-target-tight", tight);
     }
     for (const node of this.kept.keys()) if (!node.isConnected || !node.closest(EDIT)) this.give(node);
     this.targets = targets;
     this.stops = stops;
     this.observer.takeRecords();
-    this.changed();
+    this.changed(missing);
   }
 
   /** The solid outline stands on one element at most. */

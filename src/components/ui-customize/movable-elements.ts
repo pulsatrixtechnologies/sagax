@@ -101,13 +101,13 @@ export function drawnIds(zoneId: ZoneId): string[] {
 
 /** What the page has a place for and does not draw now: a control folded in a
  * menu at this width, a section with nothing in it. Their panel is open. */
-export function undrawn(): MovableSpec[] {
+export function undrawn(drawnBoxes: ReadonlyMap<Element, HTMLElement[]>): MovableSpec[] {
   const found = new Map<string, MovableSpec | null>();
-  for (const node of document.querySelectorAll(EDIT)) {
+  for (const [node, boxes] of drawnBoxes) {
     const spec = specs.get(node);
     if (!spec || node.closest("[data-ui-customize-chrome]")) continue;
     const key = `${spec.zoneId}:${spec.id}`;
-    if (boxesOf(node).length) found.set(key, null);
+    if (boxes.length) found.set(key, null);
     else if (!found.has(key)) {
       let around = node.parentElement;
       while (around && getComputedStyle(around).display === "contents") around = around.parentElement;

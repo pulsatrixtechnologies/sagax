@@ -14,7 +14,7 @@ import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { EditStops } from "./edit-stops";
-import { canHide, canMove, EDIT, elementAt, nodeOf, pointAt, pointedNode, rectOf, specOf, undrawn, type MovableSpec } from "./movable-elements";
+import { canHide, canMove, EDIT, elementAt, nodeOf, pointAt, pointedNode, rectOf, specOf, type MovableSpec } from "./movable-elements";
 import { canStep, dropElement, dropTarget, neighbours, stepElement, stepPlace } from "./moves";
 import { useUiCustomize } from "./UiCustomizeMode";
 
@@ -142,10 +142,10 @@ export function UiCustomizeTargets({ host, onUndrawn }: { host: Element; onUndra
   }, [focusOn, pick]);
 
   useLayoutEffect(() => {
-    const edit = new EditStops(() => {
+    const edit = new EditStops((undrawn) => {
       // Drawn anew, the element being set takes its solid outline back.
       stops.current?.mark(anchor.current?.node ?? null, drag.current ? "dragging" : "selected");
-      onUndrawn(undrawn());
+      onUndrawn(undrawn);
     });
     stops.current = edit;
     return () => { edit.close(); stops.current = null; pointAt(null); };

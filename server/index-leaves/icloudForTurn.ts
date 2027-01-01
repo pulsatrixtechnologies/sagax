@@ -8,19 +8,19 @@ import { threadOwner } from "../threads/thread-privacy.ts";
 import type { Message } from "../store.ts";
 
 type Host = Record<string, any>;
-type Place = Pick<HandoffView, "threadId" | "botId">;
+export type Place = Pick<HandoffView, "threadId" | "botId">;
 
 /** Said in place of a result; it names neither the person nor the calendar. */
 export const PERSONAL_RESULT_WITHHELD = "This work used personal information that cannot be shared in a room with other people";
 
-const ENDED = new Set(["completed", "failed", "cancelled"]);
+export const ENDED = new Set(["completed", "failed", "cancelled"]);
 
 /** When each conversation last read a calendar in this process. A bot's own
  * thread also keeps it in its connectors record; a room's has no record. */
 const reads = new Map<string, number>();
 
 /** The room a conversation writes in: itself, or the one its routine posts to. */
-function roomsOf(host: Host, { threadId, botId }: Place): string[] {
+export function roomsOf(host: Host, { threadId, botId }: Place): string[] {
   if (host.store.groupByThread?.(threadId)) return [threadId];
   const room = host.routineRunRoom?.(threadId, botId);
   return room ? [room] : [];
@@ -28,10 +28,25 @@ function roomsOf(host: Host, { threadId, botId }: Place): string[] {
 
 /** Whether someone other than this person reads that room now, read-only
  * viewers and section or team grants included. A room that is gone counts. */
-function othersRead(host: Host, person: string, roomThreadId: string): boolean {
+export function othersRead(host: Host, person: string, roomThreadId: string): boolean {
   const room = host.store.groupByThread(roomThreadId);
   return !room || room.peopleDm || host.principals.list().some((viewer: { id: string }) =>
     !host.samePerson(person, viewer.id) && host.groupVisible(room, viewer.id));
+}
+
+/** A piece of work, then every hand-off above it up to the turn it started
+ * in. Undefined: it has no end that can be read. */
+export function climb(host: Host, from: HandoffView): HandoffView[] | undefined {
+  const hops: HandoffView[] = [];
+  let node: HandoffView | undefined = from;
+  for (let steps = 0; node; steps++) {
+    if (steps >= 32) return undefined;
+    hops.push(node);
+    if (node.id === node.rootId) break;
+    node = host.coordinator.node(node.parentId ?? node.rootId);
+    if (!node) return undefined;
+  }
+  return hops;
 }
 
 /** The work under way in a conversation, then every hand-off above it up to
@@ -40,14 +55,9 @@ function lineage(host: Host, { threadId, botId }: Place): HandoffView[] | undefi
   const hops: HandoffView[] = [];
   for (const live of host.coordinator?.inThread?.(botId, threadId) ?? []) {
     if (ENDED.has(live.status)) continue;
-    let node: HandoffView | undefined = live;
-    for (let steps = 0; node; steps++) {
-      if (steps >= 32) return undefined;
-      hops.push(node);
-      if (node.id === node.rootId) break;
-      node = host.coordinator.node(node.parentId ?? node.rootId);
-      if (!node) return undefined;
-    }
+    const above = climb(host, live);
+    if (!above) return undefined;
+    hops.push(...above);
   }
   return hops;
 }
@@ -105,6 +115,9 @@ function readCalendar(host: Host, node: HandoffView, depth = 0): boolean {
   const kept = rows.filter((row: { provider: string; calls: number; errors: number }) => row.provider === "icloud" && row.calls > row.errors)
     .map((row: { at: number }) => row.at);
   if (Math.max(reads.get(node.threadId) ?? 0, ...kept) >= node.createdAt) return true;
+  // answered with the result of another tree's identical work
+  const source = node.joins && node.status === "completed" ? host.coordinator?.node(node.joins) : undefined;
+  if (source && depth < 32 && readCalendar(host, source, depth + 1)) return true;
   return depth < 32 && (host.coordinator?.children?.(node.id) ?? []).some((child: HandoffView) => readCalendar(host, child, depth + 1));
 }
 

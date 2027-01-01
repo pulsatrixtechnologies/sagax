@@ -233,7 +233,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     const drift = checkSoulDrift(bot.id, bot.soul ?? "", bot.soulHash ?? "");
     if (drift.drift !== Boolean(bot.soulDrift)) store.patchBot(bot.id, { soulDrift: drift.drift });
   }
-  const roomMemory = memoryPromptFor(bot, { managedWrites: Boolean(integrations.agents), fileTools: worksInWorkspace, withholdHostTools: withholdHostToolsFor(instance), audience: { kind: "room", id: readyGroup.id } });
+  const roomMemory = memoryPromptFor(bot, { threadId, managedWrites: Boolean(integrations.agents), fileTools: worksInWorkspace, withholdHostTools: withholdHostToolsFor(instance), audience: { kind: "room", id: readyGroup.id } });
   // The same brief a 1:1 turn gets: what this member said lately in its
   // other conversations, so a standup is answered from what happened. A
   // brief can carry a private chat into the room; as with session_search

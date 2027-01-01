@@ -38,6 +38,18 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The classes asked for by hand, or the thread suite.
+only=()
+for name in ${IOS_UI_TESTS:-ThreadNavigationUITests TranscriptPresentationUITests SwipeBackUITests RosterDensityUITests}; do
+  if [[ ! "$name" =~ ^[A-Za-z0-9_]+(/[A-Za-z0-9_]+)?$ ]] || ! grep -rqE "class ${name%%/*}[: ]" UITests; then
+    echo "Unknown UI test class: $name" >&2
+    exit 1
+  fi
+  only+=("-only-testing:SagaxUITests/$name")
+done
+
+# Both devices are played even when the first one fails.
+status=0
 for kind in iphone ipad; do
   simulator_id=$(xcrun simctl create "omb-ios-threads-${kind}-${GITHUB_RUN_ID}" "$(device_type "$kind")" "$runtime_id")
   created_ids+=("$simulator_id")
@@ -49,9 +61,7 @@ for kind in iphone ipad; do
     -derivedDataPath "${RUNNER_TEMP}/omb-ios-threads-build" \
     -resultBundlePath "${RUNNER_TEMP}/omb-ios-threads-${kind}.xcresult" \
     -parallel-testing-enabled NO \
-    -only-testing:SagaxUITests/ThreadNavigationUITests \
-    -only-testing:SagaxUITests/TranscriptPresentationUITests \
-    -only-testing:SagaxUITests/SwipeBackUITests \
-    -only-testing:SagaxUITests/RosterDensityUITests \
-    CODE_SIGNING_ALLOWED=NO test
+    "${only[@]}" \
+    CODE_SIGNING_ALLOWED=NO test || status=1
 done
+exit "$status"

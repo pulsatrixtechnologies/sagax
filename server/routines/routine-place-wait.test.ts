@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { createAskBotAndWait } from "../index-leaves/askBotAndWait.ts";
 import { enterGlobalTurn } from "../turns/global-turn-limit.ts";
 import { RoutineManager, type RoutineManagerOptions } from "./routines.ts";
 
@@ -159,4 +160,62 @@ describe("a routine's run limit and the wait for a place (#10587)", () => {
     expect(h.run().status).toBe("waiting");
     expect(h.run()).not.toHaveProperty("placeWait");
   });
+});
+
+async function parallelParts() {
+  const h = harness();
+  h.manager.runNow(h.create().id);
+  await h.pass(0);
+  const listeners = new Set<(event: object) => void>();
+  Object.assign(h.host.store, { bot: () => ({ id: "bot" }) });
+  Object.assign(h.host, {
+    bus: { subscribe: (fn: (event: object) => void) => { listeners.add(fn); return () => listeners.delete(fn); } },
+    isUnattended: () => true, shouldIgnoreProviderEvent: () => false, startTurn: async () => {},
+  });
+  const ask = createAskBotAndWait(() => h.host);
+  const part = (threadId: string) => {
+    const result = ask("bot", "work", 0, undefined, "run-1", threadId, { timeoutMs: MINUTE, workBudget: true });
+    const current = [...h.host.awaitedAsks].find(entry => entry.threadId === threadId);
+    return {
+      wait: (value: boolean) => current.capacityWait(value),
+      finish: () => {
+        for (const listener of listeners) listener({ type: "turn.completed", threadId, ok: true });
+        return result;
+      },
+    };
+  };
+  return { ...h, part };
+}
+
+it("counts overlapping work once and pauses only while every part waits", async () => {
+  const h = await parallelParts();
+  const a = h.part("a");
+  a.wait(true);
+  await h.pass(6);
+  const b = h.part("b");
+  await h.pass(2);
+  a.wait(false);
+  await h.pass(1);
+  b.wait(true);
+  await h.pass(1);
+  await a.finish();
+  await h.pass(8);
+  expect.soft(h.run().status).toBe("running");
+  b.wait(false);
+  await h.pass(1);
+  await b.finish();
+  expect(h.run().status).toBe("failed");
+  expect(h.interrupted).toEqual(["run-1"]);
+});
+
+it("closes a cancelled run's wait immediately even if its part answers later", async () => {
+  const h = await parallelParts();
+  const a = h.part("a");
+  a.wait(true);
+  await h.pass(7);
+  const stopped = await h.manager.cancelRun(h.run().id);
+  expect.soft(stopped?.placeWait).toEqual({ startedAt: stopped?.startedAt, ms: 7 * MINUTE });
+  await h.pass(3);
+  await a.finish();
+  expect(h.run().placeWait?.ms).toBe(7 * MINUTE);
 });

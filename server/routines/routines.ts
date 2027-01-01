@@ -2199,7 +2199,7 @@ export class RoutineManager {
     run.status = "cancelled";
     if (run.target === "room-goal") run.goalStatus = "stopped";
     run.attention = undefined;
-    run.finishedAt = this.now();
+    this.placeWaits.finish(run);
     if (reason) run.error = reason;
     this.saveLater();
     this.emitRun(run);

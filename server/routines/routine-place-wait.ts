@@ -30,13 +30,24 @@ export class RunPlaceWaits {
     }
     this.open.set(key, holds + 1);
     return () => {
-      const left = this.open.get(key)! - 1;
+      const count = this.open.get(key);
+      if (!count) return; // Cancel already closed this wait.
+      const left = count - 1;
       if (left) { this.open.set(key, left); return; }
       const live = this.runs().find((entry) => entry.id === id && entry.startedAt === startedAt);
       if (live) live.placeWait = { startedAt, ms: this.waited(live, this.now()) };
       this.open.delete(key);
       if (live) this.save();
     };
+  }
+
+  /** Stamp the end and close any open wait at that same instant. */
+  finish(run: RoutineRun): void {
+    run.finishedAt = this.now();
+    if (run.startedAt == null || run.placeWait?.since === undefined) return;
+    const { startedAt } = run;
+    run.placeWait = { startedAt, ms: this.waited(run, run.finishedAt) };
+    this.open.delete(`${run.id}:${startedAt}`);
   }
 
   private waited(run: RoutineRun, now: number): number {

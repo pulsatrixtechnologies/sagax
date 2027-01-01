@@ -2024,7 +2024,6 @@
   "rich.email.senderUnchecked": "{connector} konnte {from} nicht bestätigen. Prüfe das Konto und versuche es erneut.",
   "backup.waitingForWrites": "Warten, bis alle Dateien gespeichert sind…",
   "backup.downloadDestination": "Suche in deinen Downloads nach {filename}.",
-  "chat.turnCause.retiredFreeModel": "OpenCode bietet dieses kostenlose Modell nicht mehr an. Wähle ein Modell für diesen Bot.",
   "botAccess.permission.tool": "{tool} in {service} mit beliebigen Eingaben ausführen",
   "botAccess.permission.configured": "Über {provider} mit der gespeicherten Konfiguration",
   "botAccess.permission.artifact": "Auch bei unbeaufsichtigten Routinen in ArtifactData-Datenbanken schreiben",

@@ -642,6 +642,28 @@ describe("transcript viewport", () => {
     expect(view.current.following).toBe(false);
   });
 
+  it("End follows the growing tail again, unless the key belongs to a control", () => {
+    const view = mount({ messages: rows(30) });
+    view.act(() => press("PageUp"));
+    scroller.scrollTop -= 300;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    const held = scroller.scrollTop;
+    for (const target of [new HTMLTextAreaElement(), new HTMLInputElement(), new FakeElement("div", "menu")]) {
+      view.act(() => press("End", target));
+      expect(view.current.following).toBe(false);
+      expect(scroller.scrollTop).toBe(held);
+    }
+
+    const preventDefault = vi.fn();
+    view.act(() => {
+      for (const listener of keyListeners) listener({ key: "End", preventDefault });
+      scroller.extra += 32;
+    });
+    expect(view.current.following).toBe(true);
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(scroller.scrollTop).toBe(scroller.bottom);
+  });
+
   it("ignores gestures that cannot move the transcript, and a send brings the reader back to the bottom", async () => {
     // a short chat has nothing to scroll: an upward wheel, swipe or key keeps following
     const short = mount({ messages: rows(4) });

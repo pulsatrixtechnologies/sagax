@@ -343,12 +343,22 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     return () => observer.disconnect();
   }, [triggerAutoEarlier]);
 
-  // keyboard is a scroll gesture too (upstream lesson): PageUp/Home/ArrowUp
-  // break follow like an upward wheel; the at-end onScroll check re-arms it.
-  // ArrowUp only counts outside inputs — in the composer it edits, not scrolls.
+  const jumpToLatest = useCallback(() => {
+    setBottomFollow(true);
+    setTranscriptWindow({ key: transcriptKey, start: tailStart, end: null });
+    const pane = scrollRef.current;
+    requestAnimationFrame(() => {
+      if (pane && pane === scrollRef.current && followRef.current) {
+        pane.scrollTo({ top: pane.scrollHeight, behavior: scrollMotion() });
+      }
+    });
+  }, [setBottomFollow, transcriptKey, tailStart]);
+
+  // PageUp, Home and ArrowUp detach like an upward wheel. End resumes follow.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "PageUp" && e.key !== "Home" && e.key !== "ArrowUp") return;
+      if (e.defaultPrevented || !transcriptShown) return;
+      if (e.key !== "End" && e.key !== "PageUp" && e.key !== "Home" && e.key !== "ArrowUp") return;
       // Only a key that scrolls the transcript counts: not while typing, nor
       // inside a menu, listbox, dialog or editable region, where the key
       // moves a selection or the caret.
@@ -360,20 +370,24 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
       ) {
         return;
       }
+      if (e.key === "End") {
+        const pane = scrollRef.current;
+        if (!pane || e.shiftKey || e.isComposing) return;
+        // A split view can have more than one transcript listening.
+        if (target && target !== document.body && !pane.contains(target)) return;
+        if (target instanceof HTMLElement && target.isContentEditable) return;
+        // Native End can land at the old bottom after the reply has grown.
+        // Arm follow now, before the scroll, just like the latest pill.
+        e.preventDefault();
+        jumpToLatest();
+        return;
+      }
       if (canScrollUp()) setBottomFollow(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- canScrollUp reads refs only
-  }, [setBottomFollow]);
-
-  const jumpToLatest = () => {
-    setBottomFollow(true);
-    setTranscriptWindow({ key: transcriptKey, start: tailStart, end: null });
-    requestAnimationFrame(() => {
-      scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: scrollMotion() });
-    });
-  };
+  }, [setBottomFollow, jumpToLatest, transcriptShown]);
 
   useLiveTopicJump(threadId, focusMessage, jumpToLatest);
 

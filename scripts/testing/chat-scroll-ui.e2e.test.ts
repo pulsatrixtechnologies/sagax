@@ -251,6 +251,34 @@ suite("the conversation under the reader's hand", () => {
   });
 
   describe.each(LAYOUTS)("in the %s layout", (layout) => {
+    it("holds Page Up during a reply and follows the growing tail again on End", async () => {
+      await written("prose");
+      const page = await open(layout);
+      try {
+        await send("Continue the report.");
+        const live = page.locator("[data-live-reply]");
+        await live.waitFor({ timeout: 30_000 });
+        const pane = page.locator("[data-transcript-viewport]");
+        await pane.evaluate((el) => { el.tabIndex = 0; el.focus({ preventScroll: true }); });
+        await page.keyboard.press("PageUp");
+        const pill = page.locator("[data-jump-pill]");
+        await pill.waitFor();
+        await page.waitForTimeout(500);
+        const held = await pane.evaluate((el) => [el.scrollTop, el.scrollHeight]);
+        await expect.poll(() => pane.evaluate((el) => el.scrollHeight)).toBeGreaterThan(held[1]!);
+        expect(await pane.evaluate((el) => el.scrollTop)).toBe(held[0]);
+        expect(await live.isVisible()).toBe(true);
+        // Follow must resume on the key itself, before Chrome finishes
+        // scrolling to a position that another line can already have passed.
+        await page.keyboard.press("End");
+        const resumed = await pill.count() === 0;
+        await settled();
+        await expect.poll(() => pane.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(4);
+        expect(resumed).toBe(true);
+        expect(await pill.count()).toBe(0);
+      } finally { await page.close(); }
+    }, 60_000);
+
     it("leaves a reader who takes the bar in the last pixel of the glide", async () => {
       await written("prose");
       const page = await open(layout);

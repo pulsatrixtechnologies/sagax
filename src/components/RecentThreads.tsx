@@ -28,22 +28,29 @@ import { useGroupThreadRowActions } from "./Sidebar.tsx-parts/useGroupThreadRowA
 import { recentThreadsByDay, type AttentionThread } from "./SidebarBotActivity";
 import { SidebarThreadRow, stampClock, threadRecency, useRelativeNow } from "./SidebarThreadRow";
 
-type Row = { bubble?: boolean; task: Task & { queued: boolean }; current: boolean; now: number };
+type Row = { onNavigate?: () => void; bubble?: boolean; task: Task & { queued: boolean }; current: boolean; now: number };
+
+function withNavigation<T>(select: (row: T) => void, onNavigate?: () => void) {
+  return onNavigate ? (row: T) => {
+    onNavigate();
+    select(row);
+  } : select;
+}
 
 /** #9868 (UPS-7-14): a running routine's row in the recents opens the run's
  * journal window (its log, live), the way a notification opens it, never the
  * thread beside the conversation. */
-export function RecentThreadRow({ bot, task, current, now, bubble }: Row & { bot: Bot }) {
+export function RecentThreadRow({ bot, task, current, now, bubble, onNavigate }: Row & { bot: Bot }) {
   const dispatch = useStoreDispatch();
   const actions = useBotThreadRowActions(bot);
   const runId = task.routineRunId;
   return <SidebarThreadRow bubble={bubble} task={task} ownerId={bot.id} ownerBot={bot} current={current} now={stampClock(threadRecency(task), now)} locale={activeLocale()} {...actions}
-    onSelect={runId ? () => openRoutineRun(dispatch, { runId, botId: bot.id }) : actions.onSelect} />;
+    onSelect={runId ? () => openRoutineRun(dispatch, { runId, botId: bot.id }) : withNavigation(actions.onSelect, onNavigate)} />;
 }
 
 /** A room's or a colleague's thread: its own list's row, ending with the
  * room's faces or the colleague's avatar where a bot's ends with its mascot. */
-function RecentGroupThreadRow({ group, task, current, now, bubble }: Row & { group: Group }) {
+function RecentGroupThreadRow({ group, task, current, now, bubble, onNavigate }: Row & { group: Group }) {
   const actions = useGroupThreadRowActions(group);
   const members = useStoreSelector((state) => groupMemberBots(group, state.bots), shallowEqual);
   const viewer = useStoreSelector((state) => viewerActorId(state.config));
@@ -56,17 +63,17 @@ function RecentGroupThreadRow({ group, task, current, now, bubble }: Row & { gro
       {peerInitials !== undefined ? <PersonAvatar avatarUrl={peerAvatar} initials={peerInitials} size={18} /> : <GroupAvatarStack members={members} size={18} picture={group.avatarUrl} />}
     </span>
   ), [group.id, group.avatarUrl, name, peerAvatar, peerInitials, members]);
-  return <SidebarThreadRow bubble={bubble} task={task} ownerId={group.id} groupName={name} ownerMark={mark} current={current} now={stampClock(threadRecency(task), now)} locale={activeLocale()} {...actions} />;
+  return <SidebarThreadRow bubble={bubble} task={task} ownerId={group.id} groupName={name} ownerMark={mark} current={current} now={stampClock(threadRecency(task), now)} locale={activeLocale()} {...actions} onSelect={withNavigation(actions.onSelect, onNavigate)} />;
 }
 
 /** One thread across owners at its owner's own row (the recents, Pinned). */
-export function OwnerThreadRow({ entry, bots, groups, current, now, bubble }: Omit<Row, "task"> & { entry: AttentionThread; bots: Bot[]; groups: Group[] }) {
+export function OwnerThreadRow({ entry, bots, groups, current, now, bubble, onNavigate }: Omit<Row, "task"> & { entry: AttentionThread; bots: Bot[]; groups: Group[] }) {
   if (entry.kind === "bot") {
     const bot = bots.find((candidate) => candidate.id === entry.botId);
-    return bot ? <RecentThreadRow bubble={bubble} bot={bot} task={entry.task} current={current} now={now} /> : null;
+    return bot ? <RecentThreadRow bubble={bubble} onNavigate={onNavigate} bot={bot} task={entry.task} current={current} now={now} /> : null;
   }
   const group = groups.find((candidate) => candidate.id === entry.groupId);
-  return group ? <RecentGroupThreadRow bubble={bubble} group={group} task={entry.task} current={current} now={now} /> : null;
+  return group ? <RecentGroupThreadRow bubble={bubble} onNavigate={onNavigate} group={group} task={entry.task} current={current} now={now} /> : null;
 }
 
 /** The person's thread list choices the recents follow (recentThreadsByDay). */

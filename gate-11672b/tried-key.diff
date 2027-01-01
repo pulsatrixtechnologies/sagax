@@ -1,0 +1,12 @@
+diff --git a/src/components/ModeMenu.tsx b/src/components/ModeMenu.tsx
+index e09232a9780..f8b613f530d 100644
+--- a/src/components/ModeMenu.tsx
++++ b/src/components/ModeMenu.tsx
+@@ -215,6 +215,7 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
+       )}
+       {tipFor && tipAt && typeof document !== "undefined" && createPortal(
+         <div id={tipId} role="tooltip" data-mode-tooltip={tipFor}
++          key={`${tipFor}:${tipAt.side}:${tipAt.x}:${tipAt.top}`}
+           ref={(tip) => {
+             const row = rootRef.current?.querySelector<HTMLElement>(`[data-mode-row="${tipFor}"]`);
+             if (!tip || !row || tip.getBoundingClientRect().left >= 0) return;

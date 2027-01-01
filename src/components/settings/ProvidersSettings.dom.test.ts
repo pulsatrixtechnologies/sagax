@@ -1968,3 +1968,21 @@ it("omits MiniMax account creation in an organization", async () => {
   await page("minimaxcode");
   expect(host.textContent).not.toContain("Add MiniMax account");
 });
+
+it.each(["en", "fr"] as const)("keeps a retry for MiniMax sign-out waiting for the network (%s)", async lang => {
+  setLocale(lang);
+  fixture.instances = [instance("studio", "minimaxCodeAgent", "Studio", {
+    access: "subscription", authentication: { method: "device-code", signOut: true },
+    snapshot: { state: "available", authenticated: false, reason: "MiniMax Code sign-out is pending. Check your network connection and try signing out again." },
+  })];
+  await page("minimaxcode");
+  expect(host.textContent).toContain(lang === "fr" ? "Vérifie ta connexion réseau" : "Check your network");
+  expect(host.querySelector('[data-provider-action="signOut"]')).not.toBeNull();
+  await render();
+  const row = host.querySelector('[data-providers-active] [data-provider="minimaxcode"]');
+  expect(row?.textContent).toContain(lang === "fr" ? "Vérifie ta connexion réseau" : "Check your network");
+  expect(row?.querySelector("[data-provider-summary]")?.classList.contains("line-clamp-2")).toBe(false);
+  expect(row?.querySelector("[data-provider-action]")).toBeNull();
+  await page("minimaxcode");
+  expect(host.querySelector('[data-provider-action="signOut"]')).not.toBeNull();
+});

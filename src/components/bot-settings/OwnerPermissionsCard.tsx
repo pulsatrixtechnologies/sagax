@@ -245,7 +245,7 @@ export function OwnerPermissionsCard({ bot, leading }: { bot: Pick<Bot, "id" | "
                           {t(BEHAVIOR_LABEL[rule.behavior])}
                         </span>
                         <div className="flex items-center gap-0.5">
-                          {!rule.byOther && <button
+                          {!rule.byOther && (!rule.legacy || legacyEntry(rule).startsWith("mcp:")) && <button
                             type="button"
                             aria-label={t("botPanel.rules.edit")}
                             title={t("botPanel.rules.edit")}

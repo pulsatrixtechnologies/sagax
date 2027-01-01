@@ -3649,7 +3649,6 @@
   "rich.email.senderUnchecked": "{connector} 無法驗證 {from}。請檢查帳戶後再試一次。",
   "backup.waitingForWrites": "正在等待檔案儲存完畢…",
   "backup.downloadDestination": "請在下載項目中尋找 {filename}。",
-  "chat.turnCause.retiredFreeModel": "OpenCode 已不再提供此免費模型。請為這個機器人選擇模型。",
   "botAccess.permission.tool": "在 {service} 中使用任意參數執行 {tool}",
   "botAccess.permission.configured": "透過 {provider} 使用已儲存的設定",
   "botAccess.permission.artifact": "寫入 ArtifactData 資料庫，包括無人監督的例行作業",

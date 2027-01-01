@@ -62,6 +62,7 @@ export function providerSummary(group: ProviderGroup, botsThere = false): Provid
     if (group.state === "offline") return { text: t("providers.state.offline"), tone: "warning" };
     return { text: modelsAndUses(group.rows, "computer"), tone: "neutral" };
   }
+  if (group.rows.some(row => row.state === "signOutPending")) return { text: t("engineSetup.minimax.pending"), tone: "warning" };
   if (group.state === "connected") {
     if (group.kind === "server") return { text: modelsAndUses(group.rows, "server"), tone: "neutral" };
     const accounts = group.rows.filter((row) => row.kind === "account" && row.state === "connected").length;

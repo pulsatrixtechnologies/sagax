@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { ENGINE_SIGN_IN_NOTES, MINIMAX_SIGN_IN_FAILED, MINIMAX_UPDATE_REQUIRED } from "../../../shared/engine-sign-in-words.ts";
+import { ENGINE_SIGN_IN_NOTES, MINIMAX_PENDING, MINIMAX_SIGN_IN_FAILED, MINIMAX_UPDATE_REQUIRED } from "../../../shared/engine-sign-in-words.ts";
 import { DeviceAuthController, type DeviceAuthOptions, type DeviceSignIn } from "../device-auth.ts";
 import { codingAgent } from "./coding-agent.ts";
 
@@ -44,9 +44,15 @@ const MINIMAX_DEVICE_SIGN_IN: DeviceSignIn = {
   // Only consulted after a challenge. Another process can already have
   // reset the state, so use the explicit device error, never status alone.
   expired: (_env, output) => /\bexpired_token\b|device (?:authorization|code) (?:has )?expired/i.test(output),
+  pendingSignOut: env => {
+    const root = authDirectory(env);
+    return root && sessionState(root) === "pending" ? MINIMAX_PENDING : undefined;
+  },
   signInState: (env) => {
     const root = authDirectory(env);
-    return root ? sessionState(root) : "unknown";
+    const state = root ? sessionState(root) : "unknown";
+    // Only the logout controller needs to know that revocation can be retried.
+    return state === "pending" ? "signed-in" : state;
   },
   logoutArgs: (env) => {
     const commands = [];
@@ -60,13 +66,14 @@ export class MinimaxDeviceAuthController extends DeviceAuthController {
   constructor(options: DeviceAuthOptions) { super(MINIMAX_DEVICE_SIGN_IN, options); }
 }
 
-function sessionState(path: string): "signed-in" | "signed-out" | "unknown" {
+function sessionState(path: string): "pending" | "signed-in" | "signed-out" | "unknown" {
   try {
     const files = readdirSync(path, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
     const states = files.filter((entry) => entry.name === "auth-state.json");
     if (states.length) {
       const statuses = states.map((entry) => loginStatus(join(entry.parentPath, entry.name)));
-      if (statuses.some(hasSession)) return "signed-in";
+      if (statuses.some(status => status === "authenticated" || status === "refreshing")) return "signed-in";
+      if (statuses.includes("logout_pending")) return "pending";
       return statuses.includes(undefined) ? "unknown" : "signed-out";
     }
     return files.some((entry) => entry.name === "auth.json" || entry.name === "credentials.enc") ? "signed-in" : "signed-out";

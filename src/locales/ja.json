@@ -3766,7 +3766,6 @@
   "rich.email.senderUnchecked": "{connector} で {from} を確認できませんでした。アカウントを確認してもう一度お試しください。",
   "backup.waitingForWrites": "ファイルの保存が終わるのを待っています…",
   "backup.downloadDestination": "ダウンロードで {filename} を確認してください。",
-  "chat.turnCause.retiredFreeModel": "OpenCode ではこの無料モデルの提供が終了しました。このボットのモデルを選んでください。",
   "botAccess.permission.tool": "{service} で任意の入力を使って {tool} を実行",
   "botAccess.permission.configured": "保存した設定で {provider} を経由",
   "botAccess.permission.artifact": "無人のルーチンでも ArtifactData データベースに書き込む",

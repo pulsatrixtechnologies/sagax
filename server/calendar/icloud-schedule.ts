@@ -40,29 +40,53 @@ function timing(event: IcsEvent, zone: string) {
 }
 
 function occurrences(event: IcsEvent, from: number, to: number, zone: string, spend: () => boolean,
-  incomplete: () => void, effective = event, shift = 0) {
+  incomplete: () => void, effective = event, anchor?: number) {
   const props = event.source!.properties;
   const get = (name: string) => props.find(p => p.name === name);
   const local = event.local!;
   const tz = event.allDay ? "UTC" : local.zone;
   const base = local.parts;
-  const { duration, finish } = timing(effective, zone);
+  const { first: replacement, duration, finish } = timing(effective, zone);
   const first = wallToUtc(base, tz);
   if (!Number.isSafeInteger(duration) || duration < 0) { incomplete(); return []; }
 
-  const starts = new Set<number>();
-  if (!event.rrule || event.recurrenceId !== undefined) starts.add(first);
+  // Elapsed time only bounds the search. Apply the move on civil clocks,
+  // including the UTC date axis when the replacement becomes all-day.
+  const shift = anchor === undefined ? 0 : replacement - anchor;
+  let target = effective.allDay ? "UTC" : effective.local!.zone;
+  const civil = (at: number) => wallToUtc({ ...zonedParts(at, tz), second: new Date(at).getUTCSeconds() }, "UTC");
+  let delta = 0;
+  if (anchor !== undefined) {
+    const fields = effective.source!.properties;
+    // A Z suffix encodes an instant, unlike an explicit change of TZID.
+    const zulu = fields.find(p => p.name === "DTSTART")!.value.trim().endsWith("Z");
+    if (zulu) target = tz;
+    // A missing spring hour cannot round-trip through an instant: the moved
+    // occurrence keeps the time the file writes, or else the series' own.
+    const id = parseDateValue(fields.find(p => p.name === "RECURRENCE-ID")!, zone);
+    const day = zonedParts(anchor, tz);
+    // Where midnight is the missing hour, the instant falls on the day before.
+    const own = [0, 1].map(next => ({ ...base, year: day.year, month: day.month, day: day.day + next }))
+      .find(wall => wallToUtc(wall, tz) === anchor);
+    const written = id?.zone === tz && id.wall ? id.wall : own;
+    const source = written ? wallToUtc(written, "UTC") : civil(anchor);
+    // The same instant on both sides moves nothing, however each is written.
+    delta = target === tz && replacement === anchor ? 0
+      : (zulu ? civil(replacement) : wallToUtc(effective.local!.parts, "UTC")) - source;
+  }
+  const starts = new Map<number, number | undefined>();
+  if (!event.rrule || event.recurrenceId !== undefined) starts.set(first, wallToUtc(base, "UTC"));
   else {
     const rule = recurrenceRule(event.rrule);
     const dayZero = Math.floor(wallToUtc(base, "UTC") / DAY);
     const on = rule && dayRule(rule, dayZero);
     const cutoff = rule?.get("UNTIL");
     const until = cutoff ? untilValue(cutoff, event.allDay, tz) : Infinity;
-    if (!on || until === undefined) { incomplete(); starts.add(first); }
+    if (!on || until === undefined) { incomplete(); starts.set(first, wallToUtc(base, "UTC")); }
     else {
       let left = Number(rule?.get("COUNT") ?? Infinity);
       const near = Math.max(dayZero, Math.floor((from - shift - duration) / DAY) - 2);
-      const last = Math.floor(Math.min(to - shift, until) / DAY) + 1;
+      const last = Math.floor(Math.min(to - shift, until) / DAY) + 2;
       // COUNT includes occurrences before the window and before exclusions.
       for (let day = left === Infinity ? near : dayZero; day <= last && left > 0; day++) {
         if (!spend()) { incomplete(); break; }
@@ -70,8 +94,9 @@ function occurrences(event: IcsEvent, from: number, to: number, zone: string, sp
         left--;
         if (day < near) continue;
         const date = new Date(day * DAY);
-        const start = wallToUtc({ ...base, year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() }, tz);
-        if (start <= until) starts.add(start);
+        const wall = { ...base, year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+        const start = wallToUtc(wall, tz);
+        if (start <= until) starts.set(start, anchor === undefined ? undefined : wallToUtc(wall, "UTC"));
       }
     }
   }
@@ -82,13 +107,19 @@ function occurrences(event: IcsEvent, from: number, to: number, zone: string, sp
         if (!spend()) { incomplete(); return []; }
         const at = dateValue({ ...prop, value }, zone);
         if (at === undefined) incomplete();
-        else if (kind === "RDATE") starts.add(at);
+        else if (kind === "RDATE") { if (!starts.has(at)) starts.set(at, undefined); }
         else starts.delete(at);
       }
     }
   }
   if (get("EXRULE")) incomplete();
-  return [...starts].map(original => ({ original, start: original + shift, end: finish(original + shift) }))
+  return [...starts].map(([original, wall]) => {
+    const moved = anchor === undefined ? undefined : (wall ?? civil(original)) + delta;
+    const start = moved === undefined ? original : wallToUtc({
+      ...zonedParts(moved, "UTC"), second: new Date(moved).getUTCSeconds(),
+    }, target);
+    return { original, start, end: finish(start) };
+  })
     .filter(({ start, end }) => start < to && (start >= from || end > from));
 }
 
@@ -117,7 +148,7 @@ export function* scheduleIntervals(text: string, zone: string, timed: [number, n
     const changes = master.recurrenceId === undefined ? ranges.get(master.uid) ?? [] : [];
     changes.sort((a, b) => a.at - b.at);
     for (let i = -1; i < changes.length; i++) {
-      if (i >= 0 && !spend()) { incomplete(); return; }
+      if (i >= 0 && !spend()) { incomplete(); break; }
       const change = changes[i];
       const event = change?.event ?? master;
       if (event.status === "CANCELLED") continue;
@@ -127,7 +158,7 @@ export function* scheduleIntervals(text: string, zone: string, timed: [number, n
       if (change && change.at + shift >= to) continue;
       const unknownZone = !event.allDay && event.source!.properties.some(p =>
         /^(?:DTSTART|DTEND)$/.test(p.name) && !p.value.endsWith("Z") && p.params.TZID && !knownZone(p.params.TZID));
-      for (const { original, start, end } of occurrences(master, from, to, zone, spend, incomplete, event, shift)) {
+      for (const { original, start, end } of occurrences(master, from, to, zone, spend, incomplete, event, change?.at)) {
         if (original >= upper || (change && original <= change.at)) continue;
         if (master.recurrenceId === undefined && replaced.get(master.uid)?.has(original)) continue;
         yield { event, unknownZone, start, end };

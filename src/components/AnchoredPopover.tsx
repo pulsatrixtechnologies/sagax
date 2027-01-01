@@ -119,9 +119,12 @@ export function AnchoredPopover({
       const box = node.getBoundingClientRect();
       // Layout size, not the box: the opening pop scales the menu for a
       // moment. The box stands in where there is no layout (tests).
+      // Client rectangles and viewport bounds include CSS zoom. Layout
+      // dimensions and the offsets we write back are in local CSS pixels.
+      const zoom = node.currentCSSZoom ?? 1;
       const result = placeAnchored({
         anchor: anchor.getBoundingClientRect(),
-        size: { width: node.offsetWidth || box.width, height: node.offsetHeight || box.height },
+        size: { width: node.offsetWidth * zoom || box.width, height: node.offsetHeight * zoom || box.height },
         viewport: { width: window.innerWidth, height: Math.min(window.innerHeight, floor?.(anchor) ?? window.innerHeight) },
         align,
         side,
@@ -131,11 +134,12 @@ export function AnchoredPopover({
       // In place, the window's coordinates from the positioned parent's padding box.
       const parent = inPlace ? node.offsetParent ?? node.parentElement : null;
       const origin = parent?.getBoundingClientRect();
-      const top = origin ? origin.top + parent!.clientTop : 0;
-      const left = origin ? origin.left + parent!.clientLeft : 0;
-      node.style.top = `${Math.round(result.top - top)}px`;
-      node.style.left = `${Math.round(result.left - left)}px`;
-      node.style.maxHeight = `${Math.floor(maxHeight ? Math.min(maxHeight, result.maxHeight) : result.maxHeight)}px`;
+      const top = origin ? origin.top + parent!.clientTop * zoom : 0;
+      const left = origin ? origin.left + parent!.clientLeft * zoom : 0;
+      node.style.top = `${Math.round((result.top - top) / zoom)}px`;
+      node.style.left = `${Math.round((result.left - left) / zoom)}px`;
+      const available = result.maxHeight / zoom;
+      node.style.maxHeight = `${Math.floor(maxHeight ? Math.min(maxHeight, available) : available)}px`;
       node.dataset.side = result.side;
     };
     place();

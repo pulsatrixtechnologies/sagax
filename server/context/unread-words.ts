@@ -91,15 +91,15 @@ export class UnreadWords {
   }
 
   /** `acted`: the event shows the engine working on the prompt. */
-  onEvent(event: RuntimeEvent, acted: boolean): void {
+  onEvent(event: RuntimeEvent, acted: boolean): Set<string> | undefined {
     const turn = this.turns.get(event.threadId);
     if (!turn?.dispatched || event.providerInstanceId !== turn.instanceId) return;
     if (turn.turnId && event.turnId && event.turnId !== turn.turnId) return;
     if (acted) turn.acted = true;
-    if (event.type === "turn.completed") this.end(event.threadId);
+    if (event.type === "turn.completed") return this.end(event.threadId);
   }
 
-  private end(threadId: string): void {
+  private end(threadId: string): Set<string> | undefined {
     const turn = this.turns.get(threadId);
     if (!turn) return;
     this.turns.delete(threadId);
@@ -113,5 +113,7 @@ export class UnreadWords {
     }
     if (unread.size > 0) this.unread.set(threadId, unread);
     else this.unread.delete(threadId);
+    // A resumed session must settle the same words on an engine failure.
+    if (settled && !turn.acted && !turn.stopped) return turn.carried;
   }
 }

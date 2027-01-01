@@ -840,6 +840,29 @@ it.each([["no session record", "2.1.232"], ["a session record", "2.1.270"]] as c
   expect(f.prompt(f.turns().at(-1))).not.toMatch(/FIRST_WORDS|SECOND_WORDS/);
 }, { env: { FAKE_CLAUDE_VERSION: version } }), hostTimeout(90_000));
 
+it.each(["2.1.232", "2.1.270"])("Stop during the second turn withdraws both messages (#11640, %s)", version => fixture(async (f) => {
+  await warmUp(f);
+  const held = f.gate("engine-read");
+  await f.restart(() => {}, "SIGTERM", { FAKE_CLAUDE_HOLD_VERSION: held });
+  f.plan[f.chief.id] = { readyFile: f.gate("ready"), gateFile: f.gate("second"), reply: "Never shown" };
+  try {
+    await f.send("FIRST_WORDS make it UTF-8");
+    expect(await f.send("SECOND_WORDS add a header row")).toMatchObject({ queued: true, preempting: true });
+  } finally {
+    f.open(held);
+  }
+  await expect.poll(() => existsSync(f.gate("ready")), { timeout: hostTimeout(15_000) }).toBe(true);
+  expect(f.consumed()).toBe(2);
+  await f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread });
+  await f.idle();
+  f.open(f.gate("second"));
+  f.plan[f.chief.id] = { reply: "Done" };
+  await f.send("THIRD_WORDS and now?");
+  await f.wait();
+  const next = f.prompt(f.turns().at(-1));
+  expect([count(next, "FIRST_WORDS"), count(next, "SECOND_WORDS"), count(next, "THIRD_WORDS")]).toEqual([0, 0, 1]);
+}, { env: { FAKE_CLAUDE_VERSION: version } }), hostTimeout(90_000));
+
 // Stop withdraws both: neither comes back with what the person says next.
 it("gives back nothing of two messages in a row once the person pressed Stop (#11607)", () => fixture(async (f) => {
   await warmUp(f);

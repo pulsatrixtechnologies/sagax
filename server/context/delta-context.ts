@@ -414,9 +414,13 @@ export class Handoffs {
 
   /** The person pressed Stop: what they sent into this turn is withdrawn. */
   stoppedByPerson(threadId: string): void {
-    this.unread.stoppedByPerson(threadId);
     const pending = this.pending.get(threadId);
-    if (pending) pending.stopped = true;
+    if (pending && !pending.stopped) {
+      pending.stopped = true;
+      // Capture earlier cut turns before Stop clears their unread ids.
+      pending.own = [...pending.own, ...this.unread.of(threadId).keys()];
+    }
+    this.unread.stoppedByPerson(threadId);
   }
 
   /** The server cuts the turn without the person asking it to stop. */
@@ -434,7 +438,7 @@ export class Handoffs {
   }
 
   onEvent(event: RuntimeEvent): void {
-    this.unread.onEvent(event, actedOn(event) || (event.type === "turn.completed" && event.ok && event.stopReason !== "cancelled"));
+    const failedWords = this.unread.onEvent(event, actedOn(event) || (event.type === "turn.completed" && event.ok && event.stopReason !== "cancelled"));
     const pending = this.pending.get(event.threadId);
     if (!pending?.dispatched || event.providerInstanceId !== pending.instanceId) return;
     if (pending.turnId && event.turnId && event.turnId !== pending.turnId) return;
@@ -471,6 +475,9 @@ export class Handoffs {
     this.pending.delete(event.threadId);
     const turnId = event.turnId ?? pending.turnId;
     if (pending.accepted) this.add(event.threadId, pending, [...(turnId ? this.store.replies(event.threadId, turnId) : []), ...pending.confirmed, ...pending.authored]);
+    // Failure settles the person's words only, never external results or
+    // unconfirmed steers. A server cut leaves the words for the next turn.
+    if (failedWords && !pending.accepted && !pending.replaced) this.add(event.threadId, pending, [...failedWords]);
     this.settle(event.threadId, pending);
   }
 

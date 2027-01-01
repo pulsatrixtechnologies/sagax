@@ -1,5 +1,6 @@
 // #1388 wave 4 step 3: startTurn runtime (leaf phase modules re-exported).
 // Never imports server/index.ts.
+import { enterGlobalTurn } from "./global-turn-limit.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import { createTurnState } from "./start-turn-state.ts";
 import { createFinishStartTurn } from "./start-turn-finish.ts";
@@ -49,6 +50,16 @@ export function createStartTurn(host: StartTurnHost) {
     void (async () => {
     state.warmOk = false;
     try {
+      if (!state.warmOnly && host.getLeafHost) {
+        const current = () => host.directTurnClaimIsCurrent(state.bot.id, state.dispatchClaimId, state.threadId);
+        const slot = enterGlobalTurn(host.getLeafHost(), state.threadId, state.dispatchClaimId, current);
+        const release = typeof slot === "function" ? slot : await slot;
+        if (!release || !current()) {
+          release?.();
+          throw new host.DirectTurnSetupCancelled("Stopped before turn setup");
+        }
+        host.watchdog.holdCapacity(state.threadId, release);
+      }
       // Setup can finish maintenance or an aborted warm without dispatch.
       const setup = await setupStartTurn(state);
       if (setup?.kind === "return") return;

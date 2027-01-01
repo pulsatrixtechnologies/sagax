@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { admit } from "../admission.ts";
 import { createDrainQueuedSends } from "../index-leaves/drainQueuedSends.ts";
-import { createEndSandboxWakeRows, createEndSandboxWakeRowsLeftOpen, createNoteSandboxClusterWait, SANDBOX_WAKE_REFRESH_MS } from "../index-leaves/noteSandboxClusterWait.ts";
+import { showCapacityWait, createEndSandboxWakeRows, createEndSandboxWakeRowsLeftOpen, createNoteSandboxClusterWait, SANDBOX_WAKE_REFRESH_MS } from "../index-leaves/noteSandboxClusterWait.ts";
 import { createRevokeAllInternalCapabilities } from "../index-leaves/revokeAllInternalCapabilities.ts";
 import { createRevokeEarlierTurnCapabilities } from "../index-leaves/revokeEarlierTurnCapabilities.ts";
 import { createRevokeInternalCapabilityGeneration } from "../index-leaves/revokeInternalCapabilityGeneration.ts";
@@ -306,6 +306,26 @@ function waitingConversation(messages: Message[], rowsFile: string) {
 const wakeRows = (messages: Message[]) => messages.filter((message) => message.tool?.name === SANDBOX_WAKE_NOTICE).map((message) => message.tool!.sandboxWake!);
 
 describe("#3296 a wait row never outlives its turn (D-20261130-041: interrupted leaves the chat)", () => {
+  it("clears a capacity wait after restart without an old release erasing a replacement", () => {
+    const messages: Message[] = [];
+    const file = join(dir, "capacity.json");
+    const server = waitingConversation(messages, file);
+    server.host.watchdog = { setWaitingOnComputer: vi.fn() };
+    showCapacityWait(server.host, "thread", "first");
+    expect(wakeRows(messages)).toMatchObject([{ waitingFor: "capacity" }]);
+    const restarted = waitingConversation(messages, file);
+    expect(restarted.startAgain()).toBe(1);
+    expect(wakeRows(messages)).toEqual([]);
+    restarted.host.watchdog = { setWaitingOnComputer: vi.fn() };
+    const release = showCapacityWait(restarted.host, "thread", "second");
+    restarted.host.endSandboxWakeRows({ threadId: "thread" });
+    const next = showCapacityWait(restarted.host, "thread", "third");
+    release();
+    expect(wakeRows(messages)).toHaveLength(1);
+    next();
+    expect(wakeRows(messages)).toEqual([]);
+  });
+
   it("4. the person stops the turn during the wait: the row leaves the conversation", () => {
     const messages: Message[] = [];
     const server = waitingConversation(messages, join(dir, "open.json"));

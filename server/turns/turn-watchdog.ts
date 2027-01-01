@@ -36,6 +36,7 @@ import { sampleProcessTree, type ProcessSample } from "../drivers/acp/quiet-stat
 import { redactSecretsInText } from "../../shared/redact.ts";
 
 export interface WatchedTurn {
+  releaseCapacity?: () => void;
   threadId: string;
   botId: string;
   startedAt: number;
@@ -233,6 +234,7 @@ export class TurnWatchdog {
   stop(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    for (const turn of this.turns.values()) turn.releaseCapacity?.();
     this.turns.clear();
     this.unheldSince.clear();
   }
@@ -240,6 +242,7 @@ export class TurnWatchdog {
   /** A turn was admitted on this thread. */
   watch(threadId: string, botId: string): void {
     const at = this.now();
+    this.settle(threadId);
     this.turns.set(threadId, { threadId, botId, startedAt: at, lastEventAt: at, openRequests: new Set(), anonymousWaits: 0, waitingOnHuman: false, waitingOnComputer: false,
       runningTools: new Set(), toolStartedAt: new Map(), toolCommand: new Map() });
   }
@@ -316,7 +319,16 @@ export class TurnWatchdog {
 
   /** The turn settled normally — stop watching it. */
   settle(threadId: string): void {
+    const turn = this.turns.get(threadId);
     this.turns.delete(threadId);
+    turn?.releaseCapacity?.();
+  }
+
+  /** A direct dispatch acknowledges launch before provider completion. */
+  holdCapacity(threadId: string, release: () => void): void {
+    const turn = this.turns.get(threadId);
+    if (turn) turn.releaseCapacity = release;
+    else release();
   }
 
   /** A Stop that discards the turn's later events leaves no way for a tool or
@@ -357,7 +369,7 @@ export class TurnWatchdog {
       if (limit === null) continue;
       if (limit.reason === "silent" && at - turn.lastEventAt >= this.opts.stallMs) this.readCommandCpu(turn);
       if (at - turn.lastEventAt < limit.ms) continue;
-      this.turns.delete(turn.threadId);
+      this.settle(turn.threadId);
       this.opts.onStall(turn, limit.ms, limit.reason);
     }
     this.freeUnheld(at, sleptMs);

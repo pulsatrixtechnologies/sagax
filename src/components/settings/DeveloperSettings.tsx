@@ -22,6 +22,8 @@ import { ModelsDeveloperCards } from "../EnginesSettings";
 import { ClaudeCodeRows } from "../ClaudeCodeSwitches";
 import { setDevPodsEnabled, useDevPodPrefs } from "../dev-pods/prefs";
 import { McpCallTimeoutSettings } from "../McpCallTimeoutSettings";
+import { GlobalTurnLimitSettings } from "./GlobalTurnLimitSettings";
+import { SettingsChoiceBlocks } from "./SettingsChoiceBlocks";
 import { RoomTurnTimeoutSettings } from "../RoomTurnTimeoutSettings";
 import { CompactRow, DescribedRow, SettingsGroup, Switch } from "../SettingsPrimitives";
 import { ThreadCleanupSettings } from "../ThreadCleanupSettings";
@@ -82,8 +84,11 @@ export function DeveloperSettings({ remoteActive }: { remoteActive: boolean }) {
       {editConfig && (
         <div data-settings-card="developer.bots">
           <SettingsGroup title={t("settings.developer.bots")} groupId="developerBots">
-            <RoomTurnTimeoutSettings />
-            <McpCallTimeoutSettings />
+            <SettingsChoiceBlocks zoneId="serverTurnLimits" items={{
+              global: !organization || organization.viewerRole === "admin" ? <GlobalTurnLimitSettings /> : null,
+              room: <RoomTurnTimeoutSettings />,
+              mcp: <McpCallTimeoutSettings />,
+            }} />
           </SettingsGroup>
         </div>
       )}

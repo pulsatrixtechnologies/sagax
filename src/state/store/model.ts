@@ -931,7 +931,7 @@ export interface ConfigStatus {
       computer?: "cloud" | "vm" | "local" | "browser" | "off" | null;
     };
   };
-  threads?: { maxConcurrentPerBot: number; maxParallelPerPerson?: number; eventLogMaxBytes?: number; eventLogRetentionDays?: number };
+  threads?: { maxConcurrentPerBot: number; maxGlobalTurns?: number; maxParallelPerPerson?: number; eventLogMaxBytes?: number; eventLogRetentionDays?: number };
   automaticRecovery?: { enabled: boolean; backup?: ModelSelection };
   /** Prompt-cache keep-warm for idle Claude threads. Absent from older servers; on unless disabled. */
   cacheKeepWarm?: { enabled: boolean; windowMinutes: number };

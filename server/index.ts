@@ -17610,7 +17610,7 @@ async function startTurn(
   text: string,
   opts?: StartTurnOptions,
 ) {
-  return (startTurnRunner as typeof startTurnRunner)(botId, text, opts);
+  return startTurnRunner(botId, text, opts);
 }
 
 // ── routines: persisted definitions → detached bot tasks ───────────────
@@ -25634,7 +25634,7 @@ function runRoutes(...args: any[]) {
 /** #1388 wave 4 step 2: test capability mint and /api/internal/* harness block. */
 
 const runGroupMemberTurnRunner = buildRunGroupMemberTurnRunner({
-  createRunGroupMemberTurn, followUpPreference, summaryModelFor, RoomTurnDeadline, roomMemberContexts, broadcast,
+  getLeafHost, createRunGroupMemberTurn, followUpPreference, summaryModelFor, RoomTurnDeadline, roomMemberContexts, broadcast,
   publicGroupState, briefCrossingLabel, languageOfPerson, joinPerson, claimRecallCrossings, roomTurnEnd,
   destinationForBot, withClaimsFlag, groupMemorySystemPrompt, unavailableCommandError, forgetTurnReach,
   memberTurnSelection, roomRosterLine, roomPeopleOf, roomPeerRosterSystemPrompt, roomTurnTimeoutMessage,
@@ -25703,7 +25703,7 @@ const runGroupMemberTurnRunner = buildRunGroupMemberTurnRunner({
 });
 
 const startTurnRunner = createStartTurn({
-  followUpPreference,
+  getLeafHost, followUpPreference,
   summaryModelFor,
   AUTO_COMPUTER_RULES,
   forgetThreadEngineSessions,

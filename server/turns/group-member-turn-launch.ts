@@ -4,6 +4,7 @@
 import { LOCAL_VM_STARTING } from "../computer/auto-vm-claims.ts";
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
 import type { GroupMemberTurnCtx } from "./group-member-turn-ctx.ts";
+import { enterGlobalTurn } from "./global-turn-limit.ts";
 import { createFinishGroupMemberTurn } from "./group-member-turn-finish.ts";
 import { createPrepareRoomMemberTools, createClaimRoomMemberTurn } from "./group-member-turn-launch-tools.ts";
 import { createMountRoomMemberTurn } from "./group-member-turn-launch-mount.ts";
@@ -44,6 +45,7 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
     ctx.roomHandoffSourceSucceeded = false;
     ctx.roomHandoffSourceStalled = false;
     ctx.roomClaimFailure = undefined;
+    let release: (() => void) | undefined;
     bindRoomLease(ctx);
     try {
       tools.prepareRoomImages(ctx);
@@ -68,6 +70,13 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
       if (perspicaxArgs) tools.applyPerspicax(ctx, await host.perspicaxTurnIntegration(perspicaxArgs));
       const claimed = claimRoomMemberTurn(ctx);
       if (claimed !== undefined) return claimed;
+      if (host.getLeafHost) {
+        const current = () => !ctx.isCancelled?.() && host.groupSpeakers.get(ctx.threadId) === ctx.roomSpeaker &&
+          host.activeInternalGenerationByThread.get(ctx.threadId) === ctx.internalGeneration;
+        const slot = enterGlobalTurn(host.getLeafHost(), ctx.threadId, ctx.internalGeneration, current);
+        release = typeof slot === "function" ? slot : await slot;
+        if (!release || !current()) return false;
+      }
       if (ctx.roomNeedsBrowser) {
         const browser = await host.browserIntegration(ctx.readyBot.id, ctx.readyBot.browserProfile, { threadId: ctx.threadId, generation: ctx.internalGeneration });
         if (browser) ctx.integrations.browser = browser.integration;
@@ -230,6 +239,9 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
       const preDispatch = guardRoomMemberDispatch(ctx);
       if (preDispatch !== undefined) return preDispatch;
       const outcome = await beginRoomMemberOutcome(ctx);
+      // Let the next speaker (even a re-ask on this thread) take the slot.
+      release?.();
+      release = undefined;
       const settled = settleRoomMemberTurn(ctx, outcome);
       if (settled !== undefined) return settled;
       {
@@ -372,6 +384,7 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
     } catch (error) {
       return finishCatch(ctx, error);
     } finally {
+      release?.();
       finishFinally(ctx);
     }
     return true;

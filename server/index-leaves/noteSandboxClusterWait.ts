@@ -175,3 +175,21 @@ function settleLeftOpen(host: Host): number {
   if (file && rows.length) saveOpenRows(host);
   return ended;
 }
+
+/** Share the live row and crash cleanup with other waits during setup. */
+export function showCapacityWait(host: Host, threadId: string, generation: string): () => void {
+  const line = { waitingFor: "capacity" as const, since: Date.now() };
+  const message = host.store.appendMessage(threadId, {
+    role: "bot", kind: "activity", tool: { name: host.SANDBOX_WAKE_NOTICE, ok: true, sandboxWake: line },
+  });
+  host.sandboxWakeNoted.set(threadId, { generation, messageId: message.id, line });
+  saveOpenRows(host);
+  host.watchdog.setWaitingOnComputer(threadId, true);
+  return () => {
+    if (host.sandboxWakeNoted.get(threadId)?.messageId !== message.id) return;
+    host.watchdog.setWaitingOnComputer(threadId, false);
+    host.sandboxWakeNoted.delete(threadId);
+    host.store.removeMessage(threadId, message.id);
+    saveOpenRows(host);
+  };
+}

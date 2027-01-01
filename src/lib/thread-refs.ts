@@ -316,6 +316,12 @@ function linkLabels(text: string) {
   const labels = new Map<number, number>();
   for (let i = 0; i < text.length; i++) {
     if (text[i] === "\\") i++;
+    else if (text[i] === "`") {
+      let end = i + 1;
+      while (text[end] === "`") end++;
+      const close = text.indexOf(text.slice(i, end), end);
+      i = (close === -1 ? end : close + end - i) - 1;
+    }
     else if (text[i] === "[") starts.push(i);
     else if (text[i] === "]") {
       const start = starts.pop();

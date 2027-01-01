@@ -322,6 +322,17 @@ describe("edge cases of a web address pasted over selected words", () => {
 
   // The bubble reads a backtick that never closes as code to the end of the
   // message: a link written after it would show its Markdown.
+  // words main links, and a backslash that would leave the Markdown as typed
+  it.each([["voir page:12", "page"], ["Chapter:3 is done", "Chapter"], ["ratio a:1", "a"], ["Done.Then we left", "Then"], ["C:\\\\docs now", "docs"]])(
+    "links the word of %s", (text, word) => {
+      const at = text.indexOf(word);
+      expect(pasteLinkEdit(text, at, at + word.length, NEW)?.insert).toBe(`[${word}](${NEW})`);
+    });
+  it.each([["open C:\\docs now", "docs"], ["a \\word", "word"], ["see my_host:8000/path", "my"]])("keeps the native paste in %s", (text, word) => {
+    const at = text.indexOf(word);
+    expect(pasteLinkEdit(text, at, at + word.length, NEW)).toBeNull();
+  });
+
   it("writes no link after a lone backtick, where the bubble draws none", () => {
     expect(pasted("a ` then «docs» today")).toBeNull();
     const drawn = (text: string) => splitThreadRefsForDisplay(text, []).some((span) => span.href);

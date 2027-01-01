@@ -7,7 +7,7 @@ import { splitThreadLinkMarkdown } from "./thread-refs";
 export interface PasteLinkEdit { from: number; to: number; insert: string }
 
 const SITE = String.raw`(?:[\p{L}\d_-]{1,63}\.){1,8}\p{L}{2,63}(?![\p{L}\d-])`;
-const HOST = String.raw`${SITE}|\[[a-f\d.]*:[a-f\d.:]+\]|\b(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|[a-z_][a-z\d_-]{0,62}(?=:\d{1,5}\b))\b`;
+const HOST = String.raw`${SITE}|\[[a-f\d.]*:[a-f\d.:]+\]|\b(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|[a-z_][a-z\d_-]{0,62}(?=:(?:\d{4,5}|80|443)\b|:\d{2,5}[/?#]))\b`;
 /** An address in typed text: with a scheme, with www., an email, or a site,
  * localhost or an IP address, with or without a port and a path. */
 const TYPED_ADDRESS = new RegExp(
@@ -50,6 +50,8 @@ export function pasteLinkEdit(text: string, start: number, end: number, pasted: 
   if (text.length > 65_536) return null;
   const markdown = linkFromPaste(text.slice(start, end), pasted, "chat");
   if (!markdown || text[start - 1] === "!") return null;
+  // an escaped bracket opens no link: odd run of backslashes before it
+  if (/(?<!\\)(?:\\\\)*\\$/.test(text.slice(0, start))) return null;
   const markup = markupAt(text, fromMarkdown(text), start, end);
   if (markup && !markup.link) return null;
   const relink = (from: number, tail: number, to: number): PasteLinkEdit | null => {
@@ -71,7 +73,7 @@ export function pasteLinkEdit(text: string, start: number, end: number, pasted: 
     for (const address of span.raw.matchAll(TYPED_ADDRESS)) {
       // A single period before a capitalized word can join sentences
       // without a space. Keep domains with paths, ports or more dots intact.
-      if (/^\p{Ll}+\.\p{Lu}\p{Ll}+$/u.test(address[0])) continue;
+      if (/^\p{L}\p{Ll}*\.\p{Lu}\p{Ll}+$/u.test(address[0])) continue;
       const first = from + address.index;
       const last = first + address[0].length;
       if (first < end && last > start && (start > first || end < last)) return null;

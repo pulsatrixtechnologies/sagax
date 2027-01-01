@@ -319,9 +319,7 @@ export function ChatViewShell(m: Record<string, any>) {
       {/* Reading scrollback — one tap back to the end, streaming or not.
           Hidden only while a phone page covers the chat; desktop keeps it
           in the side pane. */}
-      {!following && !pageCover && (
-        <JumpToLatestPill onClick={jumpToLatest} bottom={dockClearance + 16} scrollRef={scrollRef} />
-      )}
+      <JumpToLatestPill key={bot.threadId} shown={!following && !pageCover} onClick={jumpToLatest} bottom={dockClearance + 16} scrollRef={scrollRef} />
 
       {runCard && railFits && (
         <div

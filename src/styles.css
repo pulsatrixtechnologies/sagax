@@ -480,6 +480,14 @@
   /* menus and popovers (MenuMotion.tsx): in at `fast`, out at `instant` */
   --animate-pop-in: pop-in var(--transition-duration-fast) var(--ease-out-quint);
   --animate-pop-out: pop-out var(--transition-duration-instant) var(--ease-exit) forwards;
+  /* "Jump to latest" (JumpToLatestPill.tsx): rises into place, sinks as it leaves */
+  --animate-jump-pill-in: jump-pill-in var(--transition-duration-ui) var(--ease-out-quint);
+  --animate-jump-pill-out: jump-pill-out var(--transition-duration-micro) var(--ease-exit) forwards;
+  /* dictation (ComposerControls.tsx DictationChip): the circle opens into the
+     capsule, each leg of its light spring on `ease-spring-out`; the stop square
+     grows in it and the time and the levels fade in */
+  --animate-dictation-open: dictation-open var(--transition-duration-enter) var(--ease-spring-out);
+  --animate-dictation-glyph: dictation-glyph var(--transition-duration-ui) var(--ease-out-quint);
   --animate-caret: caret-blink 1s step-end infinite;
   --animate-msg-in: msg-in var(--transition-duration-ui) var(--ease-out-quint);
   --animate-call-dock-in: call-dock-in var(--transition-duration-ui) var(--ease-out-quint);
@@ -4505,6 +4513,31 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   from { transform: none; opacity: 1; }
   to { transform: scale(0.98); opacity: 0; }
 }
+@keyframes jump-pill-in {
+  from { transform: translateY(6px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes jump-pill-out {
+  from { transform: none; opacity: 1; }
+  to { transform: translateY(6px); opacity: 0; }
+}
+/* From a circle as wide as the capsule is tall (28px) at its end, where the
+   mic was, to the whole capsule. The start edge travels and the end edge holds:
+   the clip gives back what the move takes, so no width changes and the draft
+   beside it never wraps again on the way. `--dictation-side` is the writing
+   direction (ComposerControls.tsx). */
+@keyframes dictation-open {
+  from {
+    transform: translateX(calc(var(--dictation-side, 1) * (100% - 28px)));
+    clip-path: inset(0 calc((1 + var(--dictation-side, 1)) / 2 * (100% - 28px)) 0 calc((1 - var(--dictation-side, 1)) / 2 * (100% - 28px)) round 14px);
+  }
+  62% { transform: translateX(calc(var(--dictation-side, 1) * -3px)); clip-path: inset(0 0 0 0 round 14px); }
+  to { transform: none; clip-path: inset(0 0 0 0 round 14px); }
+}
+@keyframes dictation-glyph {
+  from { transform: scale(0.5); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
 /* A pinned record card's scrolling pane (RecordCard.tsx Pane): a partial row
    shows only under a real 16px fade at an edge, and only while there is more
    in that direction; rows snap softly, so a rest lands on a row boundary. */
@@ -4577,10 +4610,10 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 @keyframes motion-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes motion-fade-out { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  :is(.animate-pop-in, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
+  :is(.animate-pop-in, .animate-jump-pill-in, .animate-dictation-open, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
     animation: motion-fade-in var(--transition-duration-fade) linear both !important;
   }
-  :is(.animate-pop-out, .animate-panel-out, .animate-card-fade-out, .hover-card-out) {
+  :is(.animate-pop-out, .animate-jump-pill-out, .animate-panel-out, .animate-card-fade-out, .hover-card-out) {
     animation: motion-fade-out var(--transition-duration-fade) linear forwards !important;
   }
   :is([data-dialog-layer], [data-dialog-layer] [role="dialog"], [data-dialog-layer] [role="alertdialog"]) {
@@ -5054,7 +5087,7 @@ html[data-morph]::view-transition-new(.morph-resting) {
   .sidebar-working-text { display: inline; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .animate-caret, .animate-msg-in, .animate-shimmer, .animate-pop-in, .animate-pop-out, .animate-call-dock-in, .animate-card-fade-in, .animate-card-fade-out { animation: none; }
+  .animate-caret, .animate-msg-in, .animate-shimmer, .animate-pop-in, .animate-pop-out, .animate-jump-pill-in, .animate-jump-pill-out, .animate-dictation-open, .animate-dictation-glyph, .animate-call-dock-in, .animate-card-fade-in, .animate-card-fade-out { animation: none; }
   .animate-status-pulse { animation: none; opacity: 0.6; }
   .thinking-sheen { display: none; }
   .thinking-shimmer { color: var(--color-ink-secondary); }
@@ -5146,10 +5179,10 @@ html[data-animations-paused] *::after {
   transition: none !important;
 }
 /* The in-app switch keeps the short fades of reduced motion (above). */
-:root[data-reduced-motion="true"] :is(.animate-pop-in, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
+:root[data-reduced-motion="true"] :is(.animate-pop-in, .animate-jump-pill-in, .animate-dictation-open, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
   animation: motion-fade-in var(--transition-duration-fade) linear both !important;
 }
-:root[data-reduced-motion="true"] :is(.animate-pop-out, .animate-panel-out, .animate-card-fade-out, .hover-card-out) {
+:root[data-reduced-motion="true"] :is(.animate-pop-out, .animate-jump-pill-out, .animate-panel-out, .animate-card-fade-out, .hover-card-out) {
   animation: motion-fade-out var(--transition-duration-fade) linear forwards !important;
 }
 :root[data-reduced-motion="true"] :is([data-dialog-layer], [data-dialog-layer] [role="dialog"], [data-dialog-layer] [role="alertdialog"]) {

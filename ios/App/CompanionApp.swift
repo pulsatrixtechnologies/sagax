@@ -35,7 +35,9 @@ struct CompanionApp: App {
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-            if ProviderSetupPreview.requested {
+            if let screen = RepairPreview.requested {
+                RepairPreview(screen: screen).environmentObject(session).themeRoot()
+            } else if ProviderSetupPreview.requested {
                 // The CI screenshot. Skip pairing and the event stream.
                 ProviderSetupPreview()
             } else {

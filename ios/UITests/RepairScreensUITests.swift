@@ -34,4 +34,18 @@ final class RepairScreensUITests: XCTestCase {
             capture(name)
         }
     }
+
+    @MainActor
+    func testPendingDeletionNotice() {
+        play("deletion") { app, name in
+            let alert = app.alerts.firstMatch
+            XCTAssertTrue(alert.staticTexts["Compte supprimé"].waitForExistence(timeout: 30))
+            XCTAssertTrue(alert.staticTexts.matching(NSPredicate(
+                format: "label CONTAINS %@", "se terminera automatiquement dans quelques minutes"
+            )).firstMatch.exists)
+            capture(name)
+            alert.buttons["OK"].tap()
+            XCTAssertTrue(alert.waitForNonExistence(timeout: 15))
+        }
+    }
 }

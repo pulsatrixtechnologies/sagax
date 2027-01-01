@@ -123,8 +123,12 @@ export function knownZone(tzid: string): string | undefined {
     knownZones.set(clean, clean);
     return clean;
   } catch {
-    knownZones.set(clean, undefined);
-    return undefined;
+    // Calendar vendors prefix IANA names with a domain and a version.
+    // Keep multi-part names intact, without accepting arbitrary city aliases.
+    const suffix = clean.match(/\/(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific|Etc)\/[A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)?$/)?.[0];
+    const zone = suffix ? knownZone(suffix.slice(1)) : undefined;
+    knownZones.set(clean, zone);
+    return zone;
   }
 }
 

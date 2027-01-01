@@ -127,6 +127,9 @@ export function UiCustomizeContextMenu() {
     const openAt = (left: number, top: number, node: Element | null, opener?: HTMLElement): boolean => {
       const target = targetFor(node);
       if (!target) return false;
+      // The keyboard event points into the command. Keep its text readable
+      // beneath the open disclosure by starting the popup below the row.
+      if (opener?.closest("details[open]")) top = opener.getBoundingClientRect().bottom + 4;
       setMenu({ left, top, target, dialog: node?.closest("dialog"), opener });
       return true;
     };
@@ -214,6 +217,9 @@ export function UiCustomizeContextMenu() {
       }, LONG_PRESS_MS);
     };
 
+    // A tap need not fire contextmenu. A key starts a separate gesture.
+    const onKeyDown = () => { pressOnSelection = null; };
+
     const onPointerEnd = () => {
       cancelPress();
       if (pressOpened) liftUntil.current = Date.now() + SAME_GESTURE_MS;
@@ -243,6 +249,7 @@ export function UiCustomizeContextMenu() {
     document.addEventListener("contextmenu", onContextMenuCapture, true);
     document.addEventListener("contextmenu", onContextMenu);
     document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("pointermove", onPointerMove, true);
     document.addEventListener("pointerup", onPointerEnd, true);
     document.addEventListener("pointercancel", onPointerEnd, true);
@@ -255,6 +262,7 @@ export function UiCustomizeContextMenu() {
       document.removeEventListener("contextmenu", onContextMenuCapture, true);
       document.removeEventListener("contextmenu", onContextMenu);
       document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("pointermove", onPointerMove, true);
       document.removeEventListener("pointerup", onPointerEnd, true);
       document.removeEventListener("pointercancel", onPointerEnd, true);
@@ -367,6 +375,8 @@ export function useCustomizeMenu(
         {t("ui.customize.menu.action")}
       </button>
     </div>,
-    menu.dialog ?? opener?.closest("dialog") ?? document.body,
+    // Keep the keyboard popup inside its disclosure so focus stays within
+    // the parent menu until the person leaves both.
+    opener?.closest("details[open]") ?? menu.dialog ?? opener?.closest("dialog") ?? document.body,
   );
 }

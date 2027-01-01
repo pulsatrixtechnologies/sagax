@@ -144,7 +144,7 @@ export function enterGlobalTurn(host: Record<string, any>, threadId: string, gen
     queue = new GlobalTurnLimit(() => host.cfg.threads?.maxGlobalTurns);
     servers.set(host.store, queue);
   }
-  let hide: Release | undefined;
+  let hide: Release | undefined, resumeRun: Release | undefined;
   return queue.enter({
     threadId,
     person: host.turnSpeakerPrincipals.get(threadId) || host.joinPerson(threadId) || "local",
@@ -154,8 +154,13 @@ export function enterGlobalTurn(host: Record<string, any>, threadId: string, gen
     paused: () => host.watchdog.peek(threadId)?.waitingOnHuman ||
       host.coordinator.node(generation)?.status === "waiting",
     waiting(value) {
-      if (value) hide = showCapacityWait(host, threadId, generation);
-      else hide?.();
+      if (value) {
+        hide = showCapacityWait(host, threadId, generation);
+        resumeRun = host.routines?.holdRunLimit(threadId);
+      } else {
+        hide?.();
+        resumeRun?.();
+      }
       for (const ask of host.awaitedAsks) {
         if (ask.threadId === threadId) ask.capacityWait?.(value);
       }

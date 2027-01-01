@@ -2109,7 +2109,7 @@ import { createReachMeCard } from "./index-leaves/reachMeCard.ts";
 import { createPendingApprovalCards } from "./index-leaves/pendingApprovalCards.ts";
 import { createOrgUsageFacts } from "./index-leaves/orgUsageFacts.ts";
 import { createOfferPeerNotice } from "./index-leaves/offerPeerNotice.ts";
-import { createEndSandboxWakeRows, createEndSandboxWakeRowsLeftOpen, createNoteSandboxClusterWait, type SandboxWakeRow } from "./index-leaves/noteSandboxClusterWait.ts";
+import { createEndSandboxWakeRows, createEndSandboxWakeRowsLeftOpen, createNoteSandboxClusterWait, touchPlaceWaits, type SandboxWakeRow } from "./index-leaves/noteSandboxClusterWait.ts";
 import { createMigrateGithubCredentials } from "./index-leaves/migrateGithubCredentials.ts";
 import { createManagedBoatOwners } from "./index-leaves/managedBoatOwners.ts";
 import { createIncidentRefused } from "./index-leaves/incidentRefused.ts";
@@ -18155,7 +18155,7 @@ const roomHandoffTimer = setInterval(() => {
       parkedNodesToReconcile.delete(id);
       reconcileParkedNode(node);
     }
-    coordinator.tick();
+    touchPlaceWaits(getLeafHost()); coordinator.tick();
   } catch (error) { console.error("coordinator:", error); }
 }, 250);
 roomHandoffTimer.unref();

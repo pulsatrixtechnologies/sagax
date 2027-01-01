@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLimitTakeovers } from "../usage/limit-takeovers.ts";
 import { enterGlobalTurn } from "../turns/global-turn-limit.ts";
 import { createAskBotAndWait } from "./askBotAndWait.ts";
+import { touchPlaceWaits } from "./noteSandboxClusterWait.ts";
 
 // #4878: a routine's verification step, run as a part on an engine inside
 // its 5-hour usage window, hard-stopped: the waiter took the refused turn
@@ -122,4 +123,87 @@ it("a part its caller waits on in a tool call still ends its wait on time in lin
   ask.capacityWait?.(true);
   await vi.advanceTimersByTimeAsync(60_000);
   await expect(result).resolves.toMatchObject({ status: "timeout" });
+});
+
+/** The ask above on a server whose one place another conversation holds. */
+async function behindAnotherTurn(options = {}) {
+  vi.useFakeTimers();
+  const h = host(1_000);
+  Object.assign(h.deps.store, { appendMessage: () => ({ id: "row" }), removeMessage: () => {} });
+  const parked = new Map<string, boolean>();
+  const held = new Map<string, number>();
+  const progressed: string[] = [];
+  const server: Record<string, any> = Object.assign(h.deps, {
+    sandboxWakeNoted: new Map(), cfg: { threads: { maxGlobalTurns: 1 } },
+    turnSpeakerPrincipals: new Map(), joinPerson: () => "one",
+    watchdog: { peek: () => undefined, setWaitingOnComputer: (thread: string, waiting: boolean) => { parked.set(thread, waiting); } },
+    coordinator: { node: () => undefined, progress: (thread: string) => { progressed.push(thread); } },
+    routines: { holdRunLimit: (thread: string) => {
+      held.set(thread, (held.get(thread) ?? 0) + 1);
+      return () => { held.set(thread, held.get(thread)! - 1); };
+    } },
+  });
+  const end = await enterGlobalTurn(server, "t-other", "other", () => true) as () => void;
+  const settled = vi.fn();
+  const result = h.ask(options);
+  void result.then(settled);
+  let current = true;
+  const queue = () => enterGlobalTurn(server, "t-part", "child", () => current);
+  return { ...h, server, end, result, settled, queue, stop: () => { current = false; }, parked, held, progressed };
+}
+const refused = { type: "turn.completed", turnId: "turn-1", ok: false, stopReason: "quota" };
+
+it("the engine that took the work over may wait for a place longer than the grace", async () => {
+  const h = await behindAnotherTurn();
+  h.emit(refused, true);
+  const slot = h.queue();
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(h.settled).not.toHaveBeenCalled();
+  h.end();
+  (await slot);
+  h.emit({ type: "turn.started", turnId: "turn-2" });
+  h.emit({ type: "item.completed", itemType: "assistant_text", turnId: "turn-2", text: "Done on the next engine." });
+  h.emit({ type: "turn.completed", turnId: "turn-2", ok: true });
+  await expect(h.result).resolves.toEqual({ status: "reply", text: "Done on the next engine." });
+});
+
+it.each(["gets its place and never starts", "is stopped in line"])("the refusal is still the answer when the next engine's turn %s", async (what) => {
+  const h = await behindAnotherTurn();
+  await vi.advanceTimersByTimeAsync(0);
+  h.emit(refused, true);
+  await vi.advanceTimersByTimeAsync(600);
+  void h.queue();
+  await vi.advanceTimersByTimeAsync(10_000);
+  if (what === "is stopped in line") h.stop(); else h.end();
+  await vi.advanceTimersByTimeAsync(300);
+  expect(h.settled).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(300);
+  await expect(h.result).resolves.toMatchObject({ status: "failed" });
+});
+
+it("a caller held on a part in line is not silent, stalled or out of its run's time meanwhile", async () => {
+  const h = await behindAnotherTurn({ workBudget: true });
+  const slot = h.queue();
+  expect([h.parked.get("t-run"), h.held.get("t-run"), h.held.get("t-part")]).toEqual([true, 1, 1]);
+  touchPlaceWaits(h.server);
+  expect(h.progressed.sort()).toEqual(["t-part", "t-run"]);
+  h.end();
+  await slot;
+  expect([h.parked.get("t-run"), h.held.get("t-run"), h.held.get("t-part")]).toEqual([false, 0, 0]);
+  h.progressed.length = 0;
+  touchPlaceWaits(h.server);
+  expect(h.progressed).toEqual([]);
+});
+
+it("a caller whose wait ended first is let go too, and a detached one never held", async () => {
+  const h = await behindAnotherTurn();
+  void h.queue();
+  await vi.advanceTimersByTimeAsync(60_000);
+  await expect(h.result).resolves.toMatchObject({ status: "timeout" });
+  expect([h.parked.get("t-run"), h.held.get("t-run")]).toEqual([false, 0]);
+  vi.useRealTimers();
+  const d = await behindAnotherTurn({ detached: true });
+  void d.queue();
+  expect([d.parked.has("t-run"), d.held.has("t-run")]).toEqual([false, false]);
+  d.end();
 });

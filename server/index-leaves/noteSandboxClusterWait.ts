@@ -194,3 +194,14 @@ export function showCapacityWait(host: Host, threadId: string, generation: strin
     saveOpenRows(host);
   };
 }
+
+/** A turn waiting for a place, or held on one that does, sends no event of its
+ * own: the work it belongs to is not stalled. Called before the runtime's clocks are read. */
+export function touchPlaceWaits(host: Host): void {
+  const threads = new Set<string>();
+  for (const [threadId, row] of host.sandboxWakeNoted as Map<string, SandboxWakeRow>) {
+    if (row.line.waitingFor === "capacity" && row.line.endedAt === undefined) threads.add(threadId);
+  }
+  for (const ask of host.awaitedAsks) if (ask.waitingCaller) threads.add(ask.waitingCaller);
+  for (const threadId of threads) host.coordinator.progress(threadId);
+}

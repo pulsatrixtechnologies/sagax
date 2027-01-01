@@ -164,6 +164,9 @@ export interface RoutineRun {
   resultsThreadId?: string;
   threadId?: string;
   startedAt?: number;
+  /** #10587: the time of the start `startedAt` spent waiting for a place under the server's limit of turns at once
+   * (routine-place-wait.ts), left out of the run limit. `since`: a wait still open. */
+  placeWait?: { startedAt: number; ms: number; since?: number };
   finishedAt?: number;
   output?: string;
   /** Human-readable reason the detached execution is waiting. */

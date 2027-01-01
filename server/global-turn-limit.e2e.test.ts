@@ -249,3 +249,22 @@ it("several hand-offs and a one-way notice, then a room and a routine, limit 1",
   await until(async () => (await f.api("/api/routines", undefined, "GET")).runs.find((x: any) => x.id === run.id)?.status === "completed", 60_000);
   await settledBots(f, [a.id, b.id]);
 }), 240_000);
+
+it("a routine's run keeps its wait for a place out of its run limit, limit 1", () => withFixture(async f => {
+  await cap(f, 1);
+  const a = await mk(f, "Alpha"), b = await mk(f, "Bravo");
+  f.plan[a.id] = gated(f, "a"); f.plan[b.id] = { reply: "Digest done" }; f.save();
+  await send(f, a, "hold");
+  await until(() => ready(f, "a"));
+  const { routine } = await f.api("/api/routines", { name: "Digest", prompt: "Write it.", target: "bot", botId: b.id, enabled: true, timeoutMinutes: 5, schedule: { type: "daily", time: "23:00" } });
+  const { run } = await f.api(`/api/routines/${routine.id}/run`, {});
+  const now = async () => (await f.api("/api/routines", undefined, "GET")).runs.find((x: any) => x.id === run.id);
+  await until(async () => (await now())?.placeWait?.since);
+  await delay(1_000);
+  go(f, "a");
+  await until(async () => (await now())?.status === "completed");
+  const { placeWait, startedAt } = await now();
+  expect(placeWait).toEqual({ startedAt, ms: expect.any(Number) });
+  expect(placeWait.ms).toBeGreaterThanOrEqual(1_000);
+  await settledBots(f, [a.id, b.id]);
+}), 120_000);

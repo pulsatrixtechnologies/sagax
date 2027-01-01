@@ -143,7 +143,7 @@ export const BOT_FIELD_POLICY: { readonly [K in keyof BotRecord]-?: FieldPolicy 
   // #1137: who pays is its owner's choice on this server, and the default is computed
   turnPayer: { drop: "who pays is the owner's choice on this server" },
   turnPayerDefault: { drop: "computed by the server" },
-  approvalSetting: { drop: "computed by the server" },
+  approvalSetting: { drop: "computed by the server" }, antigravityAuto: { drop: "a session offer" },
   approvalApplied: { drop: "computed by the server" },
   autoApprove: "settings",
   approvalMode: "settings",
@@ -231,7 +231,6 @@ export const BOT_FIELD_POLICY: { readonly [K in keyof BotRecord]-?: FieldPolicy 
   resumeCursors: { drop: "engine session handles of this server" },
   approvalModeFallback: { drop: "the source workspace creation default" },
   antigravityAutoGrant: { drop: "the owner's native Auto choice" },
-  antigravityAuto: { drop: "a session offer" },
   approvalGrant: { drop: "an approval change in flight" },
   fullAccessConsent: { drop: "a person's own Full access confirmation" },
   lastProfileRequestId: { drop: "a request receipt of this server" },

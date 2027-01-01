@@ -226,17 +226,10 @@ export interface SendTurnInput extends Pick<WireBot, "maxReplyActions"> {
   /** Per-bot approval policy, reasserted by providers on every turn so a
    * resumed native session cannot retain a stale, more permissive mode. */
   approvalMode?: ApprovalMode;
-  /** The conversation's level right now, which the person may change while
-   * the turn runs (server/host/live-approval.ts). A driver that gates its own
-   * tool calls may read it before each one; a native engine keeps
-   * `approvalMode` until its next turn. Sagax answers request.opened at this
-   * level for every engine. */
+  /** Sagax reads the live level for every permission request, even when
+   * a native engine keeps the launch mode until the next turn. */
   approvalModeNow?: () => ApprovalMode;
-  antigravityReview?: {
-    offer(available: boolean): void;
-    allowed(): boolean;
-    watch(check: () => void): () => void;
-  };
+  antigravityReview?: import("./approvals/antigravity-auto.ts").AntigravityReview;
   /** Works for a phone call whose line is asked before each operation (server/voice/call-line-check.ts): nothing that runs one is pre-allowed. */ callLine?: true;
   /** Answers a line nothing proves the sender of (server/turns/unproven-turn.ts), beside `callLine`: nothing of another
    * server is pre-allowed either, and a sandbox of the engine's own only reads, so each action is a card in the app. */

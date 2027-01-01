@@ -219,6 +219,9 @@ export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchSta
       return true;
     }
   }
+  const saved = env.approvalModeFor(existingBot ?? {});
+  const currentApprovalMode = saved === "auto" && existingBot
+    ? effectiveAuto(existingBot, env.registry.get(existingBot.modelSelection.instanceId)?.driverKind, saved) : saved;
   let requestedApprovalMode: ApprovalMode;
   if (body.approvalMode !== undefined) {
     if (!env.isApprovalMode(body.approvalMode)) {
@@ -234,11 +237,8 @@ export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchSta
     // never silently create Full access.
     requestedApprovalMode = body.autoApprove ? "auto" : "ask";
   } else {
-    requestedApprovalMode = env.approvalModeFor(existingBot ?? {});
+    requestedApprovalMode = currentApprovalMode;
   }
-  const kind = existingBot && env.registry?.get(existingBot.modelSelection.instanceId)?.driverKind;
-  const currentApprovalMode = existingBot
-    ? effectiveAuto(existingBot, kind, env.approvalModeFor(existingBot)) : "ask";
   const approvalChangeRequested = body.approvalMode !== undefined || body.autoApprove !== undefined;
   if (approvalChangeRequested && (requestedApprovalMode === "full" || requestedApprovalMode === "custom") && existingBot && env.memberOwnedInOrg(existingBot)) {
     env.json(env.res, 409, env.MEMBER_BOT_FULL_ACCESS);

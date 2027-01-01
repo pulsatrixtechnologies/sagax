@@ -2955,8 +2955,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     }
     this.saveNames.noteBotTasks(tasksBefore, bot.tasks);
     if (wideningToolScope || grant) {
-      // New authority becomes live only after its durable save succeeds.
-      // Other runtime revocations above still take effect on a failed write.
+      // Publish grants after saving. Revocations above stay live even on failure.
       const grants = {
         ...(wideningToolScope ? { toolScope: nextToolScope } : {}),
         ...(grant ? { antigravityAutoGrant: grant } : {}),

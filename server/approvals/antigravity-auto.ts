@@ -35,6 +35,12 @@ export function approvalRulesSaved() {
   if (listeners.size) queueMicrotask(() => { for (const check of listeners) check(); });
 }
 
+export interface AntigravityReview {
+  offer(available: boolean): void;
+  allowed(): boolean;
+  watch(check: () => void): () => void;
+}
+
 export function antigravityTurn(bot: Target, engine: { instanceId: string; driverKind: string }, allowed: () => boolean) {
   if (engine.driverKind !== "antigravityAgent") return {};
   const { id, ownerUserId: owner } = bot;

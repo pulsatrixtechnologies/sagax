@@ -487,7 +487,7 @@ export interface TaskUsage {
   context?: import("../../../shared/wire").TaskUsage["context"];
 }
 
-export interface Bot extends Pick<import("../../../shared/wire").WireBot, "researchUnavailable"> {
+export interface Bot extends Pick<import("../../../shared/wire").WireBot, "researchUnavailable" | "antigravityAuto"> {
   /** A bot the viewer knows only from a room it is in (groupMemberBots):
    * its name and look, nothing else; it cannot be opened. */
   publicProfile?: true;
@@ -591,7 +591,6 @@ export interface Bot extends Pick<import("../../../shared/wire").WireBot, "resea
   approvalMode?: ApprovalMode;
   /** The bot's own level as its owner chose it, never a conversation's (WireBot.approvalSetting). */
   approvalSetting?: ApprovalMode;
-  antigravityAuto?: "offered" | "selected";
   /** The level the open conversation really runs at, with why, when it is not approvalSetting (WireBot.approvalApplied). */
   approvalApplied?: import("../../../shared/approval-mode").AppliedApprovalLevel;
   /** how autonomously this bot may act on its own (shared/proactive-mode.ts); "off" = never, absent = the default (proactiveModeFor) */

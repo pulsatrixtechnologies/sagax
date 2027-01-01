@@ -762,7 +762,7 @@ import { toolWorkingStep } from "./working-step.ts";
 import { autoRecallLogLine, turnStartLogLine } from "./turns/turn-log.ts";
 import { CONFIDENTIAL_INCIDENT_TEXT, CONFIDENTIAL_PEER_REFUSED, ConfidentialMemoryPasses, confidentialBrowserSession } from "./threads/confidential-threads.ts";
 import { makeCapContinuationSubscriber } from "./turns/turn-continuation.ts";
-import { TurnStops, noRecordedWork, outwardActions, stoppedTurnOutcome, turnFailureCause as turnFailureCauseOf } from "./turns/turn-outcome.ts";
+import { TurnStops, outwardActions, stoppedTurnOutcome, turnFailureCause as turnFailureCauseOf } from "./turns/turn-outcome.ts"; import { withTurnEvidence } from "./runtime/engine-recovery.ts";
 import { buildRecoveryText, buildTurnContext, engineIsFresh, replaysNatively } from "./turns/turn-context.ts";
 import { ReplayBuffer } from "./streams/sse-replay.ts";
 import { createSseHub } from "./streams/sse-hub.ts";
@@ -10638,13 +10638,7 @@ function hostTurnResult(node: HandoffView | undefined, generation: string, outco
   const seat = computerParks.get(generation);
   computerParks.delete(generation);
   if (!node) return outcome;
-  const rows = turnRows(node);
-  const clean = outcome.exitNoticeId && !seat && !node.goalRunId && !node.groupId && node.parentId &&
-    noRecordedWork(rows, outcome.exitNoticeId, node.id);
-  // The local evidence collector counts even the watchdog notice as a tool.
-  const result: DirectTurnOutcome = clean
-    ? { ...outcome, cleanEngineExit: true, evidence: { toolCalls: 0, ...outcome.evidence } }
-    : { ...outcome, evidence: { ...outcome.evidence, ...turnEvidence(rows) } };
+  const result = withTurnEvidence(outcome, turnRows(node), node, Boolean(seat), turnEvidence);
   if (node.goalRunId) return result;
   if (seat) {
     parkedSeats.set(node.id, seat);

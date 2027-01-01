@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { openRuntimeStore, type RuntimeStore } from "../runtime/store.ts";
 import type { Assignment } from "../runtime/types.ts";
-import { endWorkRows, handedOver } from "../runtime-coordinator.ts";
+import { handedOver } from "../runtime-coordinator.ts";
+import { endWorkRows } from "../runtime/end-work-rows.ts";
 import { teamWorkClearSteps } from "../../shared/team-work.ts";
 import type { TurnPeek } from "../turns/turn-watchdog.ts";
 import { createTeamWorkReader, openWorkNames, stepTitle, workRowsNamed, type TeamWorkDeps, type TeamWorkMessage, type TeamWorkThread } from "./team-work.ts";

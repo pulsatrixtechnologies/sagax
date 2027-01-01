@@ -16,6 +16,8 @@ import type { BeginTurnRequest, Coordinator, CoordinatorHost, CoordinatorOptions
 import type { WorkOrigin } from "./peers/peer-provenance.ts";
 import type { TeamWorkEnded, TeamWorkLabel } from "../shared/team-work.ts";
 import { composeEnvelope, composeQuestion, composeReports, composeResume, composeRootTurn, continuationLine, envelopeNote, reportHeldText } from "./runtime/envelope.ts";
+import { endWorkRows } from "./runtime/end-work-rows.ts";
+import { ENGINE_RECOVERY, exitedIdle } from "./runtime/engine-recovery.ts";
 import { readableReport, resumeReports } from "./runtime/report-access.ts";
 import { Runtime } from "./runtime/runtime.ts";
 import { importLegacyDelegations, importLegacyHandoffs, type LegacyThreadResolver } from "./runtime/import-legacy.ts";
@@ -139,23 +141,6 @@ export function handedOver(a: Assignment): HandedOver {
     ...(a.work !== undefined ? { work: a.work } : {}),
   };
 }
-
-/** #4421: the end of a piece of work, written on the work label of each of
- * these rows (display only: nothing is stopped, lineage and outcomes never
- * read it). Answers the rows written. */
-export function endWorkRows(store: Pick<RuntimeStore, "get" | "update">, ids: readonly string[], ended: TeamWorkEnded): Assignment[] {
-  const rows: Assignment[] = [];
-  for (const id of new Set(ids)) {
-    const row = store.get(id);
-    if (!row) continue;
-    const next: Assignment = { ...row, work: { ...row.work, ended } };
-    store.update(next);
-    rows.push(next);
-  }
-  return rows;
-}
-
-const ENGINE_RECOVERY = "The engine exited before any work was recorded. Continue the same assignment once, checking saved state first.";
 
 export class RuntimeCoordinator implements Coordinator {
   private readonly host: CoordinatorHost;
@@ -1006,11 +991,8 @@ export class RuntimeCoordinator implements Coordinator {
       !node.groupId && a.origin.kind === "person" && a.origin.source === "chat") {
       this.publishPeerReport(a, settled);
     }
-    const work = result.evidence;
     if (!root && !node.groupId && !parent?.assignee.destination.groupId && a.mode === "work" && a.executions === 1 &&
-        !result.ok && result.stalled && result.cleanEngineExit && !handoffQuestion(result) &&
-        work?.toolCalls === 0 && !work.commands && !work.filesChanged?.length && !work.outward?.length &&
-        !work.tools?.length && !work.okToolCalls && !this.store.children(a.id).length) {
+        exitedIdle(result) && !handoffQuestion(result) && !this.store.children(a.id).length) {
       return { kind: "continue", text: result.text, note: ENGINE_RECOVERY, ...evidence(result) };
     }
     if (!result.ok) return { kind: "failed", outcome: result.stalled ? "stalled" : "provider_error", text: result.text, ...evidence(result) };

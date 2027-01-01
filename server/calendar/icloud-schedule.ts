@@ -1,3 +1,4 @@
+import { zonedParts } from "../../shared/zoned-time.ts";
 import { dayRule, durationMs } from "./ics-invitations.ts";
 import { recurrenceRule } from "./ics-recurrence.ts";
 import { knownZone, parseDateValue, parseIcs, wallToUtc, type IcsEvent, type Property } from "./ics.ts";
@@ -18,17 +19,35 @@ function untilValue(value: string, allDay: boolean, tz: string) {
   return wallToUtc({ year: next.getUTCFullYear(), month: next.getUTCMonth() + 1, day: next.getUTCDate(), hour: 0, minute: 0, second: 0 }, tz) - 1;
 }
 
+function timing(event: IcsEvent, zone: string) {
+  const props = event.source!.properties;
+  const tz = event.allDay ? "UTC" : event.local!.zone;
+  const first = wallToUtc(event.local!.parts, tz);
+  const end = props.find(p => p.name === "DTEND");
+  const length = end ? undefined : props.find(p => p.name === "DURATION");
+  const duration = end ? (dateValue(end, zone) ?? NaN) - first
+    : length ? durationMs(length.value) : event.allDay ? DAY : 0;
+  const unit = length && /^\+?P(\d+)([WD])/i.exec(length.value.trim());
+  const civil = unit ? Number(unit[1]) * (unit[2]!.toUpperCase() === "W" ? 7 : 1) : 0;
+  // RFC 5545: days and weeks advance the local date before elapsed hours.
+  const finish = (start: number) => {
+    if (!civil || tz === "UTC") return start + duration;
+    const wall = zonedParts(start, tz);
+    return wallToUtc({ ...wall, day: wall.day + civil, second: new Date(start).getUTCSeconds() }, tz)
+      + (duration - civil * DAY);
+  };
+  return { first, duration, finish };
+}
+
 function occurrences(event: IcsEvent, from: number, to: number, zone: string, spend: () => boolean,
-  incomplete: () => void) {
+  incomplete: () => void, effective = event, shift = 0) {
   const props = event.source!.properties;
   const get = (name: string) => props.find(p => p.name === name);
   const local = event.local!;
   const tz = event.allDay ? "UTC" : local.zone;
   const base = local.parts;
+  const { duration, finish } = timing(effective, zone);
   const first = wallToUtc(base, tz);
-  const end = get("DTEND"), length = get("DURATION");
-  const duration = end ? (dateValue(end, zone) ?? NaN) - first
-    : length ? durationMs(length.value) : event.allDay ? DAY : 0;
   if (!Number.isSafeInteger(duration) || duration < 0) { incomplete(); return []; }
 
   const starts = new Set<number>();
@@ -42,8 +61,8 @@ function occurrences(event: IcsEvent, from: number, to: number, zone: string, sp
     if (!on || until === undefined) { incomplete(); starts.add(first); }
     else {
       let left = Number(rule?.get("COUNT") ?? Infinity);
-      const near = Math.max(dayZero, Math.floor((from - duration) / DAY) - 1);
-      const last = Math.floor(Math.min(to, until) / DAY) + 1;
+      const near = Math.max(dayZero, Math.floor((from - shift - duration) / DAY) - 2);
+      const last = Math.floor(Math.min(to - shift, until) / DAY) + 1;
       // COUNT includes occurrences before the window and before exclusions.
       for (let day = left === Infinity ? near : dayZero; day <= last && left > 0; day++) {
         if (!spend()) { incomplete(); break; }
@@ -60,6 +79,7 @@ function occurrences(event: IcsEvent, from: number, to: number, zone: string, sp
     for (const prop of props) {
       if (prop.name !== kind) continue;
       for (const value of prop.value.split(",")) {
+        if (!spend()) { incomplete(); return []; }
         const at = dateValue({ ...prop, value }, zone);
         if (at === undefined) incomplete();
         else if (kind === "RDATE") starts.add(at);
@@ -68,31 +88,50 @@ function occurrences(event: IcsEvent, from: number, to: number, zone: string, sp
     }
   }
   if (get("EXRULE")) incomplete();
-  return [...starts].filter(start => start < to && (start >= from || start + duration > from))
-    .map(start => ({ start, end: start + duration }));
+  return [...starts].map(original => ({ original, start: original + shift, end: finish(original + shift) }))
+    .filter(({ start, end }) => start < to && (start >= from || end > from));
 }
 
 export function* scheduleIntervals(text: string, zone: string, timed: [number, number], days: [number, number],
   spend: () => boolean, incomplete: () => void) {
   const events = parseIcs(text, true, zone);
   if (text.match(/^BEGIN:VEVENT\r?$/gim)?.length !== events.length && text.trim()) incomplete();
+  const ranges = new Map<string, { at: number; event: IcsEvent }[]>();
   const replaced = new Map<string, Set<number>>();
   for (const event of events) {
     const id = event.source!.properties.find(p => p.name === "RECURRENCE-ID");
     if (!id) continue;
     const at = dateValue(id, zone);
     if (at === undefined) { incomplete(); continue; }
+    if (id.params.RANGE?.toUpperCase() === "THISANDFUTURE") {
+      if (!ranges.has(event.uid)) ranges.set(event.uid, []);
+      ranges.get(event.uid)!.push({ at, event });
+    }
     if (!replaced.has(event.uid)) replaced.set(event.uid, new Set());
     replaced.get(event.uid)!.add(at);
   }
-  for (const event of events) {
-    if (event.status === "CANCELLED") continue;
-    const [from, to] = event.allDay ? days : timed;
-    const unknownZone = !event.allDay && event.source!.properties.some(p =>
-      /^(?:DTSTART|DTEND)$/.test(p.name) && !p.value.endsWith("Z") && p.params.TZID && !knownZone(p.params.TZID));
-    for (const interval of occurrences(event, from, to, zone, spend, incomplete)) {
-      if (event.recurrenceId === undefined && replaced.get(event.uid)?.has(interval.start)) continue;
-      yield { event, unknownZone, ...interval };
+  for (const master of events) {
+    if (master.status === "CANCELLED") continue;
+    // Split by the original recurrence ids. Each segment searches the window
+    // shifted back by its own delta, so moved-in dates are not lost.
+    const changes = master.recurrenceId === undefined ? ranges.get(master.uid) ?? [] : [];
+    changes.sort((a, b) => a.at - b.at);
+    for (let i = -1; i < changes.length; i++) {
+      if (i >= 0 && !spend()) { incomplete(); return; }
+      const change = changes[i];
+      const event = change?.event ?? master;
+      if (event.status === "CANCELLED") continue;
+      const [from, to] = event.allDay ? days : timed;
+      const shift = change ? timing(event, zone).first - change.at : 0;
+      const upper = changes[i + 1]?.at ?? Infinity;
+      if (change && change.at + shift >= to) continue;
+      const unknownZone = !event.allDay && event.source!.properties.some(p =>
+        /^(?:DTSTART|DTEND)$/.test(p.name) && !p.value.endsWith("Z") && p.params.TZID && !knownZone(p.params.TZID));
+      for (const { original, start, end } of occurrences(master, from, to, zone, spend, incomplete, event, shift)) {
+        if (original >= upper || (change && original <= change.at)) continue;
+        if (master.recurrenceId === undefined && replaced.get(master.uid)?.has(original)) continue;
+        yield { event, unknownZone, start, end };
+      }
     }
   }
 }

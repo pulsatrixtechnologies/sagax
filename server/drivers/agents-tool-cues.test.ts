@@ -77,7 +77,7 @@ describe("a one-line purpose for a tool known only by name", () => {
 
   it("says a dashboard or a view is a page too, never a served file (#11717)", () => {
     const purpose = purposeMap(toolPurposeLines({ SAGAX_BOT_ID: "wren", SAGAX_DEFER_RARE_TOOLS: "1" })).get("propose_page");
-    expect(purpose).toBe("a page, dashboard or view inside Sagax, never an HTML file served from a computer");
+    expect(purpose).toBe("a page, dashboard or view inside Sagax, rather than an HTML file served from a computer");
   });
 
   it("says nothing for a tool loaded with its description", () => {

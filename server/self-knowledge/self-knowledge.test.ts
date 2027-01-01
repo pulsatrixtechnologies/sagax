@@ -92,7 +92,7 @@ describe("sagax_help", () => {
   it("says where a page's source can run (#11717)", () => {
     const guide = index.base.sections.find((section) => section.id === "guide:pages");
     expect(guide?.text).toContain("only on the bot's Local VM");
-    expect(guide?.text).toContain("never an HTML file served or exposed from a computer");
+    expect(guide?.text).toContain("not an HTML file served or exposed from a computer unless they ask for that by name");
   });
 
   it("gives a guide that matches best whole, with its steps (#2734)", () => {

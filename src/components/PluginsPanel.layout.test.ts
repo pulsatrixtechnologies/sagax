@@ -6,6 +6,8 @@ import { buildPluginItems, type PluginItem } from "@/lib/plugins-model";
 import { GROK_CLOUD_CONNECTORS } from "../../shared/grok-cloud-connectors";
 import { grokConnectorDetail, grokRowAction, openGrokConnectors } from "./PluginsPanel";
 import { ConnectAppsView, type ConnectAppsViewProps } from "./plugins/ConnectAppsView";
+import { PluginPageHeader } from "./plugins/PluginParts";
+import * as pluginsPage from "./plugins/plugins-page";
 import { DiscoverView, type DiscoverViewProps } from "./plugins/DiscoverView";
 import { discoverItems } from "@/lib/installed-model";
 import { PluginDetailView } from "./plugins/PluginDetailView";
@@ -32,6 +34,20 @@ describe("Plugins panel views", () => {
     tab: "discover", onTab: noop, kind: "connectors", kindCounts: { skills: 3, connectors: 2, plugins: 0 }, refreshing: false, onRefresh: noop,
     discover: createElement(DiscoverView, discoverProps), installed: "INSTALLED", pages: "PAGES", sources: "SOURCES", ...overrides,
   }));
+
+  it("clears the drawer button only on the installed connectors page", () => {
+    expect(page({ tab: "installed" })).not.toContain("max-drawer:pl-13");
+    const mode = vi.spyOn(pluginsPage, "usePluginsAsPage").mockReturnValue(true);
+    try {
+      for (const props of [{ named: true }, { stuckTitle: null }]) {
+        const header = renderToStaticMarkup(createElement(PluginPageHeader, { title: "Demo", onBack: noop, ...props }));
+        expect(header).toMatch(/class="[^"]*max-drawer:pl-13[^"]*" data-plugins-page-bar/);
+      }
+      expect(page({ tab: "installed" })).toMatch(/class="[^"]*max-drawer:pl-13[^"]*" data-plugins-manage-bar/);
+    } finally {
+      mode.mockRestore();
+    }
+  });
 
   // [M-20261211-003, D-20261206-088] was "[M-20261207-078]: Connections title + N connected toggle...; no
   // category pills": the owner's reference opens on the catalog, with its category chips; "N connected ›"

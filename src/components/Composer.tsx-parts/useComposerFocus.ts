@@ -46,8 +46,12 @@ export function useComposerFocus({
       if (fromWindow) return;
       cancelAnimationFrame(frameRef.current);
     }
+    // Tab can bring the window back into focus just before the browser
+    // lands on the first sidebar control. Keep that new destination.
+    const previous = fromWindow ? document.activeElement : null;
     frameRef.current = requestAnimationFrame(() => {
       frameRef.current = null;
+      if (fromWindow && document.activeElement !== previous) return;
       const input = inputRef.current;
       if (input) focusComposerAutomatically(input, fromWindow);
     });

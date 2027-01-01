@@ -178,6 +178,21 @@ suite("a long message table keeps its rows clear of the tools held open", () => 
     }
   }, 60_000);
 
+  it("draws one frame for keyboard focus in high contrast too", async () => {
+    await table().waitFor({ timeout: 30_000 });
+    const box = table().locator("[data-table-scroll]");
+    await page.evaluate(() => { document.documentElement.dataset.contrast = "high"; });
+    try {
+      await box.focus();
+      await page.keyboard.press("ArrowDown");
+      expect(await box.evaluate(node => getComputedStyle(node).outlineStyle)).toBe("none");
+      expect(await table().evaluate(node => getComputedStyle(node).outlineStyle)).toBe("solid");
+    } finally {
+      await page.evaluate(() => { delete document.documentElement.dataset.contrast; });
+      await box.blur();
+    }
+  }, 60_000);
+
   it("draws keyboard focus inside the whole table frame", async () => {
     await table().waitFor({ timeout: 30_000 });
     const box = table().locator("[data-table-scroll]");

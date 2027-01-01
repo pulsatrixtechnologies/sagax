@@ -501,16 +501,20 @@ export function reopenApproval(id: string) {
 }
 
 /** The request ids an email's card has stood for, by card. */
-type RequestOrder = { senderRevision: number; at: number };
+type RequestOrder = { senderRevision: number; at: number; created: number };
 const requests = new Map<string, RequestOrder & { current: string; seen: Set<string> }>();
 
 function orderOf(message: Message): RequestOrder {
   const request = message.card?.emailSendRequest;
-  return { senderRevision: request?.senderRevision ?? 0, at: request?.at ?? 0 };
+  return { senderRevision: request?.senderRevision ?? 0, at: request?.at ?? 0, created: message.at };
 }
 
 function follows(next: RequestOrder, previous: RequestOrder) {
-  // Only old cards without a revision need the timestamp tie-breaker.
+  // A server downgrade can leave this page following a revision the
+  // older writer cannot increment. Only a strictly later legacy request
+  // may cross that boundary. The original request predates the message
+  // itself, even if the clock went back before the first revision.
+  if (!next.senderRevision && previous.senderRevision) return next.at > Math.max(previous.at, next.created);
   return next.senderRevision > previous.senderRevision ||
     (next.senderRevision === 0 && previous.senderRevision === 0 && next.at >= previous.at);
 }

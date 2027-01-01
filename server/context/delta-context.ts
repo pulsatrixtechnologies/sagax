@@ -428,10 +428,9 @@ export class Handoffs {
     this.unread.stoppedByPerson(threadId);
     const pending = this.pending.get(threadId);
     if (pending) pending.stopped = true;
-    else {
-      const own = ids.filter(id => this.store.personInput?.(threadId, id) !== false);
-      if (own.length) this.saveWithdrawn(threadId, [...new Set([...this.withdrawnFrom(threadId), ...own])]);
-    }
+    // Setup may already have built a handoff without sending its prompt.
+    const own = ids.filter(id => this.store.personInput?.(threadId, id) !== false);
+    if (own.length) this.saveWithdrawn(threadId, [...new Set([...this.withdrawnFrom(threadId), ...own])]);
   }
 
   private saveWithdrawn(threadId: string, ids: string[]) {

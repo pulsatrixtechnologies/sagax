@@ -186,6 +186,10 @@ export function createPrepareClaimStartTurn(host: StartTurnHost) {
   if (!state.warmOnly) directFollowupSettlers.set(state.dispatchClaimId, { threadId: state.threadId, settle: state.opts?.onTurnSettled });
   directTurnDispatchClaims.set(state.threadId, { id: state.dispatchClaimId, botId: state.botId, threadId: state.threadId, phase: "setup", ...(state.warmOnly ? { warm: true } : {}) });
   directTurnBots.set(state.threadId, state.bot);
+  // A Stop or server cut can arrive while waiting for a turn slot, before setup.
+  if (!state.warmOnly && !state.opts?.compactOnly) {
+    host.handoffs.unread.begin(state.threadId, state.dispatchClaimId, state.instanceId, [state.userMessage.id, ...(state.opts?.excludeMessageIds ?? [])]);
+  }
   beginInternalCapabilityGeneration(state.threadId, state.dispatchClaimId);
   // Every turn a root (upstream beginTurn, #2204): the request's own
   // turn opens its root under the dispatch claim id, so the hand-offs it

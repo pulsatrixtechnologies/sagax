@@ -9,6 +9,9 @@ import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { legacyRuleId } from "../../../server/routes/owner-approvals";
+import { mcpAllowKey } from "../../../shared/approval-describe";
+import { myChromeAllowKey } from "../../../server/browser/my-chrome/pilot";
 import type { Bot } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
 
@@ -103,9 +106,9 @@ describe("Permissions on the profile page (plain surface)", () => {
   });
 
   it("shows the original grant in the active list even when the server strips the MCP prefix", async () => {
-    const entries = ["mcp:notes__read_notes", "my_chrome:payment:https://example.org", "future:clé"];
+    const entries = [mcpAllowKey("mcp__notes__read_notes")!, myChromeAllowKey("payment", "https://example.org")!, "future:clé"];
     fixture.api.mockResolvedValue({ rules: entries.map(key => ({
-      id: "legacy_" + Buffer.from("bot-1\n" + key).toString("base64url"),
+      id: legacyRuleId("bot-1", key),
       legacy: true, botId: "bot-1", tool: key.replace(/^mcp:/, ""), scope: {}, behavior: "allow", description: "Old label",
     })) });
     const node = await renderPlain(createElement(OwnerPermissionsCard, { bot: bot() }));
@@ -115,6 +118,24 @@ describe("Permissions on the profile page (plain surface)", () => {
     expect(node.textContent).toContain("Unknown permission");
     expect(Array.from(node.querySelectorAll("details code"), el => el.textContent).sort()).toEqual(entries.sort());
     expectReferenceLook(node);
+  });
+
+  it.each(["Edit", "Delete"])("uses the displayed grant for %s", async action => {
+    const key = mcpAllowKey("mcp__notes__read_notes")!;
+    fixture.api.mockResolvedValue({ rules: [{
+      id: legacyRuleId("bot-1", key),
+      legacy: true, botId: "bot-1", tool: key.slice(4), scope: {}, behavior: "allow", description: "Old label",
+    }] });
+    const node = await renderPlain(createElement(OwnerPermissionsCard, { bot: bot() }));
+    const label = node.querySelector('[data-ui-movable="description"]')!.textContent!;
+    await act(async () => node.querySelector<HTMLButtonElement>(`[aria-label="${action} rule"]`)!.click());
+    if (action === "Edit") {
+      expect(node.querySelector("textarea")?.value).toBe(label);
+      const save = Array.from(node.querySelectorAll("button")).find(button => button.textContent === "Save")!;
+      await act(async () => save.click());
+      const patch = fixture.api.mock.calls.find(([, init]) => init?.method === "PATCH");
+      expect(JSON.parse(patch![1].body).description).toBe("Old label");
+    } else expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(label);
   });
 
   it("shows the recipients as filled chips over a filled field", async () => {

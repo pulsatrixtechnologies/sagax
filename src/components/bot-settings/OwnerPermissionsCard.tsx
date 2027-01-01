@@ -59,8 +59,7 @@ const RULES_SHOWN = 5;
 
 /** owner-approvals strips "mcp:" from tool, but legacyRuleId retains the
  * exact key. Never infer the prefix just because a future tool contains __. */
-function LegacyPermission({ rule }: { rule: OwnerRuleRow }) {
-  const labelFor = usePermissionLabel();
+function legacyEntry(rule: OwnerRuleRow) {
   let entry = rule.tool;
   if (rule.id.startsWith("legacy_")) {
     try {
@@ -69,7 +68,7 @@ function LegacyPermission({ rule }: { rule: OwnerRuleRow }) {
       if (decoded === `${rule.botId}\nmcp:${rule.tool}`) entry = "mcp:" + rule.tool;
     } catch { /* Keep the supplied tool when the id format changes. */ }
   }
-  return <PermissionDetails entry={entry} label={labelFor(entry)} />;
+  return entry;
 }
 
 function RuleText({ text }: { text: string }) {
@@ -88,14 +87,15 @@ function RuleText({ text }: { text: string }) {
   );
 }
 
-function RuleEditor({ rule, botId, onCancel, onSave }: {
+function RuleEditor({ rule, label, botId, onCancel, onSave }: {
   rule: OwnerRuleRow;
+  label: string;
   botId: string;
   onCancel: () => void;
   onSave: (patch: { behavior: RuleBehavior; description: string; botId: string | null; anyTarget: boolean }) => void;
 }) {
   const [behavior, setBehavior] = useState<RuleBehavior>(rule.behavior);
-  const [description, setDescription] = useState(rule.description);
+  const [description, setDescription] = useState<string>();
   const [allBots, setAllBots] = useState(rule.botId === null);
   const [anyTarget, setAnyTarget] = useState(false);
   const scoped = Object.keys(rule.scope).length > 0;
@@ -107,7 +107,7 @@ function RuleEditor({ rule, botId, onCancel, onSave }: {
       <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
         {t("botPanel.rules.description")}
         <textarea
-          value={description}
+          value={description ?? label}
           maxLength={500}
           rows={2}
           onChange={(event) => setDescription(event.target.value)}
@@ -147,7 +147,7 @@ function RuleEditor({ rule, botId, onCancel, onSave }: {
         </button>
         <button
           type="button"
-          onClick={() => onSave({ behavior, description, botId: allBots ? null : botId, anyTarget })}
+          onClick={() => onSave({ behavior, description: description ?? rule.description, botId: allBots ? null : botId, anyTarget })}
           className={plain ? PILL : PRIMARY_PILL}
         >
           {t("botPanel.rules.save")}
@@ -164,6 +164,9 @@ export function OwnerPermissionsCard({ bot, leading }: { bot: Pick<Bot, "id" | "
   const [editing, setEditing] = useState<string | null>(null);
   const [removing, setRemoving] = useState<OwnerRuleRow | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const labelFor = usePermissionLabel(rules.filter(rule => rule.legacy).map(rule => rule.tool));
+  const descriptionFor = (rule: OwnerRuleRow) => rule.legacy ? labelFor(legacyEntry(rule)) : rule.description;
 
   const loadRules = useCallback(() => api<{ rules: OwnerRuleRow[] }>(`/api/approval-rules?botId=${encodeURIComponent(bot.id)}`)
     .then((body) => setRules(rulesForBot(body.rules ?? [], bot.id)))
@@ -218,11 +221,11 @@ export function OwnerPermissionsCard({ bot, leading }: { bot: Pick<Bot, "id" | "
                 {rules.map((rule) => (
                   <div key={rule.id} className={cn(padX, "py-2")} data-owner-rule-row={rule.behavior}>
                     {editing === rule.id ? (
-                      <RuleEditor rule={rule} botId={bot.id} onCancel={() => setEditing(null)} onSave={(patch) => saveRule(rule, patch)} />
+                      <RuleEditor rule={rule} label={descriptionFor(rule)} botId={bot.id} onCancel={() => setEditing(null)} onSave={(patch) => saveRule(rule, patch)} />
                     ) : (
                       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
                         <div className="min-w-0 max-sm:col-span-full">
-                          {rule.legacy ? <LegacyPermission rule={rule} /> : <RuleText text={rule.description} />}
+                          {rule.legacy ? <PermissionDetails entry={legacyEntry(rule)} label={descriptionFor(rule)} /> : <RuleText text={rule.description} />}
                           <div className={cn("mt-0.5 flex flex-wrap gap-1.5", plain ? "text-[12px] leading-4 text-ink-secondary" : "text-[12px] text-ink-tertiary")}>
                             {rule.botId === null && <span>{t("botPanel.rules.allBots")}</span>}
                             {rule.destructive && <span className="text-warning">{t(KIND_LABEL[rule.destructive])}</span>}
@@ -269,7 +272,7 @@ export function OwnerPermissionsCard({ bot, leading }: { bot: Pick<Bot, "id" | "
       <ConfirmDialog
         open={removing !== null}
         title={t("botPanel.rules.removeTitle")}
-        body={removing?.description ?? ""}
+        body={removing ? descriptionFor(removing) : ""}
         confirmLabel={t("botPanel.rules.remove")}
         tone="danger"
         onCancel={() => setRemoving(null)}

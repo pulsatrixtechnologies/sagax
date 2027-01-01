@@ -231,7 +231,7 @@ function McpServersCard({ bot, patch }: {
 export function AlwaysAllowedCard({ bot, patch }: { bot: Bot; patch: (p: { alwaysAllow: string[] }) => void }) {
   const rows = usePaneRows();
   const alwaysAllow = bot.alwaysAllow ?? [];
-  const labelFor = usePermissionLabel();
+  const labelFor = usePermissionLabel(alwaysAllow);
   return (
     <PaneSection data-bot-always-allowed="" title={<>{t("botPanel.access.always")}<ProposalStatus bot={bot} /></>} help={t("botPanel.access.alwaysHelp")}>
       {alwaysAllow.length === 0 ? (

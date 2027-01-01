@@ -2026,6 +2026,9 @@
       "botAccess.permission.tool": "35c5f0af0f835ef16f20506ea293e282134a7cdf73d6d495a46d6454b455b188",
       "botAccess.permission.configured": "f64c813e32b9c28ff27b5d58be85b7a41a9ff9579af66dab56045608d2d16965",
       "botAccess.permission.artifact": "fe9ae90299f3fa47ceade4fd75584277ae273d726fcbd493d6b4f9be0cdd9a37",
+      "botAccess.permission.formerPerson": "5135a6e78964d05e6b8339774be6724f355c775bb0b207a7151dd29d86f3cce1",
+      "botAccess.permission.deletedRoom": "d59e6ff247d9fa3fb74e66674a54036b58e0f05d188ac99fac9351b6f0f004d2",
+      "botAccess.permission.unavailableName": "c76c65bbcf3297711cbff1c923a4c1eca498fb236d7c4509390a52687513e479",
       "botAccess.permission.person": "e5ce74049a20a88d2b21375619eba1ffca2556f383a928107b76c32e0da79a06",
       "botAccess.permission.computer": "e6bab992ba8d21bf589c859e7f737971dc949899603b08a61ed14447475af73a",
       "botAccess.permission.payment": "930c186dc10f7a851c6814fdce82d0212637ee304c77b2a45861742b296e2450",
@@ -2033,7 +2036,13 @@
       "botAccess.permission.delete": "06614e02d6953b8e5a5c252320807ef1082342f9173d524bf6e8714d519383b0",
       "botAccess.permission.step": "d2394d0c44d3276c67f1d2774ec76d69589c4fa56b4712295bdf4c3a8a3e0574",
       "botAccess.permission.unknown": "4de3a56e933339e22c4c93a0f389f44b3af437dea695dea112dc96428814a197",
-      "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959"
+      "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959",
+      "botAccess.permission.ambiguous": "1be49336c9eb16f8df13b00f2aad8fcd67128f18593d77d97c23331aa5769ccf",
+      "ids.deletedBot": "20453cde96db5976c48a61d17621d4a42993023334233f71843858358051fd02",
+      "approval.fact.room": "911ea89c43d9dbb85f5f25fdebc52e6f20816903b5946e36a1163d94d74c2040",
+      "botPanel.activity.bot": "41e35ba1a1fd8b4cdc7f899b3b8f9442a7542f445170e8782e219732cc25c10f",
+      "skills.origin.native": "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8",
+      "model.simple.provider": "472590ae974d4c1f44b3780df0b152d9119f076c61bfb3e8cb6affd7889ac0a8"
     },
     "es": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -4042,6 +4051,9 @@
       "botAccess.permission.tool": "35c5f0af0f835ef16f20506ea293e282134a7cdf73d6d495a46d6454b455b188",
       "botAccess.permission.configured": "f64c813e32b9c28ff27b5d58be85b7a41a9ff9579af66dab56045608d2d16965",
       "botAccess.permission.artifact": "fe9ae90299f3fa47ceade4fd75584277ae273d726fcbd493d6b4f9be0cdd9a37",
+      "botAccess.permission.formerPerson": "5135a6e78964d05e6b8339774be6724f355c775bb0b207a7151dd29d86f3cce1",
+      "botAccess.permission.deletedRoom": "d59e6ff247d9fa3fb74e66674a54036b58e0f05d188ac99fac9351b6f0f004d2",
+      "botAccess.permission.unavailableName": "c76c65bbcf3297711cbff1c923a4c1eca498fb236d7c4509390a52687513e479",
       "botAccess.permission.person": "e5ce74049a20a88d2b21375619eba1ffca2556f383a928107b76c32e0da79a06",
       "botAccess.permission.computer": "e6bab992ba8d21bf589c859e7f737971dc949899603b08a61ed14447475af73a",
       "botAccess.permission.payment": "930c186dc10f7a851c6814fdce82d0212637ee304c77b2a45861742b296e2450",
@@ -4049,7 +4061,13 @@
       "botAccess.permission.delete": "06614e02d6953b8e5a5c252320807ef1082342f9173d524bf6e8714d519383b0",
       "botAccess.permission.step": "d2394d0c44d3276c67f1d2774ec76d69589c4fa56b4712295bdf4c3a8a3e0574",
       "botAccess.permission.unknown": "4de3a56e933339e22c4c93a0f389f44b3af437dea695dea112dc96428814a197",
-      "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959"
+      "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959",
+      "botAccess.permission.ambiguous": "1be49336c9eb16f8df13b00f2aad8fcd67128f18593d77d97c23331aa5769ccf",
+      "ids.deletedBot": "20453cde96db5976c48a61d17621d4a42993023334233f71843858358051fd02",
+      "approval.fact.room": "911ea89c43d9dbb85f5f25fdebc52e6f20816903b5946e36a1163d94d74c2040",
+      "botPanel.activity.bot": "41e35ba1a1fd8b4cdc7f899b3b8f9442a7542f445170e8782e219732cc25c10f",
+      "skills.origin.native": "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8",
+      "model.simple.provider": "472590ae974d4c1f44b3780df0b152d9119f076c61bfb3e8cb6affd7889ac0a8"
     },
     "fr": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -22788,6 +22806,9 @@
       "botAccess.permission.tool": "35c5f0af0f835ef16f20506ea293e282134a7cdf73d6d495a46d6454b455b188",
       "botAccess.permission.configured": "f64c813e32b9c28ff27b5d58be85b7a41a9ff9579af66dab56045608d2d16965",
       "botAccess.permission.artifact": "fe9ae90299f3fa47ceade4fd75584277ae273d726fcbd493d6b4f9be0cdd9a37",
+      "botAccess.permission.formerPerson": "5135a6e78964d05e6b8339774be6724f355c775bb0b207a7151dd29d86f3cce1",
+      "botAccess.permission.deletedRoom": "d59e6ff247d9fa3fb74e66674a54036b58e0f05d188ac99fac9351b6f0f004d2",
+      "botAccess.permission.unavailableName": "c76c65bbcf3297711cbff1c923a4c1eca498fb236d7c4509390a52687513e479",
       "botAccess.permission.person": "e5ce74049a20a88d2b21375619eba1ffca2556f383a928107b76c32e0da79a06",
       "botAccess.permission.computer": "e6bab992ba8d21bf589c859e7f737971dc949899603b08a61ed14447475af73a",
       "botAccess.permission.payment": "930c186dc10f7a851c6814fdce82d0212637ee304c77b2a45861742b296e2450",
@@ -22795,7 +22816,8 @@
       "botAccess.permission.delete": "06614e02d6953b8e5a5c252320807ef1082342f9173d524bf6e8714d519383b0",
       "botAccess.permission.step": "d2394d0c44d3276c67f1d2774ec76d69589c4fa56b4712295bdf4c3a8a3e0574",
       "botAccess.permission.unknown": "4de3a56e933339e22c4c93a0f389f44b3af437dea695dea112dc96428814a197",
-      "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959"
+      "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959",
+      "botAccess.permission.ambiguous": "1be49336c9eb16f8df13b00f2aad8fcd67128f18593d77d97c23331aa5769ccf"
     },
     "hi": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -24794,6 +24816,9 @@
       "botAccess.permission.tool": "35c5f0af0f835ef16f20506ea293e282134a7cdf73d6d495a46d6454b455b188",
       "botAccess.permission.configured": "f64c813e32b9c28ff27b5d58be85b7a41a9ff9579af66dab56045608d2d16965",
       "botAccess.permission.artifact": "fe9ae90299f3fa47ceade4fd75584277ae273d726fcbd493d6b4f9be0cdd9a37",
+      "botAccess.permission.formerPerson": "5135a6e78964d05e6b8339774be6724f355c775bb0b207a7151dd29d86f3cce1",
+      "botAccess.permission.deletedRoom": "d59e6ff247d9fa3fb74e66674a54036b58e0f05d188ac99fac9351b6f0f004d2",
+      "botAccess.permission.unavailableName": "c76c65bbcf3297711cbff1c923a4c1eca498fb236d7c4509390a52687513e479",
       "botAccess.permission.person": "e5ce74049a20a88d2b21375619eba1ffca2556f383a928107b76c32e0da79a06",
       "botAccess.permission.computer": "e6bab992ba8d21bf589c859e7f737971dc949899603b08a61ed14447475af73a",
       "botAccess.permission.payment": "930c186dc10f7a851c6814fdce82d0212637ee304c77b2a45861742b296e2450",
@@ -24801,7 +24826,13 @@
       "botAccess.permission.delete": "06614e02d6953b8e5a5c252320807ef1082342f9173d524bf6e8714d519383b0",
       "botAccess.permission.step": "d2394d0c44d3276c67f1d2774ec76d69589c4fa56b4712295bdf4c3a8a3e0574",
       "botAccess.permission.unknown": "4de3a56e933339e22c4c93a0f389f44b3af437dea695dea112dc96428814a197",
-      "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959"
+      "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959",
+      "botAccess.permission.ambiguous": "1be49336c9eb16f8df13b00f2aad8fcd67128f18593d77d97c23331aa5769ccf",
+      "ids.deletedBot": "20453cde96db5976c48a61d17621d4a42993023334233f71843858358051fd02",
+      "approval.fact.room": "911ea89c43d9dbb85f5f25fdebc52e6f20816903b5946e36a1163d94d74c2040",
+      "botPanel.activity.bot": "41e35ba1a1fd8b4cdc7f899b3b8f9442a7542f445170e8782e219732cc25c10f",
+      "skills.origin.native": "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8",
+      "model.simple.provider": "472590ae974d4c1f44b3780df0b152d9119f076c61bfb3e8cb6affd7889ac0a8"
     },
     "ja": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -28570,6 +28601,9 @@
       "botAccess.permission.tool": "35c5f0af0f835ef16f20506ea293e282134a7cdf73d6d495a46d6454b455b188",
       "botAccess.permission.configured": "f64c813e32b9c28ff27b5d58be85b7a41a9ff9579af66dab56045608d2d16965",
       "botAccess.permission.artifact": "fe9ae90299f3fa47ceade4fd75584277ae273d726fcbd493d6b4f9be0cdd9a37",
+      "botAccess.permission.formerPerson": "5135a6e78964d05e6b8339774be6724f355c775bb0b207a7151dd29d86f3cce1",
+      "botAccess.permission.deletedRoom": "d59e6ff247d9fa3fb74e66674a54036b58e0f05d188ac99fac9351b6f0f004d2",
+      "botAccess.permission.unavailableName": "c76c65bbcf3297711cbff1c923a4c1eca498fb236d7c4509390a52687513e479",
       "botAccess.permission.person": "e5ce74049a20a88d2b21375619eba1ffca2556f383a928107b76c32e0da79a06",
       "botAccess.permission.computer": "e6bab992ba8d21bf589c859e7f737971dc949899603b08a61ed14447475af73a",
       "botAccess.permission.payment": "930c186dc10f7a851c6814fdce82d0212637ee304c77b2a45861742b296e2450",
@@ -28577,7 +28611,12 @@
       "botAccess.permission.delete": "06614e02d6953b8e5a5c252320807ef1082342f9173d524bf6e8714d519383b0",
       "botAccess.permission.step": "d2394d0c44d3276c67f1d2774ec76d69589c4fa56b4712295bdf4c3a8a3e0574",
       "botAccess.permission.unknown": "4de3a56e933339e22c4c93a0f389f44b3af437dea695dea112dc96428814a197",
-      "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959"
+      "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959",
+      "botAccess.permission.ambiguous": "1be49336c9eb16f8df13b00f2aad8fcd67128f18593d77d97c23331aa5769ccf",
+      "ids.deletedBot": "20453cde96db5976c48a61d17621d4a42993023334233f71843858358051fd02",
+      "approval.fact.room": "911ea89c43d9dbb85f5f25fdebc52e6f20816903b5946e36a1163d94d74c2040",
+      "botPanel.activity.bot": "41e35ba1a1fd8b4cdc7f899b3b8f9442a7542f445170e8782e219732cc25c10f",
+      "skills.origin.native": "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8"
     },
     "pt-br": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -31508,6 +31547,9 @@
       "botAccess.permission.tool": "35c5f0af0f835ef16f20506ea293e282134a7cdf73d6d495a46d6454b455b188",
       "botAccess.permission.configured": "f64c813e32b9c28ff27b5d58be85b7a41a9ff9579af66dab56045608d2d16965",
       "botAccess.permission.artifact": "fe9ae90299f3fa47ceade4fd75584277ae273d726fcbd493d6b4f9be0cdd9a37",
+      "botAccess.permission.formerPerson": "5135a6e78964d05e6b8339774be6724f355c775bb0b207a7151dd29d86f3cce1",
+      "botAccess.permission.deletedRoom": "d59e6ff247d9fa3fb74e66674a54036b58e0f05d188ac99fac9351b6f0f004d2",
+      "botAccess.permission.unavailableName": "c76c65bbcf3297711cbff1c923a4c1eca498fb236d7c4509390a52687513e479",
       "botAccess.permission.person": "e5ce74049a20a88d2b21375619eba1ffca2556f383a928107b76c32e0da79a06",
       "botAccess.permission.computer": "e6bab992ba8d21bf589c859e7f737971dc949899603b08a61ed14447475af73a",
       "botAccess.permission.payment": "930c186dc10f7a851c6814fdce82d0212637ee304c77b2a45861742b296e2450",
@@ -31515,7 +31557,13 @@
       "botAccess.permission.delete": "06614e02d6953b8e5a5c252320807ef1082342f9173d524bf6e8714d519383b0",
       "botAccess.permission.step": "d2394d0c44d3276c67f1d2774ec76d69589c4fa56b4712295bdf4c3a8a3e0574",
       "botAccess.permission.unknown": "4de3a56e933339e22c4c93a0f389f44b3af437dea695dea112dc96428814a197",
-      "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959"
+      "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959",
+      "botAccess.permission.ambiguous": "1be49336c9eb16f8df13b00f2aad8fcd67128f18593d77d97c23331aa5769ccf",
+      "ids.deletedBot": "20453cde96db5976c48a61d17621d4a42993023334233f71843858358051fd02",
+      "approval.fact.room": "911ea89c43d9dbb85f5f25fdebc52e6f20816903b5946e36a1163d94d74c2040",
+      "botPanel.activity.bot": "41e35ba1a1fd8b4cdc7f899b3b8f9442a7542f445170e8782e219732cc25c10f",
+      "skills.origin.native": "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8",
+      "model.simple.provider": "472590ae974d4c1f44b3780df0b152d9119f076c61bfb3e8cb6affd7889ac0a8"
     },
     "uk": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -33996,6 +34044,9 @@
       "botAccess.permission.tool": "35c5f0af0f835ef16f20506ea293e282134a7cdf73d6d495a46d6454b455b188",
       "botAccess.permission.configured": "f64c813e32b9c28ff27b5d58be85b7a41a9ff9579af66dab56045608d2d16965",
       "botAccess.permission.artifact": "fe9ae90299f3fa47ceade4fd75584277ae273d726fcbd493d6b4f9be0cdd9a37",
+      "botAccess.permission.formerPerson": "5135a6e78964d05e6b8339774be6724f355c775bb0b207a7151dd29d86f3cce1",
+      "botAccess.permission.deletedRoom": "d59e6ff247d9fa3fb74e66674a54036b58e0f05d188ac99fac9351b6f0f004d2",
+      "botAccess.permission.unavailableName": "c76c65bbcf3297711cbff1c923a4c1eca498fb236d7c4509390a52687513e479",
       "botAccess.permission.person": "e5ce74049a20a88d2b21375619eba1ffca2556f383a928107b76c32e0da79a06",
       "botAccess.permission.computer": "e6bab992ba8d21bf589c859e7f737971dc949899603b08a61ed14447475af73a",
       "botAccess.permission.payment": "930c186dc10f7a851c6814fdce82d0212637ee304c77b2a45861742b296e2450",
@@ -34003,7 +34054,13 @@
       "botAccess.permission.delete": "06614e02d6953b8e5a5c252320807ef1082342f9173d524bf6e8714d519383b0",
       "botAccess.permission.step": "d2394d0c44d3276c67f1d2774ec76d69589c4fa56b4712295bdf4c3a8a3e0574",
       "botAccess.permission.unknown": "4de3a56e933339e22c4c93a0f389f44b3af437dea695dea112dc96428814a197",
-      "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959"
+      "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959",
+      "botAccess.permission.ambiguous": "1be49336c9eb16f8df13b00f2aad8fcd67128f18593d77d97c23331aa5769ccf",
+      "ids.deletedBot": "20453cde96db5976c48a61d17621d4a42993023334233f71843858358051fd02",
+      "approval.fact.room": "911ea89c43d9dbb85f5f25fdebc52e6f20816903b5946e36a1163d94d74c2040",
+      "botPanel.activity.bot": "41e35ba1a1fd8b4cdc7f899b3b8f9442a7542f445170e8782e219732cc25c10f",
+      "skills.origin.native": "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8",
+      "model.simple.provider": "472590ae974d4c1f44b3780df0b152d9119f076c61bfb3e8cb6affd7889ac0a8"
     },
     "zh": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -36738,6 +36795,9 @@
       "botAccess.permission.tool": "35c5f0af0f835ef16f20506ea293e282134a7cdf73d6d495a46d6454b455b188",
       "botAccess.permission.configured": "f64c813e32b9c28ff27b5d58be85b7a41a9ff9579af66dab56045608d2d16965",
       "botAccess.permission.artifact": "fe9ae90299f3fa47ceade4fd75584277ae273d726fcbd493d6b4f9be0cdd9a37",
+      "botAccess.permission.formerPerson": "5135a6e78964d05e6b8339774be6724f355c775bb0b207a7151dd29d86f3cce1",
+      "botAccess.permission.deletedRoom": "d59e6ff247d9fa3fb74e66674a54036b58e0f05d188ac99fac9351b6f0f004d2",
+      "botAccess.permission.unavailableName": "c76c65bbcf3297711cbff1c923a4c1eca498fb236d7c4509390a52687513e479",
       "botAccess.permission.person": "e5ce74049a20a88d2b21375619eba1ffca2556f383a928107b76c32e0da79a06",
       "botAccess.permission.computer": "e6bab992ba8d21bf589c859e7f737971dc949899603b08a61ed14447475af73a",
       "botAccess.permission.payment": "930c186dc10f7a851c6814fdce82d0212637ee304c77b2a45861742b296e2450",
@@ -36745,7 +36805,13 @@
       "botAccess.permission.delete": "06614e02d6953b8e5a5c252320807ef1082342f9173d524bf6e8714d519383b0",
       "botAccess.permission.step": "d2394d0c44d3276c67f1d2774ec76d69589c4fa56b4712295bdf4c3a8a3e0574",
       "botAccess.permission.unknown": "4de3a56e933339e22c4c93a0f389f44b3af437dea695dea112dc96428814a197",
-      "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959"
+      "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959",
+      "botAccess.permission.ambiguous": "1be49336c9eb16f8df13b00f2aad8fcd67128f18593d77d97c23331aa5769ccf",
+      "ids.deletedBot": "20453cde96db5976c48a61d17621d4a42993023334233f71843858358051fd02",
+      "approval.fact.room": "911ea89c43d9dbb85f5f25fdebc52e6f20816903b5946e36a1163d94d74c2040",
+      "botPanel.activity.bot": "41e35ba1a1fd8b4cdc7f899b3b8f9442a7542f445170e8782e219732cc25c10f",
+      "skills.origin.native": "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8",
+      "model.simple.provider": "472590ae974d4c1f44b3780df0b152d9119f076c61bfb3e8cb6affd7889ac0a8"
     },
     "zh-tw": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -40397,6 +40463,9 @@
       "botAccess.permission.tool": "35c5f0af0f835ef16f20506ea293e282134a7cdf73d6d495a46d6454b455b188",
       "botAccess.permission.configured": "f64c813e32b9c28ff27b5d58be85b7a41a9ff9579af66dab56045608d2d16965",
       "botAccess.permission.artifact": "fe9ae90299f3fa47ceade4fd75584277ae273d726fcbd493d6b4f9be0cdd9a37",
+      "botAccess.permission.formerPerson": "5135a6e78964d05e6b8339774be6724f355c775bb0b207a7151dd29d86f3cce1",
+      "botAccess.permission.deletedRoom": "d59e6ff247d9fa3fb74e66674a54036b58e0f05d188ac99fac9351b6f0f004d2",
+      "botAccess.permission.unavailableName": "c76c65bbcf3297711cbff1c923a4c1eca498fb236d7c4509390a52687513e479",
       "botAccess.permission.person": "e5ce74049a20a88d2b21375619eba1ffca2556f383a928107b76c32e0da79a06",
       "botAccess.permission.computer": "e6bab992ba8d21bf589c859e7f737971dc949899603b08a61ed14447475af73a",
       "botAccess.permission.payment": "930c186dc10f7a851c6814fdce82d0212637ee304c77b2a45861742b296e2450",
@@ -40404,7 +40473,12 @@
       "botAccess.permission.delete": "06614e02d6953b8e5a5c252320807ef1082342f9173d524bf6e8714d519383b0",
       "botAccess.permission.step": "d2394d0c44d3276c67f1d2774ec76d69589c4fa56b4712295bdf4c3a8a3e0574",
       "botAccess.permission.unknown": "4de3a56e933339e22c4c93a0f389f44b3af437dea695dea112dc96428814a197",
-      "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959"
+      "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959",
+      "botAccess.permission.ambiguous": "1be49336c9eb16f8df13b00f2aad8fcd67128f18593d77d97c23331aa5769ccf",
+      "ids.deletedBot": "20453cde96db5976c48a61d17621d4a42993023334233f71843858358051fd02",
+      "approval.fact.room": "911ea89c43d9dbb85f5f25fdebc52e6f20816903b5946e36a1163d94d74c2040",
+      "botPanel.activity.bot": "41e35ba1a1fd8b4cdc7f899b3b8f9442a7542f445170e8782e219732cc25c10f",
+      "skills.origin.native": "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8"
     }
   }
 }

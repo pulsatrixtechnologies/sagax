@@ -3,6 +3,7 @@
 // keeps Cmd+Shift+[ and ] for the previous and next bot and gives Alt+Up/Down
 // no app-wide job; the grok layout changes bot with Alt+Up/Down
 // and Control+Tab, and no longer answers Cmd+Shift+[ and ].
+import { createStoreSource, StoreSourceContext } from "@/state/store-selector";
 import { act, createElement, useReducer } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -273,4 +274,27 @@ it("walks conversation rows in order with digits, brackets and Control+Tab in Cl
   await press("{", { ctrlKey: true, shiftKey: true, code: "BracketLeft" });
   expect(select).toHaveBeenLastCalledWith("third");
   expect(state.selectedId).toBe("atlas");
+});
+
+it.each(INTERFACE_LAYOUT_IDS)("does not redraw the %s shell as messages arrive", async (layout) => {
+  interfaceLayoutChoice.set(layout);
+  const source = createStoreSource<AppState, never>({
+    ...initialState, connected: true, hydrated: true, selectedId: "atlas", bots: [bot("atlas")],
+  }, vi.fn());
+  const renders = vi.fn();
+  function Navigation() {
+    renders();
+    useShellNavigation();
+    return null;
+  }
+  await act(async () => root.render(createElement(StoreSourceContext.Provider, { value: source }, createElement(Navigation))));
+  renders.mockClear();
+  for (let i = 0; i < 20; i++) {
+    const current = source.getState();
+    const selected = current.bots[0]!;
+    const message = { id: String(i), text: "Hello", role: "bot" } as NonNullable<Bot["messages"]>[number];
+    source.publish({ ...current, bots: [{ ...selected, messages: [...(selected.messages ?? []), message] }] });
+    await act(async () => source.notify());
+  }
+  expect(renders).not.toHaveBeenCalled();
 });

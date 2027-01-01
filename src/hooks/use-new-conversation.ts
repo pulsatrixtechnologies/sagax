@@ -4,7 +4,7 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { threadTitleForDisplay } from "@/lib/untitled-thread-title";
 import { viewerActorId } from "@/lib/viewer";
 import { startNewTopic, type Bot } from "@/state/store";
-import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
+import { useStoreDispatch, useStoreGetter } from "@/state/store-selector";
 import type { AttentionThread } from "@/components/SidebarBotActivity";
 
 /** A conversation New opened that nothing was ever written in: New comes back
@@ -19,12 +19,13 @@ export const isBlankConversation = (task: AttentionThread["task"] | NonNullable<
 export function useNewConversation(onCompose: () => void): () => void {
   const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
-  const bot = useStoreSelector((state) => {
-    const viewer = viewerActorId(state.config);
-    return state.bots.find((candidate) => candidate.id === state.selectedId && !candidate.hidden)
-      ?? state.bots.find((candidate) => !candidate.hidden && isViewersPrimaryBot(candidate, viewer));
-  });
+  // Read the latest tasks on demand without subscribing the shell to every message.
+  const getState = useStoreGetter();
   return () => {
+    const state = getState();
+    const viewer = viewerActorId(state.config);
+    const bot = state.bots.find((candidate) => candidate.id === state.selectedId && !candidate.hidden)
+      ?? state.bots.find((candidate) => !candidate.hidden && isViewersPrimaryBot(candidate, viewer));
     if (!bot) onCompose();
     else if (showThreads) {
       const blank = bot.tasks?.find(isBlankConversation);

@@ -102,7 +102,7 @@ suite("the conversation under the reader's hand", () => {
   // First: the turns below push the wide table out of the drawn rows.
   describe.each(["default", "large", "xlarge"])("at the %s text size", (size) => {
     it.each(["light", "dark"] as const)("draws every thumb inside what it scrolls, %s", async (tone) => {
-      const page = await open("sagax", 1440, { "sagax.a11y.textSize.v1": size, [SKIN_KEY]: tone === "light" ? "daylight" : "pulsatrix" });
+      const page = await open("sagax", 1440, { "sagax.a11y.textSize.v1": size, [SKIN_KEY]: tone === "light" ? "daylight" : "claude-dark" });
       try {
         /** Scroll `target` with the wheel, then how far its thumbs leave it, in px. */
         const outside = async (target: Locator, axes: readonly ("x" | "y")[], label: string) => {

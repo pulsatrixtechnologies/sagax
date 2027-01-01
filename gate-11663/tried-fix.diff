@@ -1,0 +1,250 @@
+diff --git a/src/components/AnchoredMenu.tsx b/src/components/AnchoredMenu.tsx
+index 0415ee2ae7d..4d682c61b8c 100644
+--- a/src/components/AnchoredMenu.tsx
++++ b/src/components/AnchoredMenu.tsx
+@@ -9,6 +9,7 @@ import { useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode, t
+ import { createPortal } from "react-dom";
+ 
+ import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
++import { pageZoom } from "@/lib/popover-placement";
+ import { cn } from "@/lib/cn";
+ 
+ const GAP = 4;
+@@ -56,8 +57,9 @@ export function AnchoredMenu({ anchor, menuRef, align = "end", point, className,
+     const place = () => {
+       const menu = element.getBoundingClientRect();
+       const spot = placeMenu(point ? { left: point.x, right: point.x, top: point.y, bottom: point.y } : trigger.getBoundingClientRect(), { width: menu.width, height: menu.height }, { width: window.innerWidth, height: window.innerHeight }, align);
+-      element.style.left = `${spot.left}px`;
+-      element.style.top = `${spot.top}px`;
++      const zoom = pageZoom(element);
++      element.style.left = `${spot.left / zoom}px`;
++      element.style.top = `${spot.top / zoom}px`;
+       element.setAttribute("data-menu-flipped", spot.flipped ? "" : "no");
+       if (!spot.flipped) element.removeAttribute("data-menu-flipped");
+     };
+diff --git a/src/components/LinkHoverCard.tsx b/src/components/LinkHoverCard.tsx
+index c95c935dfdd..c77f77ffcd5 100644
+--- a/src/components/LinkHoverCard.tsx
++++ b/src/components/LinkHoverCard.tsx
+@@ -16,6 +16,7 @@ import { morphRecordSwitch } from "@/lib/morph-transition";
+ import { MOTION_MS } from "@/lib/motion";
+ import { createPortal } from "react-dom";
+ import { ArrowUpRight, Check, CircleDot, Copy, GitCommitHorizontal, GitBranch, GitPullRequest, Globe, Hash, X } from "lucide-react";
++import { pageZoom } from "@/lib/popover-placement";
+ import { cn } from "@/lib/cn";
+ import { useCopyFeedback } from "@/lib/copy-text";
+ import { t } from "@/lib/i18n";
+@@ -103,7 +104,7 @@ export function LinkPreviewCard({ href, github }: { href: string; github?: Githu
+     : host;
+   const description = github ? `${github.owner}/${github.repo}` : url ? pathOf(url) : "";
+   return (
+-    <div className="w-[min(20rem,calc(100vw-1rem))] rounded-3xl bg-composer p-4 text-ink shadow-lg ring-1 ring-hairline/40">
++    <div className="w-[min(20rem,calc(var(--dialog-width)-1rem))] rounded-3xl bg-composer p-4 text-ink shadow-lg ring-1 ring-hairline/40">
+       <div className="flex items-baseline gap-2">
+         {Icon && <Icon size={15} aria-hidden="true" className="shrink-0 self-center text-ink-secondary" />}
+         <div dir="auto" className="min-w-0 line-clamp-2 break-words text-[15px] font-semibold leading-snug">{title}</div>
+@@ -335,11 +336,13 @@ function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, c
+     const update = () => {
+       const anchor = anchorRef.current, box = cardRef.current;
+       if (!anchor || !box) return;
++      const zoom = pageZoom(box);
++      const card = { width: box.offsetWidth * zoom, height: box.offsetHeight * zoom };
+       if (place) {
+-        const spot = place({ width: box.offsetWidth, height: box.offsetHeight }, { width: window.innerWidth, height: window.innerHeight });
+-        box.style.left = `${spot.left}px`;
+-        box.style.top = `${spot.top}px`;
+-        if (spot.room !== undefined) box.style.setProperty("--hover-card-room", `${spot.room}px`);
++        const spot = place(card, { width: window.innerWidth, height: window.innerHeight });
++        box.style.left = `${spot.left / zoom}px`;
++        box.style.top = `${spot.top / zoom}px`;
++        if (spot.room !== undefined) box.style.setProperty("--hover-card-room", `${spot.room / zoom}px`);
+         box.style.visibility = "visible";
+         return;
+       }
+@@ -348,17 +351,17 @@ function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, c
+       const held = lock.current;
+       if (held) {
+         // the top-left stays where it was; a taller card grows downward and scrolls inside
+-        const left = Math.min(Math.max(EDGE, window.innerWidth - box.offsetWidth - EDGE), Math.max(EDGE, rect.left + held.dx));
++        const left = Math.min(Math.max(EDGE, window.innerWidth - card.width - EDGE), Math.max(EDGE, rect.left + held.dx));
+         const top = Math.max(EDGE, rect.top + held.dy);
+-        box.style.left = `${left}px`;
+-        box.style.top = `${top}px`;
+-        box.style.setProperty("--hover-card-room", `${Math.max(120, window.innerHeight - top - EDGE)}px`);
++        box.style.left = `${left / zoom}px`;
++        box.style.top = `${top / zoom}px`;
++        box.style.setProperty("--hover-card-room", `${Math.max(120, (window.innerHeight - top - EDGE) / zoom)}px`);
+         box.style.visibility = "visible";
+         return;
+       }
+-      const spot = placeCard(rect, { width: box.offsetWidth, height: box.offsetHeight }, { width: window.innerWidth, height: window.innerHeight });
+-      box.style.left = `${spot.left}px`;
+-      box.style.top = `${spot.top}px`;
++      const spot = placeCard(rect, card, { width: window.innerWidth, height: window.innerHeight });
++      box.style.left = `${spot.left / zoom}px`;
++      box.style.top = `${spot.top / zoom}px`;
+       box.dataset.side = spot.side;
+       box.style.visibility = "visible";
+     };
+diff --git a/src/components/ModeMenu.tsx b/src/components/ModeMenu.tsx
+index 4020b85c230..9208457b17d 100644
+--- a/src/components/ModeMenu.tsx
++++ b/src/components/ModeMenu.tsx
+@@ -20,6 +20,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent
+ import { createPortal } from "react-dom";
+ import { Brain, Check, ChevronRight, Gauge, Layers, SlidersHorizontal, Sparkles, Zap, type LucideIcon } from "lucide-react";
+ 
++import { pageZoom } from "@/lib/popover-placement";
+ import { cn } from "@/lib/cn";
+ import { t } from "@/lib/i18n";
+ import { accountHoldReasonKey } from "../../shared/account-hold";
+@@ -114,9 +115,10 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
+     if (!row || !box) return;
+     const rowRect = row.getBoundingClientRect();
+     const boxRect = box.getBoundingClientRect();
+-    const width = typeof window === "undefined" ? 1024 : window.innerWidth;
+-    const right = width - boxRect.right >= TIP_WIDTH + TIP_GAP + 8;
+-    setTipAt(right ? { side: "right", x: boxRect.right + TIP_GAP, top: rowRect.top } : { side: "left", x: width - boxRect.left + TIP_GAP, top: rowRect.top });
++    const zoom = pageZoom(row);
++    const width = (typeof window === "undefined" ? 1024 : window.innerWidth) / zoom;
++    const right = width - boxRect.right / zoom >= TIP_WIDTH + TIP_GAP + 8;
++    setTipAt(right ? { side: "right", x: boxRect.right / zoom + TIP_GAP, top: rowRect.top / zoom } : { side: "left", x: width - boxRect.left / zoom + TIP_GAP, top: rowRect.top / zoom });
+   }, [tipFor]);
+ 
+   const tipModels = tipFor ? modeModelsLine(tipFor, resolutions?.[tipFor]) : null;
+diff --git a/src/components/ModelPicker.tsx-parts/ModelPickerMenu.tsx b/src/components/ModelPicker.tsx-parts/ModelPickerMenu.tsx
+index 389b1dad89e..5f753cacf4b 100644
+--- a/src/components/ModelPicker.tsx-parts/ModelPickerMenu.tsx
++++ b/src/components/ModelPicker.tsx-parts/ModelPickerMenu.tsx
+@@ -1,4 +1,5 @@
+ // Composer model menu (extracted from ModelPicker.tsx, #1383).
++import { pageZoom } from "@/lib/popover-placement";
+ import { type KeyboardEvent, type ReactNode, type RefObject } from "react";
+ import type { MenuMotion } from "../MenuMotion";
+ import type { Bot, InstanceInfo, ModelSelection } from "@/state/store";
+@@ -21,7 +22,8 @@ import { autoOptimizeOf, type AutoOptimize } from "../../../shared/model-auto-op
+ 
+ function menuViewportHeight(fallback = 800): number {
+   if (typeof window === "undefined") return fallback;
+-  return Number(window.innerHeight) || fallback;
++  const root = typeof document === "undefined" ? null : document.documentElement;
++  return (Number(window.innerHeight) || fallback) / (root ? pageZoom(root) : 1);
+ }
+ 
+ /** The height a menu anchored by its bottom edge can take: up to MENU_MAX_HEIGHT
+diff --git a/src/components/ModelPicker.tsx-parts/modelPickerActions.ts b/src/components/ModelPicker.tsx-parts/modelPickerActions.ts
+index 89cff28be89..c760a1da7e0 100644
+--- a/src/components/ModelPicker.tsx-parts/modelPickerActions.ts
++++ b/src/components/ModelPicker.tsx-parts/modelPickerActions.ts
+@@ -1,3 +1,4 @@
++import { pageZoom } from "@/lib/popover-placement";
+ import type { MutableRefObject, RefObject } from "react";
+ import { isDesktopModelId, localRowUnavailable } from "@/lib/local-models";
+ import { batchModelActions } from "@/lib/batch-bot-model";
+@@ -196,30 +197,36 @@ export function makeToggleMenu(ctx: MenuToggleCtx) {
+     anchorRef.current = anchor;
+     setMenuDoneCall(onDone ? { call: onDone } : null);
+     const box = anchor ? (anchor.closest<HTMLElement>('[role="menu"]') ?? anchor) : null;
+-    const rect = (anchor ?? (headless ? fallbackAnchor?.() : triggerRef.current))?.getBoundingClientRect();
++    // The menu's offsets are CSS pixels inside the page's zoom; the
++    // rectangles and the window are not.
++    const from = anchor ?? (headless ? fallbackAnchor?.() : triggerRef.current);
++    const zoom = from ? pageZoom(from) : 1;
++    const local = (r: DOMRect) => ({ left: r.left / zoom, right: r.right / zoom, top: r.top / zoom, bottom: r.bottom / zoom });
++    const rect = from ? local(from.getBoundingClientRect()) : undefined;
++    const view = { width: window.innerWidth / zoom, height: window.innerHeight / zoom };
+     if (rect && typeof window.innerWidth === "number") {
+       if (anchor && box) {
+         // #5422: open beside the + menu at the row's top, never at the window's top left
+-        const menuBox = box.getBoundingClientRect();
+-        const left = Math.max(8, Math.min(menuBox.right + 6, window.innerWidth - MENU_WIDTH - 8));
+-        const top = Math.max(8, Math.min(rect.top, window.innerHeight - 120));
++        const menuBox = local(box.getBoundingClientRect());
++        const left = Math.max(8, Math.min(menuBox.right + 6, view.width - MENU_WIDTH - 8));
++        const top = Math.max(8, Math.min(rect.top, view.height - 120));
+         // Near the bottom, grow upward beside the row so all modes can fit.
+-        if (rect.top > window.innerHeight / 2) {
+-          setMenuAt({ left, bottom: Math.max(8, window.innerHeight - rect.bottom) });
++        if (rect.top > view.height / 2) {
++          setMenuAt({ left, bottom: Math.max(8, view.height - rect.bottom) });
+         } else {
+           setMenuAt({ left, top });
+         }
+       } else if (windowOnly) {
+         setMenuAt(windowOnlyMenuPlace());
+       } else if (headless) {
+-        setMenuAt({ left: Math.max(8, Math.min(rect?.left ?? 24, window.innerWidth - MENU_WIDTH - 8)), bottom: Math.max(8, window.innerHeight - (rect?.top ?? 80) + 6) });
++        setMenuAt({ left: Math.max(8, Math.min(rect?.left ?? 24, view.width - MENU_WIDTH - 8)), bottom: Math.max(8, view.height - (rect?.top ?? 80) + 6) });
+       } else {
+-        const right = Math.max(8, Math.min(window.innerWidth - rect.right, window.innerWidth - MENU_WIDTH - 8));
++        const right = Math.max(8, Math.min(view.width - rect.right, view.width - MENU_WIDTH - 8));
+         // A chip near the top (bot settings) has too little room above for the
+         // modes and the line saying what changed: open under it instead.
+         const above = rect.top - 14;
+-        if (above < MENU_ROOM_NEEDED && window.innerHeight - rect.bottom - 14 > above) setMenuAt({ right, top: rect.bottom + 6 });
+-        else setMenuAt({ right, bottom: window.innerHeight - rect.top + 6 });
++        if (above < MENU_ROOM_NEEDED && view.height - rect.bottom - 14 > above) setMenuAt({ right, top: rect.bottom + 6 });
++        else setMenuAt({ right, bottom: view.height - rect.top + 6 });
+       }
+     } else if (windowOnly) {
+       setMenuAt(windowOnlyMenuPlace());
+diff --git a/src/components/SidebarPopoverMenu.tsx b/src/components/SidebarPopoverMenu.tsx
+index 151f4f0367a..3ddf42bc69f 100644
+--- a/src/components/SidebarPopoverMenu.tsx
++++ b/src/components/SidebarPopoverMenu.tsx
+@@ -11,6 +11,7 @@ import { useInterfaceLayout } from "@/lib/interface-layout";
+ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+ import { createPortal } from "react-dom";
+ import { Check, ChevronRight, Pencil, Star } from "lucide-react";
++import { pageZoom } from "@/lib/popover-placement";
+ import { cn } from "@/lib/cn";
+ import { bindHoverIntent, createHoverIntent } from "./sidebar-hover-intent";
+ import { useMenuMotion } from "./MenuMotion";
+@@ -422,10 +423,12 @@ export function SidebarPopoverMenu({
+     // its full height: the rows' part may already be capped and scrolling
+     const rows = level?.querySelector<HTMLElement>("[data-submenu-rows]");
+     const height = level ? level.offsetHeight + (rows ? rows.scrollHeight - rows.clientHeight : 0) : 0;
++    const zoom = pageZoom(row);
++    const box = row.getBoundingClientRect();
+     const next = submenuPlace(
+-      row.getBoundingClientRect(),
++      { left: box.left / zoom, right: box.right / zoom, top: box.top / zoom },
+       level ? { width: level.offsetWidth, height } : null,
+-      { width: window.innerWidth, height: window.innerHeight },
++      { width: window.innerWidth / zoom, height: window.innerHeight / zoom },
+     );
+     setSubAt((current) => (current && current.left === next.left && current.top === next.top && current.maxHeight === next.maxHeight ? current : next));
+     setSubFold(level && rows ? measureRowsFold(level, rows, next.maxHeight) : null);
+@@ -629,9 +632,9 @@ export function SidebarPopoverMenu({
+                 ...subAt,
+                 minWidth: item.submenuWidth == null
+                   ? undefined
+-                  : `min(${item.submenuWidth}px, calc(100vw - ${2 * SUBMENU_WINDOW_MARGIN}px))`,
++                  : `min(${item.submenuWidth}px, calc(var(--dialog-width) - ${2 * SUBMENU_WINDOW_MARGIN}px))`,
+               }}
+-              className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-[70] max-w-[min(400px,calc(100vw-24px))] overflow-hidden")}
++              className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-[70] max-w-[min(400px,calc(var(--dialog-width)-24px))] overflow-hidden")}
+             >
+               <div
+                 data-submenu-rows=""
+diff --git a/src/components/bot-settings/PermissionDetails.tsx b/src/components/bot-settings/PermissionDetails.tsx
+index 550f3c43ee1..e0cf34608d1 100644
+--- a/src/components/bot-settings/PermissionDetails.tsx
++++ b/src/components/bot-settings/PermissionDetails.tsx
+@@ -115,9 +115,13 @@ export function usePermissionLabel(entries: readonly string[]) {
+           ? devices.find(item => item.kind === "computer" && item.key === key) : undefined;
+         // Let long names wrap. A position in the list changes on removal.
+         const name = quoted(device?.name || key, Infinity);
+-        // A desktop key is unique only within its owner's devices.
+-        if (entries.some(entry => entry !== "use_computer:" + id && entry.startsWith("use_computer:") && entry.endsWith("/" + key))) {
+-          return tagged(name);
++        // A desktop key is unique only within its owner's devices. Another
++        // person's computer always names its owner, so no label depends on
++        // which other rules are in the list.
++        if (!id.startsWith(ownDesktop)) {
++          const ownerOf = (value: string) => value.slice(0, value.indexOf("/"));
++          const owners = entries.filter(entry => entry.startsWith("use_computer:") && entry.includes("/")).map(ownerOf);
++          return `${name} (${identifier(ownerOf(id), owners)})`;
+         }
+         if (device && devices.some(other => other !== device && other.kind === "computer" && other.name === device.name)) {
+           return `${name} (${quoted(key, Infinity)})`;

@@ -343,3 +343,10 @@ describe("edge cases of a web address pasted over selected words", () => {
     expect(drawn(`a then [docs](${NEW}) today`)).toBe(true);
   });
 });
+
+it.each(["`ping exa|mple.com now", "`run https://exa|mple.com/a", "say `go to na|s:3000"])(
+  "keeps native paste when a literal tick precedes a cut address in %s",
+  marked => {
+    expect(pasteLinkEdit(marked.replace("|", ""), 0, marked.indexOf("|"), "https://example.org")).toBeNull();
+  },
+);

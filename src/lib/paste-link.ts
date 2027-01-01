@@ -74,7 +74,7 @@ export function pasteLinkEdit(text: string, start: number, end: number, pasted: 
       // selection or a partial selection of paired code still guards it.
       const lone = span.raw.startsWith("`") && !span.raw.includes("`", 1);
       if (start > from || (end < to && !lone)) return null;
-      continue;
+      if (!lone) continue;
     }
     for (const address of span.raw.matchAll(TYPED_ADDRESS)) {
       // A single period before a capitalized word can join sentences

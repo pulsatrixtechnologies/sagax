@@ -792,6 +792,7 @@ pref("appearance.backgroundEffect", "appearance", "sagax-background-effect", "st
 pref("appearance.glyphRipple", "appearance", "sagax-glyph-ripple", "boolean", "Glyph ripple", "Settings > General > Appearance > More appearance > Background");
 pref("appearance.retro98", "appearance", "omb.retro98.on", "boolean", "Hibou 98", "Settings > General > Appearance");
 pref("appearance.reduceMotion", "appearance", "sagax.a11y.motion.v1", "enum:system|reduce", "Reduce motion (follow the system, or always)", "Settings > General > Appearance > More appearance > Accessibility");
+pref("appearance.arrowPointer", "appearance", "sagax.a11y.arrowPointer.v1", "enum:on|off", "Keep the arrow pointer on buttons and menus (off, the default: the hand)", "Settings > General > Appearance > More appearance > Accessibility");
 pref("appearance.highContrast", "appearance", "sagax.a11y.contrast.v1", "enum:system|high|medium", "Contrast (standard, or high; under the Dots theme: system follows the device, medium, high is increased)", "Settings > General > Appearance > More appearance > Accessibility");
 pref("appearance.hdMascots", "appearance", "sagax.hdMascots.v1", "enum:on|off", "HD mascots (painted art for the characters that have it, or the classic look)", "Settings > General > Appearance > More appearance > Mascots");
 pref("appearance.textSize", "appearance", "sagax.a11y.textSize.v1", "enum:default|large|xlarge|small", "Text size (default, large, extra large; small under the Dots theme)", "Settings > General > Appearance > More appearance > Accessibility");

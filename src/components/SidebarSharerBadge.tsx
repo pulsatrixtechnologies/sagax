@@ -14,7 +14,7 @@ export function SidebarSharerBadge({ sharer, avatarSize, className }: { sharer: 
       role="img"
       aria-label={t("sidebar.bot.sharedBy", { name: sharer.name })}
       title={t("sidebar.bot.sharedBy", { name: sharer.name })}
-      className={cn("absolute -bottom-0.5 -right-0.5 flex rounded-full ring-2 ring-sidebar", className)}
+      className={cn("absolute -bottom-0.5 -right-0.5 flex rounded-full avatar-cutout ring-sidebar", className)}
     >
       <PersonAvatar avatarUrl={sharer.avatarUrl} initials={sharer.initials} size={size} />
     </span>

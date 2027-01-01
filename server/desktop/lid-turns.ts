@@ -10,7 +10,7 @@ type Wait = {
   started: number;
   count: number;
   outcome: Outcome;
-  notice(expired: boolean): void;
+  notice(expired: boolean, returning?: boolean): void;
 };
 
 type Pending = {
@@ -39,7 +39,10 @@ export class LidTurns {
 
   private readonly notify: LidReturnHost["waitNotice"];
 
-  constructor(publish?: LidReturnHost["publishWait"], notify?: LidReturnHost["waitNotice"]) {
+  private readonly running?: ReadonlySet<string>;
+
+  constructor(publish?: LidReturnHost["publishWait"], notify?: LidReturnHost["waitNotice"], running?: ReadonlySet<string>) {
+    this.running = running;
     this.publish = publish;
     this.notify = notify;
   }
@@ -99,9 +102,9 @@ export class LidTurns {
         const resource = "computer:desktop:" + computerId;
         const { person, threadId } = call;
         const botId = job.botId;
-        const notice = (expired: boolean) => {
+        const notice = (expired: boolean, returning?: boolean) => {
           try {
-            if (botId) this.notify?.({ person, botId, threadId, limitMs: LIMIT_MS, expired });
+            if (botId) this.notify?.({ person, botId, threadId, limitMs: LIMIT_MS, expired, returning });
           } catch { /* A failed chat append must not strand the tool call. */ }
         };
         this.waits.set(threadId, { resource, started: Date.now(), count: 1, outcome: "acquired", notice });
@@ -120,9 +123,13 @@ export class LidTurns {
     const wait = this.waits.get(call.threadId);
     if (wait && wait.outcome !== "gave_up" && outcome !== "acquired") {
       wait.outcome = outcome;
-      if (outcome === "gave_up") wait.notice(true);
+      if (outcome === "gave_up") wait.notice(true, this.returning(call));
     }
     call.resolve(result);
+  }
+
+  private returning(call: Pending) {
+    return Boolean(call.directory && this.running?.has(call.directory));
   }
 
   private check(call: Pending) {
@@ -130,7 +137,9 @@ export class LidTurns {
     if (!wait || call.settled) return false;
     if (!call.active()) this.settle(call, "stopped", ended());
     else if (Date.now() - wait.started >= LIMIT_MS) {
-      this.settle(call, "gave_up", text("The wait for the computer expired. Check the conversation before retrying.", true));
+      this.settle(call, "gave_up", text(this.returning(call)
+        ? "The file return is pending. Do not repeat the write."
+        : "The wait expired. The file is kept on the server for return when the computer wakes up. Do not repeat the write.", true));
     }
     return !call.settled;
   }

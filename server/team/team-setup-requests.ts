@@ -566,7 +566,11 @@ export class TeamSetupRequestService {
       // ProposalBody separates its summary from expandable details at a blank line.
       lines.push("");
       if (undoDepartments) lines.push(words["approval.departments.undoSummary"]);
-      for (const { from, to } of renameTeams) lines.push(`${words["approval.departments.rename"]} ${quoted(from)} → ${quoted(to)}`);
+      for (const { from, to } of renameTeams) {
+        lines.push(`${words["approval.departments.rename"]} ${quoted(from)} → ${quoted(to)}`);
+        if ((!undoDepartments || chief.lastTeamSetupReceipt?.undo?.before.rows.some(row => row.name === to && row.teamId))
+          && this.options.departments?.hasOtherMembers?.(chief, from)) lines.push(words["approval.departments.members"]);
+      }
       for (const name of restoreTeams) lines.push(`${words["approval.departments.recreate"]} ${quoted(name)}`);
       for (const name of deleteEmptyTeams) lines.push(`${words["approval.departments.remove"]} ${quoted(name)}`);
       if (sectionOrder.length) lines.push(`${words["approval.departments.order"]} ${sectionOrder.map(quoted).join(" → ")}`);
@@ -680,7 +684,7 @@ export class TeamSetupRequestService {
         adapter.write(chief, next, renames, proposing);
         try {
           const result = this.options.store.applyTeamSetup(request, request.departments.undoDepartments ? undefined :
-            { before, revision: revision(next), owner, renames });
+            { before, revision: revision(next.registry ? next : adapter.read(chief)), owner, renames });
           adapter.settled?.(request.departments);
           return result;
         } catch (error) {

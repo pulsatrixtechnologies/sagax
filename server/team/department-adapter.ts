@@ -3,8 +3,7 @@ import { fitsPreference, parsePersonalSections, PERSONAL_SECTIONS_KEY, seedPerso
 import { parseSectionParents, SECTION_PARENTS_KEY } from "../../shared/section-tree.ts";
 import { SIDEBAR_COLLAPSED_SECTIONS_KEY, parseStringList, MAX_PREFERENCE_VALUE, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences.ts";
 import { departmentLayoutEdited } from "../rooms/section-context.ts";
-import type { SectionChannels } from "../rooms/section-channels.ts";
-import type { TeamComputers } from "../computer/team-computers.ts";
+import { renameOwnerTeams, type OwnerTeamStores } from "./owner-team-rename.ts";
 import type { UserPreferenceStore } from "../people/user-preferences.ts";
 import { sectionKey, type BotRecord, type Store } from "../store.ts";
 import type { DepartmentState, ProposingTurn } from "./department-plan.ts";
@@ -12,6 +11,7 @@ import type { DepartmentPlan } from "../../shared/team-setup.ts";
 
 export interface Departments {
   read(chief: BotRecord): DepartmentState;
+  hasOtherMembers?(chief: BotRecord, name: string): boolean;
   settled?(plan: DepartmentPlan): void;
   write(chief: BotRecord, next: DepartmentState, renames: DepartmentPlan["renameTeams"], proposing?: ProposingTurn): void;
 }
@@ -57,10 +57,7 @@ export function setupTeamNames(store: Store, sectionChannels: {
 
 /** On an organization server departments are the person's sidebar folders.
  * Only a matching team owned by the author follows a rename, keeping its id. */
-export function createDepartmentAdapter(deps: {
-  store: Store;
-  computers: TeamComputers;
-  channels?: Pick<SectionChannels, "byNameForOwner" | "renameById">;
+export function createDepartmentAdapter(deps: OwnerTeamStores & {
   preferences?: Pick<UserPreferenceStore, "get" | "merge">;
   owner(bot: BotRecord): string;
   teams(owner: string): string[];
@@ -73,6 +70,11 @@ export function createDepartmentAdapter(deps: {
     settled: deps.settled,
   };
   return {
+    hasOtherMembers(chief, name) {
+      const owner = deps.owner(chief);
+      return channels?.byNameForOwner(name, owner)?.members.some(member =>
+        member.target.toLowerCase() !== "user:" + owner.toLowerCase()) ?? false;
+    },
     read(chief) {
       const owner = deps.owner(chief);
       const prefs = preferences.get(owner).preferences;
@@ -114,28 +116,21 @@ export function createDepartmentAdapter(deps: {
       };
       if (!fitsPreference(personal) || [order, ...Object.values(layout)].some(value => value.length > MAX_PREFERENCE_VALUE)) throw new Error(en["approval.departments.full"]);
       const teams = new Set(deps.teams(owner));
-      const moved: Array<{ from: string; to: string; id?: string }> = [];
-      try {
-        for (const { from, to } of renames) {
-          const id = channels?.byNameForOwner(from, owner)?.id;
-          if (teams.has(to) || id !== next.rows.find(row => row.name === to)?.teamId) throw new Error(en["approval.departments.changed"]);
-          if (!id && !teams.has(from)) continue;
-          const error = store.renameSectionForOwner(from, to, owner, computers, id, proposing);
-          if (error) throw new Error(error.startsWith("Stop this team") ? en["approval.departments.busy"] : error);
-          moved.push({ from, to, id });
-          if (id && !channels?.renameById(id, to)) throw new Error(en["approval.departments.changed"]);
-        }
+      const moves = renames.flatMap(({ from, to }) => {
+        const id = channels?.byNameForOwner(from, owner)?.id;
+        const expected = next.rows.find(row => row.name === to)?.teamId;
+        // A detached folder can rejoin a team. Undo of that join moves
+        // only the folder back, even though its current name now matches.
+        if (!expected && (id || !teams.has(from))) return [];
+        if (id !== expected || teams.has(to)) throw new Error(en["approval.departments.changed"]);
+        return [{ from, to, id }];
+      });
+      const error = renameOwnerTeams(deps, owner, moves, proposing, () => {
         preferences.merge(owner, {
           ...layout, [PERSONAL_SECTIONS_KEY]: serializePersonalSections(personal), [SIDEBAR_SECTION_ORDER_KEY]: order,
         }, []);
-      } catch (error) {
-        for (const { from, to, id } of moved.reverse()) {
-          const failure = store.renameSectionForOwner(to, from, owner, computers, id, proposing);
-          if (failure) throw new Error(failure);
-          if (id) channels?.renameById(id, from);
-        }
-        throw error;
-      }
+      });
+      if (error) throw new Error(error.startsWith("Stop this team") ? en["approval.departments.busy"] : error);
     },
   };
 }

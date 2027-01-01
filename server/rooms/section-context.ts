@@ -225,7 +225,7 @@ export function ensureSections(names: (string | undefined)[]): boolean {
  * #2045: another person may already hold `nextName` as their display name.
  * In that case drop the old label from the shared list and leave the
  * existing `nextName` entry alone (team briefs live under owner/id keys). */
-export function changeEmptySection(name: string, nextName: string | null): void {
+export function changeEmptySection(name: string, nextName: string | null, options?: { keepPublished: boolean }): void {
   const data = loadFile(true);
   const index = data.sections.indexOf(name);
   if (index < 0) throw new Error("No such team");
@@ -245,6 +245,7 @@ export function changeEmptySection(name: string, nextName: string | null): void 
     if (defaults) (data.defaults ??= Object.create(null) as Record<string, TeamDefaultsRecord>)[nextName] = defaults;
   }
   saveFile(data);
+  if (options?.keepPublished) return;
   // Legacy name-keyed published packages follow the empty-name path. Org
   // renames that know a section id also call renamePublishedTeam directly.
   try {

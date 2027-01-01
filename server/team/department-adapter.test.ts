@@ -3,7 +3,8 @@ import { join } from "node:path";
 import en from "../../src/locales/en.json" with { type: "json" };
 import { rmSync } from "node:fs";
 import { beforeEach, expect, it, vi } from "vitest";
-import { readPublishedTeam, writePublishedTeam } from "../pages/published-teams.ts";
+import { RemoteHostTeams } from "../remote-support/remote-host-teams.ts";
+import { renamePublishedTeam, readPublishedTeam, writePublishedTeam } from "../pages/published-teams.ts";
 import { DATA_DIR } from "../config.ts";
 import { Store } from "../store.ts";
 import { TeamComputers } from "../computer/team-computers.ts";
@@ -206,4 +207,86 @@ it("renames only the owner's team with its folder and reverses both on undo", ()
   expect(() => adapter.write(chief, next, plan.renameTeams)).toThrow(en["approval.departments.changed"]);
   expect(chief.section).toBe("Work");
   expect(adapter.read(chief).rows).toEqual(before.rows);
+});
+
+function organization() {
+  const owner = "pr_00000000-0000-4000-8000-000000000001";
+  const preferences = createUserPreferenceStore(DATA_DIR);
+  const store = new Store(selection);
+  const channels = new SectionChannels({ path: join(DATA_DIR, "section-channels.json") });
+  const team = channels.ensure("Work", owner);
+  const chief = store.createBot({ ownerUserId: owner, section: "Work", sectionId: team.id });
+  const teams = (id: string) => setupTeamNames(store, channels, id);
+  const remoteHostTeams = new RemoteHostTeams(join(DATA_DIR, "hosts.json"));
+  const adapter = createDepartmentAdapter({ preferences, store, channels, computers: computers(), owner: () => owner,
+    teams, settled: vi.fn(), remoteHostTeams, renamePublishedTeam });
+  const read = () => adapter.read(chief);
+  const apply = (renameTeams = plan.renameTeams, threadId?: string) => adapter.write(chief,
+    projectDepartments(read(), { renameTeams, deleteEmptyTeams: [], sectionOrder: [], revision: "" }, fail),
+    renameTeams, threadId ? { botId: chief.id, threadId } : undefined);
+  return { owner, preferences, store, channels, chief, team, adapter, read, apply, remoteHostTeams };
+}
+
+it("rejoins a detached folder, undoes that join and accepts a released folder-only receipt", () => {
+  const { owner, preferences, chief, adapter, read, apply } = organization();
+  const released = { ...read(), rows: read().rows.map(({ name, items }) => ({ name, items })) };
+  preferences.merge(owner, { [PERSONAL_SECTIONS_KEY]: JSON.stringify({ sections: [{ name: "Studio", items: ["bot:" + chief.id] }] }) }, []);
+  const detached = read();
+  const back = [{ from: "Studio", to: "Work" }];
+  apply(back);
+  expect(read().rows[0]?.name).toBe("Work");
+  adapter.write(chief, detached, plan.renameTeams);
+  expect(chief.section).toBe("Work");
+  expect(read().rows).toEqual(detached.rows);
+  adapter.write(chief, released, back);
+  expect(read().rows[0]?.name).toBe("Work");
+  expect(chief.section).toBe("Work");
+});
+
+it("exempts only the proposing room and its own speaker", () => {
+  const { store, chief, apply } = organization();
+  const room = store.createGroup("Room", [chief.id], false, "Work");
+  store.patchGroup(room.id, { busyBotId: chief.id });
+  expect(() => apply(plan.renameTeams, chief.threadId)).toThrow(en["approval.departments.busy"]);
+  apply(plan.renameTeams, room.threadId);
+  expect(store.group(room.id)?.section).toBe("Studio");
+});
+
+it("moves only the owner's placements and published record before a single saved-state event", () => {
+  const { store, owner, channels, team, remoteHostTeams, apply, read, preferences } = organization();
+  const host = "h_" + "a".repeat(32);
+  remoteHostTeams.assign(owner, host, "Work");
+  remoteHostTeams.assign("other", host, "Work");
+  writePublishedTeam("Work", { packageId: "demo", lastRelease: "1.0.0", keys: { bots: {}, rooms: {}, routines: {} } });
+  const seen: string[][] = [];
+  store.onChange(event => {
+    if (event.type === "sections") seen.push([channels.list()[0]!.name, read().rows[0]!.name, remoteHostTeams.forPrincipal(owner).get(host)!.section]);
+  });
+  apply();
+  expect(seen).toEqual([["Studio", "Studio", "Studio"]]);
+  expect(readPublishedTeam(team.id)?.packageId).toBe("demo");
+  expect(remoteHostTeams.forPrincipal("other").get(host)?.section).toBe("Work");
+  apply([{ from: "Studio", to: "Work" }]);
+  expect(seen[1]).toEqual(["Work", "Work", "Work"]);
+  vi.spyOn(preferences, "merge").mockImplementationOnce(() => { throw new Error("write failed"); });
+  expect(() => apply()).toThrow("write failed");
+  expect(seen.slice(2)).toEqual([["Work", "Work", "Work"]]);
+  expect(readPublishedTeam(team.id)?.packageId).toBe("demo");
+});
+
+it("continues rollback after a failed reversal and reports the remaining name", () => {
+  const { channels, owner, preferences, apply, chief } = organization();
+  const ops = channels.ensure("Ops", owner);
+  const folder = { sections: ["Work", "Ops"].map(name => ({ name, items: [] })) };
+  preferences.merge(owner, { [PERSONAL_SECTIONS_KEY]: JSON.stringify(folder) }, []);
+  const rename = channels.renameById.bind(channels);
+  vi.spyOn(channels, "renameById").mockImplementation((id, name) => {
+    if (id === ops.id && name === "Ops") throw new Error("disk full");
+    return rename(id, name);
+  });
+  vi.spyOn(preferences, "merge").mockImplementationOnce(() => { throw new Error("preferences failed"); });
+  expect(() => apply([...plan.renameTeams, { from: "Ops", to: "Desk" }])).toThrow(/preferences failed.*Desk.*Ops/);
+  expect(channels.byNameForOwner("Work", owner)).toBeTruthy();
+  expect(chief.section).toBe("Work");
+  expect(channels.byNameForOwner("Desk", owner)?.id).toBe(ops.id);
 });

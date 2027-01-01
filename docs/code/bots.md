@@ -31,7 +31,11 @@ other team plans in between included.
 
 - Organization server: the plan writes the synced sidebar preferences of
   the Primary Bot's person (`department-adapter.ts`). A matching team owned by
-  that person follows a rename, keeping its identity and membership. A client that was closed
+  that person follows a rename, keeping its identity and membership. The plan
+  and sidebar use `renameOwnerTeams` for placements and published packages.
+  A detached folder can rejoin its team without renaming it. Undo of that
+  join moves only the folder back. Live section updates follow the saved
+  preferences, including after recovery. A client that was closed
   reads them at start (`src/lib/user-preferences-sync.ts`).
 - Solo: sub-departments, folded state and order live on each device. The
   server keeps the last 20 applied plans in `section-contexts.json`
@@ -46,7 +50,7 @@ other team plans in between included.
   folded now. A solo device compares its own layout, after its missed plans,
   with what the plan left there, and tells the server
   (`PUT /api/sidebar-sections?layout=1`) when that changes.
-- Solo: a rename waits for active work in the department, except the turn that
+- A rename waits for active work in the department, except the turn that
   proposes the plan (`ProposingTurn`), so it applies in automatic approval and
   after Always allow. The bot's other conversations and rooms still hold it.
 

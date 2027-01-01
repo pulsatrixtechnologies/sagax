@@ -79,14 +79,18 @@ export class RemoteHostTeams {
   }
 
   /** Follow a team rename. */
-  renameSection(from: string, to: string): void {
+  renameSection(from: string, to: string, owner?: string, sectionId?: string): void {
     let changed = false;
-    this.entries = this.entries.map((entry) => {
-      if (entry.section !== from) return entry;
+    const next = this.entries.map((entry) => {
+      if (owner && person(entry.principalId) !== person(owner)) return entry;
+      if (sectionId && entry.sectionId ? entry.sectionId !== sectionId : entry.section !== from) return entry;
       changed = true;
       return { ...entry, section: to.trim().slice(0, 60) };
     });
-    if (changed) this.save();
+    if (changed) {
+      this.save(next);
+      this.entries = next;
+    }
   }
 
   /** Account deletion: where this person's computers were placed. */
@@ -98,7 +102,7 @@ export class RemoteHostTeams {
     this.save();
   }
 
-  private save(): void {
-    writeFileAtomic(this.file, JSON.stringify({ version: 1, hosts: this.entries }, null, 2));
+  private save(hosts = this.entries): void {
+    writeFileAtomic(this.file, JSON.stringify({ version: 1, hosts }, null, 2));
   }
 }

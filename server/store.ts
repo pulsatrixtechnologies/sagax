@@ -1569,6 +1569,8 @@ export class Store {
     return undefined;
   }
 
+  private readonly notifySections = () => this.emit({ type: "sections" });
+
   /** #2045: rename one person's team without touching another person's bots
    * that share the same display name. When `sectionId` is set, membership
    * follows that id so a rename only rewrites the displayed name. */
@@ -1579,6 +1581,7 @@ export class Store {
     computers?: TeamComputers,
     sectionId?: string,
     proposing?: import("./team/department-plan.ts").ProposingTurn,
+    defer: (notify: () => void) => void = notify => notify(),
   ): string | undefined {
     if (!name) return "No such team";
     const wanted = nextName.trim();
@@ -1612,7 +1615,9 @@ export class Store {
     const affected = this.bots.filter((bot) => this.botOwnerKey(bot) === owner && (
       members.includes(bot) || managedHit(bot)
     ));
-    if (affected.some((bot) => bot.id !== proposing?.botId && (bot.busy || bot.tasks?.some((task) => task.busy))) || rooms.some((group) => group.busyBotId)) {
+    if (affected.some((bot) => bot.id !== proposing?.botId && (bot.busy || bot.tasks?.some((task) => task.busy))) || rooms.some(group =>
+      group.busyBotId && !(group.busyBotId === proposing?.botId &&
+        (group.threadId === proposing.threadId || group.tasks?.some(task => task.threadId === proposing.threadId))))) {
       return "Stop this team's active work before renaming the team";
     }
     const nextBots = this.bots.map((bot) => ({
@@ -1637,12 +1642,12 @@ export class Store {
       this.saveBots(nextBots, false);
       this.saveGroups(nextGroups, false);
       computers?.renameSection(name, wanted, sectionId);
-      this.rememberSections([wanted]);
+      ensureSections([wanted]);
       // Name-only leftovers (another person's same display name) keep the registry entry.
       const nameStillHeld = nextBots.some((bot) => sectionKey(bot.section) === name)
         || nextGroups.some((group) => sectionKey(group.section) === name)
         || Boolean(computers?.forSection(name, sectionId));
-      if (!nameStillHeld && this.sections.includes(name)) changeEmptySection(name, null);
+      if (!nameStillHeld && this.sections.includes(name)) changeEmptySection(name, null, { keepPublished: Boolean(sectionId) });
     } catch (error) {
       this.saveBots(this.bots, false);
       this.saveGroups(this.groups, false);
@@ -1650,9 +1655,11 @@ export class Store {
     }
     for (let i = 0; i < nextBots.length; i++) Object.assign(this.bots[i], nextBots[i]);
     for (let i = 0; i < nextGroups.length; i++) Object.assign(this.groups[i], nextGroups[i]);
-    for (const bot of affected) this.emit({ type: "bot", botId: bot.id });
-    for (const room of rooms) this.emit({ type: "group", groupId: room.id });
-    this.emit({ type: "sections" });
+    defer(() => {
+      for (const bot of affected) this.emit({ type: "bot", botId: bot.id });
+      for (const room of rooms) this.emit({ type: "group", groupId: room.id });
+    });
+    defer(this.notifySections);
     return undefined;
   }
 

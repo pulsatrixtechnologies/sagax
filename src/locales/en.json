@@ -18693,6 +18693,7 @@
   "approval.departments.undo": "Restore",
   "approval.departments.undoSummary": "Restore the previous departments and their order.",
   "approval.departments.rename": "Rename department",
+  "approval.departments.members": "Team members will see the new team name.",
   "approval.departments.recreate": "Recreate department",
   "approval.departments.remove": "Remove empty department",
   "approval.departments.order": "Department order:",

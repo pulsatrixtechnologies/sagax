@@ -930,6 +930,14 @@ describe("department review", () => {
     const propose = (input: unknown = plan) => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: input });
     return { ...h, departments, propose, rows: () => rows };
   }
+  it.each([false, true])("warns about a shared rename only for teams with members (French %s)", french => {
+    const h = setup(french);
+    const note = french ? "Les membres de l’équipe verront son nouveau nom." : "Team members will see the new team name.";
+    expect(h.propose().detail).not.toContain(note);
+    const shared = setup(french);
+    Object.assign(shared.departments, { hasOtherMembers: () => true });
+    expect(shared.propose().detail).toContain(note);
+  });
   it("keeps the immediate receipt in French", async () => {
     const h = setup(true);
     h.autoApply.mockReturnValue(true);

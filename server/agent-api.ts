@@ -634,6 +634,9 @@ export interface AgentApiDeps extends TurnAnchorDeps {
    * answers the workspace-relative path. */
   saveAttachment?(caller: AgentCaller, name: string): string | Refusal;
   turnState(agentId: string, threadId: string): TurnState;
+  /** A bot's call is held on this conversation's turn until the returned
+   * function runs: its own turn gives its place back meanwhile. */
+  awaitedTurn?(callerThreadId: string, threadId: string): () => void;
   turnTakeoverPending?(threadId: string, promptAt: number, answeredAt: number | null): boolean;
   /** #2922: the cards the turn waits on (child threads included), filtered
    * for this caller. Absent: await_turn reads turnState only. */
@@ -1281,14 +1284,20 @@ function createAgentApiHandlers(env: {
   ownsRunningTurn: (caller: AgentCaller, threadId: string) => boolean;
   ok: (body: Record<string, unknown>) => AgentApiAnswer;
   reachable: (caller: AgentCaller, agentId: string, options?: { archived?: boolean }) => Promise<AgentSummary | Refusal>;
-  waitTurn: (body: HandleBody, handle: string, timeoutMs: number, signal?: AbortSignal, after?: CursorKey | null, caller?: AgentCaller) => Promise<TurnResult>;
+  watchTurn: (body: HandleBody, handle: string, timeoutMs: number, signal?: AbortSignal, after?: CursorKey | null, caller?: AgentCaller) => Promise<TurnResult>;
   resultBody: (result: TurnResult) => Record<string, unknown>;
   latest: (caller: AgentCaller, args: Args, withThreads: boolean) => Promise<AgentApiAnswer | Refusal>;
 }): Pick<Record<AgentToolName, (caller: AgentCaller, args: Args, signal?: AbortSignal) => Promise<AgentApiAnswer | Refusal>>,
   "list_agents" | "find_agents" | "get_agent" | "delete_agent" | "create_agent" | "send_prompt" | "await_turn" |
   "read_transcript" | "read_transcript_page" | "read_latest_page" | "read_latest_page_with_threads" | "read_transcript_cold" | "read_transcript_attachment"
 > {
-  const { deps, now, startedBy, sendReceipts, sendsInFlight, ownsRunningTurn, ok, reachable, waitTurn, resultBody, latest } = env;
+  const { deps, now, startedBy, sendReceipts, sendsInFlight, ownsRunningTurn, ok, reachable, watchTurn, resultBody, latest } = env;
+  /** A wait this call answers with; `watchTurn` alone for one it does not hold for. */
+  const waitTurn: typeof watchTurn = async (body, ...rest) => {
+    const source = rest[4]?.sourceThreadId;
+    const end = source ? deps.awaitedTurn?.(source, body.t) : undefined;
+    try { return await watchTurn(body, ...rest); } finally { end?.(); }
+  };
   /** create_agent kind lasting: the person's own bot through the app's own
    * creation, judged by that route's checks (permissions, caps, models).
    * Nothing is checked twice here: only the shape of each argument. A name
@@ -1724,7 +1733,7 @@ function createAgentApiHandlers(env: {
         if (deps.notify) {
           const notify = deps.notify;
           // Watch in the background; the caller is told when the turn ends.
-          void waitTurn(body, handle, TIMEOUT_MS_MAX * 6, undefined, null, caller).then((result) => {
+          void watchTurn(body, handle, TIMEOUT_MS_MAX * 6, undefined, null, caller).then((result) => {
             if (result.finished || result.status === "waiting_for_approval") notify(caller, agent, result, threadId);
           }).catch(() => undefined);
         }
@@ -2512,7 +2521,7 @@ export function createAgentApi(deps: AgentApiDeps): AgentApi {
 
   const handlers: Record<AgentToolName, (caller: AgentCaller, args: Args, signal?: AbortSignal) => Promise<AgentApiAnswer | Refusal>> = {
     ...createAgentApiHandlers({
-      deps, now, startedBy, sendReceipts, sendsInFlight, ownsRunningTurn, ok, reachable, waitTurn, resultBody, latest,
+      deps, now, startedBy, sendReceipts, sendsInFlight, ownsRunningTurn, ok, reachable, watchTurn: waitTurn, resultBody, latest,
     }),
     ...createAgentApiConfigHandlers({ deps, ok, reachable }),
   };

@@ -11,6 +11,7 @@ import {
   type InternalBotChatDeps,
 } from "./internal-bot-chat.ts";
 import { PASS } from "./table.ts";
+import { enterGlobalTurn } from "../turns/global-turn-limit.ts";
 
 const BOT: InternalBotChatBot = {
   id: "bot-1",
@@ -652,5 +653,61 @@ describe("POST /retry-thread of the Primary Bot's own failed request", () => {
     expect(deps.startTurn).toHaveBeenCalledOnce();
     expect(vi.mocked(deps.startTurn).mock.calls[0]![1]).toContain("[Retry requested by Ada, your Primary Bot, after this thread's last run failed.");
     expect(sent).toEqual([{ status: 200, body: { started: true, message: "Bea's thread #Peer task is running again. Its result stays in that thread; you are not woken for it — check later with list_threads or session_search if you need to." } }]);
+  });
+});
+
+// At a limit of one turn, a call that holds its caller until another turn
+// answers gives the place to that turn instead of spending its whole wait.
+describe("a blocking call and the limit of simultaneous turns", () => {
+  const node = { id: "job-1", parentId: "root", botId: PEER.id, threadId: "t-peer", status: "running", result: "", executions: 1 };
+  const row = (status: string) => ({ id: "job-1", rootId: "root", status, assignee: { botId: PEER.id }, result: "", mode: "work", reply: "resume", createdAt: 1 });
+  const part = { toBotId: BOT.id, taskId: "job-1", sourceThreadId: "t-1" };
+  it.each([
+    ["ask_bot", { method: "POST", path: "/api/internal/ask-bot", body: { toBotId: PEER.id, message: "check", depth: 0 } }],
+    ["assignment_status", { method: "GET", path: "/api/internal/assignment-status", query: "id=job-1&wait_ms=60000" }],
+    ["send_status", { method: "GET", path: "/api/internal/send-status", query: "thread_id=t-peer&wait_ms=60000" }],
+    ["a part still running", { method: "GET", path: "/api/internal/delegations/job-1", query: "wait_ms=60000" }],
+  ])("%s lets the turn it waits on in, and its caller goes on first", async (name, request) => {
+    vi.useFakeTimers();
+    try {
+      let status = "running";
+      const base = baseDeps();
+      const deps = baseDeps({
+        pollOnlyCaller: () => true,
+        delegateOnRuntime: (async () => [200, { queued: true, taskId: "job-1" }]) as InternalBotChatDeps["delegateOnRuntime"],
+        delegationWatch: new Map([["t-peer", part]]),
+        store: { ...base.store, taskByThread: (botId, threadId) => botId === PEER.id && threadId === "t-peer"
+          ? { threadId, title: "Peer task", openedBy: { botId: BOT.id, name: BOT.name, at: 1, threadId: "t-1", delegationId: "job-1" } } as never : undefined },
+        coordinator: { ...base.coordinator, node: (id) => id === "root" ? { ...node, id, parentId: undefined, threadId: "t-1", status: "completed" } : { ...node, status },
+          status: () => ({ assignment: row(status), children: [], inbox: [] }) as never },
+      });
+      const host = {
+        store: Object.assign(deps.store, { removeMessage: () => {} }), cfg: { threads: { maxGlobalTurns: 1 } }, turnSpeakerPrincipals: new Map(), joinPerson: () => "one",
+        watchdog: { peek: () => undefined, setWaitingOnComputer: () => {} }, coordinator: { node: () => undefined }, awaitedAsks: new Set(), sandboxWakeNoted: new Map(),
+      };
+      const end = await enterGlobalTurn(host, "t-1", "g1", () => true);
+      const { sent, run } = call(createInternalBotChatRoutes(deps), request);
+      const answered = run();
+      const granted = vi.fn();
+      const peer = Promise.resolve(enterGlobalTurn(host, "t-peer", "peer", () => true)).then(release => { granted(); return release; });
+      const next = vi.fn();
+      const other = Promise.resolve(enterGlobalTurn(host, "t-other", "other", () => true)).then(release => { next(); return release; });
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(sent, name).toEqual([]);
+      expect(granted).toHaveBeenCalled();
+      (await peer)?.();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(next).not.toHaveBeenCalled();
+      status = "completed";
+      deps.delegationWatch.clear();
+      await vi.advanceTimersByTimeAsync(1_000);
+      await answered;
+      expect(sent).toHaveLength(1);
+      expect(next).not.toHaveBeenCalled();
+      end?.();
+      (await other)?.();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

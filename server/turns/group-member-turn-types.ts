@@ -1,6 +1,7 @@
 // #1388 wave 4 step 3: host bag for runGroupMemberTurn phases.
 import type { RoomTurn, RoomTurnAsker, RoomWork } from "./room-work-asker.ts";
 export type GroupMemberTurnHost = {
+  getLeafHost?: () => Record<string, any>,
   BOTMAIL_ENGINE_REFUSAL: any,
   BUILT_IN_BROWSER_SYSTEM_PROMPT: any,
   BUILT_IN_DATA_SYSTEM_PROMPT: any,

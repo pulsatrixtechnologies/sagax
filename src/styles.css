@@ -7221,6 +7221,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 [data-settings-window] [data-settings-surface] > :not(:empty):not(:nth-child(1 of :not(:empty))),
 [data-settings-window] [data-settings-surface] [data-settings-rowkind] + [data-settings-rowkind],
+[data-settings-window] [data-settings-group="developerBots"] [data-settings-surface] > [data-ui-movable]:not(:empty) ~ [data-ui-movable] [data-settings-rowkind],
 [data-settings-window] [data-settings-card="appearance.skin"] > [data-ui-movable]:not(:empty) ~ [data-ui-movable] > [data-settings-rowkind] {
   background-image: linear-gradient(var(--settings-card-line), var(--settings-card-line));
   background-repeat: no-repeat;

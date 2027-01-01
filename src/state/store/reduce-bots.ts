@@ -2,7 +2,7 @@
 // Returns the next state when it handles the action, otherwise undefined.
 import type {Action, AppState} from "./model";
 import {clearThreadReturnIfHome, currentTaskBot, mergeTaskStamps, openedUnreadDivider, optimisticUserMessage, panelFollowsSelection, patchCard, patchGroupCard, readOnScreen, reconcileModelVariantSessions, reconcileSnapshotQueues, taskPatchFields, bumpThreadUpdatedAt, updateBot, visibleMessages, withMascotMotion, type Bot} from "./model";
-import { choiceContinuing, choiceWaitingAgain, threadOwnerId } from "./choice-continuing";
+import { choiceContinuing, choiceWaitingAgain, rememberWaitingRequests, threadOwnerId } from "./choice-continuing";
 import { serverCardKind } from "../../../shared/fix-card-keys";
 import {fallbackSelection} from "@/lib/selection-fallback";
 import {threadOpensUnread, threadReadCursor} from "@/lib/unread-divider";
@@ -93,6 +93,8 @@ export function reduceBots(state: AppState, action: Action, reduce: ReduceFn): A
         activeLeafId: message.id,
       })), threadId, message.at);
     }
+    case "waitingRequests":
+      return rememberWaitingRequests(state, action.botId, action.items);
     case "choiceContinuing":
       return choiceContinuing(state, action.botId, action.threadId);
     case "dismissCard":
@@ -111,6 +113,8 @@ export function reduceBots(state: AppState, action: Action, reduce: ReduceFn): A
       const reopened = action.settle
         ? reduce(state, { type: "cardSettled", threadId: action.threadId, requestId: action.requestId, patch: action.settle })
         : state;
+      // cardSettled already restored the saved busy flag, including a resting bot.
+      if (action.settle && reopened.bots.some(bot => bot.threadId === action.threadId && bot.activity === "waiting-on-you")) return reopened;
       const owner = action.resumes ? threadOwnerId(reopened, action.threadId) : undefined;
       return owner ? choiceWaitingAgain(reopened, owner, action.threadId) : reopened;
     }

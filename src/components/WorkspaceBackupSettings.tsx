@@ -79,13 +79,15 @@ function WorkspaceBackupForm() {
   const [uploadedId, setUploadedId] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ id: string; summary: WorkspaceBackupSummary } | null>(null);
   const [confirmation, setConfirmation] = useState("");
-  const [download, setDownload] = useState<{ url: string; filename: string } | null>(null);
+  const [completed, setDownload] = useState<{ url: string; filename: string; essentials: boolean } | null>(null);
   const [open, setOpen] = useState<"export" | "import" | null>(null);
   const [waitingForWrites, setWaitingForWrites] = useState(false);
 
   const [selectedEssentials, setSelectedEssentials] = useState(false);
   const scopeVisible = useUiLayout().zones.backupOptions.order.includes("scope");
   const onlyEssentials = scopeVisible && selectedEssentials;
+
+  const download = completed?.essentials === onlyEssentials ? completed : null;
 
   const refresh = async () => {
     try {
@@ -140,7 +142,7 @@ function WorkspaceBackupForm() {
     document.body.append(link);
     link.click();
     link.remove();
-    setDownload({ url, filename });
+    setDownload({ url, filename, essentials: onlyEssentials });
   });
 
   const previewBackup = () => perform("preview", async () => {

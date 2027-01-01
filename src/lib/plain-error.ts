@@ -123,6 +123,12 @@ export function plainErrorLine(raw: string): string | undefined {
  * is; a machine's words (a proxy's bare "502 Bad Gateway", "Failed to
  * fetch") become one plain line. Never the raw status. */
 export function readableError(failure: unknown): string {
+  // Both the draft and its approval can be refused by the same sender check.
+  const body = (failure as { body?: Record<string, unknown> } | null)?.body;
+  if (body?.code === "sender_not_verified" || body?.code === "sender_unchecked") {
+    const sender = { from: String(body.from), connector: String(body.connector) };
+    return body.code === "sender_not_verified" ? t("rich.email.senderNotVerified", sender) : t("rich.email.senderUnchecked", sender);
+  }
   const raw = failure instanceof Error ? failure.message : String(failure);
   return plainErrorLine(raw) ?? raw;
 }

@@ -131,6 +131,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
+  // by message: a line opened into its card stays open when its request gets a new id
   const [openLines, setOpenLines] = useState<ReadonlySet<string>>(() => new Set());
   // Grok Bot (#9889): the floating copy is one line under the person's own
   // placement. Hidden from Customize, the line gives its place back to the
@@ -151,7 +152,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
   // the strip above the dock. A sheet that took the copy keeps the pill.
   // The chip exists only when there is a card to jump to.
   const oneSurface = Boolean(source && fallback.length > 0 && (!destination || destination.floating));
-  const lines = compact && !fallback.some(([key, item]) => openLines.has(key) || !fitsApprovalLine(item.pending));
+  const lines = compact && !fallback.some(([, item]) => openLines.has(item.pending.message.id) || !fitsApprovalLine(item.pending));
   // a line is as tall as what it says: it never grows down to the field
   const { surfaceRef, bodyRef, drop, covers } = useSurfaceLift(oneSurface && !lines);
   const target = fallback.map(([key]) => jumps.get(key)).find(Boolean);
@@ -198,8 +199,8 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
           {groupWaitingCards(fallback.map(([, item]) => item), pinnedWaitingFace).map((group) => {
             const draw = (item: typeof group.visible) => {
               const key = approvalSurfaceKey(item.pending.message, item.pending.threadId ?? item.item.threadId);
-              const open = openLines.has(key);
               const { pending } = item;
+              const open = openLines.has(pending.message.id);
               const folds = compact && oneSurface && fitsApprovalLine(pending);
               const botId = pending.message.from?.botId ?? item.item.botId;
               const bot = storeBots.find((candidate) => candidate.id === botId);
@@ -213,7 +214,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
                 <InlineApproval key={item.key} pending={pending} threadId={askedIn} bot={bot} askerName={nameFor(item)}
                   fallback={{ cancel, source }} embedded={oneSurface}
                   line={folds && !open ? { onJump: () => jumpTo(jumps.get(key)) } : undefined}
-                  fold={folds ? { open, onToggle: () => setOpenLines((was) => toggled(was, key)) } : undefined} />
+                  fold={folds ? { open, onToggle: () => setOpenLines((was) => toggled(was, pending.message.id)) } : undefined} />
               );
             };
             const head = group.visible.key;

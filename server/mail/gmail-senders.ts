@@ -21,6 +21,10 @@ const OTHER_MAIL = /outlook|microsoft|m365|office365|exchange/i;
  * and each alias Gmail reports as accepted. Null when the answer is not such
  * a list. */
 export function verifiedSenders(text: string): string[] | null {
+  return parseSenders(text)?.addresses ?? null;
+}
+
+function parseSenders(text: string) {
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -30,12 +34,16 @@ export function verifiedSenders(text: string): string[] | null {
   const record = (value ?? {}) as Record<string, unknown>;
   const rows = Array.isArray(value) ? value : record.sendAs ?? record.send_as;
   if (!Array.isArray(rows)) return null;
-  return rows.flatMap((row) => {
+  let primary: string | undefined;
+  const addresses = rows.flatMap((row) => {
     const entry = (row ?? {}) as Record<string, unknown>;
     const address = entry.sendAsEmail ?? entry.send_as_email;
     const verified = entry.isPrimary === true || entry.is_primary === true || (entry.verificationStatus ?? entry.verification_status) === "accepted";
-    return typeof address === "string" && verified ? [address.toLowerCase()] : [];
+    if (!verified || typeof address !== "string" || !/^[^\s<>@,;]+@[^\s<>@,;]+$/.test(address)) return [];
+    if (entry.isPrimary === true || entry.is_primary === true) primary = address.toLowerCase();
+    return [address.toLowerCase()];
   });
+  return { addresses: [...new Set(addresses)], primary };
 }
 
 export type SenderCheck =
@@ -59,11 +67,33 @@ const live: SenderDeps = {
  * named for another provider. Other mail keeps sending from its own address,
  * as before. */
 export async function checkEmailSender(
-  input: { connector: EmailConnector; from: string; servers: Record<string, McpServerSpec>; disabled: Record<string, string[]> },
+  input: SenderInput & { from: string },
   deps: SenderDeps = live,
 ): Promise<SenderCheck> {
-  const { connector, from, servers, disabled } = input;
-  if (connector.kind !== "bot" || !connector.id) return {};
+  const { connector, from } = input;
+  const allowed = await emailSenderOptions(input, deps);
+  if (allowed === undefined) return {};
+  // Without an explicit From, the connector can still pick its default.
+  if (!from) return allowed?.primary ? { from: allowed.primary } : {};
+  if (!allowed) {
+    return { code: "sender_unchecked", from, connector: connector.label, error: `${connector.label} could not verify the sender. Check the account and try again.` };
+  }
+  if (!allowed.addresses.includes(from.toLowerCase())) {
+    return { code: "sender_not_verified", from, connector: connector.label, error: `${from} is not a verified sender address of this ${connector.label} account.` };
+  }
+  return { from };
+}
+
+interface SenderInput {
+  connector: EmailConnector;
+  servers: Record<string, McpServerSpec>;
+  disabled: Record<string, string[]>;
+}
+
+/** Undefined for other connectors, null when Gmail could not be checked. */
+export async function emailSenderOptions(input: SenderInput, deps: SenderDeps = live) {
+  const { connector, servers, disabled } = input;
+  if (connector.kind !== "bot" || !connector.id) return undefined;
   const server = servers[connector.id];
   const listed = server ? await deps.probe(server, connector.id).catch(() => null) : null;
   const off = new Set(disabled[connector.id] ?? []);
@@ -71,15 +101,8 @@ export async function checkEmailSender(
   // a server that did not answer, or advertised more than the probe shows,
   // may still be a Gmail one
   const seenAll = listed?.ok === true && listed.total === undefined;
-  if (!lists.length && !GMAIL.test(connector.id) && (seenAll || OTHER_MAIL.test(connector.id))) return {};
+  if (!lists.length && !GMAIL.test(connector.id) && (seenAll || OTHER_MAIL.test(connector.id))) return undefined;
   const tool = lists.find((candidate) => !off.has(candidate.name))?.name;
   const text = server && tool ? await deps.read(server, tool).catch(() => null) : null;
-  const allowed = text === null ? null : verifiedSenders(text);
-  if (!allowed) {
-    return { code: "sender_unchecked", from, connector: connector.label, error: `${connector.label} could not list this account's verified addresses, so ${from} cannot be used as the sender. Ask for a draft without a From line.` };
-  }
-  if (!allowed.includes(from.toLowerCase())) {
-    return { code: "sender_not_verified", from, connector: connector.label, error: `${from} is not a verified sender address of this ${connector.label} account.` };
-  }
-  return { from };
+  return text === null ? null : parseSenders(text);
 }

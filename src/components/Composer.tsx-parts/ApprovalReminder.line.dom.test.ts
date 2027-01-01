@@ -59,7 +59,7 @@ const ask = (card: Record<string, unknown>) => {
   shown = pendingApprovals([{ ...message, card: { ...message.card, ownerRule: undefined, ...card } } as Message])[0]!;
 };
 const pinnedNow = () => ({
-  approvalItems: [{ key, at: 1, item: { id: "request", threadId: "report-thread", botId: bot.id }, kind: "approval", pending: { ...shown, ...(parallelTitle ? { parallelTitle, threadId: "report-thread" } : {}) } }],
+  approvalItems: [{ key: approvalSurfaceKey(shown.message, "report-thread"), at: 1, item: { id: "request", threadId: "report-thread", botId: bot.id }, kind: "approval", pending: { ...shown, ...(parallelTitle ? { parallelTitle, threadId: "report-thread" } : {}) } }],
 }) as unknown as PinnedWaiting;
 
 function Harness() {
@@ -134,6 +134,28 @@ describe("the floating approval in the grok layout", () => {
     expect(line.style.paddingBottom).toBe("");
   });
 
+  it("stays the same card when its email gets another sender, so it keeps its scroll", async () => {
+    interfaceLayoutChoice.set("sagax");
+    const email = (id: string, from: string) => ({
+      id, draftKey: "draft", draft: { from, to: ["cleo@example.org"], cc: [], bcc: [], subject: "Notes", body: "Hello" }, connector: { kind: "bot", id: "mail", label: "mail" },
+    });
+    ask({ requestId: "first", emailSendRequest: email("first", "ada@example.org") });
+    expect(approvalSurfaceKey(shown.message, "report-thread")).toBe(approvalSurfaceKey({ ...shown.message, card: { ...shown.message.card, requestId: "second" } } as Message, "report-thread"));
+    await mount();
+    const card = floating()!;
+    const gone = vi.fn();
+    const watch = new MutationObserver(gone);
+    watch.observe(card.parentElement!, { childList: true });
+    ask({ requestId: "second", emailSendRequest: email("second", "ben@example.org") });
+    await mount();
+    watch.disconnect();
+    expect(floating()).toBe(card);
+    expect(gone).not.toHaveBeenCalled();
+    // any other kind of request is a new card under a new id
+    ask({ requestId: "third" });
+    expect(approvalSurfaceKey(shown.message, "report-thread")).toContain("third");
+  });
+
   it("opens into the whole card and folds back", async () => {
     await mount();
     await click(floating()!.querySelector("[data-approval-line-fold]"));
@@ -143,6 +165,16 @@ describe("the floating approval in the grok layout", () => {
     expect(fold.getAttribute("aria-expanded")).toBe("true");
     await click(fold);
     expect(floating()!.hasAttribute("data-approval-line")).toBe(true);
+  });
+
+  it("stays open when another sender gives the request a new id", async () => {
+    await mount();
+    await click(floating()!.querySelector("[data-approval-line-fold]"));
+    ask({ requestId: "request-2" });
+    await mount();
+    await act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)); });
+    expect(floating()!.hasAttribute("data-approval-line")).toBe(false);
+    expect(floating()!.querySelector("[data-approval-line-fold]")!.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("brings the card of the conversation back from its words", async () => {

@@ -38,8 +38,8 @@ describe("reply quote in a sent message", () => {
     const message = { ...target, from: { ...target.from!, name } };
     const html = renderToStaticMarkup(createElement(ReplyQuote, { message, compact: true, onJump: () => {} }));
     expect(html).toContain(`Replying to ${name}:`);
-    expect(html).toContain('class="max-w-[45%] truncate font-medium text-ink"');
-    expect(html).toContain("The user answered your questions.");
+    expect(html).toContain('class="min-w-0 truncate font-medium text-ink"');
+    expect(html).toMatch(/class="min-w-\[8ch\] flex-1 truncate">The user answered your questions\./);
   });
 
   it("uses the same strip family, without the accent border", () => {

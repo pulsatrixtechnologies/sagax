@@ -102,6 +102,7 @@ export const CARD_HOME: Readonly<Record<string, AppSettingsSection>> = {
   "developer.conversation": "developer",
   "developer.diagnostics": "developer",
   "developer.devPods": "developer",
+  "organization.roomReplies": "developer",
   "organization.roomTurns": "developer",
   "organization.mcpCalls": "developer",
   // #2658 (lot 2): the bot page's technical cards and the Claude Code switches

@@ -11,7 +11,8 @@ import { createBuildRoomMemberPrompt } from "./group-member-turn-launch-prompt.t
 import { createGuardRoomMemberDispatch, createBeginRoomMemberOutcome } from "./group-member-turn-launch-dispatch.ts";
 import { createSettleRoomMemberTurn } from "./group-member-turn-launch-after.ts";
 import { finishedWithoutSummaryLine, ROOM_SUMMARY_REASK, roomTurnReply } from "../room-reply.ts";
-import { noteGroupTurn, turnsSince } from "../room-round-turns.ts";
+import { DEFAULT_ROOM_AUTOMATIC_REPLIES } from "../../shared/room-reply-limit.ts";
+import { noteGroupTurn, takeRoomReply, turnsSince } from "../room-round-turns.ts";
 import { START_WARM_MS, START_WARM_WAIT_PERSON_MS } from "../sandbox/sandbox-stdio-mcp.ts";
 import { stdioMcpWarmUnattended } from "../sandbox/stdio-mcp-warm-unattended.ts";
 import { chainedMentionResponders } from "./room-mention-chain.ts";
@@ -344,6 +345,17 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
           noteGroupTurn(spoken, next.id);
           continue;
         }
+      }
+      const reply = takeRoomReply(spoken, host.cfg.rooms?.automaticReplies ?? DEFAULT_ROOM_AUTOMATIC_REPLIES);
+      if (reply !== "allow") {
+        if (reply === "report") {
+          store.appendMessage(threadId, {
+            role: "bot",
+            kind: "activity",
+            tool: { name: "Automatic replies stopped. This message reached the room reply limit.", ok: false },
+          });
+        }
+        break;
       }
       if (!(await runGroupMemberTurn(
         groupId,

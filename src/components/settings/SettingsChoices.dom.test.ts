@@ -237,3 +237,21 @@ it.each(["accountEmail", "usageBreakdown", "planFigures"] as const)("keeps both 
     }
   } finally { act(() => root.unmount()); resetUiLayoutStoreForTests(); }
 });
+
+it("moves automatic replies above the timeout and hides them independently", () => {
+  const root = mount();
+  try {
+    const layout = defaultUiLayout();
+    const items = { turns: "Time", replies: "Replies", calls: "Calls" };
+    for (const hide of [false, true]) {
+      layout.zones.botLimits = hide
+        ? { order: ["turns", "calls"], hidden: ["replies"] }
+        : { order: ["replies", "turns", "calls"], hidden: [] };
+      act(() => {
+        setUiLayout(layout);
+        root.render(createElement(SettingsChoiceBlocks, { zoneId: "botLimits", items }));
+      });
+      expect(host.textContent).toBe(hide ? "TimeCalls" : "RepliesTimeCalls");
+    }
+  } finally { act(() => root.unmount()); resetUiLayoutStoreForTests(); }
+});

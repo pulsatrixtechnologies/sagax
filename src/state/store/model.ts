@@ -919,7 +919,7 @@ export interface ConfigStatus {
   /** Meta AI API key status (never the key). */
   meta?: { configured: boolean };
   vps: { configured: boolean; sshAlias: string };
-  rooms: { turnTimeoutMinutes: number };
+  rooms: { turnTimeoutMinutes: number; automaticReplies?: number };
   /** Per-call ceiling (minutes) for a bot's MCP tools. Absent from servers
    * older than the setting; read it with mcpCallTimeoutMinutes(). */
   mcp?: { callTimeoutMinutes: number };

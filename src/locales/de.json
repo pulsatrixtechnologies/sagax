@@ -2012,5 +2012,7 @@
   "appConnections.calendarInfo": "Hier verbindest du deinen Kalender. Bots können ihn in einer späteren Version lesen.",
   "appConnections.calendarActive": "Dein Kalender ist verbunden. Bots können ihn in einer späteren Version lesen.",
   "approval.departments.full": "Das Limit für Abteilungseinstellungen ist erreicht",
+  "backup.waitingForWrites": "Warten, bis alle Dateien gespeichert sind…",
+  "backup.downloadDestination": "Suche in deinen Downloads nach {filename}.",
   "chat.turnCause.retiredFreeModel": "OpenCode bietet dieses kostenlose Modell nicht mehr an. Wähle ein Modell für diesen Bot."
 }

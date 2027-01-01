@@ -54,6 +54,9 @@ export function useConversationHeaderZone() {
   return uiCustomize.active ? uiCustomize.draft.zones.conversationHeader : storedLayout.zones.conversationHeader;
 }
 
+/** Under this, a centred title has no room for its owl and 100 px of name. */
+const TITLE_ROOM_PX = 200;
+
 /** The header's measuring effect, kept out of ChatViewHeader to hold the
  * function-size guard: publishes the call-bar column width and the controls'
  * reserve as the bar resizes. */
@@ -90,6 +93,10 @@ function useChatHeaderFit({
         const center = Math.min(width * 0.6, width - 2 * Math.max(left, reserve));
         setCallBarColumnPx(width, center);
       }
+      // Centred between two equal reserves, a wide row of controls leaves the
+      // name nothing while there is room at its left: the title then takes
+      // that room, in the bar's flow (#11523, styles.css).
+      element.toggleAttribute("data-title-beside", width > 0 && width - 2 * Math.max(left, reserve) < TITLE_ROOM_PX);
       const value = width > 0 && reserve > HEADER_CONTROLS_RESERVE_PAD_PX ? `${reserve}px` : "";
       if (element.style.getPropertyValue(HEADER_CONTROLS_RESERVE_VAR) !== value) {
         element.style.setProperty(HEADER_CONTROLS_RESERVE_VAR, value);
@@ -112,6 +119,7 @@ function useChatHeaderFit({
       cancelAnimationFrame(frame);
       observer.disconnect();
       element.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
+      element.removeAttribute("data-title-beside");
     };
     // A title hidden or restored, or another layout, may not resize anything.
   }, [side, hideName, titleVisible, breadcrumb]);

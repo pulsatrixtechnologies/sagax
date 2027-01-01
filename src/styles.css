@@ -7300,6 +7300,16 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     gap: 0;
     padding-inline: 10px;
   }
+/* A wide row of controls in a narrow bar: the title stands in the room left
+   beside it instead of the middle of the bar (ChatViewHeader measures, #11523). */
+@container chathead (width >= 30rem) {
+  [data-title-beside] > [data-chat-header-align="center"]:has([data-bot-header-name]):not(:has([data-voice-pill])) {
+    position: static;
+    max-width: none !important;
+    min-width: 0;
+  }
+}
+
   [data-desktop-strip] ~ .app-shell-row [data-chat-header-start]:has([data-history-back]) {
     flex-shrink: 0;
     max-width: 30%;

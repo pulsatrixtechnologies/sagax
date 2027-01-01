@@ -45,9 +45,9 @@ suite("conversation header title in Customize mode (#9989)", () => {
   }
 
   for (const layout of ["sagax", "grok", "claude", "dots"]) {
-    for (const width of [390, 768, 900]) {
+    for (const width of [390, 768, 900, 1024]) {
       for (const name of ["short", "long"] as const) {
-        it(`keeps the title as in the chat and hides it: ${layout}, ${width}px, ${name} name`, async () => {
+        it(`keeps the title readable, as in the chat, and hides it: ${layout}, ${width}px, ${name} name`, async () => {
           const page = await open(width, layout, name, true);
           try {
             const read = (of: Page) => of.evaluate((title) => {
@@ -63,11 +63,26 @@ suite("conversation header title in Customize mode (#9989)", () => {
               thread.scrollTop = 0;
               const log = getComputedStyle(thread.firstElementChild!);
               const firstLine = thread.getBoundingClientRect().top + parseFloat(log.borderTopWidth) + parseFloat(log.paddingTop);
-              return { labelWidth: label.clientWidth, boxes, underBar: firstLine - bar.getBoundingClientRect().bottom };
+              const a = pill.closest("[data-chat-header-center]")!.getBoundingClientRect();
+              const b = bar.querySelector("[data-chathead-controls]")!.getBoundingClientRect();
+              const frame = pill.querySelector<HTMLElement>("[data-ui-target], [data-bot-header-pill]") ?? pill;
+              return {
+                labelWidth: label.clientWidth,
+                labelFull: label.scrollWidth,
+                overControls: a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom,
+                spill: frame.scrollWidth - frame.clientWidth,
+                boxes, underBar: firstLine - bar.getBoundingClientRect().bottom,
+              };
             }, TITLE);
             const chat = await open(width, layout, name, false);
             const usual = await read(chat).finally(() => chat.close());
             const shown = await read(page);
+            // In the chat (#11523) and in the mode (#9989).
+            for (const [where, title] of [["chat", usual], ["mode", shown]] as const) {
+              expect(title.labelWidth, `px of the name shown, ${where}`).toBeGreaterThanOrEqual(Math.min(title.labelFull, 100));
+              expect(title.overControls, where).toBe(false);
+              expect(title.spill, where).toBeLessThanOrEqual(1);
+            }
             // The header is the chat's own, to the pixel: the mode takes no room from the name.
             expect(shown.labelWidth, "px of the name shown").toBe(usual.labelWidth);
             expect(shown.boxes).toEqual(usual.boxes);

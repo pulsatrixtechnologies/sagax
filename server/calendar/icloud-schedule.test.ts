@@ -101,3 +101,18 @@ END:VCALENDAR`;
   expect(incomplete).toBe(true);
   expect(items.map(item => item.event.uid)).toContain("single");
 });
+
+it.each([
+  ["090000", ";TZID=America/Toronto:20260307T090000", ":20260307T140000Z", "13:00"],
+  ["090000", ":20260307T140000Z", ":20260307T140000Z", "13:00"],
+  ["023000", ";TZID=America/Toronto:20260308T023000", ";TZID=America/Toronto:20260308T023000", "06:30"],
+])("keeps the Toronto clock after a split at %s (%s)", (time, id, start, expected) => {
+  const items = read(`DTSTART;TZID=America/Toronto:20260306T${time}
+RRULE:FREQ=DAILY;COUNT=5
+END:VEVENT
+BEGIN:VEVENT
+UID:demo
+RECURRENCE-ID;RANGE=THISANDFUTURE${id}
+DTSTART${start}`, "2026-03-09", "2026-03-11");
+  expect(items.map(item => item.start)).toEqual(["09", "10"].map(day => Date.parse(`2026-03-${day}T${expected}Z`)));
+});

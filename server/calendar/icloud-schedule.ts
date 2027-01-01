@@ -46,25 +46,35 @@ function occurrences(event: IcsEvent, from: number, to: number, zone: string, sp
   const local = event.local!;
   const tz = event.allDay ? "UTC" : local.zone;
   const base = local.parts;
-  const { duration, finish } = timing(effective, zone);
+  const { first: replacement, duration, finish } = timing(effective, zone);
   const first = wallToUtc(base, tz);
   if (!Number.isSafeInteger(duration) || duration < 0) { incomplete(); return []; }
 
   // Elapsed time only bounds the search. Apply the move on civil clocks,
   // including the UTC date axis when the replacement becomes all-day.
-  const shift = anchor === undefined ? 0 : timing(effective, zone).first - anchor;
-  const target = effective.allDay ? "UTC" : effective.local!.zone;
+  const shift = anchor === undefined ? 0 : replacement - anchor;
+  let target = effective.allDay ? "UTC" : effective.local!.zone;
   const civil = (at: number) => wallToUtc({ ...zonedParts(at, tz), second: new Date(at).getUTCSeconds() }, "UTC");
-  const delta = anchor === undefined ? 0 : wallToUtc(effective.local!.parts, "UTC") - civil(anchor);
-  const starts = new Set<number>();
-  if (!event.rrule || event.recurrenceId !== undefined) starts.add(first);
+  let delta = 0;
+  if (anchor !== undefined) {
+    const fields = effective.source!.properties;
+    // A Z suffix encodes an instant, unlike an explicit change of TZID.
+    const zulu = fields.find(p => p.name === "DTSTART")!.value.trim().endsWith("Z");
+    if (zulu) target = tz;
+    // A missing spring hour cannot round-trip through an instant.
+    const id = parseDateValue(fields.find(p => p.name === "RECURRENCE-ID")!, zone);
+    const source = id?.zone === tz && id.wall ? wallToUtc(id.wall, "UTC") : civil(anchor);
+    delta = (zulu ? civil(replacement) : wallToUtc(effective.local!.parts, "UTC")) - source;
+  }
+  const starts = new Map<number, number | undefined>();
+  if (!event.rrule || event.recurrenceId !== undefined) starts.set(first, wallToUtc(base, "UTC"));
   else {
     const rule = recurrenceRule(event.rrule);
     const dayZero = Math.floor(wallToUtc(base, "UTC") / DAY);
     const on = rule && dayRule(rule, dayZero);
     const cutoff = rule?.get("UNTIL");
     const until = cutoff ? untilValue(cutoff, event.allDay, tz) : Infinity;
-    if (!on || until === undefined) { incomplete(); starts.add(first); }
+    if (!on || until === undefined) { incomplete(); starts.set(first, wallToUtc(base, "UTC")); }
     else {
       let left = Number(rule?.get("COUNT") ?? Infinity);
       const near = Math.max(dayZero, Math.floor((from - shift - duration) / DAY) - 2);
@@ -76,8 +86,9 @@ function occurrences(event: IcsEvent, from: number, to: number, zone: string, sp
         left--;
         if (day < near) continue;
         const date = new Date(day * DAY);
-        const start = wallToUtc({ ...base, year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() }, tz);
-        if (start <= until) starts.add(start);
+        const wall = { ...base, year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+        const start = wallToUtc(wall, tz);
+        if (start <= until) starts.set(start, anchor === undefined ? undefined : wallToUtc(wall, "UTC"));
       }
     }
   }
@@ -88,14 +99,14 @@ function occurrences(event: IcsEvent, from: number, to: number, zone: string, sp
         if (!spend()) { incomplete(); return []; }
         const at = dateValue({ ...prop, value }, zone);
         if (at === undefined) incomplete();
-        else if (kind === "RDATE") starts.add(at);
+        else if (kind === "RDATE") { if (!starts.has(at)) starts.set(at, undefined); }
         else starts.delete(at);
       }
     }
   }
   if (get("EXRULE")) incomplete();
-  return [...starts].map(original => {
-    const moved = anchor === undefined ? undefined : civil(original) + delta;
+  return [...starts].map(([original, wall]) => {
+    const moved = anchor === undefined ? undefined : (wall ?? civil(original)) + delta;
     const start = moved === undefined ? original : wallToUtc({
       ...zonedParts(moved, "UTC"), second: new Date(moved).getUTCSeconds(),
     }, target);

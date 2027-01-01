@@ -906,3 +906,53 @@ it("parks the watchdog across a long sleep and ends the wait on return", async (
   await pending;
   expect(dog.peek(THREAD)?.waitingOnComputer).toBe(false);
 });
+
+it.each(["delete", "shutdown", "stop", "expire", "return"])("reports the actual desktop wait ending on %s", async action => {
+  const publish = vi.fn();
+  const appendMessage = vi.fn();
+  const host = createLidReturnHost(() => ({
+    bus: { publish }, languageOfPerson: () => "en", botThreadReadable: () => true,
+    store: { bot: () => ({ id: BOT }), groupByThread: () => undefined, taskByThread: () => ({}), appendMessage },
+  }));
+  const made = lidWorld(undefined, { ...host, atRest: undefined, rule: undefined, announce: () => {} });
+  cleanup.push(made.close);
+  const maple = desk(made);
+  maple.connect();
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  try {
+    let active = true;
+    const pending = turnWrite(made, maple, () => active);
+    maple.sleep(1);
+    expect.soft(appendMessage).toHaveBeenCalledWith(THREAD, expect.objectContaining({
+      kind: "text", text: expect.stringMatching(/computer.*15 minutes/),
+    }));
+    if (action === "delete") made.bridges.forgetThread(THREAD);
+    if (action === "shutdown") made.bridges.close();
+    if (action === "stop") { active = false; await vi.advanceTimersByTimeAsync(1000); }
+    if (action === "return") { maple.connect(); await maple.work(); }
+    if (action === "expire") {
+      await vi.advanceTimersByTimeAsync(899_999);
+      expect(publish).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(appendMessage).toHaveBeenLastCalledWith(THREAD, expect.objectContaining({
+        kind: "text", text: "Stopped waiting for the computer after 15 minutes.",
+      }));
+      expect(await Promise.race([pending, Promise.resolve("still waiting")])).toMatchObject({ isError: true });
+      expect(bundlesOnServer(made)).toHaveLength(1);
+    }
+    await pending;
+    expect(publish).toHaveBeenLastCalledWith(expect.objectContaining({
+      type: "turn.wait_ended", outcome: action === "return" ? "acquired" : action === "expire" ? "gave_up" : "stopped",
+    }));
+  } finally { vi.useRealTimers(); }
+});
+
+it("reports an unconfirmed write when sleep storage fails", async () => {
+  const made = world();
+  const maple = desk(made);
+  maple.connect();
+  writeFileSync(made.root, "not a directory");
+  const pending = turnWrite(made, maple);
+  maple.sleep(1);
+  expect(await pending).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("not confirmed") }] });
+});

@@ -310,7 +310,7 @@ suite("Customize in the whole app", () => {
           const context = canvas.getContext("2d")!;
           context.drawImage(image, 0, 0);
           const { data: bytes } = context.getImageData(0, 0, image.width, 1);
-          return new Set(Array.from({ length: image.width }, (_unused, x) => [...bytes.slice(x * 4, x * 4 + 3)].join())).size;
+          return new Set(Array.from({ length: image.width }, (_unused, x) => bytes.slice(x * 4, x * 4 + 3).join())).size;
         }, strip.toString("base64"));
         expect(colours, (await tab.textContent())!).toBeGreaterThan(1);
       }

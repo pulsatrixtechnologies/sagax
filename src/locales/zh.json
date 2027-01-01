@@ -2757,5 +2757,8 @@
   "usage.limits.session": "{hours} 小时会话",
   "usageDetail.resets": "重置时间 {time}",
   "usage.limits.figure": "{percent}%",
-  "sidebar.account.usageTooltip": "用量 · {account} · {percent}%"
+  "sidebar.account.usageTooltip": "用量 · {account} · {percent}%",
+  "providers.do.signInAgain": "重新登录",
+  "planUsage.reason.forbidden": "访问被拒绝 (403)",
+  "planUsage.couldNotReach": "无法连接到 {name}：{reason}"
 }

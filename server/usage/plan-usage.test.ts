@@ -669,3 +669,23 @@ describe("plan threshold alerts (J4)", () => {
     expect(planUsedPercent({ ...row(50), state: "error" } as never)).toBeNull();
   });
 });
+
+it.each(["scope_missing", "invalid_token"])("keeps a safe provider refusal for %s (#11713)", async (code) => {
+  const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const message = "Read denied. " + SECRET + " alice@example.test https://example.test/read?q=privateQuery\ntoken=privateToken\nAuthorization: Bearer privateHeader\nX-Api-Key: privateKey";
+    const report = await fetchPlanUsage([account("grok")], {
+      fetch: async () => jsonResponse({ error: { code, message, extra: "privateExtra" } }, 403),
+      credentials: { read: () => ({ token: SECRET, accountId: null, expired: false }) },
+      now: () => NOW,
+    });
+    for (const output of [JSON.stringify(report), JSON.stringify(log.mock.calls)]) {
+      expect(output.includes(SECRET) || /private|alice|example\.test|Authorization/i.test(output)).toBe(false);
+      expect(output).toContain(code);
+      expect(output).toContain("Read denied");
+    }
+    expect(report.providers[0]?.failure).toMatchObject({ kind: "http", status: 403, reconnect: code === "invalid_token" });
+  } finally {
+    log.mockRestore();
+  }
+});

@@ -3790,5 +3790,8 @@
   "usage.limits.session": "{hours} 時間のセッション",
   "usageDetail.resets": "リセット {time}",
   "usage.limits.figure": "{percent}%",
-  "sidebar.account.usageTooltip": "使用量 · {account} · {percent}%"
+  "sidebar.account.usageTooltip": "使用量 · {account} · {percent}%",
+  "providers.do.signInAgain": "再度サインイン",
+  "planUsage.reason.forbidden": "アクセス拒否 (403)",
+  "planUsage.couldNotReach": "{name} に接続できませんでした: {reason}"
 }

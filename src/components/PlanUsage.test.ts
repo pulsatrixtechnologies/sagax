@@ -392,3 +392,12 @@ it("shows only current reported credits, including zero, without carrying them o
 it("names the hideable limits separately from the plan group", () => {
   expect(zoneComponent("planFigures", "windows")?.labelKey).toBe("composer.meter.planLimits");
 });
+
+it("offers sign-in only for a diagnosed sign-in failure (#11713)", () => {
+  for (const reconnect of [false, true]) {
+    const detail = reconnect ? "invalid_token · Sign-in expired" : "scope_missing · Read denied";
+    const html = render({ providers: [row({ state: "error", failure: { kind: "http", status: 403, detail, reconnect } })] });
+    expect(html).toContain(detail);
+    expect(html.includes("Sign in again")).toBe(reconnect);
+  }
+});

@@ -2021,5 +2021,8 @@
   "usage.limits.session": "{hours} घंटे का सत्र",
   "usageDetail.resets": "रीसेट का समय {time}",
   "usage.limits.figure": "{percent}%",
-  "sidebar.account.usageTooltip": "उपयोग · {account} · {percent}%"
+  "sidebar.account.usageTooltip": "उपयोग · {account} · {percent}%",
+  "providers.do.signInAgain": "फिर से साइन इन करें",
+  "planUsage.reason.forbidden": "पहुँच अस्वीकृत (403)",
+  "planUsage.couldNotReach": "{name} से संपर्क नहीं हो सका: {reason}"
 }

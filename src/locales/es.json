@@ -2031,5 +2031,8 @@
   "usage.limits.session": "Sesión de {hours} horas",
   "usageDetail.resets": "Se restablece {time}",
   "usage.limits.figure": "{percent}%",
-  "sidebar.account.usageTooltip": "Uso · {account} · {percent}%"
+  "sidebar.account.usageTooltip": "Uso · {account} · {percent}%",
+  "providers.do.signInAgain": "Volver a iniciar sesión",
+  "planUsage.reason.forbidden": "acceso denegado (403)",
+  "planUsage.couldNotReach": "No se pudo contactar con {name}: {reason}"
 }

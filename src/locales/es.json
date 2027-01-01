@@ -2006,7 +2006,7 @@
   "botAccess.permission.configured": "Mediante {provider} con la configuración guardada",
   "botAccess.permission.artifact": "Escribir en bases de datos de ArtifactData incluso en rutinas sin supervisión",
   "botAccess.permission.formerPerson": "una persona que ya no figura en el directorio",
-  "botAccess.permission.deletedRoom": "Sala eliminada",
+  "botAccess.permission.quoted": "«{name}»",
   "botAccess.permission.unavailableName": "Nombre no disponible",
   "botAccess.permission.ambiguous": "Ejecutar esta herramienta MCP con cualquier parámetro ({key})",
   "ids.deletedBot": "Bot eliminado",

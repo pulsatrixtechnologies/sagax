@@ -18736,7 +18736,7 @@
   "botAccess.permission.configured": "Avec {provider} et la configuration enregistrée",
   "botAccess.permission.artifact": "Écrire dans les bases de données ArtifactData, même durant les routines sans surveillance",
   "botAccess.permission.formerPerson": "une personne qui ne figure plus dans le répertoire",
-  "botAccess.permission.deletedRoom": "Salon supprimé",
+  "botAccess.permission.quoted": "« {name} »",
   "botAccess.permission.unavailableName": "Nom indisponible",
   "botAccess.permission.ambiguous": "Utiliser cet outil MCP avec tous les paramètres possibles ({key})",
   "botAccess.permission.person": "Envoyer tout message à {target}",

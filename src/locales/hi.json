@@ -1996,7 +1996,7 @@
   "botAccess.permission.configured": "सहेजे गए कॉन्फ़िगरेशन से {provider} के ज़रिए",
   "botAccess.permission.artifact": "बिना निगरानी वाले रूटीन में भी ArtifactData डेटाबेस में लिखें",
   "botAccess.permission.formerPerson": "ऐसा व्यक्ति जो अब डायरेक्टरी में नहीं है",
-  "botAccess.permission.deletedRoom": "हटाया गया कमरा",
+  "botAccess.permission.quoted": "“{name}”",
   "botAccess.permission.unavailableName": "नाम उपलब्ध नहीं है",
   "botAccess.permission.ambiguous": "किसी भी इनपुट के साथ यह MCP टूल चलाएँ ({key})",
   "ids.deletedBot": "हटाया गया बॉट",

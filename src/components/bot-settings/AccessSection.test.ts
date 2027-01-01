@@ -287,15 +287,21 @@ describe("lasting bot permissions", () => {
     expect(new Set(labels).size).toBe(2);
   });
 
+  it("distinguishes desktops even with identical truncated names and different lengths", () => {
+    const keys = ["a", "bb"].map(end => peerAllowKey("use_computer", people[0].principalId + "/" + "x".repeat(47) + end + "z"));
+    const labels = Array.from(renderGrants(keys).matchAll(/<bdi>(.*?)<\/bdi>/g), match => match[1]);
+    expect(new Set(labels).size).toBe(2);
+  });
+
   it("names the desktop and isolates a bounded host name", () => {
     expect(visibleLabel(desktop)).toContain("studio mac");
     expect(visibleLabel(host)).toContain("Lab");
     expect(visibleLabel(host)).not.toMatch(/\u202e|x{50}/);
     expect(visibleLabel(absentHost)).toContain("bbbbbbbb");
   });
-  it("identifies deleted bots and rooms", () => {
-    expect(visibleLabel(peerAllowKey("ask_bot", id))).toMatch(/deleted bot/i);
-    expect(visibleLabel(peerAllowKey("post_to_room", id))).toMatch(/deleted room/i);
+  it("does not infer deletion from invisible bots or rooms", () => {
+    expect(visibleLabel(peerAllowKey("ask_bot", id))).toMatch(/Name unavailable .*12345678/);
+    expect(visibleLabel(peerAllowKey("post_to_room", id))).toMatch(/Name unavailable .*12345678/);
   });
 
   it("keeps ambiguous MCP names whole and supports older tool selectors", () => {
@@ -311,6 +317,7 @@ describe("lasting bot permissions", () => {
 
   it.each(["en", "fr"])("describes every writer and keeps the exact key on demand in %s", async lang => {
     await loadLocale(lang);
+    expect(visibleLabel(desktop)).toContain(lang === "fr" ? "« \u2068studio mac\u2069 »" : "“\u2068studio mac\u2069”");
     if (lang === "fr") expect(visibleLabel(missing)).toContain("une personne qui ne figure plus dans le répertoire");
     for (const key of keys) {
       const html = renderGrants([key]);

@@ -2478,7 +2478,7 @@
   "botAccess.permission.configured": "Через {provider} зі збереженою конфігурацією",
   "botAccess.permission.artifact": "Записувати в бази даних ArtifactData навіть у процедурах без нагляду",
   "botAccess.permission.formerPerson": "людині, якої більше немає в каталозі",
-  "botAccess.permission.deletedRoom": "Видалена кімната",
+  "botAccess.permission.quoted": "«{name}»",
   "botAccess.permission.unavailableName": "Ім’я недоступне",
   "botAccess.permission.ambiguous": "Виконувати цей інструмент MCP з будь-якими параметрами ({key})",
   "ids.deletedBot": "Видалений бот",

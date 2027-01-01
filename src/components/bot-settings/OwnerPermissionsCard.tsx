@@ -99,6 +99,7 @@ function RuleEditor({ rule, label, botId, onCancel, onSave }: {
   const [allBots, setAllBots] = useState(rule.botId === null);
   const [anyTarget, setAnyTarget] = useState(false);
   const scoped = Object.keys(rule.scope).length > 0;
+  const savedDescription = rule.legacy ? description?.trim() || rule.description : description ?? rule.description;
   // The bot's profile page (#2313): the editor opens in the row, without a
   // box of its own; a filled field and plain pills.
   const plain = useSettingsSurface() === "plain";
@@ -107,7 +108,8 @@ function RuleEditor({ rule, label, botId, onCancel, onSave }: {
       <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
         {t("botPanel.rules.description")}
         <textarea
-          value={description ?? label}
+          value={description ?? (rule.legacy ? "" : label)}
+          placeholder={rule.legacy ? label.replace(/\p{Bidi_Control}/gu, "") : undefined}
           maxLength={500}
           rows={2}
           onChange={(event) => setDescription(event.target.value)}
@@ -147,7 +149,7 @@ function RuleEditor({ rule, label, botId, onCancel, onSave }: {
         </button>
         <button
           type="button"
-          onClick={() => onSave({ behavior, description: description ?? rule.description, botId: allBots ? null : botId, anyTarget })}
+          onClick={() => onSave({ behavior, description: savedDescription, botId: allBots ? null : botId, anyTarget })}
           className={plain ? PILL : PRIMARY_PILL}
         >
           {t("botPanel.rules.save")}
@@ -179,6 +181,11 @@ export function OwnerPermissionsCard({ bot, leading }: { bot: Pick<Bot, "id" | "
 
   const saveRule = (rule: OwnerRuleRow, patch: { behavior: RuleBehavior; description: string; botId: string | null; anyTarget: boolean }) => {
     setError(null);
+    // A PATCH converts the legacy grant, even when every value is unchanged.
+    if (rule.legacy && patch.behavior === rule.behavior && patch.botId === rule.botId && patch.description === rule.description) {
+      setEditing(null);
+      return;
+    }
     void api(`/api/approval-rules/${rule.id}`, {
       method: "PATCH",
       body: JSON.stringify({ behavior: patch.behavior, description: patch.description, botId: patch.botId, ...(patch.anyTarget ? { anyTarget: true } : {}) }),

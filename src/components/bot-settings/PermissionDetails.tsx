@@ -14,9 +14,9 @@ import { usePaneRows } from "./PaneSection";
 // The same text goes into a textarea, a dialog and an accessible name.
 // Unicode isolates work in all three, including where markup cannot go.
 function quoted(value = "", limit = 48): string {
-  const chars = Array.from(value.replace(/\p{Bidi_Control}/gu, "").replace(/[“”"]/g, "'").replace(/\s+/g, " ").trim());
+  const chars = Array.from(value.replace(/\p{Bidi_Control}/gu, "").replace(/[“”„«»「」"]/g, "'").replace(/\s+/g, " ").trim());
   const short = chars.length > limit ? chars.slice(0, limit - 1).join("") + "…" : chars.join("");
-  return `“\u2068${short}\u2069”`;
+  return t("botAccess.permission.quoted", { name: `\u2068${short}\u2069` });
 }
 
 function identifier(id: string, entries: readonly string[]): string {
@@ -88,7 +88,7 @@ export function usePermissionLabel(entries: readonly string[]) {
     const tagged = (label: string) => `${label} (${identifier(id, entries)})`;
     if (action === "message_person") {
       const person = people.get(id.toLowerCase());
-      if (!person) return tagged(t("botAccess.permission.formerPerson"));
+      if (!person) return tagged(people.size ? t("botAccess.permission.formerPerson") : t("botAccess.permission.unavailableName"));
       const name = quoted(personLabel(person.name, person.login));
       const twins = [...people.values()].filter(p => p !== person && quoted(personLabel(p.name, p.login)) === name);
       if (!twins.length) return name;
@@ -96,7 +96,13 @@ export function usePermissionLabel(entries: readonly string[]) {
       return `${name} (${quoted(person.login)})`;
     }
     if (action === "use_computer") {
-      if (!id.startsWith("host:")) return quoted(id.slice(id.indexOf("/") + 1));
+      if (!id.startsWith("host:")) {
+        const desktopName = (key: string) => quoted(key.slice(key.indexOf("/") + 1));
+        const name = desktopName(id);
+        const twins = entries.filter(key => key.startsWith("use_computer:") && !key.startsWith("use_computer:host:")
+          && desktopName(key.slice("use_computer:".length)) === name).sort();
+        return twins.length > 1 ? `${name} (${twins.indexOf("use_computer:" + id) + 1})` : name;
+      }
       const host = hosts.find(h => h.hostId === id.slice(5));
       if (!host) return tagged(t("botAccess.permission.unavailableName"));
       const name = quoted(host.name);
@@ -105,8 +111,7 @@ export function usePermissionLabel(entries: readonly string[]) {
     const room = action === "post_to_room";
     const peers = room ? groups : bots;
     const peer = peers.find(p => p.id === id);
-    if (!peer) return tagged(room ? t("botAccess.permission.deletedRoom") : t("ids.deletedBot"));
-    if (!peer.name?.trim()) return tagged(t("botAccess.permission.unavailableName"));
+    if (!peer?.name?.trim()) return tagged(t("botAccess.permission.unavailableName"));
     const name = quoted(peer.name);
     return peers.some(p => p.id !== id && quoted(p.name) === name) ? tagged(name) : name;
   }

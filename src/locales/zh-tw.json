@@ -3649,7 +3649,7 @@
   "botAccess.permission.configured": "透過 {provider} 使用已儲存的設定",
   "botAccess.permission.artifact": "寫入 ArtifactData 資料庫，包括無人監督的例行作業",
   "botAccess.permission.formerPerson": "已不在通訊錄中的人",
-  "botAccess.permission.deletedRoom": "已刪除的房間",
+  "botAccess.permission.quoted": "「{name}」",
   "botAccess.permission.unavailableName": "名稱無法取得",
   "botAccess.permission.ambiguous": "使用任意參數執行此 MCP 工具 ({key})",
   "ids.deletedBot": "已刪除的機器人",

@@ -2732,7 +2732,7 @@
   "botAccess.permission.configured": "通过 {provider} 使用已保存的配置",
   "botAccess.permission.artifact": "写入 ArtifactData 数据库，包括无人值守的例程",
   "botAccess.permission.formerPerson": "已不在通讯录中的人",
-  "botAccess.permission.deletedRoom": "已删除的房间",
+  "botAccess.permission.quoted": "“{name}”",
   "botAccess.permission.unavailableName": "名称不可用",
   "botAccess.permission.ambiguous": "使用任意参数运行此 MCP 工具 ({key})",
   "ids.deletedBot": "已删除的机器人",

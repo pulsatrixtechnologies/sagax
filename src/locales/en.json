@@ -18736,7 +18736,7 @@
   "botAccess.permission.configured": "Via {provider} with the saved configuration",
   "botAccess.permission.artifact": "Write to ArtifactData databases, even in unattended routines",
   "botAccess.permission.formerPerson": "a person no longer in the directory",
-  "botAccess.permission.deletedRoom": "Deleted room",
+  "botAccess.permission.quoted": "“{name}”",
   "botAccess.permission.unavailableName": "Name unavailable",
   "botAccess.permission.ambiguous": "Run this MCP tool with any inputs ({key})",
   "botAccess.permission.person": "Send any message to {target}",

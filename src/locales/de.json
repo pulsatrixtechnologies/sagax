@@ -2024,7 +2024,7 @@
   "botAccess.permission.configured": "Über {provider} mit der gespeicherten Konfiguration",
   "botAccess.permission.artifact": "Auch bei unbeaufsichtigten Routinen in ArtifactData-Datenbanken schreiben",
   "botAccess.permission.formerPerson": "eine nicht mehr im Verzeichnis aufgeführte Person",
-  "botAccess.permission.deletedRoom": "Gelöschter Raum",
+  "botAccess.permission.quoted": "„{name}“",
   "botAccess.permission.unavailableName": "Name nicht verfügbar",
   "botAccess.permission.ambiguous": "Dieses MCP-Tool mit beliebigen Eingaben ausführen ({key})",
   "ids.deletedBot": "Gelöschter Bot",

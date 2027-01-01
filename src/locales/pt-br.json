@@ -2928,7 +2928,7 @@
   "botAccess.permission.configured": "Via {provider} com a configuração salva",
   "botAccess.permission.artifact": "Gravar nos bancos de dados do ArtifactData mesmo em rotinas sem supervisão",
   "botAccess.permission.formerPerson": "uma pessoa que não está mais no diretório",
-  "botAccess.permission.deletedRoom": "Sala excluída",
+  "botAccess.permission.quoted": "“{name}”",
   "botAccess.permission.unavailableName": "Nome indisponível",
   "botAccess.permission.ambiguous": "Executar esta ferramenta MCP com quaisquer parâmetros ({key})",
   "ids.deletedBot": "Bot excluído",

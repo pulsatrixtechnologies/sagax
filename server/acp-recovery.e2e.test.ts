@@ -8,14 +8,21 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb, verificationServerEnvironment } from "../scripts/control-omb.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 
-it.each([false, true])("recovers the same conversation after an ACP internal error without replay (output: %s)", async (afterOutput) => {
+/** Where the second message's turn ends. Once its prompt went out, the resumed
+ * session owns it; before that, only the next message can carry it (#11653). */
+type Failure = "prompt" | "prompt after output" | "initialize" | "server cut during initialize";
+
+it.each<Failure>(["prompt", "prompt after output", "initialize", "server cut during initialize"])("recovers the same conversation after an ACP turn fails (%s): a sent message is not given again, an unsent one is given once", async (failure) => {
+  const afterOutput = failure === "prompt after output";
+  const cut = failure === "server cut during initialize";
+  const unsent = cut || failure === "initialize";
   const fixture = await launchVerificationServer();
   const { dataDir, url, logPath } = fixture.info;
   let server: ChildProcess | undefined;
   const failureFile = join(dataDir, "rpc-failure.json");
   const rpcFile = join(dataDir, "rpc.jsonl");
   const dumpFile = join(dataDir, "acp-dump.json");
-  const evidence: unknown[] = [{ url, dataDir, afterOutput }];
+  const evidence: unknown[] = [{ url, dataDir, failure }];
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fetch(url + path, {
       method, headers: { "content-type": "application/json", origin: url },
@@ -48,6 +55,9 @@ it.each([false, true])("recovers the same conversation after an ACP internal err
         FAKE_ACP_MODELS: "fixture/recovery", FAKE_ACP_DUMP: dumpFile, FAKE_ACP_DUMP_PROMPT: "1",
         FAKE_ACP_RPC_APPEND_FILE: rpcFile, FAKE_ACP_RPC_FAILURE_FILE: failureFile,
         ...(afterOutput ? { FAKE_ACP_RPC_FAILURE_AFTER_OUTPUT: "1" } : {}),
+        ...(unsent ? { FAKE_ACP_RPC_FAILURE_METHOD: "initialize" } : {}),
+        // never created: the engine stays in initialize until the server ends it
+        ...(cut ? { FAKE_ACP_RPC_FAILURE_GATE: join(dataDir, "never") } : {}),
       },
     };
     writeFileSync(configPath, JSON.stringify(config));
@@ -79,13 +89,25 @@ it.each([false, true])("recovers the same conversation after an ACP internal err
     const firstProcess = prompts()[0].pid;
 
     writeFileSync(failureFile, JSON.stringify({ code: -32603, message: "Internal error", data: { details: "OpenCode service failure" } }));
+    const opened = calls().filter((call) => call.method === "initialize").length;
+    if (unsent) {
+      // The next turn has to open the session again in a new process.
+      process.kill(firstProcess, "SIGKILL");
+      await expect.poll(() => { try { process.kill(firstProcess, 0); return true; } catch { return false; } }, { timeout: 10_000 }).toBe(false);
+    }
     await send(failedText);
+    if (cut) {
+      await expect.poll(() => calls().filter((call) => call.method === "initialize").length, { timeout: 20_000 }).toBeGreaterThan(opened);
+      // a settings change that takes this computer away stops the bot's turns
+      await api("PATCH", `/api/bots/${bot.id}`, { computer: "local" });
+      await api("PATCH", `/api/bots/${bot.id}`, { computer: "off" });
+    }
     await expect.poll(async () => (await messages()).some((message) => message.tool?.ok === false &&
-      /OpenCode service failure/.test(message.tool.name)), { timeout: 20_000 }).toBe(true);
+      (cut ? /Works on changed/ : /OpenCode service failure/).test(message.tool.name)), { timeout: 20_000 }).toBe(true);
     await expect.poll(async () => (await task()).busy, { timeout: 20_000 }).toBe(false);
-    expect(prompts()).toHaveLength(2);
-    expect(prompts()[1].pid).toBe(firstProcess);
-    expect(calls().filter((call) => call.method === "session/prompt.error")).toHaveLength(1);
+    expect(prompts()).toHaveLength(unsent ? 1 : 2);
+    if (!unsent) expect(prompts()[1].pid).toBe(firstProcess);
+    expect(calls().filter((call) => call.method === "session/prompt.error")).toHaveLength(unsent ? 0 : 1);
     evidence.push({ failedTask: await task(), promptCallsBeforeRetry: prompts() });
 
     // The fake keeps the error cached in its process even after removal.
@@ -93,13 +115,13 @@ it.each([false, true])("recovers the same conversation after an ACP internal err
     rmSync(failureFile);
     await send(retryText);
     expect((await wait()).status).toBe("settled");
-    expect(prompts()).toHaveLength(3);
-    expect(prompts()[2].pid).not.toBe(firstProcess);
+    expect(prompts()).toHaveLength(unsent ? 2 : 3);
+    expect(prompts().at(-1)!.pid).not.toBe(firstProcess);
     const prompt = JSON.stringify(JSON.parse(readFileSync(`${dumpFile}.prompt.json`, "utf8")));
     expect(prompt.split(retryText).length - 1).toBe(1);
     // Native resume owns the old history; it must not receive it twice.
     expect(prompt).not.toContain(firstText);
-    expect(prompt).not.toContain(failedText);
+    expect(prompt.split(failedText).length - 1).toBe(unsent ? 1 : 0);
     const finalMessages = await messages();
     for (const text of [firstText, failedText, retryText]) {
       expect(finalMessages.filter((message) => message.role === "user" && message.text === text)).toHaveLength(1);

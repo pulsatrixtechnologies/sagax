@@ -157,7 +157,7 @@ export function createSettle(deps: LifecycleDeps) {
       `${DRIVER_KIND} ended the turn with no reply, image, or tool result`,
     );
     if (end.error) emit({ ...base(threadId, current.turnId), type: "runtime.error", ...end.error });
-    emit({ ...base(threadId, current.turnId), type: "turn.completed", ok: end.ok, stopReason: end.stopReason, cost: null });
+    emit({ ...base(threadId, current.turnId), type: "turn.completed", ok: end.ok, stopReason: end.stopReason, cost: null, ...(!current.state.promptSent && { promptUnsent: true as const }) });
     if (current.latency) {
       const latency = current.latency;
       const marks = turnTraceMarks(threadId, latency.receivedAt ?? latency.start, latency.promptAt ?? latency.start);

@@ -63,3 +63,41 @@ DTSTART:20260304T090000Z
 STATUS:CANCELLED`);
   expect(items.map(i => new Date(i.start).getUTCHours())).toEqual([9, 8, 8]);
 });
+
+it.each([
+  [";TZID=America/New_York:20260309T090000", "2026-03-16T13:00Z"],
+  [";VALUE=DATE:20260307", "2026-03-14T00:00Z"],
+])("moves a series in civil time across spring forward (%s)", (target, expected) => {
+  const items = read(`DTSTART;TZID=America/New_York:20260307T090000
+RRULE:FREQ=WEEKLY;COUNT=2
+END:VEVENT
+BEGIN:VEVENT
+UID:demo
+RECURRENCE-ID;TZID=America/New_York;RANGE=THISANDFUTURE:20260307T090000
+DTSTART${target}`);
+  expect(items.map(item => item.start)).toEqual([expect.any(Number), Date.parse(expected)]);
+});
+
+it("keeps single events after the range budget runs out", () => {
+  const window: [number, number] = [Date.parse("2026-03-01"), Date.parse("2026-03-20")];
+  const text = `BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:series
+DTSTART:20260301T090000Z
+RRULE:FREQ=DAILY
+END:VEVENT
+BEGIN:VEVENT
+UID:series
+RECURRENCE-ID;RANGE=THISANDFUTURE:20260302T090000Z
+DTSTART:20260302T100000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:single
+DTSTART:20260303T090000Z
+END:VEVENT
+END:VCALENDAR`;
+  let incomplete = false;
+  const items = [...scheduleIntervals(text, "UTC", window, window, () => false, () => { incomplete = true; })];
+  expect(incomplete).toBe(true);
+  expect(items.map(item => item.event.uid)).toContain("single");
+});

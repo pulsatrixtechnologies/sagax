@@ -9,9 +9,12 @@ type Request = {
 };
 type Release = () => void;
 /** A working turn held inside a call until the turn of another thread (or a
- * person, no thread) answers. `returned`: that turn gave its place back, so the
- * caller is about to go on and counts again, before the next one is let in. */
-type Wait = { caller?: Request; threadId?: string; returned: boolean };
+ * person, no thread) answers. `returned`: when that turn gave its place back. The
+ * caller is then about to go on and counts again, before the next one is let in. */
+type Wait = { caller?: Request; threadId?: string; returned?: number };
+/** How long a caller may take to see that answer. Still waiting after it: the
+ * awaited turn handed its work further, and that work needs the place. */
+const ANSWER_SEEN_MS = 3_000;
 type Pending = { request: Request; resolve(value?: Release): void };
 
 /** One queue per server. Claims already own their normal thread or room,
@@ -38,12 +41,12 @@ export class GlobalTurnLimit {
   }
 
   private awaits(caller: Request): boolean {
-    for (const wait of this.waits) if (wait.caller === caller && !wait.returned) return true;
+    for (const wait of this.waits) if (wait.caller === caller && (wait.returned === undefined || Date.now() - wait.returned >= ANSWER_SEEN_MS)) return true;
     return false;
   }
 
   private mark(threadId: string, returned: boolean) {
-    for (const wait of this.waits) if (wait.threadId === threadId) wait.returned = returned;
+    for (const wait of this.waits) if (wait.threadId === threadId) wait.returned = returned ? Date.now() : undefined;
   }
 
   enter(request: Request): Release | Promise<Release | undefined> {
@@ -117,14 +120,12 @@ const servers = new WeakMap<object, GlobalTurnLimit>();
  * once (a hand-off, a comparison): its caller goes on working. No caller
  * thread: nothing here waits (an external runtime, a person's own client). */
 export function awaitedTurn(store: object, callerThreadId: string | undefined, threadId?: string) {
-  const wait: Wait = { threadId, returned: false };
+  const wait: Wait = { threadId };
   const begin = (): Release => (callerThreadId && servers.get(store)?.hold(callerThreadId, wait)) || (() => {});
   return {
     begin,
     /** One sleep of a polling call; what the wait saw is kept for the next. */
     async pause(ms: number) {
-      // Still no answer after the last sleep: the awaited work goes on elsewhere.
-      wait.returned = false;
       const end = begin();
       try { await new Promise<void>(resolve => setTimeout(resolve, ms)); } finally { end(); }
     },

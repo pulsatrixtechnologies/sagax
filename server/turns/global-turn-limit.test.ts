@@ -116,8 +116,10 @@ it("a polling wait lets on the work its awaited turn handed further", async () =
   const further = enter("further");
   part?.(); // ended, and handed its work on: the next look finds no answer
   await polling;
+  // the caller first has the time to see an answer, over several looks
+  await wait.pause(1_000);
   expect(further.granted).not.toHaveBeenCalled();
-  const again = wait.pause(400);
+  const again = wait.pause(4_000);
   (await further.done)?.();
   await again;
   caller?.();

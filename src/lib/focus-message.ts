@@ -2,7 +2,7 @@
 // flash it. Rows are wrapped in `display: contents` (no box of their own),
 // so the wrapper carries data-mid and its last child — the bubble/chip,
 // after any day separator — is what gets scrolled and highlighted.
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { api, openBot, openBotThread, type Action, type AppState } from "@/state/store";
 import { isEarlierSegment } from "@/lib/single-stream";
@@ -90,10 +90,10 @@ function matchRange(root: HTMLElement, text: string): Range | null {
   return null;
 }
 
-export function useFocusMessage(threadId: string, ready: boolean) {
+export function useFocusMessage(threadId: string, ready: boolean, replacedWindow = false) {
   const dispatch = useStoreDispatch();
   const focus = useStoreSelector((current) => current.focusMessage?.threadId === threadId ? current.focusMessage : null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     // a segment focus scrolls to a topic's start (StreamEarlierTopics)
     if (!focus || focus.consumed || focus.segment || focus.threadId !== threadId || !ready) return;
     // messages may land a tick after the task switch; try briefly
@@ -144,7 +144,9 @@ export function useFocusMessage(threadId: string, ready: boolean) {
         if (tries++ < 20) retryTimer = setTimeout(attempt, 100);
         return;
       }
-      const glide = !prefersReducedMotion();
+      // The old rows are gone after a window swap. Land before the first
+      // paint, so interrupting the jump cannot expose an unrelated screen.
+      const glide = !replacedWindow && !prefersReducedMotion();
       if (!glide) centerWithin(target, "auto");
       target.classList.add(...FLASH_CLASSES);
       const range = CSS.highlights ? markMatch(target) : null;
@@ -172,5 +174,5 @@ export function useFocusMessage(threadId: string, ready: boolean) {
       target?.classList.remove(...FLASH_CLASSES);
       if (highlight && CSS.highlights.get("search-result-text") === highlight) CSS.highlights.delete("search-result-text");
     };
-  }, [dispatch, focus?.nonce, focus?.threadId, focus?.messageId, threadId, ready]);
+  }, [dispatch, focus?.nonce, focus?.threadId, focus?.messageId, threadId, ready, replacedWindow]);
 }

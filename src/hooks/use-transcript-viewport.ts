@@ -153,6 +153,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     key: string;
     start: number;
     end: number | null;
+    jumpNonce?: number;
   }>(() => ({
     key: transcriptKey,
     start: tailStart,
@@ -220,21 +221,28 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   // bounded window around it first; useFocusMessage then scrolls and flashes
   // the row after React commits that window.
   const appliedFocus = useRef<number | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const focus = focusMessage;
     if (!focus || focus.consumed || focus.threadId !== threadId || appliedFocus.current === focus.nonce) return;
     const targetIndex = messages.findIndex((message) => message.id === focus.messageId);
     if (targetIndex < 0) return;
     appliedFocus.current = focus.nonce;
-    const range = focusWindowRange(messages.length, targetIndex);
     setBottomFollow(false);
     landingRef.current = true;
     previousScrollHeight.current = scrollRef.current?.scrollHeight ?? 0;
-    setTranscriptWindow({ key: transcriptKey, start: range.start, end: range.end });
-  }, [threadId, messages, setBottomFollow, focusMessage, transcriptKey]);
+    // Keep the reader's rows in place while the glide prepares its destination.
+    // Only replace the window if it cannot already draw the target.
+    if (targetIndex >= startIndex && targetIndex < endIndex) return;
+    const range = focusWindowRange(messages.length, targetIndex);
+    setTranscriptWindow({ key: transcriptKey, ...range, jumpNonce: focus.nonce });
+  }, [threadId, messages, setBottomFollow, focusMessage, transcriptKey, startIndex, endIndex]);
   // A waiting card can arrive after the first page. Start the DOM retry
   // window when that row arrives, even on a slow connection.
-  useFocusMessage(threadId, !!focusMessage && (focusMessage.consumed || messages.some(message => message.id === focusMessage.messageId)));
+  useFocusMessage(
+    threadId,
+    !!focusMessage && (focusMessage.consumed || fullWindow.some(message => message.id === focusMessage.messageId)),
+    transcriptWindow.jumpNonce === focusMessage?.nonce,
+  );
 
   // Sending a message re-arms follow: the person wants the reply in view, even
   // if an earlier stray gesture switched follow off. Declared before the pin

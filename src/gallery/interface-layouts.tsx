@@ -203,10 +203,12 @@ if (params.get("card") === "question") {
   );
 }
 const longThread = params.get("thread") === "long";
+const outside = params.get("pin") === "outside";
+const pinFar = outside || params.get("pin") === "far";
 const pinNear = params.get("pin") === "near";
 if (longThread) {
   const more = fr ? "Le détail est dans la file, billet par billet, avec la personne qui s'en occupe." : "The detail is in the queue, ticket by ticket, with the person who takes care of it.";
-  conversation.splice(0, conversation.length, ...Array.from({ length: 12 }, (_, i) => [
+  conversation.splice(0, conversation.length, ...Array.from({ length: pinFar ? 160 : 12 }, (_, i) => [
     line(`q${i}`, "user", fr ? `Et pour la journée ${i + 1} ?` : `And for day ${i + 1}?`, i * 2, i ? `a${i - 1}` : undefined, i === 11 ? { replyToId: "a6" } : {}),
     // the third and the seventh are the ones jumped to: short enough to be whole on a phone
     line(`a${i}`, "bot", i === 2 || i === 6 ? `${fr ? "Journée" : "Day"} ${i + 1}. ${more}` : `${longReply}\n\n${Array.from({ length: i % 4 }, () => more).join("\n\n")}`, i * 2 + 1, `q${i}`),
@@ -361,7 +363,7 @@ if (params.has("pins")) {
 }
 
 // the open thread carries the pin
-if (longThread) team[1]!.tasks = team[1]!.tasks?.map((task) => (task.threadId === "t-atlas" ? { ...task, pinnedMessageId: pinNear ? "a11" : "a2" } : task));
+if (longThread) team[1]!.tasks = team[1]!.tasks?.map((task) => (task.threadId === "t-atlas" ? { ...task, pinnedMessageId: pinNear ? "a11" : outside ? "a80" : pinFar ? "a122" : "a2" } : task));
 
 function galleryReducer(state: AppState, action: Action): AppState {
   // &late=1: the card that was left out comes now

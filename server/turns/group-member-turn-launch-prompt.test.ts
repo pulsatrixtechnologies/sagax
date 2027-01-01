@@ -91,10 +91,21 @@ async function build(options: { peerName?: string; dataDir?: string; png: string
     orchestration: options.instructions ? { roomHandoffId: "a-1", turnInstructions: options.instructions } : undefined,
   };
   await createBuildRoomMemberPrompt(host)(ctx);
-  return { summaryFollowUpBotId: ctx.summaryFollowUpBotId, text: String(ctx.text), images: ctx.turnImages as Array<{ path: string; mime: string; bytes: number }>, hold, buildSystemPrompt, followUpPreference };
+  return { commandContext: ctx.commandContext, summaryFollowUpBotId: ctx.summaryFollowUpBotId, text: String(ctx.text), images: ctx.turnImages as Array<{ path: string; mime: string; bytes: number }>, hold, buildSystemPrompt, followUpPreference };
 }
 
 describe("a room turn's tail carries its pictures natively (upstream #6463)", () => {
+  it("keeps the member's command data outside the room system prompt", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "room-context-"));
+    roots.push(dataDir);
+    writeFileSync(join(dataDir, "context-commands.json"), JSON.stringify({
+      [bot.id]: { command: process.execPath, args: ["-e", "console.log('shift-green')"] },
+    }));
+    const result = await build({ dataDir, png: picture(), native: true });
+    expect(result.commandContext).toContain("shift-green");
+    expect(JSON.stringify(result.buildSystemPrompt.mock.calls)).not.toContain("shift-green");
+  });
+
   it("refreshes room members without changing the session prefix", async () => {
     const png = picture();
     const prompt = async (peerName: string) => {

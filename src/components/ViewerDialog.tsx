@@ -50,10 +50,10 @@ export function ViewerDialog({ title, onClose, returnFocus, actions, size = "ful
         size === "full" ? "h-[96dvh] max-h-none w-[min(98vw,1600px)]" : "max-h-[85dvh] w-[min(94vw,720px)]",
       )}
     >
-      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-hairline/40 px-3 py-2 sm:px-4">
-        <h2 id={id} className="me-auto min-w-0 max-w-[calc(100%-3rem)] truncate text-sm font-medium" title={title}>{title}</h2>
-        {actions && <div className="flex min-w-0 flex-wrap items-center gap-1 max-xl:has-[[role=search]]:order-last max-xl:has-[[role=search]]:w-full">{actions}</div>}
-        <button type="button" autoFocus onClick={onClose} className="table-action" aria-label={t("viewer.close")} title={t("viewer.close")}><X size={16} /></button>
+      <header className="grid shrink-0 grid-cols-[minmax(5rem,1fr)_auto_auto] items-center gap-x-3 gap-y-1.5 border-b border-hairline/40 px-3 py-2 sm:px-4">
+        <h2 id={id} className="min-w-0 truncate text-sm font-medium" title={title}>{title}</h2>
+        {actions && <div className="flex min-w-0 flex-wrap items-center gap-1 max-sm:has-[>:nth-child(2)]:col-span-full max-sm:has-[>:nth-child(2)]:row-start-2 max-xl:has-[[role=search]]:col-span-full max-xl:has-[[role=search]]:row-start-2">{actions}</div>}
+        <button type="button" autoFocus onClick={onClose} className="table-action col-start-3 row-start-1" aria-label={t("viewer.close")} title={t("viewer.close")}><X size={16} /></button>
       </header>
       <div className={cn("relative min-h-0 flex-1", bodyClassName)}>{children}</div>
     </dialog>,

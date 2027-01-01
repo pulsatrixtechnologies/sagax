@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+import { AnchoredMenu } from "./AnchoredMenu";
 import { useAnchoredPopover } from "@/hooks/use-anchored-popover";
 import { DiagramViewer } from "./DiagramViewer";
 import { ModeMenuLevel } from "./ModeMenuLevel";
@@ -51,6 +52,31 @@ it.each(["message", "routine", "model"])("keeps the %s panel by the bottom right
     expect(bottom).toBeGreaterThan(y - 16);
   } finally {
     tree.unmount();
+  }
+});
+
+it("keeps an anchored menu by the bottom right trigger at Extra large", () => {
+  const tree = root();
+  document.body.append(anchor);
+  const x = window.innerWidth - 50;
+  const y = window.innerHeight - 50;
+  anchor.getBoundingClientRect = () => new DOMRect(x, y, 30, 30);
+  const menuRef = { current: null as HTMLDivElement | null };
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200 * zoom, 120 * zoom));
+  const had = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "currentCSSZoom");
+  Object.defineProperty(HTMLElement.prototype, "currentCSSZoom", { configurable: true, value: zoom });
+  try {
+    flushSync(() => tree.render(createElement(AnchoredMenu, { anchor: { current: anchor }, menuRef, children: "Demo" })));
+    const menu = menuRef.current!;
+    const right = (parseFloat(menu.style.left) + 200) * zoom;
+    const bottom = (parseFloat(menu.style.top) + 120) * zoom;
+    expect(right).toBeLessThanOrEqual(window.innerWidth);
+    expect(right).toBeGreaterThan(x);
+    expect(bottom).toBeLessThanOrEqual(window.innerHeight);
+  } finally {
+    tree.unmount();
+    if (had) Object.defineProperty(HTMLElement.prototype, "currentCSSZoom", had);
+    else delete (HTMLElement.prototype as { currentCSSZoom?: number }).currentCSSZoom;
   }
 });
 

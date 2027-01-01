@@ -20,3 +20,13 @@ it("lets the zoomed Inbox tabs wrap before they reach the filter and Close butto
   expect(sheet).toMatch(/\[data-anchored-popover\].*role="region".*\{\s*max-width: calc\(var\(--dialog-width\)/);
   expect(sheet).toMatch(/\[data-inbox-tray-head\] \[role="tablist"\]\s*\{\s*flex-wrap: wrap;/);
 });
+
+// What is placed by hand from window measures reads the page zoom, one way
+// for all (AnchoredMenu and the others are measured in zoom-placement).
+it.each([
+  "AnchoredMenu.tsx", "LinkHoverCard.tsx", "ModeMenu.tsx", "ModeMenuLevel.tsx", "SidebarPopoverMenu.tsx", "menu-look.tsx",
+  "ModelPicker.tsx-parts/modelPickerActions.ts", "ModelPicker.tsx-parts/ModelPickerMenu.tsx",
+])("%s converts window measures before it places anything", (component) => {
+  const source = readFileSync(new URL(`./${component}`, import.meta.url), "utf8");
+  expect(source).toMatch(/pageZoom\(\w+\)/);
+});

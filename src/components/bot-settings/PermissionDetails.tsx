@@ -115,9 +115,13 @@ export function usePermissionLabel(entries: readonly string[]) {
           ? devices.find(item => item.kind === "computer" && item.key === key) : undefined;
         // Let long names wrap. A position in the list changes on removal.
         const name = quoted(device?.name || key, Infinity);
-        // A desktop key is unique only within its owner's devices.
-        if (entries.some(entry => entry !== "use_computer:" + id && entry.startsWith("use_computer:") && entry.endsWith("/" + key))) {
-          return tagged(name);
+        // A desktop key is unique only within its owner's devices. Another
+        // person's computer always names its owner, so no label depends on
+        // which other rules are in the list.
+        if (!id.startsWith(ownDesktop)) {
+          const ownerOf = (value: string) => value.slice(0, value.indexOf("/"));
+          const owners = entries.filter(entry => entry.startsWith("use_computer:") && entry.includes("/")).map(ownerOf);
+          return `${name} (${identifier(ownerOf(id), owners)})`;
         }
         if (device && devices.some(other => other !== device && other.kind === "computer" && other.name === device.name)) {
           return `${name} (${quoted(key, Infinity)})`;

@@ -304,6 +304,12 @@ describe("lasting bot permissions", () => {
     expect(new Set(labels).size).toBe(keys.length);
   });
 
+  it("keeps a computer's label when the rule of its twin is removed", () => {
+    const labels = (keys: string[]) => Array.from(renderGrants(keys).matchAll(/<bdi>(.*?)<\/bdi>/g), match => match[1]);
+    const keys = ["pr_abcdef01-a", "pr_12345678-b"].map(owner => `use_computer:${owner}/studio`);
+    expect(labels(keys.slice(0, 1))[0]).toBe(labels(keys)[0]);
+  });
+
   it("uses the registered spelling for the viewer's computer only", () => {
     expect(visibleLabel("use_computer:local-owner/studio pc")).toContain("Studio PC");
     expect(visibleLabel("use_computer:other/studio pc")).not.toContain("Studio PC");

@@ -9,6 +9,7 @@ import { useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode, t
 import { createPortal } from "react-dom";
 
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
+import { pageZoom } from "@/lib/popover-placement";
 import { cn } from "@/lib/cn";
 
 const GAP = 4;
@@ -56,8 +57,9 @@ export function AnchoredMenu({ anchor, menuRef, align = "end", point, className,
     const place = () => {
       const menu = element.getBoundingClientRect();
       const spot = placeMenu(point ? { left: point.x, right: point.x, top: point.y, bottom: point.y } : trigger.getBoundingClientRect(), { width: menu.width, height: menu.height }, { width: window.innerWidth, height: window.innerHeight }, align);
-      element.style.left = `${spot.left}px`;
-      element.style.top = `${spot.top}px`;
+      const zoom = pageZoom(element);
+      element.style.left = `${spot.left / zoom}px`;
+      element.style.top = `${spot.top / zoom}px`;
       element.setAttribute("data-menu-flipped", spot.flipped ? "" : "no");
       if (!spot.flipped) element.removeAttribute("data-menu-flipped");
     };

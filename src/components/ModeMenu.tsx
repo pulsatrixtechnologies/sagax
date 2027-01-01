@@ -20,6 +20,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent 
 import { createPortal } from "react-dom";
 import { Brain, Check, ChevronRight, Gauge, Layers, SlidersHorizontal, Sparkles, Zap, type LucideIcon } from "lucide-react";
 
+import { pageZoom } from "@/lib/popover-placement";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { accountHoldReasonKey } from "../../shared/account-hold";
@@ -114,9 +115,10 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
     if (!row || !box) return;
     const rowRect = row.getBoundingClientRect();
     const boxRect = box.getBoundingClientRect();
-    const width = typeof window === "undefined" ? 1024 : window.innerWidth;
-    const right = width - boxRect.right >= TIP_WIDTH + TIP_GAP + 8;
-    setTipAt(right ? { side: "right", x: boxRect.right + TIP_GAP, top: rowRect.top } : { side: "left", x: width - boxRect.left + TIP_GAP, top: rowRect.top });
+    const zoom = pageZoom(row);
+    const width = (typeof window === "undefined" ? 1024 : window.innerWidth) / zoom;
+    const right = width - boxRect.right / zoom >= TIP_WIDTH + TIP_GAP + 8;
+    setTipAt(right ? { side: "right", x: boxRect.right / zoom + TIP_GAP, top: rowRect.top / zoom } : { side: "left", x: width - boxRect.left / zoom + TIP_GAP, top: rowRect.top / zoom });
   }, [tipFor]);
 
   const tipModels = tipFor ? modeModelsLine(tipFor, resolutions?.[tipFor]) : null;

@@ -38,6 +38,8 @@ describe("Point and chat in the mascot's menu (#11705)", () => {
     handleFloatingEvent("wren", { type: "point" }, given);
     expect(point).toHaveBeenCalledOnce();
     expect(given.patch).toHaveBeenCalledWith("wren", { open: true });
+    // as a click: the activity card gives its place to the field
+    expect(given.setTrayFor).toHaveBeenCalledOnce();
   });
 
   it("a double click opens the app and drops the pointing its first press began", () => {

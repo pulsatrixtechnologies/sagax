@@ -27,6 +27,8 @@ export const ZONE_IDS = [
   "waitingActions", "appForm", "inbox",
   // the desktop mascot's point and chat (#11705), shown and hidden from its settings
   "mascotPoint",
+  // the floating mascot's field and count (#11704), shown and hidden from its settings
+  "mascotHover",
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
   "desktopFolderControls", "appearanceChoices",
@@ -173,6 +175,8 @@ export const BOT_PANEL_OWN_SWITCH_SECTIONS = ["suggestions", "permissions"] as c
 /** Point and chat's own pieces: its row in the mascot's menu, the mascot beside the pointer, the app and window label. */
 export const MASCOT_POINT_IDS = ["menu", "mascot", "label"] as const;
 export type MascotPointId = (typeof MASCOT_POINT_IDS)[number];
+/** What the floating mascot brings out: the prompt field under the pointer, the count of what waits. */
+export const MASCOT_HOVER_IDS = ["field", "badge"] as const;
 
 /** The round buttons at the top right of the bot panel, left to right. */
 export const BOT_PANEL_BUTTON_IDS = ["gear", "share", "close"] as const;

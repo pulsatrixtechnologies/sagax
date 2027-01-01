@@ -40,6 +40,7 @@ export const ZONE_AREAS = {
   routineNotice: "chat.routineNotice",
   inbox: "shell.inbox",
   mascotPoint: "settings.mascots",
+  mascotHover: "settings.mascots",
   waitingActions: "chat.waitingActions", appForm: "chat.appForm",
   tableTools: "chat.tableTools", codeTools: "chat.codeTools", widgetTools: "chat.widgetTools",
   messageActions: "chat.messageActions", messageExtras: "chat.messageExtras",

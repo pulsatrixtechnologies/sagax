@@ -126,6 +126,18 @@ export interface FloatingTray {
   items: FloatingTrayItem[];
 }
 
+/** What waits on the person in this bot's conversations, kept up to date while the tray is closed (waiting.ts). */
+export interface FloatingWaiting {
+  /** Every open approval, as the tray lists them. */
+  count: number;
+  /** The newest one, in words. */
+  latest: string;
+  /** When the newest one was raised (ms): a later one is an arrival. */
+  at: number;
+  /** The person took the count off the mascot (Customize): only the field's bell says it. */
+  hidden?: boolean;
+}
+
 /** A tray row's buttons: Allow (an approval), Stop, or open its thread in the app. */
 export type FloatingWorkAction = "allow" | "stop" | "open";
 export const TRAY_ID = /^[ar][0-9]{1,2}$/;
@@ -181,10 +193,14 @@ export interface FloatingSnapshot {
   theme?: FloatingTheme;
   /** The live voice call with this bot, when there is one. */
   call?: FloatingCall | null;
-  /** The activity tray, while it is open (the hover controls' bell). */
+  /** The activity tray, while it is open (the mascot's count, the field's bell, the menu). */
   tray?: FloatingTray | null;
-  /** A press on the mascot starts point and chat instead of opening its balloon. */
+  /** A press on the mascot starts point and chat instead of opening its field. */
   point?: boolean;
+  /** What waits on the person; null when nothing does. */
+  waiting?: FloatingWaiting | null;
+  /** The prompt field that comes out under the pointer; null when the person hid it (Customize). */
+  field?: { label: string; placeholder: string; send: string } | null;
   /** The last thing that happened to the person (a nudge, an achievement), for the mascot to react to. */
   cue?: FloatingCue | null;
 }
@@ -201,7 +217,7 @@ export type FloatingEvent =
   | { type: "menu"; id: string }
   | { type: "send"; text: string }
   | { type: "call"; action: FloatingCallAction; voice?: string; patch?: Record<string, string | number | boolean> }
-  /** The hover controls' bell: open or close the activity tray. */
+  /** The mascot's count or the field's bell: open or close the activity tray. */
   | { type: "tray"; open: boolean }
   /** A tray row's button. */
   | { type: "work"; action: FloatingWorkAction; id: string };

@@ -46,6 +46,7 @@ import { avatarBase, desktopBridge, labelsFor, onPageLevels, useAvatarData, useM
 import { handleFloatingEvent } from "./floating-handle";
 import { useFloatingCallUi } from "./use-floating-call-ui";
 import { useFloatingTray } from "./use-floating-tray";
+import { useWaitingApprovals, waitingOf } from "./waiting";
 import { FloatingOverlay } from "./FloatingOverlay";
 
 const CELEBRATE_MS = 1400;
@@ -54,7 +55,8 @@ export function FloatingBots() {
   const state = useStoreFields("bots", "instances", "groups", "selectedId");
   const dispatch = useStoreDispatch();
   const viewer = useStoreSelector((store) => viewerActorId(store.config));
-  const pointMenu = !useUiLayout().zones.mascotPoint.hidden.includes("menu");
+  const { mascotPoint, mascotHover } = useUiLayout().zones;
+  const pointMenu = !mascotPoint.hidden.includes("menu");
   const { streaming } = useStreaming();
   const entries = useSyncExternalStore(subscribeFloatingBots, floatingBots, floatingBots);
   const prefs = useSyncExternalStore(subscribeFloatingBots, floatingBotPrefs, floatingBotPrefs);
@@ -128,7 +130,8 @@ export function FloatingBots() {
   useMascotCallLevels(callOnMascot, bridge);
   shownIdsRef.current = floated.map(({ bot }) => bot.id);
 
-  const tray = useFloatingTray(stateRef, state.bots);
+  const waiting = useWaitingApprovals(floated.map(({ bot }) => bot));
+  const tray = useFloatingTray(state.bots, waiting);
   const { trayFor, setTrayFor, trayTargets, applyTray } = tray;
 
   const statuses = floated.map(({ bot }) => {
@@ -229,6 +232,8 @@ export function FloatingBots() {
         mascot: bot.mascotLook ?? undefined,
         cue: cue && (!cue.botId || cue.botId === bot.id) ? { kind: cue.kind, at: cue.at } : null,
         context: floatingContext(bot.tasks?.find((task) => task.threadId === (session.threadId ?? bot.threadId))?.usage),
+        waiting: waitingOf(waiting[bot.id] ?? []),
+        hidden: mascotHover.hidden,
         model: { label: composerModelLabel(state.instances, bot.modelSelection), title: t("floatingBots.modelChip") },
         menu: {
           call: thisCall ? "end" : canCall ? "start" : null,

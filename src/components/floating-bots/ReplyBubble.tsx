@@ -5,8 +5,9 @@
 // A finished reply fades by itself after a reading delay (replyFadeDelay);
 // the pointer over it or the field in use keeps it. Trombi (retro) and
 // approvals keep the balloon (Balloon.tsx).
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowUp, AudioLines, ExternalLink, X } from "lucide-react";
+import { popoverClosesOnKey } from "@/hooks/use-popover-dismiss";
 import { BalloonMarkdown } from "./BalloonMarkdown";
 import type { FloatingBalloon, FloatingEvent } from "./protocol";
 import { dockedWindowSize, type Size } from "./window-frame";
@@ -112,17 +113,48 @@ export function ReplyBubble({ name, balloon, hover, stage, onReserve, below, clo
   );
 }
 
+export interface ReplyPillProps extends Pick<ReplyBubbleProps, "onEvent" | "hover" | "wantsKeyboard" | "callLabel"> {
+  balloon: Pick<FloatingBalloon, "input" | "open" | "close">;
+  onFocusChange?: (busy: boolean) => void;
+  /** Out under the pointer only (#11704): it takes no focus by itself, and a press on the mascot pins it with what was typed. */
+  peek?: boolean;
+  /** The field has the focus or holds text. */
+  onBusy?: (busy: boolean) => void;
+  /** Escape in the field that is out under the pointer. */
+  onPutAway?: () => void;
+  /** After the last button: the activity bell. */
+  end?: ReactNode;
+}
+
 /** The floating input pill under the character's feet: field, "Open in Sagax", Send or voice, close. */
-export function ReplyPill({ balloon, onEvent, hover, wantsKeyboard, callLabel, onFocusChange }: Pick<ReplyBubbleProps, "balloon" | "onEvent" | "hover" | "wantsKeyboard" | "callLabel"> & { onFocusChange?: (busy: boolean) => void }) {
+export function ReplyPill({ balloon, onEvent, hover, wantsKeyboard, callLabel, onFocusChange, peek = false, onBusy, onPutAway, end }: ReplyPillProps) {
   const [draft, setDraft] = useState("");
+  const [focused, setFocused] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const input = balloon.input;
+  const busy = focused || Boolean(draft.trim());
+  useEffect(() => onBusy?.(busy), [busy, onBusy]);
+  useEffect(() => () => onBusy?.(false), [onBusy]);
+  const putAway = () => {
+    setDraft("");
+    field.current?.blur();
+  };
+  // unpinned: what was typed goes with it
+  const wasPeek = useRef(peek);
+  useLayoutEffect(() => {
+    if (peek && !wasPeek.current) putAway();
+    wasPeek.current = peek;
+  }, [peek]);
+  // gone from under the pointer with the keyboard (a call starts): give it back
+  useEffect(() => () => {
+    if (wasPeek.current) wantsKeyboard?.(false);
+  }, [wantsKeyboard]);
   useEffect(() => {
-    if (!input) return;
+    if (!input || peek) return;
     wantsKeyboard?.(true);
     const later = setTimeout(() => field.current?.focus(), 60);
     return () => clearTimeout(later);
-  }, [Boolean(input), wantsKeyboard]);
+  }, [Boolean(input), peek, wantsKeyboard]);
   useEffect(() => onFocusChange?.(Boolean(draft.trim())), [draft, onFocusChange]);
   const send = (event?: FormEvent) => {
     event?.preventDefault();
@@ -138,7 +170,13 @@ export function ReplyPill({ balloon, onEvent, hover, wantsKeyboard, callLabel, o
       onSubmit={send}
       onPointerEnter={() => hover(true)}
       onPointerLeave={() => hover(false)}
-      onPointerDown={() => input && wantsKeyboard?.(true)}
+      onPointerDown={(event) => input && (!peek || event.target === field.current) && wantsKeyboard?.(true)}
+      onKeyDown={(event) => {
+        if (!peek || !popoverClosesOnKey(event.nativeEvent)) return;
+        event.preventDefault();
+        putAway();
+        onPutAway?.();
+      }}
     >
       {input ? (
         <input
@@ -150,15 +188,22 @@ export function ReplyPill({ balloon, onEvent, hover, wantsKeyboard, callLabel, o
           placeholder={input.placeholder}
           autoComplete="off"
           maxLength={4000}
-          onFocus={() => wantsKeyboard?.(true)}
+          onFocus={() => {
+            setFocused(true);
+            wantsKeyboard?.(true);
+          }}
+          onBlur={() => {
+            setFocused(false);
+            if (peek) wantsKeyboard?.(false);
+          }}
           onChange={(event) => setDraft(event.target.value)}
         />
       ) : (
         <span className="fb-reply-field" />
       )}
-      <button type="button" className="fb-reply-btn" aria-label={balloon.open} title={balloon.open} data-reply-open="" onClick={() => onEvent({ type: "open" })}>
+      {!peek && <button type="button" className="fb-reply-btn" aria-label={balloon.open} title={balloon.open} data-reply-open="" onClick={() => onEvent({ type: "open" })}>
         <ExternalLink size={13} aria-hidden="true" />
-      </button>
+      </button>}
       {input && (draft.trim() || !callLabel) ? (
         <button type="submit" className="fb-reply-btn fb-reply-send fb-send" aria-label={input.send} title={input.send} disabled={!draft.trim()}>
           <ArrowUp size={14} aria-hidden="true" />
@@ -168,9 +213,10 @@ export function ReplyPill({ balloon, onEvent, hover, wantsKeyboard, callLabel, o
           <AudioLines size={13} aria-hidden="true" />
         </button>
       ) : null}
-      <button type="button" className="fb-reply-btn" aria-label={balloon.close} title={balloon.close} data-reply-close="" onClick={() => onEvent({ type: "dismiss" })}>
+      {!peek && <button type="button" className="fb-reply-btn" aria-label={balloon.close} title={balloon.close} data-reply-close="" onClick={() => onEvent({ type: "dismiss" })}>
         <X size={13} strokeWidth={2.5} aria-hidden="true" />
-      </button>
+      </button>}
+      {end}
     </form>
   );
 }

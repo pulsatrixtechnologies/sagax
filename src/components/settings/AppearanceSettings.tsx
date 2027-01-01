@@ -1,6 +1,6 @@
 import { changeFocus, useFocusPins, fullPage, useFullPage } from "@/lib/focus-pins";
 import { SettingsChoiceBlocks } from "./SettingsChoiceBlocks";
-import { useUiCustomize } from "../ui-customize/UiCustomizeMode";
+import { MascotPointRows } from "./MascotPointRows";
 import { offersUsageMenuBar, SettingBadge, SettingsDot, useSettingChanged } from "./SettingsNews";
 import { QuestionPlacementRow } from "./QuestionPlacementRow";
 import { followUpSuggestions } from "@/lib/follow-up-preference";
@@ -72,9 +72,7 @@ import { BOT_HOTKEY_MODIFIERS, botHotkeyModifierChoice, botHotkeysChoice, hardwa
 import { CompactRow, DescribedRow, PillSelect, SettingsGroup, Switch } from "../SettingsPrimitives";
 import { SidebarHiddenSettings } from "../SidebarHiddenSettings";
 import { BotPanelLayoutSettings, MessageBarLayoutSettings, messageBarItems, useBotPanelLayout } from "./PanelLayoutSettings";
-import { setUiLayout, useUiLayout } from "@/lib/ui-layout/preference";
-import { hideInZone, restoreInZone } from "@/lib/ui-layout/draft";
-import { MASCOT_POINT_IDS } from "@/lib/ui-layout/types";
+import { useUiLayout } from "@/lib/ui-layout/preference";
 import { SkinPicker, useSkinState } from "../SkinPicker";
 import { placeOfSkin } from "@/lib/skin-families";
 import { InterfacePresets } from "./InterfacePresets";
@@ -560,19 +558,6 @@ export function AppIconRow() {
 /** Whether the desktop app draws mascots on the desktop (its main process). */
 function desktopMascotsServed(): boolean {
   return typeof window !== "undefined" && Boolean(window.ogb?.floatingBots);
-}
-
-/** Point and chat's pieces (#11705): each one shown or hidden here, or from Customize like any element. The pieces
- * themselves are drawn outside the app's window, so these rows stand for them in the mode. */
-function MascotPointRows() {
-  const layout = useUiLayout();
-  const { active } = useUiCustomize();
-  const { hidden } = layout.zones.mascotPoint;
-  const rows = Object.fromEntries(MASCOT_POINT_IDS.map((id) => [id, (
-    <SwitchLine key={id} label={t(`settings.mascotPoint.${id}`)} checked={!hidden.includes(id)}
-      onChange={(on) => setUiLayout((on ? restoreInZone : hideInZone)(layout, "mascotPoint", id))} />
-  )]));
-  return active ? <SettingsChoiceBlocks zoneId="mascotPoint" items={rows} /> : <>{MASCOT_POINT_IDS.map((id) => rows[id])}</>;
 }
 
 /** General > Mascots > More mascots (#4457): HD, fly away during tasks, the

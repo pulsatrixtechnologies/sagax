@@ -6,9 +6,9 @@
 // one that opens, closes or changes size while the banner is up counts too.
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
-/** What holds the screen over the app: modal windows, never a docked panel or
+/** Keep clear of recent pages and modal windows, never a docked panel or
  * a floating one (those say aria-modal="false"). */
-const WINDOWS = '[aria-modal="true"], dialog[open]';
+const WINDOWS = '[aria-modal="true"], dialog[open], [data-home-pages]:not([hidden])';
 /** Clear space kept above and under the banner in the backdrop, in pixels:
  * small enough that a phone's 72px of backdrop still holds the banner. */
 const GAP = 4;
@@ -19,7 +19,13 @@ function highestWindowTop(): number | null {
   for (const element of document.querySelectorAll<HTMLElement>(WINDOWS)) {
     const rect = element.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) continue;
-    if (top === null || rect.top < top) top = rect.top;
+    // On a phone the space above recent pages also holds the greeting
+    // and the composer. Keep the banner above the whole stack.
+    const greeting = element.hasAttribute("data-home-pages")
+      ? document.querySelector("[data-greeting-home]")?.getBoundingClientRect()
+      : undefined;
+    const edge = greeting?.height ? Math.min(rect.top, greeting.top) : rect.top;
+    if (top === null || edge < top) top = edge;
   }
   return top;
 }

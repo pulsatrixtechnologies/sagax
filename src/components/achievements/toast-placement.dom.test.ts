@@ -170,3 +170,19 @@ describe("the earned banner and the windows (#10013)", () => {
     expect(toaster().style.top).toBe("");
   });
 });
+
+it("uses the space above recent pages", async () => {
+  const pages = await openWindow(510, 210, "false");
+  pages.setAttribute("data-home-pages", "");
+  await showBanner();
+  expect(toaster().style.top).toBe("255px");
+});
+
+it("keeps the greeting above recent pages readable too", async () => {
+  const pages = await openWindow(476, 200, "false");
+  pages.setAttribute("data-home-pages", "");
+  const greeting = await openWindow(204, 32, "false");
+  greeting.setAttribute("data-greeting-home", "");
+  await showBanner();
+  expect(toaster().style.top).toBe("102px");
+});

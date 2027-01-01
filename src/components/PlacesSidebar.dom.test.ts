@@ -518,6 +518,30 @@ describe("the Claude layout's left column", () => {
     expect(interfaceLayoutChoice.get()).toBe("sagax");
   });
 
+  it("keeps the drawer open when Escape belongs to the Create menu or section dialog", async () => {
+    const drawer = await drawDrawer();
+    await act(async () => q("[data-places-organize] button")!.click());
+    expect(q("[data-places-create-menu] [role=menu]")).not.toBeNull();
+    const escape = async () => act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    await escape();
+    expect(drawer).not.toHaveBeenCalled();
+    const { moveToSection } = await import("./PlacesOrganizer");
+    await act(async () => moveToSection("file:report"));
+    await escape();
+    expect(drawer).not.toHaveBeenCalled();
+  });
+
+  it("ellipsizes section names inside their flex buttons", async () => {
+    await drawDrawer();
+    const { moveToSection } = await import("./PlacesOrganizer");
+    await act(async () => moveToSection("file:report"));
+    await createSection();
+    await act(async () => moveToSection("file:report"));
+    expect(document.querySelector("[role=alertdialog] button > .truncate")?.textContent).toBe("Weekly");
+  });
+
   it("puts a library page in a section from its own menu", async () => {
     vi.stubGlobal("fetch", async (path: string) => new Response(JSON.stringify(String(path).includes("/api/pages?")
       ? { catalog: true, pages: [{ id: "report", title: "Weekly report", botId: "atlas", threadId: "t-atlas" }] }

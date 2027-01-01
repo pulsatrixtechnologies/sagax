@@ -23,8 +23,12 @@ afterEach(() => vi.unstubAllGlobals());
 
 it("sends a notification's Deny as the card's own decision, once, and only while the card is open", async () => {
   let tap: Tap | undefined;
+  let click: ((id: string, target: unknown) => void) | undefined;
   const stop = vi.fn();
-  vi.stubGlobal("ogb", { onNotificationAction: (listener: Tap) => { tap = listener; return stop; } });
+  vi.stubGlobal("ogb", {
+    onNotificationAction: (listener: Tap) => { tap = listener; return stop; },
+    onNotificationClick: (listener: typeof click) => { click = listener; return () => {}; },
+  });
   const sent: Action[] = [];
   let state: AppState = { ...initialState, bots: [bot({})] };
   function Live() {
@@ -40,6 +44,11 @@ it("sends a notification's Deny as the card's own decision, once, and only while
   const dispatch = (action: Action) => { sent.push(action); };
   const root = createRoot(document.createElement("div"));
   await act(async () => { root.render(createElement(Live)); });
+
+  // A notice from before the reload can be clicked before the first new banner.
+  click?.("previous", { botId: "bot", threadId: "t1" });
+  expect(sent).toContainEqual(expect.objectContaining({ type: "select", id: "bot" }));
+  sent.length = 0;
 
   expect(tap, "the store listens as soon as it starts").toBeTypeOf("function");
   tap!("n1", "deny", { threadId: "t1", requestId: "r1" });

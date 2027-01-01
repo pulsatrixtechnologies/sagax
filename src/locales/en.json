@@ -18702,5 +18702,7 @@
   "pageSync.proposal": "The GitHub version was added to this page as a proposal.",
   "pageSync.openProposal": "Open the proposal",
   "approval.bannerDenyFailed": "Request not denied. Open the request and try again.",
+  "backup.waitingForWrites": "Waiting for files to finish saving…",
+  "backup.downloadDestination": "Check your downloads for {filename}.",
   "chat.turnCause.retiredFreeModel": "OpenCode no longer offers this free model. Choose a model for this bot."
 }

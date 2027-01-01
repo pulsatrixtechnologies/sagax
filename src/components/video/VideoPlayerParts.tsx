@@ -168,6 +168,7 @@ export function VideoMoreMenu({
   zoom,
   setZoomTo,
   narrowItems,
+  ...ids
 }: {
   menuOpen: boolean;
   setMenuOpen: (update: (open: boolean) => boolean) => void;
@@ -182,7 +183,7 @@ export function VideoMoreMenu({
   narrowItems?: ReadonlyArray<{ key: string; label: string; icon: ReactNode; onSelect: () => void }>;
 }) {
   return (
-    <div className="vpc-menu-wrap">
+    <div {...ids} className="vpc-menu-wrap">
       <button
         type="button"
         className="vpc-icon"
@@ -251,9 +252,10 @@ export function VideoMoreMenu({
 }
 
 /** Opens the card over the window, and back. */
-export function VideoExpandButton({ expanded, setExpand }: { expanded: boolean; setExpand: (next: boolean) => void }) {
+export function VideoExpandButton({ expanded, setExpand, ...ids }: { expanded: boolean; setExpand: (next: boolean) => void }) {
   return (
     <button
+      {...ids}
       type="button"
       className="vpc-icon"
       aria-label={expanded ? t("video.collapse") : t("video.expand")}

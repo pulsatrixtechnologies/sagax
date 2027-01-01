@@ -45,10 +45,11 @@ export function useSpeakAction({ text, botId, messageId, voiceId, tts, localVoic
   return { label, ready, mine, reader, start, toggle, preparing: mine && speech.status === "preparing" };
 }
 
-export function SpeakButton(props: SpeakProps) {
-  const { label, ready, mine, reader, preparing, toggle } = useSpeakAction(props);
+export function SpeakButton({ text, botId, messageId, voiceId, tts, localVoice, ...ids }: SpeakProps) {
+  const { label, ready, mine, reader, preparing, toggle } = useSpeakAction({ text, botId, messageId, voiceId, tts, localVoice });
   return (
     <button
+      {...ids}
       type="button"
       data-read-aloud-trigger
       onClick={() => reader?.getSnapshot().status === "paused" ? reader.toggle() : toggle()}

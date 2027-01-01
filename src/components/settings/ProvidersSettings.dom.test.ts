@@ -1909,6 +1909,20 @@ describe("Context size on a provider's page (#4417)", () => {
   });
 });
 
+it("shows the MiniMax failure in French", async () => {
+  fixture.instances = [instance("studio", "minimaxCodeAgent", "Studio", {
+    access: "subscription", authentication: { method: "device-code", signOut: false },
+    snapshot: { state: "available", authenticated: false },
+  })];
+  await page("minimaxcode");
+  setLocale("fr");
+  fixture.answer = path => path.endsWith("/auth/start") ? { auth: {
+    phase: "failed", message: "MiniMax Code sign-in did not finish. Start sign-in again for a new code.",
+  } } : undefined;
+  await click(host.querySelector('[data-provider-line="account:studio"] [data-provider-action="signIn"]'));
+  expect(host.textContent).toContain("La connexion n'a pas abouti.");
+});
+
 it("offers a separate MiniMax account and reflects only its own connected state", async () => {
   const account = (id: string, authenticated: boolean) => instance(id, "minimaxCodeAgent", id, {
     access: "subscription", authentication: { method: "device-code", signOut: false },

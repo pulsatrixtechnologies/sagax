@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { ENGINE_SIGN_IN_NOTES, MINIMAX_UPDATE_REQUIRED } from "../../../shared/engine-sign-in-words.ts";
+import { ENGINE_SIGN_IN_NOTES, MINIMAX_SIGN_IN_FAILED, MINIMAX_UPDATE_REQUIRED } from "../../../shared/engine-sign-in-words.ts";
 import { DeviceAuthController, type DeviceAuthOptions, type DeviceSignIn } from "../device-auth.ts";
 import { codingAgent } from "./coding-agent.ts";
 
@@ -22,6 +22,12 @@ function regionStatus(env: Record<string, string | undefined>, region: "en" | "c
   return root && loginStatus(join(root, "prod", region, "mcode-public", "auth-state.json"));
 }
 
+// A renewal still holds a credential. Offline revocation leaves one on
+// disk too: retry logout and require the CLI to confirm removal.
+function hasSession(status: unknown) {
+  return status === "authenticated" || status === "refreshing" || status === "logout_pending";
+}
+
 const MINIMAX_DEVICE_SIGN_IN: DeviceSignIn = {
   provider: "minimax",
   product: "MiniMax Code",
@@ -33,20 +39,19 @@ const MINIMAX_DEVICE_SIGN_IN: DeviceSignIn = {
   canRenewWithoutCode: true,
   failure: (output) => /(?:unknown|unrecognized|unsupported) (?:option|argument).*--region/i.test(output)
     ? MINIMAX_UPDATE_REQUIRED
-    : "MiniMax Code sign-in did not finish. Start sign-in again for a new code.",
+    : MINIMAX_SIGN_IN_FAILED,
   signedIn: (env) => regionStatus(env, "en") === "authenticated",
-  // OAuth failures share the error state. A refused stored token instead
-  // writes expired, which says nothing about the current device challenge.
-  expired: (env, output) => regionStatus(env, "en") === "error"
-    && /\bexpired_token\b|device (?:authorization|code) (?:has )?expired/i.test(output),
+  // Only consulted after a challenge. Another process can already have
+  // reset the state, so use the explicit device error, never status alone.
+  expired: (_env, output) => /\bexpired_token\b|device (?:authorization|code) (?:has )?expired/i.test(output),
   signInState: (env) => {
     const root = authDirectory(env);
     return root ? sessionState(root) : "unknown";
   },
   logoutArgs: (env) => {
     const commands = [];
-    if (regionStatus(env, "en") === "authenticated") commands.push(["logout", "--region", "global"]);
-    if (regionStatus(env, "cn") === "authenticated") commands.push(["logout", "--region", "cn"]);
+    if (hasSession(regionStatus(env, "en"))) commands.push(["logout", "--region", "global"]);
+    if (hasSession(regionStatus(env, "cn"))) commands.push(["logout", "--region", "cn"]);
     return commands.length ? commands : [["logout"]]; // legacy unscoped login
   },
 };
@@ -61,7 +66,7 @@ function sessionState(path: string): "signed-in" | "signed-out" | "unknown" {
     const states = files.filter((entry) => entry.name === "auth-state.json");
     if (states.length) {
       const statuses = states.map((entry) => loginStatus(join(entry.parentPath, entry.name)));
-      if (statuses.includes("authenticated")) return "signed-in";
+      if (statuses.some(hasSession)) return "signed-in";
       return statuses.includes(undefined) ? "unknown" : "signed-out";
     }
     return files.some((entry) => entry.name === "auth.json" || entry.name === "credentials.enc") ? "signed-in" : "signed-out";

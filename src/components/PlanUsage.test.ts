@@ -1,3 +1,4 @@
+import { zoneComponent } from "@/lib/ui-layout/registry";
 // Settings > Usage > Usage limits: one line per signed-in account (#4418),
 // the row de-duplication, and the refresh spinner (src/lib/plan-usage.ts,
 // PlanUsageView).
@@ -384,4 +385,10 @@ it("shows only current reported credits, including zero, without carrying them o
   expect(show({ state: "error", ok: false })).not.toContain("data-plan-credits");
   for (const creditBalance of [null, -1, Infinity, NaN]) expect(show({ creditBalance })).not.toContain("data-plan-credits");
   expect(show({ state: "no-windows", weekly: CLOSED, creditBalance: 7 })).toContain("Available credits: 7");
+  setLocale("fr");
+  expect(show({ creditBalance: 12.5 })).toContain("Crédits disponibles : 12,5");
+});
+
+it("names the hideable limits separately from the plan group", () => {
+  expect(zoneComponent("planFigures", "windows")?.labelKey).toBe("composer.meter.planLimits");
 });

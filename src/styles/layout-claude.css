@@ -169,7 +169,7 @@
     line-height: 21px;
   }
   & :is([data-retro-role="bot"], [data-live-reply]) [data-chat-bubble] {
-    max-width: 664px;
+    max-width: min(100%, 664px);
     border-radius: 0;
   }
   /* never the accent nor a bot's colour: a quiet grey, whatever the theme */

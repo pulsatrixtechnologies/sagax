@@ -11,7 +11,7 @@ export interface EmailSenderState {
   error?: unknown;
 }
 
-export interface EmailSenderTarget { requestId: string; threadId: string; botId?: string }
+export interface EmailSenderTarget { requestId: string; threadId: string; botId?: string; account?: string }
 
 interface Entry {
   target: EmailSenderTarget;
@@ -29,11 +29,11 @@ export const SENDER_CHANGE_MS = 20_000;
 export const SENDER_RETRY_MS = [5_000, 15_000, 45_000, 120_000];
 
 const entries = new Map<string, Entry>();
-/** The last list read for a bot: the card that replaces this one starts with
+/** The last list read for a mail account: the card that replaces this one starts with
  * it, from its first paint, so it never folds and grows again under the
  * reader. The server checks the address again at each step. */
 const known = new Map<string, EmailSenderState>();
-const ownerOf = (threadId: string, botId?: string) => JSON.stringify([threadId, botId]);
+const ownerOf = (threadId: string, botId?: string, account?: string) => JSON.stringify([threadId, botId, account]);
 
 export const emailSenderPath = (threadId: string) => `/api/threads/${encodeURIComponent(threadId)}/email-drafts`;
 
@@ -43,7 +43,7 @@ function put(entry: Entry, next: Partial<EmailSenderState>) {
 }
 
 function load(entry: Entry) {
-  const { requestId, threadId, botId } = entry.target;
+  const { requestId, threadId, botId, account } = entry.target;
   const read = ++entry.read;
   clearTimeout(entry.retry);
   const current = () => entries.get(requestId) === entry && entry.read === read;
@@ -53,7 +53,7 @@ function load(entry: Entry) {
     if (result.unchecked) throw new Error("unchecked");
     if (!current()) return;
     entry.failures = 0;
-    known.set(ownerOf(threadId, botId), { ...IDLE, addresses: result.addresses });
+    known.set(ownerOf(threadId, botId, account), { ...IDLE, addresses: result.addresses });
     put(entry, { addresses: result.addresses });
   }).catch(() => {
     if (!current()) return;
@@ -89,12 +89,12 @@ export async function changeEmailSender(requestId: string, from: string): Promis
 }
 
 export function useEmailSenderState(target: EmailSenderTarget | undefined): EmailSenderState {
-  const { requestId, threadId, botId } = target ?? {};
+  const { requestId, threadId, botId, account } = target ?? {};
   const subscribe = useCallback((listener: () => void) => {
     if (!requestId || !threadId) return () => {};
     let entry = entries.get(requestId);
     if (!entry) {
-      entry = { target: { requestId, threadId, botId }, state: known.get(ownerOf(threadId, botId)) ?? IDLE, listeners: new Set(), read: 0, failures: 0 };
+      entry = { target: { requestId, threadId, botId, account }, state: known.get(ownerOf(threadId, botId, account)) ?? IDLE, listeners: new Set(), read: 0, failures: 0 };
       entries.set(requestId, entry);
       load(entry);
     }
@@ -106,7 +106,7 @@ export function useEmailSenderState(target: EmailSenderTarget | undefined): Emai
       clearTimeout(mine.retry);
       entries.delete(requestId);
     };
-  }, [requestId, threadId, botId]);
-  const read = () => !requestId || !threadId ? IDLE : entries.get(requestId)?.state ?? known.get(ownerOf(threadId, botId)) ?? IDLE;
+  }, [requestId, threadId, botId, account]);
+  const read = () => !requestId || !threadId ? IDLE : entries.get(requestId)?.state ?? known.get(ownerOf(threadId, botId, account)) ?? IDLE;
   return useSyncExternalStore(subscribe, read, () => IDLE);
 }

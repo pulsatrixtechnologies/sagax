@@ -33,7 +33,7 @@ export function useEmailSender(pending: Pending, threadId: string | undefined, b
   const email = card?.emailSendRequest;
   const from = email?.connector.kind === "bot" && !card?.answered ? email.draft.from : undefined;
   const hidden = (active ? draft : saved).zones.emailApproval.hidden.includes("sender");
-  const target = email && from && threadId && !hidden ? { requestId: email.id, threadId, botId: author?.botId ?? bot?.id } : undefined;
+  const target = email && from && threadId && !hidden ? { requestId: email.id, threadId, botId: author?.botId ?? bot?.id, account: email.connector.id } : undefined;
   const { addresses, changing, error } = useEmailSenderState(target);
   const offered = target && (error !== undefined || addresses.some((address) => address !== from));
   return {

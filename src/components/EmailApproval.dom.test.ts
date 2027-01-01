@@ -31,12 +31,12 @@ const sales = "sales@example.test";
 const bot = { id: "bot", name: "Pepper" };
 const draft = { from: team, to: ["ada@example.test"], cc: [], bcc: [], subject: "Agenda", body: "Agenda" };
 let thread = 0;
-const email = (id: string, from = team) => pendingApprovals([{
+const email = (id: string, from = team, account = "gmail") => pendingApprovals([{
   id: "row", role: "bot", kind: "options", at: 1, from: { botId: "bot", name: "Pepper" },
   card: {
     title: "Approval needed", subtitle: `Send the email "Agenda" to ada@example.test with gmail from ${from}`, tool: "send_email_draft",
     toolInput: JSON.stringify({ from, to: draft.to, cc: [], subject: "Agenda", connector: "gmail" }), options: ["Allow", "Deny"], requestId: id, requestType: "permission",
-    emailSendRequest: { id, draftKey: "k", draft: { ...draft, from }, connector: { kind: "bot", id: "gmail", label: "gmail" }, by: "me", status: "pending", at: 1 },
+    emailSendRequest: { id, draftKey: "k", draft: { ...draft, from }, connector: { kind: "bot", id: account, label: account }, by: "me", status: "pending", at: 1 },
   },
 } as unknown as Message])[0]!;
 type Ask = { action: string; requestId: string; from?: string };
@@ -54,10 +54,10 @@ function Painted({ id }: { id: string }) {
   useLayoutEffect(() => { painted = menus().length; }, [id]);
   return null;
 }
-const copies = (id: string, from?: string) => act(async () => root.render(["one", "two"].map((key) => h("section", { key },
+const copies = (id: string, from?: string, account?: string) => act(async () => root.render(["one", "two"].map((key) => h("section", { key },
   h(Painted, { id }),
-  h(PendingApprovalPanel, { inline: true, pending: email(id, from), threadId: `thread-${thread}`, count: 1, index: 0, bot }),
-  h(PendingApprovalActions, { variant: "inline", pending: email(id, from), threadId: `thread-${thread}`, bot, onCancelTurn: () => {} })))));
+  h(PendingApprovalPanel, { inline: true, pending: email(id, from, account), threadId: `thread-${thread}`, count: 1, index: 0, bot }),
+  h(PendingApprovalActions, { variant: "inline", pending: email(id, from, account), threadId: `thread-${thread}`, bot, onCancelTurn: () => {} })))));
 const pick = async (address: string) => {
   await act(async () => menus()[0]!.click());
   await act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((row) => row.textContent?.includes(address))!.click());
@@ -125,6 +125,14 @@ describe("the sender of a waiting email", () => {
     expect(menus()[0]!.textContent).toContain(sales);
     // in its first paint already: a card that folds and grows again loses its place
     expect(painted).toBe(2);
+  });
+
+  it("never offers one account's addresses on another's card", async () => {
+    await copies("gmail");
+    answer = () => new Promise(() => {});
+    await copies("outlook", team, "outlook");
+    expect(painted).toBe(0);
+    expect(menus()).toHaveLength(0);
   });
 
   it("gives up on a change that never answers, says so and unlocks the answers", async () => {

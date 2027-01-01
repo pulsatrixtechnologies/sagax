@@ -2914,5 +2914,7 @@
   "appConnections.calendarHint": "Conecte seu calendário agora. Os bots poderão ler o calendário em uma versão futura.",
   "appConnections.calendarInfo": "Aqui você conecta seu calendário. Os bots poderão ler o calendário em uma versão futura.",
   "appConnections.calendarActive": "Seu calendário está conectado. Os bots poderão ler o calendário em uma versão futura.",
-  "approval.departments.full": "O limite de preferências de departamento foi atingido"
+  "approval.departments.full": "O limite de preferências de departamento foi atingido",
+  "backup.waitingForWrites": "Aguardando o fim da gravação dos arquivos…",
+  "backup.downloadDestination": "Procure {filename} nos seus downloads."
 }

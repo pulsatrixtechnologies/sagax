@@ -2464,5 +2464,7 @@
   "appConnections.calendarHint": "Підключи календар зараз. Боти зможуть читати його в одній із наступних версій.",
   "appConnections.calendarInfo": "Тут можна підключити календар. Боти зможуть читати його в одній із наступних версій.",
   "appConnections.calendarActive": "Календар підключено. Боти зможуть читати його в одній із наступних версій.",
-  "approval.departments.full": "Досягнуто ліміту налаштувань відділу"
+  "approval.departments.full": "Досягнуто ліміту налаштувань відділу",
+  "backup.waitingForWrites": "Очікуємо завершення збереження файлів…",
+  "backup.downloadDestination": "Знайдіть {filename} у завантаженнях."
 }

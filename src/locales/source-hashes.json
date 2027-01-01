@@ -2013,7 +2013,9 @@
       "appConnections.calendarHint": "6496b3fa6ee988436a812ae9825938d5dc2bb1c293c93d9d1199cfa5146bb27b",
       "appConnections.calendarInfo": "d05f74cf9fc1ceff03c844dc6447de2f19f6b9bf2577c38233ded5408d28e65e",
       "appConnections.calendarActive": "17d917c00eff98fb0e859ac84aa18cf1c1a39ed9034b9e7dfc8667d6b19cc535",
-      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b"
+      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b",
+      "backup.waitingForWrites": "197bc41e6940dc6aa52f76c9adc37a1d8e91657b1f0fa5b2f9e8507b3e476a99",
+      "backup.downloadDestination": "5bf16daa137292298f9e81e02c3e28ae66fee47d55cc5e0a0fe538e3ed2e492e"
     },
     "es": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -4009,7 +4011,9 @@
       "appConnections.calendarHint": "6496b3fa6ee988436a812ae9825938d5dc2bb1c293c93d9d1199cfa5146bb27b",
       "appConnections.calendarInfo": "d05f74cf9fc1ceff03c844dc6447de2f19f6b9bf2577c38233ded5408d28e65e",
       "appConnections.calendarActive": "17d917c00eff98fb0e859ac84aa18cf1c1a39ed9034b9e7dfc8667d6b19cc535",
-      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b"
+      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b",
+      "backup.waitingForWrites": "197bc41e6940dc6aa52f76c9adc37a1d8e91657b1f0fa5b2f9e8507b3e476a99",
+      "backup.downloadDestination": "5bf16daa137292298f9e81e02c3e28ae66fee47d55cc5e0a0fe538e3ed2e492e"
     },
     "fr": {
       "kept.keptParts": "9f5f6392ac78a02836703fa46236ebe052689f4effe716cdc6ceeac2139c11a0",
@@ -22713,7 +22717,9 @@
       "pageSync.fieldFormat": "2f343666aaa88c44430b12e6ab8a29591a069de76541125e83ff1b5acc367bf2",
       "pageSync.proposal": "cd8a76eec212dd9fcc96fba32e9f520372e19804279b9ae0319c1145660ea1ce",
       "pageSync.openProposal": "7376180daa2e7627041fa4e685a86f936bd9bdb5821f91ce3f46b12c0cc01beb",
-      "approval.bannerDenyFailed": "90fe1cdc118fa71500f1b8a071ab93a62b2f1d012024041dca5e1ba1285b7f67"
+      "approval.bannerDenyFailed": "90fe1cdc118fa71500f1b8a071ab93a62b2f1d012024041dca5e1ba1285b7f67",
+      "backup.waitingForWrites": "197bc41e6940dc6aa52f76c9adc37a1d8e91657b1f0fa5b2f9e8507b3e476a99",
+      "backup.downloadDestination": "5bf16daa137292298f9e81e02c3e28ae66fee47d55cc5e0a0fe538e3ed2e492e"
     },
     "hi": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -24699,7 +24705,9 @@
       "appConnections.calendarHint": "6496b3fa6ee988436a812ae9825938d5dc2bb1c293c93d9d1199cfa5146bb27b",
       "appConnections.calendarInfo": "d05f74cf9fc1ceff03c844dc6447de2f19f6b9bf2577c38233ded5408d28e65e",
       "appConnections.calendarActive": "17d917c00eff98fb0e859ac84aa18cf1c1a39ed9034b9e7dfc8667d6b19cc535",
-      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b"
+      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b",
+      "backup.waitingForWrites": "197bc41e6940dc6aa52f76c9adc37a1d8e91657b1f0fa5b2f9e8507b3e476a99",
+      "backup.downloadDestination": "5bf16daa137292298f9e81e02c3e28ae66fee47d55cc5e0a0fe538e3ed2e492e"
     },
     "ja": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -28455,7 +28463,9 @@
       "appConnections.calendarHint": "6496b3fa6ee988436a812ae9825938d5dc2bb1c293c93d9d1199cfa5146bb27b",
       "appConnections.calendarInfo": "d05f74cf9fc1ceff03c844dc6447de2f19f6b9bf2577c38233ded5408d28e65e",
       "appConnections.calendarActive": "17d917c00eff98fb0e859ac84aa18cf1c1a39ed9034b9e7dfc8667d6b19cc535",
-      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b"
+      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b",
+      "backup.waitingForWrites": "197bc41e6940dc6aa52f76c9adc37a1d8e91657b1f0fa5b2f9e8507b3e476a99",
+      "backup.downloadDestination": "5bf16daa137292298f9e81e02c3e28ae66fee47d55cc5e0a0fe538e3ed2e492e"
     },
     "pt-br": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -31373,7 +31383,9 @@
       "appConnections.calendarHint": "6496b3fa6ee988436a812ae9825938d5dc2bb1c293c93d9d1199cfa5146bb27b",
       "appConnections.calendarInfo": "d05f74cf9fc1ceff03c844dc6447de2f19f6b9bf2577c38233ded5408d28e65e",
       "appConnections.calendarActive": "17d917c00eff98fb0e859ac84aa18cf1c1a39ed9034b9e7dfc8667d6b19cc535",
-      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b"
+      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b",
+      "backup.waitingForWrites": "197bc41e6940dc6aa52f76c9adc37a1d8e91657b1f0fa5b2f9e8507b3e476a99",
+      "backup.downloadDestination": "5bf16daa137292298f9e81e02c3e28ae66fee47d55cc5e0a0fe538e3ed2e492e"
     },
     "uk": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -33841,7 +33853,9 @@
       "appConnections.calendarHint": "6496b3fa6ee988436a812ae9825938d5dc2bb1c293c93d9d1199cfa5146bb27b",
       "appConnections.calendarInfo": "d05f74cf9fc1ceff03c844dc6447de2f19f6b9bf2577c38233ded5408d28e65e",
       "appConnections.calendarActive": "17d917c00eff98fb0e859ac84aa18cf1c1a39ed9034b9e7dfc8667d6b19cc535",
-      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b"
+      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b",
+      "backup.waitingForWrites": "197bc41e6940dc6aa52f76c9adc37a1d8e91657b1f0fa5b2f9e8507b3e476a99",
+      "backup.downloadDestination": "5bf16daa137292298f9e81e02c3e28ae66fee47d55cc5e0a0fe538e3ed2e492e"
     },
     "zh": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -36563,7 +36577,9 @@
       "appConnections.calendarHint": "6496b3fa6ee988436a812ae9825938d5dc2bb1c293c93d9d1199cfa5146bb27b",
       "appConnections.calendarInfo": "d05f74cf9fc1ceff03c844dc6447de2f19f6b9bf2577c38233ded5408d28e65e",
       "appConnections.calendarActive": "17d917c00eff98fb0e859ac84aa18cf1c1a39ed9034b9e7dfc8667d6b19cc535",
-      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b"
+      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b",
+      "backup.waitingForWrites": "197bc41e6940dc6aa52f76c9adc37a1d8e91657b1f0fa5b2f9e8507b3e476a99",
+      "backup.downloadDestination": "5bf16daa137292298f9e81e02c3e28ae66fee47d55cc5e0a0fe538e3ed2e492e"
     },
     "zh-tw": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
@@ -40202,7 +40218,9 @@
       "appConnections.calendarHint": "6496b3fa6ee988436a812ae9825938d5dc2bb1c293c93d9d1199cfa5146bb27b",
       "appConnections.calendarInfo": "d05f74cf9fc1ceff03c844dc6447de2f19f6b9bf2577c38233ded5408d28e65e",
       "appConnections.calendarActive": "17d917c00eff98fb0e859ac84aa18cf1c1a39ed9034b9e7dfc8667d6b19cc535",
-      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b"
+      "approval.departments.full": "b4e3663e9cdee7902c7bd80a8213a6c6c9779a80b93e47d0fd621f9f2497052b",
+      "backup.waitingForWrites": "197bc41e6940dc6aa52f76c9adc37a1d8e91657b1f0fa5b2f9e8507b3e476a99",
+      "backup.downloadDestination": "5bf16daa137292298f9e81e02c3e28ae66fee47d55cc5e0a0fe538e3ed2e492e"
     }
   }
 }

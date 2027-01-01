@@ -29,8 +29,9 @@ empty ones and puts them in order (`server/team/department-plan.ts`), and
 `undoDepartments` restores the last one while the departments are unchanged,
 other team plans in between included.
 
-- Organization server: the plan writes only the synced sidebar preferences of
-  the Primary Bot's person (`department-adapter.ts`). A client that was closed
+- Organization server: the plan writes the synced sidebar preferences of
+  the Primary Bot's person (`department-adapter.ts`). A matching team owned by
+  that person follows a rename, keeping its identity and membership. A client that was closed
   reads them at start (`src/lib/user-preferences-sync.ts`).
 - Solo: sub-departments, folded state and order live on each device. The
   server keeps the last 20 applied plans in `section-contexts.json`

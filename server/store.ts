@@ -1578,6 +1578,7 @@ export class Store {
     ownerKey: string,
     computers?: TeamComputers,
     sectionId?: string,
+    proposing?: import("./team/department-plan.ts").ProposingTurn,
   ): string | undefined {
     if (!name) return "No such team";
     const wanted = nextName.trim();
@@ -1611,7 +1612,7 @@ export class Store {
     const affected = this.bots.filter((bot) => this.botOwnerKey(bot) === owner && (
       members.includes(bot) || managedHit(bot)
     ));
-    if (affected.some((bot) => bot.busy || bot.tasks?.some((task) => task.busy)) || rooms.some((group) => group.busyBotId)) {
+    if (affected.some((bot) => bot.id !== proposing?.botId && (bot.busy || bot.tasks?.some((task) => task.busy))) || rooms.some((group) => group.busyBotId)) {
       return "Stop this team's active work before renaming the team";
     }
     const nextBots = this.bots.map((bot) => ({

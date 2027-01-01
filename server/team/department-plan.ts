@@ -4,7 +4,7 @@ import { isReservedSectionName, validPersonalSectionName } from "../../shared/pe
 import type { DepartmentPlan } from "../../shared/team-setup.ts";
 
 export interface DepartmentState {
-  rows: Array<{ name: string; items: string[] }>;
+  rows: Array<{ name: string; items: string[]; teamId?: string }>;
   registry?: ReturnType<typeof import("../rooms/section-context.ts").departmentRegistry>;
   tree?: SectionParents;
   collapsed?: string[];

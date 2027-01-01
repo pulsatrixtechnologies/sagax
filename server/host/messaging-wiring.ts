@@ -355,7 +355,7 @@ export function buildTeamSetupRequests({
     store, teams: teamSetupTeams,
     french: chief => languageOfPerson(effectiveBotOwner(chief)).startsWith("fr"),
     departments: createDepartmentAdapter({
-      store, computers: teamComputers, preferences: sectionChannels ? syncedPreferenceStore : undefined,
+      store, computers: teamComputers, channels: sectionChannels, preferences: sectionChannels ? syncedPreferenceStore : undefined,
       owner: effectiveBotOwner, teams: teamSetupTeams,
       settled(plan) {
         recordDepartmentPlan(plan);

@@ -1,3 +1,4 @@
+import { SectionChannels } from "../rooms/section-channels.ts";
 import { join } from "node:path";
 import en from "../../src/locales/en.json" with { type: "json" };
 import { rmSync } from "node:fs";
@@ -11,7 +12,7 @@ import { createUserPreferenceStore } from "../people/user-preferences.ts";
 import { PERSONAL_SECTIONS_KEY } from "../../shared/personal-sections.ts";
 import { SIDEBAR_COLLAPSED_SECTIONS_KEY, SIDEBAR_SECTION_ORDER_KEY } from "../../shared/user-preferences.ts";
 import { departmentLayoutEdited, readDepartmentPlans, recordDepartmentPlan, reportDepartmentLayout } from "../rooms/section-context.ts";
-import { createDepartmentAdapter } from "./department-adapter.ts";
+import { createDepartmentAdapter, setupTeamNames } from "./department-adapter.ts";
 import { projectDepartments, revision } from "./department-plan.ts";
 
 const selection = () => ({ instanceId: "fixture", model: "small" });
@@ -169,4 +170,40 @@ it("renames around the proposing turn only, never around other active work", () 
   store.patchGroup(other.id, { busyBotId: null });
   rename("Studio", "Atelier", room.threadId);
   expect(sections()).toEqual(["Atelier", "Atelier", "Atelier"]);
+});
+
+it("renames only the owner's team with its folder and reverses both on undo", () => {
+  const owner = "pr_00000000-0000-4000-8000-000000000001";
+  const other = "pr_00000000-0000-4000-8000-000000000002";
+  const preferences = createUserPreferenceStore(DATA_DIR);
+  const store = new Store(selection);
+  const channels = new SectionChannels({ path: join(DATA_DIR, "section-channels.json") });
+  const team = channels.ensure("Work", owner);
+  const chief = store.createBot({ ownerUserId: owner, section: "Work", sectionId: team.id });
+  const peer = store.createBot({ ownerUserId: other, section: "Work", sectionId: channels.ensure("Work", other).id });
+  const teams = (id: string) => setupTeamNames(store, channels, id);
+  const adapter = createDepartmentAdapter({ preferences, store, channels, computers: computers(), owner: () => owner, teams, settled: vi.fn() });
+  const before = adapter.read(chief);
+  const next = projectDepartments(before, { ...plan, deleteEmptyTeams: [], sectionOrder: [] }, fail);
+  adapter.write(chief, next, plan.renameTeams);
+  expect(teams(owner)).toEqual(["", "Studio"]);
+  expect(chief).toMatchObject({ section: "Studio", sectionId: team.id });
+  expect(channels.byNameForOwner("Studio", owner)?.id).toBe(team.id);
+  expect(peer.section).toBe("Work");
+  expect(teams(other)).toEqual(["", "Work"]);
+  adapter.write(chief, before, [{ from: "Studio", to: "Work" }]);
+  expect(teams(owner)).toEqual(["", "Work"]);
+  expect(chief.section).toBe("Work");
+  expect(channels.byNameForOwner("Work", owner)?.id).toBe(team.id);
+
+  const merge = vi.spyOn(preferences, "merge").mockImplementationOnce(() => { throw new Error("write failed"); });
+  expect(() => adapter.write(chief, next, plan.renameTeams)).toThrow("write failed");
+  merge.mockRestore();
+  expect(channels.byNameForOwner("Work", owner)?.id).toBe(team.id);
+  expect(chief.section).toBe("Work");
+
+  channels.ensure("Studio", owner);
+  expect(() => adapter.write(chief, next, plan.renameTeams)).toThrow(en["approval.departments.changed"]);
+  expect(chief.section).toBe("Work");
+  expect(adapter.read(chief).rows).toEqual(before.rows);
 });

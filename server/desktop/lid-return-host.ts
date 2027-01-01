@@ -36,7 +36,7 @@ type Host = {
     bot(id: string): Bot | undefined;
     taskByThread(botId: string, threadId: string): unknown;
     groupByThread(threadId: string): unknown;
-    appendMessage(threadId: string, message: { role: "bot"; from?: { botId: string; name: string; color: string } } & ({ kind: "activity"; tool: { name: string; ok: boolean } } | { kind: "text"; text: string })): unknown;
+    appendMessage(threadId: string, message: { role: "bot"; from?: { botId: string; name: string; color: string } } & ({ kind: "activity"; tool: { name: string; ok: boolean } } | { kind: "text"; text: string; desktopWait?: true })): unknown;
   };
   languageOfPerson(person: string): string;
   botThreadReadable(bot: Bot, threadId: string, viewerId: string): boolean;
@@ -94,15 +94,18 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
     waitNotice(input) {
       if (!threadOpen(input)) return;
       const { store, languageOfPerson } = host();
-      const bot = store.groupByThread(input.threadId) ? store.bot(input.botId) : undefined;
-      const from = bot?.name ? { botId: input.botId, name: bot.name, color: bot.color ?? "" } : undefined;
+      // Personal file returns stay out of room history, as in announce below.
+      if (store.groupByThread(input.threadId)) return;
       const french = languageOfPerson(input.person).toLowerCase().startsWith("fr");
       const duration = computerWaitDuration(input.limitMs, french);
-      const text = input.expired
-        ? french ? `J’ai cessé d’attendre ton ordinateur après ${duration}.` : computerStoppedWaitingText(undefined, input.limitMs)
+      const text = input.returning
+        ? french ? "Le retour du fichier est en attente." : "The file return is pending."
+        : input.expired
+        ? french ? `J’ai cessé d’attendre ton ordinateur après ${duration}. Le fichier est gardé sur le serveur pour être remis au réveil de ton ordinateur.`
+          : `${computerStoppedWaitingText(undefined, input.limitMs)} The file is kept on the server for return when the computer wakes up.`
         : french ? `J’attends le réveil de ton ordinateur pendant au plus ${duration}. Tu peux arrêter le tour.`
           : `Waiting for your computer to wake up for up to ${duration}. You can stop the turn.`;
-      store.appendMessage(input.threadId, { ...(from ? { from } : {}), role: "bot", kind: "text", text });
+      store.appendMessage(input.threadId, { role: "bot", kind: "text", desktopWait: true, text });
     },
     publishWait: event => host().bus.publish(event),
     turnStartFor: threadId => host().turnStartFor?.(threadId) ?? "person",

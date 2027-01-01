@@ -349,6 +349,7 @@ struct DesktopComposerPill: View {
             .padding(.vertical, 6 + DesktopChatMetrics.composerHalfLeading(theme))
             .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
             .focused(focused)
+            .composerLinkPaste(focused.wrappedValue)
             .allowsHitTesting(!inputLocked)
             .accessibilityIdentifier("message-input")
             .onValueChangePair(of: draft) { old, new in draftChanged(old, new) }

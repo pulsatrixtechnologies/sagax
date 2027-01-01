@@ -422,6 +422,18 @@ public enum MarkdownEdits {
 
     // MARK: - Paste
 
+    private static let pasteRules = ComposerRules("paste")
+
+    /// The desktop's chat mode checks the whole draft, including code,
+    /// addresses and existing link destinations. Offsets are UTF-16.
+    public static func linkFromPaste(draft: String, selection: NSRange, pasted: String) -> (range: NSRange, text: String)? {
+        guard selection.length > 0, Range(selection, in: draft) != nil,
+              let edit = pasteRules.call("pasteLinkEdit", [draft, selection.location, NSMaxRange(selection), pasted]) as? [String: Any],
+              let from = edit["from"] as? Int, let to = edit["to"] as? Int, from >= 0, to >= from, to <= draft.utf16.count,
+              let text = edit["insert"] as? String else { return nil }
+        return (NSRange(location: from, length: to - from), text)
+    }
+
     /// A URL pasted over selected text on one line becomes a link.
     public static func linkFromPaste(selected: String, pasted: String) -> String? {
         guard !trimmed(selected).isEmpty, !selected.contains("\n"), !isUrl(selected), isUrl(pasted) else { return nil }

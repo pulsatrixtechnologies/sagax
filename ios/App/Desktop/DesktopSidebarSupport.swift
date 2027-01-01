@@ -114,7 +114,7 @@ enum DesktopComposerCommand: String {
 
 /// The first responder, through a nil-targeted action.
 @MainActor
-private enum FirstResponderFinder {
+enum FirstResponderFinder {
     private static weak var found: UIResponder?
 
     static func find() -> UIResponder? {

@@ -210,6 +210,7 @@ extension ChatView {
                         )
                         .lineLimit(1...5)
                         .focused($composerFocused)
+                        .composerLinkPaste(composerFocused)
                         .accessibilityIdentifier("message-input")
                     }
                         .font(Theme.isDuet ? Theme.font(16.5) : Theme.font(Theme.Font.bodySize * ChatTextScale.of(typeSize, most: 1.8)))

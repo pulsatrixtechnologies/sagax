@@ -481,8 +481,6 @@
   --animate-pop-in: pop-in var(--transition-duration-fast) var(--ease-out-quint);
   --animate-pop-out: pop-out var(--transition-duration-instant) var(--ease-exit) forwards;
   /* "Jump to latest" (JumpToLatestPill.tsx): rises into place, sinks as it leaves */
-  --animate-jump-pill-in: jump-pill-in var(--transition-duration-ui) var(--ease-out-quint);
-  --animate-jump-pill-out: jump-pill-out var(--transition-duration-micro) var(--ease-exit) forwards;
   /* dictation (ComposerControls.tsx DictationChip): the circle opens into the
      capsule, each leg of its light spring on `ease-spring-out`; the stop square
      grows in it and the time and the levels fade in */
@@ -4513,13 +4511,23 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   from { transform: none; opacity: 1; }
   to { transform: scale(0.98); opacity: 0; }
 }
-@keyframes jump-pill-in {
-  from { transform: translateY(6px); opacity: 0; }
-  to { transform: none; opacity: 1; }
-}
-@keyframes jump-pill-out {
-  from { transform: none; opacity: 1; }
-  to { transform: translateY(6px); opacity: 0; }
+/* A recall reverses the transition at its current opacity and height. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion="true"]) .jump-pill-motion {
+    transition-property: opacity, transform;
+    transition-duration: var(--transition-duration-ui);
+    transition-timing-function: var(--ease-out-quint);
+    @starting-style {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    &[inert] {
+      opacity: 0;
+      transform: translateY(6px);
+      transition-duration: var(--transition-duration-micro);
+      transition-timing-function: var(--ease-exit);
+    }
+  }
 }
 /* From a circle as wide as the capsule is tall (28px) at its end, where the
    mic was, to the whole capsule. The start edge travels and the end edge holds:
@@ -4610,10 +4618,10 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 @keyframes motion-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes motion-fade-out { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  :is(.animate-pop-in, .animate-jump-pill-in, .animate-dictation-open, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
+  :is(.animate-pop-in, .animate-dictation-open, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
     animation: motion-fade-in var(--transition-duration-fade) linear both !important;
   }
-  :is(.animate-pop-out, .animate-jump-pill-out, .animate-panel-out, .animate-card-fade-out, .hover-card-out) {
+  :is(.animate-pop-out, .animate-panel-out, .animate-card-fade-out, .hover-card-out) {
     animation: motion-fade-out var(--transition-duration-fade) linear forwards !important;
   }
   :is([data-dialog-layer], [data-dialog-layer] [role="dialog"], [data-dialog-layer] [role="alertdialog"]) {
@@ -5087,7 +5095,7 @@ html[data-morph]::view-transition-new(.morph-resting) {
   .sidebar-working-text { display: inline; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .animate-caret, .animate-msg-in, .animate-shimmer, .animate-pop-in, .animate-pop-out, .animate-jump-pill-in, .animate-jump-pill-out, .animate-dictation-open, .animate-dictation-glyph, .animate-call-dock-in, .animate-card-fade-in, .animate-card-fade-out { animation: none; }
+  .animate-caret, .animate-msg-in, .animate-shimmer, .animate-pop-in, .animate-pop-out, .animate-dictation-open, .animate-dictation-glyph, .animate-call-dock-in, .animate-card-fade-in, .animate-card-fade-out { animation: none; }
   .animate-status-pulse { animation: none; opacity: 0.6; }
   .thinking-sheen { display: none; }
   .thinking-shimmer { color: var(--color-ink-secondary); }
@@ -5179,10 +5187,10 @@ html[data-animations-paused] *::after {
   transition: none !important;
 }
 /* The in-app switch keeps the short fades of reduced motion (above). */
-:root[data-reduced-motion="true"] :is(.animate-pop-in, .animate-jump-pill-in, .animate-dictation-open, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
+:root[data-reduced-motion="true"] :is(.animate-pop-in, .animate-dictation-open, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
   animation: motion-fade-in var(--transition-duration-fade) linear both !important;
 }
-:root[data-reduced-motion="true"] :is(.animate-pop-out, .animate-jump-pill-out, .animate-panel-out, .animate-card-fade-out, .hover-card-out) {
+:root[data-reduced-motion="true"] :is(.animate-pop-out, .animate-panel-out, .animate-card-fade-out, .hover-card-out) {
   animation: motion-fade-out var(--transition-duration-fade) linear forwards !important;
 }
 :root[data-reduced-motion="true"] :is([data-dialog-layer], [data-dialog-layer] [role="dialog"], [data-dialog-layer] [role="alertdialog"]) {

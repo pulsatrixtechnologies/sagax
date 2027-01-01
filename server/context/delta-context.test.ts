@@ -502,7 +502,8 @@ describe("Handoffs", () => {
     if (ending === "answer") f.event(output);
     f.event({ type: "turn.completed", ok: ending === "answer",
       stopReason: ending === "answer" ? "end_turn" : ending === "stop" ? "interrupted" : "error" });
-    expect(send("next")).toEqual([]);
+    // a failure proves nothing of what the session read: the record offers again
+    expect(send("next")).toEqual(ending === "error" ? ["first", "second"] : []);
     expect(f.handoffs.unread.of("t").size).toBe(0);
   });
 

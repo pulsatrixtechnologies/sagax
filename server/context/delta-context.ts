@@ -438,7 +438,7 @@ export class Handoffs {
   }
 
   onEvent(event: RuntimeEvent): void {
-    const failedWords = this.unread.onEvent(event, actedOn(event) || (event.type === "turn.completed" && event.ok && event.stopReason !== "cancelled"));
+    this.unread.onEvent(event, actedOn(event) || (event.type === "turn.completed" && event.ok && event.stopReason !== "cancelled"));
     const pending = this.pending.get(event.threadId);
     if (!pending?.dispatched || event.providerInstanceId !== pending.instanceId) return;
     if (pending.turnId && event.turnId && event.turnId !== pending.turnId) return;
@@ -475,9 +475,6 @@ export class Handoffs {
     this.pending.delete(event.threadId);
     const turnId = event.turnId ?? pending.turnId;
     if (pending.accepted) this.add(event.threadId, pending, [...(turnId ? this.store.replies(event.threadId, turnId) : []), ...pending.confirmed, ...pending.authored]);
-    // Failure settles the person's words only, never external results or
-    // unconfirmed steers. A server cut leaves the words for the next turn.
-    if (failedWords && !pending.accepted && !pending.replaced) this.add(event.threadId, pending, [...failedWords]);
     this.settle(event.threadId, pending);
   }
 

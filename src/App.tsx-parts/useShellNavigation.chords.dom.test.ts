@@ -35,10 +35,11 @@ function Shell() {
   return composeOpen ? createElement("div", { "data-compose": composeGroup ? "group" : "chat" }) : null;
 }
 
+const dispatched = vi.fn();
 function Harness() {
   const [current, apply] = useReducer(reducer, { ...initialState, connected: true, hydrated: true, selectedId: "atlas", bots: [bot("atlas"), bot("nova"), bot("iris")] } as AppState);
   state = current;
-  const value = { state: current, dispatch: apply, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
+  const value = { state: current, dispatch: (action: Parameters<typeof apply>[0]) => { dispatched(action); apply(action); }, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   return createElement(BotEditorStore, { value: value as never, children: createElement(Shell) });
 }
 
@@ -233,4 +234,11 @@ it("leaves the sidebar alone when Cmd+B is pressed with a dialog open", async ()
     localStorage.removeItem(SIDEBAR_EXPANDED_DENSITY_KEY);
     media.mockRestore();
   }
+});
+
+it("starts a conversation with the current bot instead of showing the picker in Claude", async () => {
+  await mount("claude");
+  expect(await press("n", { metaKey: true })).toBe(true);
+  expect(container.querySelector("[data-compose]")).toBeNull();
+  expect(dispatched).toHaveBeenCalledWith({ type: "newTask", botId: "atlas" });
 });

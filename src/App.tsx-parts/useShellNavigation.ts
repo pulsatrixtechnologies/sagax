@@ -1,3 +1,6 @@
+import { useNewConversation } from "@/hooks/use-new-conversation";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
+import { MODAL } from "./layout-chord-modal";
 import { useBotListDrawer } from "@/hooks/use-bot-list-drawer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -79,6 +82,7 @@ export function useShellNavigation() {
   const uiLocale = activeLocale();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
+  const startNew = useNewConversation(() => setComposeOpen(true));
   const openCompose = useCallback(() => setComposeOpen(true), []);
   const toggleCompose = useCallback(() => setComposeOpen((open) => !open), []);
   // ⌘⇧N opens the compose picker straight on "Create group chat".
@@ -225,7 +229,11 @@ export function useShellNavigation() {
       const bots = getState().bots.filter((b) => !b.hidden);
       if (e.key === "n" && !e.shiftKey) {
         e.preventDefault();
-        setComposeOpen((open) => !open);
+        if (interfaceLayoutChoice.get() === "claude" && !composeOpen) {
+          if (e.repeat || document.querySelector(MODAL)) return;
+          setDrawerOpen(false);
+          startNew();
+        } else setComposeOpen((open) => !open);
       } else if (composeOpen && /^[1-9]$/.test(e.key)) {
         return;
       } else if (/^[1-9]$/.test(e.key)) {
@@ -241,7 +249,7 @@ export function useShellNavigation() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [getState, state.shortcutsOpen, state.settingsOpen, state.appSettingsOpen, drawerOpen, composeOpen, showThreads, dispatch, setDrawerOpen, stepBot, layoutChord]);
+  }, [getState, state.shortcutsOpen, state.settingsOpen, state.appSettingsOpen, drawerOpen, composeOpen, showThreads, dispatch, setDrawerOpen, stepBot, layoutChord, startNew]);
 
   useEffect(() => {
     setComposeOpen(false);

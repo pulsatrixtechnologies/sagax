@@ -59,6 +59,10 @@ export interface DeviceSignIn {
   status?: { args: readonly string[]; read(code: number | null, output: string): DeviceSignInState };
   /** Without a status command: whether the sign-in a turn uses is now there. */
   signedIn?(env: Env): boolean;
+  /** A completed device challenge may expire before our local deadline. */
+  expired?(env: Env, output: string): boolean;
+  /** Some CLIs can renew a stored login before issuing a challenge. */
+  canRenewWithoutCode?: boolean;
   /** The sign-out probe when a plain boolean is not enough: a credential
    * folder that cannot be read is `unknown`, and sign-out refuses instead of
    * reporting a removal that never happened. */
@@ -66,7 +70,7 @@ export interface DeviceSignIn {
   /** Extra environment for the login command only (`BROWSER=none`). */
   spawnEnv?: Record<string, string>;
   /** Removes the stored sign-in (Settings' sign-out) via a CLI logout. */
-  logoutArgs?: readonly string[];
+  logoutArgs?: readonly string[] | ((env: Env) => string[][]);
   /** Sign-out without a CLI command: remove the stored credential files. */
   removeCredentials?(env: Env): void | Promise<void>;
 }
@@ -161,7 +165,11 @@ export class DeviceAuthController {
       flow.expiryTimer.unref();
       this.flow = flow;
       const login = () => this.run(flow, [...this.spec.loginArgs], env, home, (loginCode, loginOutput) => {
-        if (loginCode !== 0 || !flow.ready) {
+        if (flow.ready && this.spec.expired?.(env, loginOutput)) {
+          this.finish(flow, "expired", `The ${account} sign-in code expired. Start sign-in again.`);
+          return;
+        }
+        if (loginCode !== 0 || (!flow.ready && !this.spec.canRenewWithoutCode)) {
           this.finish(flow, "failed", this.spec.failure(loginOutput));
           return;
         }
@@ -246,8 +254,11 @@ export class DeviceAuthController {
         throw new Error(`${product} did not confirm a ${account} sign-in. Other authentication methods will not be removed; ask the server administrator to check the account.`);
       }
       if (logoutArgs) {
-        const logout = await this.exec([...logoutArgs], env, home);
-        if (logout.code !== 0) throw new Error(`${product} could not remove the sign-in on this server. Check the server's ${product} installation and try again.`);
+        const commands = typeof logoutArgs === "function" ? logoutArgs(env) : [[...logoutArgs]];
+        for (const args of commands) {
+          const logout = await this.exec(args, env, home);
+          if (logout.code !== 0) throw new Error(`${product} could not remove the sign-in on this server. Check the server's ${product} installation and try again.`);
+        }
       } else {
         try {
           await removeCredentials!(env);

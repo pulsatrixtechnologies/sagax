@@ -603,6 +603,7 @@ describe("resolveRequestAuth", () => {
     expect(routePermission("POST", "/api/marketplaces/acme/plugins/tool/update", org)).toBe("apps.marketplaces");
     expect(routePermission("PUT", "/api/skills-library/my-skill", org)).toBe("skills.library");
     // #4435: a person adds their own account with no administrator
+    expect(requiredScope("POST", "/api/instances/minimax-accounts", org)).toBe("admin");
     for (const kind of ["claude", "chatgpt", "antigravity"]) {
       expect(routePermission("POST", `/api/instances/${kind}-accounts`, org)).toBeNull();
       expect(requiredScope("POST", `/api/instances/${kind}-accounts`, org)).toBe("client");

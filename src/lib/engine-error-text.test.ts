@@ -152,3 +152,10 @@ describe("#3217 a cut turn that already acted outward, in the app's language", (
       "Impossible de confirmer cette étape après le redémarrage, alors elle n'a pas été refaite : GMAIL_SEND_EMAIL");
   });
 });
+
+it("points a signed-out MiniMax account to Settings in either language", () => {
+  setLocale("en");
+  expect(localizedEngineCause(ENGINE_SIGN_IN_NOTES.minimaxCode)).toContain("Settings");
+  setLocale("fr");
+  expect(localizedEngineCause(ENGINE_SIGN_IN_NOTES.minimaxCode)).toContain("Réglages");
+});

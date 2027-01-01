@@ -66,6 +66,7 @@ async function requestEmailDraftSend(auth: RequestAuth, threadId: string, body: 
   // This field is for lookup only. It never selects the outgoing address.
   const sourceFrom = typeof body.sourceFrom === "string" ? senderOfDraft(body.sourceFrom) : original ?? "";
   const request = { ...emailSendCard({ draft, draftKey, connector, by: host.actorPrincipalId(auth) }), sender: prior ? prior.sender : sourceFrom, ...(sentTo ? { sentTo } : {}) };
+  if (prior) request.senderRevision = (prior.senderRevision ?? 0) + 1;
   const summary = emailSendSummary(draft, connector, host.languageOfRequest(auth));
   // the card's arguments never list Bcc addresses, only how many
   const toolInput = JSON.stringify({

@@ -282,12 +282,15 @@ it.each(INTERFACE_LAYOUT_IDS)("leaves scrolling to the dock for grouped returns 
   expect(list.className).not.toMatch(/overflow-y-auto|max-h-|overscroll-contain/);
 });
 
-it.each([true, false])("only accepts the newest sender when the old request arrives late (seen before: %s)", seen => {
+it.each([
+  { seen: true, rollback: false }, { seen: false, rollback: false },
+  { seen: true, rollback: true }, { seen: false, rollback: true },
+])("only accepts the newest sender when the old request arrives late (seen before: $seen, clock rollback: $rollback)", ({ seen, rollback }) => {
   const email = (at: number): Message => ({
-    id: "late-" + seen, role: "bot", kind: "options", at: 1,
+    id: `late-${seen}-${rollback}`, role: "bot", kind: "options", at: 1,
     card: {
       title: "Send", subtitle: "", tool: "mail.send", options: ["Allow", "Deny"], requestId: String(at),
-      emailSendRequest: { at, id: String(at), draftKey: "draft", draft: { to: ["ada@example.org"], cc: [], bcc: [], subject: "Notes", body: "Hello" }, connector: { kind: "bot", id: "mail", label: "mail" } },
+      emailSendRequest: { ...(rollback ? { at: 3 - at, senderRevision: at } : { at }), id: String(at), draftKey: "draft", draft: { to: ["ada@example.org"], cc: [], bcc: [], subject: "Notes", body: "Hello" }, connector: { kind: "bot", id: "mail", label: "mail" } },
     },
   } as unknown as Message);
   const draw = (at: number) => flushSync(() => root.render(createElement(InlineApproval, { pending: pendingApprovals([email(at)])[0]!, threadId: "report-thread", bot })));

@@ -1829,3 +1829,85 @@ it("rebuilds a Codex chat after a direct model switch", () => fixture(async (f) 
   expect(f.codexCalls().filter((call: any) => call.method === "thread/start")).toHaveLength(1);
   expect(f.prompt(f.turns().at(-1))).toContain("ORCHID_7Q");
 }, { codex: {} }), hostTimeout(90_000));
+
+const interrupt = (f: any) => f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread });
+
+it("X1 chat-completions engine: a reply stopped midway keeps its question in the next turn", () => fixture(async (f) => {
+  const chats: string[] = [];
+  const upstream = createServer(async (req, res) => {
+    if (req.url === "/v1/models") { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ data: [{ id: "fixture-model" }] })); return; }
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    if (!body.trim()) { res.writeHead(404); res.end("{}"); return; }
+    const text = JSON.stringify(JSON.parse(body).messages.filter((m: any) => m.role !== "system"));
+    if (text.includes("FIRST_WORDS") || text.includes("SECOND_WORDS")) chats.push(text);
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    const partial = chats.length === 1 && text.includes("FIRST_WORDS");
+    const delta = { content: partial ? "PARTIAL_ANSWER part one " : "DONE" };
+    const choice = { index: 0, delta, ...(partial ? {} : { finish_reason: "stop" }) };
+    res.write(`data: ${JSON.stringify({ choices: [choice] })}\n\n`);
+    if (!partial) res.end("data: [DONE]\n\n");
+  });
+  await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+  try {
+    await f.api("/api/config", { openaiCompat: { key: "synthetic-fixture-key", url: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}/v1`, model: "fixture-model" } }, "PATCH");
+    await f.cli("set-model", "--bot", f.chief.id, "--instance", "openaiCompat", "--model", "fixture-model", "--task", f.thread);
+    const events = await openSse(`${f.session.info.url}/api/events`);
+    try {
+      await f.send("Write the report about FIRST_WORDS");
+      await events.until(({ kind, event }) => kind === "runtime" && event?.type === "content.delta" &&
+        event.threadId === f.thread && event.delta?.includes("PARTIAL_ANSWER"), 15_000);
+    } finally { events.close(); }
+    await interrupt(f); await f.idle();
+    await f.send("SECOND_WORDS continue, shorter"); await f.wait();
+    expect(chats.at(-1)).toContain("SECOND_WORDS");
+    expect(count(chats.at(-1)!, "FIRST_WORDS")).toBe(1);
+  } finally { upstream.closeAllConnections(); upstream.close(); }
+}), 150_000);
+
+async function stopInSetup(f: any) {
+  await warmUp(f);
+  const held = f.gate("engine-read");
+  await f.restart(() => {}, "SIGTERM", { FAKE_CLAUDE_HOLD_VERSION: held });
+  f.plan[f.chief.id] = { reply: "Noted" };
+  await f.send("FIRST_WORDS a"); await interrupt(f); f.open(held); await f.idle();
+}
+
+for (const version of ["2.1.232", "2.1.270"]) {
+  const env = { env: { FAKE_CLAUDE_VERSION: version }, codex: {} };
+  it(`X2 a reply stopped midway, then another engine, holds the question ${version}`, () => fixture(async (f) => {
+    await warmUp(f);
+    f.plan[f.chief.id] = { progress: "PARTIAL part one", readyFile: f.gate("ready"), reply: "never", gateFile: f.gate("turn") };
+    await f.send("Write the report about FIRST_WORDS");
+    await expect.poll(() => existsSync(f.gate("ready")), { timeout: 30_000 }).toBe(true);
+    await expect.poll(async () => (await f.messages()).some((m: any) => m.text?.includes("PARTIAL part one")), { timeout: 30_000 }).toBe(true);
+    await interrupt(f); f.open(f.gate("turn")); await f.idle();
+    f.plan[f.chief.id] = { reply: "Noted" };
+    await f.send("SECOND_WORDS continue"); await f.wait();
+    await f.useModel("codex");
+    await f.send("THIRD_WORDS c"); await f.wait();
+    expect(["FIRST_WORDS", "SECOND_WORDS", "THIRD_WORDS"].map(word => count(f.prompt(f.turns().at(-1)), word))).toEqual([1, 1, 1]);
+  }, env), 150_000);
+  it(`S2 stop in setup, then edit, then back to the original ${version}`, () => fixture(async (f) => {
+    await stopInSetup(f);
+    const first = (await f.messages()).find((m: any) => m.role === "user" && m.text?.includes("FIRST_WORDS"));
+    await f.api(`/api/bots/${f.chief.id}/messages/${first.id}/edit`, { threadId: f.thread, text: "FIRST_WORDS a" }); await f.wait();
+    expect(count(f.prompt(f.turns().at(-1)), "FIRST_WORDS")).toBe(1);
+    await f.api(`/api/bots/${f.chief.id}/active-branch`, { threadId: f.thread, messageId: first.id });
+    await f.send("THIRD_WORDS c"); await f.wait();
+    expect(["FIRST_WORDS", "SECOND_WORDS", "THIRD_WORDS"].map(word => count(f.prompt(f.turns().at(-1)), word))).toEqual([1, 0, 1]);
+    await f.send("FOURTH_WORDS d"); await f.wait();
+    expect(["FIRST_WORDS", "SECOND_WORDS", "THIRD_WORDS", "FOURTH_WORDS"].map(word => count(f.prompt(f.turns().at(-1)), word))).toEqual([0, 0, 0, 1]);
+  }, env), 150_000);
+  it.each(["SIGTERM", "SIGKILL"] as const)(`keeps stopped setup input out after %s and an engine switch (#11667, ${version})`, signal => fixture(async (f) => {
+    await stopInSetup(f);
+    await f.restart(() => {}, signal);
+    await f.send("SECOND_WORDS b");
+    await f.wait();
+    expect(f.prompt(f.turns().at(-1))).not.toContain("FIRST_WORDS");
+    await f.useModel("codex");
+    await f.send("THIRD_WORDS c");
+    await f.wait();
+    expect(["FIRST_WORDS", "SECOND_WORDS", "THIRD_WORDS"].map(word => count(f.prompt(f.turns().at(-1)), word))).toEqual([0, 1, 1]);
+  }, env), 150_000);
+}

@@ -44,6 +44,7 @@ import { peerAllowKey, type PeerAction } from "./peers/peer-approval-key.ts";
 import { DATA_DIR, loadBrowserProfileIdAliases } from "./config.ts";
 import { forgetConversationSendReceipts, runCommand, type Command } from "./commands.ts";
 import { settleCopiedRunRequest } from "./routines/routine-notices.ts";
+import { branchPath, newestBranchLeaf } from "./messages/branch-path.ts";
 import * as mdb from "./messages/message-db.ts";
 import { applyProjectPatch, type FolderProjectPatch } from "./threads/folder-project.ts";
 import { ThreadCache, type ThreadState } from "./threads/thread-cache.ts";
@@ -2254,14 +2255,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** The visible conversation: root → activeLeafId. */
   activePath(threadId: string): Message[] {
     const t = this.thread(threadId);
-    const byId = new Map(t.messages.map((m) => [m.id, m]));
-    const path: Message[] = [];
-    let cur = t.activeLeafId ? byId.get(t.activeLeafId) : undefined;
-    while (cur) {
-      path.push(cur);
-      cur = cur.parentId ? byId.get(cur.parentId) : undefined;
-    }
-    return path.reverse();
+    return branchPath(t.messages, t.activeLeafId);
   }
 
   /** Mark the last assistant text on the active branch as this turn's final
@@ -2352,6 +2346,8 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       mdb.setActiveLeaf(threadId, t.activeLeafId);
       if (t.activeLeafId) this.emit({ type: "thread", threadId, activeLeafId: t.activeLeafId });
     }
+    const stopped = this.botByThread(threadId)?.tasks?.find((task) => task.threadId === threadId)?.withdrawnIds;
+    if (stopped?.includes(messageId)) this.setWithdrawnIds(threadId, stopped.filter(id => id !== messageId));
     this.emit({ type: "message.removed", threadId, messageId });
     return true;
   }
@@ -2429,17 +2425,12 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   setActiveLeaf(threadId: string, messageId: string): string | null {
     const t = this.thread(threadId);
     if (!t.messages.some((m) => m.id === messageId)) return null;
-    let cur = messageId;
-    for (;;) {
-      const children = t.messages.filter((m) => m.parentId === cur);
-      if (!children.length) break;
-      cur = children.reduce((a, b) => (b.at >= a.at ? b : a)).id;
-    }
-    const was = new Set(this.activePath(threadId).map((m) => m.id));
+    const cur = newestBranchLeaf(t.messages, messageId);
+    const stopped = this.botByThread(threadId)?.tasks?.find((task) => task.threadId === threadId)?.withdrawnIds;
+    const was = new Set(stopped && this.activePath(threadId).map((m) => m.id));
     mdb.setActiveLeaf(threadId, cur); // #10558: durable before shown, like appendMessage.
     t.activeLeafId = cur;
     // Going back to a version that was stopped brings its words back.
-    const stopped = this.botByThread(threadId)?.tasks?.find((task) => task.threadId === threadId)?.withdrawnIds;
     const shown = new Set(stopped && this.activePath(threadId).map((m) => m.id));
     if (stopped?.some((id) => shown.has(id) && !was.has(id))) this.setWithdrawnIds(threadId, stopped.filter((id) => was.has(id) || !shown.has(id)));
     this.emit({ type: "thread", threadId, activeLeafId: cur });

@@ -17429,19 +17429,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bots and group chats move to Unassigned with their conversations intact. The team and its shared instructions are deleted. This cannot be undone."
+            "value": "Bots and group chats move to Unassigned with their conversations intact. The team, its shared instructions and its model and computer settings are deleted. This cannot be undone."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les bots et les discussions de groupe passent dans Non assigné, avec leurs conversations intactes. L'équipe et ses instructions partagées sont supprimées. Cette action est irréversible."
+            "value": "Les bots et les discussions de groupe passent dans Non assigné et gardent leurs conversations. Tu supprimes l’équipe, ses instructions partagées et ses réglages de modèle et d’ordinateur. Cette action est irréversible."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bots e conversas em grupo vão para Não atribuído com as conversas intactas. A equipe e suas instruções compartilhadas são excluídas. Isso não pode ser desfeito."
+            "value": "Os bots e as conversas em grupo vão para Não atribuídos com o histórico intacto. A equipe, as instruções compartilhadas e as configurações de modelo e computador da equipe serão excluídas. Não é possível desfazer essa ação."
           }
         }
       }

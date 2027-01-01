@@ -66,6 +66,7 @@ export interface DeviceSignIn {
   /** The sign-out probe when a plain boolean is not enough: a credential
    * folder that cannot be read is `unknown`, and sign-out refuses instead of
    * reporting a removal that never happened. */
+  pendingSignOut?(env: Env): string | undefined;
   signInState?(env: Env): DeviceSignInState;
   /** Extra environment for the login command only (`BROWSER=none`). */
   spawnEnv?: Record<string, string>;
@@ -257,7 +258,10 @@ export class DeviceAuthController {
         const commands = typeof logoutArgs === "function" ? logoutArgs(env) : [[...logoutArgs]];
         for (const args of commands) {
           const logout = await this.exec(args, env, home);
-          if (logout.code !== 0) throw new Error(`${product} could not remove the sign-in on this server. Check the server's ${product} installation and try again.`);
+          if (logout.code !== 0) {
+            const pending = this.spec.pendingSignOut?.(env);
+            throw new Error(pending ?? `${product} could not remove the sign-in on this server. Check the server's ${product} installation and try again.`);
+          }
         }
       } else {
         try {
@@ -266,6 +270,8 @@ export class DeviceAuthController {
           throw new Error(`${product} could not remove the sign-in on this server. Check the server's ${product} installation and try again.`);
         }
       }
+      const pending = this.spec.pendingSignOut?.(env);
+      if (pending) throw new Error(pending);
       if (await held() !== "signed-out") {
         throw new Error(`${product} still reports a sign-in on this server. Update ${product} and check its login status before trying again.`);
       }

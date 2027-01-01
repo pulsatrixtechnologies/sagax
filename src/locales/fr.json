@@ -1980,6 +1980,7 @@
   "engineSetup.minimax.connectedAccount": "MiniMax est connecté sur ce serveur",
   "engineSetup.minimax.description": "Connecte-toi avec ton compte MiniMax pour que MiniMax fonctionne sur ce serveur. Tu termines dans ton navigateur, sans partager de mot de passe.",
   "engineSetup.minimax.removeHint": "Les fichiers et les identifiants du compte restent sur le disque. Pour effacer la connexion, annule et déconnecte-toi d’abord.",
+  "engineSetup.minimax.pending": "La déconnexion de MiniMax Code est en attente. Vérifie ta connexion réseau, puis réessaie de te déconnecter.",
   "engineSetup.minimax.update": "Mets MiniMax Code à jour, puis réessaie de te connecter.",
   "engineSetup.minimax.start": "Se connecter à MiniMax",
   "engineSetup.minimax.addAccount": "Ajouter un compte MiniMax",

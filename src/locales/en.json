@@ -2300,6 +2300,7 @@
   "engineSetup.minimax.connectedAccount": "MiniMax connected on this server",
   "engineSetup.minimax.description": "Sign in with your MiniMax account so MiniMax runs on this server. You finish in your own browser; no terminal or password sharing needed.",
   "engineSetup.minimax.removeHint": "Removing this account keeps its files and saved sign-in on disk. To clear the sign-in, cancel and sign out first.",
+  "engineSetup.minimax.pending": "MiniMax Code sign-out is pending. Check your network connection and try signing out again.",
   "engineSetup.minimax.update": "Update MiniMax Code and try signing in again.",
   "engineSetup.minimax.start": "Sign in to MiniMax",
   "engineSetup.minimax.addAccount": "Add MiniMax account",

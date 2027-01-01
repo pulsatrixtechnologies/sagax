@@ -851,6 +851,28 @@ describe("Webhooks in My profile", () => {
   };
   const frames = async () => { await act(async () => { await new Promise((done) => setTimeout(done, 60)); }); };
 
+  it("reports the second failed move beside the last saved folder", async () => {
+    await byFolder();
+    const first = Promise.withResolvers<Response>();
+    const patch = answerMoves(false).mockImplementationOnce(() => first.promise);
+    const select = '[data-trigger-folder="hook-0"]';
+    await choose(select, "Clients");
+    await choose(select, "Reports");
+    expect(patch).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      first.resolve(Response.json({ webhook: { ...filed[0], folder: "Clients" } }));
+    });
+    await frames();
+    expect(patch).toHaveBeenCalledTimes(2);
+    expect(find<HTMLSelectElement>(group("Clients") + " " + select)?.value).toBe("Clients");
+    expect(find('[data-filed-trigger="hook-0"] [role="alert"]')?.textContent).toBe("Could not change the folders.");
+  });
+
+  it("uses the wrapping meta slot for narrow trigger cards", async () => {
+    await byFolder();
+    expect(all("[data-filed-trigger] [data-card-row-meta] [data-trigger-folder]")).toHaveLength(2);
+  });
+
   it("keeps the keyboard on the trigger's select after a move, in the folder it went to", async () => {
     await byFolder();
     answerMoves();

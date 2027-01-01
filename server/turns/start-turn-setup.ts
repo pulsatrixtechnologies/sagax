@@ -104,6 +104,8 @@ export function createSetupStartTurn(host: StartTurnHost) {
     // #3679: the checks, the message's admission and the claim close their
     // own part, so compact names only the fold check
     if (!state.warmOnly) turnTrace(state.threadId, "admitted");
+    // before the first wait: a cut during any of them leaves these words unread (#11607)
+    if (!state.warmOnly && !state.opts?.compactOnly) handoffs.unread.begin(state.threadId, state.dispatchClaimId, state.instanceId, [state.userMessage.id, ...(state.opts?.excludeMessageIds ?? [])]);
     // #4456: an embedding endpoint the person runs reads this turn's recall
     // query beside compaction, context selection and the mounts, instead of
     // after them: the turn awaits what is left of it just before dispatch
@@ -351,6 +353,11 @@ export function createSetupStartTurn(host: StartTurnHost) {
       // this already-built turn must either keep its old session or replay on the
       // following turn, never start a blank session with no transcript.
       const resumeCursor = resume ? state.task.resumeCursors[state.instanceId] : undefined;
+      // #11607: a resumed session without records is given the words of a turn
+      // cut before its engine read them. A replay already holds them.
+      const unread = !state.strictResume && resume && !state.warmOnly && !replaysNatively(state.instance.driverKind) ? handoffs.unread.of(state.threadId) : undefined;
+      const { block: unreadBlock, placed: unreadPlaced } = renderUnseen(unread?.size
+        ? replayable.filter((m: any) => unread.has(m.id)).map((m: any) => ({ ...m, cut: unread.get(m.id) })) : []);
       // A cursor the provider no longer honours must not brick the thread: the
       // driver may fall back to ONE fresh session, and this is what it sends
       // there, so the new session is not blank (server/resume-recovery.ts). A
@@ -365,8 +372,9 @@ export function createSetupStartTurn(host: StartTurnHost) {
       const carried = [...skipTranscript];
       const windowIds = state.selection.representedIds;
       return {
-        turnText: withUnseenMessages(unseenBlock, contextTurnText),
+        turnText: withUnseenMessages(unseenBlock || unreadBlock, contextTurnText),
         resumeCursor, sessionReset: !resume, recoveryText,
+        unreadCarried: [...handoffs.unread.of(state.threadId).keys()].filter((id) => !unread || unreadPlaced.includes(id) || !state.contextOrder.includes(id)),
         handoff: state.strictResume ? {
           botId: state.bot.id, instanceId: state.instanceId, config, resumeCursor: typeof resumeCursor === "string" ? resumeCursor : undefined,
           ...(state.instance.driverKind === "codex" ? { model: state.model, effort: state.effort ?? null } : {}),
@@ -393,6 +401,7 @@ export function createSetupStartTurn(host: StartTurnHost) {
       if (drift.drift !== Boolean(state.bot.soulDrift)) store.patchBot(state.bot.id, { soulDrift: drift.drift });
       turnTrace(state.threadId, "soul-drift");
     }
+    if (!state.warmOnly) handoffs.unread.carry(state.threadId, state.dispatchClaimId, state.dispatchContext.unreadCarried);
     if (!state.warmOnly && state.dispatchContext.handoff) handoffs.begin(state.threadId, state.dispatchClaimId, state.dispatchContext.handoff);
 
     state.integrations = {};

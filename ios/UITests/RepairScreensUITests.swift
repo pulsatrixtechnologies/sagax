@@ -1,0 +1,37 @@
+import XCTest
+
+final class RepairScreensUITests: XCTestCase {
+    @MainActor
+    private func play(_ screen: String, check: (XCUIApplication, String) -> Void) {
+        continueAfterFailure = false
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        for (skin, mode) in [("daylight", "light"), ("black", "dark")] {
+            let app = XCUIApplication()
+            app.launchArguments = [
+                "-AppleLanguages", "(fr-CA)", "-AppleLocale", "fr_CA", "-paritySkin", skin,
+                "-companion.onboarding.welcomeSeen", "YES",
+                "-companion.onboarding.notificationsSeen", "YES",
+            ] + (screen == "call" ? ["-demo", "-demo-skip-terms"] : ["-store-preview", "-repair-preview", screen])
+            app.launch()
+            defer { app.terminate() }
+            check(app, "\(device)-fr-\(mode)-\(screen)")
+        }
+    }
+
+    @MainActor
+    private func capture(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    @MainActor
+    func testCallSurvivesMissingInput() {
+        monitorMicrophone()
+        play("call") { app, name in
+            openDemoCall(app)
+            capture(name)
+        }
+    }
+}

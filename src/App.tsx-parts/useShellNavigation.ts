@@ -170,8 +170,9 @@ export function useShellNavigation() {
       // taken, so the browser does not use Cmd+B for its own bar (#11163).
       if (chord === "toggle-sidebar") {
         e.preventDefault();
+        const dialog = document.activeElement?.closest('[role="dialog"], [role="alertdialog"]');
         const covered = document.querySelector("dialog[open], [aria-modal=true]") !== null
-          || document.activeElement?.closest('[role="dialog"], [role="alertdialog"]');
+          || (dialog != null && !dialog.matches(".app-docked-panel, [data-panel-page]"));
         if (!covered) toggleSidebarCollapsed();
         return;
       }

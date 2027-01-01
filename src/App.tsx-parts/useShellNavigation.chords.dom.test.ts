@@ -208,6 +208,14 @@ it("leaves the sidebar alone when Cmd+B is pressed with a dialog open", async ()
     document.body.append(panel);
     expect(await press("b", { metaKey: true })).toBe(true);
     expect(loadSidebarDensity()).toBe("icons");
+    // a docked panel takes the focus when it opens: the sidebar beside it still folds
+    setSidebarDensity("comfortable");
+    const inside = document.createElement("button");
+    panel.append(inside);
+    inside.focus();
+    expect(document.activeElement).toBe(inside);
+    expect(await press("b", { metaKey: true })).toBe(true);
+    expect(loadSidebarDensity()).toBe("icons");
     panel.remove();
   } finally {
     dialog.remove();

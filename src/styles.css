@@ -4157,7 +4157,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
-  animation: ui-target-in 120ms var(--ease-standard);
+  animation: ui-target-in var(--transition-duration-micro) var(--ease-standard);
   &:not([class*="rounded"]) { border-radius: 8px; }
   @media (hover: hover) {
     &:hover { outline-color: var(--target-ink) !important; }

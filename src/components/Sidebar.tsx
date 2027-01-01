@@ -694,14 +694,14 @@ const MemoBotListItem = memo(BotListItem, sameSidebarRow);
    list never paints an empty row; the open one always keeps its content. */
 const SIDEBAR_ROW_ESTIMATE = 44;
 
-function VirtualBotListItem(props: ComponentProps<typeof BotListItem>) {
+const VirtualBotListItem = memo(function VirtualBotListItem(props: ComponentProps<typeof BotListItem>) {
   const selected = useStoreSelector((current) => current.selectedId === props.bot.id);
   const { unread } = useBotUnread(props.bot);
   return <VirtualRow rowKey={`bot:${props.density ?? "comfortable"}:${props.bot.id}`} initiallyShown eager={selected || Boolean(props.startRename) || Boolean(props.selection?.active)}
     estimate={props.density === "tight" ? TIGHT_ROW_ESTIMATE : SIDEBAR_ROW_ESTIMATE} heldAttributes={{ "data-sidebar-bot-row": props.bot.id, "data-sidebar-unread": unread ? "" : undefined }}>
     <MemoBotListItem {...props} />
   </VirtualRow>;
-}
+}, sameSidebarRow);
 
 function VirtualGroupListItem(props: ComponentProps<typeof GroupListItem>) {
   const selected = useStoreSelector((current) => current.selectedId === props.group.id);

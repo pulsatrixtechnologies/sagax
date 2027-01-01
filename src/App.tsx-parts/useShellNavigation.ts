@@ -37,7 +37,7 @@ function selectRecent(event: KeyboardEvent, closeDrawer: () => void): boolean {
   if (index < 0 && !delta) return false;
   if (windowOver()) return true;
   const rows = Array.from(document.querySelectorAll<HTMLButtonElement>(
-    "[data-recent-threads] button[data-sidebar-thread-row]:not(:disabled)",
+    ":is([data-places-pinned], [data-places-section], [data-recent-threads]) button[data-sidebar-thread-row]:not(:disabled)",
   )).filter(row => !row.closest("[inert], [hidden]"));
   if (!rows.length) return false;
   const current = rows.findIndex(row => row.getAttribute("aria-current") === "page");

@@ -339,3 +339,26 @@ it.each(["hidden", "inert", "empty"])("falls back to bots when the Claude list i
   await press("]", { metaKey: true, shiftKey: true });
   expect(state.selectedId).toBe("atlas");
 });
+
+it("numbers pinned, filed and recent conversations in DOM order in Claude", async () => {
+  await mount("claude");
+  const list = document.createElement("div");
+  list.innerHTML = `
+    <section data-places-pinned><button data-sidebar-thread-row>Pin</button></section>
+    <section data-places-section><button data-sidebar-thread-row aria-current="page">Filed</button></section>
+    <section data-recent-threads><button data-sidebar-thread-row>Recent</button></section>`;
+  container.append(list);
+  const clicked: string[] = [];
+  list.querySelectorAll("button").forEach(row => {
+    row.onclick = () => {
+      list.querySelector("[aria-current]")?.removeAttribute("aria-current");
+      row.setAttribute("aria-current", "page");
+      clicked.push(row.textContent ?? "");
+    };
+  });
+  await press("1", { metaKey: true });
+  await press("]", { metaKey: true, shiftKey: true });
+  await press("3", { metaKey: true });
+  await press("Tab", { ctrlKey: true });
+  expect(clicked).toEqual(["Pin", "Filed", "Recent", "Pin"]);
+});

@@ -513,20 +513,27 @@ export function followRequest(message: Message, threadId: string) {
   reopenApproval(id);
 }
 
+function replaceSource(element: HTMLElement, source?: Source) {
+  const previous = sources.get(element);
+  if (source) sources.set(element, source);
+  else sources.delete(element);
+  for (const id of previous?.ids ?? []) {
+    if (snapshot.expandedMessages.has(id) && ![...sources.values()].some((current) => current.ids.includes(id))) setMessageExpanded(id, false);
+  }
+  update();
+}
+
 export function useApprovalSurface(ref: RefObject<HTMLElement | null>, ids: readonly string[], fallback: boolean) {
   const idKey = ids.join("\u0000");
+  const active = Boolean(idKey);
+  // Only withdraw the surface when it leaves. Publishing an empty list
+  // between two sets of requests unmounts the scroller for one frame.
   useLayoutEffect(() => {
     const element = ref.current;
-    if (!idKey || !element) return;
-    sources.set(element, { element, ids: idKey.split("\u0000"), fallback });
-    update();
-    return () => {
-      const leaving = sources.get(element);
-      sources.delete(element);
-      for (const id of leaving?.ids ?? []) {
-        if (snapshot.expandedMessages.has(id) && ![...sources.values()].some((source) => source.ids.includes(id))) setMessageExpanded(id, false);
-      }
-      update();
-    };
+    if (active && element) return () => replaceSource(element);
+  }, [ref, active]);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (idKey && element) replaceSource(element, { element, ids: idKey.split("\u0000"), fallback });
   }, [ref, idKey, fallback]);
 }

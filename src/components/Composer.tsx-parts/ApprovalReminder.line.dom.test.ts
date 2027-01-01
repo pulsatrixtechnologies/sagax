@@ -120,6 +120,35 @@ afterEach(() => {
   send.mockClear();
 });
 
+it.each(["sagax", "claude", "grok", "dots"] as const)("keeps the scrolled approval list when a fourth request arrives (%s, #11611)", async (layout) => {
+  interfaceLayoutChoice.set(layout);
+  const requests = Array.from({ length: 4 }, (_, index) => {
+    const id = `report-${index}`;
+    const command = `echo ${id}`;
+    ask({ requestId: id, tool: "Bash", subtitle: command, toolInput: JSON.stringify({ command }) });
+    const entry = pinnedNow().approvalItems[0]!;
+    const row = { ...shown.message, id };
+    return { ...entry, key: approvalSurfaceKey(row, "report-thread"), item: { ...entry.item, id }, pending: { ...shown, message: row } };
+  });
+  const draw = async (size: number) => {
+    await act(async () => {
+      root.render(createElement(ApprovalReminder, {
+        pinned: { ...pinnedNow(), approvalItems: requests.slice(0, size) },
+        threadId: "report-thread", storeBots: [bot] as unknown as Bot[], nameFor: () => bot.name, onCancelTurn: () => {},
+      }));
+    });
+  };
+  await draw(3);
+  const scroller = () => floating()!.querySelector<HTMLElement>("[data-approval-scroller]")!;
+  const list = scroller();
+  expect(list.querySelectorAll("[data-inline-approval]")).toHaveLength(3);
+  list.scrollTop = 210;
+  await draw(4);
+  expect(scroller().querySelectorAll("[data-inline-approval]")).toHaveLength(4);
+  expect(scroller().scrollTop).toBe(210);
+  expect(scroller()).toBe(list);
+});
+
 describe("the floating approval in the grok layout", () => {
   it("is one line that says what runs and carries the answers", async () => {
     await mount();

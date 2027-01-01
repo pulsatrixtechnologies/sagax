@@ -144,10 +144,10 @@ struct DesktopComposerPill: View {
         .task { teachTask = await session.teachTaskOffered() }
     }
 
-    private var trailingVoice: Bool { prefs.uiLayout.composerItems(beforeField: false, in: UILayout.composerZone).last == "voice" }
+    private var trailingVoice: Bool { prefs.uiLayout.seatedItems(beforeField: false, in: UILayout.composerZone, two: false).last == "voice" }
 
     private func movableButtons(beforeField: Bool) -> some View {
-        ForEach(prefs.uiLayout.composerItems(beforeField: beforeField, in: UILayout.composerZone), id: \.self) { id in
+        ForEach(prefs.uiLayout.seatedItems(beforeField: beforeField, in: UILayout.composerZone, two: false), id: \.self) { id in
             switch id {
             case "plus":
                 if let grokPlus { cardPlusButton(grokPlus) } else { plusButton }
@@ -155,10 +155,14 @@ struct DesktopComposerPill: View {
                 dictationButton
             case "model":
                 if modelLabel != nil { modelChip }
+            case "context":
+                if let bot {
+                    ComposerContextRing(bot: bot, paired: prefs.uiLayout.pairedMeters(two: false), desktop: true)
+                }
             case "usage":
                 // The pill draws once a window exists. With none, the slot stays
                 // zero-wide, which is the bar the captures already show.
-                if !beforeField, let bot { DesktopComposerUsageSlot(bot: bot) }
+                if let bot { DesktopComposerUsageSlot(bot: bot) }
             case "voice":
                 if grokPlus != nil {
                     if !canSend, !busy, bot != nil || !trailingVoice { voiceButton }

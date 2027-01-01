@@ -3,6 +3,29 @@ import XCTest
 @testable import CompanionCore
 
 final class UILayoutTests: XCTestCase {
+    func testContextHasItsOwnSeatAndCanMoveAcrossTheField() throws {
+        var layout = UILayout()
+        XCTAssertTrue(UILayout.Zone.composerBar.items.contains("context"))
+        layout.move(.composerBar, "context", beside: "field")
+        let moved = UILayout(try XCTUnwrap(layout.encoded))
+        XCTAssertEqual(moved.composerItems(beforeField: true).last, "context")
+        layout.toggle(.composerBar, "context")
+        XCTAssertEqual(UILayout(layout.encoded).hidden(.composerBar), ["context"])
+        XCTAssertTrue(layout.visible(.composerBar).contains("usage"))
+    }
+
+    func testTheTwoMeterLayoutsSharePinsButKeepTheirOwnDefaults() throws {
+        var layout = UILayout()
+        XCTAssertEqual(layout.seatedItems(beforeField: false, in: .composerBar, two: false, editing: true), ["model", "context", "usage", "voice"])
+        XCTAssertEqual(layout.seatedItems(beforeField: true, in: .composerBar, two: true), ["plus", "usage"])
+        XCTAssertTrue(layout.pairedMeters(two: false))
+        layout.move(.composerBar, "usage", beside: "field", two: true)
+        let saved = try XCTUnwrap(layout.encoded)
+        XCTAssertEqual(UILayout(saved).seatedItems(beforeField: false, in: .composerBar, two: true), ["usage", "model", "context", "voice"])
+        layout.reset(.composerBar)
+        XCTAssertEqual(layout.seatedItems(beforeField: true, in: .composerBar, two: true), ["plus", "usage"])
+    }
+
     func testLayoutEditsKeepPageBarAndUnknownFields() throws {
         let raw = #"{"version":1,"pageBar":{"person":"ada","shown":["pin"],"order":["pin"]},"future":[null,{"flag":true}],"zones":{"composerBar":{"extra":42},"botPanelButtons":{"left":4},"other":{"data":"keep"}}}"#
         var preferences = SidebarPrefs().receiving([UILayout.key: raw], pending: [])
@@ -147,7 +170,8 @@ final class UILayoutTests: XCTestCase {
         XCTAssertEqual(hidden.composerItems(beforeField: true), ["plus"])
         XCTAssertEqual(hidden.composerItems(beforeField: false), ["voice"])
         hidden.toggle(.composerBar, "usage")
-        XCTAssertEqual(hidden.hidden(.composerBar), ["model"])
+        // Showing only the plan does not also show the previously hidden context.
+        XCTAssertEqual(hidden.hidden(.composerBar), ["model", "context"])
         XCTAssertEqual(hidden.composerItems(beforeField: false), ["voice", "usage"])
         XCTAssertFalse(hidden.encoded!.contains("\"stop\""), "and the Stop does not come back")
     }

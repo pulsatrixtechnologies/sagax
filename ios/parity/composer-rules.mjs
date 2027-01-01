@@ -4,6 +4,17 @@ import { build } from "esbuild";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 
 const entries = {
+  seats: `
+    import { seatedZone, editMessageBar, meterSeats } from "./src/lib/composer-meter-seats";
+    const layout = composerBar => ({ version: 1, zones: { composerBar } });
+    export function read(saved, meter) {
+      const bar = seatedZone(saved, meter);
+      const sides = [bar.order.slice(0, bar.left), bar.order.slice(bar.left)];
+      return { ...bar, paired: meter === "one" && meterSeats(sides, bar.ringPins).paired };
+    }
+    export function edit(saved, meter, id, next) {
+      return editMessageBar(layout(saved), meter, id, () => layout(next)).zones.composerBar;
+    }`,
   paste: `
     import { pasteLinkEdit } from "./src/lib/paste-link";
     // JavaScriptCore has no browser URL. Only the web link check needs it.
@@ -37,6 +48,15 @@ for (const [name, contents] of Object.entries(entries)) {
         // Hearing a language needs no provider registry or network defaults.
         builder.onResolve({ filter: /voice-providers[.]ts$/ }, args => ({
           path: resolve(args.resolveDir, args.path), sideEffects: false,
+        }));
+      },
+    }, {
+      // Native layout visibility lives in the bar, without browser localStorage.
+      name: "native-bar",
+      setup(builder) {
+        builder.onResolve({ filter: /usage-pill-preferences$/ }, () => ({ path: "bar", namespace: "native" }));
+        builder.onLoad({ filter: /.*/, namespace: "native" }, () => ({
+          contents: 'export const usagePillInBar = { get: () => "on" };',
         }));
       },
     }],

@@ -48,6 +48,7 @@ export const ZONE_AREAS = {
   conversationHeader: "chat.header",
   sidebar: "shell.sidebar",
   desktopFolderControls: "bot.folders",
+  backupOptions: "settings.general",
   appearanceChoices: "settings.general",
   reviewChoices: "settings.security",
   places: "shell.places",

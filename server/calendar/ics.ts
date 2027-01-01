@@ -4,7 +4,7 @@
 // (by month day) and YEARLY with INTERVAL, COUNT, UNTIL and EXDATE, plus
 // overridden instances (RECURRENCE-ID). Time zones by IANA TZID, a few
 // Windows names, else UTC. All-day events have no start time to warn about
-// and are left out. Input is untrusted: sizes are capped, nothing is
+// and are left out unless a schedule zone is supplied. Input is untrusted: sizes are capped, nothing is
 // evaluated.
 
 import { DAYS, RecurrenceBudget } from "./ics-recurrence.ts";
@@ -165,12 +165,12 @@ export function parseWallTime(prop: Property) {
   return { wall, allDay: match[4] === undefined || prop.params.VALUE === "DATE", zulu: !!match[7] };
 }
 
-export function parseDateValue(prop: Property): { utc?: number; wall?: WallClock; zone: string; allDay: boolean } | null {
+export function parseDateValue(prop: Property, scheduleZone?: string): { utc?: number; wall?: WallClock; zone: string; allDay: boolean } | null {
   const parsed = parseWallTime(prop);
   if (!parsed) return null;
   const { wall, allDay, zulu } = parsed;
-  if (allDay) return { wall, zone: "UTC", allDay };
-  const zone = zulu ? "UTC" : zoneFor(prop.params.TZID);
+  if (allDay && !scheduleZone) return { wall, zone: "UTC", allDay };
+  const zone = zulu ? "UTC" : zoneFor(prop.params.TZID ?? scheduleZone);
   return { utc: wallToUtc(wall, zone), wall, zone, allDay };
 }
 
@@ -180,7 +180,7 @@ function organizerOf(prop: Property): string {
   return name && email ? `${name} <${email}>` : name || email;
 }
 
-export function parseIcs(text: string, withSource = false): IcsEvent[] {
+export function parseIcs(text: string, withSource = false, scheduleZone?: string): IcsEvent[] {
   const events: IcsEvent[] = [];
   let current: Property[] | null = null;
   let depth = 0;
@@ -197,7 +197,7 @@ export function parseIcs(text: string, withSource = false): IcsEvent[] {
     }
     if (upper.startsWith("END:") && depth > 0) { depth -= 1; continue; }
     if (upper === "END:VEVENT") {
-      const event = buildEvent(current);
+      const event = buildEvent(current, scheduleZone);
       if (event) events.push(withSource ? { ...event, source: { properties: current, incompleteRoster } } : event);
       current = null;
       if (events.length >= MAX_EVENTS) break;
@@ -212,25 +212,28 @@ export function parseIcs(text: string, withSource = false): IcsEvent[] {
   return events;
 }
 
-function buildEvent(props: Property[]): IcsEvent | null {
+function buildEvent(props: Property[], scheduleZone?: string): IcsEvent | null {
   const get = (name: string) => props.find((prop) => prop.name === name);
   const uid = get("UID")?.value.trim();
-  const start = get("DTSTART");
+  // A cancelled exception can carry just the original start. Only schedule
+  // reads use it as a tombstone. Invitation evidence still requires DTSTART.
+  const cancelled = scheduleZone && get("STATUS")?.value.trim().toUpperCase() === "CANCELLED";
+  const start = get("DTSTART") ?? (cancelled ? get("RECURRENCE-ID") : undefined);
   if (!uid || !start) return null;
-  const parsed = parseDateValue(start);
+  const parsed = parseDateValue(start, scheduleZone);
   if (!parsed) return null;
   const exdates: number[] = [];
   for (const prop of props.filter((entry) => entry.name === "EXDATE")) {
     let previous: string | undefined;
     let utc: number | undefined;
     for (const value of prop.value.split(",")) {
-      if (value !== previous) utc = parseDateValue({ ...prop, value })?.utc;
+      if (value !== previous) utc = parseDateValue({ ...prop, value }, scheduleZone)?.utc;
       previous = value;
       if (utc !== undefined) exdates.push(utc);
     }
   }
   const recurrence = get("RECURRENCE-ID");
-  const recurrenceId = recurrence ? parseDateValue(recurrence)?.utc : undefined;
+  const recurrenceId = recurrence ? parseDateValue(recurrence, scheduleZone)?.utc : undefined;
   const organizer = get("ORGANIZER");
   return {
     uid: uid.slice(0, 500),
@@ -243,7 +246,7 @@ function buildEvent(props: Property[]): IcsEvent | null {
     ...(parsed.utc !== undefined ? { start: parsed.utc } : {}),
     allDay: parsed.allDay,
     ...(get("RRULE") ? { rrule: get("RRULE")!.value.trim() } : {}),
-    ...(parsed.wall && !parsed.allDay ? { local: { parts: parsed.wall, zone: parsed.zone } } : {}),
+    ...(parsed.wall && parsed.utc !== undefined ? { local: { parts: parsed.wall, zone: parsed.zone } } : {}),
     exdates,
     ...(recurrenceId !== undefined ? { recurrenceId } : {}),
   };
@@ -380,7 +383,7 @@ export function instancesBetween(events: IcsEvent[], from: number, to: number): 
   }
   const out: IcsInstance[] = [];
   for (const event of events) {
-    if (event.allDay || event.status === "CANCELLED") continue;
+    if (event.start === undefined || event.status === "CANCELLED") continue;
     if (event.recurrenceId !== undefined) {
       if (event.start !== undefined && event.start >= from && event.start <= to) out.push({ event, start: event.start });
       continue;

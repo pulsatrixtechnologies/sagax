@@ -16,9 +16,9 @@ it("clears the masked password even on failure and removes the connection", asyn
   request.mockResolvedValueOnce({ connected: false });
   await act(async () => root.render(createElement(AppConnections, { back: () => {} })));
   const click = async (id: string) => act(async () => host.querySelector<HTMLButtonElement>(`[data-ui-movable="${id}"] button`)!.click());
-  expect(host.textContent).toContain("later version");
+  expect(host.textContent).toContain("calendars");
   await click("icloud");
-  expect(host.textContent).toContain("later version");
+  expect(host.textContent).toContain("calendars");
   const password = () => host.querySelector<HTMLInputElement>('input[type="password"]')!;
   host.querySelector<HTMLInputElement>('input[type="email"]')!.value = "ada@example.test";
   password().value = "dummy-value";
@@ -27,11 +27,20 @@ it("clears the masked password even on failure and removes the connection", asyn
   expect(password().value).toBe("");
   expect(host.innerHTML).not.toContain("dummy-value");
   password().value = "dummy-value";
-  request.mockResolvedValueOnce({ connected: true, appleId: "ada@example.test" });
+  request.mockResolvedValueOnce({ connected: true, appleId: "ada@example.test", connectedAt: 42 })
+    .mockResolvedValueOnce({ calendars: [{ id: "a", name: "Studio", allowed: false }, { id: "b", name: "Family", allowed: false }] });
   await click("connect");
   expect(host.textContent).toContain("ada@example.test");
   expect(password()).toBeNull();
-  expect(host.textContent).toContain("later version");
+  expect(host.textContent).toContain("calendars");
+  const switches = host.querySelectorAll<HTMLButtonElement>('[role="switch"]');
+  expect(switches).toHaveLength(2);
+  request.mockResolvedValueOnce({ id: "a", allowed: true });
+  await act(async () => switches[0]!.click());
+  expect(request).toHaveBeenLastCalledWith("/api/me/icloud-calendar/credentials", {
+    method: "PUT", body: JSON.stringify({ connectedAt: 42, id: "a", allowed: true }),
+  });
+  expect(Array.from(switches, item => item.getAttribute("aria-checked"))).toEqual(["true", "false"]);
   request.mockResolvedValueOnce({ connected: false });
   await click("disconnect");
   expect(host.textContent).not.toContain("ada@example.test");

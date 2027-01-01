@@ -1989,8 +1989,8 @@
   "approval.departments.roomBusy": "Espera a que la sala termine antes de renombrar su departamento",
   "team.deleteKeepBotsDescription": "Los bots y los chats de grupo pasan a Sin asignar y conservan sus conversaciones. Se eliminan el equipo, sus instrucciones compartidas y sus ajustes de modelo y computadora. Esta acción no se puede deshacer.",
   "approval.bannerDenyFailed": "No se rechazó la solicitud. Ábrela y vuelve a intentarlo.",
-  "appConnections.calendarHint": "Conecta tu calendario ahora. Los bots podrán leerlo en una versión posterior.",
-  "appConnections.calendarInfo": "Aquí puedes conectar tu calendario. Los bots podrán leerlo en una versión posterior.",
-  "appConnections.calendarActive": "Tu calendario está conectado. Los bots podrán leerlo en una versión posterior.",
+  "appConnections.calendarHint": "Elige qué calendarios de iCloud pueden leer tus bots.",
+  "appConnections.calendarInfo": "Después de conectarte, elige los calendarios que pueden leer tus bots. No hay ninguno seleccionado de forma predeterminada.",
+  "appConnections.calendarActive": "Tus bots solo pueden leer los eventos de los calendarios que selecciones.",
   "approval.departments.full": "Se alcanzó el límite de preferencias de departamento"
 }

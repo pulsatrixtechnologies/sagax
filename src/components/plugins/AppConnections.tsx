@@ -6,14 +6,15 @@ import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
-import { SETTINGS_CARD_SURFACE } from "../SettingsPrimitives";
+import { SETTINGS_CARD_SURFACE, Switch } from "../SettingsPrimitives";
 import { SettingsChoiceBlocks } from "../settings/SettingsChoiceBlocks";
 import { ConnectedPill } from "./CatalogParts";
 import { CARD_ICON, PLUGINS } from "./plugins-style";
 
 type Team = { id: string; name: string };
 type Group = { botId: string; chatId: number; title: string; linked: boolean };
-type Calendar = { connected: false } | { connected: true; appleId: string };
+type Calendar = { connected: false } | { connected: true; appleId: string; connectedAt: number };
+type CalendarChoice = { id: string; name: string; allowed: boolean };
 type Page = "add" | "icloud" | "telegram" | "mine";
 const calendarPath = "/api/me/icloud-calendar";
 const card = cn(SETTINGS_CARD_SURFACE, "gap-3.5 rounded-2xl px-4 py-[22px]");
@@ -111,6 +112,46 @@ function telegram(team: Team, action: "refresh" | "status" | "link" | "unlink", 
   });
 }
 
+function CalendarChoices({ connectedAt }: { connectedAt: number }) {
+  const [items, setItems] = useState<CalendarChoice[]>([]);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void api<{ calendars: CalendarChoice[] }>(calendarPath + "/credentials", {
+      method: "PUT", body: JSON.stringify({ connectedAt, list: true }),
+    }).then(result => { if (live) setItems(result.calendars); })
+      .catch(() => { if (live) setError(true); })
+      .finally(() => { if (live) setBusy(false); });
+    return () => { live = false; };
+  }, [connectedAt]);
+
+  async function toggle(item: CalendarChoice) {
+    setBusy(true);
+    setError(false);
+    try {
+      const saved = await api<Pick<CalendarChoice, "id" | "allowed">>(calendarPath + "/credentials", {
+        method: "PUT", body: JSON.stringify({ connectedAt, id: item.id, allowed: !item.allowed }),
+      });
+      setItems(rows => rows.map(row => row.id === saved.id ? { ...row, allowed: saved.allowed } : row));
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <div aria-busy={busy}>
+    <p className="text-ink-secondary">{t("appConnections.calendarActive")}</p>
+    {busy && !items.length && <p role="status">{t("myConnections.loading")}</p>}
+    {error && <p role="alert" className={note}>{t("appConnections.unavailable")}</p>}
+    {items.map(item => <div key={item.id} className="flex min-h-10 items-center justify-between gap-3">
+      <span dir="auto">{item.name}</span>
+      <Switch aria-label={item.name} checked={item.allowed} disabled={busy} onClick={() => void toggle(item)} />
+    </div>)}
+  </div>;
+}
+
 export function AppConnections({ team, summary, back }: { team?: Team; summary?: boolean; back: () => void }) {
   const [page, setPage] = useState<Page>(summary ? "mine" : "add");
   const [calendar, setCalendar] = useState<Calendar>({ connected: false });
@@ -179,7 +220,7 @@ export function AppConnections({ team, summary, back }: { team?: Team; summary?:
             icloud: calendar.connected ? <section className={card}>
               <AppName active />
               <div className="border-t border-hairline pt-3 font-medium">{calendar.appleId}</div>
-              <Parts items={{ calendarActive: <p className="text-ink-secondary">{t("appConnections.calendarActive")}</p> }} />
+              <Parts items={{ calendarActive: <CalendarChoices key={calendar.connectedAt} connectedAt={calendar.connectedAt} /> }} />
               <div className={actions}><Parts items={{
                 manage: <button className={secondary} onClick={() => void openExternalLink("https://account.apple.com/")}>{t("appConnections.manage")}</button>,
                 disconnect: <button className={secondary} disabled={busy} onClick={() => changeCalendar()}>{t("engineConnect.disconnect")}</button>,

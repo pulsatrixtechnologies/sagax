@@ -1731,6 +1731,7 @@ import { ConnectorRegistry } from "./connectors/registry.ts";
 import { claudeAiProvider } from "./connectors/providers/claude-ai.ts";
 import { grokComProvider } from "./connectors/providers/grok-com.ts";
 import { chatgptAppsProvider } from "./connectors/providers/chatgpt-apps.ts";
+import { icloudHost } from "./connectors/hosts/icloud-host.ts";
 import { createConnectorHub, retireConnectorHosts } from "./connectors/hub.ts";
 import { testConnectorHostFromEnv } from "./connectors/hosts/test-host.ts";
 import { createGrokConnectorHost } from "./connectors/hosts/grok-host.ts";
@@ -23160,11 +23161,10 @@ const connectorRegistry = new ConnectorRegistry({
     }),
   ],
 });
-/** #3348 (L5): the hosts that run call_connector, one per provider. The
- * Grok host (#3350, L7), the Claude host (#3352, L9) and the Codex host
- * (#3353, L10) each run one approved call on the person's own sign-in of
- * that provider. */
+/** Each host runs an approved call with the person's own sign-in (#3348).
+ * iCloud grants are bound to the owner's direct turn. */
 const connectorHub = createConnectorHub([
+  icloudHost(personConnections, person => readerTimeZone(person)),
   ...(testConnectorHost ? [testConnectorHost.host] : []),
   createGrokConnectorHost({
     launch: (principalId, account) => {

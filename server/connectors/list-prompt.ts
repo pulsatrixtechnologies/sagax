@@ -104,7 +104,7 @@ function directTools(provider: ConnectorProvider, entry?: ConnectorEntry): strin
   return "its direct tools";
 }
 
-const PROVIDER_LABEL: Readonly<Record<ConnectorProvider, string>> = { "claude-ai": "Claude", "grok-com": "Grok", "chatgpt-apps": "ChatGPT" };
+const PROVIDER_LABEL: Readonly<Record<ConnectorProvider, string>> = { "claude-ai": "Claude", "grok-com": "Grok", "chatgpt-apps": "ChatGPT", icloud: "iCloud" };
 
 /** The registry has not read this sign-in yet (it answers at once and reads
  * it in the background): its connectors are not known, not absent. */

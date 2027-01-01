@@ -13,6 +13,7 @@ import { foldLiveFrame } from "./fold-live-frame";
 import {
   liveCallFromFrame,
   nextLiveCallLookup,
+  openNotificationTarget,
   type Action,
   type AppState,
   type BotAnnouncement,
@@ -63,7 +64,8 @@ export function useStoreLive(args: UseStoreLiveArgs): void {
   useEffect(() => listenForBannerDenials((target) => {
     const action = notificationDenyAction(stateRef.current, target);
     if (action) dispatch(action);
-  }), [dispatch, stateRef]);
+  }, (target) => openNotificationTarget(dispatch, target, stateRef.current, showThreadsRef.current)),
+  [dispatch, stateRef, showThreadsRef]);
 
   // ── initial load + SSE fold ──────────────────────────────────────────
   useEffect(() => {

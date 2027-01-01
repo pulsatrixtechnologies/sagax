@@ -21,7 +21,7 @@ root.render(
       <UiCustomizeProvider>
         <UiCustomizeChrome />
         <UiCustomizeContextMenu />
-        <PdfViewer path="Atlas.pdf" name="Atlas.pdf" message={{ threadId: "demo", messageId: "demo" }}
+        <PdfViewer path="Atlas.pdf" name={query.get("name") ?? "Atlas.pdf"} message={{ threadId: "demo", messageId: "demo" }}
           returnFocus={null} onClose={() => root.unmount()} />
       </UiCustomizeProvider>
     </ConfirmProvider>

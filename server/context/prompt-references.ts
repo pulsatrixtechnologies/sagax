@@ -32,6 +32,7 @@ function references(): Array<{ id: string; full: string; brief: string }> {
       + " Views (chart, widget, csv, cw, show_widget, video) only when asked in this message or essential to answer; otherwise use text."
       + OUTPUT_STYLE_RULE_SHORT
       + (drafts ? " Emails use an email fence with applicable To/Cc/Bcc/Subject headers, blank line, Markdown body; drafts send nothing." : " Email drafts are off: no email fence; say so and give the text in chat.")
+      + " When the person asks for a page or a dashboard, make a Sagax page with propose_page, not an HTML file served or exposed from a computer, unless they ask for that by name; if the page cannot read the data it needs, say so and offer what the app has."
       + " Before creating rich output, a hosted page, or attaching media, load its formats, theme kit, examples and mandatory widget self-check:"
       + read(drafts ? "rich-output" : "rich-output-no-email"),
   });

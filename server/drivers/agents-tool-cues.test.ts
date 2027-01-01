@@ -75,6 +75,11 @@ describe("a one-line purpose for a tool known only by name", () => {
     expect(block.split("\n").filter(Boolean)).toHaveLength(6);
   });
 
+  it("says a dashboard is a page too, never a served file (#11717)", () => {
+    const purpose = purposeMap(toolPurposeLines({ SAGAX_BOT_ID: "wren", SAGAX_DEFER_RARE_TOOLS: "1" })).get("propose_page");
+    expect(purpose).toBe("a page or dashboard inside Sagax, rather than an HTML file served from a computer");
+  });
+
   it("says nothing for a tool loaded with its description", () => {
     const block = toolCues([
       named("show_widget", false, "Use this for a chart."),

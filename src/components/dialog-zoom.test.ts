@@ -14,3 +14,9 @@ it.each([
   expect(sizes.some(size => size.includes("--dialog-") || size.includes("--page-zoom"))).toBe(true);
   expect(sizes.filter(size => /\d+d?v[hw](?!\/var\(--page-zoom)/.test(size))).toEqual([]);
 });
+
+it("lets the zoomed Inbox tabs wrap before they reach the filter and Close buttons", () => {
+  const sheet = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  expect(sheet).toMatch(/\[data-anchored-popover\].*role="region".*\{\s*max-width: calc\(var\(--dialog-width\)/);
+  expect(sheet).toMatch(/\[data-inbox-tray-head\] \[role="tablist"\]\s*\{\s*flex-wrap: wrap;/);
+});

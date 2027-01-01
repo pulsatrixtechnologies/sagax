@@ -12,6 +12,12 @@
 // - Horizontally: one edge lined up with the same edge of the anchor (the
 //   message's side), then slid back inside the window at either border.
 
+/** Client rects include the page's CSS zoom. Layout sizes and CSS offsets
+ * do not. Native window zoom already uses the same units on both sides. */
+export function pageZoom(element: HTMLElement): number {
+  return element.currentCSSZoom ?? 1;
+}
+
 export type PopoverBox = { left: number; top: number; right: number; bottom: number };
 export type PopoverSize = { width: number; height: number };
 

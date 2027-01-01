@@ -30,8 +30,9 @@ function identifier(id: string, entries: readonly string[]): string {
   const value = id.replace(/^(?:host:h_|pr_)/, "");
   const prefix = id.slice(0, id.length - value.length);
   const head = value.slice(0, 8);
+  // Owners can share a prefix even when their identifiers differ in length.
   let matches = entries.map(entry => entry.slice(entry.indexOf(":") + 1))
-    .filter(other => other.length === id.length && other !== id && other.startsWith(prefix + head));
+    .filter(other => other !== id && other.startsWith(prefix + head));
   if (!matches.length) return head;
   // Keep the common fragment, then only the positions that distinguish
   // these grants. A fixed suffix alone can collide too.
@@ -114,6 +115,10 @@ export function usePermissionLabel(entries: readonly string[]) {
           ? devices.find(item => item.kind === "computer" && item.key === key) : undefined;
         // Let long names wrap. A position in the list changes on removal.
         const name = quoted(device?.name || key, Infinity);
+        // A desktop key is unique only within its owner's devices.
+        if (entries.some(entry => entry !== "use_computer:" + id && entry.startsWith("use_computer:") && entry.endsWith("/" + key))) {
+          return tagged(name);
+        }
         if (device && devices.some(other => other !== device && other.kind === "computer" && other.name === device.name)) {
           return `${name} (${quoted(key, Infinity)})`;
         }

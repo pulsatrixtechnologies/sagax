@@ -1032,3 +1032,19 @@
     }
   }
 }
+
+/* Reveal within the final bounds so the composer stays anchored. */
+@keyframes attachment-reveal {
+  from { clip-path: inset(100% 0 0); }
+  to { clip-path: inset(0); }
+}
+
+:root[data-interface-layout="claude"]:not([data-reduced-motion="true"]) {
+  @media (prefers-reduced-motion: no-preference) {
+    & [data-composer-attachments] {
+      animation: attachment-reveal var(--transition-duration-ui) var(--ease-out-quint);
+      & > * { animation: msg-in var(--transition-duration-ui) var(--ease-out-quint); }
+      &:focus-within, & > :focus-within { animation: none; }
+    }
+  }
+}

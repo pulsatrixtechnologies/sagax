@@ -144,3 +144,9 @@ it("delays hover alone, fades the actions out quickly and leaves keyboard focus 
   expect(sheet).toContain("transition-duration: var(--transition-duration-micro)");
   expect(sheet).toContain("&:focus-within { transition: none; }");
 });
+
+it("unfolds the attachment strip and moves each newly mounted chip only with motion enabled", () => {
+  expect(read("../components/ComposerAttachments.tsx")).toContain("data-composer-attachments");
+  expect(sheet).toMatch(/\[data-composer-attachments\] \{[^}]*animation: attachment-reveal var\(--transition-duration-ui\)/);
+  expect(sheet).toContain("& > * { animation: msg-in var(--transition-duration-ui)");
+});

@@ -15,6 +15,7 @@
 // portal would leave): `absolute`, the same placement turned into its
 // positioned parent's coordinates; `bounds` then names the ancestor that
 // clips it.
+import { pageZoom } from "@/lib/popover-placement";
 import { createElement, useLayoutEffect, useMemo, useRef, type CSSProperties, type KeyboardEventHandler, type PointerEventHandler, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { placeAnchored, type PlacementBounds, type PopoverAlign, type PopoverSide } from "@/lib/anchored-placement";
@@ -121,7 +122,7 @@ export function AnchoredPopover({
       // moment. The box stands in where there is no layout (tests).
       // Client rectangles and viewport bounds include CSS zoom. Layout
       // dimensions and the offsets we write back are in local CSS pixels.
-      const zoom = node.currentCSSZoom ?? 1;
+      const zoom = pageZoom(node);
       const result = placeAnchored({
         anchor: anchor.getBoundingClientRect(),
         size: { width: node.offsetWidth * zoom || box.width, height: node.offsetHeight * zoom || box.height },

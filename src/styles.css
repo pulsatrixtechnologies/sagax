@@ -6842,10 +6842,16 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 /* Anchored dialogs also have a preferred width. Keep that width until
    the zoomed page has less space than the dialog and its gutters. */
 :root:is([data-text-size="large"], [data-text-size="xlarge"]):not([data-zoom-native])
-  [data-anchored-popover][role="dialog"] {
+  [data-anchored-popover]:is([role="dialog"], [role="region"]) {
   max-width: calc(var(--dialog-width) - 24px);
 }
 
+
+/* Let the shared tabs wrap before their labels cover the tray controls. */
+:root:is([data-text-size="large"], [data-text-size="xlarge"]):not([data-zoom-native])
+  [data-inbox-tray-head] [role="tablist"] {
+  flex-wrap: wrap;
+}
 
 /* A message's time is painted, not a text node. A right-to-left drag on
    one's own message reaches the bar that sits before the bubble, and

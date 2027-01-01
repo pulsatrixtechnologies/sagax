@@ -298,6 +298,12 @@ describe("lasting bot permissions", () => {
     expect(labels(keys.slice(2))).toEqual(labels(keys).slice(2));
   });
 
+  it("distinguishes the same computer key under different owners", () => {
+    const keys = ["pr_abcdef01-a", "pr_abcdef01-b", "pr_abcdef01-cc", "pr_abcdef01-ddd"].map(owner => `use_computer:${owner}/studio`);
+    const labels = Array.from(renderGrants(keys).matchAll(/<bdi>(.*?)<\/bdi>/g), match => match[1]);
+    expect(new Set(labels).size).toBe(keys.length);
+  });
+
   it("uses the registered spelling for the viewer's computer only", () => {
     expect(visibleLabel("use_computer:local-owner/studio pc")).toContain("Studio PC");
     expect(visibleLabel("use_computer:other/studio pc")).not.toContain("Studio PC");

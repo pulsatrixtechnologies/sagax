@@ -371,6 +371,26 @@ export function VirtualRow({ rowKey, eager = false, estimate, initiallyShown = f
       watcher.visible.unobserve(element);
     };
   }, []);
+  // A row that leaves the drawn tail (`contents`) gets its first box, which the
+  // browser would leave undrawn at a small estimate for a few frames: the thread
+  // got shorter and a reader above the end was pulled up (#10866). Drawn for
+  // the time the browser needs to remember the real size, it never shrinks.
+  const boxless = className === "contents";
+  const wasBoxless = useRef(boxless);
+  useLayoutEffect(() => {
+    const left = wasBoxless.current && !boxless;
+    wasBoxless.current = boxless;
+    const element = ref.current;
+    if (!left || !element) return;
+    element.style.contentVisibility = "visible";
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => { element.style.contentVisibility = ""; });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      element.style.contentVisibility = "";
+    };
+  }, [boxless]);
   const held = placeholder ?? (unseen ? undefined : heldHeight);
   return (
     <div

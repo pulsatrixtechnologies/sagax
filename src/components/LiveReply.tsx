@@ -23,7 +23,7 @@ import { useChatWidth } from "@/lib/chat-width-preference";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { splitLiveMarkdown } from "@/lib/live-markdown-blocks";
 import { EASE, MOTION_MS, prefersReducedMotion } from "@/lib/motion";
-import { prefersWideBubble } from "@/lib/rich-blocks";
+import { holdsTable, prefersWideBubble } from "@/lib/rich-blocks";
 import { usePacedLiveText } from "@/lib/stream-pacer";
 import { roomThreadWorking } from "@/lib/room-threads";
 import { useStreamReplies } from "@/lib/stream-replies-preference";
@@ -151,6 +151,9 @@ export function LiveReply({
   // Pacing can hide a fence already received. Give it its width before the
   // first displayed line wraps at the narrower prose measure (#10178).
   const wide = useMemo(() => visible && prefersWideBubble(full), [visible, full]);
+  // Each block is its own Markdown here, one for the whole reply once settled:
+  // the width a table gives the others is set on all of them at once (#10845).
+  const besideTable = useMemo(() => wide && holdsTable(full), [wide, full]);
   const bubble = useLiveBubbleOpening(threadId, shown, wide);
   const words = useMemo(() => (writing && visible ? countWords(text) : 0), [writing, visible, text]);
   const chatWidth = useChatWidth();
@@ -180,7 +183,7 @@ export function LiveReply({
         {visible && (
           // the settled reply's spacing: a block's margins fold into the one
           // before it, and a new section takes twice the gap (.chat-md in styles.css)
-          <div className="min-w-0 [&>:not(:first-child)]:mt-2">
+          <div className={cn("min-w-0 [&>:not(:first-child)]:mt-2", besideTable && "chat-wide")}>
             {blocks.map((block, index) => (
               // a block's index is its identity: finished blocks never change
               <ChatMarkdown key={index} text={block} botId={botId} mentionPeers={mentionPeers} pendingFileAccess={room} collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES} streaming />

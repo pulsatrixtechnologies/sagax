@@ -565,6 +565,7 @@ function ChromeIconButton({
   label,
   onClick,
   className,
+  ...ids
 }: {
   children: ReactNode;
   label: string;
@@ -573,6 +574,7 @@ function ChromeIconButton({
 }) {
   return (
     <button
+      {...ids}
       type="button"
       onClick={onClick}
       aria-label={label}

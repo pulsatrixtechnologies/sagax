@@ -75,11 +75,11 @@ function HtmlFileContent({ path, name, message }: { path: string; name: string; 
     </div>
     {save.state === "failed" && <p role="alert" className="text-end text-[12px] text-danger">{save.reason}</p>}
     {showSource
-      ? <pre className="h-[72dvh] overflow-auto rounded-lg border border-hairline/40 bg-inset p-3 text-[12px] leading-5 whitespace-pre-wrap break-words text-ink">{source}</pre>
+      ? <pre className="h-[calc(72dvh/var(--page-zoom,1))] overflow-auto rounded-lg border border-hairline/40 bg-inset p-3 text-[12px] leading-5 whitespace-pre-wrap break-words text-ink">{source}</pre>
       : <HtmlPreviewFrame source={source} name={name} />}
   </div>;
 }
 
 export function HtmlPreviewFrame({ source, name }: { source: string; name: string }) {
-  return <iframe sandbox="" referrerPolicy="no-referrer" srcDoc={htmlPreviewDocument(source)} title={t("html.frameTitle", { name })} className="h-[72dvh] w-full rounded-lg border border-hairline/40 bg-white" />;
+  return <iframe sandbox="" referrerPolicy="no-referrer" srcDoc={htmlPreviewDocument(source)} title={t("html.frameTitle", { name })} className="h-[calc(72dvh/var(--page-zoom,1))] w-full rounded-lg border border-hairline/40 bg-white" />;
 }

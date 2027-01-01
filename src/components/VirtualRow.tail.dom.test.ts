@@ -134,3 +134,15 @@ describe("the tail drawn in a list's first frame fills its pane (#8325)", () => 
     expect(next.drawn).toBeGreaterThanOrEqual(900);
   });
 });
+
+it("draws a row that leaves the tail until its real size is known, so the thread never gets shorter (#10866)", async () => {
+  const { VirtualRow } = await import("./VirtualRow");
+  const draw = (className: string) => act(async () => root.render(createElement(VirtualRow, { rowKey: "left", eager: true, estimate: 96, className, children: "A reply" })));
+  const drawn = () => host.querySelector<HTMLElement>("[data-virtual-row]")!.style.contentVisibility;
+  await draw("contents");
+  expect(drawn()).toBeFalsy();
+  await draw("transcript-row");
+  expect(drawn()).toBe("visible");
+  act(() => { vi.advanceTimersByTime(50); });
+  expect(drawn()).toBeFalsy();
+});

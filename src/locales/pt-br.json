@@ -1,4 +1,6 @@
 {
+  "backup.essentials": "O backup essencial exclui as pastas de trabalho das conversas e os arquivos de áreas de trabalho virtuais. A restauração preserva os que já existem no destino.",
+  "backup.replaceEssentials": "Só os dados incluídos são substituídos. Uma cópia de segurança é mantida. É preciso reiniciar.",
   "botPanel.contact": "Contato",
   "rich.email.senderNotVerified": "{from} não é um endereço de remetente verificado desta conta {connector}.",
   "rich.email.senderUnchecked": "{connector} não conseguiu listar os endereços verificados desta conta, então {from} não pode ser usado como remetente. Peça um rascunho sem a linha De.",
@@ -1870,6 +1872,7 @@
   "settings.section.notifications": "Notificações",
   "settings.section.privacy": "Privacidade",
   "usage.limits.credits": "Créditos disponíveis",
+  "usage.limits.creditsLine": "Créditos disponíveis: {amount}",
   "usage.limits.title": "Meus planos",
   "usage.limits.showAll": "Ver as {count} contas",
   "usage.limits.showFirst": "Ver apenas a primeira conta",
@@ -2918,5 +2921,7 @@
   "appConnections.calendarEmpty": "Nenhum calendário disponível no iCloud.",
   "appConnections.calendarList": "Calendários que seus bots podem ler",
   "approval.departments.full": "O limite de preferências de departamento foi atingido",
+  "backup.waitingForWrites": "Aguardando o fim da gravação dos arquivos…",
+  "backup.downloadDestination": "Procure {filename} nos seus downloads.",
   "chat.turnCause.retiredFreeModel": "O OpenCode não oferece mais este modelo gratuito. Escolha um modelo para este bot."
 }

@@ -1,4 +1,6 @@
 {
+  "backup.essentials": "基本バックアップには会話の作業フォルダーと仮想デスクトップのファイルは含まれません。復元先にあるものはそのまま残ります。",
+  "backup.replaceEssentials": "含まれるデータのみを置き換えます。安全のためコピーを保存します。再起動が必要です。",
   "botPanel.contact": "連絡先",
   "settings.group.themeColors": "テーマと色",
   "projects.title": "プロジェクト",
@@ -79,6 +81,7 @@
   "settings.noMatch": "「{query}」に一致するものはありません",
   "settings.section.general": "一般",
   "usage.limits.credits": "利用可能なクレジット",
+  "usage.limits.creditsLine": "利用可能なクレジット：{amount}",
   "usage.limits.title": "マイプラン",
   "usage.limits.showAll": "全{count}件のアカウントを表示",
   "usage.limits.showFirst": "最初のアカウントのみ表示",
@@ -3756,5 +3759,7 @@
   "appConnections.calendarEmpty": "iCloud に利用できるカレンダーはありません。",
   "appConnections.calendarList": "ボットが読めるカレンダー",
   "approval.departments.full": "部門の設定が上限に達しました",
+  "backup.waitingForWrites": "ファイルの保存が終わるのを待っています…",
+  "backup.downloadDestination": "ダウンロードで {filename} を確認してください。",
   "chat.turnCause.retiredFreeModel": "OpenCode ではこの無料モデルの提供が終了しました。このボットのモデルを選んでください。"
 }

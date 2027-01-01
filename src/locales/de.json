@@ -1,4 +1,6 @@
 {
+  "backup.essentials": "Die Basissicherung lässt Arbeitsordner von Chats und Dateien virtueller Desktops aus. Beim Wiederherstellen bleiben diese am Ziel erhalten.",
+  "backup.replaceEssentials": "Nur enthaltene Daten werden ersetzt. Eine Sicherungskopie bleibt erhalten. Neustart erforderlich.",
   "botPanel.contact": "Kontakt",
   "settings.group.themeColors": "Design und Farben",
   "projects.title": "Projekte",
@@ -169,6 +171,7 @@
   "settings.noMatch": "Nichts passt zu „{query}“",
   "settings.section.general": "Allgemein",
   "usage.limits.credits": "Verfügbare Credits",
+  "usage.limits.creditsLine": "Verfügbare Credits: {amount}",
   "usage.limits.title": "Meine Tarife",
   "usage.limits.showAll": "Alle {count} Konten anzeigen",
   "usage.limits.showFirst": "Nur das erste Konto anzeigen",
@@ -2014,5 +2017,7 @@
   "appConnections.calendarEmpty": "Keine Kalender in iCloud verfügbar.",
   "appConnections.calendarList": "Kalender, die deine Bots lesen können",
   "approval.departments.full": "Das Limit für Abteilungseinstellungen ist erreicht",
+  "backup.waitingForWrites": "Warten, bis alle Dateien gespeichert sind…",
+  "backup.downloadDestination": "Suche in deinen Downloads nach {filename}.",
   "chat.turnCause.retiredFreeModel": "OpenCode bietet dieses kostenlose Modell nicht mehr an. Wähle ein Modell für diesen Bot."
 }

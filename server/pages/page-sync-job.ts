@@ -145,9 +145,9 @@ export class PageSyncJob {
   private saved(id: string, person: string, repository: string) {
     const path = this.file(id, person, repository);
     if (!existsSync(path)) return undefined;
-    const saved: Saved = JSON.parse(readFileSync(path, "utf8"));
-    if (typeof saved.repository !== "string" || typeof saved.folder !== "string" || !Array.isArray(saved.conflicts)) {
-      throw Error("Invalid sync state");
+    const saved = parse(readFileSync(path, "utf8")) as Saved | null;
+    if (!saved || typeof saved.repository !== "string" || typeof saved.folder !== "string" || !Array.isArray(saved.conflicts)) {
+      throw new SyncError("invalid_file");
     }
     return saved.repository === repository && saved.person === person ? saved : undefined;
   }
@@ -235,10 +235,10 @@ export class PageSyncJob {
         try {
           const state = this.saved(page.id, person, repository);
           if (state) saved.set(page.id, state);
-        } catch {
+        } catch (error) {
           // Only an explicit retry can set aside a broken checkpoint.
           // Without a base, competing edits still require a choice.
-          if (retry && pages[page.id]?.synced) {
+          if (retry && pages[page.id]?.synced && error instanceof SyncError && error.code === "invalid_file") {
             const path = this.file(page.id, person, repository);
             try {
               renameSync(path, path + ".broken-" + Date.now());
@@ -261,6 +261,7 @@ export class PageSyncJob {
       let ok = true;
       for (const page of selected) {
         if (unreadable.has(page.id)) {
+          this.errors.set(page.id, { person, repository, error: "sync_failed" });
           ok = false;
           continue;
         }

@@ -10,21 +10,22 @@
 // date by the reader: a short stretch at once, a long one in slices that give
 // the event loop back, the answer saying "at least N" until it is done. The
 // path that answers a request never reads more than SYNC_COUNT_BYTES to count.
-import { closeSync, fstatSync, openSync, readFileSync, readSync, statSync, type Stats } from "node:fs";
+import { exactFileStat, type ExactFileStat } from "../exact-file-stat.ts";
+import { closeSync, fstatSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
 import { yieldToEventLoop } from "../harness/http.ts";
 
 interface LineCount {
-  dev: number;
-  ino: number;
+  dev: string;
+  ino: string;
   size: number;
   mtimeMs: number;
   complete: number;
   trailing: boolean;
 }
-type FileStat = Pick<Stats, "dev" | "ino" | "size" | "mtimeMs">;
+type FileStat = Pick<ExactFileStat, "dev" | "ino" | "size" | "mtimeMs">;
 type Progress = Pick<LineCount, "complete" | "trailing">;
 
 /** One per log directory; its name never ends in .ndjson, so the sweeps,
@@ -40,12 +41,12 @@ const SAVE_MS = 5_000;
 const byDir = new Map<string, Map<string, LineCount>>();
 const unsaved = new Set<string>();
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
-const counting = new Map<string, { ino: number; dev: number; progress: Progress; done: Promise<void> }>();
+const counting = new Map<string, { ino: string; dev: string; progress: Progress; done: Promise<void> }>();
 
 const isLineCount = (value: unknown): value is LineCount => {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
-  return ["dev", "ino", "size", "mtimeMs", "complete"].every((key) => typeof v[key] === "number" && Number.isFinite(v[key])) && typeof v.trailing === "boolean";
+  return typeof v.dev === "string" && typeof v.ino === "string" && ["size", "mtimeMs", "complete"].every((key) => typeof v[key] === "number" && Number.isFinite(v[key])) && typeof v.trailing === "boolean";
 };
 
 function countsOf(dir: string): Map<string, LineCount> {
@@ -138,9 +139,9 @@ const linesOf = (progress: Progress) => progress.complete + Number(progress.trai
  * finished while the writer kept appending) stays: it is still a counted
  * prefix, and the reader reads only the gap. Anything else is dropped. */
 export function lineCountAppended(file: string, data: string, bytes: number): void {
-  let stat: Stats;
+  let stat: ExactFileStat;
   try {
-    stat = statSync(file);
+    stat = exactFileStat(statSync(file, { bigint: true }));
   } catch {
     return;
   }
@@ -176,7 +177,7 @@ function countLater(file: string, stat: FileStat, prefix: LineCount | null): Pro
   job.done = (async () => {
     const handle = await open(file, "r");
     try {
-      if (!sameFile(job, await handle.stat())) return;
+      if (!sameFile(job, exactFileStat(await handle.stat({ bigint: true })))) return;
       const buffer = Buffer.allocUnsafe(SLICE_BYTES);
       let offset = prefix ? prefix.size : 0;
       while (offset < stat.size) {
@@ -190,8 +191,8 @@ function countLater(file: string, stat: FileStat, prefix: LineCount | null): Pro
       await handle.close();
     }
     // still the file counted, and nothing newer known for it
-    let now: Stats;
-    try { now = statSync(file); } catch { return; }
+    let now: ExactFileStat;
+    try { now = exactFileStat(statSync(file, { bigint: true })); } catch { return; }
     if (!sameFile(job, now)) return;
     const current = countsOf(dirname(file)).get(basename(file));
     if (current && sameFile(current, stat) && current.size >= stat.size) return;
@@ -214,7 +215,7 @@ export function logLineTotal(file: string): { total: number; complete: boolean }
     return { total: 0, complete: true };
   }
   try {
-    const stat = fstatSync(fd);
+    const stat = exactFileStat(fstatSync(fd, { bigint: true }));
     const prefix = countedPrefix(countsOf(dirname(file)).get(basename(file)), stat);
     if (prefix && prefix.size === stat.size) {
       remember(file, prefix, false);

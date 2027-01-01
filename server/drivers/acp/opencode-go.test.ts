@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readStartupModelCache, writeStartupModelCache } from "../../models/startup-model-catalog.ts";
+import { selectDefaultModelSelection } from "../../models/default-model-selection.ts";
 import { updateDiscoveryCatalog } from "./opencode-discovery-cache.ts";
 import { MODEL_ACCESS_DISABLED_MESSAGE } from "../../../shared/model-access-disabled.ts";
 import { execFileSync } from "node:child_process";
@@ -1608,6 +1610,60 @@ describe("OpenCode session variants", () => {
     },
   );
 
+  it.each(["priced", "unpriced"])("stops before prompting a %s offer after a free model retires", async (prices) => {
+    const paid = "demo/chosen";
+    const saved = prices === "priced" ? "demo/preview" : "demo/preview-free";
+    const scratch = mkdtempSync(join(tmpdir(), "model-choice-"));
+    try {
+      const env = {
+        ...process.env, HOME: scratch, AGY_ACP_DEFAULT_MODEL: paid,
+        FAKE_ACP_MODELS: "demo/first," + paid,
+        FAKE_ACP_COSTS: JSON.stringify({
+          "demo/first": { input: 3, output: 3 }, [paid]: { input: 1, output: 1 }, [saved]: { input: 0, output: 0 },
+        }),
+      };
+      const key = { instanceId: scratch };
+      await discoverOpenCodeModels({ ...env, FAKE_ACP_MODELS: env.FAKE_ACP_MODELS + "," + saved }, FAKE_CLI, key);
+      const found = await discoverOpenCodeModels({
+        ...env, FAKE_ACP_MODELS_LIST: prices === "unpriced" ? "v2" : "",
+      }, FAKE_CLI, key);
+      expect(found.default).toBe(paid);
+      expect(selectDefaultModelSelection([{
+        instanceId: "demo", driverKind: "opencodeGo", models: found, snapshot: { state: "available", authenticated: true },
+      }]).model).toBe(paid);
+      const f = await fixture({}, { FAKE_ACP_MODELS: env.FAKE_ACP_MODELS }, found);
+      const stopped = await f.run({ model: saved });
+      expect(f.prompted()).toBe(false);
+      expect(stopped.done).toMatchObject({ ok: false });
+      expect(stopped.events.find(event => event.type === "runtime.error")).toMatchObject({
+        message: expect.stringContaining("Choose a model"),
+      });
+      expect(stopped.events.some(event => event.type === "session.model-fallback")).toBe(false);
+      const unset = await f.run({ model: undefined });
+      expect(unset.events.find(event => event.type === "session.started")).toMatchObject({ model: paid });
+      expect(f.prompted()).toBe(true);
+    } finally { await removeTempDir(scratch); }
+  });
+
+  it("keeps an offered unsuffixed pick before prices are available after restart", async () => {
+    const home = mkdtempSync(join(tmpdir(), "model-restart-"));
+    try {
+      const offered = secondModel + "," + model;
+      const discovered = await discoverOpenCodeModels({
+        ...process.env, HOME: home, FAKE_ACP_MODELS: offered,
+        FAKE_ACP_COSTS: JSON.stringify({ [model]: { input: 0, output: 0 } }),
+      }, FAKE_CLI, { instanceId: "demo-restart" });
+      expect(isFreeOpenCodeModel(model, discovered)).toBe(true);
+      writeStartupModelCache("demo-restart", discovered);
+      resetOpenCodeModelCache();
+      const cached = readStartupModelCache("demo-restart")!;
+      expect(isFreeOpenCodeModel(model, cached)).toBe(false);
+      const f = await fixture({}, { FAKE_ACP_MODELS: offered }, cached);
+      expect((await f.run({ model })).done).toMatchObject({ ok: true });
+      expect(f.prompted()).toBe(true);
+    } finally { await removeTempDir(home); }
+  });
+
   it("never moves a retired free pick to a paid default while a free model is offered (#11275)", async () => {
     const [paid, saved, free] = ["opencode/claude-paid", "opencode/old-preview", "opencode/big-pickle"];
     const priced = (id: string, cost: number) => `${id}\n${JSON.stringify({ cost: { input: cost, output: cost } })}`;
@@ -1627,7 +1683,7 @@ describe("OpenCode session variants", () => {
     const saved = "opencode/old-preview";
     const key = "retired-preview";
     updateDiscoveryCatalog(key, parseOpenCodeModelsOutput([saved, JSON.stringify({ cost: { input: 0, output: 0 } })].join("\n")));
-    const current = updateDiscoveryCatalog(key, { default: model, options: [{ id: model, label: model }] });
+    const current = updateDiscoveryCatalog(key, parseOpenCodeModelsOutput([model, JSON.stringify({ cost: { input: 0, output: 0 } })].join("\n")));
     const f = await fixture({}, {}, current!);
     const first = await f.run({ model: saved });
     expect(first.done).toMatchObject({ ok: true });
@@ -1642,7 +1698,8 @@ describe("OpenCode session variants", () => {
   it.each(["opencode/x-preview-f-free", "opencode-go/ox-alpha-free", "openrouter/vendor/model:free"])(
     "runs a retired saved model %s on the catalog default and says so once",
     async (retired) => {
-      const f = await fixture({ [model]: variantConfig(["low", "high"]) });
+      const free = parseOpenCodeModelsOutput([model, JSON.stringify({ cost: { input: 0, output: 0 } })].join("\n"));
+      const f = await fixture({ [model]: variantConfig(["low", "high"]) }, {}, free!);
       const first = await f.run({ model: retired, variant: "high" });
       expect(first.done).toMatchObject({ ok: true });
       const notices = first.events.filter((event) => event.type === "runtime.notice");

@@ -267,7 +267,7 @@ export function createBeginRoomMemberOutcome(host: GroupMemberTurnHost) {
     idleEngines.noteBusy(threadId);
     // notes only in a room: a private chat reaches a room through the
     // explicit, disclosed session_search, never automatically
-    const roomRecalled = cardContinuation ? "" : autoRecallPrompt(bot, threadId, resolvedLatestImages.text, { conversations: false, userName, audience: { kind: "room", id: readyGroup.id } });
+    const roomNotes = cardContinuation ? "" : autoRecallPrompt(bot, threadId, resolvedLatestImages.text, { conversations: false, userName, audience: { kind: "room", id: readyGroup.id } });
     const roomSpeaker: TurnSpeaker = ctx.roomAccessSpeaker;
     // The person's engine command for this member (shared/harness-commands.ts
     // groupCommandTarget): it reaches the engine verbatim, like in a 1:1.
@@ -320,6 +320,7 @@ export function createBeginRoomMemberOutcome(host: GroupMemberTurnHost) {
 const sendRoomTurn = async (roomTurnAccess: TurnAccess | undefined) => {
       const roomCommand = await roomCommandFor(roomTurnAccess);
       const engineCommand = roomCommand.kind === "engine" ? roomCommand : null;
+      const roomRecalled = [roomNotes, await ctx.commandContext?.(Boolean(engineCommand))].filter(Boolean).join("\n\n");
       const resultRoots = worksInWorkspace || roomGuestConfined || cloudGuestOpened(threadId)
         ? undefined
         : messageFileRootsForThread(readyBot.id, threadId);

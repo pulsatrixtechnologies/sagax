@@ -276,9 +276,9 @@ function copyRegular(source: string, destination: string): { size: number; mode:
   const input = openSync(source, constants.O_RDONLY | constants.O_NOFOLLOW);
   let output: number | undefined;
   try {
-    const before = fstatSync(input);
+    const before = fstatSync(input, { bigint: true });
     if (!before.isFile() || before.size > MAX_WORKSPACE_BACKUP_BYTES) throw new Error("A workspace file is not regular or exceeds the 50 GB backup limit.");
-    const mode = before.mode & 0o100 ? 0o700 : 0o600;
+    const mode = before.mode & 0o100n ? 0o700 : 0o600;
     output = openSync(destination, "wx", mode);
     const chunk = Buffer.allocUnsafe(1024 * 1024);
     const hash = createHash("sha256");
@@ -292,9 +292,9 @@ function copyRegular(source: string, destination: string): { size: number; mode:
       let offset = 0;
       while (offset < count) offset += writeSync(output, chunk, offset, count - offset);
     }
-    const after = fstatSync(input);
-    const current = lstatSync(source);
-    if (size !== before.size || after.mtimeMs !== before.mtimeMs || after.ctimeMs !== before.ctimeMs ||
+    const after = fstatSync(input, { bigint: true });
+    const current = lstatSync(source, { bigint: true });
+    if (BigInt(size) !== before.size || after.mtimeNs !== before.mtimeNs || after.ctimeNs !== before.ctimeNs ||
       current.ino !== before.ino || current.dev !== before.dev || current.isSymbolicLink()) {
       throw new Error("A workspace file changed during backup. Stop its writer and retry.");
     }

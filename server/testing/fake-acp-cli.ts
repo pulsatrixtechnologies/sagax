@@ -681,6 +681,7 @@ if (argv[0] === "models" || argv.includes("--list-models")) {
               providerID: slug.slice(0, slug.indexOf("/")),
               name: slug,
               status: "active",
+              cost: process.env.FAKE_ACP_COSTS ? JSON.parse(process.env.FAKE_ACP_COSTS)[slug] : undefined,
               limit: { context: 200_000 },
               variants: process.env.FAKE_ACP_VERBOSE_VARIANTS
                 ? JSON.parse(process.env.FAKE_ACP_VERBOSE_VARIANTS) : undefined,

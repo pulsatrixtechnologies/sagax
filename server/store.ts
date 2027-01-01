@@ -688,11 +688,7 @@ export class Store {
     // as "every member was deleted".
     boot.botsLoaded = false;
     try {
-      const text = this.botsFile.read();
-      const raw: unknown = JSON.parse(text);
-      if (!Array.isArray(raw)) throw new Error("bots.json must be an array");
-      this.bots = raw;
-      this.botsFile.loaded(text);
+      this.bots = this.botsFile.loadBots();
       boot.botsLoaded = true;
     } catch (error) {
       this.bots = [];

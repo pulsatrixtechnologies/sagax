@@ -249,26 +249,27 @@ describe("a block under the workspace's key that holds rows of two conversations
     // is gone (the workspace's own). Both conversations waited in the next one: tx is of a person whose key is
     // refused on this launch, ty of one whose key is there
     const earlier = [decision("tx", `${MARK}x0`), decision("gone", `${MARK}g0`)].map((row, index) => ({ at: `2026-12-25T11:00:0${index}.000Z`, ...row }));
-    const block = (list: typeof rows) => sealBlock(sealingKey({ owner: WORKSPACE_OWNER })!, logContext(decisions()), list.map((row) => JSON.stringify(row)), list.map(projection));
+    const file = decisionFileFor(DATA_DIR, new Date(rows[0]!.at));
+    const block = (list: typeof rows) => sealBlock(sealingKey({ owner: WORKSPACE_OWNER })!, logContext(file), list.map((row) => JSON.stringify(row)), list.map(projection));
     const waitingOnly = block(earlier);
-    writeFileSync(decisions(), `${[...waitingOnly, ...block(rows)].join("\n")}\n`);
+    writeFileSync(file, `${[...waitingOnly, ...block(rows)].join("\n")}\n`);
     owners = { tx: { owner: P1, confidential: false }, ty: { owner: P2, confidential: false } };
     const first = await runAtRestMigration({ sliceMs: Infinity });
     expect([first.logs, first.locked > 0]).toEqual([1, true]);
-    expect(rowKeys(decisions()).sort()).toEqual(["gone:workspace", "tx:workspace", "tx:workspace", "tx:workspace", "ty:p2"]);
-    expect([opened(decisions()), plainHits()]).toEqual([[...earlier, ...rows], []]);
+    expect(rowKeys(file).sort()).toEqual(["gone:workspace", "tx:workspace", "tx:workspace", "tx:workspace", "ty:p2"]);
+    expect([opened(file), plainHits()]).toEqual([[...earlier, ...rows], []]);
     // the block that only waits is copied as it is
-    expect(physical(decisions()).slice(0, waitingOnly.length)).toEqual(waitingOnly);
+    expect(physical(file).slice(0, waitingOnly.length)).toEqual(waitingOnly);
     // the rows that still wait are left as they are: no rewrite at each look
-    const bytes = readFileSync(decisions());
+    const bytes = readFileSync(file);
     const again = await runAtRestMigration({ sliceMs: Infinity });
-    expect([again.logs, again.locked > 0, readFileSync(decisions()).equals(bytes)]).toEqual([0, true, true]);
+    expect([again.logs, again.locked > 0, readFileSync(file).equals(bytes)]).toEqual([0, true, true]);
     // their key opens: they take it
     refused.delete(P1);
     await unlockContentKeys();
     await runAtRestMigration({ sliceMs: Infinity });
-    expect(rowKeys(decisions()).sort()).toEqual(["gone:workspace", "tx:p1", "tx:p1", "tx:p1", "ty:p2"]);
-    expect([opened(decisions()), plainHits()]).toEqual([[...earlier, ...rows], []]);
+    expect(rowKeys(file).sort()).toEqual(["gone:workspace", "tx:p1", "tx:p1", "tx:p1", "ty:p2"]);
+    expect([opened(file), plainHits()]).toEqual([[...earlier, ...rows], []]);
     const range = { from: new Date("2026-12-25T00:00:00.000Z"), to: new Date("2026-12-26T00:00:00.000Z") };
     expect(readDecisionRange(DATA_DIR, range).map((row) => row.summary).sort()).toEqual([...earlier, ...rows].map((row) => row.summary).sort());
   });

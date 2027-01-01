@@ -372,3 +372,16 @@ it("formats both window timestamp forms in the local time on each side of the DS
   expect(inToronto("2026-03-08T06:59:00Z")).toContain("1 h 59");
   expect(inToronto(Date.parse("2026-03-08T07:01:00Z"))).toContain("3 h 01");
 });
+
+it("shows only current reported credits, including zero, without carrying them over with old windows", () => {
+  const known = new Map<string, KnownRow>();
+  const show = (patch: Partial<PlanProvider>) => render(keepLastFigures({ providers: [row({
+    state: "windows", ok: true, weekly: { ...CLOSED, available: true, usedPercent: 40, remainingPercent: 60 }, ...patch,
+  })] }, known));
+  expect(show({ creditBalance: 12.34567 })).toContain("12.34567");
+  expect(show({})).not.toContain("data-plan-credits");
+  expect(show({ creditBalance: 0 })).toContain("Available credits: 0");
+  expect(show({ state: "error", ok: false })).not.toContain("data-plan-credits");
+  for (const creditBalance of [null, -1, Infinity, NaN]) expect(show({ creditBalance })).not.toContain("data-plan-credits");
+  expect(show({ state: "no-windows", weekly: CLOSED, creditBalance: 7 })).toContain("Available credits: 7");
+});

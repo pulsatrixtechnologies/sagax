@@ -22,6 +22,10 @@ export function threadListState(
   return "idle";
 }
 
+/** Said in place of the title of a conversation that someone who reads this
+ * one cannot open. */
+const TITLE_HIDDEN = "Title not shown here";
+
 export async function handleInternalSessionsRoster(
   deps: InternalSessionsDeps,
   ctx: InternalRouteContext,
@@ -83,11 +87,15 @@ export async function handleInternalSessionsRoster(
       });
     // A confidential thread is listed in itself only: its title is words too.
     const listable = (threadId: string) => Boolean(threadId) && (threadId === fromThreadId || !deps.isConfidentialThread(threadId));
+    const titles = deps.turnAudience?.titles?.(from, fromThreadId) ?? null;
+    const named: string[] = [];
     const push = (bot: InternalSessionsBot, task: InternalSessionsTask, own: boolean) => {
       if (!task.threadId || !listable(task.threadId) || seen.has(task.threadId)) return;
       seen.add(task.threadId);
+      const shown = !titles || titles(task.threadId);
+      if (shown && task.threadId !== fromThreadId) named.push(task.threadId);
       rows.push({
-        threadId: task.threadId, botId: bot.id, botName: bot.name, title: task.title || "Untitled",
+        threadId: task.threadId, botId: bot.id, botName: bot.name, title: shown ? task.title || "Untitled" : TITLE_HIDDEN,
         state: stateOf(bot, task), unread: task.unread === true, openedAt: task.openedBy?.at ?? task.createdAt,
         delegationId: task.openedBy?.delegationId, own,
       });
@@ -110,7 +118,10 @@ export async function handleInternalSessionsRoster(
       }
     }
     rows.sort((a, b) => b.openedAt - a.openedAt);
-    return json(res, 200, { threads: rows.slice(0, 100) });
+    const listed = rows.slice(0, 100);
+    // the titles ride this session now, as the words of a search do
+    deps.noteCarriedThreads(from.id, fromThreadId, named.filter((id) => listed.some((row) => row.threadId === id)));
+    return json(res, 200, { threads: listed });
   }
   // close_thread: a bot tidies a thread it opened (or one of its own)
   // once its result has been read. Closing is the sidebar's idle state
@@ -130,17 +141,19 @@ export async function handleInternalSessionsRoster(
     if (owner.id !== from.id && task.openedBy?.botId !== from.id) {
       return json(res, 403, { error: "that thread is not yours to close — only the bot that opened it, or its own bot, can" });
     }
+    const titles = deps.turnAudience?.titles?.(from, fromThreadId) ?? null;
+    const title = !titles || titles(threadId) ? task.title : TITLE_HIDDEN;
     if (threadId === fromThreadId) return json(res, 400, { error: "you cannot close the thread you are speaking in — finish your turn instead" });
     if (deps.awaitingAnswer(threadId)) {
-      return json(res, 409, { error: `#${task.title} is waiting on the person's answer to its question; it continues once they reply there, so leave it open` });
+      return json(res, 409, { error: `#${title} is waiting on the person's answer to its question; it continues once they reply there, so leave it open` });
     }
     if (deps.threadBusy(owner.id, threadId) || queuedThreadPosition(owner.id, threadId) !== null || deps.activeDirect(threadId)) {
-      return json(res, 409, { error: `#${task.title} is still running — wait for it to finish (list_threads), or the person can stop it from the app` });
+      return json(res, 409, { error: `#${title} is still running — wait for it to finish (list_threads), or the person can stop it from the app` });
     }
     // Closing twice is not an error and leaves no second chip: the
     // thread is already folded away, so there is nothing more to do.
     if (task.closedBy) {
-      return json(res, 200, { closed: true, alreadyClosed: true, threadId, title: task.title, botName: owner.name, closedBy: task.closedBy.name });
+      return json(res, 200, { closed: true, alreadyClosed: true, threadId, title, botName: owner.name, closedBy: task.closedBy.name });
     }
     deps.appendMessage(threadId, {
       role: "bot",
@@ -152,7 +165,7 @@ export async function handleInternalSessionsRoster(
     // The stamp is what the sidebar folds on and what list_threads
     // reports; the chip above is only the transcript's record of it.
     deps.setTaskClosedBy(owner.id, threadId, { botId: from.id, name: from.name, at: Date.now() });
-    return json(res, 200, { closed: true, threadId, title: task.title, botName: owner.name });
+    return json(res, 200, { closed: true, threadId, title, botName: owner.name });
   }
   return PASS;
 }

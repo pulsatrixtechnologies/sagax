@@ -31,7 +31,7 @@ import { teamMemoryWording } from "../memory/team-memory-scope.ts";
 import { recordsForTurnBot, turnIsRecordsOwners } from "../person-memory/turn-records.ts";
 import { handleMemoryRecord } from "./internal-memory-records.ts";
 import { notebook } from "../memory/notebook-wiring.ts";
-import type { MemoryDestination } from "../memory/memory-audience.ts";
+import { withoutWiderAudience, type MemoryDestination } from "../memory/memory-audience.ts";
 import { applyMemoryUpdate } from "../workspace/workspace.ts";
 import { createMemoryWrites, type MemoryWriterDeps } from "./internal-memory-writes.ts";
 
@@ -537,7 +537,11 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
         }
       }
       const result = write(capability, "memory", { botId: sender.id, update: memoryUpdateOf(body), source: deps.memorySource(sender.id, capability.threadId) });
-      return json(res, result.status, result.body);
+      // the older entries it moved to the archive, as this turn may see them
+      const place = deps.notesDestination?.(sender, capability.threadId);
+      const moved = place && place.kind !== "person" && place.sources && Array.isArray(result.body.moved)
+        ? { moved: (result.body.moved as string[]).map((entry) => withoutWiderAudience(entry, place).text).filter(Boolean) } : {};
+      return json(res, result.status, { ...result.body, ...moved });
     }
     if (method === "POST" && path === "/api/internal/memory/log") {
       const body = await readBody();

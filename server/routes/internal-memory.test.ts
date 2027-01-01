@@ -445,6 +445,19 @@ describe("createInternalMemoryRoutes", () => {
     expect(sent[0]?.status).toBe(200);
   });
 
+  it("POST /api/internal/memory says what it archived as the readers of that turn may see it", async () => {
+    const moved = ['- 2026-01-01 · from chat "Salary" · Likes tea', '- 2026-01-02 · from chat "Salary" · readers person · Likes jam'];
+    const answer = async (place?: object) => {
+      const route = createInternalMemoryRoutes(deps({ updateMemory: () => ({ ok: true as const, truncated: false, moved }), notesDestination: () => place as never }));
+      const { sent, run } = call(route, { path: "/api/internal/memory", body: { action: "append", text: "fact", until: "2030-01-01" } });
+      await run();
+      return (sent[0]!.body as { moved: string[] }).moved;
+    };
+    expect(await answer()).toEqual(moved);
+    expect(await answer({ kind: "room", id: "r1" })).toEqual(moved);
+    expect(await answer({ kind: "room", id: "r1", sources: [] })).toEqual(["- 2026-01-01 · Likes tea"]);
+  });
+
   it("POST /api/internal/memory/log happy path", async () => {
     const appendMemoryLog = vi.fn(() => ({ ok: true as const, file: "f", line: "l" }));
     const route = createInternalMemoryRoutes(deps({ appendMemoryLog }));

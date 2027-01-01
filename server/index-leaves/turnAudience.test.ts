@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { PERSONAL_RESULT_WITHHELD } from "./icloudForTurn.ts";
 import { createPrivateRecallFilter } from "./privateRecallFilter.ts";
 import { createCoordinatorValidate } from "./coordinatorValidate.ts";
+import { createDirectContext } from "./directContext.ts";
+import { createLatestCompaction } from "./latestCompaction.ts";
+import { createRuntimeDelegationStatus } from "./runtimeDelegationStatus.ts";
+import { createTeammateReportContext } from "./teammateReportContext.ts";
 import { answerPath, carriedResultProblem, createTurnAudience } from "./turnAudience.ts";
 
 const same = (a?: string, b?: string) => Boolean(a && b && a === b);
@@ -10,7 +14,7 @@ const PEER = { id: "peer", ownerUserId: "ada" };
 /** Ada's bots on an organization server; rooms by who reads them. */
 function world(rooms: Record<string, string[]>, options: { solo?: boolean } = {}) {
   const tasks: Record<string, any> = {};
-  const groups = Object.entries(rooms).map(([id, humanIds]) => ({ id, threadId: id, humanIds, memberIds: ["lead"] as string[] }));
+  const groups = Object.entries(rooms).map(([id, humanIds]) => ({ id, threadId: id, name: id, humanIds, memberIds: ["lead"] as string[] }));
   const bots: Record<string, any> = { peer: PEER, relay: { id: "relay", ownerUserId: "ada" }, lead: { id: "lead", ownerUserId: "ada" }, beas: { id: "beas", ownerUserId: "bea" } };
   const nodes: any[] = [];
   const task = (botId: string, threadId: string, extra: object = {}) => { tasks[threadId] = { botId, threadId, ...extra }; };
@@ -34,6 +38,14 @@ function world(rooms: Record<string, string[]>, options: { solo?: boolean } = {}
       taskByThread: (botId: string, threadId: string) => tasks[threadId]?.botId === botId ? tasks[threadId] : undefined,
       botByThread: (threadId: string) => bots[tasks[threadId]?.botId],
       isConfidentialThread: () => false,
+      noteCarriedThreads: (botId: string, threadId: string, ids: Iterable<string>) => {
+        const found = tasks[threadId];
+        if (found?.botId === botId) found.carriedThreads = [...new Set([...found.carriedThreads ?? [], ...ids])];
+      },
+      setEarlierLeftOut: (_botId: string, threadId: string, leftOut: boolean) => {
+        const { until, threads } = tasks[threadId].carriedEarlier;
+        tasks[threadId].carriedEarlier = { until, threads, ...(leftOut ? { leftOut: true } : {}) };
+      },
     },
     coordinator: {
       node: (id: string) => nodes.find((node) => node.id === id),
@@ -66,7 +78,7 @@ describe("what reaches handed-on work", () => {
     // what everyone there reads, and the work itself, stay
     expect(one.allowed("work", "other")).toBe(true);
     expect(one.allowed("work", "work")).toBe(true);
-    expect(one.audience.notes(PEER, "work")).toEqual({ kind: "room", id: "room" });
+    expect(one.audience.notes(PEER, "work")).toEqual({ kind: "room", id: "room", sources: [] });
     expect(one.audience.dailyLog(PEER, "work")).toBe(false);
   });
 
@@ -113,7 +125,7 @@ describe("what reaches handed-on work", () => {
     const run = world({ room: ["ada", "bea"] });
     run.host.routineRunRoom = (threadId: string) => threadId === "work" ? "room" : null;
     expect(run.allowed("work", "private")).toBe(false);
-    expect(run.audience.notes(PEER, "work")).toEqual({ kind: "room", id: "room" });
+    expect(run.audience.notes(PEER, "work")).toEqual({ kind: "room", id: "room", sources: [] });
   });
 
   it("holds for a conversation opened ahead of its work, and after the work ended", () => {
@@ -137,7 +149,7 @@ describe("what reaches handed-on work", () => {
     expect(answerPath(lost.host, { botId: "peer", threadId: "work" })).toBeUndefined();
     expect(lost.allowed("work", "private")).toBe(false);
     expect(lost.allowed("work", "work")).toBe(true);
-    expect(lost.audience.notes(PEER, "work")).toEqual({ kind: "public" });
+    expect(lost.audience.notes(PEER, "work")).toEqual({ kind: "public", sources: [] });
     const closed = world({ room: ["ada"] });
     closed.handed(["lead", "room"], ["peer", "work"]);
     Object.assign(closed.groups[0]!, { archivedAt: 1 });
@@ -151,7 +163,7 @@ describe("what reaches handed-on work", () => {
     expect(own.allowed("room", "room", lead)).toBe(true);
     expect(own.allowed("room", "other", lead)).toBe(false);
     expect(own.allowed("room", "lead-chat", lead)).toBe(false);
-    expect(own.audience.notes(lead, "room")).toEqual({ kind: "room", id: "room" });
+    expect(own.audience.notes(lead, "room")).toEqual({ kind: "room", id: "room", sources: ['room "other"', 'room "room"'] });
   });
 
   it("on a personal server, keeps what a room opens to its people and nothing else", () => {
@@ -258,5 +270,144 @@ describe("words an engine session or a result already carries", () => {
     expect(validate({ ...work, oneWay: false }, root)).toBe(PERSONAL_RESULT_WITHHELD);
     expect(validate({ ...work, status: "completed" }, root)).toBe(PERSONAL_RESULT_WITHHELD);
     expect(sent.audience.withheld(work.id, root)).toBe(PERSONAL_RESULT_WITHHELD);
+  });
+});
+
+describe("what a conversation is given again", () => {
+  /** Forgets as the store does, at a time of the test. */
+  const forgetsAt = (one: ReturnType<typeof world>, clock: { at: number }) => {
+    one.host.forgotten = 0;
+    one.host.forgetThreadEngineSessions = (_bot: string, threadId: string) => {
+      const found = one.tasks[threadId];
+      one.host.forgotten += 1;
+      if (found.carriedThreads?.length || (found.carriedEarlier && !found.carriedEarlier.leftOut)) {
+        found.carriedEarlier = { until: clock.at, threads: [...new Set([...found.carriedEarlier?.threads ?? [], ...found.carriedThreads ?? []])] };
+      }
+      delete found.carriedThreads;
+    };
+  };
+  const rows = [
+    { id: "ask", at: 1, role: "bot", kind: "text", text: "WORKHERE please", from: { botId: "lead", name: "Lead" }, roomRequest: { id: "n1", phase: "request" } },
+    { id: "said", at: 2, role: "bot", kind: "text", text: "I read PRIVATE-NOTE" },
+    { id: "quote", at: 3, role: "user", kind: "text", text: "go on", replyToId: "said" },
+    { id: "result", at: 4, role: "bot", kind: "activity", roomRequest: { id: "gone", phase: "result" }, tool: { name: "Relay replied", output: "PRIVATE-NOTE" } },
+    { id: "later", at: 30, role: "bot", kind: "text", text: "done since" },
+  ] as any[];
+  const given = (one: ReturnType<typeof world>) => {
+    Object.assign(one.host, { cfg: {}, isContextMessage: () => true, peerReplayText: (_m: any, _n: string, text: string) => text,
+      transcriptText: (m: any, byId: Map<string, any>) => `${m.replyToId && byId.get(m.replyToId) ? `[replying to: ${byId.get(m.replyToId).text}] ` : ""}${m.text ?? ""}`, teammateReportContext: () => "PRIVATE-NOTE" });
+    one.host.store.messagesFor = () => rows;
+    return createDirectContext(() => one.host)(PEER, "work", rows).map((entry: any) => `${entry.id}: ${entry.text}`);
+  };
+
+  it("leaves the bot's own words out while a reader of now cannot open what they drew on, and only then", () => {
+    const one = world({ room: ["ada"] });
+    const clock = { at: 20 };
+    forgetsAt(one, clock);
+    one.handed(["lead", "room"], ["peer", "work"]);
+    one.task("peer", "work", { openedBy: { botId: "lead", kind: "work", threadId: "room" } });
+    one.tasks.work.carriedThreads = ["private"];
+    one.tasks.work.contextSummaries = [{ id: "sum", at: 5, anchorId: "said", summary: "PRIVATE-NOTE", firstKeptId: "", foldedThroughId: "said", tokensBefore: 1 }];
+    const summary = () => createLatestCompaction(() => one.host)(rows, one.tasks.work)?.summary;
+    // the person alone: as it always was
+    one.audience.freshStart(PEER, "work");
+    expect(one.host.forgotten).toBe(0);
+    const whole = given(one);
+    expect(whole).toHaveLength(5);
+    expect(summary()).toBe("PRIVATE-NOTE");
+    one.groups[0]!.humanIds.push("bea");
+    one.audience.freshStart(PEER, "work");
+    expect(one.host.forgotten).toBe(1);
+    expect(given(one)).toEqual(["ask: WORKHERE please", "quote: go on", "later: done since"]);
+    expect(summary()).toBeUndefined();
+    expect(one.audience.withheldUntil(PEER, "work")).toBe(20);
+    // the next turns go on in that session
+    one.audience.freshStart(PEER, "work");
+    expect(one.host.forgotten).toBe(1);
+    // Bea leaves: all of it again, and that session then counts as holding it
+    one.groups[0]!.humanIds.pop();
+    one.audience.freshStart(PEER, "work");
+    expect(given(one)).toEqual(whole);
+    expect(one.audience.withheldUntil(PEER, "work")).toBeUndefined();
+    one.groups[0]!.humanIds.push("bea");
+    clock.at = 40;
+    expect(one.audience.carriesUnshared(PEER, "work")).toBe(true);
+    one.audience.freshStart(PEER, "work");
+    expect(one.host.forgotten).toBe(3);
+    expect(given(one)).toEqual(["ask: WORKHERE please", "quote: go on"]);
+  });
+
+  it("counts what a teammate's result brought into the conversation that handed the work on", () => {
+    const one = world({ room: ["ada"] });
+    const clock = { at: 20 };
+    forgetsAt(one, clock);
+    const [root, relay, peer] = one.handed(["lead", "room"], ["relay", "relayed"], ["peer", "work"]);
+    one.task("relay", "relayed", { openedBy: { botId: "lead", kind: "work", threadId: "room" } });
+    one.tasks.work.carriedThreads = ["private"];
+    Object.assign(peer, { status: "completed", lastProgressAt: 10 });
+    const RELAY = one.host.store.bot("relay");
+    one.audience.freshStart(RELAY, "relayed");
+    expect(one.tasks.relayed.carriedThreads).toEqual(["private"]);
+    expect(one.host.forgotten).toBe(0);
+    Object.assign(relay, { status: "completed", lastProgressAt: 12 });
+    one.groups[0]!.humanIds.push("bea");
+    const next = { ...relay, id: "next", status: "running", createdAt: 15 };
+    one.nodes.push(next);
+    one.audience.freshStart(RELAY, "relayed");
+    expect(one.host.forgotten).toBe(1);
+    expect(one.audience.withheldUntil(RELAY, "relayed")).toBe(20);
+    one.audience.freshStart(RELAY, "relayed");
+    expect(one.host.forgotten).toBe(1);
+    expect(carriedResultProblem(one.host, next, root)).toBeUndefined();
+  });
+
+  it("names a conversation in a note or a list only to those who can open it", () => {
+    const one = world({ room: ["ada", "bea"], other: ["ada", "bea"], hers: ["ada"] });
+    one.handed(["lead", "room"], ["peer", "work"]);
+    for (const group of one.groups) group.memberIds.push("peer");
+    const peer = { ...PEER, tasks: [{ threadId: "private", title: "Salary of Cai" }, { threadId: "work", title: "Work" }] };
+    expect(one.audience.notes(peer, "work")).toEqual({ kind: "room", id: "room", sources: ['chat "Work"', 'room "other"', 'room "room"'] });
+    expect(one.audience.titles(peer, "work")!("private")).toBe(false);
+    expect(one.audience.titles(peer, "room")!("private")).toBe(false);
+    expect(one.audience.titles(peer, "room")!("other")).toBe(true);
+    // nobody else reads: a private hand-off, and a room of the person alone
+    one.task("peer", "own");
+    expect(one.audience.titles(peer, "own")).toBeNull();
+    expect(one.audience.titles(peer, "hers")).toBeNull();
+    expect(one.audience.notes(peer, "hers")).toEqual({ kind: "room", id: "hers" });
+  });
+
+  it("gives a result of before someone joined as its line shows it, and refuses it to a routine that posts there", async () => {
+    const one = world({ room: ["ada"] });
+    const [, work] = one.handed(["lead", "room"], ["peer", "work"]);
+    Object.assign(work, { status: "completed", text: "WORKHERE", result: `${"x".repeat(2_000)} PRIVATE-NOTE` });
+    one.tasks.work.carriedThreads = ["private"];
+    Object.assign(one.host, { roomHandoffProblem: () => undefined, canReachPeer: () => true });
+    const report = createTeammateReportContext(() => one.host);
+    const row = { id: "row", role: "bot", kind: "activity", tool: { name: "peer replied", output: "x".repeat(2_000) } };
+    const before = report(work.id, "lead", row, "room");
+    expect(before).toContain("PRIVATE-NOTE");
+    expect(before).toBe(report(work.id, "lead"));
+    one.groups[0]!.humanIds.push("bea");
+    expect(report(work.id, "lead", row, "room")).not.toContain("PRIVATE-NOTE");
+    expect(report(work.id, "lead", row, "room")).toContain("x".repeat(2_000));
+
+    const run = world({ room: ["ada"] });
+    run.task("lead", "run");
+    run.host.routineRunRoom = (threadId: string) => threadId === "run" ? "room" : null;
+    const [, asked] = run.handed(["lead", "run"], ["peer", "work"]);
+    Object.assign(asked, { status: "completed", result: "PRIVATE-NOTE" });
+    run.tasks.work.carriedThreads = ["private"];
+    run.host.canReachPeer = () => true;
+    const poll = () => createRuntimeDelegationStatus(() => run.host)(asked.id, run.host.store.bot("lead"), "run", 0);
+    expect(await poll()).toEqual([200, { status: "done", toBotName: "Teammate", result: "PRIVATE-NOTE" }]);
+    run.groups[0]!.humanIds.push("bea");
+    expect(await poll()).toEqual([403, { error: `Result withheld: ${PERSONAL_RESULT_WITHHELD}` }]);
+  });
+
+  it("treats a deleted conversation as one nobody else opens", () => {
+    const one = world({ room: ["ada", "bea"] }, { solo: true });
+    one.handed(["lead", "room"], ["peer", "work"]);
+    expect(one.allowed("work", "deleted")).toBe(false);
   });
 });

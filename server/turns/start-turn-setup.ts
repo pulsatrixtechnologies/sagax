@@ -97,10 +97,9 @@ export function createSetupStartTurn(host: StartTurnHost) {
     // session (compaction, the reuse of the idle process, the resume cursor)
     if (store.taskByThread(state.bot.id, state.threadId)?.forgetSessionsAtNextTurn) {
       forgetThreadEngineSessions(state.bot.id, state.threadId, "carried a thread made confidential");
-    } else {
-      // someone joined a room this answer goes back to since that session began
-      turnAudience?.freshStart(state.bot, state.threadId);
     }
+    // someone joined a room this answer goes back to since that session began
+    turnAudience?.freshStart(state.bot, state.threadId);
     // #3679: the checks, the message's admission and the claim close their
     // own part, so compact names only the fold check
     if (!state.warmOnly) turnTrace(state.threadId, "admitted");

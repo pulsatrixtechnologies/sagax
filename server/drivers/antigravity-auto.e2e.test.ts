@@ -15,7 +15,7 @@ it.each([
   ["room", undefined, "auto"],
   ["routine", undefined, "auto"],
   ["live", undefined, "reject"],
-  ["reviewer", "deny", "reject"],
+  ["reviewer", undefined, "allow-once"],
   ["withdraw", "deny", "reject"],
   ["ask", "deny", "reject"],
   ["ask", "allow", "allow-once"],
@@ -78,14 +78,14 @@ it.each([
       await expect.poll(() => existsSync(prompts) && readFileSync(prompts, "utf8").trim().split("\n").length, { timeout: 15000 }).toBe(n);
       expect(JSON.parse(readFileSync(prompts, "utf8").trim().split("\n").at(-1)!).mode).toBe(mode);
     };
-    const respond = async (choice: string) => {
+    const respond = async (choice: string, rule?: "allow") => {
       let requestId: string | undefined;
       await expect.poll(async () => {
         const { messages } = await api(`/api/threads/${threadId}/messages?limit=200`);
         requestId = messages.find((m: any) => m.card?.requestType === "permission" && !m.card.answered)?.card.requestId;
         return requestId;
       }, { timeout: 10000 }).toBeTruthy();
-      await api(`/api/threads/${threadId}/respond`, { requestId, behavior: choice });
+      await api(`/api/threads/${threadId}/respond`, { requestId, behavior: choice, rule });
     };
     const idle = async () => {
       await expect.poll(async () => (await api("/api/bots")).bots.find((b: any) => b.id === bot.id)?.busy, { timeout: 10000 }).toBe(false);
@@ -100,7 +100,8 @@ it.each([
     const legacy = await api(path, { approvalMode: "auto" }, "PATCH");
     expect(legacy.bot.approvalMode).toBe("ask");
     await send(1, "default");
-    if (behavior !== "deny") await respond("deny");
+    if (behavior === "reviewer") await respond("allow", "allow");
+    else if (behavior !== "deny") await respond("deny");
     await idle();
     const updated = await api(path, { approvalMode: "auto", chooseAntigravityAuto: true }, "PATCH");
     expect(updated.bot).toMatchObject({ approvalMode: "auto", antigravityAuto: "selected" });

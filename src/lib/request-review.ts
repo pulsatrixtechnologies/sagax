@@ -7,7 +7,7 @@
 // The card's text and its answers are drawn side by side by six hosts (the
 // chat, the pinned card, the reminder, the task sheet, the inbox), so what
 // was seen is kept here, by the card's print, while its text is drawn.
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useRef, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from "react";
 import type { Message } from "@/state/store";
 import { routineReviewPrint } from "../../shared/routine-request";
 
@@ -744,20 +744,39 @@ export function answerWhenCounted(message: Pick<Message, "id" | "card">, yes: bo
 export interface RequestReview extends Review {
   setOpen: (open: boolean) => void;
   /** The one button in Confirm's place: opens the text, then moves it on. */
-  advance: () => void;
+  advance: (event?: MouseEvent) => void;
+  keyDown: (event: ReactKeyboardEvent) => void;
+  confirm: (event: MouseEvent) => boolean;
 }
 
 /** The review of one card, or undefined when it needs none. */
 export function useRequestReview(print: string | undefined): RequestReview | undefined {
+  const last = useRef<{ print: string; x: number; y: number; at: number } | null>(null);
   const read = useCallback(() => (print ? reviews.get(print) ?? CLOSED : CLOSED), [print]);
   const state = useSyncExternalStore(subscribe, read, read);
   return useMemo(() => {
     if (!print) return undefined;
+    const remember = (event?: MouseEvent) => {
+      last.current = event?.detail ? { print, x: event.clientX, y: event.clientY, at: event.timeStamp } : null;
+    };
     const setOpen = (open: boolean) => set(print, { open, seen: (reviews.get(print) ?? CLOSED).seen });
     return {
       ...state,
       setOpen,
-      advance: () => {
+      // Continue and Confirm share a button. Repetition must not carry
+      // the previous action across that change of meaning.
+      keyDown(event: ReactKeyboardEvent) {
+        if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+      },
+      confirm(event: MouseEvent) {
+        const previous = last.current;
+        if (!previous || previous.print !== print || !event.detail || event.timeStamp - previous.at > 500
+          || Math.hypot(event.clientX - previous.x, event.clientY - previous.y) > 8) return true;
+        remember(event);
+        return false;
+      },
+      advance: (event?: MouseEvent) => {
+        remember(event);
         if (!state.open) return setOpen(true);
         for (const text of texts.get(print) ?? []) {
           readOn(text);

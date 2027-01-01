@@ -270,9 +270,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   const skipRequest = () => dispatch({ type: "skipCard", threadId: askedIn, requestId, tool: true });
   const skip = seconds !== 0 && !message.card?.adminApproval && (
     <div inert={!canAnswer} className={cn("flex shrink-0", !canAnswer && "invisible")}>
-      {conversationLine
-        ? <button type="button" className="rounded-lg px-2 text-xs text-ink-secondary hover:bg-raised-hover" onClick={skipRequest}>{t("waitingCard.skipAria")}</button>
-        : <CardCloseButton label={t("waitingCard.skipAria")} onClick={skipRequest} />}
+      <CardCloseButton label={t("waitingCard.skipAria")} onClick={skipRequest} />
     </div>
   );
   const controls = fold ? <>

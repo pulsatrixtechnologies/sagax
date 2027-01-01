@@ -62,9 +62,10 @@ function usePressedHere(scrollRef: RefObject<HTMLElement | null>) {
 /** How many rows an older page put before the ones held at the last render. */
 function usePrepended(key: string, messages: readonly { id: string }[]): number {
   const first = messages[0]?.id;
-  const seen = useRef({ key, first });
-  const { key: seenKey, first: seenFirst } = seen.current;
-  seen.current = { key, first };
+  // State, not a ref: a render React drops must not count the page as seen.
+  const [seen, setSeen] = useState({ key, first });
+  const { key: seenKey, first: seenFirst } = seen;
+  if (seenKey !== key || seenFirst !== first) setSeen({ key, first });
   if (seenKey !== key || seenFirst === undefined || seenFirst === first) return 0;
   return Math.max(0, messages.findIndex(row => row.id === seenFirst));
 }

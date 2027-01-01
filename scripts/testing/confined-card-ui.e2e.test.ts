@@ -122,6 +122,18 @@ suite("the card of a message an email's turn asks to send", () => {
     }
   }, 120_000);
 
+  it("keeps the sheet skip control compact on a phone (#11721)", async () => {
+    const page = await open("grok", 390, 844);
+    try {
+      await page.locator(ROW).click();
+      const skip = page.locator(SHEET).getByRole("button", { name: "Skip this without answering" });
+      await skip.waitFor();
+      expect((await skip.boundingBox())!.width).toBeLessThanOrEqual(48);
+    } finally {
+      await page.close();
+    }
+  }, 120_000);
+
   it.each([[1440, 900], [390, 844]])("keeps the keyboard in the sheet of the row, from its message to its answers, and gives it back: grok %ix%i", async (width, height) => {
     const page = await open("grok", width, height);
     try {
@@ -132,8 +144,7 @@ suite("the card of a message an email's turn asks to send", () => {
       const answers = await page.locator(`${SHEET} [data-approval-buttons] button`).count();
       for (let press = 0; ; press += 1) {
         await page.waitForTimeout(150);
-        // the sheet stays on the first line of the message it opened: the control under its last line comes in view with the next key
-        expect(await focus(page, SHEET), `after ${press} Tab`).toEqual({ inCard: true, seen: press > 0 ? true : expect.any(Boolean) });
+        expect(await focus(page, SHEET), `after ${press} Tab`).toEqual({ inCard: true, seen: true });
         if (await page.evaluate(() => document.activeElement!.matches("[data-decision=allow]"))) break;
         expect(press).toBeLessThan(answers + 6);
         await page.keyboard.press("Tab");

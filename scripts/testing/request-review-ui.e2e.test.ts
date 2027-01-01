@@ -165,6 +165,55 @@ suite("a request read over the composer", () => {
   };
 
   const layouts = ["sagax", "grok", "claude", "dots"];
+  const answers = (page: Page) => page.evaluate(() => (window as { __answers?: { behavior: string }[] }).__answers ?? []);
+
+  it("a burst of clicks in one place cannot turn reading into consent (#11721)", async () => {
+    const page = await open("sagax", 390, 600);
+    try {
+      const button = page.locator(`${CARD} [data-decision=review]`);
+      const box = (await button.boundingBox())!;
+      for (let i = 0; i < 14; i++) {
+        await page.mouse.click(box.x + box.width - 16, box.y + box.height / 2);
+        await page.waitForTimeout(80);
+      }
+      expect(await answers(page)).toEqual([]);
+      const allow = page.locator(`${CARD} [data-decision=allow]`);
+      await allow.waitFor({ timeout: 3000 });
+      await page.waitForTimeout(550);
+      await allow.click();
+      await expect.poll(() => answers(page)).toMatchObject([{ behavior: "allow" }]);
+    } finally {
+      await page.close();
+    }
+  }, 120_000);
+
+  for (const layout of layouts) {
+    for (const where of [CARD, inThread(layout)]) {
+      it(`held Enter never confirms, separate presses still work (#11721) ${layout} ${where}`, async () => {
+        const page = await open(layout, 390, 600, "long", undefined, where);
+        try {
+          const review = page.locator(`${where} [data-decision=review]`);
+          await review.focus();
+          for (let n = 0; n < 12; n++) {
+            await page.keyboard.down("Enter");
+            await page.waitForTimeout(90);
+          }
+          await page.keyboard.up("Enter");
+          expect(await answers(page)).toEqual([]);
+          // The same focused button changes from Continue to Confirm between
+          // frames. Separate presses must send exactly one decision.
+          for (let n = 0; n < 12 && !(await answers(page)).length; n++) {
+            await page.keyboard.press("Enter");
+            await page.waitForTimeout(160);
+          }
+          await expect.poll(() => answers(page)).toMatchObject([{ behavior: "allow" }]);
+        } finally {
+          await page.close();
+        }
+      }, 120_000);
+    }
+  }
+
   // [width, height, presses at most for a long request (24 steps)]
   for (const [width, height, most] of [[1280, 800, 3], [390, 844, 5], [390, 600, 6], [1280, 480, 4], [390, 480, 10]] as const) {
     for (const layout of layouts) {

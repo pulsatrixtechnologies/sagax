@@ -383,7 +383,7 @@ function icsTime(ms: number): string {
   return new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 }
 
-function xmlUnescape(text: string): string {
+export function xmlUnescape(text: string): string {
   return text
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
     .replace(/&#(\d+);/g, (_m, code: string) => String.fromCodePoint(Number(code)))
@@ -415,6 +415,20 @@ export function caldavComplete(xml: string): boolean {
   return /<(?:\/(?:[\w.-]+:)?multistatus\s*|(?:[\w.-]+:)?multistatus\b[^>]*\/)>\s*$/.test(outline)
     && entries.every((entry) => entry.split("<data-read/>").length === 2)
     && Array.from(outline.matchAll(/<(?:[\w.-]+:)?status\b[^>]*>([^<]*)/g)).every((status) => /^\s*HTTP\/\S+\s+2\d\d\b/.test(status[1]!));
+}
+
+export async function readCaldav(http: PollerHttp, url: string, authorization: string, from: number, to: number) {
+  const response = await http({
+    url,
+    method: "REPORT",
+    headers: { authorization, depth: "1", "content-type": "application/xml; charset=utf-8" },
+    body: caldavQuery(from, to),
+  });
+  if (response.status === 401 || response.status === 403) throw new PollerError("sign-in-refused");
+  if (response.status !== 207 && (response.status < 200 || response.status >= 300)) throw new PollerError("http-status");
+  const text = caldavCalendarData(response.text);
+  const complete = response.status === 207 && caldavComplete(response.text);
+  return { text, complete };
 }
 
 export function calendarEvent(instance: ReturnType<typeof instancesBetween>[number]): NormalizedTriggerEvent {
@@ -554,16 +568,7 @@ export class TriggerPollers {
       complete = response.status === 200;
     } else {
       if (!credential?.password || !poller.url || !poller.username) throw new PollerError("no-credentials");
-      const response = await this.http({
-        url: poller.url,
-        method: "REPORT",
-        headers: { authorization: `Basic ${Buffer.from(`${poller.username}:${credential.password}`, "utf8").toString("base64")}`, depth: "1", "content-type": "application/xml; charset=utf-8" },
-        body: caldavQuery(from, to),
-      });
-      if (response.status === 401 || response.status === 403) throw new PollerError("sign-in-refused");
-      if (response.status !== 207 && (response.status < 200 || response.status >= 300)) throw new PollerError("http-status");
-      text = caldavCalendarData(response.text);
-      complete = response.status === 207 && caldavComplete(response.text);
+      return readCaldav(this.http, poller.url, `Basic ${Buffer.from(`${poller.username}:${credential.password}`, "utf8").toString("base64")}`, from, to);
     }
     if (!/BEGIN:VCALENDAR|BEGIN:VEVENT/i.test(text) && poller.kind === "ics") throw new PollerError("protocol");
     return { text, complete };

@@ -1622,6 +1622,9 @@ async function runFakeMcpCalls(calls: FakeMcpCall[], configPath: string | null):
         results.push({ server: name, tool: call.tool, listed: tools.includes(call.tool), ok, text });
         mcpRows.push({ name: `mcp__${name}__${call.tool}`, input: call.arguments, ok, text });
         notes.push(`mcp:${call.tool}:${ok ? "ok" : "error"}`);
+        // FAKE_CLAUDE_MCP_SAY: what matches it in a tool's answer is said in the reply
+        const said = process.env.FAKE_CLAUDE_MCP_SAY && ok ? new RegExp(process.env.FAKE_CLAUDE_MCP_SAY).exec(text)?.[0] : undefined;
+        if (said) notes.push(said);
       } finally {
         session.close();
       }

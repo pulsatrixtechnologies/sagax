@@ -45,6 +45,11 @@ export class UnreadWords {
     return [...this.turns.get(threadId)?.carried ?? []];
   }
 
+  /** The running turn's words went to its engine. */
+  dispatched(threadId: string): boolean {
+    return this.turns.get(threadId)?.dispatched === true;
+  }
+
   /** The turn has the thread. `own`: the stored messages it was started for. */
   begin(threadId: string, claimId: string, instanceId: string, own: string[]): void {
     this.onBegin?.(threadId, own);

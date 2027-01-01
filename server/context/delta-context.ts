@@ -423,7 +423,8 @@ export class Handoffs {
 
   /** The person pressed Stop: what they sent into this turn is withdrawn. */
   stoppedByPerson(threadId: string): void {
-    const ids = [...this.unread.of(threadId).keys(), ...this.unread.running(threadId)];
+    // Only words no engine was given. A reply stopped midway keeps its question.
+    const ids = this.unread.dispatched(threadId) ? [] : [...this.unread.of(threadId).keys(), ...this.unread.running(threadId)];
     this.unread.stoppedByPerson(threadId);
     const pending = this.pending.get(threadId);
     if (pending) pending.stopped = true;

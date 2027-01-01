@@ -2435,8 +2435,13 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       if (!children.length) break;
       cur = children.reduce((a, b) => (b.at >= a.at ? b : a)).id;
     }
+    const was = new Set(this.activePath(threadId).map((m) => m.id));
     mdb.setActiveLeaf(threadId, cur); // #10558: durable before shown, like appendMessage.
     t.activeLeafId = cur;
+    // Going back to a version that was stopped brings its words back.
+    const stopped = this.botByThread(threadId)?.tasks?.find((task) => task.threadId === threadId)?.withdrawnIds;
+    const shown = new Set(stopped && this.activePath(threadId).map((m) => m.id));
+    if (stopped?.some((id) => shown.has(id) && !was.has(id))) this.setWithdrawnIds(threadId, stopped.filter((id) => was.has(id) || !shown.has(id)));
     this.emit({ type: "thread", threadId, activeLeafId: cur });
     return cur;
   }

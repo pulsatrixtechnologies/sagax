@@ -986,6 +986,22 @@ describe("transcript viewport", () => {
     expect(dispatched).toHaveLength(2);
   });
 
+  it("keeps the rows on screen when a page nobody scrolled for arrives (#11561)", () => {
+    const view = mount({ messages: rows(150, 300), hasMore: true });
+    view.act(() => press("PageUp"));
+    const shown = () => view.current.windowedMessages.map(row => row.id);
+    const before = shown();
+    view.rerender({ messages: rows(300, 150) });
+    expect(shown()).toEqual(before);
+    // landed on a result: a page still on its way leaves it in the window
+    store.state.focusMessage = { threadId: "thread", messageId: "m160", matchText: "Amber", nonce: 1, consumed: false };
+    view.rerender({});
+    const landed = shown();
+    expect(landed).toContain("m160");
+    view.rerender({ messages: rows(450) });
+    expect(shown()).toEqual(landed);
+  });
+
   it("opens a bounded window around a search result and pages forward from it", () => {
     store.state.focusMessage = { threadId: "thread", messageId: "m10", nonce: 1, consumed: false };
     const view = mount({ messages: rows(300) });

@@ -59,6 +59,16 @@ function usePressedHere(scrollRef: RefObject<HTMLElement | null>) {
   return pressedHereRef;
 }
 
+/** How many rows an older page put before the ones held at the last render. */
+function usePrepended(key: string, messages: readonly { id: string }[]): number {
+  const first = messages[0]?.id;
+  const seen = useRef({ key, first });
+  const { key: seenKey, first: seenFirst } = seen.current;
+  seen.current = { key, first };
+  if (seenKey !== key || seenFirst === undefined || seenFirst === first) return 0;
+  return Math.max(0, messages.findIndex(row => row.id === seenFirst));
+}
+
 function useSearchPaging(
   focusMessage: AppState["focusMessage"],
   messages: readonly { id: string }[],
@@ -178,13 +188,19 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     end: null,
   }));
   const switched = transcriptWindow.key !== transcriptKey;
+  const preExpandHeight = useRef<{ key: string; height: number } | null>(null);
+  // An older page moves every index. The window stays on its rows, and only
+  // opens at the front when the reader asked for the page.
+  const prepended = usePrepended(transcriptKey, messages);
+  const heldStart = transcriptWindow.start + (preExpandHeight.current?.key === transcriptKey ? 0 : prepended);
   const nextStart = switched
     ? tailStart
     : follow && transcriptWindow.end === null
-      ? followWindowStart(messages, transcriptWindow.start)
-      : transcriptWindow.start;
-  if (switched || nextStart !== transcriptWindow.start) {
-    setTranscriptWindow({ key: transcriptKey, start: nextStart, end: null });
+      ? followWindowStart(messages, heldStart)
+      : heldStart;
+  const nextEnd = switched || transcriptWindow.end === null ? null : transcriptWindow.end + prepended;
+  if (switched || nextStart !== transcriptWindow.start || nextEnd !== transcriptWindow.end) {
+    setTranscriptWindow({ key: transcriptKey, start: nextStart, end: nextEnd, jumpNonce: switched ? undefined : transcriptWindow.jumpNonce });
   }
   const {
     visible: fullWindow,
@@ -316,7 +332,6 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   // is disabled on this container). The capture belongs to the thread it was
   // taken in, and transcriptKey is a dependency so a switch drops a capture
   // from the thread being left instead of shifting the new one.
-  const preExpandHeight = useRef<{ key: string; height: number } | null>(null);
   const expandingRef = useRef(false);
 
   const holdRowForPrepend = () => {

@@ -214,7 +214,7 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
         </>
       )}
       {tipFor && tipAt && typeof document !== "undefined" && createPortal(
-        <div id={tipId} role="tooltip" data-mode-tooltip={tipFor}
+        <div key={`${tipFor}:${tipAt.side}:${tipAt.x}:${tipAt.top}`} id={tipId} role="tooltip" data-mode-tooltip={tipFor}
           ref={(tip) => {
             const row = rootRef.current?.querySelector<HTMLElement>(`[data-mode-row="${tipFor}"]`);
             if (!tip || !row || tip.getBoundingClientRect().left >= 0) return;

@@ -107,6 +107,22 @@ it("the turn that waited goes on before the next in line when its answer comes",
   (await next.done)?.();
 });
 
+it("a polling wait lets on the work its awaited turn handed further", async () => {
+  const { host, enter } = server(1);
+  const caller = await enter("caller").done;
+  const wait = awaitedTurn(host.store, "t-caller", "t-part");
+  const polling = wait.pause(200);
+  const part = await enter("part").done;
+  const further = enter("further");
+  part?.(); // ended, and handed its work on: the next look finds no answer
+  await polling;
+  expect(further.granted).not.toHaveBeenCalled();
+  const again = wait.pause(400);
+  (await further.done)?.();
+  await again;
+  caller?.();
+});
+
 it("an answer carried to another engine gives the caller's place to that turn", async () => {
   const { host, enter } = server(1);
   const caller = await enter("caller").done;

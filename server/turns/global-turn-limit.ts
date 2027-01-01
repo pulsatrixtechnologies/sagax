@@ -123,6 +123,8 @@ export function awaitedTurn(store: object, callerThreadId: string | undefined, t
     begin,
     /** One sleep of a polling call; what the wait saw is kept for the next. */
     async pause(ms: number) {
+      // Still no answer after the last sleep: the awaited work goes on elsewhere.
+      wait.returned = false;
       const end = begin();
       try { await new Promise<void>(resolve => setTimeout(resolve, ms)); } finally { end(); }
     },

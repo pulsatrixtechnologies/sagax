@@ -82,6 +82,7 @@
   "settings.noMatch": "“{query}” से कुछ मेल नहीं खाता",
   "settings.section.general": "सामान्य",
   "usage.limits.credits": "उपलब्ध क्रेडिट",
+  "usage.limits.creditsLine": "उपलब्ध क्रेडिट: {amount}",
   "usage.limits.title": "मेरी योजनाएँ",
   "usage.limits.showAll": "सभी {count} खाते देखें",
   "usage.limits.showFirst": "केवल पहला खाता देखें",

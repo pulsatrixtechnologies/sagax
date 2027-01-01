@@ -48,4 +48,12 @@ final class RepairScreensUITests: XCTestCase {
             XCTAssertTrue(alert.waitForNonExistence(timeout: 15))
         }
     }
+
+    @MainActor
+    func testSearchKeepsTypedMarks() {
+        play("search") { app, name in
+            XCTAssertTrue(app.staticTexts["2*3*4 et __init__"].waitForExistence(timeout: 30))
+            capture(name)
+        }
+    }
 }

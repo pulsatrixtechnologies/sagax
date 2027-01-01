@@ -21,6 +21,12 @@ struct RepairPreview: View {
                 Text("Account")
                     .onAppear { notice = .cleanupPending {} }
                     .alert(item: $notice) { $0.alert }
+            case "search":
+                if let hit = Self.hit {
+                    SearchResultRow(entry: .message(hit), query: "__init__",
+                                    metrics: SearchSheetMetrics(width: 402, mode: .search),
+                                    typeScale: 1, large: false)
+                }
             default:
                 EmptyView()
             }
@@ -28,6 +34,16 @@ struct RepairPreview: View {
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(uiColor: .systemBackground))
+    }
+}
+
+private extension RepairPreview {
+    static var hit: SearchHit? {
+        let json = #"""
+        {"threadId":"demo","messageId":"sample","at":1791000000000,"role":"user","kind":"text",
+         "snippet":"2*3*4 et __init__","matchStart":9,"matchLength":8,"name":"Scout","onActivePath":true}
+        """#
+        return try? JSONDecoder().decode(SearchHit.self, from: Data(json.utf8))
     }
 }
 #endif

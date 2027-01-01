@@ -130,8 +130,8 @@ export interface InterfaceLayout {
   quickEntry?: true;
   /** Conversation questions use the bubble measure and fold to the answer. */
   questionBubble?: true;
-  /** The desktop keyboard chords: Sagax's own, the list Grok Bot publishes (#8697), or the one published for the app that hosts the Dots conversation (#8717); src/lib/layout-chords.ts. */
-  chords: "sagax" | "grok" | "dots";
+  /** The desktop keyboard chords: Sagax's own, Claude's conversations, the list Grok Bot publishes (#8697), or the one published for the app that hosts the Dots conversation (#8717); src/lib/layout-chords.ts. */
+  chords: InterfaceLayoutId;
 }
 
 const SAGAX: InterfaceLayout = {
@@ -161,6 +161,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
   claude: {
     ...SAGAX,
     id: "claude",
+    chords: "claude",
     jumpToLatest: "round",
     runEnd: "hover",
     quickEntry: true,

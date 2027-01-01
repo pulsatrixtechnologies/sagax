@@ -181,13 +181,18 @@ describe("KeyboardShortcutsModal", () => {
       expect(grok(false).slice(grok(false).indexOf('data-shortcut="conversation-details"')).split("</li>")[0]).not.toContain("data-shortcut-or");
     });
 
-    it("keeps Sagax's own sheet in the Claude layout: its keys, and no second chord", () => {
+    it("names the Claude conversation keys and keeps unrelated keys", () => {
       const own = render();
       // #8717: dots shows its own list now (the block below), so it left this loop
       for (const layout of ["claude"] as const) {
         fixture.layout = layout;
         try {
-          expect(render(), layout).toBe(own);
+          const html = render();
+          expect(html).toContain("New conversation");
+          expect(html).toContain("Go to conversation");
+          expect(html).toContain("Previous / next conversation");
+          expect(keys(html, "cycle-conversations")).toEqual(["Ctrl", "Tab", "Ctrl", "Shift", "Tab"]);
+          expect(keys(html, "visit-history")).toEqual(keys(own, "visit-history"));
         } finally {
           fixture.layout = "sagax";
         }

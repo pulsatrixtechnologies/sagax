@@ -70,8 +70,13 @@ afterEach(async () => {
 });
 
 describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok"))("the shell's keys in the %s layout", (layout) => {
-  it("goes to the next and the previous bot with Cmd+Shift+] and Cmd+Shift+[, around the ends", async () => {
+  it("wraps between bots except when the layout navigates conversations", async () => {
     await mount(layout);
+    if (layout === "claude") {
+      for (const key of ["[", "]"]) expect(await press(key, { metaKey: true, shiftKey: true })).toBe(false);
+      expect(state.selectedId).toBe("atlas");
+      return;
+    }
     expect(await press("]", { metaKey: true, shiftKey: true })).toBe(true);
     expect(state.selectedId).toBe("nova");
     await press("[", { metaKey: true, shiftKey: true });
@@ -241,4 +246,31 @@ it("starts a conversation with the current bot instead of showing the picker in 
   expect(await press("n", { metaKey: true })).toBe(true);
   expect(container.querySelector("[data-compose]")).toBeNull();
   expect(dispatched).toHaveBeenCalledWith({ type: "newTask", botId: "atlas" });
+});
+
+it("walks conversation rows in order with digits, brackets and Control+Tab in Claude", async () => {
+  await mount("claude");
+  const list = document.createElement("section");
+  list.dataset.recentThreads = "";
+  container.append(list);
+  const select = vi.fn();
+  for (const id of ["first", "second", "third"]) {
+    const row = document.createElement("button");
+    row.dataset.sidebarThreadRow = id;
+    row.onclick = () => {
+      list.querySelector("[aria-current]")?.removeAttribute("aria-current");
+      row.setAttribute("aria-current", "page");
+      select(id);
+    };
+    list.append(row);
+  }
+  await press("2", { metaKey: true });
+  expect(select).toHaveBeenLastCalledWith("second");
+  await press("]", { metaKey: true, shiftKey: true });
+  expect(select).toHaveBeenLastCalledWith("third");
+  await press("Tab", { ctrlKey: true });
+  expect(select).toHaveBeenLastCalledWith("first");
+  await press("{", { ctrlKey: true, shiftKey: true, code: "BracketLeft" });
+  expect(select).toHaveBeenLastCalledWith("third");
+  expect(state.selectedId).toBe("atlas");
 });

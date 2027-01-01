@@ -24,6 +24,32 @@ import { botShowsUnread } from "@/lib/bot-unread";
 import { navigate } from "@/lib/view-transitions";
 import { useLayoutChords } from "./useLayoutChords";
 
+/** Reuse the displayed order and each row's own handling of bots, rooms
+ * and routine runs. Missing or folded rows never redirect a key to a bot. */
+function selectRecent(event: KeyboardEvent, closeDrawer: () => void): boolean {
+  const { key, code, shiftKey, ctrlKey, metaKey, altKey } = event;
+  if (altKey || ctrlKey === metaKey) return false;
+  const index = !shiftKey && /^[1-9]$/.test(key) ? Number(key) - 1 : -1;
+  const delta = ctrlKey && key === "Tab" ? (shiftKey ? -1 : 1)
+    : !shiftKey ? 0
+    : key === "[" || code === "BracketLeft" ? -1
+    : key === "]" || code === "BracketRight" ? 1 : 0;
+  if (index < 0 && !delta) return false;
+  if (document.querySelector(MODAL)) return true;
+  const rows = Array.from(document.querySelectorAll<HTMLButtonElement>(
+    "[data-recent-threads] button[data-sidebar-thread-row]:not(:disabled)",
+  )).filter(row => !row.closest("[inert], [hidden]"));
+  const current = rows.findIndex(row => row.getAttribute("aria-current") === "page");
+  const start = current < 0 && delta < 0 ? 0 : current;
+  const target = rows[index >= 0 ? index : (start + delta + rows.length) % rows.length];
+  if (target) {
+    event.preventDefault();
+    target.click();
+    closeDrawer();
+  }
+  return true;
+}
+
 /** Drawer, compose, calendar, panel and keyboard navigation for Shell. */
 export function useShellNavigation() {
   const dispatch = useStoreDispatch();
@@ -226,6 +252,7 @@ export function useShellNavigation() {
 
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
+      if (!composeOpen && interfaceLayoutChoice.get() === "claude" && selectRecent(e, () => setDrawerOpen(false))) return;
       const bots = getState().bots.filter((b) => !b.hidden);
       if (e.key === "n" && !e.shiftKey) {
         e.preventDefault();

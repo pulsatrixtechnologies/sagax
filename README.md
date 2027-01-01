@@ -94,14 +94,15 @@
 
 ## What is on the roadmap?
 
-The latest stable release is [0.8.220](docs/releases/0.8.220.md). It syncs
-your pages with a GitHub repository of your choice, removes hesitations from
-dictation and reworks projects and achievements.
-[0.8.219](docs/releases/0.8.219.md) is a fix release for the server: a server
-that holds many conversations no longer stays silent for minutes after a start.
+The latest stable release is [0.8.221](docs/releases/0.8.221.md). It repairs
+two defects delivered in 0.8.220, in rooms with several bots and after a Stop,
+and carries the changes merged since.
+[0.8.220](docs/releases/0.8.220.md) syncs your pages with a GitHub repository
+of your choice, removes hesitations from dictation and reworks projects and
+achievements.
 
 **[Waiting for the next app build](ROADMAP.md#shipping-now).** No new iPhone,
-iPad or Apple Watch build comes with 0.8.219 or 0.8.220. The Duet layout on
+iPad or Apple Watch build comes with 0.8.220 or 0.8.221. The Duet layout on
 iPhone, remote control from iPhone and iPad and the pinned comparison widget
 arrive with a later build.
 

@@ -12,7 +12,7 @@ import { createGuardRoomMemberDispatch, createBeginRoomMemberOutcome } from "./g
 import { createSettleRoomMemberTurn } from "./group-member-turn-launch-after.ts";
 import { finishedWithoutSummaryLine, ROOM_SUMMARY_REASK, roomTurnReply } from "../room-reply.ts";
 import { DEFAULT_ROOM_AUTOMATIC_REPLIES } from "../../shared/room-reply-limit.ts";
-import { noteGroupTurn, takeRoomReply, turnsSince } from "../room-round-turns.ts";
+import { noteGroupTurn, roomReplyBudget, turnsSince } from "../room-round-turns.ts";
 import { START_WARM_MS, START_WARM_WAIT_PERSON_MS } from "../sandbox/sandbox-stdio-mcp.ts";
 import { stdioMcpWarmUnattended } from "../sandbox/stdio-mcp-warm-unattended.ts";
 import { chainedMentionResponders } from "./room-mention-chain.ts";
@@ -34,6 +34,7 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
   const { finishCatch, finishFinally, bindRoomLease } = createFinishGroupMemberTurn(host);
 
   return async function launchGroupMemberTurn(ctx: GroupMemberTurnCtx): Promise<boolean> {
+    const budget = roomReplyBudget(ctx.spoken, host.cfg.rooms?.automaticReplies ?? DEFAULT_ROOM_AUTOMATIC_REPLIES);
     ctx.retainRoomVmLease = false;
     ctx.roomSpeaker = undefined;
     ctx.providerDispatched = false;
@@ -335,24 +336,21 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
     for (const next of chainedMentionResponders(replyText, members, bot, roomResponders)) {
       if (isCancelled?.()) return false;
       if (spokeBeforeReply.has(next.id) ? answeredSince(next.id) > 0 || !named.has(next.id) : spoken.has(next.id)) continue;
-      if (operation) {
-        // a summoned teammate busy elsewhere is woken later, exactly like a
-        // direct responder; one skipped by the cap must not be retried as a
-        // direct responder of the same round
-        const verdict = await waitForChatRoomMember(operation, threadId, next);
-        if (verdict === "stop") return false;
-        if (verdict === "skip") {
-          noteGroupTurn(spoken, next.id);
-          continue;
-        }
+      // A person already called this bot. Leave its first turn to the direct
+      // responder loop, even if another bot also names it before it speaks.
+      if (!spoken.has(next.id) && operation?.botIds.has(next.id)) continue;
+      const reply = await budget.beforeTurn(operation ? () => waitForChatRoomMember(operation, threadId, next) : undefined);
+      if (reply === "cancel") return false;
+      if (reply === "skip") {
+        noteGroupTurn(spoken, next.id);
+        continue;
       }
-      const reply = takeRoomReply(spoken, host.cfg.rooms?.automaticReplies ?? DEFAULT_ROOM_AUTOMATIC_REPLIES);
       if (reply !== "allow") {
         if (reply === "report") {
           store.appendMessage(threadId, {
             role: "bot",
             kind: "activity",
-            tool: { name: "Automatic replies stopped. This message reached the room reply limit.", ok: false },
+            tool: { name: "Automatic replies stopped.", roomReplyLimit: budget.limit },
           });
         }
         break;

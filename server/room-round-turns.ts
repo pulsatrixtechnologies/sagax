@@ -14,13 +14,37 @@ export function turnsSince(spoken: Set<string>): (botId: string) => number {
   return (botId) => (roundTurns.get(spoken)?.get(botId) ?? 0) - (before.get(botId) ?? 0);
 }
 
-// Each message gets one spoken set, passed unchanged to every mention branch.
-// A negative balance records that the room has already explained the stop.
-const repliesLeft = new WeakMap<Set<string>, number>();
+// Sibling branches share the same set. Snapshot the setting at the first turn.
+type RoomReplyBudget = {
+  limit: number;
+  beforeTurn(wait?: () => Promise<"run" | "skip" | "stop">): Promise<"allow" | "skip" | "cancel" | "report" | "stop">;
+};
+const budgets = new WeakMap<Set<string>, RoomReplyBudget>();
 
-export function takeRoomReply(spoken: Set<string>, limit: number): "allow" | "report" | "stop" {
-  const left = repliesLeft.get(spoken) ?? limit;
-  if (left < 0) return "stop";
-  repliesLeft.set(spoken, left - 1);
-  return left === 0 ? "report" : "allow";
+export function roomReplyBudget(spoken: Set<string>, limit: number): RoomReplyBudget {
+  const existing = budgets.get(spoken);
+  if (existing) return existing;
+  let remaining = limit;
+  let reported = false;
+  function exhausted() {
+    if (reported) return "stop";
+    reported = true;
+    return "report";
+  }
+  const budget: RoomReplyBudget = {
+    limit,
+    async beforeTurn(wait) {
+      if (!remaining) return exhausted();
+      if (wait) {
+        const verdict = await wait();
+        if (verdict === "stop") return "cancel";
+        if (verdict === "skip") return "skip";
+        if (!remaining) return exhausted();
+      }
+      remaining--;
+      return "allow";
+    },
+  };
+  budgets.set(spoken, budget);
+  return budget;
 }

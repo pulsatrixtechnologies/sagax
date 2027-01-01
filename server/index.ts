@@ -18187,7 +18187,7 @@ function roomContextRows(messages: readonly Message[]): Message[] {
   const narration = roomTurnNarrationIds(messages);
   return messages
     .filter((m) => !narration.has(m.id))
-    .filter((m) => (m.kind === "text" && m.text) || (m.kind === "digest" && m.digest) || m.roomRequest?.phase === "result")
+    .filter((m) => (m.kind === "text" && m.text) || (m.kind === "digest" && m.digest) || m.roomRequest?.phase === "result" || m.tool?.roomReplyLimit !== undefined)
     .slice(-GROUP_CONTEXT_MESSAGES);
 }
 

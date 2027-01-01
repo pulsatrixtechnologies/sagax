@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { memoryMayShow, memoryReadersOf, readersToken, withoutWiderAudience } from "./memory-audience.ts";
 import { lineFactIdentity, parseMemoryEntries } from "./memory-entries.ts";
 import { closeMessageDb } from "../messages/message-db.ts";
-import { ensureWorkspace, loadMemory, memoryEntry, memorySystemPrompt, updateMemory, WORKSPACES_DIR } from "../workspace/workspace.ts";
+import { ensureWorkspace, loadMemory, memoryEntry, memorySourceLabel, memorySourceText, memorySystemPrompt, updateMemory, WORKSPACES_DIR } from "../workspace/workspace.ts";
 
 const BOT = "bot-memory-audience";
 
@@ -49,6 +49,30 @@ describe("memory audience", () => {
     const copy = withoutWiderAudience(text, { kind: "public" });
     expect(copy.text).toBe("- 2026-09-25 · from chat \"Plans\" · Likes short replies");
     expect(withoutWiderAudience(text, { kind: "person" }).text).toBe(text);
+  });
+
+  it("names a note's conversation only to those who can open it", () => {
+    const text = [
+      '- 2026-09-25 · from chat "Salary of Cai" · Likes short replies',
+      '- 2026-09-25 · from chat "Salary of Cai" (noticed) · Writes in French · until 2026-12-31',
+      '- 2026-09-25 · from room "Garden" · Water on Mondays',
+      '- 2026-09-25 · from tidy-up · Paints on Sundays',
+      "A line by hand",
+    ].join("\n");
+    const place = { kind: "room" as const, id: "garden" };
+    expect(withoutWiderAudience(text, place).text).toBe(text);
+    expect(withoutWiderAudience(text, { ...place, sources: ['room "Garden"'] }).text.split("\n")).toEqual([
+      "- 2026-09-25 · Likes short replies",
+      "- 2026-09-25 · Writes in French · until 2026-12-31",
+      '- 2026-09-25 · from room "Garden" · Water on Mondays',
+      "- 2026-09-25 · from tidy-up · Paints on Sundays",
+      "A line by hand",
+    ]);
+    // as an entry writes it, whatever the title holds
+    const odd = { task: { title: `A · B "${"long ".repeat(30)}` }, threadId: "t" };
+    const line = memoryEntry("Likes tea", { source: memorySourceLabel(odd) });
+    expect(withoutWiderAudience(line, { ...place, sources: [memorySourceText(odd)] }).text).toBe(line);
+    expect(withoutWiderAudience(line, { ...place, sources: [] }).text).not.toContain("long");
   });
 
   it("shows a private capture to the person and holds it back from a room", () => {

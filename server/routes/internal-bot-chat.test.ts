@@ -333,6 +333,22 @@ describe("peer receipts never name a teammate made private during a wait", () =>
     expect(JSON.stringify(sent)).not.toContain(PRIVATE);
   });
 
+  it("POST /ask-bot from a poll-only caller: an answer its readers may not see is withheld", async () => {
+    const answer = async (problem?: string) => {
+      const { helper, route } = world(() => ({
+        pollOnlyCaller: () => true,
+        delegateOnRuntime: (async () => [200, { queued: true, taskId: "n-done" }]) as InternalBotChatDeps["delegateOnRuntime"],
+        coordinator: { ...baseDeps().coordinator, node: () => ({ status: "completed", result: "the words", executions: 1 }) },
+        resultWithheld: () => problem,
+      }));
+      const { sent, run } = ask(route, helper.id);
+      await run();
+      return sent[0]!;
+    };
+    expect(await answer()).toMatchObject({ status: 200, body: { text: "the words" } });
+    expect(await answer("not for this room")).toEqual({ status: 403, body: { error: "Result withheld: not for this room" } });
+  });
+
   it("POST /ask-bot aside: the answer written after the steer names a teammate made private by nobody", async () => {
     const { helper, route } = world(({ goPrivate }) => ({
       pollOnlyCaller: () => true,

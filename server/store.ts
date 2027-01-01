@@ -19,6 +19,7 @@ import { ConversationSaveNames, persistedBotTask, persistedPin } from "./convers
 import { botRegistry } from "./bots/bot-registry.ts";
 import { OwnedFile, writeFileAtomic } from "./atomic.ts";
 import { PROACTIVE_MODE_DEFAULT, normalizeProactiveMode } from "../shared/proactive-mode.ts";
+import { earlierLeftOut, forgetDeletedCarried, setCarriedAside, withCarried } from "./threads/carried-threads.ts";
 import { commitBotChange, keptRevocation, saveBotsFor, touchesPermissions } from "./bots/bots-save.ts";
 import { discardNativeLog } from "./drivers/native.ts";
 import { applyHumanIds } from "./rooms/channel-membership.ts";
@@ -1914,6 +1915,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       }
       this.emit({ type: "thread.deleted", threadId });
     }
+    forgetDeletedCarried(this.bots, gone, (task, change) => this.changeCarried(task, change));
     this.emit({ type: "threads.deleted", threadIds: [...gone.keys()] });
   }
 
@@ -2516,22 +2518,26 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   }
 
   /** Add the other threads whose words this thread's prompt, its recalled
-   * passages or a tool result carried (TaskRecord.carriedThreads). Written
-   * only when the set grows, and once empty so a thread with a session is
-   * known to carry nothing. A thread already holding a session with no
-   * record stays unknown: what that session took in before is not known. */
+   * passages or a tool result carried (threads/carried-threads.ts withCarried). */
   noteCarriedThreads(botId: string, threadId: string, carried: Iterable<string>): void {
     const task = this.taskByThread(botId, threadId);
-    if (!task) return;
-    if (task.carriedThreads === undefined && (Object.keys(task.resumeCursors ?? {}).length > 0 || (task.engineSessions?.length ?? 0) > 0)) return;
-    const known = new Set(task.carriedThreads ?? []);
-    const before = task.carriedThreads === undefined ? -1 : known.size;
-    for (const id of carried) if (id && id !== threadId) known.add(id);
-    if (known.size === before) return;
+    const known = task && withCarried(task, carried);
+    if (known) this.changeCarried(task, () => { task.carriedThreads = known; });
+  }
+
+  /** One change to what a conversation's record says it was told of. */
+  private changeCarried(task: TaskRecord, change: () => void): void {
     const tasksBefore = this.saveNames.botTaskDigest([task]);
-    task.carriedThreads = [...known];
+    change();
     this.saveNames.noteBotTasks(tasksBefore, [task]);
     saveBotsFor("the threads a conversation's prompt carried", () => this.saveBotsSoon());
+  }
+
+  /** Whether the next session is given the bot's words of the earlier ones (TaskRecord.carriedEarlier). */
+  setEarlierLeftOut(botId: string, threadId: string, leftOut: boolean): void {
+    const task = this.taskByThread(botId, threadId);
+    if (!task?.carriedEarlier || Boolean(task.carriedEarlier.leftOut) === leftOut) return;
+    this.changeCarried(task, () => { task.carriedEarlier = earlierLeftOut(task.carriedEarlier!, leftOut); });
   }
 
   /** #4407: forget this thread's engine sessions again before its next turn
@@ -2560,12 +2566,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     task.resumeCursors = {};
     delete task.handedMessages;
     delete task.engineSessions;
-    if (task.carriedThreads?.length) task.carriedEarlier = { until: Date.now(), threads: [...new Set([...task.carriedEarlier?.threads ?? [], ...task.carriedThreads])] };
-    delete task.carriedThreads;
-    // a session that took in a confidential thread while its turn ran is
-    // rebuilt even when no cursor of it was kept
-    if (hadAny || task.forgetSessionsAtNextTurn) task.rewound = true;
-    delete task.forgetSessionsAtNextTurn;
+    setCarriedAside(task, hadAny);
     for (const [instanceId, cursor] of Object.entries(bot.resumeCursors ?? {})) {
       if (bot.threadId === threadId || (typeof cursor === "string" && held.includes(cursor))) delete bot.resumeCursors[instanceId];
     }

@@ -39,7 +39,7 @@ it("starts minimaxCode in ACP mode and confirms the requested permissions", asyn
   }
 });
 
-it.skipIf(process.platform === "win32").each(["authenticated", "authorizing", "expired_token", "denied", "renewed", "old", "timeout"])(
+it.skipIf(process.platform === "win32").each(["authenticated", "authorizing", "expired_token", "denied", "renewed", "old", "timeout", "reset"])(
   "confirms MiniMax Code login from the CLI's saved state (%s)", async (status) => {
     const home = mkdtempSync(join(tmpdir(), "device-"));
     const cli = join(home, "mcode");
@@ -59,6 +59,7 @@ case "${status}" in
   authenticated) echo '{"status":"authenticated"}' > "$dir/auth-state.json"; exit 0 ;;
   authorizing) exit 0 ;;
   expired_token) echo 'The OAuth server rejected the request (expired_token).' >&2 ;;
+  reset) echo '{"status":"anonymous"}' > "$dir/auth-state.json"; echo 'expired_token' >&2; exit 1 ;;
   timeout) echo 'The OAuth device authorization expired.' >&2 ;;
   denied) echo 'The OAuth server rejected the request (access_denied).' >&2 ;;
 esac
@@ -81,7 +82,7 @@ exit 1
       }
       expect(start.authorizationUrl === url && start.userCode === "ABCD1234").toBe(true);
       await vi.waitFor(async () => {
-        expect((await controller.get(start.flowId!)).phase).toBe(status === "authenticated" ? "succeeded" : (status === "expired_token" || status === "timeout") ? "expired" : "failed");
+        expect((await controller.get(start.flowId!)).phase).toBe(status === "authenticated" ? "succeeded" : (status === "expired_token" || status === "timeout" || status === "reset") ? "expired" : "failed");
       });
       const instance = await MinimaxCodeAgentDriver.create({
         instanceId: "studio", displayName: "Studio", enabled: true, config: { cli, fullAuto: false },
@@ -121,7 +122,7 @@ it.each(["anonymous", "error", "expired", "authorizing"])("keeps a terminal sign
   } finally { await removeTempDir(home); }
 });
 
-it.skipIf(process.platform === "win32")("signs out both regional sessions in the selected home and verifies the result", async () => {
+it.skipIf(process.platform === "win32").each(["authenticated", "refreshing", "logout_pending"])("signs out both regional sessions and verifies the result (%s)", async (status) => {
   const home = mkdtempSync(join(tmpdir(), "regional-logout-"));
   const cli = join(home, "mcode");
   const data = join(home, "studio");
@@ -132,7 +133,7 @@ it.skipIf(process.platform === "win32")("signs out both regional sessions in the
     for (const region of ["en", "cn"]) {
       const dir = join(data, "auth", "prod", region, "mcode-public");
       mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, "auth-state.json"), JSON.stringify({ status: "authenticated" }));
+      writeFileSync(join(dir, "auth-state.json"), JSON.stringify({ status }));
     }
     writeFileSync(cli, `#!/bin/sh
 case "$*" in

@@ -23,7 +23,10 @@
  * size or report for itself. The windows load the app bundle's floating-only
  * page with contextIsolation, a sandbox, no Node, and their own tiny preload.
  */
+import { sanitizeField, sanitizeTray, sanitizeWaiting, TRAY_ID_RE, TRAY_MAX } from "./floating-bot-tray.mjs";
 import { assistantWindowOptions, clampToDisplays, displaySignature } from "./retro-assistant-window.mjs";
+
+export { sanitizeTray, TRAY_ID_RE, TRAY_MAX };
 
 export const FLOATING_QUERY = "omb-floating-bot=1";
 
@@ -494,29 +497,6 @@ export function sanitizeCall(value) {
   };
 }
 
-/** A tray row's id: "a0".."a99" (an approval), "r0".."r99" (running work); the brain keeps what each stands for. */
-export const TRAY_ID_RE = /^[ar][0-9]{1,2}$/;
-export const TRAY_MAX = 8;
-
-/** The activity tray: short texts and opaque ids, nothing else. */
-export function sanitizeTray(value) {
-  if (!value || typeof value !== "object") return null;
-  const items = Array.isArray(value.items)
-    ? value.items
-        .filter((item) => item && typeof item === "object" && typeof item.id === "string" && TRAY_ID_RE.test(item.id) && (item.kind === "approval" || item.kind === "running"))
-        .slice(0, TRAY_MAX)
-        .map((item) => ({
-          id: item.id,
-          kind: item.kind,
-          title: text(item.title, 80) ?? "",
-          detail: text(item.detail, 140) ?? "",
-          canStop: flag(item.canStop), ...(item.review === true ? { review: true } : {}),
-          canOpen: flag(item.canOpen),
-        }))
-    : [];
-  return { loading: flag(value.loading), items };
-}
-
 /**
  * Where the mascot's native menu opens, for Menu.popup (window coordinates,
  * DIP): exactly at the click, which the page reports in CSS pixels (times the
@@ -594,6 +574,8 @@ export function sanitizeFloatingSnapshot(value) {
   snapshot.call = sanitizeCall(value.call);
   snapshot.cue = sanitizeCue(value.cue);
   snapshot.tray = sanitizeTray(value.tray);
+  snapshot.waiting = sanitizeWaiting(value.waiting);
+  snapshot.field = sanitizeField(value.field);
   const balloon = value.balloon;
   if (balloon && typeof balloon === "object" && BALLOON_KINDS.has(balloon.kind)) {
     snapshot.balloon = {
@@ -647,7 +629,7 @@ export function sanitizeFloatingEvent(value) {
     const typed = value.text.slice(0, SEND_MAX);
     return typed.trim() ? { type: "send", text: typed } : null;
   }
-  // the hover controls' bell, and a tray row's buttons (the brain checks the id against what it listed)
+  // the mascot's count or the field's bell, and a tray row's buttons (the brain checks the id against what it listed)
   if (value.type === "tray") return typeof value.open === "boolean" ? { type: "tray", open: value.open } : null;
   if (value.type === "work") return WORK_ACTIONS.has(value.action) && typeof value.id === "string" && TRAY_ID_RE.test(value.id) ? { type: "work", action: value.action, id: value.id } : null;
   if (value.type === "call") {

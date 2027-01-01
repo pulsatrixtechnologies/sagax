@@ -89,6 +89,16 @@ describe("floating bot brain: poses and balloons", () => {
   const bots = [{ id: "bot_a", name: "Ada", floating: true }, { id: "bot_b", name: "Bo", floating: false }, { id: "bot_c", name: "Cy", floating: true }];
   const moves = [{ clip: "wave", label: "Wave" }, { clip: "dance", label: "Dance" }];
 
+  it("adds Activity to the menu, and sends what waits and the field unless Customize hid them (#11704)", () => {
+    const b = bot();
+    const build = (hidden: string[] = []) => buildFloatingSnapshot({ bot: b, session: newFloatingSession(), status: floatingStatus(b, newFloatingSession(), undefined), labels: { ...labels, menuActivity: "Activity" }, avatar: null, retro: false, reduced: false, locale: "en", alwaysOnTop: true, waiting: { count: 2, latest: "Edit a file", at: 3 }, hidden });
+    expect(build().menu.find((item) => item.id === "activity")).toMatchObject({ label: "Activity" });
+    expect(build()).toMatchObject({ waiting: { count: 2, latest: "Edit a file", at: 3 }, field: { label: "inputLabel", placeholder: "placeholder", send: "send" } });
+    expect(build().waiting).not.toHaveProperty("hidden");
+    expect(build(["badge"]).waiting).toMatchObject({ count: 2, hidden: true });
+    expect(build(["field"]).field).toBeNull();
+  });
+
   it("gives the balloon's composer row its clip and the model chip's text", () => {
     const b = bot();
     const session = { ...newFloatingSession(), open: true };

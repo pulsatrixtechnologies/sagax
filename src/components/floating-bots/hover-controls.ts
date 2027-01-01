@@ -1,29 +1,29 @@
-// The desktop mascot's hover controls and its click, as pure rules (tested in
-// hover-controls.test.ts): when the small row of round controls beside the
-// character shows (quick chat, voice, activity, like ChatGPT Pets), and what
-// a plain click on the character does (it opens the chat balloon, never a call).
+// The desktop mascot under the pointer and its click, as pure rules (tested in
+// hover-controls.test.ts): when the prompt field comes out under the character
+// (#11704), and what a plain click on the character does (it opens the chat
+// balloon, never a call).
 
-/** The controls show this long after the pointer comes over the character (a pointer passing by shows nothing). */
+/** The field comes out this long after the pointer comes over the character (a pointer passing by shows nothing). */
 export const HOVER_IN_MS = 150;
-/** ...and stay this long after it leaves, so the pointer can reach them. */
+/** ...and stay this long after it leaves, so the pointer can reach the field. */
 export const HOVER_OUT_MS = 400;
 
 export interface HoverControlsInput {
-  /** The pointer (or the keyboard's focus) is over the character or the controls. */
+  /** The pointer (or the keyboard's focus) is over the character, its count or the field, or the field is in use (focused, or holding text). */
   over: boolean;
   /** When `over` last changed. */
   since: number;
   now: number;
-  /** Whether they show now. */
+  /** Whether it shows now. */
   shown: boolean;
-  /** A drag, the away badge, an open menu or no character drawn: never shown. */
+  /** A drag, the away badge, an open menu the activity card, or a field just put away: never shown. */
   blocked: boolean;
 }
 
 /**
- * Whether the hover controls show, and in how many ms to ask again (null:
- * nothing will change by itself). They come HOVER_IN_MS after the pointer
- * arrives and go HOVER_OUT_MS after it leaves; a drag hides them at once.
+ * Whether the field shows, and in how many ms to ask again (null:
+ * nothing will change by itself). It comes HOVER_IN_MS after the pointer
+ * arrives and goes HOVER_OUT_MS after it leaves; a drag hides it at once.
  */
 export function hoverControlsShown({ over, since, now, shown, blocked }: HoverControlsInput): { shown: boolean; recheckIn: number | null } {
   if (blocked) return { shown: false, recheckIn: null };
@@ -84,7 +84,7 @@ export type MascotClick =
 /**
  * What a press released on the character does. A drag moves it and a long
  * press opens the menu (slice 1); a plain click on the idle character opens
- * the chat bubble and never starts a call (the hover call button and the
+ * the chat bubble and never starts a call (the field's voice button and the
  * hotkey do); on a call a click only cuts the bot's voice while it speaks and never ends anything
  * (the pill's red button does). A double click still opens the app.
  */

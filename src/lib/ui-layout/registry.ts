@@ -258,6 +258,14 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     labelKey: "task.sheet.waiting",
     components: [{ id: "done", labelKey: "approvals.attention.handled", hideable: true, fixed: false }],
   },
+  mascotHover: {
+    id: "mascotHover",
+    labelKey: "settings.mascotsCard.title",
+    components: [
+      { id: "field", labelKey: "settings.mascotHover.field", hideable: true, fixed: false },
+      { id: "badge", labelKey: "settings.mascotHover.badge", hideable: true, fixed: false },
+    ],
+  },
   inbox: {
     id: "inbox",
     labelKey: "sidebar.account.inbox",

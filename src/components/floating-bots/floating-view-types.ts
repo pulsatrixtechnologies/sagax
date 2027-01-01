@@ -3,7 +3,7 @@ import type { Ref } from "react";
 import type { BalloonSide } from "./Balloon";
 import type { LevelSource } from "./MascotCall";
 import type { FloatingPilot } from "./pilot";
-import type { ChatPlacement, EffectSide, PillSide } from "./placement";
+import type { CardPlace, ChatPlacement, EffectSide, PillSide } from "./placement";
 import type { FloatingEvent, FloatingSnapshot } from "./protocol";
 import type { Size } from "./window-frame";
 
@@ -44,6 +44,8 @@ export interface FloatingBotViewProps {
    * display (placement.ts). The window holds the chat's room on that side.
    */
   layout?: MascotLayout | null;
+  /** Where the activity card opens; placement.ts CARD_PLACE when absent (a capture shows the other). */
+  cardPlace?: CardPlace;
 }
 
 /** The desktop mascot's layout around its character: the chat's side and room. */

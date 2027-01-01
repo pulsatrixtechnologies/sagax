@@ -3075,14 +3075,24 @@ Electron restart (no HMR); launch-test them before committing.
   ogre's stomp crosses the stage and is done at rest size. Captures and frame
   times: `scripts/capture/desktop-pet-hover.mjs`.
 - Mascot mode, slice 2 (ChatGPT Pets style). A plain click on the idle
-  character opens the chat balloon and never starts a call (the hover call
+  character opens the chat balloon and never starts a call (the field's voice
   button and the hotkey do; `mascotClick` in `hover-controls.ts`: a press
   that travels `DRAG_SLOP` is a drag, a long press or right click is the
-  menu, a double click opens the app, a click on a call never ends it). Hover controls (quick
-  chat, voice, activity) sit in the effects' lane (`MascotHoverControls`),
-  shown `HOVER_IN_MS` after the pointer arrives and kept `HOVER_OUT_MS`
-  after it leaves (`hoverControlsShown`), without a fade under reduced
-  motion. The bell opens the activity tray where the chat goes
+  menu, a double click opens the app, a click on a call never ends it).
+  Nothing stands beside the character (#11704): the prompt field
+  (`ReplyPill`, `peek`) comes out under it `HOVER_IN_MS` after the pointer
+  arrives and goes `HOVER_OUT_MS` after it leaves (`hoverControlsShown`), and
+  stays while it has the focus or holds text; a press on the mascot
+  (`onMascotPress`) pins that same field with its draft. Against a screen's
+  edge the field slides in (`fieldShift`), the mascot does not move. What
+  waits (`waiting.ts`: every open approval, kept while the card is closed) is
+  said in words for `ANNOUNCE_MS`, then folds into a count on the shoulder
+  (`MascotBadge`); the field's bell carries it while the field is pinned.
+  Both, and Activity in the menu, open the activity card, which covers the
+  mascot's place (`CARD_PLACE` in `placement.ts`; `head` puts it over its
+  head). The field and the count hide in Customize (zone `mascotHover`). The
+  mascot itself is never drawn see-through. Captures and frame times:
+  `scripts/capture/mascot-hover-field.mjs`. The card
   (`MascotTray`, events `tray` and `work`): the brain builds it from the bot
   panel's list (`loadBotActivity`, running only) and the approvals its
   threads wait on (`tray.ts` `buildTray`); the window only sees opaque ids

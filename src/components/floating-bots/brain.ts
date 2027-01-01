@@ -3,7 +3,7 @@
 // may stand. The main app page runs it for every floated bot and sends the
 // result to that bot's window (desktop) or draws it itself (browser, phone).
 import type { Bot, Message, Task } from "@/state/store";
-import type { FloatingAvatar, FloatingBalloon, FloatingCue, FloatingMenuItem, FloatingPose, FloatingSnapshot, MascotTask } from "./protocol";
+import type { FloatingAvatar, FloatingBalloon, FloatingCue, FloatingMenuItem, FloatingPose, FloatingSnapshot, FloatingWaiting, MascotTask } from "./protocol";
 import { moodLevel } from "./mood";
 import type { Liveliness } from "./behavior";
 import type { FloatingContext } from "./gauge";
@@ -93,6 +93,8 @@ export interface FloatingLabels {
   menuHideMascot?: string;
   menuOptions?: string;
   menuSettings?: string;
+  /** The activity card, for the keyboard, a touch screen and a call. */
+  menuActivity?: string;
   /** The composer row's clip label. */
   attach?: string;
 }
@@ -178,10 +180,10 @@ export function floatingStatus(bot: FloatingBot, session: FloatingSession, strea
 export const SWITCH_BOTS_MAX = 24;
 
 /**
- * The mascot's right-click menu: Talk, Start a voice call, Open in the app;
+ * The mascot's right-click menu: Talk, Start a voice call, Activity, Open in the app;
  * Switch bot and Moves (submenus); Hide for 1 hour and Put back in the window; the desktop
  * options (always on top, fly away, activity) and Settings. Ids: "balloon",
- * "call", "open", "switch:<botId>", "move:<clip>", "snooze", "dock", "top",
+ * "call", "activity", "open", "switch:<botId>", "move:<clip>", "snooze", "dock", "top",
  * "fly", "lively", "settings".
  */
 export function floatingMenu(labels: FloatingLabels, session: FloatingSession, alwaysOnTop: boolean | null, flyAway = true, extras: FloatingMenuExtras = {}, botId = ""): FloatingMenuItem[] {
@@ -196,6 +198,7 @@ export function floatingMenu(labels: FloatingLabels, session: FloatingSession, a
   return [
     { id: "balloon", label: session.open ? labels.menuCloseChat ?? labels.menuHide : labels.menuTalk ?? labels.menuShow },
     ...(extras.call ? [{ id: "call", label: extras.call === "end" ? labels.menuHangUp ?? "" : labels.menuCall ?? "" }] : []),
+    ...(labels.menuActivity ? [{ id: "activity", label: labels.menuActivity }] : []),
     { id: "open", label: labels.menuOpen },
     ...(bots.length > 1 || moves.length ? [sep(1)] : []),
     ...(bots.length > 1 && labels.menuSwitch
@@ -259,6 +262,10 @@ export interface FloatingInput {
   menu?: FloatingMenuExtras;
   /** The composer row's model chip: the text the app's chip shows, and its title. */
   model?: { label: string; title?: string } | null;
+  /** What waits on the person in this bot's conversations (waiting.ts). */
+  waiting?: FloatingWaiting | null;
+  /** The pieces taken off the mascot in Customize (lib/ui-layout, zone mascotHover). */
+  hidden?: readonly string[];
 }
 
 /** The pose and balloon for this moment, as one snapshot. */
@@ -333,6 +340,8 @@ export function buildFloatingSnapshot(input: FloatingInput): FloatingSnapshot {
     context: input.context ?? null,
     mascot: input.mascot ?? { character: "owl" },
     cue: input.cue ?? null,
+    waiting: input.waiting ? { ...input.waiting, ...(input.hidden?.includes("badge") ? { hidden: true } : {}) } : null,
+    field: input.hidden?.includes("field") ? null : { label: labels.inputLabel, placeholder: labels.placeholder, send: labels.send },
   };
 }
 

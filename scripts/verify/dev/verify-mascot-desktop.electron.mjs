@@ -62,7 +62,7 @@ const MENU = [
 
 function snapshot({ balloon = false, mascot = { character: "owl" }, pose = "idle", theme = { skin: "midnight" }, call = null, tray = null } = {}) {
   return {
-    call, tray,
+    call, tray, field: { label: "Message to Sagax", placeholder: "Ask Sagax", send: "Send" },
     v: 1, id: BOT, name: "Sagax", label: "Sagax", color: "green", skin: "none", avatar: null, pose,
     reduced: false, retro: false, sparkle: 0, locale: "en", menu: MENU,
     task: "idle", mood: 0.8, flyAway: false, hints: { mood: "", working: "", pin: "Put back", call: "Call Sagax", hoot: "Hoot!" }, liveliness: "calm",
@@ -326,9 +326,9 @@ async function press(win, x, y, dx = 0) {
   await wait(dx ? 900 : 120);
 }
 const controlsState = (win) => js(win, `(() => {
-  const bar = document.querySelector(".fb-controls");
-  const buttons = [...document.querySelectorAll(".fb-controls button")].map((b) => { const r = b.getBoundingClientRect(); return { control: b.dataset.control, x: r.left, y: r.top, width: r.width, height: r.height }; });
-  return { shown: Boolean(bar?.hasAttribute("data-shown")), opacity: bar ? Number(getComputedStyle(bar).opacity) : 0, side: bar?.dataset.side ?? null, buttons };
+  const field = document.querySelector(".fb-reply-call[data-peek]");
+  const buttons = [...(field?.querySelectorAll("button") ?? [])].map((b) => { const r = b.getBoundingClientRect(); return { control: "pillBell" in b.dataset ? "activity" : "callStart" in b.dataset ? "voice" : "send", x: r.left, y: r.top, width: r.width, height: r.height }; });
+  return { shown: Boolean(field?.hasAttribute("data-shown")), opacity: field ? Number(getComputedStyle(field).opacity) : 0, side: field?.dataset.pillSide ?? null, buttons };
 })()`);
 const brainSince = (from) => brainEvents.slice(from).filter((e) => e.channel === "floating-bots:event").map((e) => e.payload.event);
 
@@ -349,7 +349,7 @@ async function hoverControls(win, all) {
   await wait(300);
   const shown = await controlsState(win);
   const bounds = win.getBounds();
-  const shot = path.join(dir, "hover-controls.png");
+  const shot = path.join(dir, "hover-field.png");
   fs.writeFileSync(shot, (await win.webContents.capturePage()).toPNG());
   const overCharacter = shown.buttons.some((button) => overlaps(button, b.body));
   const onDisplay = shown.buttons.every((button) => inside(onScreen(button, bounds), area));
@@ -359,7 +359,7 @@ async function hoverControls(win, all) {
   const lingering = await controlsState(win);
   await wait(500);
   const gone = await controlsState(win);
-  // the bell: the tray opens where the chat goes; Allow reaches the brain
+  // the bell: the card opens over the mascot; Allow reaches the brain
   pointerAt(win, center.x, center.y);
   await wait(400);
   const from = brainEvents.length;
@@ -546,7 +546,7 @@ app.whenReady().then(async () => {
       ...report.effects.filter((e) => e.emoteOverCharacter || e.thoughtOverCharacter || !e.emoteOnDisplay).map((e) => `effects ${e.spot}`),
       ...(() => {
         const h = report.hoverControls;
-        return !h.before150ms && h.shownAfterHover && !h.overCharacter && h.onDisplay && h.lingeringAfterLeave && h.goneAfterLeave && h.bellAsked && h.tray && !h.trayCoversCharacter && h.trayOnDisplay && h.allowReached ? [] : ["hover controls"];
+        return !h.before150ms && h.shownAfterHover && !h.overCharacter && h.onDisplay && h.lingeringAfterLeave && h.goneAfterLeave && h.bellAsked && h.tray && h.trayCoversCharacter && h.trayOnDisplay && h.allowReached ? [] : ["hover controls"];
       })(),
       ...(() => {
         const c = report.clickToCall;

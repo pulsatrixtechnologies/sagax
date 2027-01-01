@@ -56,6 +56,7 @@ export function handleFloatingEvent(botId: string, event: FloatingEvent, deps: F
     runMascotCallEvent(botId, event.action, event, callDeps(botId));
     return;
   }
+  if (event.type === "menu" && event.id === "activity") event = { type: "tray", open: trayFor !== botId };
   if (event.type === "tray") {
     // the tray opens where the chat goes: one or the other
     if (event.open) patch(botId, { open: false });

@@ -1,0 +1,315 @@
+// @vitest-environment happy-dom
+// The floating mascot without its column of buttons (#11704): the prompt field
+// under the pointer, what waits in words then as a count, and the card both open.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FloatingBotView } from "./FloatingBotView";
+import { keepRectIn } from "./FloatingBotWindow";
+import { HOVER_IN_MS, HOVER_OUT_MS } from "./hover-controls";
+import { ANNOUNCE_MS } from "./MascotWaiting";
+import { mascotFields, type FloatingEvent, type FloatingSnapshot } from "./protocol";
+
+const field = { label: "Message to Orion", placeholder: "Ask Orion…", send: "Send" };
+const balloon: FloatingSnapshot["balloon"] = { kind: "chat", text: "Hi", streaming: false, truncated: false, open: "Open", close: "Close", input: field };
+const tray: FloatingSnapshot["tray"] = { loading: false, items: [{ id: "a0", kind: "approval", title: "Needs you: email", detail: "", canStop: true, canOpen: true }] };
+const rest = {
+  v: 1, id: "bot_a", name: "Orion", label: "Orion", color: "green", skin: "none", avatar: null, pose: "idle", reduced: false, retro: false,
+  sparkle: 0, locale: "en", menu: [], balloon: null, field, ...mascotFields({ hints: { mood: "", working: "", call: "Call Orion" } }), mascot: { character: "crab", skins: { crab: "plain" } },
+} as FloatingSnapshot;
+
+let host: HTMLElement;
+let root: Root;
+let now: FloatingSnapshot;
+let events: FloatingEvent[];
+const mover = { coords: "screen" as const, moveBy: vi.fn(), moved: vi.fn() };
+const interactive = vi.fn();
+const wantsKeyboard = vi.fn();
+const one = <T extends HTMLElement = HTMLElement>(selector: string) => host.querySelector<T>(selector);
+const stage = () => one(".fb-stage")!;
+const badge = () => one<HTMLButtonElement>("[data-mascot-badge]");
+const input = () => one<HTMLInputElement>("input.fb-reply-field")!;
+const out = () => Boolean(one("[data-peek][data-shown]"));
+const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+/** The app's side, as floating-handle.ts answers what these tests press. */
+function brain(event: FloatingEvent) {
+  events.push(event);
+  if (event.type === "click") now = { ...now, balloon: now.balloon ? null : balloon, tray: null };
+  else if (event.type === "dismiss") now = { ...now, balloon: null };
+  else if (event.type === "send") now = { ...now, balloon };
+  else if (event.type === "tray") now = { ...now, tray: event.open ? tray : null, ...(event.open ? { balloon: null } : {}) };
+  else return;
+  draw();
+}
+const draw = () => root.render(createElement(FloatingBotView, { snapshot: now, onEvent: brain, mover, interactive, wantsKeyboard }));
+const show = (change: Partial<FloatingSnapshot>) => act(async () => { now = { ...now, ...change }; draw(); });
+async function pointer(target: Element, type: string, more: PointerEventInit = {}) {
+  await act(async () => {
+    target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: 60, clientY: 60, pointerId: 1, pointerType: "mouse", button: 0, ...more }));
+  });
+}
+const art = () => one(".fb-art")!;
+const pill = () => one("[data-reply-pill]")!;
+const enter = async () => { await pointer(art(), "pointermove"); await wait(HOVER_IN_MS + 10); };
+/** React hears the pointer leave through the bubbling pointerout. */
+const leave = (target: Element) => pointer(target, "pointerout", { relatedTarget: document.body });
+const press = async (more: PointerEventInit = {}) => { await pointer(art(), "pointerdown", more); await pointer(art(), "pointerup", more); };
+const type = (text: string) => act(async () => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input(), text);
+  input().dispatchEvent(new Event("input", { bubbles: true }));
+});
+const key = (target: Element, name: string) => act(async () => { target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })); });
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance", "Date"] });
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  for (const spy of [mover.moveBy, mover.moved, interactive, wantsKeyboard]) spy.mockClear();
+  document.elementFromPoint = () => host.querySelector(".fb-body svg path, .fb-body svg g, .fb-body img");
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+  events = [];
+  now = rest;
+  await act(async () => draw());
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("the prompt field under the pointer", () => {
+  it("is the only thing the pointer brings out: no column of buttons, nothing at rest", async () => {
+    expect(out()).toBe(false);
+    expect(badge()).toBeNull();
+    await enter();
+    expect(out()).toBe(true);
+    expect(one(".fb-controls, [role=toolbar]")).toBeNull();
+    expect([...pill().querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))).toEqual(["Call Orion", "Activity"]);
+    expect(input().placeholder).toBe("Ask Orion…");
+  });
+
+  it("waits a moment before it comes, and leaves the pointer time to reach it", async () => {
+    await pointer(art(), "pointermove");
+    await wait(HOVER_IN_MS - 20);
+    expect(out()).toBe(false);
+    await wait(30);
+    expect(out()).toBe(true);
+    await leave(art());
+    await wait(HOVER_OUT_MS - 50);
+    expect(out()).toBe(true);
+    await pointer(pill(), "pointerover");
+    await wait(HOVER_OUT_MS * 3);
+    expect(out()).toBe(true);
+    expect(interactive).toHaveBeenLastCalledWith(true);
+    await leave(pill());
+    expect(interactive).toHaveBeenLastCalledWith(false);
+    await wait(HOVER_OUT_MS + 10);
+    expect(out()).toBe(false);
+    expect(one("[data-peek]")!.hasAttribute("inert")).toBe(true);
+  });
+
+  it("stays while it has the focus or holds text, and Escape puts it away", async () => {
+    await enter();
+    await act(async () => input().focus());
+    expect(wantsKeyboard).toHaveBeenLastCalledWith(true);
+    await leave(art());
+    await wait(HOVER_OUT_MS * 3);
+    expect(out()).toBe(true);
+    await type("hello");
+    await act(async () => input().blur());
+    expect(wantsKeyboard).toHaveBeenLastCalledWith(false);
+    await wait(HOVER_OUT_MS * 3);
+    expect(out()).toBe(true);
+    await act(async () => input().focus());
+    await key(input(), "Escape");
+    await wait(10);
+    expect(out()).toBe(false);
+    expect(input().value).toBe("");
+  });
+
+  it("put away under the pointer, it comes back only after the pointer left", async () => {
+    await enter();
+    await act(async () => input().focus());
+    await key(input(), "Escape");
+    await wait(1000);
+    expect(out()).toBe(false);
+    await leave(art());
+    await enter();
+    expect(out()).toBe(true);
+  });
+
+  it("a press on the mascot pins it, with what was typed; sending goes to the bot", async () => {
+    await enter();
+    const same = input();
+    await type("half a thought");
+    await press();
+    expect(events).toEqual([{ type: "click" }]);
+    expect(one("[data-peek]")).toBeNull();
+    expect(input()).toBe(same);
+    expect(input().value).toBe("half a thought");
+    expect(one("[data-reply-open]")).not.toBeNull();
+    await act(async () => pill().dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    expect(events.at(-1)).toEqual({ type: "send", text: "half a thought" });
+  });
+
+  it("closed by its X under the pointer, it goes", async () => {
+    await enter();
+    await press();
+    await act(async () => one("[data-reply-close]")!.click());
+    await wait(1000);
+    expect(out()).toBe(false);
+  });
+
+  it("gives way to a call started from it, and does not come back by itself after", async () => {
+    await enter();
+    await pointer(pill(), "pointerover");
+    await show({ call: { phase: "listening", muted: false, botAudible: false, push: false, startedAt: 1, line: "", transcript: [], note: null, notice: null, settings: {}, callSettings: {}, voices: null, voicesError: null, enrollment: { state: "none" }, previewing: null, captions: false } as unknown as FloatingSnapshot["call"] });
+    expect(one("[data-reply-pill]")).toBeNull();
+    await leave(art());
+    await show({ call: null });
+    await wait(1000);
+    expect(out()).toBe(false);
+  });
+
+  it("hidden by the person, the pointer brings nothing out and a press still opens the field", async () => {
+    await show({ field: null });
+    await enter();
+    expect(one("[data-reply-pill]")).toBeNull();
+    await press();
+    expect(one("[data-reply-pill]")).not.toBeNull();
+  });
+
+  it("never counts as what main keeps on screen: a hover does not move the mascot", async () => {
+    const box = () => ({ left: 0, top: 200, width: 219, height: 36 }) as DOMRect;
+    await enter();
+    one(".fb-reply-call")!.getBoundingClientRect = box;
+    expect(keepRectIn(host)).toBeNull();
+    await press();
+    one(".fb-reply-call")!.getBoundingClientRect = box;
+    expect(keepRectIn(host)).toMatchObject({ width: 219 });
+  });
+});
+
+describe("a finger on the mascot", () => {
+  it("brings nothing out by itself: its press opens the field, the count opens the card", async () => {
+    await show({ waiting: { count: 1, latest: "Send an email", at: 1 } });
+    await pointer(art(), "pointermove", { pointerType: "touch" });
+    await wait(HOVER_IN_MS + 50);
+    expect(out()).toBe(false);
+    await press({ pointerType: "touch" });
+    expect(events).toEqual([{ type: "click" }]);
+    await show({ balloon: null });
+    await act(async () => badge()!.click());
+    expect(one("[data-tray]")).not.toBeNull();
+  });
+});
+
+describe("what waits on the person", () => {
+  it("is said in words, then folds into the count, kept up to date with the card closed", async () => {
+    await show({ waiting: { count: 1, latest: "Send an email", at: 10 } });
+    expect(badge()!.hasAttribute("data-spelled")).toBe(true);
+    expect(badge()!.querySelector(".fb-badge-words")!.textContent).toBe("Send an email");
+    await wait(ANNOUNCE_MS - 50);
+    expect(badge()!.hasAttribute("data-spelled")).toBe(true);
+    await wait(60);
+    expect(badge()!.hasAttribute("data-spelled")).toBe(false);
+    expect(badge()!.querySelector(".fb-badge-count")!.textContent).toBe("1");
+    await show({ waiting: { count: 2, latest: "Edit a file", at: 20 } });
+    expect(badge()!.hasAttribute("data-spelled")).toBe(true);
+    expect(badge()!.getAttribute("aria-label")).toBe("2 requests wait for you");
+    // one answered elsewhere while the words are out: they still fold
+    await show({ waiting: { count: 1, latest: "Edit a file", at: 20 } });
+    await wait(ANNOUNCE_MS + 10);
+    expect(badge()!.hasAttribute("data-spelled")).toBe(false);
+    expect(badge()!.getAttribute("aria-label")).toBe("1 request waits for you");
+    await show({ waiting: null });
+    await wait(400);
+    expect(badge()).toBeNull();
+  });
+
+  it("the count grows with the mascot, and lets it go when it vanishes under the pointer", async () => {
+    await show({ waiting: { count: 1, latest: "", at: 1 } });
+    await pointer(badge()!, "pointerover");
+    expect(stage().hasAttribute("data-hover")).toBe(true);
+    await show({ waiting: null });
+    await wait(400);
+    expect(stage().hasAttribute("data-hover")).toBe(false);
+    expect(interactive).toHaveBeenLastCalledWith(false);
+  });
+
+  it("pressed, it opens the card over the mascot, which is back at its own size", async () => {
+    await show({ waiting: { count: 1, latest: "", at: 1 } });
+    await pointer(badge()!, "pointerover");
+    await wait(HOVER_IN_MS + 10);
+    expect(out()).toBe(true);
+    await act(async () => badge()!.click());
+    expect(events).toEqual([{ type: "tray", open: true }]);
+    expect(one("[data-tray]")).not.toBeNull();
+    expect(stage().hasAttribute("data-hover")).toBe(false);
+    expect(out()).toBe(false);
+    expect(interactive).toHaveBeenLastCalledWith(false);
+    // it did not leave the page under the pointer: the card stands over it
+    expect(badge()!.hasAttribute("data-open")).toBe(true);
+  });
+
+  it("by keyboard: the card takes the focus, Escape closes it and gives the focus back", async () => {
+    await show({ waiting: { count: 1, latest: "", at: 1 } });
+    await act(async () => { badge()!.focus(); badge()!.click(); });
+    expect(document.activeElement).toBe(one("[data-tray]"));
+    await key(one("[data-tray]")!, "Escape");
+    expect(events.at(-1)).toEqual({ type: "tray", open: false });
+    expect(document.activeElement).toBe(badge());
+    await wait(400);
+    expect(one("[data-tray]")).toBeNull();
+    await key(art(), "Enter");
+    expect(events.at(-1)).toEqual({ type: "click" });
+    expect(one("[data-reply-open]")).not.toBeNull();
+    await key(art(), "Escape");
+    expect(events.at(-1)).toEqual({ type: "dismiss" });
+  });
+
+  it("is on the field's bell while the field is pinned, and only there", async () => {
+    await show({ waiting: { count: 2, latest: "", at: 1 } });
+    expect(one("[data-pill-bell]")!.textContent).toBe("");
+    await press();
+    expect(badge()).toBeNull();
+    expect(one("[data-pill-bell]")!.textContent).toBe("2");
+    await act(async () => one("[data-pill-bell]")!.click());
+    expect(one("[data-tray]")).not.toBeNull();
+  });
+
+  it("taken off the mascot in Customize, the bell still says it", async () => {
+    await show({ waiting: { count: 2, latest: "Edit a file", at: 1, hidden: true } });
+    expect(badge()).toBeNull();
+    expect(one("[data-pill-bell]")!.textContent).toBe("2");
+  });
+});
+
+describe("the style", () => {
+  const css = readFileSync(join(__dirname, "floating-bots.css"), "utf8");
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({ selector: selector!.trim(), body: body! }));
+
+  it("never draws the mascot itself see-through", () => {
+    const mascot = rules.filter(({ selector }) => /\.(fb-body|fb-grow|fb-art|fb-stage(\[[^\]]*\])*|fb-away|fb-away-owl)$/.test(selector));
+    expect(mascot.length).toBeGreaterThan(8);
+    for (const { selector, body } of mascot) expect(/opacity|fb-pop/.test(body), selector).toBe(false);
+    const away = css.slice(css.indexOf("@keyframes fb-away-in"));
+    expect(away.slice(0, away.indexOf("\n}"))).not.toContain("opacity");
+  });
+
+  it("moves the field, the count and the card by transform and opacity, on the motion tokens", () => {
+    const moving = rules.filter(({ selector, body }) => /fb-badge|fb-bell-count|fb-tray|data-peek/.test(selector) && /transition|animation/.test(body));
+    expect(moving.length).toBeGreaterThan(5);
+    for (const { selector, body } of moving) for (const [, kind, value] of body.matchAll(/(transition|animation):([^;]+);/g)) {
+      if (value!.trim() === "none") continue;
+      for (const part of value!.split(/,(?![^(]*\))/)) {
+        expect(part, selector).toMatch(/var\(--transition-duration-[a-z]+\) var\(--ease-[a-z-]+\)/);
+        if (kind === "transition") expect(part.trim(), selector).toMatch(/^(transform|translate|opacity) /);
+      }
+    }
+  });
+});

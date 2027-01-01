@@ -25,6 +25,8 @@ export const ZONE_IDS = [
   "routineNotice",
   // the direct action on a conversation's only open request (#9817)
   "waitingActions", "appForm", "inbox",
+  // the floating mascot's field and count (#11704), shown and hidden from its settings
+  "mascotHover",
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
   "desktopFolderControls", "appearanceChoices",
@@ -167,6 +169,9 @@ export type BotPanelSectionId = (typeof PANEL_SECTIONS)[number];
  * they move with the others, and their eye is that switch, never a second
  * hidden flag. */
 export const BOT_PANEL_OWN_SWITCH_SECTIONS = ["suggestions", "permissions"] as const;
+
+/** What the floating mascot brings out: the prompt field under the pointer, the count of what waits. */
+export const MASCOT_HOVER_IDS = ["field", "badge"] as const;
 
 /** The round buttons at the top right of the bot panel, left to right. */
 export const BOT_PANEL_BUTTON_IDS = ["gear", "share", "close"] as const;

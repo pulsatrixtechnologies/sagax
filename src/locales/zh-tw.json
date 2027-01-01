@@ -1,4 +1,6 @@
 {
+  "backup.essentials": "精簡備份不包含對話工作資料夾和虛擬桌面檔案。還原時會保留目的地已有的這些資料夾和檔案。",
+  "backup.replaceEssentials": "僅取代備份中包含的資料。系統會保留安全副本。需要重新啟動。",
   "botPanel.contact": "聯絡方式",
   "settings.group.themeColors": "主題與色彩",
   "projects.title": "專案",

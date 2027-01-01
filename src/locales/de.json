@@ -1,4 +1,6 @@
 {
+  "backup.essentials": "Die Basissicherung lässt Arbeitsordner von Chats und Dateien virtueller Desktops aus. Beim Wiederherstellen bleiben diese am Ziel erhalten.",
+  "backup.replaceEssentials": "Nur enthaltene Daten werden ersetzt. Eine Sicherungskopie bleibt erhalten. Neustart erforderlich.",
   "botPanel.contact": "Kontakt",
   "settings.group.themeColors": "Design und Farben",
   "projects.title": "Projekte",

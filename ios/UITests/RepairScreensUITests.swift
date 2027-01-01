@@ -37,7 +37,6 @@ final class RepairScreensUITests: XCTestCase {
 
     @MainActor
     func testCallSurvivesMissingInput() {
-        monitorMicrophone()
         play("call") { app, name in
             openDemoCall(app)
             capture(name)

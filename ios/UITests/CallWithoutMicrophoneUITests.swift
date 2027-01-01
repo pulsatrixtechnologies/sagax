@@ -12,7 +12,6 @@ final class CallWithoutMicrophoneUITests: XCTestCase {
             "-companion.onboarding.welcomeSeen", "YES",
             "-companion.onboarding.notificationsSeen", "YES",
         ]
-        monitorMicrophone()
         app.launch()
         defer { app.terminate() }
         openDemoCall(app)
@@ -24,13 +23,14 @@ final class CallWithoutMicrophoneUITests: XCTestCase {
 }
 
 extension XCTestCase {
+    /// Microphone and speech recognition prompts, if the system asks.
     @MainActor
-    func monitorMicrophone() {
-        addUIInterruptionMonitor(withDescription: "microphone") { alert in
-            let allow = alert.buttons.element(boundBy: alert.buttons.count - 1)
-            guard allow.exists else { return false }
+    func allowSystemPrompts(timeout: TimeInterval = 3) {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for _ in 0..<3 {
+            let allow = springboard.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "OK", "Autoriser"])).firstMatch
+            guard allow.waitForExistence(timeout: timeout) else { return }
             allow.tap()
-            return true
         }
     }
 
@@ -42,11 +42,15 @@ extension XCTestCase {
         )).firstMatch
         XCTAssertTrue(voice.waitForExistence(timeout: 30))
         voice.tap()
-        app.tap()
+        // The speech request can follow the microphone permission after
+        // the bar has already appeared. Do not leave it for the next test.
+        allowSystemPrompts(timeout: 12)
         XCTAssertTrue(app.descendants(matching: .any)["call-pill"].firstMatch.waitForExistence(timeout: 30))
         let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in app.state != .runningForeground }, object: nil)
         closed.isInverted = true
         XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 8), .completed, "The app closed as the call opened")
+        let systemAlert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        XCTAssertFalse(systemAlert.exists, "A permission prompt covers the call")
         XCTAssertTrue(app.descendants(matching: .any)["call-pill"].firstMatch.exists, "The call is on screen, with its reason when it could not start")
     }
 }

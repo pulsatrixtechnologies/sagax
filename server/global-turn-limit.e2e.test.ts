@@ -108,19 +108,21 @@ it("a room where a bot hands to another, then mentions, at limit 1", () => withF
 
 it("four bots each hand work to one teammate and go on working, limit 1", () => withFixture(async (f) => {
   await cap(f, 1);
-  const t = await mk(f, "Tango"); const as = []; for (const n of ["Ana", "Ben", "Cyd", "Dov"]) as.push(await mk(f, n));
+  const t = await mk(f, "Tango");
+  const requesters: (typeof t)[] = [];
+  for (const n of ["Ana", "Ben", "Cyd", "Dov"]) requesters.push(await mk(f, n));
   f.plan[t.id] = gated(f, "t");
-  for (const a of as) f.plan[a.id] = { steps: [{ arguments: { bot_ids: [t.id], message: `Work for ${a.name}` } }], ...gated(f, a.name), resumeReply: "FINAL" };
+  for (const a of requesters) f.plan[a.id] = { steps: [{ arguments: { bot_ids: [t.id], message: `Work for ${a.name}` } }], ...gated(f, a.name), resumeReply: "FINAL" };
   f.save();
-  for (const a of as) await send(f, a, "hand it over and keep working");
-  await until(() => as.some(a => ready(f, a.name)));
+  for (const a of requesters) await send(f, a, "hand it over and keep working");
+  await until(() => requesters.some(a => ready(f, a.name)));
   // Allow all four dispatches time to reach the engine on an uncapped server.
   await delay(12_000);
-  expect([...as.map(a => a.name), "t"].filter(n => ready(f, n))).toHaveLength(1);
-  for (const a of as) go(f, a.name);
+  expect([...requesters.map(a => a.name), "t"].filter(n => ready(f, n))).toHaveLength(1);
+  for (const a of requesters) go(f, a.name);
   go(f, "t");
-  await settledBots(f, [t.id, ...as.map((a) => a.id)]);
-  expect([...as.map(a => a.name), "t"].every(n => ready(f, n))).toBe(true);
+  await settledBots(f, [t.id, ...requesters.map((a) => a.id)]);
+  expect([...requesters.map(a => a.name), "t"].every(n => ready(f, n))).toBe(true);
 }), 240_000);
 
 it("a voice line waits behind a stalled engine and answers once after Stop", () => withFixture(async f => {

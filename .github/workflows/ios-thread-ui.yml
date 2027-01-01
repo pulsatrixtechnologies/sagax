@@ -11,6 +11,12 @@ on:
         required: false
         type: string
         default: ""
+      runner:
+        description: "The hosted Mac: an Intel one is often free when no Apple silicon one is"
+        required: false
+        type: choice
+        options: [macos-latest, macos-26-intel]
+        default: macos-latest
 
 permissions:
   contents: read
@@ -23,7 +29,7 @@ concurrency:
 jobs:
   thread-ui:
     name: iOS thread UI (iPhone + iPad simulators)
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     # The iPhone suite and the iPad roster suite finished inside 60 minutes
     # with the iPad UI suite still running; the whole matrix needs about 85.
     timeout-minutes: 100

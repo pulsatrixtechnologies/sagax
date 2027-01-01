@@ -6,14 +6,15 @@ import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
-import { SETTINGS_CARD_SURFACE } from "../SettingsPrimitives";
+import { SETTINGS_CARD_SURFACE, Switch } from "../SettingsPrimitives";
 import { SettingsChoiceBlocks } from "../settings/SettingsChoiceBlocks";
 import { ConnectedPill } from "./CatalogParts";
 import { CARD_ICON, PLUGINS } from "./plugins-style";
 
 type Team = { id: string; name: string };
 type Group = { botId: string; chatId: number; title: string; linked: boolean };
-type Calendar = { connected: false } | { connected: true; appleId: string };
+type Calendar = { connected: false } | { connected: true; appleId: string; connectedAt: number };
+type CalendarChoice = { id: string; name: string; allowed: boolean };
 type Page = "add" | "icloud" | "telegram" | "mine";
 const calendarPath = "/api/me/icloud-calendar";
 const card = cn(SETTINGS_CARD_SURFACE, "gap-3.5 rounded-2xl px-4 py-[22px]");
@@ -111,6 +112,75 @@ function telegram(team: Team, action: "refresh" | "status" | "link" | "unlink", 
   });
 }
 
+function CalendarChoices({ connectedAt }: { connectedAt: number }) {
+  const [items, setItems] = useState<CalendarChoice[]>([]);
+  const [busy, setBusy] = useState(true);
+  const [attempt, reload] = useState(0);
+  const [failure, setFailure] = useState<CalendarChoice | "list" | null>(null);
+  const again = useRef<HTMLButtonElement>(null);
+  const empty = useRef<HTMLParagraphElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  /** The calendar the focus goes to once Retry, which had it, is gone ("" = the first). */
+  const focusNext = useRef<string | null>(null);
+  function recovered(id = "") {
+    if (again.current && document.activeElement === again.current) focusNext.current = id;
+    setFailure(null);
+  }
+  useEffect(() => {
+    if (focusNext.current === null || failure || busy) return;
+    const switches = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[role="switch"]') ?? []);
+    (switches.find(item => item.dataset.calendar === focusNext.current) ?? switches[0] ?? empty.current)?.focus();
+    focusNext.current = null;
+  }, [failure, busy]);
+  useEffect(() => {
+    let live = true;
+    void api<{ calendars: CalendarChoice[] }>(calendarPath + "/credentials", {
+      method: "PUT", body: JSON.stringify({ connectedAt, list: true }),
+    }).then(result => { if (live) { setItems(result.calendars); recovered(); } })
+      .catch(() => { if (live) setFailure("list"); })
+      .finally(() => { if (live) setBusy(false); });
+    return () => { live = false; };
+  }, [connectedAt, attempt]);
+
+  async function toggle(item: CalendarChoice) {
+    if (busy) return;
+    setBusy(true);
+    if (failure !== item) setFailure(null);
+    try {
+      const saved = await api<Pick<CalendarChoice, "id" | "allowed">>(calendarPath + "/credentials", {
+        method: "PUT", body: JSON.stringify({ connectedAt, id: item.id, allowed: !item.allowed }),
+      });
+      setItems(rows => rows.map(row => row.id === saved.id ? { ...row, allowed: saved.allowed } : row));
+      recovered(item.id);
+    } catch {
+      setFailure(item);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function retry() {
+    if (busy) return;
+    if (failure && failure !== "list") return void toggle(failure);
+    setBusy(true);
+    reload(n => n + 1);
+  }
+
+  return <Parts items={{
+    calendarActive: <p className="text-ink-secondary">{t("appConnections.calendarActive")}</p>,
+    calendarStatus: failure ? <div className={actions}>
+      <p role="alert" className={note}>{t("appConnections.unavailable")}</p>
+      <button ref={again} type="button" className={secondary} aria-disabled={busy} onClick={retry}>{t("connectors.action.retry")}</button>
+    </div> : !items.length && <p ref={empty} tabIndex={-1} role="status">{t(busy ? "myConnections.loading" : "appConnections.calendarEmpty")}</p>,
+    calendarList: items.length > 0 && <div ref={list} aria-busy={busy}>
+      {items.map(item => <label key={item.id} className="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-1.5">
+        <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">{item.name}</span>
+        <Switch data-calendar={item.id} aria-label={item.name} checked={item.allowed} aria-disabled={busy} onClick={() => void toggle(item)} />
+      </label>)}
+    </div>,
+  }} />;
+}
+
 export function AppConnections({ team, summary, back }: { team?: Team; summary?: boolean; back: () => void }) {
   const [page, setPage] = useState<Page>(summary ? "mine" : "add");
   const [calendar, setCalendar] = useState<Calendar>({ connected: false });
@@ -179,7 +249,7 @@ export function AppConnections({ team, summary, back }: { team?: Team; summary?:
             icloud: calendar.connected ? <section className={card}>
               <AppName active />
               <div className="border-t border-hairline pt-3 font-medium">{calendar.appleId}</div>
-              <Parts items={{ calendarActive: <p className="text-ink-secondary">{t("appConnections.calendarActive")}</p> }} />
+              <CalendarChoices key={calendar.connectedAt} connectedAt={calendar.connectedAt} />
               <div className={actions}><Parts items={{
                 manage: <button className={secondary} onClick={() => void openExternalLink("https://account.apple.com/")}>{t("appConnections.manage")}</button>,
                 disconnect: <button className={secondary} disabled={busy} onClick={() => changeCalendar()}>{t("engineConnect.disconnect")}</button>,

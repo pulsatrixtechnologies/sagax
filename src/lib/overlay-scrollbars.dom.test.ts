@@ -264,6 +264,66 @@ describe("installOverlayScrollbars", () => {
     expect(measure).not.toHaveBeenCalled();
   });
 
+  it("writes the thumb in the pixels of a page zoomed by the text size (#11362)", () => {
+    Object.defineProperty(document.body, "currentCSSZoom", { configurable: true, value: 1.25 });
+    try {
+      wheel();
+      scroll();
+      vi.advanceTimersByTime(20);
+      const thumb = document.querySelector<HTMLElement>('[data-overlay-scrollbar-part="y"]')!;
+      // In window pixels: 10 wide and 2 from the edge, both times 1.25.
+      expect(parseFloat(thumb.style.left) * 1.25).toBeCloseTo(300 - 12 * 1.25);
+      expect(parseFloat(thumb.style.top) * 1.25).toBeCloseTo(2 * 1.25);
+      expect(parseFloat(thumb.style.height) * 1.25).toBeCloseTo(32 * 1.25);
+    } finally {
+      delete (document.body as { currentCSSZoom?: number }).currentCSSZoom;
+    }
+  });
+
+  it("takes the new ink when the skin's tint changes while the bar shows (#11362)", async () => {
+    const root = document.documentElement;
+    const ink = vi.spyOn(window, "getComputedStyle");
+    try {
+      wheel();
+      scroll();
+      vi.advanceTimersByTime(20);
+      const before = ink.mock.calls.length;
+      root.dataset.skinTint = "slate";
+      await vi.waitFor(() => {
+        vi.advanceTimersByTime(20);
+        expect(ink.mock.calls.length).toBeGreaterThan(before);
+      });
+    } finally {
+      ink.mockRestore();
+      delete root.dataset.skinTint;
+    }
+  });
+
+  it("finds a scroller an ancestor's data attribute just made, under a still pointer (#11362)", async () => {
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent = "[data-fold='open'] > .late { overflow-y: auto; }";
+    const box = document.body.appendChild(document.createElement("div"));
+    const late = box.appendChild(scroller);
+    late.style.overflowY = "";
+    late.className = "late";
+    const move = () => {
+      late.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 295, clientY: 50 }));
+      vi.advanceTimersByTime(20);
+    };
+    try {
+      move();
+      expect(late.classList.contains(SCROLLING_CLASS)).toBe(false);
+      box.dataset.fold = "open";
+      await vi.waitFor(() => {
+        move();
+        expect(late.classList.contains(SCROLLING_CLASS)).toBe(true);
+      });
+    } finally {
+      box.remove();
+      style.remove();
+    }
+  });
+
   it("hides the thumb while an open menu crosses its strip", () => {
     const menu = document.createElement("div");
     menu.setAttribute("role", "menu");

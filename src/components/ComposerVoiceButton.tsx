@@ -59,7 +59,10 @@ function WhileBoxEmpty({ draftId, children }: { draftId: string; children: React
   return useDraftFilled(draftId, false) ? null : children;
 }
 
-export function ComposerVoiceButton({ record, dictation, conversation: offered, engine, hidden = false, draftId }: {
+export function ComposerVoiceButton({ record, dictation, conversation: offered, engine, hidden = false, draftId, arriving = false }: {
+  /** Back after a dictation: its buttons grow in. Never the element itself,
+   * whose width the one-row fit reads (composer-one-row.ts). */
+  arriving?: boolean;
   /** The mic: dictation into the field (ComposerMicButton). */
   record?: () => void;
   dictation: ReactNode;
@@ -139,7 +142,7 @@ export function ComposerVoiceButton({ record, dictation, conversation: offered, 
     </button>
   );
   return (
-    <span ref={rootRef} data-composer-voice-button="" data-mode={split ? undefined : mode} data-voice-split={split ? "" : undefined} className={cn("relative flex h-7 shrink-0 items-center", split ? "gap-1.5" : "rounded-full bg-[var(--composer-control-fill)]")}>
+    <span ref={rootRef} data-composer-voice-button="" data-mode={split ? undefined : mode} data-voice-split={split ? "" : undefined} className={cn("relative flex h-7 shrink-0 items-center", arriving && "[&>:not([role=menu])]:animate-dictation-glyph", split ? "gap-1.5" : "rounded-full bg-[var(--composer-control-fill)]")}>
       {split ? <span className="flex h-7 items-center rounded-full bg-[var(--composer-control-fill)]">{dictation}{menuToggle}</span> : <>{mode === "conversation" ? conversation : dictation}{menuToggle}</>}
       {split && (emptyOnly ? <WhileBoxEmpty draftId={draftId}>{conversation}</WhileBoxEmpty> : conversation)}
       {open && (

@@ -14,6 +14,8 @@ import { CTA_DEFAULT } from "@/lib/voice-cta";
 import { cn } from "@/lib/cn";
 import { placeJumpPill, type JumpPillPlace } from "@/lib/jump-pill-place";
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import { MOTION_MS } from "@/lib/motion";
+import { useMenuMotion, type MenuMotion } from "./MenuMotion";
 import { usePiecePosition } from "./ui-customize/UiCustomizeMode";
 
 /** How far from the pane's side the button sits when Customize puts it there (left-4, right-4). */
@@ -45,19 +47,23 @@ function ceilingOf(pane: Element): number {
   return Math.max(pane.getBoundingClientRect().top, header?.getBoundingClientRect().bottom ?? 0);
 }
 
-export function JumpToLatestPill({
-  onClick,
-  bottom,
-  scrollRef,
-  room = false,
-}: {
+type JumpToLatestProps = {
   room?: boolean;
   onClick: () => void;
   /** Distance from the pane's bottom (above the composer). */
   bottom: number;
   /** The transcript scroller whose chips the pill keeps clear of. */
   scrollRef: RefObject<HTMLElement | null>;
-}) {
+};
+
+/** The pill rises a few pixels as it appears and sinks back as it leaves
+ * (#11695). `shown` off keeps it drawn, inert, until it has left. */
+export function JumpToLatestPill({ shown = true, ...props }: JumpToLatestProps & { shown?: boolean }) {
+  const motion = useMenuMotion(shown, MOTION_MS.micro);
+  return motion.shown ? <Pill {...props} motion={motion} /> : null;
+}
+
+function Pill({ onClick, bottom, scrollRef, room = false, motion }: JumpToLatestProps & { motion: MenuMotion }) {
   const ref = useRef<HTMLButtonElement>(null);
   // Grok Bot (#9901): a neutral round button, where Customize put it
   const round = useInterfaceLayout().jumpToLatest === "round";
@@ -116,6 +122,9 @@ export function JumpToLatestPill({
     const scroller = scrollRef.current;
     scroller?.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
+    // the first measure read the pill a few pixels under its place
+    const pill = ref.current;
+    pill?.addEventListener("animationend", schedule);
     const mutations = typeof MutationObserver === "function" && scroller ? new MutationObserver(schedule) : null;
     // the pane, not the transcript alone: the dock's floating cards are
     // beside it, and grow by an inline style
@@ -126,6 +135,7 @@ export function JumpToLatestPill({
       if (frame) window.cancelAnimationFrame(frame);
       scroller?.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
+      pill?.removeEventListener("animationend", schedule);
       mutations?.disconnect();
     };
   }, [scrollRef, bottom, floor, home]);
@@ -138,11 +148,13 @@ export function JumpToLatestPill({
       onClick={onClick}
       aria-label={t("chat.jumpToLatestAria")}
       data-jump-pill={place.mode}
-      aria-hidden={place.mode === "hidden" || undefined}
+      inert={motion.closing || undefined}
+      aria-hidden={motion.closing || place.mode === "hidden" || undefined}
       tabIndex={place.mode === "hidden" ? -1 : undefined}
       title={round ? t("chat.jumpToLatest") : undefined}
       className={cn(
-        "animate-pop-in absolute z-[2] flex items-center rounded-full border",
+        motion.closing ? "animate-jump-pill-out pointer-events-none" : "animate-jump-pill-in",
+        "absolute z-[2] flex items-center rounded-full border",
         round
           ? "size-8 touch:size-11 justify-center border-hairline bg-raised text-ink shadow-md hover:bg-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           : cn("gap-1.5 border-hairline/40 px-3 py-1.5 text-[12.5px] shadow-lg", room ? `${CTA_DEFAULT} active:brightness-95` : "jump-pill-bot"),

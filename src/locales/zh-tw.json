@@ -1,4 +1,6 @@
 {
+  "backup.essentials": "精簡備份不包含對話工作資料夾和虛擬桌面檔案。還原時會保留目的地已有的這些資料夾和檔案。",
+  "backup.replaceEssentials": "僅取代備份中包含的資料。系統會保留安全副本。需要重新啟動。",
   "botPanel.contact": "聯絡方式",
   "settings.group.themeColors": "主題與色彩",
   "projects.title": "專案",
@@ -167,6 +169,7 @@
   "settings.section.general": "一般",
   "settings.section.appearance": "外觀",
   "usage.limits.credits": "可用額度",
+  "usage.limits.creditsLine": "可用額度：{amount}",
   "usage.limits.title": "我的方案",
   "usage.limits.showAll": "查看全部 {count} 個帳號",
   "usage.limits.showFirst": "只顯示第一個帳號",
@@ -3637,5 +3640,7 @@
   "appConnections.calendarInfo": "在這裡連結行事曆。機器人將在後續版本中支援讀取行事曆。",
   "appConnections.calendarActive": "行事曆已連結。機器人將在後續版本中支援讀取行事曆。",
   "approval.departments.full": "部門偏好設定已達上限",
+  "backup.waitingForWrites": "正在等待檔案儲存完畢…",
+  "backup.downloadDestination": "請在下載項目中尋找 {filename}。",
   "chat.turnCause.retiredFreeModel": "OpenCode 已不再提供此免費模型。請為這個機器人選擇模型。"
 }

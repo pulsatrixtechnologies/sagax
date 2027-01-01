@@ -255,6 +255,55 @@ describe("encrypted full workspace backups", () => {
     } finally { if (db.isOpen) db.close(); }
   });
 
+  it.each([undefined, "full", "essentials"] as const)("restores the requested backup scope (%s)", async (scope) => {
+    const source = directory();
+    const target = directory();
+    const roots = ["task-workspaces", "vm-home", "vm-homes/demo"];
+    for (const root of [...roots, "workspaces"]) {
+      for (const home of [source, target]) {
+        mkdirSync(join(home, root), { recursive: true });
+        writeFileSync(join(home, root, "note"), home === source ? "source" : "destination");
+      }
+    }
+    const exported = await createWorkspaceBackup(source, { password: PASSWORD, scope });
+    const staged = await stageWorkspaceBackup(target, exported.path, { password: PASSWORD });
+    expect(staged.summary.files).toBe(scope === "essentials" ? 1 : 4);
+    const manifest = readJson(join(target, ".backups", staged.id, "staged", "manifest.json"));
+    expect(manifest.scope).toBe(scope === "essentials" ? scope : undefined);
+    for (const summary of [exported.summary, manifest.summary, staged.summary]) {
+      expect(summary.scope).toBe(manifest.scope);
+      expect(summary.exclusions.join(" ").includes("durable files inside")).toBe(scope !== "essentials");
+      expect(summary.warnings.join(" ").includes("Essentials only")).toBe(scope === "essentials");
+      if (scope === "essentials") {
+        expect(summary.warnings.join(" ")).toMatch(/conversation work folders and virtual desktop files.*destination/i);
+        expect(summary.exclusions.join(" ")).toContain("VM/container disk layers and remote cloud data");
+      }
+    }
+    commitPendingWorkspaceRestore(target, staged.id);
+    expect(applyPendingWorkspaceRestore(target).restored).toBe(true);
+    for (const root of roots) {
+      expect(readFileSync(join(target, root, "note"), "utf8")).toBe(scope === "essentials" ? "destination" : "source");
+    }
+    expect(readFileSync(join(target, "workspaces", "note"), "utf8")).toBe("source");
+  });
+
+  it("rejects unknown scopes and entries that contradict an essentials archive", async () => {
+    const source = directory();
+    mkdirSync(join(source, "vm-home"));
+    const exported = await createWorkspaceBackup(source, { password: PASSWORD });
+    const target = directory();
+    const staged = await stageWorkspaceBackup(target, exported.path, { password: PASSWORD });
+    const path = join(target, ".backups", staged.id, "staged", "manifest.json");
+    const manifest = readJson(path);
+    json(path, { ...manifest, summary: { ...manifest.summary, scope: "essentials" } });
+    expect(() => commitPendingWorkspaceRestore(target, staged.id)).toThrow(/metadata/);
+    json(path, { ...manifest, scope: "unknown" });
+    expect(() => commitPendingWorkspaceRestore(target, staged.id)).toThrow(/Update the app/);
+    json(path, { ...manifest, scope: "essentials" });
+    expect(() => commitPendingWorkspaceRestore(target, staged.id)).toThrow(/Unsafe/);
+    expect(readPendingWorkspaceRestoreMetadata(target)).toBeNull();
+  });
+
   it("also pauses pending chat follow-ups when restoring into the original home", async () => {
     const source = directory();
     fixture(source).close();
@@ -1198,6 +1247,22 @@ describe("encrypted full workspace backups", () => {
     expect(applyPendingWorkspaceRestore(target)).toMatchObject({ restored: true });
     expect(readFileSync(join(target, "note.txt"), "utf8")).toBe(note);
     expect(existsSync(join(target, "hook-tokens"))).toBe(false);
+  });
+
+  it("corrects early essentials previews and explains newer formats before checking unknown fields", async () => {
+    const source = directory();
+    const exported = await createWorkspaceBackup(source, { password: PASSWORD });
+    const staged = await stageWorkspaceBackup(source, exported.path, { password: PASSWORD });
+    const base = olderReleaseManifest(readJson(join(source, ".backups", staged.id, "staged", "manifest.json")));
+    const preview = (extra: object) => stageWorkspaceBackup(directory(), encryptedPayload(source, Buffer.concat([
+      tarEntry("manifest.json", "File", JSON.stringify({ ...base, scope: "essentials", ...extra })),
+      tarEntry("data", "Directory"), Buffer.alloc(1024),
+    ])), { password: PASSWORD, currentAppVersion: "1.0.0" });
+    await expect(preview({ future: true, summary: { ...base.summary, appVersion: "2.0.0" } })).rejects.toThrow(/Update the app/);
+    const { summary } = await preview({});
+    expect(summary.scope).toBe("essentials");
+    expect(summary.warnings.join(" ")).toContain("Essentials only");
+    expect(summary.exclusions.join(" ")).not.toContain("durable files inside");
   });
 
   it("rejects authenticated credential metadata, saved auth paths, and connection-bearing config", async () => {

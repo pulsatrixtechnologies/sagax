@@ -1,4 +1,6 @@
 {
+  "backup.essentials": "La copia esencial excluye las carpetas de trabajo de los chats y los archivos de escritorios virtuales. Al restaurar se conservan los del destino.",
+  "backup.replaceEssentials": "Solo se reemplazan los datos incluidos. Se guarda una copia de seguridad. Hay que reiniciar.",
   "botPanel.contact": "Contacto",
   "settings.group.themeColors": "Tema y colores",
   "projects.title": "Proyectos",
@@ -82,6 +84,7 @@
   "settings.noMatch": "Nada coincide con «{query}»",
   "settings.section.general": "General",
   "usage.limits.credits": "Créditos disponibles",
+  "usage.limits.creditsLine": "Créditos disponibles: {amount}",
   "usage.limits.title": "Mis planes",
   "usage.limits.showAll": "Ver las {count} cuentas",
   "usage.limits.showFirst": "Ver solo la primera cuenta",
@@ -1994,5 +1997,7 @@
   "appConnections.calendarInfo": "Aquí puedes conectar tu calendario. Los bots podrán leerlo en una versión posterior.",
   "appConnections.calendarActive": "Tu calendario está conectado. Los bots podrán leerlo en una versión posterior.",
   "approval.departments.full": "Se alcanzó el límite de preferencias de departamento",
+  "backup.waitingForWrites": "Esperando a que se guarden los archivos…",
+  "backup.downloadDestination": "Busca {filename} en tus descargas.",
   "chat.turnCause.retiredFreeModel": "OpenCode ya no ofrece este modelo gratuito. Elige un modelo para este bot."
 }

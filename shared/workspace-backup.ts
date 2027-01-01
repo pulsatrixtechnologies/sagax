@@ -1,7 +1,10 @@
+export const ESSENTIALS_WARNING = "Essentials only. This backup omits conversation work folders and virtual desktop files. Restoring keeps those already on the destination.";
+
 /** Full, encrypted workspace snapshots are distinct from additive team copies. */
 export interface WorkspaceBackupSummary {
   format: "openmaus.workspace-backup";
   version: 1;
+  scope?: "full" | "essentials";
   id: string;
   createdAt: string;
   appVersion: string;

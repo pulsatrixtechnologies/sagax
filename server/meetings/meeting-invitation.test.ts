@@ -236,6 +236,19 @@ describe("Graph calendar overlaps", async () => {
     expect(await read(content, undefined, focus)).toEqual(["ada@example.org", "ben@example.org"]);
   });
 
+  it.each(["subject", "locations", "isOnlineMeeting", "hasAttachments"])("allows null %s only when the link resolves the overlap", async field => {
+    const fields = { ...focus, [field]: null };
+    expect(await read(ZOOM, undefined, fields)).toEqual(["ada@example.org", "ben@example.org"]);
+    expect(await read("Focus", undefined, fields)).toBeUndefined();
+  });
+
+  it("reads a focus block with Graph charset metadata", async () => {
+    const html = '<html><head>\r\n<meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>Focus</body></html>';
+    expect(await read(html, undefined, focus)).toEqual(["ada@example.org", "ben@example.org"]);
+    expect(await read(html.replace("Content-Type", "refresh"), undefined, focus)).toBeUndefined();
+    expect(await read(html.replace("Focus", '<a href="//example.org">Join</a>'), undefined, focus)).toBeUndefined();
+  });
+
   it("keeps incomplete focus blocks confined", async () => {
     expect(await read("Focus")).toBeUndefined();
     expect(await read(null, undefined, focus)).toBeUndefined();

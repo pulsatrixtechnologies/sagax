@@ -1,7 +1,7 @@
 import { Children, createElement, isValidElement, type EffectCallback, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { WorkspaceBackupSummary } from "../../shared/workspace-backup";
+import { ESSENTIALS_WARNING, type WorkspaceBackupSummary } from "../../shared/workspace-backup";
 
 const fixture = vi.hoisted(() => ({ values: [] as unknown[], index: 0, effects: [] as EffectCallback[], api: vi.fn() }));
 vi.mock("react", async (original) => ({ ...await original<typeof import("react")>(),
@@ -97,6 +97,20 @@ describe("Settings full backups", () => {
     for (const text of ["Validated backup", "0.1.71", "Bots", "Threads", "Messages", "Fixture warning", "External CLI sign-ins"]) expect(preview).toContain(text);
   });
 
+  it("names the essentials scope only at restore, and limits replacement to the included data", () => {
+    // No setting offers it yet: the export form does not speak of it.
+    openForm("export");
+    expect(render().html).not.toContain("virtual desktop files");
+    openForm("import");
+    fixture.values[9] = { id: summary.id, summary: { ...summary, scope: "essentials", warnings: [ESSENTIALS_WARNING] } };
+    const html = render().html;
+    expect(html).toContain("Essentials backups omit");
+    expect(html).toContain("Only the included data");
+    expect(html).not.toMatch(/replaces everything|full backup/i);
+    fixture.values[9] = { id: summary.id, summary };
+    expect(render().html).toContain("This replaces everything");
+  });
+
   it("lists what to reconnect, by category with counts only, in the preview and after the restore", async () => {
     const reconnect = { engines: { count: 3, people: 2 }, credentialVault: { count: 1, people: 1 }, github: { count: 2 }, phones: { count: 1 } };
     const preview = renderToStaticMarkup(createElement(WorkspaceBackupSummaryView, { summary: { ...summary, reconnect } }));
@@ -118,6 +132,31 @@ describe("Settings full backups", () => {
     const html = render().html;
     expect(html).toContain("Reconnect after your last restore");
     expect(html).toContain("GitHub and Git tokens: 2");
+  });
+
+  it("replaces the write wait with preparation and then the download destination", async () => {
+    await ready();
+    openForm("export");
+    for (const input of render().nodes.filter(node => node.props.type === "password")) change(input, "example archive phrase");
+    const link = { click: vi.fn(), remove: vi.fn() };
+    vi.stubGlobal("document", { createElement: () => link, body: { append: vi.fn() } });
+    fixture.api.mockResolvedValueOnce({ state: "waiting" }).mockResolvedValueOnce({ state: "running" })
+      .mockResolvedValueOnce({ state: "ready", id: "demo", filename: "private/folder/demo.sagaxbackup" });
+    vi.useFakeTimers();
+    try {
+      submit(render().nodes.find(node => node.type === "form")!);
+      await flush();
+      expect(render().html).toContain("Waiting for files to finish saving");
+      await vi.advanceTimersToNextTimerAsync();
+      expect(render().html).not.toContain("Waiting for files");
+      expect(render().html).toContain("Creating encrypted backup");
+      await vi.advanceTimersToNextTimerAsync();
+      const html = render().html;
+      expect(html).toContain("Check your downloads for demo.sagaxbackup");
+      expect(html).not.toContain("private/folder");
+      expect(html).not.toContain("Creating encrypted backup");
+      expect(link.click).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
   });
 
   it("exports encrypted state by POST and downloads without putting the password in a URL or storage", async () => {

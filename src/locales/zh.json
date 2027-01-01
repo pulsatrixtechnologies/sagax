@@ -1,4 +1,6 @@
 {
+  "backup.essentials": "精简备份不包含对话工作文件夹和虚拟桌面文件。恢复时会保留目标位置已有的这些文件夹和文件。",
+  "backup.replaceEssentials": "仅替换备份中包含的数据。系统会保留安全副本。需要重启。",
   "botPanel.contact": "联系方式",
   "settings.group.themeColors": "主题和颜色",
   "projects.title": "项目",
@@ -79,6 +81,7 @@
   "settings.noMatch": "没有与“{query}”匹配的内容",
   "settings.section.general": "通用",
   "usage.limits.credits": "可用额度",
+  "usage.limits.creditsLine": "可用额度：{amount}",
   "usage.limits.title": "我的套餐",
   "usage.limits.showAll": "查看全部 {count} 个账号",
   "usage.limits.showFirst": "仅显示第一个账号",
@@ -2720,5 +2723,7 @@
   "appConnections.calendarInfo": "在这里连接日历。机器人将在后续版本中支持读取日历。",
   "appConnections.calendarActive": "日历已连接。机器人将在后续版本中支持读取日历。",
   "approval.departments.full": "部门偏好设置已达上限",
+  "backup.waitingForWrites": "正在等待文件保存完成…",
+  "backup.downloadDestination": "请在下载内容中查找 {filename}。",
   "chat.turnCause.retiredFreeModel": "OpenCode 已不再提供此免费模型。请为此机器人选择模型。"
 }

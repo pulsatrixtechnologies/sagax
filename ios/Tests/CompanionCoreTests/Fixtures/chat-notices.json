@@ -2,6 +2,7 @@
   "hiddenPrefixes": ["notice:", "recovery: Automatic recovery:"],
   "shown": [
     "notice: Waiting for 1Password: approve the request in 1Password on your computer.",
+    "notice: All turn slots are in use. Waiting for a bot to finish.",
     "notice: The server environment is starting. This can take a few minutes.",
     "notice: The server environment did not start in time. Send the message again in a few minutes.",
     "notice: The bot is now controlling this computer: its screen, mouse and keyboard. Stop it at any time with Stop."

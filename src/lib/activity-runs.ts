@@ -14,7 +14,7 @@ import { limitFailoverRowText } from "@/lib/limit-failover";
 import { failedTurnCause } from "../../shared/failed-turn";
 import { isStoppedTurnName } from "../../shared/client-cancel";
 import { localDay } from "@/lib/transcript-derivations";
-import { SANDBOX_WAKE_NOTICE, SANDBOX_WAKE_TIMEOUT_NOTICE, type SandboxWakeLine } from "../../shared/sandbox-wake";
+import { CAPACITY_WAIT_NOTICE, SANDBOX_WAKE_NOTICE, SANDBOX_WAKE_TIMEOUT_NOTICE, type SandboxWakeLine } from "../../shared/sandbox-wake";
 import { isFailedTeammateStep } from "@/lib/step-label";
 import { formatElapsed } from "@/lib/working-time";
 import { ONE_PASSWORD_WAITING } from "../../shared/credential-vault";
@@ -75,6 +75,7 @@ export function statusActivity(message: Message): { kind: "recovery" | "notice" 
   if (name?.startsWith("recovery:")) return { kind: "recovery", text: name.slice("recovery:".length).trim() };
   // The Kubernetes cluster of the server environments is starting
   // (server/sandbox/sandbox-k8s-wake.ts): the server's fixed rows, in the person's language.
+  if (name === CAPACITY_WAIT_NOTICE) return null;
   if (name === SANDBOX_WAKE_NOTICE) {
     const wake = message.kind === "activity" ? message.tool?.sandboxWake : undefined;
     // Live wait: StatusActivityRow draws it while the turn works. Interrupted
@@ -126,6 +127,7 @@ export function sandboxWakeLineText(line: SandboxWakeLine, now: number): string 
     return t("chat.sandboxWake.ready", { elapsed: formatElapsed(line.endedAt - line.since) });
   }
   const elapsed = formatElapsed(now - line.since);
+  if (line.waitingFor === "capacity") return t("chat.globalTurns", { elapsed });
   return line.waitingFor === "environment"
     ? t("chat.sandboxWake.environment", { since, elapsed })
     : t("chat.sandboxWake.cluster", { since, elapsed });
@@ -134,7 +136,7 @@ export function sandboxWakeLineText(line: SandboxWakeLine, now: number): string 
 /** #3296: the live row of a wait that is not over keeps counting while its
  * turn works, whatever came after it; the server ends it. */
 export function sandboxWakeLiveLine(message: Message, busy: boolean): SandboxWakeLine | null {
-  if (!busy || message.kind !== "activity" || message.tool?.name !== SANDBOX_WAKE_NOTICE) return null;
+  if (!busy || message.kind !== "activity" || (message.tool?.name !== SANDBOX_WAKE_NOTICE && message.tool?.name !== CAPACITY_WAIT_NOTICE)) return null;
   const line = message.tool.sandboxWake;
   return line && line.endedAt === undefined ? line : null;
 }
@@ -218,7 +220,7 @@ export function isStatusActivity(message: Message): boolean {
   // An open sandbox-wake row (no end yet) is still a status row so
   // StatusActivityRow can draw the live wait while the turn works; once the
   // turn is over it draws nothing (D-20261130-041).
-  if (message.kind === "activity" && message.tool?.name === SANDBOX_WAKE_NOTICE) return true;
+  if (message.kind === "activity" && (message.tool?.name === SANDBOX_WAKE_NOTICE || message.tool?.name === CAPACITY_WAIT_NOTICE)) return true;
   return statusActivity(message) !== null;
 }
 

@@ -238,6 +238,24 @@ it.each(["accountEmail", "usageBreakdown", "planFigures"] as const)("keeps both 
   } finally { act(() => root.unmount()); resetUiLayoutStoreForTests(); }
 });
 
+it("moves the global limit beside the other server controls and hides it independently", () => {
+  const root = mount();
+  try {
+    const layout = defaultUiLayout();
+    const items = { global: "limit", turns: "room", calls: "calls" };
+    for (const hidden of [false, true]) {
+      layout.zones.botLimits = hidden
+        ? { order: ["turns", "calls"], hidden: ["global"] }
+        : { order: ["turns", "global", "calls"], hidden: [] };
+      act(() => {
+        setUiLayout(layout);
+        root.render(createElement(SettingsChoiceBlocks, { zoneId: "botLimits", items }));
+      });
+      expect(host.textContent).toBe(hidden ? "roomcalls" : "roomlimitcalls");
+    }
+  } finally { act(() => root.unmount()); resetUiLayoutStoreForTests(); }
+});
+
 it("moves automatic replies above the timeout and hides them independently", () => {
   const root = mount();
   try {

@@ -269,6 +269,16 @@ describe("Handoffs", () => {
     expect(() => new Handoffs({ order: () => [], read: () => undefined, write: () => {}, replies: () => [] }).withhold("t")("turn")).not.toThrow();
   });
 
+  // An ACP engine ends a turn cut before any output as ok and cancelled (#11607).
+  it.each([["cancelled", ["a"]], ["end_turn", []]])("a turn that ends ok with %s and nothing done leaves unread: %j", (stopReason, left) => {
+    const handoffs = new Handoffs({ order: () => [], read: () => undefined, write: () => {}, replies: () => [] });
+    handoffs.unread.begin("t", "claim", "gemini", ["a"]);
+    handoffs.unread.dispatching("t", "claim");
+    handoffs.unread.bindTurn("t", "claim", "turn");
+    handoffs.onEvent({ type: "turn.completed", threadId: "t", turnId: "turn", providerInstanceId: "gemini", ok: true, stopReason } as never);
+    expect([...handoffs.unread.of("t").keys()]).toEqual(left);
+  });
+
   it("leaves a steer eligible whatever output follows it, and after a successful turn", () => {
     const order = ids(6);
     const f = setup(order, { session: "s", through: "m2", ids: [] });

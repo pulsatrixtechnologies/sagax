@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+
+import type { RuntimeEvent } from "../contracts.ts";
+import { renderUnseen } from "./delta-context.ts";
+import { UnreadWords } from "./unread-words.ts";
+
+const event = (type: string, turnId: string, extra: Record<string, unknown> = {}) =>
+  ({ type, threadId: "t", turnId, providerInstanceId: "grok", ...extra }) as unknown as RuntimeEvent;
+const unread = (words: UnreadWords) => Object.fromEntries(words.of("t"));
+
+describe("UnreadWords", () => {
+  it("keeps the words of a turn cut during setup until a turn that carries them acts", () => {
+    const words = new UnreadWords();
+    words.begin("t", "c1", "grok", ["a"]);
+    words.abandon("t", "c1");
+    expect(unread(words)).toEqual({ a: false });
+    // the turn that carries them is cut too: both wait
+    words.begin("t", "c2", "grok", ["b"]);
+    words.carry("t", "c2", ["a"]);
+    words.abandon("t", "c2");
+    expect(unread(words)).toEqual({ a: false, b: false });
+    words.begin("t", "c3", "grok", ["c"]);
+    words.carry("t", "c3", ["a", "b"]);
+    words.dispatching("t", "c3");
+    words.bindTurn("t", "c3", "turn3");
+    words.onEvent(event("content.delta", "turn3"), true);
+    words.onEvent(event("turn.completed", "turn3", { ok: true }), true);
+    expect(unread(words)).toEqual({});
+  });
+
+  it("says the session may hold the words once they went to the engine", () => {
+    const words = new UnreadWords();
+    words.begin("t", "c1", "grok", ["a"]);
+    words.dispatching("t", "c1");
+    words.bindTurn("t", "c1", "turn1");
+    words.onEvent(event("turn.completed", "turn1", { ok: false }), false);
+    expect(unread(words)).toEqual({ a: true });
+    expect(renderUnseen([{ id: "a", role: "user", text: "make it UTF-8", cut: true }]).block).toContain("you may already have it");
+  });
+
+  it("withdraws everything unread when the person stops, even before the turn carries it", () => {
+    const words = new UnreadWords();
+    words.begin("t", "c1", "grok", ["a"]);
+    words.abandon("t", "c1");
+    words.begin("t", "c2", "grok", ["b"]);
+    words.stoppedByPerson("t");
+    // Stop frees the conversation at once: the next message can start first
+    words.begin("t", "c3", "grok", ["c"]);
+    words.abandon("t", "c2");
+    expect(unread(words)).toEqual({});
+    words.abandon("t", "c3");
+    expect(unread(words)).toEqual({ c: false });
+  });
+
+  it("ignores a late end of a replaced turn and the events of another turn or engine", () => {
+    const words = new UnreadWords();
+    words.begin("t", "c1", "grok", ["a"]);
+    words.begin("t", "c2", "grok", ["b"]);
+    words.abandon("t", "c1");
+    words.dispatching("t", "c2");
+    words.bindTurn("t", "c2", "turn2");
+    words.onEvent(event("content.delta", "turn1"), true);
+    words.onEvent(event("content.delta", "turn2", { providerInstanceId: "pi" }), true);
+    words.onEvent(event("turn.completed", "turn2", { ok: false }), false);
+    expect(unread(words)).toEqual({ b: true });
+    words.forget("t");
+    expect(unread(words)).toEqual({});
+  });
+
+  it("counts nothing of a turn answered without its engine, unless the engine runs it after all", () => {
+    const words = new UnreadWords();
+    words.begin("t", "c1", "grok", ["a"]);
+    words.withhold("t");
+    words.onEvent(event("turn.completed", "turn1", { ok: true }), true);
+    expect(unread(words)).toEqual({});
+    words.begin("t", "c2", "grok", ["b"]);
+    words.dispatching("t", "c2");
+    words.withhold("t")("turn2");
+    words.onEvent(event("turn.completed", "turn2", { ok: false }), false);
+    expect(unread(words)).toEqual({ b: true });
+  });
+});

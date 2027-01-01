@@ -213,6 +213,12 @@ describe("edge cases of a web address pasted over selected words", () => {
   }
 
   it.each([
+    "[2001:«db8»::1]",
+    "my_«host»:8000/path",
+    "«server»:8080",
+    "open [2001:db8::«1»]:8080 today",
+    "open «my»_host.example/docs today",
+    "open devbox:«3000» today",
     // an address without a scheme on localhost, a named port or an IP address
     "open localhost:3000/«TARGET» please",
     "open localhost/«TARGET» please",
@@ -257,6 +263,7 @@ describe("edge cases of a web address pasted over selected words", () => {
   });
 
   it.each([
+    ["I read it.«Then»", `I read it.[Then](${NEW})`],
     ["see «example.com» today", `see [example.com](${NEW}) today`],
     ["see «example.com».", `see [example.com](${NEW}).`],
     ["see «the example.com site» today", `see [the example.com site](${NEW}) today`],
@@ -298,6 +305,20 @@ describe("edge cases of a web address pasted over selected words", () => {
     "leaves the native paste of %s", (data) => {
       expect(pasted("see «docs» today", data)).toBeNull();
     });
+
+  it.each([
+    ["foo [«bar [baz»]]", "bar [baz"],
+    ["see [the «docs»] today", "docs"],
+    ["see [the [«docs»] now](https://old.example.org)", "the [docs] now"],
+  ])("draws the intended label in the bubble: %s", (marked, label) => {
+    expect(splitThreadRefsForDisplay(pasted(marked, NEW + "/docs")!, [])).toContainEqual({ text: label, href: NEW + "/docs" });
+  });
+
+  it.each(["a", "*", ">\n"])("avoids parsing a huge draft of %s on paste", (char) => {
+    const text = char.repeat(200_000 / char.length) + " docs";
+    const edit = pasteLinkEdit(text, text.length - 4, text.length, NEW);
+    expect(edit).toBeNull();
+  });
 
   // The bubble reads a backtick that never closes as code to the end of the
   // message: a link written after it would show its Markdown.

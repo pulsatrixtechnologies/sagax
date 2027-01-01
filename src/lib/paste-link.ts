@@ -6,8 +6,8 @@ import { splitThreadLinkMarkdown } from "./thread-refs";
 
 export interface PasteLinkEdit { from: number; to: number; insert: string }
 
-const SITE = String.raw`(?:[\p{L}\d-]{1,63}\.){1,8}\p{L}{2,63}(?![\p{L}\d-])`;
-const HOST = String.raw`${SITE}|\b(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|[a-z][a-z\d-]{0,62}(?=:\d{2,5}[/?#]))\b`;
+const SITE = String.raw`(?:[\p{L}\d_-]{1,63}\.){1,8}\p{L}{2,63}(?![\p{L}\d-])`;
+const HOST = String.raw`${SITE}|\[[a-f\d.]*:[a-f\d.:]+\]|\b(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|[a-z_][a-z\d_-]{0,62}(?=:\d{1,5}\b))\b`;
 /** An address in typed text: with a scheme, with www., an email, or a site,
  * localhost or an IP address, with or without a port and a path. */
 const TYPED_ADDRESS = new RegExp(
@@ -45,6 +45,9 @@ function markupAt(text: string, node: MarkdownNode, start: number, end: number):
  * is read by the parser its bubble draws it with, then as Markdown for what
  * that parser leaves as plain words. */
 export function pasteLinkEdit(text: string, start: number, end: number, pasted: string): PasteLinkEdit | null {
+  // Full-document Markdown parsing is synchronous. Keep native paste for
+  // large drafts rather than guessing the context from a truncated block.
+  if (text.length > 65_536) return null;
   const markdown = linkFromPaste(text.slice(start, end), pasted, "chat");
   if (!markdown || text[start - 1] === "!") return null;
   const markup = markupAt(text, fromMarkdown(text), start, end);
@@ -66,6 +69,9 @@ export function pasteLinkEdit(text: string, start: number, end: number, pasted: 
       continue;
     }
     for (const address of span.raw.matchAll(TYPED_ADDRESS)) {
+      // A single period before a capitalized word can join sentences
+      // without a space. Keep domains with paths, ports or more dots intact.
+      if (/^\p{Ll}+\.\p{Lu}\p{Ll}+$/u.test(address[0])) continue;
       const first = from + address.index;
       const last = first + address[0].length;
       if (first < end && last > start && (start > first || end < last)) return null;

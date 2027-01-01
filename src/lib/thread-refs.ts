@@ -308,7 +308,23 @@ export interface MarkdownLinkSpan {
   code?: boolean;
 }
 
-const MARKDOWN_LINK_LABEL = /\[((?:\\.|[^\\\]])*)\]\(/y;
+// Match each ]( to its own opening bracket. A flat label pattern
+// consumes the outer bracket in "[see [docs](url)]" and misses
+// "[see [docs]](url)". Pair once to avoid rescanning unmatched brackets.
+function linkLabels(text: string) {
+  const starts: number[] = [];
+  const labels = new Map<number, number>();
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "\\") i++;
+    else if (text[i] === "[") starts.push(i);
+    else if (text[i] === "]") {
+      const start = starts.pop();
+      if (start !== undefined && text[i + 1] === "(") labels.set(start, i);
+    }
+  }
+  return labels;
+}
+
 const INLINE_LINK_SPACE = " \t\n\r";
 
 /** The CommonMark inline-link tail after "[label](": optional whitespace,
@@ -368,6 +384,7 @@ function inlineLinkTail(rest: string, from: number): { tail: number; destination
  * their contents, so only plain runs carry #Title mentions. */
 export function splitThreadLinkMarkdown(text: string): MarkdownLinkSpan[] {
   if (!text.includes("](") && !text.includes("`")) return [{ raw: text }];
+  const labels = linkLabels(text);
   const spans: MarkdownLinkSpan[] = [];
   let plain = "";
   const flush = () => {
@@ -393,13 +410,13 @@ export function splitThreadLinkMarkdown(text: string): MarkdownLinkSpan[] {
       guarded(close === -1 ? text.length : at + close + ticks.length);
       continue;
     }
-    MARKDOWN_LINK_LABEL.lastIndex = 0;
-    const open = MARKDOWN_LINK_LABEL.exec(rest);
-    const tail = open && inlineLinkTail(rest, open[0].length);
-    if (open && tail) {
+    const close = labels.get(at);
+    const offset = close === undefined ? 0 : close + 2 - at;
+    const tail = offset && inlineLinkTail(rest, offset);
+    if (tail) {
       flush();
-      const raw = rest.slice(0, open[0].length + tail.tail);
-      spans.push({ raw, link: { image: text[at - 1] === "!", label: open[1], destination: tail.destination, address: parseThreadRefUrl(tail.destination) } });
+      const raw = rest.slice(0, offset + tail.tail);
+      spans.push({ raw, link: { image: text[at - 1] === "!", label: text.slice(at + 1, close), destination: tail.destination, address: parseThreadRefUrl(tail.destination) } });
       at += raw.length;
       continue;
     }

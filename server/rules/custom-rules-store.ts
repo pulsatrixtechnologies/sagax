@@ -12,6 +12,7 @@
 // is what the reviewer applies: the person's own rules (their allow rules
 // only while the organization keeps Always allow on) and the organization's.
 
+import { approvalRulesSaved } from "../approvals/antigravity-auto.ts";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -179,6 +180,7 @@ export class CustomRuleStore {
     if (this.unreadable) throw Object.assign(new Error("Saved custom rules could not be read. Repair custom-approval-rules.json first."), { status: 503 });
     mkdirSync(dirname(this.file), { recursive: true });
     writeFileAtomic(this.file, JSON.stringify(data, null, 2), { mode: 0o600 });
+    approvalRulesSaved();
   }
 
   /** The rules the reviewer applies for one person (and, with `botId`,

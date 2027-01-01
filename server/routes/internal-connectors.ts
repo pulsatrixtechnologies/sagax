@@ -39,7 +39,7 @@ export interface ConnectorsRouteDeps {
   /** A guest's confined turn: no connectors, as on every other path. */
   confined(threadId: string): boolean;
   /** That person's own accounts and their connectors (registry.accounts). */
-  accounts(principalId: string): readonly ConnectorAccount[];
+  accounts(principalId: string, capability: InternalCapabilityView): readonly ConnectorAccount[];
   /** A host runs this provider's calls (call_connector can reach it). */
   callable?(provider: ConnectorAccount["provider"]): boolean;
 }
@@ -89,7 +89,7 @@ export function createConnectorsInternalRoutes(deps: ConnectorsRouteDeps): Inter
     if (!principalId) {
       return json(res, 200, { ok: true, accounts: [], note: "No person of this server speaks in this turn, so there are no connectors to list. Answer in words." });
     }
-    const accounts = deps.accounts(principalId);
+    const accounts = deps.accounts(principalId, capability);
     const { connector, query } = parsed.data;
     if (!connector) {
       return json(res, 200, {
@@ -253,7 +253,7 @@ export function createCallConnectorInternalRoute(deps: CallConnectorRouteDeps): 
       return json(res, 200, { ok: false, error: "No person of this server speaks in this turn, so there is no connector to call. Answer in words." });
     }
     const hub = deps.hub();
-    const target = findConnectorCall(hub, deps.accounts(principalId), connector, tool);
+    const target = findConnectorCall(hub, deps.accounts(principalId, capability), connector, tool);
     if (!target.ok) return json(res, 200, { ok: false, error: target.error });
     const run = await runConnectorCall(hub, target, principalId, capability, args, deps.hold);
     if (!run.ok) return json(res, 200, run);

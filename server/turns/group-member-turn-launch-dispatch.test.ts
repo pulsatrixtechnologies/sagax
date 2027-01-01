@@ -6,7 +6,7 @@
 // the members this failure path touches.
 import { describe, expect, it, vi } from "vitest";
 
-import { createBeginRoomMemberOutcome } from "./group-member-turn-launch-dispatch.ts";
+import { createBeginRoomMemberOutcome, createGuardRoomMemberDispatch } from "./group-member-turn-launch-dispatch.ts";
 import type { GroupMemberTurnCtx } from "./group-member-turn-ctx.ts";
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
 
@@ -92,5 +92,50 @@ describe("room member dispatch: the inline failure paths (#10724)", () => {
     } finally {
       log.mockRestore();
     }
+  });
+});
+
+describe("room member dispatch: threads of one room side by side (#11557)", () => {
+  function guard(change: { speaker?: "own" | "newer" | "none"; group?: boolean; cancelled?: boolean }) {
+    const rob = { id: "b-1", busy: true };
+    const roomSpeaker = { botId: rob.id };
+    const newer = { botId: rob.id };
+    const other = { botId: "b-2" };
+    const speakers = new Map<string, unknown>([["t-2", other]]);
+    if (change.speaker !== "none") speakers.set("t-1", change.speaker === "newer" ? newer : roomSpeaker);
+    const setActivity = vi.fn();
+    // the other member started last, in the other thread: the group names it
+    const store = {
+      group: () => change.group === false ? undefined : { id: "g-1", busyBotId: "b-2" },
+      bot: () => rob, patchGroup: vi.fn(), setActivity,
+    };
+    const host = {
+      store, groupSpeakers: speakers, activeGroupSpeaker: () => other,
+      retryDelegationsWaitingOn: vi.fn(), watchdog: { settle: vi.fn() },
+    };
+    const ctx = { threadId: "t-1", bot: rob, group: { id: "g-1" }, roomSpeaker, isCancelled: () => change.cancelled === true };
+    const result = createGuardRoomMemberDispatch(host as unknown as GroupMemberTurnHost)(ctx as unknown as GroupMemberTurnCtx);
+    return { result, speakers, newer, setActivity };
+  }
+
+  it("keeps a member's turn when another member started in another thread during its setup", () => {
+    const { result, speakers, setActivity } = guard({});
+    expect(result).toBeUndefined();
+    expect(speakers.has("t-1")).toBe(true);
+    expect(setActivity).not.toHaveBeenCalled();
+  });
+
+  it.each([{ cancelled: true }, { group: false }, { speaker: "none" as const }])("releases a turn that no longer stands: %j", (change) => {
+    const { result, speakers, setActivity } = guard(change);
+    expect(result).toBe(false);
+    expect([...speakers.keys()]).toEqual(["t-2"]);
+    expect(setActivity).toHaveBeenCalledWith("b-1", "idle");
+  });
+
+  it("leaves the thread to a newer turn", () => {
+    const { result, speakers, newer, setActivity } = guard({ speaker: "newer" });
+    expect(result).toBe(false);
+    expect(speakers.get("t-1")).toBe(newer);
+    expect(setActivity).not.toHaveBeenCalled();
   });
 });

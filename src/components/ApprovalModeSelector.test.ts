@@ -92,6 +92,20 @@ describe("approval mode selector", () => {
     expect(render("full", false, false)).toContain('aria-label="Auto (full access) for Antigravity"');
   });
 
+  it("offers Antigravity's own Auto beside Full access when the session has it, and shows it once chosen", () => {
+    expect(approvalModeOptionsFor("antigravityAgent", true, undefined, true).map(({ mode, label }) => ({ mode, label }))).toEqual([
+      { mode: "ask", label: "Ask for approval" },
+      { mode: "edits", label: "Auto-accept edits" },
+      { mode: "auto", label: "Approve for me" },
+      { mode: "full", label: "Full access" },
+    ]);
+    const render = (antigravityAuto: "offered" | "selected") => renderToStaticMarkup(createElement(ApprovalModeSelector, {
+      approvalMode: "auto", antigravityAuto, driverKind: "antigravityAgent", providerName: "Antigravity", onSelect: () => {},
+    }));
+    expect(render("offered")).toContain('aria-label="Ask for approval for Antigravity"');
+    expect(render("selected")).toContain('aria-label="Approve for me for Antigravity"');
+  });
+
   it("explains Auto fallbacks for unknown providers and still offers Full", () => {
     expect(approvalModeOptionsFor("grokAgent").find((option) => option.mode === "auto")?.description).toContain("automatic review to approve routine actions");
     expect(approvalModeOptionsFor("customAgent").find((option) => option.mode === "auto")?.description).toContain("behaves like Ask");

@@ -64,7 +64,7 @@ import { createCredentialVaultInternalRoutes } from "../routes/credential-vault-
 import { createEventSubscriptionsInternalRoutes } from "../routes/event-subscriptions-internal.ts";
 import { createHostComputerInternalRoutes } from "../routes/host-computers.ts";
 import { createAgentSessionRoutes } from "../routes/internal-agent-sessions.ts";
-import { createInternalBotChatRoutes } from "../routes/internal-bot-chat.ts";
+import { createInternalBotChatRoutes } from "../routes/internal-bot-chat.ts"; import { connectorAccountsForTurn } from "./connector-accounts.ts";
 import { createCallConnectorInternalRoute, createConnectorsInternalRoutes } from "../routes/internal-connectors.ts";
 import { copyProgressPatch } from "../routes/internal-environments-shared-computers.ts";
 import { createInternalEnvironmentsRoutes } from "../routes/internal-environments.ts";
@@ -418,6 +418,7 @@ export interface InternalRoutesHostDeps {
   connectorSetupSpeaker: (threadId: string) => string | undefined;
   connectorSetupStore: (...args: any[]) => any;
   connectorsTurnPrincipal: (botId: string, threadId: string) => string;
+  icloudForTurn: ReturnType<typeof import("../index-leaves/icloudForTurn.ts").createIcloudForTurn>;
   connectorThread: ReturnType<typeof createConnectorThread>;
   consoleEngineAllowed: (instanceId: string) => boolean;
   consoleMemoryMirror: ReturnType<typeof installConsoleMemoryMirror>;
@@ -998,7 +999,7 @@ const INTERNAL_ROUTES = [
     principal: connectorsTurnPrincipal,
     // a text's turn has them: each call is a card in the app (D-20261222-102)
     confined: (threadId) => cloudGuestDriven(threadId) || (botmailConfined(threadId) && !botmailConfined.cards(threadId)),
-    accounts: (principalId) => deps.connectorRegistry().accounts(principalId),
+    accounts: (person, capability) => connectorAccountsForTurn(deps, person, capability),
     callable: (provider) => deps.connectorHub().callable(provider)
   }),
   // call_connector (#3348): a held request on the calling turn, then the
@@ -1008,7 +1009,7 @@ const INTERNAL_ROUTES = [
     principal: connectorsTurnPrincipal,
     // a text's turn has them: each call is a card in the app (D-20261222-102)
     confined: (threadId) => cloudGuestDriven(threadId) || (botmailConfined(threadId) && !botmailConfined.cards(threadId)),
-    accounts: (principalId) => deps.connectorRegistry().accounts(principalId),
+    accounts: (person, capability) => connectorAccountsForTurn(deps, person, capability),
     hub: () => deps.connectorHub(),
     hold: holdConnectorCall,
     // #3350: the host found the account's sign-in missing or expired: the

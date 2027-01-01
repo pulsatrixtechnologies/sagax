@@ -140,7 +140,7 @@ export async function previewUploadedBackup(uploadId: string, password: string, 
 
 /** A full backup made by the server as a job asked after, so waiting for writes in progress times out no request.
  * Giving up (`signal`) tells the server to drop it. */
-export async function followBackupExport(input: { password: string; clientState: Record<string, string> }, {
+export async function followBackupExport(input: { scope?: "full" | "essentials"; password: string; clientState: Record<string, string> }, {
   api, signal, wait = pause, now = Date.now, onState,
 }: BackupTransferOptions & { onState?: (state: "waiting" | "running") => void }): Promise<{ id: string; filename: string }> {
   const path = `/api/workspace-backup/export-jobs/${randomUuid()}`;

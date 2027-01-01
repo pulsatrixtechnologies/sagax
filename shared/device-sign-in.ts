@@ -6,8 +6,8 @@
 // along in one.
 
 /** Providers currently offered by the setup screen. */
-export type DeviceSignInProvider = "codex" | "grok" | "kimi";
-export type DeviceCodeProvider = DeviceSignInProvider | "minimax";
+export type DeviceCodeProvider = "codex" | "grok" | "kimi" | "minimax";
+export type DeviceSignInProvider = DeviceCodeProvider;
 
 const MINIMAX_PAGE = "https://account.minimax.io/oauth2/device/authorize";
 

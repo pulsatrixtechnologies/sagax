@@ -233,6 +233,8 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `settings.general.botAccent` | `appearanceChoices.botAccent` | `settings.accent.app` | no | yes | 0, 112, 616, 56 | 28 x 28 | 1440 x 900 |
 | `settings.general.interfacePresets` | `appearanceChoices.interfacePresets` | `settings.group.themeColors` | no | yes | 0, 168, 638, 280 | 28 x 28 | 1440 x 900 |
 | `settings.general.classicPalette` | `appearanceChoices.classicPalette` | `settings.presets.classic` | no | yes | 0, 448, 638, 56 | 28 x 28 | 1440 x 900 |
+| `settings.general.scope` | `backupOptions.scope` | `backup.only` | no | yes | 0, 0, 640, 72 | 28 x 28 | 1440 x 900 |
+| `settings.general.password` | `backupOptions.password` | `backup.exportPassword` | no | no | 0, 72, 640, 72 | 28 x 28 | 1440 x 900 |
 | `settings.security.reviewMode` | `reviewChoices.reviewMode` | `approvalRules.mode.row` | no | yes | 0, 0, 640, 279 | 28 x 28 | 1440 x 900 |
 | `settings.security.exceptions` | `reviewChoices.exceptions` | `settings.permissions.exceptions` | no | yes | 0, 291, 640, 278 | 28 x 28 | 1440 x 900 |
 | `settings.usage.windows` | `planFigures.windows` | `composer.meter.planLimits` | no | yes | 14, 12, 280, 28 | 28 x 28 | 1440 x 900 |
@@ -409,6 +411,8 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `windows.connections.link` | `appConnections.link` | `appConnections.link` | no | yes | 17, 324, 115, 32 | 28 x 28 | 1440 x 900 |
 | `windows.connections.refresh` | `appConnections.refresh` | `people.refresh` | no | yes | 17, 90, 95, 32 | 28 x 28 | 1440 x 900 |
 | `windows.connections.calendarActive` | `appConnections.calendarActive` | `appConnections.calendarActive` | no | yes | 17, 90, 566, 40 | 28 x 28 | 1440 x 900 |
+| `windows.connections.calendarStatus` | `appConnections.calendarStatus` | `appConnections.unavailable` | no | yes | 17, 138, 566, 44 | 28 x 28 | 1440 x 900 |
+| `windows.connections.calendarList` | `appConnections.calendarList` | `appConnections.calendarList` | no | yes | 17, 190, 566, 88 | 28 x 28 | 1440 x 900 |
 | `windows.connections.manage` | `appConnections.manage` | `appConnections.manage` | no | yes | 17, 144, 130, 32 | 28 x 28 | 1440 x 900 |
 | `windows.connections.disconnect` | `appConnections.disconnect` | `engineConnect.disconnect` | no | yes | 455, 144, 128, 32 | 28 x 28 | 1440 x 900 |
 | `windows.connections.groupActive` | `appConnections.groupActive` | `appConnections.groupActive` | no | yes | 17, 90, 566, 40 | 28 x 28 | 1440 x 900 |
@@ -540,6 +544,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 - `achievementCategories`: `achievements.categories`
 - `achievementFilters`: `routineCalendar.filters`
 - `usageBreakdown`: `settings.section.usage`
+- `backupOptions`: `backup.exportAction`
 - `reviewChoices`: `approvalRules.mode.title`
 - `tableTools`: `rich.table.region`
 - `codeTools`: `markdownEditor.code`

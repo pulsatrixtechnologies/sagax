@@ -155,6 +155,7 @@ export function createSendTurn(deps: SendTurnDeps) {
         void staleProcess; void approvalUnconfirmed;
 
         (async () => {
+          let unwatch: (() => void) | undefined;
           let staged: Awaited<ReturnType<typeof stageAntigravitySkills>>;
           try {
             if (DRIVER_KIND === "antigravityAgent") {
@@ -167,10 +168,28 @@ export function createSendTurn(deps: SendTurnDeps) {
               }
             }
             await establishAcpTurn(ctx);
+            const review = turn.antigravityReview;
+            if (review?.native) {
+              // Recheck after setup and after each rule write. If the live
+              // downgrade fails, interrupt before leaving Auto unattended.
+              let lowering: Promise<void> | undefined;
+              const check = () => {
+                if (state.settled || state.stopped || lowering || review.allowed()) return;
+                lowering = request("session/set_config_option", { sessionId: session.sessionId, configId: "mode", value: "default" }, 5000)
+                  .then((reply: any) => {
+                    if (reply?.configOptions?.find((o: any) => o.id === "mode")?.currentValue !== "default") throw new Error("Mode not confirmed");
+                  }).catch(() => { if (!state.settled && !state.stopped && session.current === current) interrupt(); });
+              };
+              unwatch = review.watch(check);
+              check();
+              if (lowering) await lowering;
+              if (state.stopped || state.settled) return;
+            }
             await promptAcpTurn(ctx);
           } catch (e) {
             await finishAcpTurnError(ctx, e);
           } finally {
+            unwatch?.();
             current.stagedSkills = undefined;
             await staged?.close().catch(() => {});
           }

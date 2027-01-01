@@ -34,6 +34,7 @@ const HUB_PROVIDER_LABEL: Record<TurnConnectorHubProvider, LocaleKey> = {
   "claude-ai": "devPods.connectors.hub.provider.claudeAi",
   "grok-com": "devPods.connectors.hub.provider.grokCom",
   "chatgpt-apps": "devPods.connectors.hub.provider.chatgptApps",
+  icloud: "appConnections.icloud",
 };
 
 const SOURCE_LABEL: Record<TurnConnectorSource, LocaleKey> = {

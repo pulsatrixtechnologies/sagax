@@ -11,6 +11,7 @@
 // Merged by timestamp so a tool call and the raw message behind it sit
 // next to each other. Newest-`limit` only: a long-lived thread has
 // thousands of native lines and the panel wants the recent ones first.
+import { exactFileStat } from "../exact-file-stat.ts";
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isProjectedRecord, LogReader, logTail, rememberTail } from "../encryption/content-at-rest.ts";
@@ -82,7 +83,7 @@ export function readRecentLines<T>(file: string, limit: number, valid: RecordGua
     return { lines: [] };
   }
   try {
-    const stat = fstatSync(fd);
+    const stat = exactFileStat(fstatSync(fd, { bigint: true }));
     // A sealed log a view read a moment ago, unchanged but for this
     // process's own appends: its newest lines are in memory, opened
     // (server/encryption/content-at-rest.ts), and need no disk read nor opening.

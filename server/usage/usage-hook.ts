@@ -7,10 +7,11 @@
 // shared server). A failing, missing or slow hook never takes the turn down
 // with it: it resolves and logs serialization, launch, nonzero exit,
 // signal and timeout failures to the background error log.
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { reportBackgroundError } from "../background-error.ts";
+import { scrubHookEnv } from "../hooks/lifecycle-hooks.ts";
 import { killCliTree } from "../procs.ts";
 
 export interface UsageHookConfig {
@@ -48,13 +49,45 @@ export function parseHookCommand(parsed: unknown): UsageHookConfig | null {
   return { command, args, timeoutMs: timeout };
 }
 
-// Run both server hooks without a shell, in a separate process group.
-export function spawnServerHook(config: UsageHookConfig, output: "pipe" | "ignore") {
-  return spawn(config.command, config.args, {
+// After a successful Windows exit taskkill cannot find the parent. Only
+// follow children born during this invocation, checking creation time again
+// before using their PID. No command text or arguments enter the script.
+function reapWindowsHookChildren(parent: number, started: number, ended: number): void {
+  const script = `
+    $ErrorActionPreference = 'Stop'
+    Get-CimInstance Win32_Process -Filter 'ParentProcessId = ${parent}' -Property ProcessId,CreationDate | ForEach-Object {
+      $born = ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds()
+      if ($born -ge ${started} -and $born -le ${ended}) {
+        $child = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue
+        if ($child -and ([DateTimeOffset]$child.StartTime).ToUnixTimeMilliseconds() -eq $born) {
+          taskkill.exe /PID $child.Id /T /F | Out-Null
+        }
+      }
+    }`;
+  execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script],
+    { windowsHide: true, timeout: 5000 }, (error) => {
+      if (error) reportBackgroundError(new Error("Hook child cleanup failed"));
+    });
+}
+
+// Run a server hook without a shell, in a separate process group. The usage
+// hook keeps the server's environment and may leave work behind: hooks in use
+// rely on both. A confined program (the context command) gets the lifecycle
+// hook environment, and its children end with it.
+export function spawnServerHook(config: UsageHookConfig, output: "pipe" | "ignore", confined = false) {
+  const started = Date.now();
+  const child = spawn(config.command, config.args, {
+    ...(confined ? { env: scrubHookEnv(process.env, process.cwd()) } : {}),
     windowsHide: true,
     stdio: ["pipe", output, "ignore"],
     detached: process.platform !== "win32",
   });
+  // Descendants can hold stdout open after their parent exits, delaying close.
+  if (confined) child.once("exit", () => {
+    if (process.platform !== "win32") stopServerHook(child, reportBackgroundError);
+    else if (child.pid) reapWindowsHookChildren(child.pid, started, Date.now());
+  });
+  return child;
 }
 
 export function stopServerHook(child: ChildProcess, onError: (error: unknown) => void): void {

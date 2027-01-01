@@ -1,4 +1,4 @@
-import { constants, closeSync, fstatSync, lstatSync, openSync, type Stats } from "node:fs";
+import { constants, closeSync, fstatSync, lstatSync, openSync, type BigIntStats } from "node:fs";
 import { lstat, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
@@ -49,7 +49,7 @@ export async function stageAntigravitySkills(turn: SendTurnInput, cwd: string) {
   const close = () => rm(root, { recursive: true, force: true });
   try {
     const paths = new Map<string, string>();
-    const files = new Map<string, Stats>();
+    const files = new Map<string, BigIntStats>();
     const index: string[] = [];
     for (const [number, source] of setup.sources.entries()) {
       // A skill can be removed between resolving the inventory and dispatch.
@@ -66,7 +66,7 @@ export async function stageAntigravitySkills(turn: SendTurnInput, cwd: string) {
       writeSkillFolder(destination, content.content, content.supporting);
       const staged = join(destination, "SKILL.md");
       for (const file of [staged, ...content.supporting.map(({ path }) => join(destination, path))]) {
-        files.set(file, lstatSync(file));
+        files.set(file, lstatSync(file, { bigint: true }));
       }
       paths.set(source.file, staged);
       if (source.path) paths.set(source.path, staged);

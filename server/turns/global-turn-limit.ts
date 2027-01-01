@@ -41,12 +41,12 @@ export class GlobalTurnLimit {
   }
 
   private awaits(caller: Request): boolean {
-    for (const wait of this.waits) if (wait.caller === caller && (wait.returned === undefined || Date.now() - wait.returned >= ANSWER_SEEN_MS)) return true;
+    for (const wait of this.waits) if (wait.caller === caller && (wait.returned === undefined || performance.now() - wait.returned >= ANSWER_SEEN_MS)) return true;
     return false;
   }
 
   private mark(threadId: string, returned: boolean) {
-    for (const wait of this.waits) if (wait.threadId === threadId) wait.returned = returned ? Date.now() : undefined;
+    for (const wait of this.waits) if (wait.threadId === threadId) wait.returned = returned ? performance.now() : undefined;
   }
 
   enter(request: Request): Release | Promise<Release | undefined> {

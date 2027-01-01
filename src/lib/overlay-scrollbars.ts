@@ -209,7 +209,7 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     const target = host(el);
     const style = win!.getComputedStyle(el);
     const table = el.hasAttribute("data-table-scroll");
-    const pane = table ? el.closest("[data-transcript-viewport]") : null;
+    const pane = table || el.classList.contains("code-fence") ? el.closest("[data-transcript-viewport]") : null;
     const viewport = pane && win!.getComputedStyle(pane);
     // Rectangles and the pointer are in window pixels, the thumb's own style in
     // the pixels of a page the text size zooms (#11362). A browser that does not
@@ -245,7 +245,7 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     const rect = el.getBoundingClientRect();
     // A fixed thumb escapes what clips its scroller. Keep it on the part that
     // shows: inside the window, every ancestor on the axis it clips and, for a
-    // message table, between the header and the composer.
+    // message table or code block, between the header and the composer.
     const pane = info.pane?.getBoundingClientRect();
     const shown = { left: Math.max(rect.left, 0), top: Math.max(rect.top, 0),
       right: Math.min(rect.right, win!.innerWidth), bottom: Math.min(rect.bottom, win!.innerHeight) };

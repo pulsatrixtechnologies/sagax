@@ -36,6 +36,35 @@ export function hoverControlsShown({ over, since, now, shown, blocked }: HoverCo
   return elapsed >= HOVER_OUT_MS ? { shown: false, recheckIn: null } : { shown: true, recheckIn: HOVER_OUT_MS - elapsed };
 }
 
+/** The character under the pointer is drawn this much larger, at once and with no delay, and back when it leaves (#11690). */
+export const HOVER_GROWTH = 1.2;
+/** ...and gives a little under a press or while carried: this share of the size it has then. */
+export const PRESS_GIVE = 0.95;
+
+/**
+ * Whether the character is drawn grown: the pointer is over it and it stands
+ * in its place. Parked away it is a badge; the ogre's stomp (its dance)
+ * crosses the stage from side to side, and grown it would pass the window's
+ * edge, so it does that one at its own size.
+ */
+export function grownUnderPointer({ over, away, character, activity }: { over: boolean; away: boolean; character: string | undefined; activity: string }): boolean {
+  return over && !away && !(character === "ogre" && activity === "dance");
+}
+
+/**
+ * Where a point of the character at rest is drawn while it is grown about
+ * the centre of `box` (its box as drawn now, `restSize` px wide at rest).
+ * Growing moves the outline, so a pointer that came over the tip of an ear
+ * may find nothing painted under it once grown: asked here too, the
+ * character keeps the pointer instead of growing and shrinking under it.
+ */
+export function grownPoint(point: { x: number; y: number }, box: { left: number; top: number; width: number; height: number }, restSize: number): { x: number; y: number } {
+  const scale = restSize > 0 && box.width > 0 ? box.width / restSize : 1;
+  const x = box.left + box.width / 2;
+  const y = box.top + box.height / 2;
+  return { x: x + (point.x - x) * scale, y: y + (point.y - y) * scale };
+}
+
 /** How far the pointer must travel before a press on the character becomes a drag (FloatingBotView's slop). */
 export const DRAG_SLOP = 4;
 

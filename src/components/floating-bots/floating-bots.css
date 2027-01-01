@@ -502,6 +502,27 @@ html[data-floating-bot] #root {
 .fb-root .fb-stage[data-3d] .fb-art:active {
   cursor: grabbing;
 }
+/* Under the pointer the character grows about its centre, and gives a little
+   while pressed or carried (hover-controls.ts has the sizes, #11690). On a
+   holder of its own: its clips and the call's bounce keep theirs on .fb-body.
+   A transform only: the stage, the window and the box main reads never move.
+   A finger has no hover, so a touch only gets the press. */
+.fb-root .fb-grow {
+  position: absolute;
+  display: block;
+  transition: transform var(--transition-duration-micro) var(--ease-out-quint);
+}
+.fb-root .fb-stage[data-hover] .fb-art:active .fb-grow {
+  transform: scale(var(--fb-give));
+}
+@media (hover: hover) {
+  .fb-root .fb-stage[data-hover] .fb-grow {
+    transform: scale(var(--fb-grow));
+  }
+  .fb-root .fb-stage[data-hover] .fb-art:active .fb-grow {
+    transform: scale(calc(var(--fb-grow) * var(--fb-give)));
+  }
+}
 /* the 2.5D owl's small parts turn around their own box */
 .fb-root .fb-owl25-beak,
 .fb-root .fb-owl25-feet > path {

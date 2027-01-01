@@ -962,8 +962,8 @@ export function createFloatingBotWindows(deps) {
     const options = assistantWindowOptions({ preload, bounds: start, title: "Floating bot", session: deps.session?.() ?? undefined });
     // throttled when hidden or covered, so the 3D mascot stops drawing (and spending battery) there;
     // larger than the screen allowed, so macOS lets its transparent room hang past a screen's edge
-    // (above the menu bar too) while the character stands in a corner
-    const created = new BrowserWindow({ ...options, alwaysOnTop, enableLargerThanScreen: true, webPreferences: { ...options.webPreferences, backgroundThrottling: true } });
+    // (above the menu bar too) while the character stands in a corner; a first press counts over another app
+    const created = new BrowserWindow({ ...options, alwaysOnTop, enableLargerThanScreen: true, acceptFirstMouse: true, webPreferences: { ...options.webPreferences, backgroundThrottling: true } });
     // a window created partly off screen may be pulled back on by the system: put it where it belongs
     const made = created.getBounds();
     if (made.x !== start.x || made.y !== start.y) created.setBounds(start);

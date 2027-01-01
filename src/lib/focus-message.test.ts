@@ -2,7 +2,7 @@ import type { EffectCallback } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({ effect: null as EffectCallback | null, text: "", dispatch: vi.fn() }));
-vi.mock("react", () => ({ useEffect: (effect: EffectCallback) => { fixture.effect = effect; } }));
+vi.mock("react", () => ({ useLayoutEffect: (effect: EffectCallback) => { fixture.effect = effect; } }));
 vi.mock("@/state/store", () => ({
   api: vi.fn(),
   useStore: () => ({ state: { focusMessage: { threadId: "thread", messageId: "message", matchText: fixture.text, nonce: 1, consumed: false } }, dispatch: fixture.dispatch }),
@@ -78,7 +78,7 @@ it("centers only in the transcript, accounting for space reserved for the compos
   const scrollTo = vi.fn();
   const children = [{ contains: () => true, getBoundingClientRect: () => ({ top: 0 }) }];
   const parentElement = { children, scrollTo, scrollTop: 60, clientHeight: 450, getBoundingClientRect: () => ({ top: 20 }) };
-  Object.assign(target, { parentElement, getBoundingClientRect: () => ({ top: 410, height: 30 }) });
+  Object.assign(target, { parentElement, closest: () => null, getBoundingClientRect: () => ({ top: 410, height: 30 }) });
   vi.stubGlobal("getComputedStyle", () => ({ overflowY: "auto", scrollPaddingBottom: "90px" }));
   focus("");
   expect(target.scrollIntoView).not.toHaveBeenCalled();

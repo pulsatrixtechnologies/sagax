@@ -76,8 +76,10 @@ export function holdCentered(find: () => { target: HTMLElement; range?: Range } 
   let waited = 0;
   let frame = 0;
   let travel: Animation | undefined;
+  let updates: MutationObserver | undefined;
   const stop = () => {
     cancelAnimationFrame(frame);
+    updates?.disconnect();
     letRowsRest(ahead);
     if (landings.get(scroller) === settle) landings.delete(scroller);
     for (const gesture of TAKES_OVER) window.removeEventListener(gesture, stop, true);
@@ -137,9 +139,17 @@ export function holdCentered(find: () => { target: HTMLElement; range?: Range } 
   for (const gesture of TAKES_OVER) window.addEventListener(gesture, stop, { capture: true, passive: true });
   // The target's row has no box of its own while it is focused. It would take one at its estimate,
   // the thread would get shorter than where it is scrolled, and the browser would pull it back.
-  const own = glide ? first.target.closest<HTMLElement>(".transcript-row, [data-virtual-row]") : null;
+  const own = first.target.closest<HTMLElement>(".transcript-row, [data-virtual-row]");
   if (own) keepRowDrawn(own, ahead);
-  if (!glide) hold(performance.now());
+  if (!glide) {
+    hold(performance.now());
+    // Rows above the target can resize after the last animation frame
+    // callback. Settle the whole thread before the browser paints it.
+    if (own && typeof MutationObserver !== "undefined") {
+      updates = new MutationObserver(() => { if (settle()) still = 0; });
+      updates.observe(thread, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
+    }
+  }
   frame = requestAnimationFrame(glide ? leave : step);
   return stop;
 }

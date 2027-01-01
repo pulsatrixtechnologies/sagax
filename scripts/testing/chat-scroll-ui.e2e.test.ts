@@ -43,6 +43,7 @@ const table = "| Team | Open | Closed |\n| --- | --- | --- |\n| North | 12 | 30 
 const chart = "```chart\n" + JSON.stringify({ type: "bar", title: "Closed per team", labels: ["North", "South", "East"], series: [{ name: "Closed", values: [30, 21, 17] }] }) + "\n```";
 const wide = "| " + Array.from({ length: 14 }, (_, i) => `Column_number_${i}`).join(" | ") + " |\n|" + " --- |".repeat(14) + "\n"
   + Array.from({ length: 100 }, (_, row) => `| ${Array.from({ length: 14 }, (_unused, i) => `value_${row}_${i}`).join(" | ")} |`).join("\n");
+const wideCode = ["~~~js", ...Array.from({ length: 15 }, () => "const data = '" + "x".repeat(200) + "'"), "~~~"].join("\n");
 const REPLIES = {
   prose: words.repeat(14),
   "table then chart": `${words}\n\n${table}\n\n${words.repeat(3)}\n\n${chart}\n\n${words.repeat(3)}`,
@@ -251,6 +252,34 @@ suite("the conversation under the reader's hand", () => {
   });
 
   describe.each(LAYOUTS)("in the %s layout", (layout) => {
+    it("holds Page Up during a reply and follows the growing tail again on End", async () => {
+      await written("prose");
+      const page = await open(layout);
+      try {
+        await send("Continue the report.");
+        const live = page.locator("[data-live-reply]");
+        await live.waitFor({ timeout: 30_000 });
+        const pane = page.locator("[data-transcript-viewport]");
+        await pane.evaluate((el) => { el.tabIndex = 0; el.focus({ preventScroll: true }); });
+        await page.keyboard.press("PageUp");
+        const pill = page.locator("[data-jump-pill]");
+        await pill.waitFor();
+        await page.waitForTimeout(500);
+        const held = await pane.evaluate((el) => [el.scrollTop, el.scrollHeight]);
+        await expect.poll(() => pane.evaluate((el) => el.scrollHeight)).toBeGreaterThan(held[1]!);
+        expect(await pane.evaluate((el) => el.scrollTop)).toBe(held[0]);
+        expect(await live.isVisible()).toBe(true);
+        // Follow must resume on the key itself, before Chrome finishes
+        // scrolling to a position that another line can already have passed.
+        await page.keyboard.press("End");
+        const resumed = await pill.count() === 0;
+        await settled();
+        await expect.poll(() => pane.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(4);
+        expect(resumed).toBe(true);
+        expect(await pill.count()).toBe(0);
+      } finally { await page.close(); }
+    }, 60_000);
+
     it("leaves a reader who takes the bar in the last pixel of the glide", async () => {
       await written("prose");
       const page = await open(layout);
@@ -395,6 +424,44 @@ suite("the conversation under the reader's hand", () => {
         expect(done.at(-1)!.widths).toEqual(last.widths);
         expect(Math.max(...done.map((frame) => Math.abs(frame.height - last.height)))).toBeLessThanOrEqual(1);
       } finally { await page.close(); }
+    }, 90_000);
+  });
+
+  describe("wide code in the last reply", () => {
+    beforeAll(async () => {
+      await engine("code", { FAKE_CLAUDE_REPLIES: JSON.stringify([wideCode]), FAKE_CLAUDE_REPLY_STATE: join(fixture!.info.dataDir, "code.count") });
+      await send("Show a code example.");
+      await settled();
+    }, 90_000);
+
+    it.each(LAYOUTS)("keeps the code scrollbar above the composer in %s (#11629)", async (layout) => {
+      for (const width of [390, 768, 1440]) {
+        const page = await open(layout, width);
+        try {
+          const fence = page.locator("[data-code-block] .code-fence").first();
+          await fence.evaluate(node => node.scrollIntoView({ block: "center" }));
+          await page.waitForTimeout(500);
+          await fence.evaluate(node => {
+            const pane = node.closest("[data-transcript-viewport]")!;
+            const field = document.querySelector("[data-composer-box]")!.getBoundingClientRect();
+            pane.scrollTop += node.getBoundingClientRect().bottom - field.top - 50;
+          });
+          await page.waitForTimeout(300);
+          const box = (await fence.boundingBox())!;
+          const field = (await page.locator("[data-composer-box]").boundingBox())!;
+          expect(box.y + box.height).toBeGreaterThan(field.y);
+          await fence.evaluate(node => {
+            node.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaX: 90 }));
+            node.scrollLeft = 90;
+          });
+          expect(await fence.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
+          const thumb = page.locator('[data-overlay-scrollbar-part="x"][data-visible="true"]');
+          await thumb.waitFor({ timeout: 2_000 });
+          const bar = (await thumb.boundingBox())!;
+          expect(bar.y).toBeGreaterThanOrEqual(box.y);
+          expect(bar.y + bar.height).toBeLessThanOrEqual(field.y);
+        } finally { await page.close(); }
+      }
     }, 90_000);
   });
 });

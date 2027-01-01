@@ -77,6 +77,25 @@ describe.runIf(required || existsSync(executablePath))("PDF file actions (#11187
     }, 120_000);
   }
 
+  it("keeps Close beside a long title on a wide screen", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await page.route("**/api/threads/demo/messages/demo/file", route => route.fulfill({ body: pdf, contentType: "application/pdf" }));
+      const name = "Annual report ".repeat(20) + ".pdf";
+      await page.goto(server.resolvedUrls!.local[0] + "src/gallery/pdf-viewer.html?name=" + encodeURIComponent(name));
+      const header = page.locator("dialog:modal header");
+      await header.locator("input[type=search]").waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      expect(await header.evaluate(node => {
+        const title = node.querySelector("h2")!.getBoundingClientRect();
+        const close = node.lastElementChild!.getBoundingClientRect();
+        return title.width > 0 && close.top < title.bottom && close.right <= node.getBoundingClientRect().right;
+      })).toBe(true);
+    } finally {
+      await page.close();
+    }
+  }, 120_000);
+
   it("asks about Reset to defaults above the viewer, and follows the dialogs", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
     try {

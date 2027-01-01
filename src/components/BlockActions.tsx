@@ -9,8 +9,8 @@ import { useUiCustomize } from "./ui-customize/UiCustomizeMode";
 
 /** Zones drawn many times in one conversation. Outside Customize a tool there
  * wears its ids itself, with no wrapper to style at every scroll (#10747):
- * each child, or the only child of a Fragment, must put the ids it gets on its
- * node. A tool of several nodes keeps the wrapper. */
+ * each child, and each child of a Fragment, must put the ids it gets on its
+ * own node. */
 const SELF_TAGGED: ReadonlySet<ZoneId> = new Set<ZoneId>(["messageActions", "videoTools"]);
 
 /** The tools of a message or of what it holds, in the order the person gave
@@ -30,8 +30,8 @@ export function BlockActions({ zone, children }: {
   return list.map(id => {
     const tool = actions.get(id)!;
     if (!active && SELF_TAGGED.has(zone)) {
-      const node = tool.type === Fragment ? (tool.props as { children?: ReactNode }).children : tool;
-      if (isValidElement(node)) return cloneElement(node, { ...uiMovableTag(zone, id), key: id });
+      const nodes = Children.toArray(tool.type === Fragment ? (tool.props as { children?: ReactNode }).children : tool);
+      return <Fragment key={id}>{nodes.map(node => isValidElement(node) ? cloneElement(node, uiMovableTag(zone, id)) : node)}</Fragment>;
     }
     return (
       <UiMovable key={id} zoneId={zone} id={id} list={list} inertContent

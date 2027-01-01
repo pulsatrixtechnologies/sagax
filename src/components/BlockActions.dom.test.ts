@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The hidden state of the block tools names its parts (data-block-part), so a
 // tool added without the mark would stay on screen at rest.
-import { act, createElement } from "react";
+import { act, createElement, Fragment } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vitest";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
@@ -17,10 +17,12 @@ it("puts no element around a message's or a player's tool outside Customize, and
   const root = createRoot(host);
   try {
     await act(async () => root.render(createElement(BlockActions, { zone: "messageActions", children: [
-      createElement("button", { key: "reply", type: "button" }), createElement("button", { key: "more", type: "button" }),
+      createElement("button", { key: "reply", type: "button" }),
+      createElement(Fragment, { key: "speak" }, createElement("button", { type: "button" })),
+      createElement("button", { key: "more", type: "button" }),
     ] })));
     expect([...host.children].map((node) => [node.tagName, node.getAttribute("data-ui-movable"), node.getAttribute("data-ui-zone")]))
-      .toEqual([["BUTTON", "reply", "messageActions"], ["BUTTON", "more", "messageActions"]]);
+      .toEqual([["BUTTON", "reply", "messageActions"], ["BUTTON", "speak", "messageActions"], ["BUTTON", "more", "messageActions"]]);
     await act(async () => root.render(createElement(MediaPlayerChrome, {
       header: { title: "Demo" }, stageRef: { current: null }, onPlayToggle: () => {}, children: null,
     })));

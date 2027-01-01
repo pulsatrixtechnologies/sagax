@@ -115,6 +115,9 @@ export class SidebarRowMotion extends Component<Props> {
       shift.set(node, moved);
       if (moved) this.play(node, [{ transform: `translateY(${moved}px)` }, { transform: "translateY(0px)" }], timing);
     }
+    // Only a reorder crosses other names. An insertion or removal just
+    // shifts neighbours together and keeps the sidebar surface visible.
+    const reordering = !entering.length && !before.leaving.length;
     for (const { node, id, now } of rows) {
       const was = before.rows.get(id);
       const section = shift.get(node.closest(`[${SECTION_MOTION_ATTR}]`)!) ?? 0;
@@ -125,7 +128,8 @@ export class SidebarRowMotion extends Component<Props> {
       }
       const moved = was.top - now.top - section;
       if (Math.abs(moved) < 0.5 || Math.max(was.top, now.top) < -now.height || Math.min(was.top, now.top) > window.innerHeight) continue;
-      this.play(node, [{ transform: `translateY(${moved}px)` }, { transform: "translateY(0px)" }], timing);
+      const ground = reordering ? { backgroundColor: "var(--color-sidebar)", zIndex: Math.ceil(Math.abs(moved)) } : {};
+      this.play(node, [{ ...ground, transform: `translateY(${moved}px)` }, { ...ground, transform: "translateY(0px)" }], timing);
     }
     for (const { copy, top, left, width, height } of before.leaving) {
       Object.assign(copy.style, { position: "absolute", top: `${top}px`, left: `${left}px`, width: `${width}px`, height: `${height}px`, margin: "0" });

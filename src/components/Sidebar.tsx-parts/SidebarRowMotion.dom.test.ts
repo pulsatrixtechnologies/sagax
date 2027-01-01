@@ -62,6 +62,13 @@ describe("SidebarRowMotion (#11695)", () => {
     expect(played.filter(({ row }) => row === "new").map(({ frames }) => frames[0])).toEqual([{ clipPath: "inset(0 0 40px 0)" }, { opacity: 0 }]);
   });
 
+  it("paints a travelling row over the names it crosses", async () => {
+    await draw(["a", "b", "c"]);
+    await draw(["c", "a", "b"]);
+    const travel = played.find(({ row }) => row === "c")!;
+    expect(travel.frames.map((frame) => frame.backgroundColor)).toEqual(["var(--color-sidebar)", "var(--color-sidebar)"]);
+  });
+
   it("slides both rows of a swap", async () => {
     await draw(["a", "b"]);
     await draw(["b", "a"]);

@@ -2996,7 +2996,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const bot = this.bot(id);
     if (!bot) return null;
     const soulBefore = bot.soul ?? "";
-    revokeStaleAuto(bot, patch);
+    revokeStaleAuto(bot, patch as Partial<BotRecord>);
     const next = { ...bot, ...oneFolder(patch) };
     if (patch.soul !== undefined) {
       // soul write: noted after the save below

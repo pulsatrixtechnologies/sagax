@@ -1,10 +1,17 @@
-import type { BotRecord } from "../store.ts";
+import type { WireBot } from "../../shared/wire.ts";
 
 // Antigravity's native Auto. The owner's saved choice decides one thing: which
 // mode the engine runs in. The bot's level, what Sagax answers at that level
 // and work handed to the bot are the same with and without it.
 // A session offer is transient. Only the owner's choice survives a restart.
-type Target = Pick<BotRecord, "id" | "modelSelection" | "ownerUserId" | "antigravityAutoGrant">;
+// The part of a bot record read here, named without importing the store, which imports this module.
+type Target = {
+  id: string;
+  modelSelection: { instanceId: string };
+  ownerUserId?: string;
+  antigravityAutoGrant?: { botId: string; instanceId: string; owner?: string };
+};
+type Leveled = Target & { approvalMode?: string; autoApprove?: boolean };
 const offers = new Map<string, { instanceId: string; owner?: string }>();
 const listeners = new Set<() => void>();
 
@@ -19,12 +26,12 @@ export function antigravitySelected(bot: Target) {
 }
 
 /** What the owner's selector needs: a saved choice, or a session that offers one. */
-export function antigravityField(bot: Target): Pick<BotRecord, "antigravityAuto"> {
+export function antigravityField(bot: Target): Pick<WireBot, "antigravityAuto"> {
   if (antigravitySelected(bot)) return { antigravityAuto: "selected" };
   return antigravityOffer(bot) ? { antigravityAuto: "offered" } : {};
 }
 
-export function revokeStaleAuto(bot: BotRecord, patch: Partial<BotRecord>) {
+export function revokeStaleAuto(bot: Leveled, patch: Partial<Leveled>) {
   if ((patch.modelSelection && patch.modelSelection.instanceId !== bot.modelSelection.instanceId) ||
       (Object.hasOwn(patch, "ownerUserId") && patch.ownerUserId !== bot.ownerUserId)) offers.delete(bot.id);
   if (!bot.antigravityAutoGrant && !patch.antigravityAutoGrant) return;

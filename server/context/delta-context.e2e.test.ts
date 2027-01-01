@@ -812,6 +812,29 @@ it("keeps resuming a stored conversation with a handoff record when a result arr
   expect(f.launches().at(-1).resume).not.toBeNull();
 }), hostTimeout(90_000));
 
+it.each(["2.1.232", "2.1.270"])("accepts a third message during the turn after Stop in setup (#11580, %s)", version => fixture(async (f) => {
+  await warmUp(f);
+  const held = f.gate("engine-read");
+  await f.restart(() => {}, "SIGTERM", { FAKE_CLAUDE_HOLD_VERSION: held });
+  f.plan[f.chief.id] = { reply: "Both noted" };
+  try {
+    await f.send("FIRST_WORDS cancel this");
+    await f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread });
+    expect((await f.send("SECOND_WORDS make it UTF-8")).queued).toBeUndefined();
+    expect(await f.send("THIRD_WORDS add a header row")).toMatchObject({ queued: true, preempting: true });
+    expect(f.consumed()).toBe(1);
+  } finally {
+    f.open(held);
+  }
+  await f.wait();
+  expect(f.turns()).toHaveLength(2);
+  const both = f.prompt(f.turns().at(-1));
+  expect([count(both, "FIRST_WORDS"), count(both, "SECOND_WORDS"), count(both, "THIRD_WORDS")], both).toEqual([0, 1, 1]);
+  await f.send("And now?");
+  await f.wait();
+  expect(f.prompt(f.turns().at(-1))).not.toMatch(/FIRST_WORDS|SECOND_WORDS|THIRD_WORDS/);
+}, { env: { FAKE_CLAUDE_VERSION: version } }), hostTimeout(90_000));
+
 // #11607: a second message that lands while the first one's turn is still being
 // set up cuts that turn (the safe-point preempt), and the first message was
 // given to no one when the engine keeps no record of its session. The held

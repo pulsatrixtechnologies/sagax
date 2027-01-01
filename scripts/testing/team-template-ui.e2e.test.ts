@@ -78,6 +78,12 @@ describe("additive template imports in the real renderer", () => {
     await control("new-bot", "--name", "Personal helper", "--section", "Personal");
     await control("send", "--bot", info!.botId, "--text", "Keep this original conversation after importing templates.");
     expect(await control("wait", "--bot", info!.botId, "--timeout", "30")).toMatchObject({ status: "settled" });
+    // The open chat marks the reply read after the turn settles. Take both
+    // snapshots once that read has reached the server (#11593).
+    await expect.poll(async () => {
+      const bots = (await api("/api/bots")).bots;
+      return bots.find((bot: { id: string }) => bot.id === info.botId)?.unread;
+    }, { timeout: 10_000 }).toBe(false);
     const original = await api("/api/bots");
     const transcript = await control("messages", "--bot", info!.botId, "--limit", "10");
     const manifest = { format: "openmaus.team", version: 2, team: { name: "Sales crew", members: [

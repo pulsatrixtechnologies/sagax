@@ -175,6 +175,15 @@ export function restsAtEnd(viewport: HTMLElement) {
   return Boolean(log && log.getBoundingClientRect().bottom <= viewport.getBoundingClientRect().bottom + BOTTOM_FOLLOW_THRESHOLD);
 }
 
+/** A request read before it is confirmed, in a pane that leaves it two or
+ * three lines: the copy over the composer takes the pane instead, and the
+ * keyboard with it. The box's height is the pane's, whichever copy has the
+ * card, so this never turns back. */
+function requestTooLow(element: HTMLElement) {
+  const request = element.querySelector<HTMLElement>("[data-request-text]");
+  return Boolean(request && request.clientHeight < 80 && request.scrollHeight > request.clientHeight);
+}
+
 /** Probe the real controls at their laid-out positions. The inactive set
  * keeps its geometry, but stays invisible and inert outside this sync read. */
 function onScreen(element: HTMLElement, aside = false) {
@@ -184,11 +193,7 @@ function onScreen(element: HTMLElement, aside = false) {
     'button:not(:disabled):not([data-x-draft] button), [data-x-discard]:not(:disabled), [data-x-post-button]:not(:disabled)',
   );
   if (!buttons.length) return false;
-  // a request read before it is confirmed, in a pane that leaves it two or
-  // three lines: the copy over the composer takes the pane instead. The box's
-  // height is the pane's, whichever copy has the card, so this never turns back
-  const request = element.querySelector<HTMLElement>("[data-request-text]");
-  if (request && request.clientHeight < 80 && request.scrollHeight > request.clientHeight) return false;
+  if (requestTooLow(element)) return false;
   // The dock paints over the thread even where it lets pointer events
   // through. A hit at the centre alone can miss a covered answer (#10936).
   const floor = composerFloor(element) ?? Infinity;
@@ -276,7 +281,8 @@ function holdsFocus(element: HTMLElement) {
 /** Whether the thread's own card takes the answer. */
 function answersInThread(element: HTMLElement, id: string) {
   if (element.querySelector('[data-approval-detail][aria-expanded="true"]')) return true;
-  if (holdsFocus(element)) return true;
+  // the press that opened the request left the keyboard on the card
+  if (!requestTooLow(element) && holdsFocus(element)) return true;
   if (returnsWithoutStrip(element)) return true;
   if (!onScreen(element) && !(stripYields(element, id) && onScreen(element, true))) return false;
   return !snapshot.locations.get(id)?.fallback || freeWithoutStrip(element);
@@ -513,20 +519,27 @@ export function followRequest(message: Message, threadId: string) {
   reopenApproval(id);
 }
 
+function replaceSource(element: HTMLElement, source?: Source) {
+  const previous = sources.get(element);
+  if (source) sources.set(element, source);
+  else sources.delete(element);
+  for (const id of previous?.ids ?? []) {
+    if (snapshot.expandedMessages.has(id) && ![...sources.values()].some((current) => current.ids.includes(id))) setMessageExpanded(id, false);
+  }
+  update();
+}
+
 export function useApprovalSurface(ref: RefObject<HTMLElement | null>, ids: readonly string[], fallback: boolean) {
   const idKey = ids.join("\u0000");
+  const active = Boolean(idKey);
+  // Only withdraw the surface when it leaves. Publishing an empty list
+  // between two sets of requests unmounts the scroller for one frame.
   useLayoutEffect(() => {
     const element = ref.current;
-    if (!idKey || !element) return;
-    sources.set(element, { element, ids: idKey.split("\u0000"), fallback });
-    update();
-    return () => {
-      const leaving = sources.get(element);
-      sources.delete(element);
-      for (const id of leaving?.ids ?? []) {
-        if (snapshot.expandedMessages.has(id) && ![...sources.values()].some((source) => source.ids.includes(id))) setMessageExpanded(id, false);
-      }
-      update();
-    };
+    if (active && element) return () => replaceSource(element);
+  }, [ref, active]);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (idKey && element) replaceSource(element, { element, ids: idKey.split("\u0000"), fallback });
   }, [ref, idKey, fallback]);
 }

@@ -367,7 +367,7 @@ function ChartBlockComponent({ code, pending = false }: { code: string; pending?
   const title = spec?.title ?? t("rich.chart.title");
 
   return (
-    <BlockFrame frameRef={frameRef} label={title}>
+    <BlockFrame frameRef={frameRef} label={title} className="chat-chart">
       <BlockHeader icon={<ChartColumn size={13} aria-hidden="true" className="text-ink-secondary" />} title={title}>
         <ToolButton onClick={() => setView(view === "table" ? "chart" : "table")} pressed={view === "table"} label={t("rich.chart.table")} disabled={!spec}>
           <Table2 size={12} aria-hidden="true" />

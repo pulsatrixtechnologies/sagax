@@ -36,7 +36,7 @@ import { refuseCompressedArchive } from "./backup/workspace-backup-plain-tar.ts"
 
 import {
   canOmitRuntimeLink, canOmitSpecialFile, CLAUDE_AUTH_FIELDS, configSecretCounts, confidentialDataScopePath, countRosterRecords, destinationSignInFile, disposableEngineHomePath, engineSettingsPath, ephemeralWorkspaceTokenPath, examplePaths, excludedVmHomeRuntimePath, excludedWorkspaceAuthPath, liveDataEnginePath,
-  portableWorkspaceConfig, preserveDestinationVmHomeDirs, record, ReconnectTally, redownloadedOrgLibraryPath, registrySettingsPath, restoredLibraryIndexPath, restoredWorkspaceConfig, savedSignInPath, secretCategory, withoutEngineSecrets, withoutRegistrySecrets,
+  omittedFromEssentials, portableWorkspaceConfig, preserveDestinationVmHomeDirs, record, ReconnectTally, redownloadedOrgLibraryPath, registrySettingsPath, restoredLibraryIndexPath, restoredWorkspaceConfig, savedSignInPath, secretCategory, withoutEngineSecrets, withoutRegistrySecrets,
 } from "./backup/workspace-backup-policy.ts";
 import { installationCapabilityBridge } from "./capabilities/installation-capability-bridge.ts";
 import {
@@ -104,6 +104,7 @@ type Entry = { path: string; type: "file" | "directory"; size: number; mode: num
  * « Archive format »). */
 type Part = { path: string; version: number; size: number; sha256: string; entries: number };
 interface Manifest extends WorkspaceBackupPrivateMetadata {
+  scope?: "full" | "essentials";
   sourceDataDir: string;
   entries: Entry[];
   /** Absent from archives made before the part existed (0.8.33 and older). */
@@ -119,6 +120,7 @@ interface RestoreJournal {
   incoming: string[];
 }
 export interface CreateWorkspaceBackupOptions {
+  scope?: Manifest["scope"];
   password: string;
   clientState?: WorkspaceBackupClientState;
   appVersion?: string;
@@ -696,6 +698,7 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
     }
     const walk = (directory: string, prefix = "", chain: string[] = [root]) => {
       for (const name of readdirSync(directory).sort()) {
+        if (!prefix && options.scope === "essentials" && omittedFromEssentials(name)) continue;
         const inline = !prefix && current !== undefined && name === REGISTRY_DB;
         if (!prefix && !inline && excluded(name)) { reconnect.path(name); continue; }
         if (!prefix && current && name === "bots.json") continue;
@@ -911,6 +914,7 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
     const reconnectList = reconnect.result();
     if (Object.keys(reconnectList).length) summary.reconnect = reconnectList;
     const manifest: Manifest = {
+      ...(options.scope === "essentials" ? { scope: options.scope } : {}),
       summary, sourceDataDir: resolve(dataDir), clientState: options.clientState ?? {}, entries, ...(parts ? { parts } : {}),
     };
     writeJson(join(snapshot, "manifest.json"), manifest);
@@ -947,7 +951,8 @@ function validateManifest(value: unknown): Manifest {
     value.sourceDataDir.length > 4096 || value.sourceDataDir.includes("\0") ||
     value.sourceDataDir === posix.parse(value.sourceDataDir).root || value.sourceDataDir === win32.parse(value.sourceDataDir).root ||
     value.sourceDataDir.replaceAll("\\", "/").split("/").some((part) => part === "." || part === "..") ||
-    Object.keys(value).some((key) => !["summary", "sourceDataDir", "clientState", "entries", "parts"].includes(key)) ||
+    (value.scope !== undefined && value.scope !== "full" && value.scope !== "essentials") ||
+    Object.keys(value).some((key) => !["scope", "summary", "sourceDataDir", "clientState", "entries", "parts"].includes(key)) ||
     Object.keys(value.summary).some((key) => !["format", "version", "id", "createdAt", "appVersion", "files", "directories", "bytes", "bots", "groups", "threads", "messages", "exclusions", "warnings", "reconnect"].includes(key)) || !record(value.clientState) ||
     !Object.values(value.clientState).every((item) => typeof item === "string") || !Array.isArray(value.entries) ||
     value.entries.length > MAX_WORKSPACE_BACKUP_FILES) throw new Error("Invalid or unsupported workspace backup metadata.");
@@ -980,6 +985,7 @@ function validateManifest(value: unknown): Manifest {
   let files = 0;
   for (const raw of value.entries) {
     if (!record(raw) || typeof raw.path !== "string" || !validRelative(raw.path) || forbiddenArchivePath(raw.path) ||
+      (value.scope === "essentials" && omittedFromEssentials(raw.path)) ||
       Object.keys(raw).some((key) => !["path", "type", "size", "mode", "sha256"].includes(key)) ||
       !["file", "directory"].includes(String(raw.type)) || !Number.isSafeInteger(raw.size) || (raw.size as number) < 0 ||
       ![0o600, 0o700].includes(raw.mode as number) || names.has(raw.path.toLowerCase())) throw new Error("Unsafe or duplicate workspace backup entry.");
@@ -1494,7 +1500,7 @@ function prepareRestore(dataDir: string, id: string, manifest: Manifest): string
   // ordinary VM files. Copy only the destination's kept subtrees into the
   // install copy, never the archive. They then participate in the same
   // top-level swap and crash rollback.
-  preserveDestinationVmHomeDirs(dataDir, prepared, validRelative, folder);
+  if (manifest.scope !== "essentials") preserveDestinationVmHomeDirs(dataDir, prepared, validRelative, folder);
   changeJson("routines.json", (value) => {
     if (!record(value)) throw new Error("Invalid routine definitions in workspace backup.");
     if (Array.isArray(value.routines)) for (const routine of value.routines) if (record(routine)) routine.enabled = false;
@@ -1754,13 +1760,16 @@ export function applyPendingWorkspaceRestore(dataDir: string): WorkspaceRestoreR
     return { restored: false, rolledBack: true, id: pending.id, safetyCopyPath };
   }
   let prepared: string;
+  let manifest: Manifest;
   try {
-    prepared = prepareRestore(dataDir, pending.id, validateStaged(join(job, "staged")));
+    manifest = validateStaged(join(job, "staged"));
+    prepared = prepareRestore(dataDir, pending.id, manifest);
   } catch (error) { return setAsideRestore(root, job, "preparation", error); }
   folder(join(safetyCopyPath, "data"));
   const journal: RestoreJournal = {
     id: pending.id, phase: "applying",
-    existing: readdirSync(dataDir).filter((name) => !keptInPlace(name) && !environmentSecretPaths(dataDir).has(name)).sort(),
+    existing: readdirSync(dataDir).filter((name) => (manifest.scope !== "essentials" || !omittedFromEssentials(name))
+      && !keptInPlace(name) && !environmentSecretPaths(dataDir).has(name)).sort(),
     incoming: readdirSync(prepared).sort(),
   };
   // Top-level source and destination names are checked before recording any

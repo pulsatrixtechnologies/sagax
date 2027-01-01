@@ -137,10 +137,10 @@ export function createWorkspaceBackupRoutes(options: {
   }
   async function readExport(req: IncomingMessage): Promise<ExportInput> {
     // Allow the full preference budget plus the JSON envelope/password.
-    const body = z.object({ password: passwordSchema, clientState: z.record(z.string(), z.string()).default({}), purpose: z.enum(["cloud"]).optional() }).parse(await options.readBody(req, MAX_CLIENT_STATE_BYTES + 8 * 1024));
+    const body = z.object({ password: passwordSchema, scope: z.enum(["full", "essentials"]).optional(), clientState: z.record(z.string(), z.string()).default({}), purpose: z.enum(["cloud"]).optional() }).parse(await options.readBody(req, MAX_CLIENT_STATE_BYTES + 8 * 1024));
     if (Buffer.byteLength(JSON.stringify(body.clientState)) > MAX_CLIENT_STATE_BYTES) throw failure("Saved drafts exceed the 2 MB backup preference limit.", 413);
     const clientState = Object.fromEntries(Object.entries(body.clientState).filter(([key]) => WORKSPACE_BACKUP_CLIENT_KEYS.includes(key as typeof WORKSPACE_BACKUP_CLIENT_KEYS[number])));
-    return { password: body.password, clientState, purpose: body.purpose };
+    return { password: body.password, clientState, scope: body.scope, purpose: body.purpose };
   }
   /** Makes one archive for download once the workspace can be taken: at once, or when `queue` lets it. */
   async function makeExport(asker: () => ExportAsker, queue?: MaintenanceQueue, started?: () => void) {
@@ -151,7 +151,7 @@ export function createWorkspaceBackupRoutes(options: {
       started?.();
       replacePrevious(auth, ["download"], input.purpose);
       if (artifacts.size >= 4) throw failure("There are already four backup files in progress. Restart or wait an hour before creating another.", 409);
-      return createWorkspaceBackup(options.dataDir, { password: input.password, clientState: input.clientState, appVersion: options.appVersion });
+      return createWorkspaceBackup(options.dataDir, { password: input.password, scope: input.scope, clientState: input.clientState, appVersion: options.appVersion });
     }, false, queue);
     const { req, auth, input } = asker();
     try { check(req, auth); } catch (error) { removeWorkspaceBackupJob(options.dataDir, result.id); throw error; }

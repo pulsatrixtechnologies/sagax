@@ -255,6 +255,27 @@ describe("encrypted full workspace backups", () => {
     } finally { if (db.isOpen) db.close(); }
   });
 
+  it.each([undefined, "full", "essentials"] as const)("restores the requested backup scope (%s)", async (scope) => {
+    const source = directory();
+    const target = directory();
+    const roots = ["task-workspaces", "vm-home", "vm-homes/demo"];
+    for (const root of [...roots, "workspaces"]) {
+      for (const home of [source, target]) {
+        mkdirSync(join(home, root), { recursive: true });
+        writeFileSync(join(home, root, "note"), home === source ? "source" : "destination");
+      }
+    }
+    const exported = await createWorkspaceBackup(source, { password: PASSWORD, scope });
+    const staged = await stageWorkspaceBackup(target, exported.path, { password: PASSWORD });
+    expect(staged.summary.files).toBe(scope === "essentials" ? 1 : 4);
+    commitPendingWorkspaceRestore(target, staged.id);
+    expect(applyPendingWorkspaceRestore(target).restored).toBe(true);
+    for (const root of roots) {
+      expect(readFileSync(join(target, root, "note"), "utf8")).toBe(scope === "essentials" ? "destination" : "source");
+    }
+    expect(readFileSync(join(target, "workspaces", "note"), "utf8")).toBe("source");
+  });
+
   it("also pauses pending chat follow-ups when restoring into the original home", async () => {
     const source = directory();
     fixture(source).close();

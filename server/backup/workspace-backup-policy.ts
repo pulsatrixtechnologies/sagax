@@ -81,6 +81,12 @@ export function excludedWorkspaceAuthPath(path: string): boolean {
     /^(?:vm-home|vm-homes\/[^/]+)\/\.browser-profiles(?:\/|$)/.test(path);
 }
 
+/** Only the conversation folders and desktop homes stay on this machine.
+ * Project workspaces and similarly named nested folders still travel. */
+export function omittedFromEssentials(path: string): boolean {
+  return /^(?:task-workspaces|vm-home|vm-homes)(?:\/|$)/i.test(path);
+}
+
 /** A local VM desktop's installed programs and disposable runtime caches under
  * vm-home(s)/: they are reinstalled and rebuilt on that computer, are often
  * larger than the whole workspace, and are put back in place on restore. */

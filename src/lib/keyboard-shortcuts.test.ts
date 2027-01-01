@@ -217,7 +217,7 @@ describe("the reference design's app-wide chords", () => {
       read("../App.tsx-parts/ShellLayout.tsx"),
       read("../App.tsx-parts/useShellEffects.ts"),
     ].join("\n");
-    expect(shell).toMatch(/chord === "toggle-sidebar"\) \{\s*e\.preventDefault\(\);\s*const covered = document\.querySelector\("dialog\[open\], \[aria-modal=true\]"\) !== null;\s*if \(!covered\) toggleSidebarCollapsed\(\);/);
+    expect(shell).toMatch(/chord === "toggle-sidebar"\) \{\s*e\.preventDefault\(\);\s*const covered = document\.querySelector\("dialog\[open\], \[aria-modal=true\]"\) !== null\s*\|\| document\.activeElement\?\.closest\('\[role="dialog"\], \[role="alertdialog"\]'\);\s*if \(!covered\) toggleSidebarCollapsed\(\);/);
     expect(shell).toMatch(/chord === "focus-composer"\) \{\s*if \(focusComposer\(\)\) e\.preventDefault\(\);/);
     // #8696: the chord calls openSearchChord, which opens the palette as
     // openCommandPalette did, or the bots search where the layout splits the

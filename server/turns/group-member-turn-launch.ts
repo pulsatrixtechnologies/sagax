@@ -177,8 +177,7 @@ export function createLaunchGroupMemberTurn(host: GroupMemberTurnHost) {
         groupSpeakers.get(threadId) === roomSpeaker &&
         activeInternalGenerationByThread.get(threadId) === internalGeneration &&
         store.group(readyGroup.id)?.memberIds.includes(readyBot.id) === true &&
-        store.bot(readyBot.id)?.busy === true &&
-        store.group(readyGroup.id)?.busyBotId === readyBot.id;
+        store.bot(readyBot.id)?.busy === true;
       const prepare = async () => {
         const vm = await readyLocalVmForTurn(readyBot.id, target, setupIsCurrent);
         if (!setupIsCurrent()) {

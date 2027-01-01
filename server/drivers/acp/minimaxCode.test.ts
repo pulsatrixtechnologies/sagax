@@ -45,6 +45,7 @@ it.skipIf(process.platform === "win32").each(["authenticated", "authorizing", "e
     const cli = join(home, "mcode");
     const url = "https://account.minimax.io/oauth2/device/authorize?user_code=ABCD1234";
     writeFileSync(cli, `#!/bin/sh
+if [ "$*" = "--version" ]; then echo 'Demo 1.0.0'; exit 0; fi
 [ "$*" = "login --region global --no-browser" ] || exit 1
 echo 'Open: ${url}' >&2
 echo 'Code: ABCD1234' >&2
@@ -58,10 +59,17 @@ echo '{"status":"${status}"}' > "$dir/auth-state.json"
     });
     try {
       const start = await controller.start();
-      expect(start).toMatchObject({ authorizationUrl: url, userCode: "ABCD1234" });
+      expect(start.authorizationUrl === url && start.userCode === "ABCD1234").toBe(true);
       await vi.waitFor(async () => {
         expect((await controller.get(start.flowId!)).phase).toBe(status === "authenticated" ? "succeeded" : status === "expired" ? "expired" : "failed");
       });
+      const instance = await MinimaxCodeAgentDriver.create({
+        instanceId: "studio", displayName: "Studio", enabled: true, config: { cli, fullAuto: false },
+        environment: { HOME: home, MINIMAX_DATA_DIR: join(home, "data") },
+      });
+      try {
+        expect((await instance.snapshot()).authenticated).toBe(status === "authenticated");
+      } finally { await instance.dispose(); }
     } finally {
       await controller.dispose();
       await removeTempDir(home);

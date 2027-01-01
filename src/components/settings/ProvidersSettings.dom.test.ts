@@ -1920,8 +1920,25 @@ it("offers a separate MiniMax account and reflects only its own connected state"
   expect(line("personal")?.textContent).toContain("Connected");
   expect(line("studio")?.textContent).not.toContain("Connected");
   expect(host.querySelector("[data-provider-add-account]")?.textContent).toContain("Add MiniMax account");
-  fixture.instances = [account("personal", false), account("studio", true)];
-  await page("minimaxcode");
-  expect(line("studio")?.textContent).toContain("Connected");
-  expect(line("personal")?.textContent).not.toContain("Connected");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const base = "/api/instances/studio/auth";
+    fixture.answer = (path) => {
+      if (path === base + "/start") return { auth: {
+        phase: "waiting", flowId: "demo", expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        authorizationUrl: "https://account.minimax.io/oauth2/device/authorize?user_code=DEMO1234", userCode: "DEMO1234",
+      } };
+      if (path !== base + "/status?flowId=demo") return undefined;
+      fixture.instances = [account("personal", true), account("studio", true)];
+      return { auth: { phase: "succeeded", flowId: "demo", authorizationUrl: null, expiresAt: null } };
+    };
+    await click(line("studio")!.querySelector('[data-provider-action="signIn"]'));
+    expect(!!line("studio")?.querySelector("[data-sign-in-open]")).toBe(true);
+    expect(!!line("personal")?.querySelector("[data-sign-in-open]")).toBe(false);
+    await act(async () => { vi.advanceTimersByTime(2000); });
+    await page("minimaxcode");
+    expect(line("studio")?.textContent).toContain("Connected");
+    expect(line("personal")?.textContent).toContain("Connected");
+    expect(!!host.querySelector("[data-sign-in-code]")).toBe(false);
+  } finally { vi.useRealTimers(); }
 });

@@ -122,7 +122,8 @@ export function holdCentered(find: () => { target: HTMLElement; range?: Range } 
     const pane = scroller.clientHeight;
     const way = top - scroller.scrollTop;
     const from = Math.abs(way) > NEAR_PANES * pane ? Math.sign(way) * FAR_PANES * pane : way;
-    if (!drawRowsAhead(scroller, Math.min(top, top - from), Math.max(top, top - from) + pane, ahead) && waited++ < AHEAD_FRAMES) {
+    // half a pane more on each side: rows that get smaller bring their neighbours in
+    if (!drawRowsAhead(scroller, Math.min(top, top - from) - pane / 2, Math.max(top, top - from) + 1.5 * pane, ahead) && waited++ < AHEAD_FRAMES) {
       frame = requestAnimationFrame(leave);
       return;
     }

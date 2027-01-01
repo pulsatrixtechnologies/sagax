@@ -97,9 +97,10 @@ describe("Settings full backups", () => {
     for (const text of ["Validated backup", "0.1.71", "Bots", "Threads", "Messages", "Fixture warning", "External CLI sign-ins"]) expect(preview).toContain(text);
   });
 
-  it("explains essentials before export and limits replacement to the included data", () => {
+  it("names the essentials scope only at restore, and limits replacement to the included data", () => {
+    // No setting offers it yet: the export form does not speak of it.
     openForm("export");
-    expect(render().html).toContain("conversation work folders and virtual desktop files");
+    expect(render().html).not.toContain("virtual desktop files");
     openForm("import");
     fixture.values[9] = { id: summary.id, summary: { ...summary, scope: "essentials", warnings: [ESSENTIALS_WARNING] } };
     const html = render().html;

@@ -175,7 +175,6 @@ function WorkspaceBackupForm() {
     accessory={<HelpTip label={t("backup.included")}>
       <ul className="list-disc space-y-1 pl-4" data-backup-included>
         <li>{t("backup.scope")}</li>
-        {!essentials && <li>{t("backup.essentials")}</li>}
         <li>{t("backup.excluded")}</li>
         <li className="text-warning">{t("backup.privacy")}</li>
       </ul>

@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { decodeProviderVoices, effectiveVoiceChoice, encodeProviderVoices, providerOrder, voiceRoleAvailable } from "./voice-providers.ts";
-import { BOT_SPEECH_PERSONA_MAX, botSpeech, cleanVoiceModeSettings } from "./voice-mode.ts";
+import { BOT_SPEECH_PERSONA_MAX, botSpeech, cleanVoiceModeSettings, stripDictationFillers } from "./voice-mode.ts";
 
 describe("botSpeech", () => {
   const preference = { voice: "ara", speed: 1.2, language: "en", bots: { bot_a: { tts: "xai", voices: { xai: "rex" } } } };
@@ -91,4 +91,12 @@ describe("a backup voice (D-20261215-007)", () => {
     // the computer alone, the primary's provider gone: the backup serves
     expect(providerOrder("xai", ["computer"], defaults, "computer")).toEqual(["computer"]);
   });
+});
+
+it.each([
+  ["We are leaving; erm. uhm", false, "We are leaving."],
+  ["I have 5, erm. uhm", true, "I have 5."],
+  ["I have 5, erm. uhm 6", true, "I have 5, 6"],
+] as const)("keeps a single closing mark after trailing sounds in %s", (text, open, expected) => {
+  expect(stripDictationFillers([{ text, language: "en" }], open)).toBe(expected);
 });

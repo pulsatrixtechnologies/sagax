@@ -168,7 +168,9 @@ export function writeFileAtomicIfChanged(path: string, data: string, options: At
   return true;
 }
 /** Owned files by path: one owner per file in this process (see OwnedFile). */
-const owners = new Map<string, OwnedFile>();
+const ownersKey = Symbol.for("sagax.ownedFiles");
+const server = globalThis as typeof globalThis & { [ownersKey]?: Map<string, OwnedFile> };
+const owners = server[ownersKey] ??= new Map<string, OwnedFile>();
 
 /** Bookkeeping writes of one file start at most this often: the changes made
  * meanwhile ride on the next write. Exported for the tests that wait one gap out. */

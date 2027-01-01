@@ -12955,6 +12955,8 @@
   "usage.limits.resetsInDaysOne": "Remise à zéro dans {count} jour",
   "usage.limits.resetsInHours": "Remise à zéro dans {count} heures",
   "usage.limits.resetsInMinutes": "Remise à zéro dans {count} min",
+  "usage.limits.credits": "Crédits disponibles",
+  "usage.limits.creditsLine": "Crédits disponibles : {amount}",
   "usage.limits.title": "Mes forfaits",
   "usage.limits.figure": "{percent} %",
   "usage.limits.used": "utilisé",
@@ -18700,5 +18702,8 @@
   "pageSync.fieldFormat": "Format",
   "pageSync.proposal": "La version GitHub a été ajoutée à cette page comme proposition.",
   "pageSync.openProposal": "Ouvrir la proposition",
-  "approval.bannerDenyFailed": "La demande n’a pas été refusée. Ouvre-la et réessaie."
+  "approval.bannerDenyFailed": "La demande n’a pas été refusée. Ouvre-la et réessaie.",
+  "backup.waitingForWrites": "En attente de la fin de l’écriture des fichiers…",
+  "backup.downloadDestination": "Cherche {filename} dans tes téléchargements.",
+  "chat.turnCause.retiredFreeModel": "OpenCode ne propose plus ce modèle gratuit. Choisis un modèle pour ce bot."
 }

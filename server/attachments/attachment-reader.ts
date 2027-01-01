@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { closeSync, constants, fstatSync, lstatSync, openSync, type Stats } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, type BigIntStats } from "node:fs";
 import { open } from "node:fs/promises";
 import { atRestInfoSync, atRestStream, describeHandle, readAtRestSync } from "../encryption/content-at-rest.ts";
 
@@ -10,13 +10,13 @@ function missing() {
 }
 
 export function attachmentStat(path: string) {
-  const stat = lstatSync(path);
+  const stat = lstatSync(path, { bigint: true });
   if (!stat.isFile()) throw missing();
   return stat;
 }
 
 // Windows lacks O_NOFOLLOW. Check the opened file against the directory entry too.
-function verify(before: Stats, opened: Stats) {
+function verify(before: BigIntStats, opened: BigIntStats) {
   if (!opened.isFile() || before.dev !== opened.dev || before.ino !== opened.ino) throw missing();
 }
 
@@ -24,7 +24,7 @@ function withFile<T>(path: string, read: (path: string, fd: number) => T): T {
   const before = attachmentStat(path);
   const fd = openSync(path, flags);
   try {
-    verify(before, fstatSync(fd));
+    verify(before, fstatSync(fd, { bigint: true }));
     return read(path, fd);
   } finally {
     closeSync(fd);
@@ -45,7 +45,7 @@ export async function openAttachment(path: string) {
   const before = attachmentStat(path);
   const handle = await open(path, flags);
   try {
-    verify(before, await handle.stat());
+    verify(before, await handle.stat({ bigint: true }));
     return handle;
   } catch (error) {
     await handle.close();

@@ -47,6 +47,7 @@ export type PlanFailure =
 /** What the server sends. `state`, `access`, `instanceId` and `failure` are
  * absent from servers older than this card; planRows derives them. */
 export interface PlanProvider {
+  creditBalance?: number | null;
   directPlan?: boolean;
   id: string;
   name: string;
@@ -77,6 +78,7 @@ export interface PlanUsageReport {
 
 /** One row as the card draws it. */
 export interface PlanRow {
+  creditBalance?: number | null;
   directPlan?: boolean;
   id: string;
   name: string;
@@ -250,6 +252,8 @@ function rowOf(provider: PlanProvider): PlanRow {
   else if (state === "error" && failure?.kind === "http" && failure.status === 429) message = failureNote(name, failure);
   return {
     id: provider.id,
+    creditBalance: !provider.staleSince && provider.ok && typeof provider.creditBalance === "number"
+      && Number.isFinite(provider.creditBalance) && provider.creditBalance >= 0 ? provider.creditBalance : null,
     ...(provider.directPlan ? { directPlan: true } : {}),
     aliasIds: [provider.id],
     note: failedNow ? message : null,
@@ -272,7 +276,7 @@ function rowOf(provider: PlanProvider): PlanRow {
 
 function sameOutcome(a: PlanRow, b: PlanRow): boolean {
   if (a.directPlan || b.directPlan) return a.id === b.id;
-  const outcome = (row: PlanRow) => JSON.stringify([row.state, row.message, row.plan, row.fiveHour, row.weekly, row.extra, row.models]);
+  const outcome = (row: PlanRow) => JSON.stringify([row.state, row.message, row.plan, row.fiveHour, row.weekly, row.extra, row.models, row.creditBalance]);
   return a.driver === b.driver && a.access === b.access && outcome(a) === outcome(b);
 }
 

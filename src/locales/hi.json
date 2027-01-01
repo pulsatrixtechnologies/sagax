@@ -81,6 +81,8 @@
   "settings.close": "सेटिंग्स बंद करें",
   "settings.noMatch": "“{query}” से कुछ मेल नहीं खाता",
   "settings.section.general": "सामान्य",
+  "usage.limits.credits": "उपलब्ध क्रेडिट",
+  "usage.limits.creditsLine": "उपलब्ध क्रेडिट: {amount}",
   "usage.limits.title": "मेरी योजनाएँ",
   "usage.limits.showAll": "सभी {count} खाते देखें",
   "usage.limits.showFirst": "केवल पहला खाता देखें",
@@ -1982,5 +1984,8 @@
   "appConnections.calendarHint": "अभी अपना कैलेंडर जोड़ें। बॉट इसे बाद के संस्करण में पढ़ सकेंगे।",
   "appConnections.calendarInfo": "यहाँ आप अपना कैलेंडर जोड़ सकते हैं। बॉट इसे बाद के संस्करण में पढ़ सकेंगे।",
   "appConnections.calendarActive": "आपका कैलेंडर जुड़ गया है। बॉट इसे बाद के संस्करण में पढ़ सकेंगे।",
-  "approval.departments.full": "विभाग की प्राथमिकताओं की सीमा पूरी हो गई है"
+  "approval.departments.full": "विभाग की प्राथमिकताओं की सीमा पूरी हो गई है",
+  "backup.waitingForWrites": "फ़ाइलें सहेजे जाने का इंतज़ार है…",
+  "backup.downloadDestination": "अपने डाउनलोड में {filename} देखें।",
+  "chat.turnCause.retiredFreeModel": "OpenCode अब यह मुफ़्त मॉडल उपलब्ध नहीं कराता। इस बॉट के लिए कोई मॉडल चुनें।"
 }

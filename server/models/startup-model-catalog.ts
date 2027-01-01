@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { registrySnapshot } from "../bots/bot-registry.ts";
+import { registryHasBots } from "../bots/bot-registry.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
 import type { ModelCatalog } from "../contracts.ts";
@@ -26,7 +26,9 @@ export function startupModelCachePath(instanceId: string): string | null {
  * will read. */
 export function laterStartup(): boolean {
   try {
-    const parsed = registrySnapshot(DATA_DIR) ?? JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8")) as unknown;
+    const saved = registryHasBots(DATA_DIR);
+    if (saved !== undefined) return saved;
+    const parsed = JSON.parse(readFileSync(join(DATA_DIR, "bots.json"), "utf8")) as unknown;
     return Array.isArray(parsed) && parsed.length > 0;
   } catch {
     return false;

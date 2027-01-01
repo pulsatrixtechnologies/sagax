@@ -419,6 +419,14 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "confirm", labelKey: "common.confirm", fixed: false, hideable: true },
     ],
   },
+  planFigures: {
+    id: "planFigures",
+    labelKey: "usage.limits.title",
+    components: [
+      { id: "windows", labelKey: "composer.meter.planLimits", fixed: false, hideable: true },
+      { id: "credits", labelKey: "usage.limits.credits", fixed: false, hideable: true },
+    ],
+  },
   accountEmail: {
     id: "accountEmail",
     labelKey: "settings.section.account",

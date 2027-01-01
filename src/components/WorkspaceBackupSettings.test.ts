@@ -120,6 +120,31 @@ describe("Settings full backups", () => {
     expect(html).toContain("GitHub and Git tokens: 2");
   });
 
+  it("replaces the write wait with preparation and then the download destination", async () => {
+    await ready();
+    openForm("export");
+    for (const input of render().nodes.filter(node => node.props.type === "password")) change(input, "example archive phrase");
+    const link = { click: vi.fn(), remove: vi.fn() };
+    vi.stubGlobal("document", { createElement: () => link, body: { append: vi.fn() } });
+    fixture.api.mockResolvedValueOnce({ state: "waiting" }).mockResolvedValueOnce({ state: "running" })
+      .mockResolvedValueOnce({ state: "ready", id: "demo", filename: "private/folder/demo.sagaxbackup" });
+    vi.useFakeTimers();
+    try {
+      submit(render().nodes.find(node => node.type === "form")!);
+      await flush();
+      expect(render().html).toContain("Waiting for files to finish saving");
+      await vi.advanceTimersToNextTimerAsync();
+      expect(render().html).not.toContain("Waiting for files");
+      expect(render().html).toContain("Creating encrypted backup");
+      await vi.advanceTimersToNextTimerAsync();
+      const html = render().html;
+      expect(html).toContain("Check your downloads for demo.sagaxbackup");
+      expect(html).not.toContain("private/folder");
+      expect(html).not.toContain("Creating encrypted backup");
+      expect(link.click).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+
   it("exports encrypted state by POST and downloads without putting the password in a URL or storage", async () => {
     await ready();
     storage.set("omb-drafts", "private draft"); storage.set("auth-token", "not exported"); storage.set("omb-webhook-credentials", "not exported either");

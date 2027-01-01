@@ -1,6 +1,7 @@
 // @ts-nocheck
 // #1388 wave 4 step 3: startTurn prompt build (sections through state.prompt).
 // Never imports server/index.ts.
+import { deferredContext } from "./context-command.ts";
 import { notebook } from "../memory/notebook-wiring.ts";
 import { RECALL_MAX_CHARS, recallQuery, renderRecall } from "../recall/recall.ts";
 import { hideServerPathsInSections } from "../server-path-prompt.ts";
@@ -438,7 +439,10 @@ export function createPromptStartTurn(host: StartTurnHost) {
       memoryExcerptBytes: memoryExcerptBytes({ managedWrites: Boolean(state.integrations.agents), fileTools: state.worksInWorkspace }),
       ...(wantsCompact ? { budget: LOCAL_RECALL_BUDGET } : {})
     });
-    if (!state.warmOnly) turnTrace(state.threadId, "recall");
+    if (!state.warmOnly) {
+      state.commandContext = deferredContext(host.DATA_DIR, state.bot.id, state.recalled);
+      turnTrace(state.threadId, "recall");
+    }
     if (!state.warmOnly && process.env.SAGAX_TURN_TRACE === "1") {
       turnTracePayloadHash(state.threadId, {
         system: `${state.prompt.stable}${state.prompt.volatile}`,

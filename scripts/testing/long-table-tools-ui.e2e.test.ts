@@ -162,6 +162,51 @@ suite("a long message table keeps its rows clear of the tools held open", () => 
     }
   };
 
+  it("keeps pointer focus quiet when a key makes the scroll box focus-visible", async () => {
+    await table().waitFor({ timeout: 30_000 });
+    const box = table().locator("[data-table-scroll]");
+    for (const key of ["PageDown", "Space", "End", "Escape"]) {
+      await scrollTo(0);
+      await box.locator("tbody td").nth(1).click();
+      await page.keyboard.press(key);
+      expect.soft(await box.evaluate(node => [
+        node === document.activeElement, node.hasAttribute("data-pointer-focus"),
+        getComputedStyle(node).outlineStyle,
+      ]), key).toEqual([true, true, "none"]);
+      expect.soft(await table().evaluate(node => getComputedStyle(node).outlineStyle), key).toBe("none");
+      await box.blur();
+    }
+  }, 60_000);
+
+  it("draws one frame for keyboard focus in high contrast too", async () => {
+    await table().waitFor({ timeout: 30_000 });
+    const box = table().locator("[data-table-scroll]");
+    await page.evaluate(() => { document.documentElement.dataset.contrast = "high"; });
+    try {
+      await box.focus();
+      await page.keyboard.press("ArrowDown");
+      expect(await box.evaluate(node => getComputedStyle(node).outlineStyle)).toBe("none");
+      expect(await table().evaluate(node => getComputedStyle(node).outlineStyle)).toBe("solid");
+    } finally {
+      await page.evaluate(() => { delete document.documentElement.dataset.contrast; });
+      await box.blur();
+    }
+  }, 60_000);
+
+  it("draws keyboard focus inside the whole table frame", async () => {
+    await table().waitFor({ timeout: 30_000 });
+    const box = table().locator("[data-table-scroll]");
+    await box.locator("th button").first().focus();
+    await page.keyboard.press("Shift+Tab");
+    expect(await box.evaluate(node => node.matches(":focus-visible"))).toBe(true);
+    expect(await box.evaluate(node => getComputedStyle(node).outlineStyle)).toBe("none");
+    expect(await table().evaluate(node => {
+      const ring = getComputedStyle(node);
+      return ring.outlineStyle === "solid" && parseFloat(ring.outlineWidth) > 0
+        && parseFloat(ring.outlineOffset) <= -parseFloat(ring.outlineWidth);
+    })).toBe(true);
+  }, 60_000);
+
   it("keeps links clear of sticky titles with tools closed (#11269)", async () => {
     await table().waitFor({ timeout: 30_000 });
     const box = table().locator("[data-table-scroll]");

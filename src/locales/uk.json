@@ -178,6 +178,8 @@
   "settings.noMatch": "Нічого не відповідає «{query}»",
   "settings.section.general": "Загальні",
   "settings.section.appearance": "Вигляд",
+  "usage.limits.credits": "Доступні кредити",
+  "usage.limits.creditsLine": "Доступні кредити: {amount}",
   "usage.limits.title": "Мої плани",
   "usage.limits.showAll": "Показати всі облікові записи ({count})",
   "usage.limits.showFirst": "Показати лише перший обліковий запис",
@@ -2464,5 +2466,8 @@
   "appConnections.calendarHint": "Підключи календар зараз. Боти зможуть читати його в одній із наступних версій.",
   "appConnections.calendarInfo": "Тут можна підключити календар. Боти зможуть читати його в одній із наступних версій.",
   "appConnections.calendarActive": "Календар підключено. Боти зможуть читати його в одній із наступних версій.",
-  "approval.departments.full": "Досягнуто ліміту налаштувань відділу"
+  "approval.departments.full": "Досягнуто ліміту налаштувань відділу",
+  "backup.waitingForWrites": "Очікуємо завершення збереження файлів…",
+  "backup.downloadDestination": "Знайдіть {filename} у завантаженнях.",
+  "chat.turnCause.retiredFreeModel": "OpenCode більше не пропонує цю безкоштовну модель. Виберіть модель для цього бота."
 }

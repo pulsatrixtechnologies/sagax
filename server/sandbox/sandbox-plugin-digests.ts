@@ -20,7 +20,7 @@
 // listing never reads a plugin's files in one synchronous stretch: one walk,
 // one remembered row per folder, two digests.
 import { createHash } from "node:crypto";
-import type { Stats } from "node:fs";
+import type { BigIntStats } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 
@@ -33,19 +33,19 @@ export function manifestDigest(manifest: WorkspaceManifest): string {
   return hash.digest("hex");
 }
 
-const stamp = (rel: string, info: Stats): string => {
+const stamp = (rel: string, info: BigIntStats): string => {
   const kind = info.isDirectory() ? "d" : info.isFile() ? "f" : info.isSymbolicLink() ? "l" : "o";
-  return `${rel}\0${kind}\0${info.size}\0${info.ino}\0${info.mtimeMs}\0${info.ctimeMs}`;
+  return `${rel}\0${kind}\0${info.size}\0${info.ino}\0${info.mtimeNs}\0${info.ctimeNs}`;
 };
 
 /** The folder's signature from its entries' metadata alone (lstat, never a
  * file's contents). Any write, addition, removal or swap changes it. */
 export async function pluginFolderSignature(dir: string): Promise<string> {
   const base = resolve(dir);
-  const lines: string[] = [stamp("", await lstat(base))];
+  const lines: string[] = [stamp("", await lstat(base, { bigint: true }))];
   const visit = async (folder: string, prefix: string): Promise<void> => {
     const entries = await readdir(folder, { withFileTypes: true });
-    const infos = await Promise.all(entries.map((entry) => lstat(join(folder, entry.name))));
+    const infos = await Promise.all(entries.map((entry) => lstat(join(folder, entry.name), { bigint: true })));
     const nested: Array<Promise<void>> = [];
     entries.forEach((entry, index) => {
       const rel = `${prefix}${entry.name}`;

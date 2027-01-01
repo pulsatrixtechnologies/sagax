@@ -112,7 +112,7 @@ final class RepairScreensUITests: XCTestCase {
             let plan = elements["meter-usage"].firstMatch
             let context = elements["meter-context"].firstMatch
             XCTAssertTrue(field.waitForExistence(timeout: 30))
-            func sides(_ left: XCUIElement, _ right: XCUIElement, _ state: String) {
+            @MainActor func sides(_ left: XCUIElement, _ right: XCUIElement, _ state: String) {
                 XCTAssertTrue(left.waitForExistence(timeout: 10))
                 XCTAssertTrue(right.waitForExistence(timeout: 10))
                 XCTAssertLessThan(left.frame.maxX, field.frame.minX)

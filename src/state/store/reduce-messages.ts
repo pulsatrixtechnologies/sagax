@@ -1,6 +1,6 @@
 // Domain slice of the client store reduce(messages).
 // Returns the next state when it handles the action, otherwise undefined.
-import { choiceContinuing, choiceWaitingAgain } from "./choice-continuing";
+import { choiceContinuing, choiceWaitingAgain, refreshWaitingCard } from "./choice-continuing";
 import type {Action, AppState, Bot} from "./model";
 import {bumpThreadUpdatedAt, optimisticMessageId, rewindThreadUpdatedAt, updateBot, withMascotMotion, type Message} from "./model";
 
@@ -116,7 +116,7 @@ export function reduceMessages(state: AppState, action: Action, _reduce: ReduceF
     case "messageRemoved":
       return withoutMessage(state, action.threadId, action.messageId);
     case "cardSettled": {
-      type LocalMessage = Message & { waitBeforeAnswer?: Pick<Bot, "waitingOn" | "busy"> };
+      type LocalMessage = Message & { waitBeforeAnswer?: Pick<Bot, "waitingOn" | "busy" | "activity"> };
       const settle = (m: LocalMessage): LocalMessage => m.card?.requestId === action.requestId
         ? { ...m, card: { ...m.card, ...action.patch } } : m;
       const group = state.groups.find((g) => g.threadId === action.threadId);
@@ -133,15 +133,16 @@ export function reduceMessages(state: AppState, action: Action, _reduce: ReduceF
         if (message.waitBeforeAnswer && !next.card?.answered && !next.card?.dismissed && !next.card?.expired) {
           restore = message.waitBeforeAnswer;
           delete next.waitBeforeAnswer;
-        } else if (action.patch.answered && !message.card?.answered && bot.activity === "waiting-on-you") {
-          next.waitBeforeAnswer = { waitingOn: bot.waitingOn, busy: bot.busy };
+        } else if (action.patch.answered && !message.card?.answered &&
+          (bot.activity === "waiting-on-you" || (bot.activity === "idle" && !bot.busy && message.card?.tool))) {
+          next.waitBeforeAnswer = { waitingOn: bot.waitingOn, busy: bot.busy, activity: bot.activity };
           resumes = Boolean(bot.busy && message.card?.questionRequest &&
             (action.patch.skipped || action.patch.answeredText !== undefined));
         }
         return next;
       });
-      const next = updateBot(state, bot.id, current => ({ ...current, messages, ...restore }));
-      if (restore) return choiceWaitingAgain(next, bot.id, action.threadId, Boolean(restore.busy));
+      const next = updateBot(state, bot.id, current => refreshWaitingCard({ ...current, messages, ...restore }));
+      if (restore) return choiceWaitingAgain(next, bot.id, action.threadId, Boolean(restore.busy), restore.activity === "idle" ? "idle" : "waiting-on-you");
       return resumes ? choiceContinuing(next, bot.id, action.threadId, action.requestId) : next;
     }
     case "messagePatched": {

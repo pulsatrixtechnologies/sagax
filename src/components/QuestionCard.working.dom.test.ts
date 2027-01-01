@@ -185,6 +185,7 @@ it.each([true, false])("skips the newest question with an older open request out
   state = reducer(state, { type: "waitingRequests", botId: "a", items });
   state = reducer(state, { type: "cardSettled", threadId: "t1", requestId: "req-1", patch: { answered: "skipped", skipped: true } });
   expect(activity()).toBe(older ? "waiting-on-you" : "working");
+  if (older) expect(state.bots[0]!.waitingOn).toEqual({ threadId: "t1", messageId: "m0", text: "Which site?" });
 });
 
 it("restores a resting bot when Deny is refused after restart", () => {
@@ -194,4 +195,14 @@ it("restores a resting bot when Deny is refused after restart", () => {
   state = reducer(state, { type: "decideRequest", ...target, behavior: "deny", settle: { answered: "deny" } });
   state = reducer(state, { type: "decideFailed", ...target, settle: { answered: undefined } });
   expect(state.bots[0]).toMatchObject({ activity: "waiting-on-you", busy: false });
+});
+
+it("restores an idle tool approval after a refused Deny", () => {
+  mount(card(plan));
+  const message = state.bots[0]!.messages[0]!;
+  message.card = { ...message.card!, questionRequest: undefined, tool: "Read" };
+  const target = { threadId: "t1", requestId: "req-1", resumes: true };
+  state = reducer(state, { type: "decideRequest", ...target, behavior: "deny", settle: { answered: "deny" } });
+  state = reducer(state, { type: "decideFailed", ...target, settle: { answered: undefined } });
+  expect(state.bots[0]).toMatchObject({ activity: "idle", busy: false });
 });

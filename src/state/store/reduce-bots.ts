@@ -12,6 +12,12 @@ import {withPrimaryBot} from "@/lib/primary-bot";
 
 export type ReduceFn = (state: AppState, action: Action) => AppState;
 
+function restoredChoice(state: AppState, threadId: string, requestId: string) {
+  const bot = state.bots.find(row => row.threadId === threadId);
+  return bot?.activity === "waiting-on-you" || (bot?.activity === "idle" && !bot.busy &&
+    bot.messages.some(m => m.card?.requestId === requestId && m.card.tool));
+}
+
 export function reduceBots(state: AppState, action: Action, reduce: ReduceFn): AppState | undefined {
   switch (action.type) {
     case "select": {
@@ -114,7 +120,7 @@ export function reduceBots(state: AppState, action: Action, reduce: ReduceFn): A
         ? reduce(state, { type: "cardSettled", threadId: action.threadId, requestId: action.requestId, patch: action.settle })
         : state;
       // cardSettled already restored the saved busy flag, including a resting bot.
-      if (action.settle && reopened.bots.some(bot => bot.threadId === action.threadId && bot.activity === "waiting-on-you")) return reopened;
+      if (action.settle && restoredChoice(reopened, action.threadId, action.requestId)) return reopened;
       const owner = action.resumes ? threadOwnerId(reopened, action.threadId) : undefined;
       return owner ? choiceWaitingAgain(reopened, owner, action.threadId) : reopened;
     }

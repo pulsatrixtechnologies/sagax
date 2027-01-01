@@ -2,6 +2,7 @@
 // kept its process to the end of that turn. Its next turn must not reuse or
 // resume that session: setup forgets it again before anything reads it.
 import { describe, expect, it, vi } from "vitest";
+import { UnreadWords } from "../context/unread-words.ts";
 import { createSetupStartTurn } from "./start-turn-setup.ts";
 
 class Stop extends Error {}
@@ -13,12 +14,13 @@ function run(task: { threadId: string; forgetSessionsAtNextTurn?: true }) {
     forgetThreadEngineSessions,
     store: { taskByThread: (_botId: string, threadId: string) => (threadId === task.threadId ? task : undefined) },
     turnTrace: () => undefined,
+    handoffs: { unread: new UnreadWords() },
     autoRecallEnabled: () => false,
     // the first step after the check: stop the turn here
     connectorPlanForTurn: () => { order.push("connectors"); throw new Stop(); },
   };
   const setup = createSetupStartTurn(host as never);
-  const state = { bot: { id: "bot-1" }, threadId: task.threadId, warmOnly: false, instance: { adapter: {} }, opts: {} };
+  const state = { bot: { id: "bot-1" }, threadId: task.threadId, warmOnly: false, userMessage: { id: "message-1" }, instance: { adapter: {} }, opts: {} };
   return { order, forgetThreadEngineSessions, done: setup(state as never).then(() => "returned", (error) => (error instanceof Stop ? "stopped" : error)) };
 }
 

@@ -7,6 +7,7 @@
 // only past the compaction-only return and the stop during context setup:
 // when the person's first question is due, that call posts it.
 import { describe, expect, it, vi } from "vitest";
+import { UnreadWords } from "../context/unread-words.ts";
 import { createSetupStartTurn } from "./start-turn-setup.ts";
 
 class Stop extends Error {}
@@ -22,6 +23,7 @@ function run(options: {
   const host = {
     store: { taskByThread: () => undefined },
     turnTrace: () => undefined,
+    handoffs: { unread: new UnreadWords() },
     cfg: {},
     autoRecallEnabled: () => true,
     semanticEmbeddingEndpoint: () => (options.endpoint ? "http://embeddings.invalid" : undefined),

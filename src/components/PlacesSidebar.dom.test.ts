@@ -888,3 +888,28 @@ it("opens More on hover without taking focus and stays open across the portal", 
   await wait(180);
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
 });
+
+it("keeps More open while crossing slowly toward the bottom of the flyout", async () => {
+  await draw();
+  vi.useRealTimers();
+  vi.useFakeTimers();
+  const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const trigger = q("[data-places-more]")!.closest("button")!;
+  const root = trigger.parentElement!;
+  root.dispatchEvent(new Event("pointerenter"));
+  await wait(120);
+  const panel = document.getElementById(trigger.getAttribute("aria-controls")!)!;
+  vi.spyOn(panel, "getBoundingClientRect").mockReturnValue(new DOMRect(300, 100, 160, 200));
+  root.dispatchEvent(new PointerEvent("pointerleave", { clientX: 150, clientY: 130 }));
+  for (let i = 1; i <= 5; i++) {
+    await wait(100);
+    document.dispatchEvent(new PointerEvent("pointermove", { clientX: 150 + 25 * i, clientY: 130 + 24 * i }));
+  }
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  panel.dispatchEvent(new Event("pointerenter"));
+  await wait(300);
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  panel.dispatchEvent(new Event("pointerleave"));
+  await wait(180);
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+});

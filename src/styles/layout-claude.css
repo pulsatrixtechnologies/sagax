@@ -70,7 +70,7 @@
   & [data-sidebar-place="library"][aria-current="page"] + [data-places-organize] {
     opacity: 1;
   }
-  & button[aria-expanded="true"] > [data-places-more] {
+  & button[aria-expanded="true"]:not([data-hover-open]) > [data-places-more] {
     outline: 1px solid var(--places-unread);
     outline-offset: -1px;
   }

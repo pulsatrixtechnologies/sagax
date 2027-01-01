@@ -13,7 +13,7 @@ import { createPortal } from "react-dom";
 import { Check, ChevronRight, Pencil, Star } from "lucide-react";
 import { pageZoom } from "@/lib/popover-placement";
 import { cn } from "@/lib/cn";
-import { bindHoverIntent, createHoverIntent } from "./sidebar-hover-intent";
+import { bindHoverIntent, createHoverIntent, trackFlyoutCrossing } from "./sidebar-hover-intent";
 import { useMenuMotion } from "./MenuMotion";
 import { useAnchoredPopover } from "@/hooks/use-anchored-popover";
 import { focusFirstMenuItem, moveMenuFocus } from "@/lib/menu-keys";
@@ -500,13 +500,16 @@ export function SidebarPopoverMenu({
   useEffect(() => {
     const panel = panelRef.current;
     if (!floating || !openOnHover || !open || !panel) return;
+    const root = rootRef.current;
+    const stopTracking = placement === "beside" && root && !pinned ? trackFlyoutCrossing(root, panel, hover) : undefined;
     panel.addEventListener("pointerenter", clearTimers);
     panel.addEventListener("pointerleave", hover.leave);
     return () => {
+      stopTracking?.();
       panel.removeEventListener("pointerenter", clearTimers);
       panel.removeEventListener("pointerleave", hover.leave);
     };
-  }, [floating, openOnHover, open, clearTimers, hover]);
+  }, [floating, openOnHover, open, clearTimers, hover, placement, pinned]);
 
   const dismiss = () => {
     clearTimers();
@@ -704,6 +707,7 @@ export function SidebarPopoverMenu({
         data-tour={tourId}
         aria-haspopup={docked ? undefined : "menu"}
         aria-expanded={open}
+        data-hover-open={open && openOnHover && !pinned ? "" : undefined}
         aria-controls={open ? menuId : undefined}
         aria-label={ariaLabel}
         onClick={() => {

@@ -946,7 +946,7 @@ export const SETTINGS_WINDOW_SURFACE = "rounded-[20px] border border-border bg-a
 /** Settings' dimensions and backdrop, also used by the task windows. */
 export const SETTINGS_WINDOW = {
   backdrop: "fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 transition-opacity duration-base ease-out-quint starting:opacity-0 motion-reduce:transition-none sm:p-6",
-  frame: "flex h-[min(700px,calc(100dvh-96px))] w-[min(900px,calc(100vw-40px))] overflow-hidden rounded-[14px] border border-border bg-app outline-none transition-[opacity,scale] duration-base ease-out-quint starting:scale-98 starting:opacity-0 motion-reduce:transition-none",
+  frame: "flex h-[min(700px,calc(var(--dialog-height)-96px))] w-[min(900px,calc(var(--dialog-width)-40px))] overflow-hidden rounded-[14px] border border-border bg-app outline-none transition-[opacity,scale] duration-base ease-out-quint starting:scale-98 starting:opacity-0 motion-reduce:transition-none",
 } as const;
 
 /** A window drawn like Settings (2026-10-16: every window of the app
@@ -959,7 +959,7 @@ export const DIALOG = {
   // The entrance (#2595): the scrim fades in, the window fades in from 98 %,
   // on the modal step (`ui`, M-20261210-020); reduced motion keeps a short fade.
   backdrop: "fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 transition-opacity duration-ui ease-out-quint starting:opacity-0 sm:p-6",
-  frame: "relative flex max-h-[calc(100dvh-48px)] w-full flex-col overflow-hidden rounded-[14px] border border-border bg-app text-ink outline-none transition-[opacity,scale] duration-ui ease-emphasized starting:scale-98 starting:opacity-0",
+  frame: "relative flex max-h-[calc(var(--dialog-height)-48px)] w-full flex-col overflow-hidden rounded-[14px] border border-border bg-app text-ink outline-none transition-[opacity,scale] duration-ui ease-emphasized starting:scale-98 starting:opacity-0",
   width: {
     /** the reference's small dialog (About, #4097) */
     xs: "max-w-[320px]",

@@ -169,6 +169,7 @@
   "settings.noMatch": "Nichts passt zu „{query}“",
   "settings.section.general": "Allgemein",
   "usage.limits.credits": "Verfügbare Credits",
+  "usage.limits.creditsLine": "Verfügbare Credits: {amount}",
   "usage.limits.title": "Meine Tarife",
   "usage.limits.showAll": "Alle {count} Konten anzeigen",
   "usage.limits.showFirst": "Nur das erste Konto anzeigen",

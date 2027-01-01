@@ -1870,6 +1870,7 @@
   "settings.section.notifications": "Notificações",
   "settings.section.privacy": "Privacidade",
   "usage.limits.credits": "Créditos disponíveis",
+  "usage.limits.creditsLine": "Créditos disponíveis: {amount}",
   "usage.limits.title": "Meus planos",
   "usage.limits.showAll": "Ver as {count} contas",
   "usage.limits.showFirst": "Ver apenas a primeira conta",

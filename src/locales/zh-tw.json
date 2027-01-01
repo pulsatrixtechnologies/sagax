@@ -167,6 +167,7 @@
   "settings.section.general": "一般",
   "settings.section.appearance": "外觀",
   "usage.limits.credits": "可用額度",
+  "usage.limits.creditsLine": "可用額度：{amount}",
   "usage.limits.title": "我的方案",
   "usage.limits.showAll": "查看全部 {count} 個帳號",
   "usage.limits.showFirst": "只顯示第一個帳號",

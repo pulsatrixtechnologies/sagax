@@ -439,7 +439,7 @@ function AccountLimitsBlock({ provider, favorite, now }: { provider: PlanRow; no
   const meters = provider.state === "error" ? [] : planMeters(provider);
   const credits = provider.creditBalance == null ? null : (
     <p data-plan-credits="" className="mt-2 break-words text-[12px] tabular-nums text-ink-secondary">
-      {t("usage.limits.credits")}: {provider.creditBalance.toLocaleString(usageLocale(), { maximumSignificantDigits: 21 })}
+      {t("usage.limits.creditsLine", { amount: provider.creditBalance.toLocaleString(usageLocale(), { maximumSignificantDigits: 21 }) })}
     </p>
   );
   if (meters.length === 0 && !credits) return <AccountLimits provider={provider} favorite={favorite} />;

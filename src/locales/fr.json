@@ -12956,6 +12956,7 @@
   "usage.limits.resetsInHours": "Remise à zéro dans {count} heures",
   "usage.limits.resetsInMinutes": "Remise à zéro dans {count} min",
   "usage.limits.credits": "Crédits disponibles",
+  "usage.limits.creditsLine": "Crédits disponibles : {amount}",
   "usage.limits.title": "Mes forfaits",
   "usage.limits.figure": "{percent} %",
   "usage.limits.used": "utilisé",

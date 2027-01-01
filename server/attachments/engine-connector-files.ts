@@ -25,7 +25,8 @@
 // place by the one placement of #5138 (placeOneFile, copyToPersonPlace),
 // removed from the engine's folder whatever happened, and the result names
 // the person's path instead. Nothing else in the result changes.
-import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync, unlinkSync, type Stats } from "node:fs";
+import { exactFileStat } from "../exact-file-stat.ts";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync, unlinkSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 
 import { sensitiveReadPath } from "../safety/sensitive-path.ts";
@@ -135,10 +136,10 @@ export function engineFileRefusal(path: string, folder: EngineBlobFolder): { why
  * opened without following a link: still a regular file with one name and
  * the same identity, so nothing swapped in between is read. */
 export function readEngineFile(path: string): Buffer {
-  const before = lstatSync(path);
+  const before = exactFileStat(lstatSync(path, { bigint: true }));
   const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
   try {
-    const stat: Stats = fstatSync(fd);
+    const stat = exactFileStat(fstatSync(fd, { bigint: true }));
     if (!stat.isFile() || stat.nlink !== 1 || stat.ino !== before.ino || stat.dev !== before.dev || stat.size > MAX_BYTES) throw new Error("the file changed before it was read");
     const bytes = Buffer.alloc(stat.size);
     let read = 0;

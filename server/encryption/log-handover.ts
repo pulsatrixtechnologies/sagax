@@ -3,6 +3,7 @@
 // of hands, and before a key is destroyed. A line that is on the disk stays
 // there: with no other key open it keeps the one it has (or stays plain, from
 // before encryption).
+import { exactFileStat } from "../exact-file-stat.ts";
 import { closeSync, fsyncSync, lstatSync, openSync, readdirSync, readFileSync } from "node:fs";
 import { open as openHandle } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
@@ -131,7 +132,7 @@ export function transferredLogs(logs: readonly LogFolder[], threads: ReadonlySet
       try {
         const scope = spec.scope({}, file);
         const theirs = ("thread" in scope && threads.has(scope.thread)) || ("bot" in scope && bots.includes(scope.bot));
-        if (theirs && lstatSync(file).isFile()) out.push(file);
+        if (theirs && exactFileStat(lstatSync(file, { bigint: true })).isFile()) out.push(file);
       } catch { /* absent */ }
     }
   }
@@ -147,10 +148,10 @@ function logFiles(spec: LogFolder, unreadable: (error: unknown) => void): string
 }
 
 /** The keys each log file was last seen under: an unchanged file is not read again when a key waits. */
-const keysSeen = new Map<string, { ino: number; size: number; mtimeMs: number; keyIds: ReadonlySet<string> }>();
+const keysSeen = new Map<string, { ino: string; size: number; mtimeMs: number; keyIds: ReadonlySet<string> }>();
 
 function keysOfLog(file: string): ReadonlySet<string> {
-  const stat = lstatSync(file);
+  const stat = exactFileStat(lstatSync(file, { bigint: true }));
   if (!stat.isFile()) return new Set();
   const known = keysSeen.get(file);
   if (known && known.ino === stat.ino && known.size === stat.size && known.mtimeMs === stat.mtimeMs) return known.keyIds;
@@ -168,7 +169,7 @@ export async function readLogKeys(logs: readonly LogFolder[]): Promise<void> {
     try {
       const handle = await openHandle(file, "r");
       try {
-        const stat = await handle.stat();
+        const stat = exactFileStat(await handle.stat({ bigint: true }));
         const known = keysSeen.get(file);
         if (!stat.isFile() || (known && known.ino === stat.ino && known.size === stat.size && known.mtimeMs === stat.mtimeMs)) continue;
         const keyIds = new Set<string>();

@@ -10,6 +10,17 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+export const ERASURE_REPLAY_DONE = "account erasure test: startup replay complete";
+
+function stopsEnabled(env: NodeJS.ProcessEnv): boolean {
+  return env.SAGAX_TEST_ERASURE_STOPS === "1" && env.NODE_ENV !== "production" && Boolean(env.VITEST || env.SAGAX_TEST_SEAMS === "1");
+}
+
+/** Health is available before the startup pass can consume a pending deletion. */
+export function noteErasureReplayDone(): void {
+  if (stopsEnabled(process.env)) console.info(ERASURE_REPLAY_DONE);
+}
+
 /** Called at each step of a deletion with the step's name. */
 export type ErasureStep = (step: string) => void;
 
@@ -18,7 +29,7 @@ const NONE: ErasureStep = () => undefined;
 export const ERASURE_STOPS_FILE = "account-erasure-stops.json";
 
 export function erasureStops(dataDir: string, person: string, env: NodeJS.ProcessEnv = process.env): ErasureStep {
-  if (env.SAGAX_TEST_ERASURE_STOPS !== "1" || env.NODE_ENV === "production" || !(env.VITEST || env.SAGAX_TEST_SEAMS === "1")) return NONE;
+  if (!stopsEnabled(env)) return NONE;
   const file = join(dataDir, ERASURE_STOPS_FILE);
   return (step) => {
     let stop: { at?: unknown; how?: unknown } | undefined;

@@ -9,6 +9,8 @@
 // - browserProfiles: the person's own signed-in browser sessions for their
 //   own bots. Each one's storage is that person's alone
 //   (personalProfilePartition): another person's bot never names it.
+import { personSettingsPrincipal } from "./person-settings-principal.ts";
+export { personSettingsPrincipal } from "./person-settings-principal.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -30,7 +32,6 @@ import { readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import { writeFileAtomic } from "../atomic.ts";
 
 export const PERSON_SETTINGS_FILE = "person-settings.json";
-const PRINCIPAL = /^[a-z0-9][a-z0-9_-]{0,80}$/;
 
 export interface PersonalBrowserProfile { id: string; name: string }
 
@@ -88,12 +89,6 @@ export class PersonSettingsError extends Error {
     super(message);
     this.status = status;
   }
-}
-
-/** The person's id as a file name, or null. */
-export function personSettingsPrincipal(principalId: string | null | undefined): string | null {
-  const id = principalId?.trim().toLowerCase() ?? "";
-  return PRINCIPAL.test(id) ? id : null;
 }
 
 /** The storage a person's profile runs on: theirs alone, never an

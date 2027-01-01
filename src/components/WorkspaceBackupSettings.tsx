@@ -8,6 +8,7 @@ import { t, activeLocale } from "@/lib/i18n";
 import { DANGER_PILL, DescribedRow, HelpTip, PILL, SettingsGroup } from "./SettingsPrimitives";
 import { collectWorkspaceClientState, WORKSPACE_RESTORE_MARKER } from "@/lib/workspace-backup-client";
 import { uploadBackupFile, previewUploadedBackup, cancelBackupUpload, followBackupExport } from "@/lib/workspace-backup-upload";
+import { safeDownloadFilename } from "@/lib/message-file";
 import { readableError } from "@/lib/plain-error";
 import { WorkspaceBackupRestartNotice } from "./workspace-backup-recovery";
 
@@ -78,6 +79,7 @@ function WorkspaceBackupForm() {
   const [confirmation, setConfirmation] = useState("");
   const [download, setDownload] = useState<{ url: string; filename: string } | null>(null);
   const [open, setOpen] = useState<"export" | "import" | null>(null);
+  const [waitingForWrites, setWaitingForWrites] = useState(false);
 
   const refresh = async () => {
     try {
@@ -107,19 +109,25 @@ function WorkspaceBackupForm() {
     if (!validPassword(exportPassword) || exportPassword !== confirmPassword) return;
     const controller = new AbortController();
     transfer.current = controller;
-    const result = await followBackupExport({ password: exportPassword, clientState: collectWorkspaceClientState() }, { api, signal: controller.signal });
+    setDownload(null);
+    setWaitingForWrites(false);
+    const result = await followBackupExport({ password: exportPassword, clientState: collectWorkspaceClientState() }, {
+      api, signal: controller.signal,
+      onState: (state) => { if (alive.current) setWaitingForWrites(state === "waiting"); },
+    });
     if (alive.current) { setExportPassword(""); setConfirmPassword(""); }
     // Native download streams large archives without buffering them in the
     // renderer. Same-origin cookies/desktop headers preserve owner access.
     if (!alive.current) return;
     const url = `/api/workspace-backup/download/${encodeURIComponent(result.id)}`;
-    setDownload({ url, filename: result.filename });
+    const filename = safeDownloadFilename(result.filename);
     const link = document.createElement("a");
     link.href = url;
-    link.download = result.filename;
+    link.download = filename;
     document.body.append(link);
     link.click();
     link.remove();
+    setDownload({ url, filename });
   });
 
   const previewBackup = () => perform("preview", async () => {
@@ -187,13 +195,19 @@ function WorkspaceBackupForm() {
         <DescribedRow
           label={t("backup.exportAction")}
           rowId="backupExport"
-          description={status?.busy ? t("backup.serverBusy") : !status ? t("backup.checkStatus") : t("backup.short")}
+          description={<span role="status" className="break-words">
+            {busy === "export" && waitingForWrites ? t("backup.waitingForWrites")
+              : status?.busy ? t("backup.serverBusy")
+              : !status ? t("backup.checkStatus")
+              : download ? t("backup.downloadDestination", { filename: download.filename })
+              : t("backup.short")}
+          </span>}
           below={open === "export" && <form data-backup-form="export" className="mt-2 flex flex-col gap-2.5" onSubmit={(event) => { event.preventDefault(); void exportBackup(); }}>
             <label className="text-[12px] text-ink-secondary">{t("backup.exportPassword")}<input type="password" autoComplete="new-password" minLength={12} maxLength={1024} required disabled={disabled} value={exportPassword} onChange={(event) => setExportPassword(event.target.value)} className={`${inputClass} mt-1`} /></label>
             <label className="text-[12px] text-ink-secondary">{t("backup.confirmPassword")}<input type="password" autoComplete="new-password" minLength={12} maxLength={1024} required disabled={disabled} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className={`${inputClass} mt-1`} /></label>
             <p className="text-[12px] leading-4 text-ink-secondary">{t("backup.passwordHint")}</p>
             <p className="text-[12px] leading-4 text-warning">{t("backup.privacy")}</p>
-            <button type="submit" disabled={disabled || !validPassword(exportPassword) || exportPassword !== confirmPassword} className={primaryPill}>{busy === "export" ? <Loader2 aria-hidden="true" size={14} className="animate-spin" /> : <Download aria-hidden="true" size={14} />}{busy === "export" ? t("backup.exporting") : t("backup.export")}</button>
+            <button type="submit" disabled={disabled || !validPassword(exportPassword) || exportPassword !== confirmPassword} className={primaryPill}>{busy === "export" ? <Loader2 aria-hidden="true" size={14} className="animate-spin" /> : <Download aria-hidden="true" size={14} />}{busy === "export" && !waitingForWrites ? t("backup.exporting") : t("backup.export")}</button>
             {download && <a href={download.url} download={download.filename} className={`${PILL} self-end break-all`}>{t("backup.downloadAgain", { filename: download.filename })}</a>}
           </form>}
         >

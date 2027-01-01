@@ -10843,15 +10843,12 @@ const threadStoppedAt = new Map<string, number>();
 const threadStoppedUtterance = new Map<string, string>();
 
 
-/** Stop one direct thread the way the Stop button does. Mark the thread
- * stopping so words sent while it settles wait for the next turn, withdraw
- * input the running turn already took, then interrupt the engine.
- *
- * A stuck-loop stop uses this too. Those words went into a turn that is
- * about to die, so they stay unreceived and the next turn can answer them. */
-async function stopDirectThread(botId: string, threadId: string, utteranceId?: string): Promise<void> {
+/** Hold new words until the turn settles. Only a person's Stop withdraws
+ * their input. A loop guard or budget cut leaves it for the next turn. */
+async function stopDirectThread(botId: string, threadId: string, utteranceId?: string, cause: "person" | "server" = "server"): Promise<void> {
   if (threadBusy(botId, threadId)) markThreadStopping(threadId, utteranceId);
-  handoffs.stoppedByPerson(threadId);
+  if (cause === "person") handoffs.stoppedByPerson(threadId);
+  else handoffs.cutByServer(threadId);
   // Withdrawn with the stop: a restart must not re-offer them as a follow-up.
   try { clearHeldSteersForThread(DATA_DIR, threadId); } catch (error) {
     console.warn(`held-steers: could not clear stopped thread: ${error instanceof Error ? error.message : String(error)}`);

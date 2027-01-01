@@ -501,7 +501,29 @@ export function reopenApproval(id: string) {
 }
 
 /** The request ids an email's card has stood for, by card. */
-const requests = new Map<string, Set<string>>();
+type RequestOrder = { senderRevision: number; at: number };
+const requests = new Map<string, RequestOrder & { current: string; seen: Set<string> }>();
+
+function orderOf(message: Message): RequestOrder {
+  const request = message.card?.emailSendRequest;
+  return { senderRevision: request?.senderRevision ?? 0, at: request?.at ?? 0 };
+}
+
+function follows(next: RequestOrder, previous: RequestOrder) {
+  // Only old cards without a revision need the timestamp tie-breaker.
+  return next.senderRevision > previous.senderRevision ||
+    (next.senderRevision === 0 && previous.senderRevision === 0 && next.at >= previous.at);
+}
+
+/** Check again in deferred rule and error callbacks, after a sender change. */
+export function currentRequest(id: string, message: Message) {
+  const latest = requests.get(id);
+  const card = message.card;
+  if (!latest || !card?.requestId || latest.current === card.requestId) return true;
+  // The new sender renders before its layout effect registers it. Keep
+  // the floating surface mounted for that frame so it retains its scroll.
+  return !latest.seen.has(card.requestId) && follows(orderOf(message), latest);
+}
 
 /** An answer given on an id that a change of sender replaced counted for
  * nothing: the same card takes answers again once its new request is here. An
@@ -513,10 +535,18 @@ export function followRequest(message: Message, threadId: string) {
   if (!card?.emailSendRequest || !card.requestId || card.approvalOrigin) return;
   const id = approvalSurfaceKey(message, threadId);
   const known = requests.get(id);
-  if (!known) { requests.set(id, new Set([card.requestId])); return; }
-  if (known.has(card.requestId)) return;
-  known.add(card.requestId);
-  reopenApproval(id);
+  const order = orderOf(message);
+  if (known?.seen.has(card.requestId)) return;
+  const seen = known?.seen ?? new Set<string>();
+  seen.add(card.requestId);
+  if (!known || follows(order, known)) {
+    requests.set(id, { current: card.requestId, ...order, seen });
+    if (known) reopenApproval(id);
+  }
+  if (!known) return;
+  // Even an unanswered request can have a stale copy on another surface.
+  snapshot = { ...snapshot };
+  for (const listener of listeners) listener();
 }
 
 function replaceSource(element: HTMLElement, source?: Source) {

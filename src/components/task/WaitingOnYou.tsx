@@ -10,7 +10,7 @@
 import { Hand, ExternalLink, GitFork } from "lucide-react";
 import { useLayoutEffect, useState } from "react";
 
-import { approvalSurfaceKey, followRequest, useApprovalLocations } from "@/lib/approval-visibility";
+import { approvalSurfaceKey, currentRequest, followRequest, useApprovalLocations } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { usePinnedHeldNearby } from "@/lib/pinned-waiting";
@@ -44,10 +44,13 @@ export function useWaitingNotPinned<T extends WaitingItem | WaitingNote>(items: 
   }, [items]);
   const held = usePinnedHeldNearby();
   const { locations, answered, modal } = useApprovalLocations();
-  if (held.size === 0 && locations.size === 0 && answered.size === 0 && !modal) return items;
-  return items.filter((item) => item.kind === "approval"
-    ? !modal && !held.has(item.pending.message.id) && !locations.has(approvalSurfaceKey(item.pending.message, item.pending.threadId ?? item.threadId)) && !answered.has(approvalSurfaceKey(item.pending.message, item.pending.threadId ?? item.threadId))
-    : item.kind !== "question" || !held.has(item.message.id));
+
+  return items.filter(item => {
+    if (item.kind !== "approval") return item.kind !== "question" || !held.has(item.message.id);
+    const { message } = item.pending;
+    const key = approvalSurfaceKey(message, item.pending.threadId ?? item.threadId);
+    return !modal && currentRequest(key, message) && !held.has(message.id) && !locations.has(key) && !answered.has(key);
+  });
 }
 
 export function WaitingOnYou({ items, threadId, botFor, onCancel, onOpenThread, className }: {

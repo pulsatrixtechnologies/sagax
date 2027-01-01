@@ -281,3 +281,27 @@ it.each(INTERFACE_LAYOUT_IDS)("leaves scrolling to the dock for grouped returns 
   expect(list.lastElementChild?.textContent).toBe(returnPaths[19]);
   expect(list.className).not.toMatch(/overflow-y-auto|max-h-|overscroll-contain/);
 });
+
+it.each([
+  { seen: true, rollback: false }, { seen: false, rollback: false },
+  { seen: true, rollback: true }, { seen: false, rollback: true },
+])("only accepts the newest sender when the old request arrives late (seen before: $seen, clock rollback: $rollback)", ({ seen, rollback }) => {
+  const email = (at: number): Message => ({
+    id: `late-${seen}-${rollback}`, role: "bot", kind: "options", at: 1,
+    card: {
+      title: "Send", subtitle: "", tool: "mail.send", options: ["Allow", "Deny"], requestId: String(at),
+      emailSendRequest: { ...(rollback ? { at: 3 - at, senderRevision: at } : { at }), id: String(at), draftKey: "draft", draft: { to: ["ada@example.org"], cc: [], bcc: [], subject: "Notes", body: "Hello" }, connector: { kind: "bot", id: "mail", label: "mail" } },
+    },
+  } as unknown as Message);
+  const draw = (at: number) => flushSync(() => root.render(createElement(InlineApproval, { pending: pendingApprovals([email(at)])[0]!, threadId: "report-thread", bot })));
+  show(email(seen ? 1 : 2));
+  if (seen) draw(2);
+  else flushSync(() => settleApproval(approvalSurfaceKey(email(2), "report-thread")));
+  draw(1);
+  const deny = host.querySelector<HTMLButtonElement>("[data-approval-actions] button");
+  if (deny) flushSync(() => deny.click());
+  draw(2);
+  expect(Boolean(host.querySelector("[data-approval-actions]"))).toBe(seen);
+  expect(deny).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+});

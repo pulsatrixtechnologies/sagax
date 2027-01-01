@@ -12,7 +12,7 @@ import { Bot as BotIcon, ChevronDown, ChevronLeft, ChevronRight, GitFork } from 
 import type { Bot } from "@/state/store";
 import { ApprovalAnswers, useEmailSender } from "./EmailApproval";
 import { useStoreDispatch } from "@/state/store-selector";
-import { approvalSurfaceKey, reopenApproval, reserveApproval, settleApproval } from "@/lib/approval-visibility";
+import { approvalSurfaceKey, currentRequest, reopenApproval, reserveApproval, settleApproval } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { t, tFromServer } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -903,9 +903,9 @@ export function PendingApprovalBox({
   const key = approvalSurfaceKey(pending.message, pending.threadId ?? threadId);
   // Task and routine heads use this box while their composer has no copy.
   // A stale click on this box yields as soon as that composer owns the card.
-  const reserve = () => reserveApproval(key);
-  const settle = () => settleApproval(key);
-  const release = () => reopenApproval(key);
+  const reserve = () => currentRequest(key, pending.message) && reserveApproval(key);
+  const settle = () => { if (currentRequest(key, pending.message)) settleApproval(key); };
+  const release = () => { if (currentRequest(key, pending.message)) reopenApproval(key); };
   const readOnly = readOnlyApprovals(approvals);
   const go = (to: number) => {
     if (!approvals[to]) return;

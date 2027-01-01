@@ -13,7 +13,7 @@ import { existsSync, readFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { tightenOwnerOnlyFile } from "./owner-only-acl.ts";
-import { lastAutoCompactMark, type BotRecord, type TaskRecord, type TaskWireDerivedKeys } from "./store-records.ts";
+import type { BotRecord, TaskRecord, TaskWireDerivedKeys } from "./store-records.ts";
 export type { BotRecord, TaskRecord, TaskWireDerivedKeys } from "./store-records.ts";
 import { ConversationSaveNames, persistedBotTask, persistedPin } from "./conversation-save-names.ts";
 import { botRegistry } from "./bots/bot-registry.ts";
@@ -44,6 +44,7 @@ import { peerAllowKey, type PeerAction } from "./peers/peer-approval-key.ts";
 import { DATA_DIR, loadBrowserProfileIdAliases } from "./config.ts";
 import { forgetConversationSendReceipts, runCommand, type Command } from "./commands.ts";
 import { settleCopiedRunRequest } from "./routines/routine-notices.ts";
+import { branchPath, newestBranchLeaf } from "./messages/branch-path.ts";
 import * as mdb from "./messages/message-db.ts";
 import { applyProjectPatch, type FolderProjectPatch } from "./threads/folder-project.ts";
 import { ThreadCache, type ThreadState } from "./threads/thread-cache.ts";
@@ -144,7 +145,7 @@ export const ENGINE_SESSIONS_KEPT = 64;
 /** TaskRecord fields no client may see. Everything else must be on WireTask:
  * the exactness assertion below fails to compile when either side drifts,
  * so a new server field forces a decision — wire-visible or private here. */
-export type TaskWirePrivateKeys = "resumeCursors" | "lastInstanceId" | "handedMessages" | "appliedCompactionId" | "contextSummaries" | "contextFloor" | "engineCompactAt" | "lastContextModel" | "surfaceSource" | "askedAt" | "autoWorkspace" | "streamSegment" | "segmentDigest" | "engineSessions" | "carriedThreads" | "carriedEarlier" | "forgetSessionsAtNextTurn" | "speaker" | "stagedFiles" | "toolScope" | "heavyExpert" | "progress" | "remoteCwd";
+export type TaskWirePrivateKeys = "resumeCursors" | "lastInstanceId" | "handedMessages" | "withdrawnIds" | "appliedCompactionId" | "contextSummaries" | "contextFloor" | "engineCompactAt" | "lastContextModel" | "surfaceSource" | "askedAt" | "autoWorkspace" | "streamSegment" | "segmentDigest" | "engineSessions" | "carriedThreads" | "carriedEarlier" | "forgetSessionsAtNextTurn" | "speaker" | "stagedFiles" | "toolScope" | "heavyExpert" | "progress" | "remoteCwd";
 export type TaskWireProjection = Pick<TaskRecord, Exclude<keyof TaskRecord, TaskWirePrivateKeys>> & Pick<WireTask, TaskWireDerivedKeys>;
 type AssertExact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 type AssertSameKeys<A, B> = [keyof A] extends [keyof B] ? ([keyof B] extends [keyof A] ? true : never) : never;
@@ -153,23 +154,7 @@ type AssertSameKeys<A, B> = [keyof A] extends [keyof B] ? ([keyof B] extends [ke
 export type TaskWireProjectionIsExact = AssertExact<WireTask, TaskWireProjection> & AssertSameKeys<WireTask, TaskWireProjection>;
 export const taskWireProjectionIsExact: TaskWireProjectionIsExact = true;
 
-/** The typed wire projection for one task. Pairs with the assertion above:
- * returning WireTask means an undeclared server field cannot ride silently.
- * A thread with no model of its own follows its bot: the wire carries the
- * model it runs on either way, so every client reads one effective model. */
-export function toWireTask(task: TaskRecord, botModel: ModelSelection): WireTask {
-  const { resumeCursors: _resumeCursors, lastInstanceId: _lastInstanceId, handedMessages: _handedMessages,
-    appliedCompactionId: _appliedCompactionId, contextSummaries: _contextSummaries, contextFloor: _contextFloor, lastContextModel: _lastContextModel,
-    surfaceSource, askedAt: _askedAt, autoWorkspace: _autoWorkspace, streamSegment: _streamSegment, segmentDigest: _segmentDigest,
-    engineSessions: _engineSessions, carriedThreads: _carriedThreads, carriedEarlier: _carriedEarlier, forgetSessionsAtNextTurn: _forgetSessionsAtNextTurn, speaker: _speaker,
-    stagedFiles: _stagedFiles, toolScope: _toolScope, heavyExpert: _heavyExpert, progress: _progress, engineCompactAt: _engineCompactAt, remoteCwd, ...stored } = task;
-  const wire: WireTask = { ...stored, ...lastAutoCompactMark(task), ...(remoteCwd ? { cwd: remoteCwd } : {}), modelSelection: structuredClone(task.modelSelection ?? botModel), followsBotModel: task.modelSelection === undefined,
-    // only the fact, never when (shared/background-threads.ts)
-    ...(task.askedAt !== undefined ? { personWrote: true as const } : {}) };
-  // Who pinned stays private. A client learns only whether the pin is the
-  // machine's own record, so it never presents one as the person's choice.
-  return surfaceSource === "auto" && wire.surface !== undefined ? { ...wire, surfaceAuto: true } : wire;
-}
+export { toWireTask } from "./store-records.ts";
 
 const TASK_PATCH_FIELDS = [
   "title", "projectId", "modelSelection", "approvalMode", "autoApprove", "alwaysAllow", "approvalOwn",
@@ -2270,14 +2255,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** The visible conversation: root → activeLeafId. */
   activePath(threadId: string): Message[] {
     const t = this.thread(threadId);
-    const byId = new Map(t.messages.map((m) => [m.id, m]));
-    const path: Message[] = [];
-    let cur = t.activeLeafId ? byId.get(t.activeLeafId) : undefined;
-    while (cur) {
-      path.push(cur);
-      cur = cur.parentId ? byId.get(cur.parentId) : undefined;
-    }
-    return path.reverse();
+    return branchPath(t.messages, t.activeLeafId);
   }
 
   /** Mark the last assistant text on the active branch as this turn's final
@@ -2368,6 +2346,8 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       mdb.setActiveLeaf(threadId, t.activeLeafId);
       if (t.activeLeafId) this.emit({ type: "thread", threadId, activeLeafId: t.activeLeafId });
     }
+    const stopped = this.botByThread(threadId)?.tasks?.find((task) => task.threadId === threadId)?.withdrawnIds;
+    if (stopped?.includes(messageId)) this.setWithdrawnIds(threadId, stopped.filter(id => id !== messageId));
     this.emit({ type: "message.removed", threadId, messageId });
     return true;
   }
@@ -2445,14 +2425,14 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   setActiveLeaf(threadId: string, messageId: string): string | null {
     const t = this.thread(threadId);
     if (!t.messages.some((m) => m.id === messageId)) return null;
-    let cur = messageId;
-    for (;;) {
-      const children = t.messages.filter((m) => m.parentId === cur);
-      if (!children.length) break;
-      cur = children.reduce((a, b) => (b.at >= a.at ? b : a)).id;
-    }
+    const cur = newestBranchLeaf(t.messages, messageId);
+    const stopped = this.botByThread(threadId)?.tasks?.find((task) => task.threadId === threadId)?.withdrawnIds;
+    const was = new Set(stopped && this.activePath(threadId).map((m) => m.id));
     mdb.setActiveLeaf(threadId, cur); // #10558: durable before shown, like appendMessage.
     t.activeLeafId = cur;
+    // Going back to a version that was stopped brings its words back.
+    const shown = new Set(stopped && this.activePath(threadId).map((m) => m.id));
+    if (stopped?.some((id) => shown.has(id) && !was.has(id))) this.setWithdrawnIds(threadId, stopped.filter((id) => was.has(id) || !shown.has(id)));
     this.emit({ type: "thread", threadId, activeLeafId: cur });
     return cur;
   }
@@ -3609,6 +3589,17 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** #5089: whether this conversation is a Heavy expert's (read-only). */
   isHeavyExpert(botId: string, threadId: string): boolean {
     return this.taskByThread(botId, threadId)?.heavyExpert === true;
+  }
+
+  /** A Stop or explicit retry must survive a restart before the next turn. */
+  setWithdrawnIds(threadId: string, ids: string[]) {
+    const bot = this.botByThread(threadId);
+    const task = bot && this.taskByThread(bot.id, threadId);
+    if (!bot || !task) return;
+    this.commitBotChange(bot, "stopped input", () => {
+      if (ids.length) task.withdrawnIds = ids;
+      else delete task.withdrawnIds;
+    });
   }
 
   /** Narrow one conversation's tools (the member API's `toolScope`): what it

@@ -92,3 +92,15 @@ describe("UnreadWords", () => {
     expect(unread(words)).toEqual({ b: true });
   });
 });
+
+it("reports dispatch only for the current claim and thread", () => {
+  const words = new UnreadWords();
+  words.begin("t", "current", "grok", ["a"]);
+  words.dispatching("t", "old");
+  expect(words.dispatched("t")).toBe(false);
+  words.dispatching("t", "current");
+  expect(words.dispatched("t")).toBe(true);
+  expect(words.dispatched("other")).toBe(false);
+  words.abandon("t", "current");
+  expect(words.dispatched("t")).toBe(false);
+});

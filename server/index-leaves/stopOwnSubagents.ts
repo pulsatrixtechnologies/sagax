@@ -20,7 +20,7 @@ async function stopOwnSubagents(botId: string, threadId: string) {
   for (const child of threads) {
     cancelThreadQueue(botId, child);
     if (host.threadBusy(botId, child)) {
-      await host.stopDirectThread(botId, child).catch(host.reportBackgroundError);
+      await host.stopDirectThread(botId, child, undefined, "person").catch(host.reportBackgroundError);
       host.closeCutToolRows(child);
     }
   }

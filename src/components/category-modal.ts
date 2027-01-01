@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 
 export const CATEGORY_MODAL = {
   backdrop: "fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6",
-  frame: "flex h-[min(700px,calc(100dvh-96px))] w-[min(900px,calc(100vw-40px))] overflow-hidden rounded-[14px] border border-border bg-app outline-none",
+  frame: "flex h-[min(700px,calc(var(--dialog-height)-96px))] w-[min(900px,calc(var(--dialog-width)-40px))] overflow-hidden rounded-[14px] border border-border bg-app outline-none",
   nav: "hidden min-h-0 w-[198px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-hairline-weak bg-panel px-3 py-4 sm:flex",
   navTitle: "shrink-0 px-2 py-2 text-[13px] font-semibold text-ink",
   content: "relative flex min-h-0 min-w-0 flex-1 flex-col",

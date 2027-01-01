@@ -36,11 +36,11 @@ export const BOT_PAGE_MODAL = {
      * 40px of room each side and 96px over and under); never larger than it. The editors inside
      * grow with it through --bot-modal-fill: the modal's height less its header, the rows above
      * the editor, its counter line and the Save row, so Save shows unscrolled (MarkdownEditor's fillModal) */
-    large: "h-[min(700px,calc(100dvh-96px))] w-[min(900px,calc(100vw-40px))] [--bot-modal-fill:min(256px,calc(100dvh-540px))]",
+    large: "h-[min(700px,calc(var(--dialog-height)-96px))] w-[min(900px,calc(var(--dialog-width)-40px))] [--bot-modal-fill:min(256px,calc(var(--dialog-height)-540px))]",
     /** a list that may be short (Folder, Routines): the Settings window's width, as tall as its content up to its height */
-    wide: "max-h-[min(700px,calc(100dvh-96px))] w-[min(900px,calc(100vw-40px))] [--bot-modal-fill:min(256px,calc(100dvh-540px))]",
+    wide: "max-h-[min(700px,calc(var(--dialog-height)-96px))] w-[min(900px,calc(var(--dialog-width)-40px))] [--bot-modal-fill:min(256px,calc(var(--dialog-height)-540px))]",
     /** a few fields: smaller than the Settings window, as tall as its content */
-    medium: "max-h-[min(700px,calc(100dvh-96px))] w-[min(720px,calc(100vw-40px))]",
+    medium: "max-h-[min(700px,calc(var(--dialog-height)-96px))] w-[min(720px,calc(var(--dialog-width)-40px))]",
   },
   header: "relative flex shrink-0 flex-col items-center gap-1 px-6 pb-3 pt-10 text-center",
   title: "w-full min-w-0 text-[22px] font-medium leading-7 tracking-[-0.012em] text-ink",

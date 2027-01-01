@@ -50,6 +50,7 @@ import type { OnboardingStatus } from "@/lib/onboarding";
 import { type ThreadPage } from "@/lib/thread-page-cache";
 import type { PluginsPage, PluginsPageRequest } from "./plugins-page";
 import { INITIAL_PROFILE_VIEW, type ProfileAction, type ProfileViewState } from "./profile-view";
+import type { ChoiceAction, WaitingRequest } from "./choice-continuing";
 import type { SendAction, SendGroupAction } from "./send-actions";
 
 export const MAX_ROUTINE_RUNS = 2_000;
@@ -1614,10 +1615,8 @@ export function replaceBotQueues(state: AppState, queues: AppState["pendingQueue
 
 export type BotAnnouncement = Omit<Bot, "messages"> & { messages?: Message[] };
 
-type WaitingRequest = Pick<import("../../../shared/waiting-item").WaitingItem, "id" | "threadId" | "messageId" | "kind">;
-
 export type Action =
-  | { type: "waitingRequests"; botId: string; items: WaitingRequest[] }
+  | ChoiceAction
   /** A launch that waited too long for the server drops the stored drawing. */
   | { type: "provisionalExpired" }
   | {
@@ -1816,11 +1815,6 @@ export type Action =
   | { type: "markUnread"; botId: string }
   /** Play a one-shot mascot motion on a bot, as the appearance card's moves do. */
   | { type: "playMascotMotion"; botId: string; kind: Exclude<MausMotion, "none"> }
-  /** #4489: a button choice was taken. The working line comes on now. */
-  | { type: "choiceContinuing"; botId: string; threadId?: string }
-  /** #4489: a decideRequest with `settle` / `resumes` did not reach the
-   * server: `settle` puts the card back, and the turn waits again. */
-  | { type: "decideFailed"; threadId: string; requestId: string; settle?: Partial<OptionCardData>; resumes?: boolean }
   | { type: "botPatched"; bot: BotAnnouncement }
   | { type: "messageAdded"; threadId: string; message: Message }
   | { type: "messagePatched"; threadId: string; message: Message }

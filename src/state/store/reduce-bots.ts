@@ -2,7 +2,7 @@
 // Returns the next state when it handles the action, otherwise undefined.
 import type {Action, AppState} from "./model";
 import {clearThreadReturnIfHome, currentTaskBot, mergeTaskStamps, openedUnreadDivider, optimisticUserMessage, panelFollowsSelection, patchCard, patchGroupCard, readOnScreen, reconcileModelVariantSessions, reconcileSnapshotQueues, taskPatchFields, bumpThreadUpdatedAt, updateBot, visibleMessages, withMascotMotion, type Bot} from "./model";
-import { choiceContinuing, choiceWaitingAgain, threadOwnerId } from "./choice-continuing";
+import { choiceContinuing, choiceWaitingAgain, rememberWaitingRequests, threadOwnerId } from "./choice-continuing";
 import { serverCardKind } from "../../../shared/fix-card-keys";
 import {fallbackSelection} from "@/lib/selection-fallback";
 import {threadOpensUnread, threadReadCursor} from "@/lib/unread-divider";
@@ -93,12 +93,8 @@ export function reduceBots(state: AppState, action: Action, reduce: ReduceFn): A
         activeLeafId: message.id,
       })), threadId, message.at);
     }
-    case "waitingRequests": {
-      const waitingRequests = action.items
-        .filter(item => item.kind === "question" || item.kind === "approval")
-        .map(({ id, threadId, messageId, kind }) => ({ id, threadId, messageId, kind }));
-      return updateBot(state, action.botId, bot => ({ ...bot, waitingRequests }));
-    }
+    case "waitingRequests":
+      return rememberWaitingRequests(state, action.botId, action.items);
     case "choiceContinuing":
       return choiceContinuing(state, action.botId, action.threadId);
     case "dismissCard":

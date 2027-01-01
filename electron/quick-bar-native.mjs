@@ -12,11 +12,14 @@ const TITLE_MAX = 200;
 function validIcon(icon) {
   return typeof icon === "string" && icon.length <= ICON_MAX && /^[A-Za-z0-9+/]+={0,2}$/.test(icon);
 }
-function about({ app, icon, title }) {
+const oneLine = value => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX) : "";
+function about({ app, icon, title, window }) {
   const found = { app };
   if (validIcon(icon)) found.icon = icon;
-  const line = typeof title === "string" ? title.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX) : "";
+  const line = oneLine(title);
   if (line) found.title = line;
+  const named = oneLine(window);
+  if (named) found.window = named;
   return found;
 }
 
@@ -82,6 +85,9 @@ export function createQuickBarReader({
       if (mode === "hover") return { role: result.role, frame: result.frame };
       if (mode === "source") return typeof result.app === "string" ? about(result) : null;
       if (!validIcon(result.icon)) delete result.icon;
+      const named = oneLine(result.window);
+      if (named) result.window = named;
+      else delete result.window;
       if (mode === "selection" && !result.text) return null;
       return result;
     }

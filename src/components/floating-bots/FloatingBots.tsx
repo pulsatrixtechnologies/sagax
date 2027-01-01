@@ -9,7 +9,7 @@
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useStreaming, type Bot } from "@/state/store";
-import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
+import { useStoreFields, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { activeLocale, t } from "@/lib/i18n";
 import { useRetroSkin } from "@/components/RetroChromeHost";
 import {
@@ -34,6 +34,9 @@ import { floatingContext } from "./context";
 import { useAppTheme } from "./theme";
 import { moodNow, raiseMood, readMoods, writeMoods, type MoodGain, type MoodRecord } from "./mood";
 import { isFloatingEvent, type FloatingAvatar, type FloatingEvent } from "./protocol";
+import { viewerOwnsBot } from "@/lib/primary-bot";
+import { viewerActorId } from "@/lib/viewer";
+import { useUiLayout } from "@/lib/ui-layout/preference";
 import { useVoiceModeAvailable } from "@/lib/voice-mode/api";
 import { voiceSettingsForBot } from "@/lib/voice-mode/settings";
 import { callPose, mascotCallSnapshot } from "./mascot-call";
@@ -50,6 +53,8 @@ const CELEBRATE_MS = 1400;
 export function FloatingBots() {
   const state = useStoreFields("bots", "instances", "groups", "selectedId");
   const dispatch = useStoreDispatch();
+  const viewer = useStoreSelector((store) => viewerActorId(store.config));
+  const pointMenu = !useUiLayout().zones.mascotPoint.hidden.includes("menu");
   const { streaming } = useStreaming();
   const entries = useSyncExternalStore(subscribeFloatingBots, floatingBots, floatingBots);
   const prefs = useSyncExternalStore(subscribeFloatingBots, floatingBotPrefs, floatingBotPrefs);
@@ -203,6 +208,8 @@ export function FloatingBots() {
     const avatar: FloatingAvatar | null = base && src ? { src, crop: base.crop, zoom: base.zoom, focusX: base.focusX, focusY: base.focusY } : null;
     const canCall = callable[bot.id] === true;
     const thisCall = live && live.botId === bot.id && onCall === bot.id ? live : null;
+    // pointing writes to a bot of the person's own; only the Mac app can start it
+    const canPoint = Boolean(bridge && window.ogb?.quickBar?.point) && viewerOwnsBot(bot, viewer);
     const item = {
       bot,
       entry,
@@ -225,12 +232,14 @@ export function FloatingBots() {
         model: { label: composerModelLabel(state.instances, bot.modelSelection), title: t("floatingBots.modelChip") },
         menu: {
           call: thisCall ? "end" : canCall ? "start" : null,
+          point: canPoint && pointMenu,
           bots: switchable,
           moves: characterMoves(bot.mascotLook ?? undefined).filter((move) => isMoveClip(move.clip)).map((move) => ({ clip: move.clip, label: t(move.label) })),
         },
       }),
     };
     if (theme) item.snapshot.theme = theme;
+    if (canPoint) item.snapshot.point = true;
     if (canCall) item.snapshot.hints = { ...item.snapshot.hints, call: t("floatingBots.call", { name: bot.name }) };
     if (thisCall) {
       item.snapshot.call = mascotCallSnapshot(thisCall, callPanel, voiceSettingsForBot(voiceSettings, bot.id), callSettings);

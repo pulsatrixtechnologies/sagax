@@ -105,6 +105,12 @@ static NSString *iconData(NSRunningApplication *running) {
     return png.length ? [png base64EncodedStringWithOptions:0] : nil;
 }
 
+// The title of the window the element stands in: what the tag names beside the app. Never a value.
+static NSString *windowTitle(id element) {
+    id window = attribute(element, kAXWindowAttribute, NULL);
+    return window ? stringValue(attribute(window, kAXTitleAttribute, NULL)) : nil;
+}
+
 static NSDictionary *inspect(NSString *mode, double x, double y) {
     if (!AXIsProcessTrusted() || IsSecureEventInputEnabled()) return nil;
     id system = CFBridgingRelease(AXUIElementCreateSystemWide());
@@ -134,6 +140,8 @@ static NSDictionary *inspect(NSString *mode, double x, double y) {
         NSString *title = stringValue(attribute(element, kAXTitleAttribute, NULL));
         if (!title.length) title = stringValue(attribute(element, kAXDescriptionAttribute, NULL));
         if (title.length) about[@"title"] = title;
+        NSString *window = windowTitle(element);
+        if (window.length) about[@"window"] = window;
         return about;
     }
     NSMutableDictionary *result = [geometry(element) mutableCopy];
@@ -145,6 +153,8 @@ static NSDictionary *inspect(NSString *mode, double x, double y) {
     result[@"text"] = stringValue(attribute(element, kAXSelectedTextAttribute, NULL)) ?: @"";
     if (IsSecureEventInputEnabled() || !safeTarget(element)) return nil;
     result[@"title"] = stringValue(attribute(element, kAXTitleAttribute, NULL)) ?: @"";
+    NSString *window = windowTitle(element);
+    if (window.length) result[@"window"] = window;
     return result;
 }
 

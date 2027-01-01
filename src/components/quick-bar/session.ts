@@ -30,7 +30,7 @@ export function handleQuickAction(
   if (action.kind === "picked" || action.kind === "pickEnd" || action.kind === "unpick") {
     return current && holdPicks(current, action, viewer);
   }
-  if (action.kind === "pickAt") return current;
+  if (action.kind === "pickAt" || action.kind === "typing") return current;
   if (!current || current.viewer !== viewer || current.botId !== action.botId) return current;
   const bot = mine.find(b => b.id === current.botId);
   if (!bot) return null;

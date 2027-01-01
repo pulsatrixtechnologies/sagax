@@ -59,7 +59,7 @@ export class LidHandoffs {
   constructor(root: string | undefined, host?: LidReturnHost) {
     this.root = root;
     this.host = host;
-    this.turns = new LidTurns(host?.publishWait, host?.waitNotice);
+    this.turns = new LidTurns(host?.publishWait, host?.waitNotice, this.running);
     // Before any bundle sealed by an earlier run is opened, and so that the
     // sealer finds the ones it left plain (the order held-steers keeps).
     if (root) host?.atRest?.register(root, () => lidHandoffFiles(root));

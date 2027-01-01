@@ -13,7 +13,7 @@ function smsReplyAfter(threadId: string, messageId: string, since?: number) {
   let index = messageId ? messages.findIndex((message) => message.id === messageId) : -1;
   if (index < 0) index = messages.map((message) => message.role).lastIndexOf("user");
   return messages.slice(index + 1)
-    .filter((message) => message.role === "bot" && message.kind === "text" && !message.from && !message.attention && (since === undefined || message.at > since) && typeof message.text === "string" && message.text.trim())
+    .filter((message) => message.role === "bot" && message.kind === "text" && !message.from && !message.attention && !message.desktopWait && (since === undefined || message.at > since) && typeof message.text === "string" && message.text.trim())
     .map((message) => message.text!.trim())
     .join("\n\n");
 

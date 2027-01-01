@@ -20,6 +20,8 @@ interface AwaitedAsk {
   capacityWait?(waiting: boolean): void;
   /** The caller's thread, while it is held on a turn waiting for a place. */
   waitingCaller?: string;
+  caller?: string;
+  resumeRun?: () => void;
 }
 
 export function createAskBotAndWait(getHost: () => Host): any {
@@ -37,24 +39,37 @@ function askBotAndWait(targetBotId: string, message: string, depth: number, from
     let carried: AskBotOutcome | null = null;
     let carryTimer: ReturnType<typeof setTimeout> | undefined;
     const caller = options.detached ? undefined : fromThreadId;
-    const awaited: AwaitedAsk = { threadId };
+    const awaited: AwaitedAsk = { threadId, caller };
     host.awaitedAsks.add(awaited);
     const resume = awaitedTurn(host.store, caller, threadId).begin();
-    // The caller is silent, and its routine's run spends nothing, while the
-    // part it is held on waits for a place.
-    let resumeRun: (() => void) | undefined;
+    // Each part owns its wait. Charge their shared run whenever any part
+    // works, including a new ask started while its siblings are queued.
+    const syncRun = () => {
+      if (!caller) return;
+      const parts = [...host.awaitedAsks].filter((ask: AwaitedAsk) => ask.caller === caller);
+      const allWaiting = parts.every(ask => ask.waitingCaller);
+      for (const part of parts) {
+        if (allWaiting) part.resumeRun ??= host.routines?.holdRunLimit(caller);
+        else {
+          part.resumeRun?.();
+          part.resumeRun = undefined;
+        }
+      }
+    };
+    syncRun();
     const callerWaits = (waiting: boolean) => {
       if (!caller || waiting === Boolean(awaited.waitingCaller)) return;
       awaited.waitingCaller = waiting ? caller : undefined;
       host.watchdog?.setWaitingOnComputer(caller, [...host.awaitedAsks].some((ask: AwaitedAsk) => ask.waitingCaller === caller));
-      if (waiting) resumeRun = host.routines?.holdRunLimit(caller);
-      else resumeRun?.();
+      syncRun();
     };
     const finish = (out: AskBotOutcome) => {
       if (done) return;
       done = true;
-      callerWaits(false);
       host.awaitedAsks.delete(awaited);
+      awaited.resumeRun?.();
+      if (awaited.waitingCaller) callerWaits(false);
+      else syncRun();
       resume();
       clearTimeout(timer);
       clearTimeout(carryTimer);

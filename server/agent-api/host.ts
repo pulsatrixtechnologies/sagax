@@ -129,6 +129,7 @@ export interface AgentApiHostDeps {
   piKeyProviders: ReturnType<typeof createPiKeyProviders>;
   defaultSelection: ReturnType<typeof createDefaultSelection>;
   memberDefaultSelection: ReturnType<typeof createMemberDefaultSelection>;
+  handoffs: { stoppedByPerson(threadId: string): void };
   interruptDirectThread: ReturnType<typeof createInterruptDirectThread>;
   deleteBotWithLifecycle: ReturnType<typeof createDeleteBotWithLifecycle>;
   expireDueApprovalsInThread: ReturnType<typeof createExpireDueApprovalsInThread>;
@@ -955,11 +956,10 @@ export function createAgentApiHost(deps: AgentApiHostDeps) {
       return started;
     },
     async interrupt(agentId, threadId) {
+      deps.handoffs.stoppedByPerson(threadId);
       await deps.interruptDirectThread(agentId, threadId);
     },
-    retireQuestions(_agentId, threadId) {
-      deps.retireThreadQuestions(threadId);
-    },
+    retireQuestions(_agentId, threadId) { deps.retireThreadQuestions(threadId); },
     collected(agentId, threadId) {
       // Only an AI client's own conversation (openedBy kind "agent"), never a
       // person's chat a peer bot's send_prompt landed in; never one at work.

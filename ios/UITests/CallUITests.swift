@@ -10,7 +10,7 @@ import XCTest
 /// Start the fixture first (`node ios/parity/fixture-server.mjs`) and pass its
 /// session as TEST_RUNNER_PARITY_ENDPOINT / _TOKEN / _ENVIRONMENT, or leave the
 /// `ios/parity/out/session.json` it writes in place; without either the test
-/// is skipped.
+/// fails.
 final class CallUITests: XCTestCase {
     private struct FixtureSession: Decodable {
         let endpoint: String
@@ -25,7 +25,7 @@ final class CallUITests: XCTestCase {
         }
         let file = Self.iosRoot.appendingPathComponent("parity/out/session.json")
         guard let data = try? Data(contentsOf: file) else {
-            throw XCTSkip("parity fixture server is not running (\(file.path))")
+            throw CocoaError(.fileReadNoSuchFile, userInfo: [NSLocalizedDescriptionKey: "Start the parity fixture server before this suite"])
         }
         return try JSONDecoder().decode(FixtureSession.self, from: data)
     }

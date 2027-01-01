@@ -42,6 +42,14 @@ function withoutReadMarks<T extends ReadMarked | undefined>(bot: T): T {
   return cleaned as T;
 }
 
+/** A `control messages` page: its `bot` carries the same read marks as the
+ * listing, and the read can land after the baseline. Only that bot is cleaned;
+ * the messages and the rest of the page are compared exactly. */
+function pageWithoutReadMarks(page: unknown) {
+  const { bot, ...rest } = page as { bot?: ReadMarked };
+  return { ...rest, bot: withoutReadMarks(bot) };
+}
+
 describe("additive template imports in the real renderer", () => {
   let child: ChildProcess | undefined;
   afterAll(async () => { await waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }); });
@@ -111,7 +119,7 @@ describe("additive template imports in the real renderer", () => {
       const current = await api("/api/bots");
       expect(current.bots.filter((bot: { section?: string }) => bot.section === section)).toHaveLength(2);
       for (const bot of original.bots) expect(withoutReadMarks(current.bots.find((value: { id: string }) => value.id === bot.id))).toEqual(withoutReadMarks(bot));
-      expect(await control("messages", "--bot", info!.botId, "--limit", "10")).toEqual(transcript);
+      expect(pageWithoutReadMarks(await control("messages", "--bot", info!.botId, "--limit", "10"))).toEqual(pageWithoutReadMarks(transcript));
       expect(await snapshot()).toContain('button "Existing work"');
       expect(await snapshot()).toContain('button "Personal"');
     }

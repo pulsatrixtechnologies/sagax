@@ -131,6 +131,7 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Engines and models
 
+- Use Antigravity Auto only if offered and rules permit it (2026-12-31, #10585).
 - A usage limit is transparent: the turn continues on a backup at once, no card, and the next engine is told the steps already taken; a routine on its bot's organization account waits instead (2026-10-19, 2026-10-29, D-20261207-043).
 - A caller waiting on a thread waits for the turn the usage-limit failover carried to the next engine and is told which engine ran it and which refused; it ends with the refusal only if no engine took it on (`docs/code/engines.md`, 2026-11-19, #4878).
 - Refusal holds only that model unless the plan is spent (2026-11-02).
@@ -141,8 +142,8 @@ Nested `AGENTS.md` wins in its directory.
 - Never put a per-turn value in a pooled process's contract or session inputs: it relaunches the engine on every turn.
 - Perspicax is one fixed `perspicax` mount on every engine; a role switch changes its catalog, never its server name; never narrow the general tool limit back to 32 (2026-11-03, #1935).
 - Never fix the Codex Perspicax bridge by removing the reserved-variable guard or sharing `SAGAX_PERSPICAX_*` with another server (2026-10-30).
-- A provider's model list comes live from the person's own account; a written list is only a fallback and extra metadata, never a filter, and a new model needs no code change (2026-11-19, #4973).
-- Among a person's accounts of one provider, their strategy for that provider picks the account (High-water by default, never per bot); the Account line wins, a limit still moves it (2026-11-19, #5014).
+- List models live from the person's account. Static lists supply only fallback and metadata. New models need no code changes (2026-11-19, #4973).
+- Pick the person's account by provider strategy (default High-water, never per bot). The Account line wins until limited (2026-11-19, #5014).
 - Learned routing is the person's own switch, off until they turn it on, and it picks an account only, never the model they chose (2026-11-22).
 
 ## Capabilities

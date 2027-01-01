@@ -805,6 +805,15 @@ describe("Antigravity driver over shared ACP", () => {
     await instance?.dispose();
   });
 
+  it("requires the exact native Auto value on the mode selector", () => {
+    const other = { id: "model", options: [{ value: "auto" }] };
+    const old = { id: "mode", options: [{ value: "auto_edit", name: "Auto" }] };
+    const current = { id: "mode", options: [{ group: "permissions", options: [{ value: "auto" }] }] };
+    expect(antigravityPermissionMode(false, "auto", [other, old])).toBe("default");
+    expect(antigravityPermissionMode(false, "auto", [current])).toBe("auto");
+    expect(antigravityPermissionMode(false, "ask", [current])).toBe("default");
+  });
+
   it("uses managed setup and defaults to approval cards", () => {
     expect(AntigravityDriver.defaultConfig()).toEqual({ cli: "agy", fullAuto: false, workspace: undefined });
     expect(AntigravityDriver.install?.docsUrl).toContain("antigravity-acp");
@@ -1055,7 +1064,12 @@ await import(${JSON.stringify(pathToFileURL(FAKE_ACP).href)});
   // the permission mode has to come from each turn: a resumed session must
   // never run under a looser mode an earlier turn left on it. The fake
   // records the mode each prompt actually ran under.
-  it.each([true, false])("preserves turn permissions and replaces the process only on MCP rotation (%s)", async (rotate) => {
+  it.each([
+    { rotate: true, nativeAuto: true },
+    { rotate: false, nativeAuto: true },
+    { rotate: true, nativeAuto: false },
+    { rotate: false, nativeAuto: false },
+  ])("preserves turn permissions across MCP rotation=$rotate with native Auto=$nativeAuto", async ({ rotate, nativeAuto }) => {
     ensureDirs();
     const fake = fakeRuntime();
     const dump = join(fake.directory, "dump.json");
@@ -1071,7 +1085,7 @@ await import(${JSON.stringify(pathToFileURL(FAKE_ACP).href)});
       environment: {
         FAKE_ACP_AUTH_METHOD: "oauth-personal",
         FAKE_ACP_MODELS: "gemini-3.8-flash-high",
-        FAKE_ACP_MODES: "default,yolo,auto_edit",
+        FAKE_ACP_MODES: nativeAuto ? "default,yolo,auto_edit,auto" : "default,yolo,auto_edit",
         FAKE_ACP_DUMP: dump,
         FAKE_ACP_RPC_DUMP: rpcDump,
         FAKE_ACP_LAUNCH_COUNT_FILE: launches,
@@ -1084,7 +1098,7 @@ await import(${JSON.stringify(pathToFileURL(FAKE_ACP).href)});
     const promptModes = () => readFileSync(`${dump}.prompts.jsonl`, "utf8").trim().split("\n")
       .map((line) => JSON.parse(line).mode as string);
     const sequence = [
-      ["full", "yolo"], ["full", "yolo"], ["ask", "default"], ["auto", "default"],
+      ["full", "yolo"], ["full", "yolo"], ["ask", "default"], ["auto", nativeAuto ? "auto" : "default"],
       ["ask", "default"], ["full", "yolo"], ["edits", "auto_edit"], ["ask", "default"],
     ] as const;
     for (const [index, [approvalMode, native]] of sequence.entries()) {

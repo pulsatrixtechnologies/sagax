@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { realpath, rm } from "node:fs/promises";
 import { killCliTree, type spawnCli } from "../procs.ts";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
+import { acpOffersMode } from "./acp/config-options.ts";
 import { antigravityAccount } from "./antigravity-account.ts";
 import type {
   DriverCreateInput,
@@ -52,10 +53,10 @@ export const STATIC_ANTIGRAVITY_MODELS: ModelCatalog = {
   ],
 };
 
-/** Antigravity's own session modes: `yolo` for Full access, `auto_edit` for
- * auto-accept edits, `default` otherwise (Ask, and Auto, which it has no
- * reviewer for). */
-export function antigravityPermissionMode(fullAuto: boolean, approvalMode?: ApprovalMode): "yolo" | "auto_edit" | "default" {
+/** The harness has already applied mandatory rules to this turn's level.
+ * Recheck the session's advertised values even when reusing a process. */
+export function antigravityPermissionMode(fullAuto: boolean, approvalMode?: ApprovalMode, configOptions?: unknown): "yolo" | "auto_edit" | "auto" | "default" {
+  if (approvalMode === "auto" && acpOffersMode(configOptions, "auto")) return "auto";
   if (fullAuto || approvalMode === "full") return "yolo";
   return approvalMode === "edits" ? "auto_edit" : "default";
 }
@@ -169,8 +170,8 @@ const support: AcpSupport = {
     }
   },
 
-  configureSession: async ({ request, sessionId, config, turn }) => {
-    const wanted = antigravityPermissionMode(config.fullAuto, turn.approvalMode);
+  configureSession: async ({ request, sessionId, config, turn, configOptions }) => {
+    const wanted = antigravityPermissionMode(config.fullAuto, turn.approvalMode, configOptions);
     const result = await request("session/set_config_option", {
       sessionId,
       configId: "mode",

@@ -1,4 +1,5 @@
 import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-omb.ts";
@@ -55,11 +56,13 @@ it("hand-off while the requester goes on working, limit 1", () => withFixture(as
   f.plan[b.id] = gated(f, "b"); f.plan[c.id] = gated(f, "c"); f.save();
   await send(f, a, "ask both");
   await until(() => ready(f, "a"));
-  await until(async () => ready(f, "b") || ready(f, "c") || await waitingRows(f, b.threadId) || await waitingRows(f, c.threadId));
+  // Each engine writes its marker after dispatch and blocks until released.
+  await delay(4_000);
   expect([ready(f, "b"), ready(f, "c")]).toEqual([false, false]);
   go(f, "a"); await until(() => ready(f, "b") || ready(f, "c"));
   expect(ready(f, "b")).not.toBe(ready(f, "c"));
   go(f, "b"); go(f, "c"); await settledBots(f, [a.id, b.id, c.id]);
+  expect(ready(f, "b") && ready(f, "c")).toBe(true);
 }), 180_000);
 
 it("a new turn on the requester counts alongside its teammate at limit 2", () => withFixture(async (f) => {
@@ -111,11 +114,13 @@ it("four bots each hand work to one teammate and go on working, limit 1", () => 
   f.save();
   for (const a of as) await send(f, a, "hand it over and keep working");
   await until(() => as.some(a => ready(f, a.name)));
-  await until(async () => ready(f, "t") || await waitingRows(f, t.threadId));
+  // Allow all four dispatches time to reach the engine on an uncapped server.
+  await delay(12_000);
   expect([...as.map(a => a.name), "t"].filter(n => ready(f, n))).toHaveLength(1);
   for (const a of as) go(f, a.name);
   go(f, "t");
   await settledBots(f, [t.id, ...as.map((a) => a.id)]);
+  expect([...as.map(a => a.name), "t"].every(n => ready(f, n))).toBe(true);
 }), 240_000);
 
 it("a voice line waits behind a stalled engine and answers once after Stop", () => withFixture(async f => {

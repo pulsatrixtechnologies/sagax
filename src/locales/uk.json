@@ -2497,5 +2497,11 @@
   "botAccess.permission.delete": "Усі видалення, зокрема скидання та закриття облікових записів",
   "botAccess.permission.step": "Усі кроки, зокрема збереження, схвалення та створення",
   "botAccess.permission.unknown": "Невідомий дозвіл",
-  "botAccess.permission.fullKey": "Повний ключ"
+  "botAccess.permission.fullKey": "Повний ключ",
+  "sidebar.account.usage": "Використання",
+  "usageDetail.week": "Тиждень",
+  "usage.limits.session": "Сеанс на {hours} год",
+  "usageDetail.resets": "Скидання {time}",
+  "usage.limits.figure": "{percent}%",
+  "sidebar.account.usageTooltip": "Використання · {account} · {percent}%"
 }

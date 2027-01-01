@@ -12,32 +12,30 @@ function account(id: string, week: number | null, session: number | null, hours?
 const report = (...providers: PlanProvider[]): PlanUsageReport => ({ providers });
 
 describe("the menu bar's usage figures", () => {
-  it("M-20261126-104: reads every account together, the same sum as the chat pill", () => {
-    // mean of 44.2 and 30 = 37.1 → 37; mean of 12 and 20.4 = 16.2 → 16; named = week 37%
+  it("uses both readings of the closest account", () => {
     const usage = menuBarUsage(connectedPlanRows(report(account("ada", 44.2, 12), account("nimbus", 30, 20.4))));
-    expect(usage).toEqual({ week: 37, session: 16, text: "37%" });
-    expect(menuBarUsageDetail(usage)).toBe("week 37%, 5 h 16%");
+    expect(usage).toEqual({ week: 44, session: 12, text: "44%", tooltip: "Claude · ada@acme.example · Week" });
+    expect(menuBarUsageDetail(usage)).toBe("Claude · ada@acme.example · Week");
   });
 
   it("has no figure when no account reports a window", () => {
     const usage = menuBarUsage(connectedPlanRows(report({ id: "key", name: "Claude (API key)", ok: true, error: null, state: "no-windows", access: "api-key" })));
-    expect(usage).toEqual({ week: null, session: null, text: "" });
+    expect(usage).toEqual({ week: null, session: null, text: "", tooltip: "" });
     expect(menuBarUsageDetail(usage)).toBe("");
   });
 
   it("names only the window that is reported", () => {
     const usage = menuBarUsage(connectedPlanRows(report(account("ada", null, 61))));
-    expect(usage).toEqual({ week: null, session: 61, text: "61%" });
-    expect(menuBarUsageDetail(usage, 3)).toBe("3 h 61%");
+    expect(usage).toEqual({ week: null, session: 61, text: "61%", tooltip: "Claude · ada@acme.example · 5-hour session" });
+    expect(menuBarUsageDetail(usage, 3)).toBe("Claude · ada@acme.example · 5-hour session");
   });
 
-  it("counts a blocked account as full in the sum", () => {
+  it("does not invent a reading for a blocked account", () => {
     const usage = menuBarUsage(
       connectedPlanRows(report(account("ada", 0, 0), account("nimbus", 40, 20))),
       [{ engine: "ada", name: "Ada", driver: "claude", window: "weekly", usedPercent: 100, blocked: true, resetsAt: null, held: false }],
     );
-    // week: (100 + 40) / 2 = 70; session: (100 + 20) / 2 = 60; named = week 70%
-    expect(usage).toEqual({ week: 70, session: 60, text: "70%" });
+    expect(usage).toEqual({ week: 40, session: 20, text: "40%", tooltip: "Claude · nimbus@acme.example · Week" });
   });
 });
 
@@ -54,7 +52,7 @@ describe("the page answers the shell", () => {
     const read = vi.fn(async () => report(account("ada", 44, 20, 3)));
     const stop = installMenuBarUsage({ bridge: shell, read, readLimits: async () => [], enabled: () => true });
     await vi.waitFor(() => expect(shell.update).toHaveBeenCalledTimes(1));
-    expect(shell.update).toHaveBeenLastCalledWith({ week: 44, session: 20, text: "44%", tooltip: "week 44%, 3 h 20%" });
+    expect(shell.update).toHaveBeenLastCalledWith({ week: 44, session: 20, text: "44%", tooltip: "Claude · ada@acme.example · Week" });
     shell.ask();
     await vi.waitFor(() => expect(shell.update).toHaveBeenCalledTimes(2));
     stop();

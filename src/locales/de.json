@@ -2043,5 +2043,11 @@
   "botAccess.permission.delete": "Alle Löschvorgänge, auch Zurücksetzen und Kontoschließungen",
   "botAccess.permission.step": "Alle Arbeitsschritte, auch Speichern, Genehmigen und Erstellen",
   "botAccess.permission.unknown": "Unbekannte Berechtigung",
-  "botAccess.permission.fullKey": "Vollständiger Schlüssel"
+  "botAccess.permission.fullKey": "Vollständiger Schlüssel",
+  "sidebar.account.usage": "Nutzung",
+  "usageDetail.week": "Woche",
+  "usage.limits.session": "Sitzung über {hours} Stunden",
+  "usageDetail.resets": "Zurücksetzung {time}",
+  "usage.limits.figure": "{percent}%",
+  "sidebar.account.usageTooltip": "Nutzung · {account} · {percent}%"
 }

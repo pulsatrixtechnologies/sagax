@@ -2046,7 +2046,13 @@
       "approval.fact.room": "911ea89c43d9dbb85f5f25fdebc52e6f20816903b5946e36a1163d94d74c2040",
       "botPanel.activity.bot": "41e35ba1a1fd8b4cdc7f899b3b8f9442a7542f445170e8782e219732cc25c10f",
       "skills.origin.native": "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8",
-      "model.simple.provider": "472590ae974d4c1f44b3780df0b152d9119f076c61bfb3e8cb6affd7889ac0a8"
+      "model.simple.provider": "472590ae974d4c1f44b3780df0b152d9119f076c61bfb3e8cb6affd7889ac0a8",
+      "sidebar.account.usage": "8d59829c1e15afe1a7fae93e8e5e32d8511bec5fd598a09f4fea6033b31e8a66",
+      "usageDetail.week": "e78041ab51a818a22e2cfea6c15fe72e9e20092246f496f1670f7be3e42177a6",
+      "usage.limits.session": "3621fb399dfba42d89d9d407ec9cdac09a17547c7c9752980c2fa2d166a1f56d",
+      "usageDetail.resets": "5a0f8c1b2755ee505e02e19fadc7377ad48df63cc7d3399c20228fe3edc37cb1",
+      "usage.limits.figure": "02a35530e04af183a0107910fdd7a9931e94f0502cb5231402eeea14543f1e9f",
+      "sidebar.account.usageTooltip": "df264814eb476e513d77d7daceaed5661205a24519a86186c0d1168cb48c8b5d"
     },
     "es": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -4075,7 +4081,13 @@
       "approval.fact.room": "911ea89c43d9dbb85f5f25fdebc52e6f20816903b5946e36a1163d94d74c2040",
       "botPanel.activity.bot": "41e35ba1a1fd8b4cdc7f899b3b8f9442a7542f445170e8782e219732cc25c10f",
       "skills.origin.native": "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8",
-      "model.simple.provider": "472590ae974d4c1f44b3780df0b152d9119f076c61bfb3e8cb6affd7889ac0a8"
+      "model.simple.provider": "472590ae974d4c1f44b3780df0b152d9119f076c61bfb3e8cb6affd7889ac0a8",
+      "sidebar.account.usage": "8d59829c1e15afe1a7fae93e8e5e32d8511bec5fd598a09f4fea6033b31e8a66",
+      "usageDetail.week": "e78041ab51a818a22e2cfea6c15fe72e9e20092246f496f1670f7be3e42177a6",
+      "usage.limits.session": "3621fb399dfba42d89d9d407ec9cdac09a17547c7c9752980c2fa2d166a1f56d",
+      "usageDetail.resets": "5a0f8c1b2755ee505e02e19fadc7377ad48df63cc7d3399c20228fe3edc37cb1",
+      "usage.limits.figure": "02a35530e04af183a0107910fdd7a9931e94f0502cb5231402eeea14543f1e9f",
+      "sidebar.account.usageTooltip": "df264814eb476e513d77d7daceaed5661205a24519a86186c0d1168cb48c8b5d"
     },
     "fr": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -24859,7 +24871,13 @@
       "approval.fact.room": "911ea89c43d9dbb85f5f25fdebc52e6f20816903b5946e36a1163d94d74c2040",
       "botPanel.activity.bot": "41e35ba1a1fd8b4cdc7f899b3b8f9442a7542f445170e8782e219732cc25c10f",
       "skills.origin.native": "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8",
-      "model.simple.provider": "472590ae974d4c1f44b3780df0b152d9119f076c61bfb3e8cb6affd7889ac0a8"
+      "model.simple.provider": "472590ae974d4c1f44b3780df0b152d9119f076c61bfb3e8cb6affd7889ac0a8",
+      "sidebar.account.usage": "8d59829c1e15afe1a7fae93e8e5e32d8511bec5fd598a09f4fea6033b31e8a66",
+      "usageDetail.week": "e78041ab51a818a22e2cfea6c15fe72e9e20092246f496f1670f7be3e42177a6",
+      "usage.limits.session": "3621fb399dfba42d89d9d407ec9cdac09a17547c7c9752980c2fa2d166a1f56d",
+      "usageDetail.resets": "5a0f8c1b2755ee505e02e19fadc7377ad48df63cc7d3399c20228fe3edc37cb1",
+      "usage.limits.figure": "02a35530e04af183a0107910fdd7a9931e94f0502cb5231402eeea14543f1e9f",
+      "sidebar.account.usageTooltip": "df264814eb476e513d77d7daceaed5661205a24519a86186c0d1168cb48c8b5d"
     },
     "ja": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -28647,7 +28665,13 @@
       "ids.deletedBot": "20453cde96db5976c48a61d17621d4a42993023334233f71843858358051fd02",
       "approval.fact.room": "911ea89c43d9dbb85f5f25fdebc52e6f20816903b5946e36a1163d94d74c2040",
       "botPanel.activity.bot": "41e35ba1a1fd8b4cdc7f899b3b8f9442a7542f445170e8782e219732cc25c10f",
-      "skills.origin.native": "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8"
+      "skills.origin.native": "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8",
+      "sidebar.account.usage": "8d59829c1e15afe1a7fae93e8e5e32d8511bec5fd598a09f4fea6033b31e8a66",
+      "usageDetail.week": "e78041ab51a818a22e2cfea6c15fe72e9e20092246f496f1670f7be3e42177a6",
+      "usage.limits.session": "3621fb399dfba42d89d9d407ec9cdac09a17547c7c9752980c2fa2d166a1f56d",
+      "usageDetail.resets": "5a0f8c1b2755ee505e02e19fadc7377ad48df63cc7d3399c20228fe3edc37cb1",
+      "usage.limits.figure": "02a35530e04af183a0107910fdd7a9931e94f0502cb5231402eeea14543f1e9f",
+      "sidebar.account.usageTooltip": "df264814eb476e513d77d7daceaed5661205a24519a86186c0d1168cb48c8b5d"
     },
     "pt-br": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -31600,7 +31624,11 @@
       "approval.fact.room": "911ea89c43d9dbb85f5f25fdebc52e6f20816903b5946e36a1163d94d74c2040",
       "botPanel.activity.bot": "41e35ba1a1fd8b4cdc7f899b3b8f9442a7542f445170e8782e219732cc25c10f",
       "skills.origin.native": "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8",
-      "model.simple.provider": "472590ae974d4c1f44b3780df0b152d9119f076c61bfb3e8cb6affd7889ac0a8"
+      "model.simple.provider": "472590ae974d4c1f44b3780df0b152d9119f076c61bfb3e8cb6affd7889ac0a8",
+      "sidebar.account.usage": "8d59829c1e15afe1a7fae93e8e5e32d8511bec5fd598a09f4fea6033b31e8a66",
+      "usage.limits.session": "3621fb399dfba42d89d9d407ec9cdac09a17547c7c9752980c2fa2d166a1f56d",
+      "usage.limits.figure": "02a35530e04af183a0107910fdd7a9931e94f0502cb5231402eeea14543f1e9f",
+      "sidebar.account.usageTooltip": "df264814eb476e513d77d7daceaed5661205a24519a86186c0d1168cb48c8b5d"
     },
     "uk": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -34101,7 +34129,13 @@
       "approval.fact.room": "911ea89c43d9dbb85f5f25fdebc52e6f20816903b5946e36a1163d94d74c2040",
       "botPanel.activity.bot": "41e35ba1a1fd8b4cdc7f899b3b8f9442a7542f445170e8782e219732cc25c10f",
       "skills.origin.native": "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8",
-      "model.simple.provider": "472590ae974d4c1f44b3780df0b152d9119f076c61bfb3e8cb6affd7889ac0a8"
+      "model.simple.provider": "472590ae974d4c1f44b3780df0b152d9119f076c61bfb3e8cb6affd7889ac0a8",
+      "sidebar.account.usage": "8d59829c1e15afe1a7fae93e8e5e32d8511bec5fd598a09f4fea6033b31e8a66",
+      "usageDetail.week": "e78041ab51a818a22e2cfea6c15fe72e9e20092246f496f1670f7be3e42177a6",
+      "usage.limits.session": "3621fb399dfba42d89d9d407ec9cdac09a17547c7c9752980c2fa2d166a1f56d",
+      "usageDetail.resets": "5a0f8c1b2755ee505e02e19fadc7377ad48df63cc7d3399c20228fe3edc37cb1",
+      "usage.limits.figure": "02a35530e04af183a0107910fdd7a9931e94f0502cb5231402eeea14543f1e9f",
+      "sidebar.account.usageTooltip": "df264814eb476e513d77d7daceaed5661205a24519a86186c0d1168cb48c8b5d"
     },
     "zh": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -36856,7 +36890,13 @@
       "approval.fact.room": "911ea89c43d9dbb85f5f25fdebc52e6f20816903b5946e36a1163d94d74c2040",
       "botPanel.activity.bot": "41e35ba1a1fd8b4cdc7f899b3b8f9442a7542f445170e8782e219732cc25c10f",
       "skills.origin.native": "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8",
-      "model.simple.provider": "472590ae974d4c1f44b3780df0b152d9119f076c61bfb3e8cb6affd7889ac0a8"
+      "model.simple.provider": "472590ae974d4c1f44b3780df0b152d9119f076c61bfb3e8cb6affd7889ac0a8",
+      "sidebar.account.usage": "8d59829c1e15afe1a7fae93e8e5e32d8511bec5fd598a09f4fea6033b31e8a66",
+      "usageDetail.week": "e78041ab51a818a22e2cfea6c15fe72e9e20092246f496f1670f7be3e42177a6",
+      "usage.limits.session": "3621fb399dfba42d89d9d407ec9cdac09a17547c7c9752980c2fa2d166a1f56d",
+      "usageDetail.resets": "5a0f8c1b2755ee505e02e19fadc7377ad48df63cc7d3399c20228fe3edc37cb1",
+      "usage.limits.figure": "02a35530e04af183a0107910fdd7a9931e94f0502cb5231402eeea14543f1e9f",
+      "sidebar.account.usageTooltip": "df264814eb476e513d77d7daceaed5661205a24519a86186c0d1168cb48c8b5d"
     },
     "zh-tw": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -40527,7 +40567,13 @@
       "ids.deletedBot": "20453cde96db5976c48a61d17621d4a42993023334233f71843858358051fd02",
       "approval.fact.room": "911ea89c43d9dbb85f5f25fdebc52e6f20816903b5946e36a1163d94d74c2040",
       "botPanel.activity.bot": "41e35ba1a1fd8b4cdc7f899b3b8f9442a7542f445170e8782e219732cc25c10f",
-      "skills.origin.native": "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8"
+      "skills.origin.native": "ed9f6f25068608efd412958da4dfc19328ca3511251fa6d5f9c42baf230e32f8",
+      "sidebar.account.usage": "8d59829c1e15afe1a7fae93e8e5e32d8511bec5fd598a09f4fea6033b31e8a66",
+      "usageDetail.week": "e78041ab51a818a22e2cfea6c15fe72e9e20092246f496f1670f7be3e42177a6",
+      "usage.limits.session": "3621fb399dfba42d89d9d407ec9cdac09a17547c7c9752980c2fa2d166a1f56d",
+      "usageDetail.resets": "5a0f8c1b2755ee505e02e19fadc7377ad48df63cc7d3399c20228fe3edc37cb1",
+      "usage.limits.figure": "02a35530e04af183a0107910fdd7a9931e94f0502cb5231402eeea14543f1e9f",
+      "sidebar.account.usageTooltip": "df264814eb476e513d77d7daceaed5661205a24519a86186c0d1168cb48c8b5d"
     }
   }
 }

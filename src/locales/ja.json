@@ -3784,5 +3784,11 @@
   "botAccess.permission.delete": "リセット、アカウント閉鎖を含むすべての削除操作",
   "botAccess.permission.step": "保存、承認、作成を含むすべての作業手順",
   "botAccess.permission.unknown": "不明な権限",
-  "botAccess.permission.fullKey": "完全なキー"
+  "botAccess.permission.fullKey": "完全なキー",
+  "sidebar.account.usage": "使用量",
+  "usageDetail.week": "週間",
+  "usage.limits.session": "{hours} 時間のセッション",
+  "usageDetail.resets": "リセット {time}",
+  "usage.limits.figure": "{percent}%",
+  "sidebar.account.usageTooltip": "使用量 · {account} · {percent}%"
 }

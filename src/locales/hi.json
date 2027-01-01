@@ -2015,5 +2015,11 @@
   "botAccess.permission.delete": "रीसेट और खाते बंद करने सहित हटाने की सभी कार्रवाइयाँ",
   "botAccess.permission.step": "सहेजने, स्वीकृति और बनाने सहित काम के सभी चरण",
   "botAccess.permission.unknown": "अज्ञात अनुमति",
-  "botAccess.permission.fullKey": "पूरी कुंजी"
+  "botAccess.permission.fullKey": "पूरी कुंजी",
+  "sidebar.account.usage": "उपयोग",
+  "usageDetail.week": "सप्ताह",
+  "usage.limits.session": "{hours} घंटे का सत्र",
+  "usageDetail.resets": "रीसेट का समय {time}",
+  "usage.limits.figure": "{percent}%",
+  "sidebar.account.usageTooltip": "उपयोग · {account} · {percent}%"
 }

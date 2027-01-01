@@ -2025,5 +2025,11 @@
   "botAccess.permission.delete": "Toda eliminación, incluidos reinicios y cierres de cuentas",
   "botAccess.permission.step": "Todos los pasos, incluidos guardar, aprobar y crear",
   "botAccess.permission.unknown": "Permiso desconocido",
-  "botAccess.permission.fullKey": "Clave completa"
+  "botAccess.permission.fullKey": "Clave completa",
+  "sidebar.account.usage": "Uso",
+  "usageDetail.week": "Semana",
+  "usage.limits.session": "Sesión de {hours} horas",
+  "usageDetail.resets": "Se restablece {time}",
+  "usage.limits.figure": "{percent}%",
+  "sidebar.account.usageTooltip": "Uso · {account} · {percent}%"
 }

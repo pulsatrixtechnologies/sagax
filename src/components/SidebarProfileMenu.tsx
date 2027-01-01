@@ -298,7 +298,7 @@ export function profileMenuItems(input: {
   usageName?: string | null;
   /** the account the percent is read from (its tooltip) */
   usageAccount?: string | null;
-  /** the sum of every account as the pill names it ("wk 44%"); absent: the bare percent */
+  /** Account, window and known reset */
   usageFigure?: string | null;
   /** the plan rows that report a window: one row each in Usage › */
   usageRows: PlanRow[];
@@ -434,13 +434,12 @@ export function profileMenuItems(input: {
       key: "usage",
       label: t("sidebar.account.usage"),
       icon: <Gauge size={18} />,
-      // the label "Usage", the percent at the right, no account name (the owner
-      // 2026-11-17); the account the figure belongs to is in the tooltip
-      value: input.usagePercent === null ? undefined : input.usageFigure || t("usage.limits.figure", { percent: input.usagePercent }),
+      value: input.usagePercent === null ? undefined : t("usage.limits.figure", { percent: input.usagePercent }),
+      note: input.usageFigure ?? undefined,
       tooltip: input.usagePercent === null
         ? undefined
-        : input.usageAccount
-          ? t("sidebar.account.usageTooltip", { account: input.usageAccount, percent: input.usagePercent })
+        : input.usageFigure || input.usageAccount
+          ? t("sidebar.account.usageTooltip", { account: input.usageFigure || input.usageAccount || "", percent: input.usagePercent })
           : t("sidebar.account.usageTooltipBare", { percent: input.usagePercent }),
       submenu: [
         ...usage,
@@ -491,7 +490,7 @@ interface AccountMenuData {
   /** the starred plan's short name while it drives the percent */
   percentName: string | null;
   percentAccount: string | null;
-  /** the sum as the pill names it ("wk 44%"), null for a starred plan */
+  /** Account, window and known reset */
   percentFigure: string | null;
   rows: PlanRow[];
   monthCost: string | null;

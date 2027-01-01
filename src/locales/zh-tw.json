@@ -3667,5 +3667,11 @@
   "botAccess.permission.delete": "所有刪除操作，包括重設和關閉帳戶",
   "botAccess.permission.step": "所有操作步驟，包括儲存、核准和建立",
   "botAccess.permission.unknown": "未知權限",
-  "botAccess.permission.fullKey": "完整金鑰"
+  "botAccess.permission.fullKey": "完整金鑰",
+  "sidebar.account.usage": "用量",
+  "usageDetail.week": "每週",
+  "usage.limits.session": "{hours} 小時工作階段",
+  "usageDetail.resets": "重設時間 {time}",
+  "usage.limits.figure": "{percent}%",
+  "sidebar.account.usageTooltip": "用量 · {account} · {percent}%"
 }

@@ -18,62 +18,20 @@
 // so the menu's rules are tested without a store or a bridge.
 import type { EngineLimit } from "../../shared/limit-reset";
 import type { PlanRow } from "./plan-usage";
-import { accountsUsage, windowFigure } from "./usage-pill";
+import { accountsUsage } from "./usage-pill";
 
 /** No public App Store or TestFlight link for Sagax exists yet: "Get Sagax
  * on mobile" stays out of the menu until one does. */
 export const SAGAX_MOBILE_URL: string | null = null;
 
-/** One plan's figure: its weekly window, else its 5-hour window when it
- * reports no weekly one, rounded and clamped; null when neither is reported. */
-function planPercent(row: PlanRow): number | null {
-  if (row.state !== "windows") return null;
-  const window = row.weekly.available && row.weekly.usedPercent != null ? row.weekly : row.fiveHour;
-  if (!window.available || window.usedPercent == null || !Number.isFinite(window.usedPercent)) return null;
-  return Math.round(Math.min(100, Math.max(0, window.usedPercent)));
-}
-
-/** The figure beside Usage with no favorite (the rule since 0.5.7): the
- * HIGHEST of the person's plans, each read on its weekly window (a 5-hour
- * window when a plan reports no weekly one), rounded; null without a plan
- * that reports one. The highest, not the first: the plan closest to its
- * limit is the one worth seeing. */
 export function usagePercent(rows: readonly PlanRow[]): number | null {
-  let best: number | null = null;
-  for (const row of rows) {
-    const used = planPercent(row);
-    if (used !== null) best = best === null ? used : Math.max(best, used);
-  }
-  return best;
+  return accountsUsage(rows).named?.percent ?? null;
 }
 
-export interface UsageSummary {
-  percent: number | null;
-  /** the starred plan's short name ("Grok"), only while it drives the
-   * figure; null with the usual rule */
-  name: string | null;
-  /** the account the figure belongs to (the starred one), for the row's
-   * tooltip; null with no figure or for the sum */
-  account: string | null;
-  /** the sum as the pill names it ("wk 44%"), for the row's value; null for
-   * a starred plan's own figure */
-  figure?: string | null;
-}
-
-/** The figure beside Usage (2026-11-03): the starred plan's own figure, with
- * its name, while that plan is connected and reports a window. Without a
- * favorite, or once it is gone (signed out, no window), every signed-in
- * account together, the usage pill's own sum (#5421 review M5,
- * M-20261126-096: one full account is not the person's usage), with the
- * limit report's verdict (`limits`) for the accounts it blocks. */
-export function usageSummary(rows: readonly PlanRow[], favorite: string | null, limits: readonly EngineLimit[] = []): UsageSummary {
-  if (favorite) {
-    const row = rows.find((candidate) => candidate.id === favorite);
-    const percent = row ? planPercent(row) : null;
-    if (row && percent !== null) return { percent, name: row.name, account: row.name };
-  }
-  const named = accountsUsage(rows, limits).named;
-  return { percent: named?.percent ?? null, name: null, account: null, figure: named ? windowFigure(named.window, named.percent, named.hours) : null };
+/** Keep the account, period and renewal together from selection to display. */
+export function usageSummary(rows: readonly PlanRow[], favorite: string | null, limits: readonly EngineLimit[] = []) {
+  const { named, account, detail } = accountsUsage(rows, limits, Date.now(), favorite);
+  return { percent: named?.percent ?? null, name: account?.name ?? null, account: account?.name ?? null, figure: detail || null };
 }
 
 /** This person's own space on this computer (the solo server). Switch

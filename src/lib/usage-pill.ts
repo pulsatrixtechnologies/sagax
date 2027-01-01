@@ -407,10 +407,24 @@ export function accountWords(account: UsageAccount): { alert: string | null; non
   return { alert: said ?? (account.blocked ? t(account.held ? "usageDetail.limiting" : "usageDetail.limitReached") : null), none };
 }
 
-/** Every signed-in account together, for a place that names no bot: the
- * account menu's Usage, and the menu bar's icon (#5410). */
-export function accountsUsage(rows: readonly PlanRow[], limits: readonly EngineLimit[] = [], now = Date.now()): UsagePillValues {
-  return usagePill({ accounts: allAccounts(rows, limits, now), now });
+/** Global surfaces show one account's actual readings. A pool's remaining
+ * capacity and failover verdict belong to the conversation only. */
+export function accountsUsage(rows: readonly PlanRow[], limits: readonly EngineLimit[] = [], now = Date.now(), favorite: string | null = null) {
+  const accounts = allAccounts(rows, limits, now).filter(hasFigure);
+  const account = accounts.reduce<UsageAccount | null>((best, next) =>
+    !best || fuller(next) > fuller(best) || (fuller(next) === fuller(best) && next.id === favorite) ? next : best, null);
+  const percentOf = (used: number | null) => used === null ? null : shown({ used, live: true });
+  const week = percentOf(account?.weekly ?? null);
+  const fiveHour = percentOf(account?.fiveHour ?? null);
+  const weekly = (account?.weekly ?? -1) >= (account?.fiveHour ?? -1);
+  const percent = weekly ? week : fiveHour;
+  const hours = account?.hours ?? 5;
+  const window: UsageWindowName = weekly ? "weekly" : "five-hour";
+  const named = percent === null ? null : { window, percent, hours };
+  const reset = weekly ? account?.weeklyResetsAt : account?.fiveHourResetsAt;
+  const period = weekly ? t("usageDetail.week") : t("usage.limits.session", { hours });
+  const detail = account ? [account.name, period, reset && t("usageDetail.resets", { time: resetClock(reset, now) })].filter(Boolean).join(" · ") : "";
+  return { week, fiveHour, named, account, detail };
 }
 
 export interface UsageProviderGroup {

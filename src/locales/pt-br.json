@@ -2949,5 +2949,9 @@
   "botAccess.permission.delete": "Todas as exclusões, incluindo redefinições e encerramentos de contas",
   "botAccess.permission.step": "Todas as etapas, incluindo salvar, aprovar e criar",
   "botAccess.permission.unknown": "Permissão desconhecida",
-  "botAccess.permission.fullKey": "Chave completa"
+  "botAccess.permission.fullKey": "Chave completa",
+  "sidebar.account.usage": "Uso",
+  "usage.limits.session": "Sessão de {hours} horas",
+  "usage.limits.figure": "{percent}%",
+  "sidebar.account.usageTooltip": "Uso · {account} · {percent}%"
 }

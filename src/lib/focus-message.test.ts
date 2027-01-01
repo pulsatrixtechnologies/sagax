@@ -76,7 +76,8 @@ describe("search match highlighting", () => {
 
 it("centers only in the transcript, accounting for space reserved for the composer", () => {
   const scrollTo = vi.fn();
-  const parentElement = { scrollTo, scrollTop: 60, clientHeight: 450, getBoundingClientRect: () => ({ top: 20 }) };
+  const children = [{ contains: () => true, getBoundingClientRect: () => ({ top: 0 }) }];
+  const parentElement = { children, scrollTo, scrollTop: 60, clientHeight: 450, getBoundingClientRect: () => ({ top: 20 }) };
   Object.assign(target, { parentElement, getBoundingClientRect: () => ({ top: 410, height: 30 }) });
   vi.stubGlobal("getComputedStyle", () => ({ overflowY: "auto", scrollPaddingBottom: "90px" }));
   focus("");

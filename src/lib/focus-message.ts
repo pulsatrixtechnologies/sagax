@@ -8,7 +8,7 @@ import { api, openBot, openBotThread, type Action, type AppState } from "@/state
 import { isEarlierSegment } from "@/lib/single-stream";
 import type { SearchHit } from "@/lib/search-hit";
 import { centerWithin, holdCentered } from "./scroll-within";
-import { scrollMotion } from "@/lib/motion";
+import { prefersReducedMotion } from "@/lib/motion";
 
 const FLASH_CLASSES = ["ring-2", "ring-accent/70", "rounded-2xl", "transition-shadow"];
 
@@ -144,7 +144,8 @@ export function useFocusMessage(threadId: string, ready: boolean) {
         if (tries++ < 20) retryTimer = setTimeout(attempt, 100);
         return;
       }
-      centerWithin(target, scrollMotion());
+      const glide = !prefersReducedMotion();
+      if (!glide) centerWithin(target, "auto");
       target.classList.add(...FLASH_CLASSES);
       const range = CSS.highlights ? markMatch(target) : null;
       if (range) {
@@ -154,7 +155,7 @@ export function useFocusMessage(threadId: string, ready: boolean) {
       release = holdCentered(() => {
         const row = locate();
         return row ? { target: row, range: marked } : null;
-      });
+      }, glide);
       // Consume only after the target is mounted and the flash has begun.
       // `consumed` is intentionally not an effect dependency, so this active
       // flash survives the bookkeeping update while future remounts ignore it.

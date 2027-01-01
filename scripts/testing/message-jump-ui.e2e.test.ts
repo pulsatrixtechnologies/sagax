@@ -91,6 +91,40 @@ suite("a jump lands on its message (#11475)", () => {
     }
   }
 
+  // The pinned message is several screens up: the thread cuts to a screen away from it at most.
+  it.each([["no-preference", "glides"], ["reduce", "is there at once"]] as const)("motion %s: the message %s", async (motion) => {
+    const page = await open(1440, "sagax", motion);
+    try {
+      await page.evaluate(() => {
+        const seen: number[] = [];
+        (window as unknown as { __seen: number[] }).__seen = seen;
+        const look = () => {
+          const message = document.querySelector('[data-mid="a2"] [data-chat-bubble]');
+          if (message) seen.push(message.getBoundingClientRect().top);
+          requestAnimationFrame(look);
+        };
+        look();
+      });
+      await page.locator('button[title="Jump to the pinned message"]').click();
+      await landed(page, "a2");
+      const { seen, pane } = await page.evaluate(() => ({
+        seen: (window as unknown as { __seen: number[] }).__seen,
+        pane: document.querySelector("[data-transcript-viewport]")!.clientHeight,
+      }));
+      const end = seen.at(-1)!;
+      const way = seen.filter((top, i) => i > 0 && Math.abs(top - seen[i - 1]!) > 1 && Math.abs(top - end) > 1 && Math.abs(top - end) <= pane);
+      // A glide shows about twenty places on the way, fewer on a slow machine; without one the
+      // rows drawn for the first time still move the message once or twice as they settle.
+      if (motion === "reduce") expect(way.length).toBeLessThan(4);
+      else {
+        expect(way.length).toBeGreaterThanOrEqual(4);
+        expect([...way].sort((a, b) => a - b), "one way, never back").toEqual(way);
+      }
+    } finally {
+      await page.close();
+    }
+  }, 150_000);
+
   it("the reader's own scroll ends the landing", async () => {
     const page = await open(1440, "sagax", "reduce");
     try {

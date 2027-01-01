@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // #11475: rows drawn for the first time during a jump push its target away.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { centerWithin, holdCentered } from "./scroll-within";
+import { centerWithin, holdCentered, keepLanding } from "./scroll-within";
 
 const PANE = 400;
 const HEIGHT = 5_000;
@@ -82,13 +82,15 @@ describe("a jump holds its target in the middle until the thread rests", () => {
     expect(frames).toHaveLength(0);
   });
 
-  it("leaves a smooth scroll on its way alone", () => {
+  it("puts its target back before the paint when rows change height", () => {
+    expect(keepLanding(scroller)).toBe(false);
     land();
-    for (scroller.scrollTop = 0; scroller.scrollTop < 1_000; ) {
-      const top = (scroller.scrollTop += 100);
-      tick(1);
-      expect(scroller.scrollTop).toBe(top);
-    }
+    tick(2);
+    offset = 2_600;
+    expect(keepLanding(scroller)).toBe(true);
+    expect(scroller.scrollTop).toBe(2_450);
+    tick(30);
+    expect(keepLanding(scroller)).toBe(false);
   });
 
   it("ends once the thread rested, so a later change is not its own", () => {
@@ -107,5 +109,141 @@ describe("a jump holds its target in the middle until the thread rests", () => {
     offset = 2_600;
     tick(20);
     expect(scroller.scrollTop).toBe(1_850);
+  });
+});
+
+describe("with ordinary motion the thread glides to the target", () => {
+  let drawn: number;
+  let gone: boolean;
+  let zoom: number;
+  beforeEach(() => {
+    gone = false;
+    zoom = 1;
+    Object.defineProperty(scroller, "currentCSSZoom", { get: () => zoom });
+  });
+  let travel: { playState: string; play(): void; pause(): void; cancel(): void };
+  let animate: ReturnType<typeof vi.fn>;
+  const glide = () => {
+    const thread = document.createElement("div");
+    const target = document.createElement("div");
+    thread.append(target);
+    scroller.replaceChildren(thread);
+    drawn = 0;
+    thread.getBoundingClientRect = () => rect((drawn - scroller.scrollTop) * zoom, HEIGHT * zoom);
+    target.getBoundingClientRect = () => rect((offset + drawn - scroller.scrollTop) * zoom, 100 * zoom);
+    travel = { playState: "running", play() { this.playState = "running"; }, pause() { this.playState = "paused"; }, cancel() { this.playState = "idle"; drawn = 0; } };
+    animate = vi.fn((frames: { transform: string[] }) => {
+      drawn = parseFloat(/-?[\d.]+/.exec(frames.transform[0]!)![0]);
+      return travel;
+    });
+    thread.animate = animate as unknown as typeof thread.animate;
+    release = holdCentered(() => gone ? null : { target }, true);
+    return target;
+  };
+  const shown = (target: HTMLElement) => target.getBoundingClientRect().top;
+
+  it("starts where the reader is when the target is near", () => {
+    scroller.scrollTop = 1_400;
+    const target = glide();
+    const before = shown(target);
+    tick(1);
+    expect(scroller.scrollTop).toBe(1_850);
+    expect(shown(target)).toBe(before);
+    expect(travel.playState).toBe("paused");
+    tick(1);
+    expect(travel.playState).toBe("running");
+  });
+
+  it.each([[0, 400], [4_600, -400]])("covers the last height of the pane when it is far (from %i)", (from, way) => {
+    scroller.scrollTop = from;
+    glide();
+    tick(1);
+    expect(scroller.scrollTop).toBe(1_850);
+    expect(drawn).toBe(way);
+  });
+
+  it("keeps to its way while rows take their real height, and holds until it ends", () => {
+    scroller.scrollTop = 1_400;
+    const target = glide();
+    tick(2);
+    drawn = 200;
+    offset = 2_600;
+    keepLanding(scroller);
+    expect(shown(target)).toBe(150 + 200);
+    tick(40);
+    expect(frames).toHaveLength(1);
+    drawn = 0;
+    travel.playState = "finished";
+    tick(1);
+    expect(frames).toHaveLength(0);
+    expect(shown(target)).toBe(150);
+  });
+
+  it("stops where it shows when the reader takes over", () => {
+    scroller.scrollTop = 1_400;
+    const target = glide();
+    tick(2);
+    drawn = 200;
+    window.dispatchEvent(new Event("wheel"));
+    expect(travel.playState).toBe("idle");
+    expect(shown(target)).toBe(350);
+    expect(frames).toHaveLength(0);
+  });
+
+  it("leaves the place of another thread alone when the reader goes there on the way", () => {
+    scroller.scrollTop = 1_400;
+    const target = glide();
+    tick(2);
+    drawn = 200;
+    expect(shown(target)).toBe(350);
+    gone = true;
+    scroller.scrollTop = 4_600;
+    release();
+    expect(travel.playState).toBe("idle");
+    expect(scroller.scrollTop).toBe(4_600);
+  });
+
+  it("travels the same way on a page the text size zooms", () => {
+    zoom = 1.25;
+    scroller.scrollTop = 1_400;
+    const target = glide();
+    const before = shown(target);
+    tick(1);
+    expect(scroller.scrollTop).toBe(1_850);
+    expect(shown(target)).toBeCloseTo(before);
+    drawn = 0;
+    travel.playState = "finished";
+    tick(3);
+    expect(scroller.scrollTop).toBe(1_850);
+  });
+});
+
+describe("the room a target is centred in", () => {
+  const place = (height: number, bars: number) => {
+    const shell = document.createElement("div");
+    const banners = document.createElement("div");
+    banners.className = "chat-banners";
+    banners.getBoundingClientRect = () => rect(-bars, bars);
+    const wrap = document.createElement("div");
+    document.body.append(shell);
+    shell.append(banners, wrap);
+    wrap.append(scroller);
+    scroller.style.scrollPaddingTop = "80px";
+    scroller.style.scrollPaddingBottom = "100px";
+    const target = row();
+    target.getBoundingClientRect = () => rect(offset - scroller.scrollTop, height);
+    centerWithin(target, "instant");
+    return target.getBoundingClientRect().top;
+  };
+
+  it("leaves the header's room when no bar is shown", () => expect(place(100, 0)).toBe(80 + 60));
+  it("does not leave it twice under the pinned bar", () => {
+    expect(place(100, 122)).toBe(100);
+    // it fits between the bar and the message box
+    expect(place(290, 122)).toBe(5);
+  });
+  it("shows the start of a message taller than the room", () => {
+    expect(place(500, 0)).toBe(80);
+    expect(place(500, 122)).toBe(0);
   });
 });

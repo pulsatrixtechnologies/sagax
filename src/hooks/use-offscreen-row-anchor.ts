@@ -10,6 +10,7 @@
 // so nothing is done.
 import { useEffect, type RefObject } from "react";
 import { moveReadingPlace, readingTop, returnToHeldPlace, settleReadingPlace } from "@/lib/reading-place";
+import { keepLanding } from "@/lib/scroll-within";
 
 export const TRANSCRIPT_ROW_SELECTOR = ".transcript-row";
 
@@ -50,7 +51,8 @@ export function useOffscreenRowAnchor(
         if (followRef.current || previousHeight === undefined || previousHeight === height) continue;
         resized.push({ target: entry.target, previousHeight, height });
       }
-      if (returnToHeldPlace(scroller) || !resized.length) return;
+      // a jump that lands holds its message, not the rows above it (#11475)
+      if (returnToHeldPlace(scroller) || !resized.length || keepLanding(scroller)) return;
       const top = readingTop(scroller);
       const origin = scroller.getBoundingClientRect().top - scroller.scrollTop;
       const changes = resized.map(({ target, previousHeight, height }) => ({

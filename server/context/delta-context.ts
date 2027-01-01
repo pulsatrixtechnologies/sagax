@@ -216,6 +216,9 @@ export function sessionStart(order: readonly string[], window: readonly string[]
 
 /** Storage for handoff records; the harness store behind it. */
 export interface HandoffStore {
+  withdrawn?(threadId: string): string[] | undefined;
+  saveWithdrawn?(threadId: string, ids: string[]): void;
+  personInput?(threadId: string, id: string): boolean;
   /** context message ids on the thread's active branch, oldest first */
   order(threadId: string): string[];
   read(botId: string, threadId: string, instanceId: string): HandedState | undefined;
@@ -299,7 +302,10 @@ export class Handoffs {
   /** steered message id -> when a model call took it in (#4046) */
   private readonly receipts = new Map<string, number>();
   /** The same promise for engines without such a record (#11607). */
-  readonly unread = new UnreadWords();
+  readonly unread = new UnreadWords((threadId, own) => {
+    const stopped = this.withdrawnFrom(threadId);
+    if (own.some(id => stopped.has(id))) this.saveWithdrawn(threadId, [...stopped].filter(id => !own.includes(id)));
+  });
   /** Words stopped before their turn had a handoff: thread -> message ids. */
   private readonly withdrawn = new Map<string, Set<string>>();
 
@@ -421,12 +427,20 @@ export class Handoffs {
     this.unread.stoppedByPerson(threadId);
     const pending = this.pending.get(threadId);
     if (pending) pending.stopped = true;
-    else if (ids.length > 0) this.withdrawn.set(threadId, new Set([...this.withdrawnFrom(threadId), ...ids]));
+    else {
+      const own = ids.filter(id => this.store.personInput?.(threadId, id) !== false);
+      if (own.length) this.saveWithdrawn(threadId, [...new Set([...this.withdrawnFrom(threadId), ...own])]);
+    }
+  }
+
+  private saveWithdrawn(threadId: string, ids: string[]) {
+    if (this.store.saveWithdrawn) this.store.saveWithdrawn(threadId, ids);
+    else this.withdrawn.set(threadId, new Set(ids));
   }
 
   /** Ids a Stop withdrew while no handoff was registered: a resume must not offer them. */
   withdrawnFrom(threadId: string): ReadonlySet<string> {
-    return this.withdrawn.get(threadId) ?? new Set();
+    return this.store.withdrawn ? new Set(this.store.withdrawn(threadId)) : this.withdrawn.get(threadId) ?? new Set();
   }
 
   /** The server cuts the turn without the person asking it to stop. */
@@ -492,7 +506,6 @@ export class Handoffs {
   }
 
   private accept(threadId: string, pending: PendingHandoff): void {
-    this.withdrawn.delete(threadId);
     const session = pending.session ?? pending.resumeCursor;
     if (session === undefined) return;
     // A cursor replaced without the driver saying it rebuilt the session from

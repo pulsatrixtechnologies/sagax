@@ -25,6 +25,12 @@ interface Turn {
 }
 
 export class UnreadWords {
+  private readonly onBegin?: (threadId: string, own: string[]) => void;
+
+  constructor(onBegin?: (threadId: string, own: string[]) => void) {
+    this.onBegin = onBegin;
+  }
+
   private readonly turns = new Map<string, Turn>();
   /** thread -> message id -> whether the session may hold it already */
   private readonly unread = new Map<string, Map<string, boolean>>();
@@ -41,6 +47,7 @@ export class UnreadWords {
 
   /** The turn has the thread. `own`: the stored messages it was started for. */
   begin(threadId: string, claimId: string, instanceId: string, own: string[]): void {
+    this.onBegin?.(threadId, own);
     this.turns.set(threadId, { claimId, instanceId, dispatched: false, acted: false, stopped: false, cut: false, carried: new Set(own) });
   }
 

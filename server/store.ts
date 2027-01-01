@@ -13,7 +13,7 @@ import { existsSync, readFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { tightenOwnerOnlyFile } from "./owner-only-acl.ts";
-import { lastAutoCompactMark, type BotRecord, type TaskRecord, type TaskWireDerivedKeys } from "./store-records.ts";
+import type { BotRecord, TaskRecord, TaskWireDerivedKeys } from "./store-records.ts";
 export type { BotRecord, TaskRecord, TaskWireDerivedKeys } from "./store-records.ts";
 import { ConversationSaveNames, persistedBotTask, persistedPin } from "./conversation-save-names.ts";
 import { botRegistry } from "./bots/bot-registry.ts";
@@ -144,7 +144,7 @@ export const ENGINE_SESSIONS_KEPT = 64;
 /** TaskRecord fields no client may see. Everything else must be on WireTask:
  * the exactness assertion below fails to compile when either side drifts,
  * so a new server field forces a decision — wire-visible or private here. */
-export type TaskWirePrivateKeys = "resumeCursors" | "lastInstanceId" | "handedMessages" | "appliedCompactionId" | "contextSummaries" | "contextFloor" | "engineCompactAt" | "lastContextModel" | "surfaceSource" | "askedAt" | "autoWorkspace" | "streamSegment" | "segmentDigest" | "engineSessions" | "carriedThreads" | "carriedEarlier" | "forgetSessionsAtNextTurn" | "speaker" | "stagedFiles" | "toolScope" | "heavyExpert" | "progress" | "remoteCwd";
+export type TaskWirePrivateKeys = "resumeCursors" | "lastInstanceId" | "handedMessages" | "withdrawnIds" | "appliedCompactionId" | "contextSummaries" | "contextFloor" | "engineCompactAt" | "lastContextModel" | "surfaceSource" | "askedAt" | "autoWorkspace" | "streamSegment" | "segmentDigest" | "engineSessions" | "carriedThreads" | "carriedEarlier" | "forgetSessionsAtNextTurn" | "speaker" | "stagedFiles" | "toolScope" | "heavyExpert" | "progress" | "remoteCwd";
 export type TaskWireProjection = Pick<TaskRecord, Exclude<keyof TaskRecord, TaskWirePrivateKeys>> & Pick<WireTask, TaskWireDerivedKeys>;
 type AssertExact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 type AssertSameKeys<A, B> = [keyof A] extends [keyof B] ? ([keyof B] extends [keyof A] ? true : never) : never;
@@ -153,23 +153,7 @@ type AssertSameKeys<A, B> = [keyof A] extends [keyof B] ? ([keyof B] extends [ke
 export type TaskWireProjectionIsExact = AssertExact<WireTask, TaskWireProjection> & AssertSameKeys<WireTask, TaskWireProjection>;
 export const taskWireProjectionIsExact: TaskWireProjectionIsExact = true;
 
-/** The typed wire projection for one task. Pairs with the assertion above:
- * returning WireTask means an undeclared server field cannot ride silently.
- * A thread with no model of its own follows its bot: the wire carries the
- * model it runs on either way, so every client reads one effective model. */
-export function toWireTask(task: TaskRecord, botModel: ModelSelection): WireTask {
-  const { resumeCursors: _resumeCursors, lastInstanceId: _lastInstanceId, handedMessages: _handedMessages,
-    appliedCompactionId: _appliedCompactionId, contextSummaries: _contextSummaries, contextFloor: _contextFloor, lastContextModel: _lastContextModel,
-    surfaceSource, askedAt: _askedAt, autoWorkspace: _autoWorkspace, streamSegment: _streamSegment, segmentDigest: _segmentDigest,
-    engineSessions: _engineSessions, carriedThreads: _carriedThreads, carriedEarlier: _carriedEarlier, forgetSessionsAtNextTurn: _forgetSessionsAtNextTurn, speaker: _speaker,
-    stagedFiles: _stagedFiles, toolScope: _toolScope, heavyExpert: _heavyExpert, progress: _progress, engineCompactAt: _engineCompactAt, remoteCwd, ...stored } = task;
-  const wire: WireTask = { ...stored, ...lastAutoCompactMark(task), ...(remoteCwd ? { cwd: remoteCwd } : {}), modelSelection: structuredClone(task.modelSelection ?? botModel), followsBotModel: task.modelSelection === undefined,
-    // only the fact, never when (shared/background-threads.ts)
-    ...(task.askedAt !== undefined ? { personWrote: true as const } : {}) };
-  // Who pinned stays private. A client learns only whether the pin is the
-  // machine's own record, so it never presents one as the person's choice.
-  return surfaceSource === "auto" && wire.surface !== undefined ? { ...wire, surfaceAuto: true } : wire;
-}
+export { toWireTask } from "./store-records.ts";
 
 const TASK_PATCH_FIELDS = [
   "title", "projectId", "modelSelection", "approvalMode", "autoApprove", "alwaysAllow", "approvalOwn",
@@ -3609,6 +3593,17 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** #5089: whether this conversation is a Heavy expert's (read-only). */
   isHeavyExpert(botId: string, threadId: string): boolean {
     return this.taskByThread(botId, threadId)?.heavyExpert === true;
+  }
+
+  /** A Stop or explicit retry must survive a restart before the next turn. */
+  setWithdrawnIds(threadId: string, ids: string[]) {
+    const bot = this.botByThread(threadId);
+    const task = bot && this.taskByThread(bot.id, threadId);
+    if (!bot || !task) return;
+    this.commitBotChange(bot, "stopped input", () => {
+      if (ids.length) task.withdrawnIds = ids;
+      else delete task.withdrawnIds;
+    });
   }
 
   /** Narrow one conversation's tools (the member API's `toolScope`): what it

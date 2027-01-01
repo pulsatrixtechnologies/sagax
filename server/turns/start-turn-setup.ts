@@ -222,6 +222,9 @@ export function createSetupStartTurn(host: StartTurnHost) {
     }
     const context = sameRead ? foldRead!.context : directContext(state.bot, state.threadId, state.activeMessages);
     state.contextOrder = context.map((m: any) => m.id);
+    // Both replay and strict resume omit stopped input, never a teammate's words.
+    const withdrawn = handoffs.withdrawnFrom(state.threadId);
+    for (const m of context) if (!m.keep && withdrawn.has(m.id)) skipTranscript.add(m.id);
     const replayable = context.filter((m: any) => !skipTranscript.has(m.id));
     state.record = latestCompaction(state.activeMessages, state.task);
     // #6573: a model server of this machine or network re-reads the whole
@@ -268,9 +271,7 @@ export function createSetupStartTurn(host: StartTurnHost) {
     const cursor = state.task.resumeCursors[state.instanceId];
     const handed = state.strictResume && !state.rewound && !state.contextReset && !fresh && !state.externalContextMarker && cursor !== undefined
       ? state.task.handedMessages?.[state.instanceId] : undefined;
-    // words a Stop withdrew before their turn had a handoff; a teammate's stay
-    const withdrawn = handoffs.withdrawnFrom(state.threadId);
-    const unseen = handed && handedStateUsable(handed, cursor, state.contextOrder) ? unseenMessages(replayable.filter((m: any) => m.keep || !withdrawn.has(m.id)), state.contextOrder, handed) : undefined;
+    const unseen = handed && handedStateUsable(handed, cursor, state.contextOrder) ? unseenMessages(replayable, state.contextOrder, handed) : undefined;
     // A teammate's result or reply: without records this turn would replay.
     const externalUpdate = Boolean(state.opts?.coordination?.resumed || unseen?.some((m: any) => m.keep));
     // What a resumed session keeps from its launch: the standing instructions
@@ -370,7 +371,7 @@ export function createSetupStartTurn(host: StartTurnHost) {
       // What this turn puts in front of the provider, for each session it can end
       // up in (server/context/delta-context.ts). buildTurnContext prepends a replay only
       // when it replays, so a changed text means the transcript was sent.
-      const carried = [...skipTranscript, ...context.filter((m: any) => !m.keep && withdrawn.has(m.id)).map((m: any) => m.id)];
+      const carried = [...skipTranscript];
       const windowIds = state.selection.representedIds;
       return {
         turnText: withUnseenMessages(unseenBlock || unreadBlock, contextTurnText),

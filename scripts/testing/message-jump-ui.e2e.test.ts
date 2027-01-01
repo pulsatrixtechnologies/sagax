@@ -139,8 +139,9 @@ suite("a jump lands on its message (#11475)", () => {
   // The pinned message is whole on screen near the end of the thread, which gets shorter for as
   // long as that row holds its estimate: a slow machine paints that, and the browser pulls the
   // thread back from an end that is no longer there.
-  it.each([4, 6])("a jump to a message in view never throws the thread aside (processor %i times slower)", async (rate) => {
-    const page = await open(1440, "sagax", "no-preference", { pin: "near" });
+  it.each([[4, "no-preference", "sagax"], [6, "no-preference", "sagax"], [1, "reduce", "sagax"], [4, "reduce", "claude"]] as const)(
+    "a jump to a message in view never throws the thread aside (processor %i times slower, %s, %s)", async (rate, motion, layout) => {
+    const page = await open(1440, layout, motion, { pin: "near" });
     try {
       const cdp = await page.context().newCDPSession(page);
       await cdp.send("Emulation.setCPUThrottlingRate", { rate });
@@ -165,6 +166,10 @@ suite("a jump lands on its message (#11475)", () => {
       const places = await page.evaluate(() => (window as unknown as { __places: [number, number][] }).__places);
       const tops = places.map(([, top]) => top);
       const [low, high] = [Math.min(tops[0]!, tops.at(-1)!) - 4, Math.max(tops[0]!, tops.at(-1)!) + 4];
+      if (motion === "reduce") {
+        // Every paint after the click must already show the final position.
+        expect(tops.slice(1).filter(top => Math.abs(top - tops.at(-1)!) > 4)).toEqual([]);
+      }
       expect(tops.length, "frames read").toBeGreaterThan(10);
       expect((await landed(page, "a11")).hidden, "px of the message out of view").toBe(0);
       expect(places.filter(([, top]) => top < low || top > high), `[ms, px] outside ${low} to ${high}`).toEqual([]);

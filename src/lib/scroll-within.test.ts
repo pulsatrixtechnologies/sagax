@@ -176,13 +176,13 @@ describe("with ordinary motion the thread glides to the target", () => {
     expect(held.style.contentVisibility).toBe("");
   });
 
-  it("holds its own row drawn from the start, before that row has a box again", () => {
+  it.each([true, false])("holds its own row drawn before that row has a box again (glide %s)", (animateJump) => {
     scroller.scrollTop = 1_400;
     const target = glide();
     release();
     const row = target.parentElement!;
     row.className = "transcript-row";
-    release = holdCentered(() => ({ target }), true);
+    release = holdCentered(() => ({ target }), animateJump);
     expect(row.style.contentVisibility).toBe("visible");
     release();
     expect(row.style.contentVisibility).toBe("");

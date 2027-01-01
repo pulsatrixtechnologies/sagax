@@ -25,7 +25,6 @@ import { applyHumanIds } from "./rooms/channel-membership.ts";
 import { narrowToolScope, parseToolScope, toolScopeWidens, type ToolScope } from "../shared/tool-scope.ts";
 import { isForcedModelMode } from "../shared/model-mode.ts";
 import { isProposingRoom } from "./team/department-plan.ts";
-import { conflictsWithTeamComputer } from "./team/owner-team-rename.ts";
 import { SoloDepartments } from "./team/solo-departments.ts";
 import { ensureSections, readSections, changeEmptySection } from "./rooms/section-context.ts";
 import { isSectionId, migrateSectionLinks, sameTeamLink } from "./rooms/section-link.ts";
@@ -1591,7 +1590,10 @@ export class Store {
       return "Team name must be 1 to 60 characters without control characters";
     }
     if (name === wanted) return undefined;
-    if (conflictsWithTeamComputer(computers, wanted, sectionId)) return "A team with that name already exists";
+    // A name collision is ambiguous only when one of the placements lacks a stable id.
+    if (computers?.list().some(entry => entry.section === wanted && !(sectionId && entry.sectionId))) {
+      return "A team with that name already exists";
+    }
     const owner = ownerKey.trim().toLowerCase();
     const link = { name, id: sectionId };
     const members = this.bots.filter((bot) => sameTeamLink(bot, link) && this.botOwnerKey(bot) === owner);

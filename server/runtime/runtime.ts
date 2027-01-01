@@ -510,14 +510,14 @@ if (!result.ok && !result.needsInput && !result.continue && this.closing) return
   }
 
   /** A joined request settles with its leader's answer once that one
-   * completed. A leader that is gone, ended any other way (stopped, failed,
-   * expired: its own tree's fate), or still out after JOIN_WAIT_MS leaves it
-   * to run on its own. True while it still waits or once it settled. */
+   * completed and may be read here. A leader gone, ended any other way, or
+   * out after JOIN_WAIT_MS leaves it to run on its own. True: waits or settled. */
   private followLeader(n: Assignment): boolean {
     if (n.joins === undefined) return false;
     const leader = this.store.get(n.joins);
     if (leader && !isTerminal(leader) && this.clock.now() - n.createdAt <= JOIN_WAIT_MS) return true;
-    if (leader?.status === "completed") {
+    if (leader?.status === "completed" && !this.safe("validate", () =>
+      this.runner.validate({ ...n, status: "completed" }, n.parentId ? this.store.get(n.parentId) : undefined)) && !this.lastThrew) {
       n.result = leader.result;
       if (leader.evidence) n.evidence = leader.evidence; else delete n.evidence;
       this.settle(n, "completed", leader.outcome ?? "done", leader.outcomeDetail);

@@ -116,7 +116,7 @@ export function view(a: Assignment, parent?: Assignment): HandoffView {
   if (a.request !== undefined) node.request = a.request; if (a.askedIn !== undefined) node.askedIn = a.askedIn; if (a.askedUnder) node.askedUnder = a.askedUnder;
   if (a.restart !== undefined) node.restart = a.restart;
   if (a.relay) node.relay = true;
-  if (a.reply === "none") node.oneWay = true;
+  if (a.reply === "none") node.oneWay = true; if (a.joins !== undefined) node.joins = a.joins;
   if (a.mode === "consult") node.consult = true;
   if (a.priority) node.priority = a.priority;
   return node;

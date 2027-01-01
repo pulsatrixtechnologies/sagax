@@ -57,6 +57,19 @@ describe("createSendReceipts (#3246)", () => {
     expect(receipt().resumed).toBe(true);
   });
 
+  it("withholds the reply alone when the sender's conversation may not read it", () => {
+    const { receipts, receipt, host } = setup({ reply: "Private words." });
+    host.withheld = vi.fn(() => "Not for this room");
+    receipts.settled(node("completed", { result: "Private words." }), undefined, false, "Private question?");
+    expect(host.withheld).toHaveBeenCalledWith("d1", "t-sender", "sender");
+    expect(receipt()).toMatchObject({ state: "done", summary: "Not for this room" });
+    expect(host.resume).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify([receipt(), vi.mocked(host.resume).mock.calls])).not.toContain("Private");
+    const view = { threadId: "t-peer", botId: "peer", botName: "Bea", opener: OPENER, thread: [], withheld: "Not for this room" };
+    expect(sendStatusView({ ...view, node: node("completed", { result: "Private words." }) }).summary).toBe("Not for this room");
+    expect(sendStatusView({ ...view, node: node("waiting", { question: "Private question?" }) }).question).toBeUndefined();
+  });
+
   it("M-20261211-008: a reply ending on a request for the sender wakes it with that request, once, even without reply resume", () => {
     const { receipts, receipt, host } = setup({ reply: "Read it.\nNEEDS INPUT: Kiro, can you restart the import thread?" });
     receipts.settled(node("completed"), undefined, false, "Kiro, can you restart the import thread?");

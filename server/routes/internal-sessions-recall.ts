@@ -115,8 +115,11 @@ export async function handleInternalSessionsRecall(
     const searchPlace = deps.groupByThread(fromThreadId);
     // A room or a group is wider than the person's own file. A line
     // stamped for the person does not come out. A line with no stamp stays.
-    const searchAudience: MemoryDestination | undefined = searchPlace ? { kind: "room", id: searchPlace.id } : undefined;
-    const foundMemory = scope === "conversations" || !q || from.memoryEnabled === false ? [] : searchMemoryFiles(from.id, q, limit);
+    // Work handed on from a room shows what that room may be shown.
+    const searchAudience: MemoryDestination | undefined = deps.turnAudience?.notes(from, fromThreadId) ?? (searchPlace ? { kind: "room", id: searchPlace.id } : undefined);
+    const foundMemory = scope === "conversations" || !q || from.memoryEnabled === false ? [] : searchMemoryFiles(from.id, q, limit)
+      // the daily log quotes every conversation, with no mark of whose
+      .filter((hit) => !hit.file.startsWith("memory/log/") || deps.turnAudience?.dailyLog(from, fromThreadId) !== false);
     const memoryHits = searchAudience
       ? foundMemory.flatMap((hit) => {
         const shown = sessionMemoryHitFor(from.id, hit, searchAudience);

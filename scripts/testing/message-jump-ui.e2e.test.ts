@@ -172,6 +172,32 @@ suite("a jump lands on its message (#11475)", () => {
     }
   }, 150_000);
 
+  // Slowed down, the rows on the way take several frames to be drawn: the wheel turns in that wait.
+  it("a wheel turned before the jump leaves keeps the reader there", async () => {
+    const page = await open(1440, "sagax", "no-preference");
+    try {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      const moved = await page.evaluate(async () => {
+        const pane = document.querySelector("[data-transcript-viewport]")!;
+        const before = pane.scrollTop;
+        const frame = () => new Promise((done) => requestAnimationFrame(done));
+        document.querySelector<HTMLElement>('button[title="Jump to the pinned message"]')!.click();
+        // the flash marks the message as the jump begins
+        while (!document.querySelector('[data-mid="a2"] .ring-2')) await frame();
+        const waiting = pane.scrollTop === before;
+        pane.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -120 }));
+        await new Promise((done) => setTimeout(done, 1_500));
+        return { waiting, by: Math.abs(pane.scrollTop - before) };
+      });
+      expect(moved.waiting, "the wheel came before the jump left").toBe(true);
+      // the jump itself is some 3000 px; rows drawn above may still move the thread's numbers
+      expect(moved.by).toBeLessThan(1_000);
+    } finally {
+      await page.close();
+    }
+  }, 150_000);
+
   it("the reader's own scroll ends the landing", async () => {
     const page = await open(1440, "sagax", "reduce");
     try {

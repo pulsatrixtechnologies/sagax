@@ -114,7 +114,6 @@ export function holdCentered(find: () => { target: HTMLElement; range?: Range } 
   const hold = (time: number) => {
     until = time + LANDING_MS;
     landings.set(scroller, settle);
-    for (const gesture of TAKES_OVER) window.addEventListener(gesture, stop, { capture: true, passive: true });
   };
   const leave = (time: number) => {
     const top = place();
@@ -134,6 +133,8 @@ export function holdCentered(find: () => { target: HTMLElement; range?: Range } 
     // it starts a frame later: the browser paints a thread in motion before all of it is ready
     travel?.pause();
   };
+  // from the click on: a gesture made while the rows are drawn keeps the reader where they are
+  for (const gesture of TAKES_OVER) window.addEventListener(gesture, stop, { capture: true, passive: true });
   // The target's row has no box of its own while it is focused. It would take one at its estimate,
   // the thread would get shorter than where it is scrolled, and the browser would pull it back.
   const own = glide ? first.target.closest<HTMLElement>(".transcript-row, [data-virtual-row]") : null;

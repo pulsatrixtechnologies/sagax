@@ -188,6 +188,16 @@ describe("with ordinary motion the thread glides to the target", () => {
     expect(row.style.contentVisibility).toBe("");
   });
 
+  it.each(["wheel", "touchstart", "pointerdown", "keydown"])("never leaves when the reader takes over before it does (%s)", (gesture) => {
+    scroller.scrollTop = 1_400;
+    glide();
+    window.dispatchEvent(new Event(gesture));
+    tick(20);
+    expect(scroller.scrollTop).toBe(1_400);
+    expect(animate).not.toHaveBeenCalled();
+    expect(frames).toHaveLength(0);
+  });
+
   it("does not wait for ever for a row that is never drawn", () => {
     const target = glide();
     const held = document.createElement("div");

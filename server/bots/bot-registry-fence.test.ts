@@ -11,7 +11,16 @@ const older = vi.hoisted(() => ({ release: false }));
 vi.mock("./bot-registry.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./bot-registry.ts")>();
   const { OwnedFile } = await import("../atomic.ts");
-  return { ...actual, botRegistry: (file: string) => older.release ? new OwnedFile(file, { mode: 0o600 }) : actual.botRegistry(file) };
+  class LegacyRoster extends OwnedFile {
+    loadBots() {
+      const text = this.read();
+      const bots: unknown = JSON.parse(text);
+      if (!Array.isArray(bots)) throw new Error("bots.json must be an array");
+      this.loaded(text);
+      return bots;
+    }
+  }
+  return { ...actual, botRegistry: (file: string) => older.release ? new LegacyRoster(file, { mode: 0o600 }) : actual.botRegistry(file) };
 });
 
 import { flushOwnedFilesSync } from "../atomic.ts";

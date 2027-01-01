@@ -308,7 +308,9 @@ export function stripDictationFillers(parts: readonly DictationSegment[], open =
     }
     if (!found) {
       const result = whole.trim();
-      return result.length === pendingPeriod ? result + "." : result;
+      if (pendingPeriod === undefined) return result;
+      const end = result.replace(/[\s,;:]+$/, "");
+      return end.length === pendingPeriod ? end + "." : result;
     }
     const tail = whole.slice(WORD.lastIndex);
     // A capital on the next chunk need not mean a new sentence.
@@ -320,7 +322,7 @@ export function stripDictationFillers(parts: readonly DictationSegment[], open =
     gone = { opens: segment.opens || ends, capital: segment.capital && segment.opens };
     const joined = closeGap(whole.slice(cut, found.index), tail, capital, pauseAtBoundary, open);
     before = whole.slice(0, cut) + joined.before;
-    if (/^\.\s*\p{Ll}/u.test(tail) && !opensSentence(whole.slice(cut, found.index))) pendingPeriod = before.trimEnd().length;
+    if (/^\.\s*\p{Ll}/u.test(tail) && !opensSentence(whole.slice(cut, found.index))) pendingPeriod = before.replace(/[\s,;:]+$/, "").length;
     after = joined.after;
     keptFrom = starts ? before.length : Math.min(keptFrom, before.length);
   }

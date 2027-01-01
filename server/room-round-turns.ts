@@ -13,3 +13,38 @@ export function turnsSince(spoken: Set<string>): (botId: string) => number {
   const before = new Map(roundTurns.get(spoken));
   return (botId) => (roundTurns.get(spoken)?.get(botId) ?? 0) - (before.get(botId) ?? 0);
 }
+
+// Sibling branches share the same set. Snapshot the setting at the first turn.
+type RoomReplyBudget = {
+  limit: number;
+  beforeTurn(wait?: () => Promise<"run" | "skip" | "stop">): Promise<"allow" | "skip" | "cancel" | "report" | "stop">;
+};
+const budgets = new WeakMap<Set<string>, RoomReplyBudget>();
+
+export function roomReplyBudget(spoken: Set<string>, limit: number): RoomReplyBudget {
+  const existing = budgets.get(spoken);
+  if (existing) return existing;
+  let remaining = limit;
+  let reported = false;
+  function exhausted() {
+    if (reported) return "stop";
+    reported = true;
+    return "report";
+  }
+  const budget: RoomReplyBudget = {
+    limit,
+    async beforeTurn(wait) {
+      if (!remaining) return exhausted();
+      if (wait) {
+        const verdict = await wait();
+        if (verdict === "stop") return "cancel";
+        if (verdict === "skip") return "skip";
+        if (!remaining) return exhausted();
+      }
+      remaining--;
+      return "allow";
+    },
+  };
+  budgets.set(spoken, budget);
+  return budget;
+}

@@ -11,6 +11,7 @@ import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronRight, Pencil, Star } from "lucide-react";
+import { pageZoom } from "@/lib/popover-placement";
 import { cn } from "@/lib/cn";
 import { bindHoverIntent, createHoverIntent } from "./sidebar-hover-intent";
 import { useMenuMotion } from "./MenuMotion";
@@ -422,10 +423,12 @@ export function SidebarPopoverMenu({
     // its full height: the rows' part may already be capped and scrolling
     const rows = level?.querySelector<HTMLElement>("[data-submenu-rows]");
     const height = level ? level.offsetHeight + (rows ? rows.scrollHeight - rows.clientHeight : 0) : 0;
+    const zoom = pageZoom(row);
+    const box = row.getBoundingClientRect();
     const next = submenuPlace(
-      row.getBoundingClientRect(),
+      { left: box.left / zoom, right: box.right / zoom, top: box.top / zoom },
       level ? { width: level.offsetWidth, height } : null,
-      { width: window.innerWidth, height: window.innerHeight },
+      { width: window.innerWidth / zoom, height: window.innerHeight / zoom },
     );
     setSubAt((current) => (current && current.left === next.left && current.top === next.top && current.maxHeight === next.maxHeight ? current : next));
     setSubFold(level && rows ? measureRowsFold(level, rows, next.maxHeight) : null);
@@ -629,9 +632,9 @@ export function SidebarPopoverMenu({
                 ...subAt,
                 minWidth: item.submenuWidth == null
                   ? undefined
-                  : `min(${item.submenuWidth}px, calc(100vw - ${2 * SUBMENU_WINDOW_MARGIN}px))`,
+                  : `min(${item.submenuWidth}px, calc(var(--dialog-width) - ${2 * SUBMENU_WINDOW_MARGIN}px))`,
               }}
-              className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-[70] max-w-[min(400px,calc(100vw-24px))] overflow-hidden")}
+              className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-[70] max-w-[min(400px,calc(var(--dialog-width)-24px))] overflow-hidden")}
             >
               <div
                 data-submenu-rows=""

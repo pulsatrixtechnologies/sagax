@@ -19,6 +19,7 @@
 // - Advanced, folded each time the page opens: who pays, the tool by its
 //   name with its version, location and updates, a server's address, the
 //   model list problem, the identifier.
+import { MINIMAX_PENDING } from "../../../shared/engine-sign-in-words";
 import { SHOW_PROVIDER_ADVANCED } from "./provider-settings-visibility";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Copy, Cpu, KeyRound, Pencil, Server } from "lucide-react";
@@ -90,6 +91,7 @@ const ACTION_KEY = {
 } as const satisfies Record<ConnectionAction, LocaleKey>;
 
 const STATE_KEY = {
+  signOutPending: "engineSetup.minimax.pending",
   connected: "providers.state.connected",
   reconnect: "providers.state.reconnect",
   keyMissing: "providers.state.keyMissing",
@@ -131,7 +133,7 @@ export function canSignOut(row: ProviderRow, list: Pick<ProviderList, "organizat
   if (mine && row.slot) return mine.accounts?.find((account) => account.slot === row.slot)?.signedIn === true;
   if (mine) return mine.subscription.signedIn;
   return list.instances.some((instance) => row.instanceIds.includes(instance.instanceId)
-    && instance.authentication?.signOut === true && instance.snapshot.authenticated === true
+    && instance.authentication?.signOut === true && (instance.snapshot.authenticated === true || (row.state === "signOutPending" && row.manage))
     // An API-key login has no ChatGPT sign-out that can work.
     && instance.snapshot.account?.method !== "api-key");
 }
@@ -517,6 +519,7 @@ function useRenameAccount(list: ProviderList) {
 /** Why an account could not be removed, in the person's words (#4415):
  * which bots still use it, so they know what to move. */
 export function accountRemovalError(cause: unknown): string {
+  if (cause instanceof Error && cause.message === MINIMAX_PENDING) return t("engineSetup.minimax.pending");
   const body = cause instanceof ApiError ? cause.body : undefined;
   if (body?.code === "account_in_use") {
     const bots = Array.isArray(body.bots) ? body.bots.filter((name): name is string => typeof name === "string" && name.length > 0) : [];
@@ -617,7 +620,7 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   // A sign-in the engine made with an API key has no address: the line says
   // so, and canSignOut offers no Sign out that cannot work.
   const address = row.onApiKey ? null : row.slot ? mine?.accounts?.find((account) => account.slot === row.slot)?.email?.trim() || null : accountAddress(row, list.instances);
-  const state = row.state === "connected" ? t("providers.state.connected") : t(STATE_KEY[row.state]);
+  const state = t(STATE_KEY[row.state]);
   const plan = accountPlan(row, useAccountPlans());
   const { bots, selectedId } = useStoreFields("bots", "selectedId");
   const bot = bots?.find(candidate => candidate.id === selectedId);
@@ -626,7 +629,7 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   const selection = bot && currentTaskBot(bot).modelSelection;
   const confirmed = selection?.auto ? bot?.tasks?.find(task => task.threadId === bot.threadId)?.autoModel?.instanceId : selection?.instanceId;
   const { active, remaining } = accountStatus(row.instanceIds, confirmed, useAccountBalances(), !!row.slot);
-  const tone = row.state === "connected" ? "success" : row.state === "reconnect" ? "warning" : "neutral";
+  const tone = row.state === "connected" ? "success" : row.state === "reconnect" || row.state === "signOutPending" ? "warning" : "neutral";
   const action = lineAction(row, list);
   const way = signInWay(instance, mine, row.slot);
   const refresh = async () => {
@@ -660,7 +663,10 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   const run = (work: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
-    work().then(refresh).catch((cause: unknown) => setError(accountRemovalError(cause))).finally(() => setBusy(false));
+    work().then(refresh).catch((cause: unknown) => {
+      if (cause instanceof Error && cause.message === MINIMAX_PENDING && !mine) return refresh();
+      setError(accountRemovalError(cause));
+    }).finally(() => setBusy(false));
   };
   const confirm = useConfirm();
   // 2026-11-18 (owner rule): never a block. Remove and Sign out read where

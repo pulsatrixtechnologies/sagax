@@ -63,3 +63,80 @@ DTSTART:20260304T090000Z
 STATUS:CANCELLED`);
   expect(items.map(i => new Date(i.start).getUTCHours())).toEqual([9, 8, 8]);
 });
+
+it.each([
+  [";TZID=America/New_York:20260309T090000", "2026-03-16T13:00Z"],
+  [";VALUE=DATE:20260307", "2026-03-14T00:00Z"],
+])("moves a series in civil time across spring forward (%s)", (target, expected) => {
+  const items = read(`DTSTART;TZID=America/New_York:20260307T090000
+RRULE:FREQ=WEEKLY;COUNT=2
+END:VEVENT
+BEGIN:VEVENT
+UID:demo
+RECURRENCE-ID;TZID=America/New_York;RANGE=THISANDFUTURE:20260307T090000
+DTSTART${target}`);
+  expect(items.map(item => item.start)).toEqual([expect.any(Number), Date.parse(expected)]);
+});
+
+it("keeps single events after the range budget runs out", () => {
+  const window: [number, number] = [Date.parse("2026-03-01"), Date.parse("2026-03-20")];
+  const text = `BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:series
+DTSTART:20260301T090000Z
+RRULE:FREQ=DAILY
+END:VEVENT
+BEGIN:VEVENT
+UID:series
+RECURRENCE-ID;RANGE=THISANDFUTURE:20260302T090000Z
+DTSTART:20260302T100000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:single
+DTSTART:20260303T090000Z
+END:VEVENT
+END:VCALENDAR`;
+  let incomplete = false;
+  const items = [...scheduleIntervals(text, "UTC", window, window, () => false, () => { incomplete = true; })];
+  expect(incomplete).toBe(true);
+  expect(items.map(item => item.event.uid)).toContain("single");
+});
+
+it.each([
+  ["090000", ";TZID=America/Toronto:20260307T090000", ":20260307T140000Z", "13:00"],
+  ["090000", ":20260307T140000Z", ":20260307T140000Z", "13:00"],
+  ["023000", ";TZID=America/Toronto:20260308T023000", ";TZID=America/Toronto:20260308T023000", "06:30"],
+])("keeps the Toronto clock after a split at %s (%s)", (time, id, start, expected) => {
+  const items = read(`DTSTART;TZID=America/Toronto:20260306T${time}
+RRULE:FREQ=DAILY;COUNT=5
+END:VEVENT
+BEGIN:VEVENT
+UID:demo
+RECURRENCE-ID;RANGE=THISANDFUTURE${id}
+DTSTART${start}`, "2026-03-09", "2026-03-11");
+  expect(items.map(item => item.start)).toEqual(["09", "10"].map(day => Date.parse(`2026-03-${day}T${expected}Z`)));
+});
+
+// The split names the missing hour as an instant, the new start as a clock time.
+it.each([
+  ["Europe/Paris", "20260327T023000", "20260329T013000Z", "20260329T023000", "2026-03-30T00:30:00Z"],
+  ["Europe/London", "20260327T013000", "20260329T013000Z", "20260329T013000", "2026-03-30T00:30:00Z"],
+  ["America/Toronto", "20260306T020000", "20260308T060000Z", "20260308T020000", "2026-03-09T06:00:00Z"],
+  // the new start is written as the clock showed it that day
+  ["Europe/Paris", "20260327T023000", "20260329T013000Z", "20260329T033000", "2026-03-30T00:30:00Z"],
+  ["America/Toronto", "20260306T020000", "20260308T060000Z", "20260308T010000", "2026-03-09T06:00:00Z"],
+  // both in the series' zone, one of them as the clock showed it
+  ["Europe/Paris", "20260327T023000", "20260329T033000", "20260329T023000", "2026-03-30T00:30:00Z"],
+  ["Europe/Paris", "20260327T023000", "20260329T023000", "20260329T033000", "2026-03-30T00:30:00Z"],
+  // midnight itself is missing: the instant falls on the day before
+  ["America/Santiago", "20260904T003000", "20260906T033000Z", "20260906T003000", "2026-09-07T03:30:00Z"],
+])("keeps the clock of a series split on its missing hour in %s", (zone, first, id, start, expected) => {
+  const items = read(`DTSTART;TZID=${zone}:${first}
+RRULE:FREQ=DAILY;COUNT=5
+END:VEVENT
+BEGIN:VEVENT
+UID:demo
+RECURRENCE-ID;RANGE=THISANDFUTURE${id.endsWith("Z") ? "" : `;TZID=${zone}`}:${id}
+DTSTART;TZID=${zone}:${start}`, expected.slice(0, 10), new Date(Date.parse(expected) + 36e5).toISOString().slice(0, 16) + ":00Z");
+  expect(items.map(item => item.start)).toEqual([Date.parse(expected)]);
+});

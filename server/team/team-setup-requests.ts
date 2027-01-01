@@ -335,10 +335,11 @@ export class TeamSetupRequestService {
     // Released cards and receipts hashed the same folders without team ids.
     const legacyRevision = () => revision({ ...before, rows: before.rows.map(({ teamId: _team, ...row }) => row) });
     const suffix = ":" + owner + ":" + (chief.lastTeamSetupReceipt?.requestId ?? "");
-    if (prepare) plan.revision = current + suffix;
-    if (plan.revision !== current + suffix && plan.revision !== legacyRevision() + suffix) fail(en["approval.departments.changed"]);
+    const marked = "v2:" + current + suffix;
+    if (prepare) plan.revision = marked;
+    if (plan.revision !== marked && plan.revision !== current + suffix && plan.revision !== legacyRevision() + suffix) fail(en["approval.departments.changed"]);
     if (plan.undoDepartments) {
-      const unchanged = saved?.revision === current ||
+      const unchanged = saved?.revision === "v2:" + current || saved?.revision === current ||
         (!saved?.before.rows.some(row => row.teamId) && saved?.revision === legacyRevision());
       if (!saved || saved.owner !== owner || !unchanged) throw new TeamSetupError(en["approval.departments.noUndo"], 409);
       plan.renameTeams = saved.renames.map(({ from, to }) => ({ from: to, to: from }));
@@ -689,7 +690,7 @@ export class TeamSetupRequestService {
         adapter.write(chief, next, renames, proposing, french);
         try {
           const result = this.options.store.applyTeamSetup(request, request.departments.undoDepartments ? undefined :
-            { before, revision: revision(next.registry ? next : adapter.read(chief)), owner, renames });
+            { before, revision: "v2:" + revision(next.registry ? next : adapter.read(chief)), owner, renames });
           adapter.settled?.(request.departments);
           return result;
         } catch (error) {

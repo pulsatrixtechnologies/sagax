@@ -46,7 +46,9 @@ export function createInstanceText(deps: InstanceTextDeps) {
           })
         : await probeAcpVersion(config.cli, env);
       if (!("version" in probe)) return { state: "unavailable", ...probe };
-      return { state: "available", version: probe.version, authenticated: await support.isAuthenticated(env, config, instanceId) };
+      const authenticated = await support.isAuthenticated(env, config, instanceId);
+      const reason = !authenticated && support.deviceSignIn?.pendingSignOut?.(env);
+      return { state: "available", version: probe.version, authenticated, ...(reason ? { reason } : {}) };
     };
 
     /** Memory upkeep's one-shot call on this engine's own provider: a

@@ -2019,5 +2019,16 @@
   "approval.departments.full": "Das Limit für Abteilungseinstellungen ist erreicht",
   "backup.waitingForWrites": "Warten, bis alle Dateien gespeichert sind…",
   "backup.downloadDestination": "Suche in deinen Downloads nach {filename}.",
-  "chat.turnCause.retiredFreeModel": "OpenCode bietet dieses kostenlose Modell nicht mehr an. Wähle ein Modell für diesen Bot."
+  "chat.turnCause.retiredFreeModel": "OpenCode bietet dieses kostenlose Modell nicht mehr an. Wähle ein Modell für diesen Bot.",
+  "botAccess.permission.tool": "{tool} in {service} mit beliebigen Eingaben ausführen",
+  "botAccess.permission.configured": "Über {provider} mit der gespeicherten Konfiguration",
+  "botAccess.permission.artifact": "Auch bei unbeaufsichtigten Routinen in ArtifactData-Datenbanken schreiben",
+  "botAccess.permission.person": "Beliebige Nachrichten an {target} senden",
+  "botAccess.permission.computer": "Den Computer {target} in zukünftigen Runden verwenden",
+  "botAccess.permission.payment": "Alle Zahlungsvorgänge, auch Käufe, Überweisungen und Abos",
+  "botAccess.permission.send": "Alle Sendevorgänge, auch Veröffentlichen, Signieren und Hochladen",
+  "botAccess.permission.delete": "Alle Löschvorgänge, auch Zurücksetzen und Kontoschließungen",
+  "botAccess.permission.step": "Alle Arbeitsschritte, auch Speichern, Genehmigen und Erstellen",
+  "botAccess.permission.unknown": "Unbekannte Berechtigung",
+  "botAccess.permission.fullKey": "Vollständiger Schlüssel"
 }

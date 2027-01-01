@@ -18,6 +18,7 @@ const prefixes = {
   projectList: "work.projectList",
   applicationGrant: "settings.applicationGrant",
   appAccess: "settings.apps",
+  permissionRow: "bot.permissions",
   appConnections: "windows.connections",
   drawing: "surfaces.page",
   achievementJournal: "work.achievements",

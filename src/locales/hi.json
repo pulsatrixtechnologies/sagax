@@ -1991,5 +1991,16 @@
   "approval.departments.full": "विभाग की प्राथमिकताओं की सीमा पूरी हो गई है",
   "backup.waitingForWrites": "फ़ाइलें सहेजे जाने का इंतज़ार है…",
   "backup.downloadDestination": "अपने डाउनलोड में {filename} देखें।",
-  "chat.turnCause.retiredFreeModel": "OpenCode अब यह मुफ़्त मॉडल उपलब्ध नहीं कराता। इस बॉट के लिए कोई मॉडल चुनें।"
+  "chat.turnCause.retiredFreeModel": "OpenCode अब यह मुफ़्त मॉडल उपलब्ध नहीं कराता। इस बॉट के लिए कोई मॉडल चुनें।",
+  "botAccess.permission.tool": "{service} में किसी भी इनपुट के साथ {tool} चलाएँ",
+  "botAccess.permission.configured": "सहेजे गए कॉन्फ़िगरेशन से {provider} के ज़रिए",
+  "botAccess.permission.artifact": "बिना निगरानी वाले रूटीन में भी ArtifactData डेटाबेस में लिखें",
+  "botAccess.permission.person": "{target} को कोई भी संदेश भेजें",
+  "botAccess.permission.computer": "अगली बार भी कंप्यूटर {target} का उपयोग करें",
+  "botAccess.permission.payment": "खरीद, ट्रांसफ़र और सदस्यता सहित सभी भुगतान कार्रवाइयाँ",
+  "botAccess.permission.send": "प्रकाशन, हस्ताक्षर और अपलोड सहित भेजने की सभी कार्रवाइयाँ",
+  "botAccess.permission.delete": "रीसेट और खाते बंद करने सहित हटाने की सभी कार्रवाइयाँ",
+  "botAccess.permission.step": "सहेजने, स्वीकृति और बनाने सहित काम के सभी चरण",
+  "botAccess.permission.unknown": "अज्ञात अनुमति",
+  "botAccess.permission.fullKey": "पूरी कुंजी"
 }

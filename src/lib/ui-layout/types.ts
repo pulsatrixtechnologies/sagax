@@ -36,6 +36,7 @@ export const ZONE_IDS = [
   "projectHead", "projectPage", "projectFacts", "projectDetails", "projectList",
   "achievementJournal", "achievementFilters", "achievementCategories",
   "planFigures", "accountEmail", "usageBreakdown", "appAccess", "applicationGrant",
+  "permissionRow",
   "appConnections",
 ] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];

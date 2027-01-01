@@ -102,6 +102,21 @@ describe("Permissions on the profile page (plain surface)", () => {
     expectReferenceLook(node);
   });
 
+  it("shows the original grant in the active list even when the server strips the MCP prefix", async () => {
+    const entries = ["mcp:notes__read_notes", "my_chrome:payment:https://example.org", "future:clé"];
+    fixture.api.mockResolvedValue({ rules: entries.map(key => ({
+      id: "legacy_" + Buffer.from("bot-1\n" + key).toString("base64url"),
+      legacy: true, botId: "bot-1", tool: key.replace(/^mcp:/, ""), scope: {}, behavior: "allow", description: "Old label",
+    })) });
+    const node = await renderPlain(createElement(OwnerPermissionsCard, { bot: bot() }));
+    expect(node.textContent).not.toContain("Old label");
+    expect(node.textContent).toContain("any inputs");
+    expect(node.textContent).toContain("transfers");
+    expect(node.textContent).toContain("Unknown permission");
+    expect(Array.from(node.querySelectorAll("details code"), el => el.textContent).sort()).toEqual(entries.sort());
+    expectReferenceLook(node);
+  });
+
   it("shows the recipients as filled chips over a filled field", async () => {
     const node = await renderPlain(createElement(AllowedRecipientsRow, { bot: bot({ allowedRecipients: ["ada@example.test"] }) }));
     expect(node.textContent).toContain("ada@example.test");

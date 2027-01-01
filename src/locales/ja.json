@@ -3761,5 +3761,16 @@
   "approval.departments.full": "部門の設定が上限に達しました",
   "backup.waitingForWrites": "ファイルの保存が終わるのを待っています…",
   "backup.downloadDestination": "ダウンロードで {filename} を確認してください。",
-  "chat.turnCause.retiredFreeModel": "OpenCode ではこの無料モデルの提供が終了しました。このボットのモデルを選んでください。"
+  "chat.turnCause.retiredFreeModel": "OpenCode ではこの無料モデルの提供が終了しました。このボットのモデルを選んでください。",
+  "botAccess.permission.tool": "{service} で任意の入力を使って {tool} を実行",
+  "botAccess.permission.configured": "保存した設定で {provider} を経由",
+  "botAccess.permission.artifact": "無人のルーチンでも ArtifactData データベースに書き込む",
+  "botAccess.permission.person": "{target} に任意のメッセージを送信",
+  "botAccess.permission.computer": "今後のターンでコンピューター {target} を使用",
+  "botAccess.permission.payment": "購入、送金、購読を含むすべての支払い操作",
+  "botAccess.permission.send": "公開、署名、アップロードを含むすべての送信操作",
+  "botAccess.permission.delete": "リセット、アカウント閉鎖を含むすべての削除操作",
+  "botAccess.permission.step": "保存、承認、作成を含むすべての作業手順",
+  "botAccess.permission.unknown": "不明な権限",
+  "botAccess.permission.fullKey": "完全なキー"
 }

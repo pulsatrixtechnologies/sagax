@@ -20,6 +20,7 @@ import { api, type Bot } from "@/state/store";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { FoldRow, HelpTip, PILL, PillSelect, PLAIN_FIELD, PRIMARY_PILL, SettingsGroup, useSettingsSurface } from "../SettingsPrimitives";
 import { readableError } from "@/lib/plain-error";
+import { PermissionDetails, usePermissionLabel } from "./PermissionDetails";
 import { OutsideRuleSwitch } from "../settings/OutsideRuleSwitch";
 
 import type { OwnerRuleRow, RuleBehavior } from "./owner-rule-row";
@@ -55,6 +56,21 @@ export function savedByLabel(rule: Pick<OwnerRuleRow, "byOther" | "savedBy">): s
 const LONG_TEXT = 110;
 /** Rules shown open; a longer list folds under its count. */
 const RULES_SHOWN = 5;
+
+/** owner-approvals strips "mcp:" from tool, but legacyRuleId retains the
+ * exact key. Never infer the prefix just because a future tool contains __. */
+function LegacyPermission({ rule }: { rule: OwnerRuleRow }) {
+  const labelFor = usePermissionLabel();
+  let entry = rule.tool;
+  if (rule.id.startsWith("legacy_")) {
+    try {
+      const encoded = rule.id.slice(7).replace(/-/g, "+").replace(/_/g, "/");
+      const decoded = new TextDecoder().decode(Uint8Array.from(atob(encoded), char => char.charCodeAt(0)));
+      if (decoded === `${rule.botId}\nmcp:${rule.tool}`) entry = "mcp:" + rule.tool;
+    } catch { /* Keep the supplied tool when the id format changes. */ }
+  }
+  return <PermissionDetails entry={entry} label={labelFor(entry)} />;
+}
 
 function RuleText({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
@@ -206,7 +222,7 @@ export function OwnerPermissionsCard({ bot, leading }: { bot: Pick<Bot, "id" | "
                     ) : (
                       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
                         <div className="min-w-0 max-sm:col-span-full">
-                          <RuleText text={rule.description} />
+                          {rule.legacy ? <LegacyPermission rule={rule} /> : <RuleText text={rule.description} />}
                           <div className={cn("mt-0.5 flex flex-wrap gap-1.5", plain ? "text-[12px] leading-4 text-ink-secondary" : "text-[12px] text-ink-tertiary")}>
                             {rule.botId === null && <span>{t("botPanel.rules.allBots")}</span>}
                             {rule.destructive && <span className="text-warning">{t(KIND_LABEL[rule.destructive])}</span>}

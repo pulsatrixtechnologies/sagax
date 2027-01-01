@@ -435,6 +435,14 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "copy", labelKey: "settings.account.copyEmail", fixed: false, hideable: true },
     ],
   },
+  permissionRow: {
+    id: "permissionRow",
+    labelKey: "botPanel.access.always",
+    components: [
+      { id: "description", labelKey: "botPanel.access.always", fixed: false, hideable: true },
+      { id: "key", labelKey: "botAccess.permission.fullKey", fixed: false, hideable: true },
+    ],
+  },
   appConnections: {
     id: "appConnections",
     labelKey: "connectApps.title",

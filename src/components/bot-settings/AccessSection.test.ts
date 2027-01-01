@@ -1,3 +1,4 @@
+import { loadLocale, setLocale } from "@/lib/i18n";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,7 +32,7 @@ vi.mock("../DesktopCapabilities", () => ({
   useDesktopCapabilities: () => ({ capabilities: { host: { homeDir: undefined } } }),
 }));
 
-const { AccessSection, WorkingFolder } = await import("./AccessSection");
+const { AccessSection, WorkingFolder, AlwaysAllowedCard } = await import("./AccessSection");
 const { SettingsSurfaceProvider } = await import("../SettingsPrimitives");
 
 // WorkingFolder (moved into this file) reads window.ogb?.pickFolder directly
@@ -236,5 +237,35 @@ describe("AccessSection on the profile page (plain surface)", () => {
     fixture.servers = [{ name: "notes", enabled: true }];
     const markup = renderPlain(makeBot({ mcpServers: ["notes"] }));
     expect(markup.match(/Manage in Connections/g)).toHaveLength(1);
+  });
+});
+
+describe("lasting bot permissions", () => {
+  const keys = [
+    "mcp:notes__read_notes", "mcp:mail:send_message", "native:read_file",
+    "provider-tool:office:docs:list_items__v2:0123456789abcdef", "ArtifactData",
+    "ask_bot:Demo", "delegate_bot:Demo", "post_to_room:Studio", "message_person:Ada", "use_computer:Desk", "use_computer:host:Desk",
+    ...["payment", "send", "delete", "step"].map(kind => `my_chrome:${kind}:https://example.org:8443`),
+  ];
+  const renderGrants = (alwaysAllow: string[]) => renderToStaticMarkup(createElement(FixtureStore, null,
+    createElement(AlwaysAllowedCard, { bot: makeBot({ alwaysAllow }), patch: vi.fn() })));
+  afterEach(() => { setLocale("en"); });
+
+  it.each(["en", "fr"])("describes every writer and keeps the exact key on demand in %s", async lang => {
+    await loadLocale(lang);
+    for (const key of keys) {
+      const html = renderGrants([key]);
+      expect(html, key).toContain(`>${key}</code>`);
+      const visible = html.replace(/<details.*?<\/details>/gs, "").replace(/<[^>]+>/g, "");
+      if (key === "ArtifactData") expect(visible).toMatch(/(Write to|Écrire dans).*ArtifactData.*routines/i);
+      else expect(visible, key).not.toContain(key);
+      expect(visible, key).not.toMatch(/unknown|inconnue/i);
+      if (key.startsWith("my_chrome:")) expect(visible).toContain("https://example.org:8443");
+      if (key.startsWith("provider-tool:")) expect(visible).toMatch(/Office.*config|config.*Office/i);
+      if (key.startsWith("mcp:")) expect(visible).toMatch(lang === "fr" ? /tous les paramètres/i : /any inputs/i);
+    }
+    const future = renderGrants(["future:example"]).replace(/<details.*?<\/details>/gs, "");
+    expect(future).toContain("future:example");
+    expect(future).toMatch(lang === "fr" ? /inconnue/i : /unknown/i);
   });
 });

@@ -275,6 +275,7 @@ describe("Handoffs", () => {
     handoffs.unread.begin("t", "claim", "gemini", ["a"]);
     handoffs.unread.dispatching("t", "claim");
     handoffs.unread.bindTurn("t", "claim", "turn");
+    handoffs.cutByServer("t");
     handoffs.onEvent({ type: "turn.completed", threadId: "t", turnId: "turn", providerInstanceId: "gemini", ok: true, stopReason } as never);
     expect([...handoffs.unread.of("t").keys()]).toEqual(left);
   });

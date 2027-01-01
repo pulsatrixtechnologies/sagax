@@ -33,9 +33,19 @@ describe("UnreadWords", () => {
     words.begin("t", "c1", "grok", ["a"]);
     words.dispatching("t", "c1");
     words.bindTurn("t", "c1", "turn1");
+    words.cutByServer("t");
     words.onEvent(event("turn.completed", "turn1", { ok: false }), false);
     expect(unread(words)).toEqual({ a: true });
     expect(renderUnseen([{ id: "a", role: "user", text: "make it UTF-8", cut: true }]).block).toContain("you may already have it");
+  });
+
+  it("offers nothing of a turn its engine failed by itself: the session owns what it was sent", () => {
+    const words = new UnreadWords();
+    words.begin("t", "c1", "grok", ["a"]);
+    words.dispatching("t", "c1");
+    words.bindTurn("t", "c1", "turn1");
+    words.onEvent(event("turn.completed", "turn1", { ok: false, stopReason: "error" }), false);
+    expect(unread(words)).toEqual({});
   });
 
   it("withdraws everything unread when the person stops, even before the turn carries it", () => {
@@ -59,6 +69,7 @@ describe("UnreadWords", () => {
     words.abandon("t", "c1");
     words.dispatching("t", "c2");
     words.bindTurn("t", "c2", "turn2");
+    words.cutByServer("t");
     words.onEvent(event("content.delta", "turn1"), true);
     words.onEvent(event("content.delta", "turn2", { providerInstanceId: "pi" }), true);
     words.onEvent(event("turn.completed", "turn2", { ok: false }), false);
@@ -75,6 +86,7 @@ describe("UnreadWords", () => {
     expect(unread(words)).toEqual({});
     words.begin("t", "c2", "grok", ["b"]);
     words.dispatching("t", "c2");
+    words.cutByServer("t");
     words.withhold("t")("turn2");
     words.onEvent(event("turn.completed", "turn2", { ok: false }), false);
     expect(unread(words)).toEqual({ b: true });

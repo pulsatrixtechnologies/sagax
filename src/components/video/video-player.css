@@ -887,11 +887,13 @@ button.vpc-live {
   display: none;
 }
 
-/* While the person customizes, every tool of the bar is there to move or hide. */
-.vpc-controls:has(.ui-movable) {
+/* While the person customizes, every tool of the bar is there to move or hide.
+   Read from the mode's mark on the page, never with :has(): the browser asked
+   every player again at each change of a scrolled conversation (#10747). */
+[data-ui-customize="1"] .vpc-controls {
   flex-wrap: wrap;
 }
-.vpc-stage:has(.vpc-controls .ui-movable) .vpc-play {
+[data-ui-customize="1"] .vpc-stage .vpc-play {
   display: none;
 }
 
@@ -951,7 +953,7 @@ button.vpc-live {
   .vpc-card .vpc-menu-wrap {
     position: static;
   }
-  .vpc-card .vpc-controls:not(:has(.ui-movable)) .vpc-optional,
+  html:not([data-ui-customize="1"]) .vpc-card .vpc-optional,
   .vpc-card .vpc-volume {
     display: none;
   }
@@ -978,7 +980,7 @@ button.vpc-live {
   .vpc-card .vpc-stage {
     min-height: 200px;
   }
-  .vpc-card .vpc-stage:has(.vpc-controls .ui-movable) {
+  [data-ui-customize="1"] .vpc-card .vpc-stage {
     min-height: 260px;
   }
   .vpc-card .vpc-play {

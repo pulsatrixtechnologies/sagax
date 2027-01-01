@@ -347,7 +347,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           data-overflow-left={scroll.edges.left ? "" : undefined}
           data-overflow-right={scroll.edges.right ? "" : undefined}
           onScroll={scroll.onScroll}
-          className={cn("overflow-auto overscroll-x-contain", large ? "max-h-[calc(94dvh-10rem)]" : long ? "max-h-[min(70vh,34rem)]" : undefined)}
+          className={cn("overflow-auto overscroll-x-contain", large ? "max-h-[calc(94dvh/var(--page-zoom,1)-10rem)]" : long ? "max-h-[min(70vh,34rem)]" : undefined)}
           tabIndex={0}
           role="region"
           aria-label={caption ?? regionName(headerText) ?? t("rich.table.region")}
@@ -504,7 +504,7 @@ export function TableDialog({ title, onClose, children, returnFocus }: { title: 
   return createPortal(
     <dialog ref={ref} aria-labelledby={id} onCancel={onClose} onClose={onClose}
       onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}
-      className="m-auto flex max-h-[94dvh] w-[min(96vw,1400px)] max-w-none flex-col overflow-hidden rounded-2xl border border-hairline bg-panel p-0 text-ink shadow-2xl backdrop:bg-black/55">
+      className="m-auto flex max-h-[calc(94dvh/var(--page-zoom,1))] w-[min(96vw/var(--page-zoom,1),1400px)] max-w-none flex-col overflow-hidden rounded-2xl border border-hairline bg-panel p-0 text-ink shadow-2xl backdrop:bg-black/55">
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline/40 px-4 py-3">
         <h2 id={id} className="min-w-0 truncate text-sm font-medium">{title}</h2>
         <button type="button" autoFocus onClick={onClose} className="table-action" aria-label={t("table.close")}><X size={16} /></button>
@@ -611,7 +611,7 @@ function TableViewport({ columns, rows, order, name, wrap, large, sort, onSort, 
   const after = virtual && items.length ? Math.max(0, virtualizer.getTotalSize() - items.at(-1)!.end + headingHeight) : 0;
   const alignment = (column: TableColumn, index: number) => column.align ?? (numeric[index] || direction === "rtl" ? "right" : "left");
   return <div ref={scroll} tabIndex={0} role="region" aria-label={name} className="overflow-auto overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
-    style={{ maxHeight: large ? "65dvh" : virtual || !wrap ? 400 : undefined }} data-fit={fit || undefined}>
+    style={{ maxHeight: large ? "calc(65dvh / var(--page-zoom, 1))" : virtual || !wrap ? 400 : undefined }} data-fit={fit || undefined}>
     <table dir={direction} aria-label={name} aria-rowcount={order.length + 1} className={`w-full ${fit ? "table-auto" : "table-fixed"} border-separate border-spacing-0 text-[13px]`} style={fit ? undefined : { minWidth: widths.reduce((a, b) => a + b, 0) }}>
       {!fit && <colgroup>{widths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>}
       <thead ref={heading} hidden={headless} className="sticky top-0 z-10 bg-raised"><tr aria-rowindex={1}>

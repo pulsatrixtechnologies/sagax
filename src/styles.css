@@ -6829,9 +6829,10 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 /* Text size: the whole interface scales, so fixed pixel sizes follow. The
    desktop app zooms the window itself (data-zoom-native); this is the
-   browser's fallback. */
-:root[data-text-size="large"]:not([data-zoom-native]) { zoom: 1.1; }
-:root[data-text-size="xlarge"]:not([data-zoom-native]) { zoom: 1.25; }
+   browser's fallback. It also multiplies window units (vw, dvh): what must
+   fit the window divides them by --page-zoom (#11527). */
+:root[data-text-size="large"]:not([data-zoom-native]) { zoom: 1.1; --page-zoom: 1.1; }
+:root[data-text-size="xlarge"]:not([data-zoom-native]) { zoom: 1.25; --page-zoom: 1.25; }
 
 /* A message's time is painted, not a text node. A right-to-left drag on
    one's own message reaches the bar that sits before the bubble, and

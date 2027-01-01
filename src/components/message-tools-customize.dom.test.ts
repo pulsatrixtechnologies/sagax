@@ -80,7 +80,7 @@ it("keeps a tool hidden from the player out of its menu too", async () => {
     showcaseState: { menuOpen: true },
   });
   await show(player);
-  expect(labels(".vpc-controls > [data-ui-movable] > .vpc-icon")).toContain("Open in new tab");
+  expect(labels(".vpc-controls > .vpc-icon[data-ui-movable]")).toContain("Open in new tab");
   expect(labels(".vpc-menu-narrow button")).toContain("Open in new tab");
   await act(async () => setUiLayout(hideInZone(hideInZone(defaultUiLayout(), "videoTools", "popout"), "videoTools", "expand")));
   expect(labels(".vpc-controls button")).not.toContain("Open in new tab");

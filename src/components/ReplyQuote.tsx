@@ -33,7 +33,7 @@ export function ReplyQuote({
     <>
       <MessageSquareQuote size={compact ? 14 : 15} strokeWidth={1.5} aria-hidden="true" className="shrink-0 rtl:-scale-x-100" />
       <span className="sr-only">{t("chat.reply.replyingTo", { name })}: </span>
-      <span aria-hidden="true" className="shrink-0 font-medium text-ink">{name}</span>
+      <span aria-hidden="true" className="max-w-[45%] truncate font-medium text-ink">{name}</span>
       <span dir="auto" className="min-w-0 flex-1 truncate">{replySnippet(peerLine(message)?.body ?? message.text ?? "")}</span>
     </>
   );

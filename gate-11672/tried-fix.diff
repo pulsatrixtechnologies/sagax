@@ -1,0 +1,35 @@
+diff --git a/src/components/ModeMenu.tsx b/src/components/ModeMenu.tsx
+index 9208457b17d..e09232a9780 100644
+--- a/src/components/ModeMenu.tsx
++++ b/src/components/ModeMenu.tsx
+@@ -215,6 +215,16 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
+       )}
+       {tipFor && tipAt && typeof document !== "undefined" && createPortal(
+         <div id={tipId} role="tooltip" data-mode-tooltip={tipFor}
++          ref={(tip) => {
++            const row = rootRef.current?.querySelector<HTMLElement>(`[data-mode-row="${tipFor}"]`);
++            if (!tip || !row || tip.getBoundingClientRect().left >= 0) return;
++            // neither side has room: above the row, across the window
++            const zoom = pageZoom(tip);
++            tip.style.right = "auto";
++            tip.style.left = "8px";
++            tip.style.maxWidth = `${Math.min(TIP_WIDTH, window.innerWidth / zoom - 16)}px`;
++            tip.style.top = `${Math.max(8, row.getBoundingClientRect().top / zoom - tip.offsetHeight - TIP_GAP)}px`;
++          }}
+           style={{ ...(tipAt.side === "right" ? { left: tipAt.x } : { right: tipAt.x }), top: tipAt.top, maxWidth: TIP_WIDTH }}
+           className={cn("pointer-events-none fixed w-max px-3 py-1.5 text-[13px] leading-5 text-ink", POPOVER_LAYER, MENU_BOX, "popover-surface")}>
+           {resolutions?.[tipFor]?.held
+diff --git a/src/components/bot-settings/PermissionDetails.tsx b/src/components/bot-settings/PermissionDetails.tsx
+index e0cf34608d1..61dc5d9b4d9 100644
+--- a/src/components/bot-settings/PermissionDetails.tsx
++++ b/src/components/bot-settings/PermissionDetails.tsx
+@@ -119,6 +119,9 @@ export function usePermissionLabel(entries: readonly string[]) {
+         // person's computer always names its owner, so no label depends on
+         // which other rules are in the list.
+         if (!id.startsWith(ownDesktop)) {
++          const person = people.get(id.slice(0, id.indexOf("/")).toLowerCase());
++          const owner = person && quoted(personLabel(person.name, person.login));
++          if (owner && ![...people.values()].some(p => p !== person && quoted(personLabel(p.name, p.login)) === owner)) return `${name} (${owner})`;
+           const ownerOf = (value: string) => value.slice(0, value.indexOf("/"));
+           const owners = entries.filter(entry => entry.startsWith("use_computer:") && entry.includes("/")).map(ownerOf);
+           return `${name} (${identifier(ownerOf(id), owners)})`;

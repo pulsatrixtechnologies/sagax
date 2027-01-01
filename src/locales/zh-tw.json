@@ -3635,5 +3635,6 @@
   "appConnections.calendarHint": "現在就能連結行事曆。機器人將在後續版本中支援讀取行事曆。",
   "appConnections.calendarInfo": "在這裡連結行事曆。機器人將在後續版本中支援讀取行事曆。",
   "appConnections.calendarActive": "行事曆已連結。機器人將在後續版本中支援讀取行事曆。",
-  "approval.departments.full": "部門偏好設定已達上限"
+  "approval.departments.full": "部門偏好設定已達上限",
+  "chat.turnCause.retiredFreeModel": "OpenCode 已不再提供此免費模型。請為這個機器人選擇模型。"
 }

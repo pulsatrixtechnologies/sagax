@@ -153,6 +153,15 @@ struct AccountSettingsView: View {
             case .deleted:
                 closeSheet?()
                 session.forgetConnection(id: connection.id)
+            case .cleanupPending:
+                notice = Notice(
+                    title: "Account deleted",
+                    message: String(localized: "Your account is deleted in Perspicax. Deleting your data here did not finish; it finishes automatically within a few minutes."),
+                    afterwards: {
+                        closeSheet?()
+                        session.forgetConnection(id: connection.id)
+                    }
+                )
             case .personalServer:
                 // A personal computer has no account: forget it and erase
                 // what this phone keeps for it.

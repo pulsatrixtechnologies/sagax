@@ -23,6 +23,7 @@ public extension CompanionClient {
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             let body = try? JSONDecoder().decode(APIErrorWithCode.self, from: data)
             switch (http.statusCode, body?.code) {
+            case (500, "account_deletion_pending"): return .cleanupPending
             case (400, "personal_server"): return .personalServer
             case (501, _), (_, "perspicax_deletion_unavailable"): return .unavailable(body?.error)
             case (409, "reauth_required"): return .reauthRequired(body?.error)

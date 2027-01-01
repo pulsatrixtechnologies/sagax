@@ -590,10 +590,10 @@ export interface WireBot extends WireBotDesk, BotWorkRules {
    * (server/org/org-full-access.ts). Later grants by that person skip it. */
   fullAccessConsent?: { principalId: string; at: number };
   approvalMode?: ApprovalMode;
-  /** 2026-10-28 (one source of truth): the bot's own approval level as its
-   * owner chose it in Permissions, never a conversation's. `approvalMode`
-   * above may carry the open conversation's level. Server-derived. */
+  /** The owner's bot setting. The server may project a conversation's
+   * level into approvalMode above. */
   approvalSetting?: ApprovalMode;
+  antigravityAuto?: "offered" | "selected";
   /** The level the open conversation (`threadId`) really runs at, as the
    * server judges its turns, with why, only when it is not
    * `approvalSetting`. Absent: the conversation runs the bot's setting. */

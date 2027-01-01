@@ -9,15 +9,16 @@
 // its engine, its slot and what it is (personal or team), nothing else.
 
 /** Who brings a connector. */
-export type ConnectorProvider = "claude-ai" | "grok-com" | "chatgpt-apps";
+export type ConnectorProvider = "claude-ai" | "grok-com" | "chatgpt-apps" | "icloud";
 export const CONNECTOR_PROVIDERS: readonly ConnectorProvider[] = ["claude-ai", "grok-com", "chatgpt-apps"];
 
 /** The engine whose sign-in carries a provider's connectors. */
-export type ConnectorAccountDriver = "claudeAgent" | "grokAgent" | "codex";
+export type ConnectorAccountDriver = "claudeAgent" | "grokAgent" | "codex" | "icloud";
 export const PROVIDER_DRIVER: Readonly<Record<ConnectorProvider, ConnectorAccountDriver>> = {
   "claude-ai": "claudeAgent",
   "grok-com": "grokAgent",
   "chatgpt-apps": "codex",
+  icloud: "icloud",
 };
 
 /** Which of the person's sign-ins on that engine (Grok keeps two). */

@@ -22,3 +22,5 @@ export function engineSignInKey(text: string): typeof keys[keyof typeof keys] | 
   const words = text.trim();
   return Object.values(keys).find((key) => en[key] === words);
 }
+
+export const MINIMAX_UPDATE_REQUIRED = en["engineSetup.minimax.update"];

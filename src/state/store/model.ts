@@ -487,7 +487,7 @@ export interface TaskUsage {
   context?: import("../../../shared/wire").TaskUsage["context"];
 }
 
-export interface Bot extends Pick<import("../../../shared/wire").WireBot, "researchUnavailable"> {
+export interface Bot extends Pick<import("../../../shared/wire").WireBot, "researchUnavailable" | "antigravityAuto"> {
   /** A bot the viewer knows only from a room it is in (groupMemberBots):
    * its name and look, nothing else; it cannot be opened. */
   publicProfile?: true;

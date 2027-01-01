@@ -1,3 +1,4 @@
+import { antigravityField } from "../approvals/antigravity-auto.ts";
 import { approvalModeFor, type AppliedApprovalLevel, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { instructionsLead } from "../../shared/instructions-lead.ts";
 import { liveCardKind } from "../../shared/live-approval.ts";
@@ -40,7 +41,7 @@ export const HELD_ACTIVITY = { busy: true, activity: "working" } as const;
 
 function wireApprovalFields(bot: BotRecord, pending = false) {
   const approvalMode = pending ? "ask" : approvalModeFor({ ...bot, approvalGrant: undefined });
-  return { approvalMode, autoApprove: approvalMode === "auto" };
+  return { approvalMode, autoApprove: approvalMode === "auto", ...antigravityField(bot) };
 }
 
 export function createBotWireViews({
@@ -103,7 +104,7 @@ export function createBotWireViews({
 
   /** A bot's public view omits provider session bookkeeping. */
   const wireBot = (bot: BotRecord): WireBot => {
-    const { resumeCursors: _resumeCursors, tasks: allTasks, approvalModeFallback: _approvalModeFallback, approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, perspicax: _perspicax, perspicaxActAs: _perspicaxActAs, assignedSkills: _assignedSkills, temporary: _temporary, createdByBot: _createdByBot, remoteCwd, ...stored } = bot;
+    const { resumeCursors: _resumeCursors, tasks: allTasks, approvalModeFallback: _approvalModeFallback, antigravityAutoGrant: _grant, antigravityAuto: _offer, approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, perspicax: _perspicax, perspicaxActAs: _perspicaxActAs, assignedSkills: _assignedSkills, temporary: _temporary, createdByBot: _createdByBot, remoteCwd, ...stored } = bot;
     const rest = { ...stored, ...shownFolder(remoteCwd) };
     const tasks = allTasks ? listedTasks(bot.threadId, allTasks) : undefined;
     // The aggregate only: a record projected onto one thread already carries
@@ -183,7 +184,7 @@ export function createBotWireViews({
   /** The correlated private response carries the requested value so Electron
    * can validate it before sending the confirmation that makes it effective. */
   const wireTrustedApprovalBot = (bot: NonNullable<ReturnType<typeof store.bot>>) => {
-    const { resumeCursors: _resumeCursors, tasks: allTasks, approvalModeFallback: _approvalModeFallback, approvalGrant: _approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, perspicax: _perspicax, assignedSkills: _assignedSkills, temporary: _temporary, createdByBot: _createdByBot, remoteCwd, ...stored } = bot;
+    const { resumeCursors: _resumeCursors, tasks: allTasks, approvalModeFallback: _approvalModeFallback, antigravityAutoGrant: _grant, antigravityAuto: _offer, approvalGrant: _approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, perspicax: _perspicax, assignedSkills: _assignedSkills, temporary: _temporary, createdByBot: _createdByBot, remoteCwd, ...stored } = bot;
     const rest = { ...stored, ...shownFolder(remoteCwd) };
     const tasks = allTasks ? listedTasks(bot.threadId, allTasks) : undefined;
     const coordinated = threadsWithActiveCoordination();

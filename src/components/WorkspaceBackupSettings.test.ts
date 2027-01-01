@@ -27,7 +27,7 @@ function nodes(value: ReactNode): Node[] {
   // A settings row (DescribedRow) carries what it opens in `below`, and a
   // group its heading's extras in `accessory`: walk them too.
   const extra = node.props as { below?: ReactNode; accessory?: ReactNode };
-  return [node, ...Children.toArray(node.props.children).flatMap(nodes), ...nodes(extra.below), ...nodes(extra.accessory)];
+  return [node, ...Children.toArray(node.props.children).flatMap(nodes), ...Object.values((node.props as { items?: Record<string, ReactNode> }).items ?? {}).flatMap(nodes), ...nodes(extra.below), ...nodes(extra.accessory)];
 }
 function render(recovery: boolean | "restart" | "server" = false) {
   fixture.index = 0; fixture.effects = [];
@@ -97,17 +97,19 @@ describe("Settings full backups", () => {
     for (const text of ["Validated backup", "0.1.71", "Bots", "Threads", "Messages", "Fixture warning", "External CLI sign-ins"]) expect(preview).toContain(text);
   });
 
-  it("names the essentials scope only at restore, and limits replacement to the included data", () => {
-    // No setting offers it yet: the export form does not speak of it.
-    openForm("export");
-    expect(render().html).not.toContain("virtual desktop files");
+  it("names the essentials scope at restore, and limits replacement to the included data", () => {
     openForm("import");
     fixture.values[9] = { id: summary.id, summary: { ...summary, scope: "essentials", warnings: [ESSENTIALS_WARNING] } };
     const html = render().html;
+    expect(html).toContain("Backups");
+    expect(html.match(/Restore a backup/g)).toHaveLength(1);
+    expect(html).toContain("Replaces only the data in this backup.");
     expect(html).toContain("Essentials backups omit");
     expect(html).toContain("Only the included data");
     expect(html).not.toMatch(/replaces everything|full backup/i);
     fixture.values[9] = { id: summary.id, summary };
+    expect(render().html).toContain("Full backup");
+    expect(render().html).toContain("Replaces everything here, once the file is checked.");
     expect(render().html).toContain("This replaces everything");
   });
 
@@ -159,11 +161,19 @@ describe("Settings full backups", () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it("exports encrypted state by POST and downloads without putting the password in a URL or storage", async () => {
+  it.each([false, true])("exports encrypted state by POST and downloads without putting the password in a URL or storage (essentials %s)", async (essentials) => {
     await ready();
     storage.set("omb-drafts", "private draft"); storage.set("auth-token", "not exported"); storage.set("omb-webhook-credentials", "not exported either");
     openForm("export");
     let view = render();
+    expect(view.html).toContain("Essentials only");
+    expect(view.html).toContain("Export full backup");
+    if (essentials) {
+      view.nodes.find(node => (node.props as Record<string, unknown>)["aria-label"] === "Essentials only")!.props.onClick!();
+      view = render();
+      expect(view.html).toContain("Export essentials");
+      expect(view.html).not.toContain("Export full backup");
+    }
     const passwords = view.nodes.filter((node) => node.type === "input" && node.props.type === "password");
     change(passwords[0], "correct horse battery"); change(passwords[1], "correct horse battery");
     view = render();
@@ -175,7 +185,7 @@ describe("Settings full backups", () => {
     expect(fixture.api).toHaveBeenCalledTimes(2); // one status, one export
     const [path, init] = fixture.api.mock.calls[1];
     expect(path).toMatch(/^\/api\/workspace-backup\/export-jobs\/[a-f0-9-]{36}$/);
-    expect(JSON.parse(init.body)).toEqual({ password: "correct horse battery", clientState: { "omb-drafts": "private draft" } });
+    expect(JSON.parse(init.body)).toEqual({ ...(essentials ? { scope: "essentials" } : {}), password: "correct horse battery", clientState: { "omb-drafts": "private draft" } });
     expect(link.href).toBe("/api/workspace-backup/download/download-id");
     expect(link.download).toBe("fixture.sagaxbackup");
     expect(link.click).toHaveBeenCalledOnce();

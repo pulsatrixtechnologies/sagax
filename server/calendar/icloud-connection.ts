@@ -4,13 +4,14 @@
 // entry of that person's sealed connections (server/people/person-connections.ts),
 // so connecting or revoking one never reads or writes anyone else's.
 //
-// The password goes to caldav.icloud.com only, over the pollers' guarded
+// The password goes to iCloud CalDAV hosts only, over the pollers' guarded
 // HTTPS. It is never in an answer, an error or a log line.
+import { randomUUID } from "node:crypto";
 import { PersonConnectionsError, type IcloudCalendarConnection, type PersonConnections } from "../people/person-connections.ts";
 import type { PollerHttp } from "../triggers/trigger-pollers.ts";
 
-const ICLOUD_CALDAV_URL = "https://caldav.icloud.com/";
-const WHO_AM_I = `<?xml version="1.0" encoding="utf-8"?><D:propfind xmlns:D="DAV:"><D:prop><D:current-user-principal/></D:prop></D:propfind>`;
+export const ICLOUD_CALDAV_URL = "https://caldav.icloud.com/";
+export const WHO_AM_I = `<?xml version="1.0" encoding="utf-8"?><D:propfind xmlns:D="DAV:"><D:prop><D:current-user-principal/></D:prop></D:propfind>`;
 /** The account's own address on the server: only a signed-in answer has one. */
 const ACCOUNT_HREF = /<(?:[\w-]+:)?current-user-principal\b[^>]*>\s*<(?:[\w-]+:)?href\b[^>]*>\s*[^<\s]/i;
 
@@ -75,6 +76,30 @@ export class IcloudCalendars {
     } finally {
       if (this.connecting.get(principalId) === attempt) this.connecting.delete(principalId);
     }
+  }
+
+  async choices(principalId: string, connectedAt: number, discover: (current: () => IcloudCalendarConnection | undefined) => Promise<unknown>) {
+    const current = () => this.options.connections.icloudCalendar(principalId);
+    if (current()?.connectedAt !== connectedAt) throw new PersonConnectionsError("Connection changed.", "superseded", 409);
+    try {
+      return await discover(current);
+    } catch {
+      throw new PersonConnectionsError("Could not list iCloud calendars.", "icloud_unreachable", 502);
+    }
+  }
+
+  // Revoking a grant must work even when Apple is unreachable. The id is
+  // opaque: a read intersects it with a fresh listing, never a supplied URL.
+  allow(principalId: string, connectedAt: number, id: string, allowed: boolean) {
+    const saved = this.options.connections.icloudCalendar(principalId);
+    if (!saved || saved.connectedAt !== connectedAt) throw new PersonConnectionsError("Connection changed.", "superseded", 409);
+    const selected = new Set(saved.allowedCalendars);
+    if (allowed) selected.add(id);
+    else selected.delete(id);
+    this.options.connections.setIcloudCalendar(principalId, {
+      ...saved, allowedCalendars: [...selected], permissionVersion: randomUUID(),
+    });
+    return { id, allowed };
   }
 
   disconnect(principalId: string): IcloudCalendarStatus {

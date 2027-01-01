@@ -170,6 +170,8 @@ export const boxes = {
     link: [17, 324, 115, 32],
     refresh: [17, 90, 95, 32],
     calendarActive: [17, 90, 566, 40],
+    calendarStatus: [17, 138, 566, 44],
+    calendarList: [17, 190, 566, 88],
     manage: [17, 144, 130, 32],
     disconnect: [455, 144, 128, 32],
     groupActive: [17, 90, 566, 40],
@@ -226,6 +228,7 @@ export const boxes = {
     streaks: [1, 275.5, 854, 39], mastery: [1, 314.5, 854, 39], tiers: [1, 353.5, 854, 39], secrets: [1, 392.5, 854, 38],
   },
   usageBreakdown: { segments: [303, 14, 299, 24], figures: [14, 86, 588, 58] },
+  backupOptions: { scope: [0, 0, 640, 72], password: [0, 72, 640, 72] },
   reviewChoices: {
     reviewMode: [0, 0, 640, 279], exceptions: [0, 291, 640, 278],
   },

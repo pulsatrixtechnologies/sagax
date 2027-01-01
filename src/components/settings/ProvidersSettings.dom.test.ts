@@ -1908,3 +1908,49 @@ describe("Context size on a provider's page (#4417)", () => {
     expect(host.querySelector("[data-provider-context-size]")).toBeNull();
   });
 });
+
+it("offers a separate MiniMax account and reflects only its own connected state", async () => {
+  const account = (id: string, authenticated: boolean) => instance(id, "minimaxCodeAgent", id, {
+    access: "subscription", authentication: { method: "device-code", signOut: false },
+    snapshot: { state: "available", authenticated },
+  });
+  fixture.instances = [account("personal", true), account("studio", false)];
+  await page("minimaxcode");
+  const line = (id: string) => host.querySelector('[data-provider-line="account:' + id + '"]');
+  expect(line("personal")?.textContent).toContain("Connected");
+  expect(line("studio")?.textContent).not.toContain("Connected");
+  expect(line("studio")?.querySelector("[data-provider-remove]")?.getAttribute("title")).toContain("on disk");
+  expect(host.querySelector("[data-provider-add-account]")?.textContent).toContain("Add MiniMax account");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const base = "/api/instances/studio/auth";
+    fixture.answer = (path) => {
+      if (path === base + "/start") return { auth: {
+        phase: "waiting", flowId: "demo", expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        authorizationUrl: "https://account.minimax.io/oauth2/device/authorize?user_code=DEMO1234", userCode: "DEMO1234",
+      } };
+      if (path !== base + "/status?flowId=demo") return undefined;
+      fixture.instances = [account("personal", true), account("studio", true)];
+      return { auth: { phase: "succeeded", flowId: "demo", authorizationUrl: null, expiresAt: null } };
+    };
+    await click(line("studio")!.querySelector('[data-provider-action="signIn"]'));
+    expect(!!line("studio")?.querySelector("[data-sign-in-open]")).toBe(true);
+    expect(line("studio")?.querySelector("[data-sign-in-state]")?.parentElement?.classList.contains("flex-wrap")).toBe(true);
+    expect(!!line("personal")?.querySelector("[data-sign-in-open]")).toBe(false);
+    await act(async () => { vi.advanceTimersByTime(2000); });
+    await page("minimaxcode");
+    expect(line("studio")?.textContent).toContain("Connected");
+    expect(line("personal")?.textContent).toContain("Connected");
+    expect(!!host.querySelector("[data-sign-in-code]")).toBe(false);
+  } finally { vi.useRealTimers(); }
+});
+
+it("omits MiniMax account creation in an organization", async () => {
+  fixture.org = ORG;
+  fixture.instances = [instance("studio", "minimaxCodeAgent", "Studio", {
+    access: "subscription", authentication: { method: "device-code", signOut: true },
+    snapshot: { state: "available", authenticated: true },
+  })];
+  await page("minimaxcode");
+  expect(host.textContent).not.toContain("Add MiniMax account");
+});

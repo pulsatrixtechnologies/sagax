@@ -1731,6 +1731,7 @@ import { ConnectorRegistry } from "./connectors/registry.ts";
 import { claudeAiProvider } from "./connectors/providers/claude-ai.ts";
 import { grokComProvider } from "./connectors/providers/grok-com.ts";
 import { chatgptAppsProvider } from "./connectors/providers/chatgpt-apps.ts";
+import { icloudHost } from "./connectors/hosts/icloud-host.ts";
 import { createConnectorHub, retireConnectorHosts } from "./connectors/hub.ts";
 import { testConnectorHostFromEnv } from "./connectors/hosts/test-host.ts";
 import { createGrokConnectorHost } from "./connectors/hosts/grok-host.ts";
@@ -2341,7 +2342,7 @@ import { createMemberHostToolPlace } from "./index-leaves/memberHostToolPlace.ts
 import { createMayRunRoutineNow } from "./index-leaves/mayRunRoutineNow.ts";
 import { createJoinPrewarm } from "./index-leaves/joinPrewarm.ts";
 import { createInboxDestination } from "./index-leaves/inboxDestination.ts";
-import { createDestinationTurnOrigin } from "./index-leaves/destinationTurnOrigin.ts";
+import { createDestinationTurnOrigin } from "./index-leaves/destinationTurnOrigin.ts"; import { createIcloudForTurn } from "./index-leaves/icloudForTurn.ts";
 import { createDefaultTurnPayerFor } from "./index-leaves/defaultTurnPayerFor.ts";
 import { createDashFreeReply } from "./index-leaves/dashFreeReply.ts";
 import { createConnectorThread } from "./index-leaves/connectorThread.ts";
@@ -7557,7 +7558,7 @@ bindLeafHost({
   get orgSettings() { return orgSettings; },
   get roomSectionAccess() { return roomSectionAccess; },
   get authzViewerFromId() { return authzViewerFromId; },
-  get groupVisible() { return groupVisible; },
+  get groupVisible() { return groupVisible; }, get routineRunRoom() { return routineRunRoom; }, get icloudForTurn() { return icloudForTurn; }, get roomTurnWork() { return roomTurnWork; },
   get mayPlaceRoomIn() { return mayPlaceRoomIn; },
   get roomSectionMoveRefusal() { return roomSectionMoveRefusal; },
   get resolveManagedNameFor() { return resolveManagedNameFor; },
@@ -8577,7 +8578,7 @@ const ownEnvironmentRequest = createOwnEnvironmentRequest(getLeafHost);
 const ownDestinationRequest = createOwnDestinationRequest(getLeafHost);
 const destinationOfCall = createDestinationOfCall(getLeafHost);
 const ownComputerChoiceRequest = createOwnComputerChoiceRequest(getLeafHost);
-const destinationTurnOrigin = createDestinationTurnOrigin(getLeafHost);
+const destinationTurnOrigin = createDestinationTurnOrigin(getLeafHost), icloudForTurn = createIcloudForTurn(getLeafHost);
 const ownAttachmentRoots = createOwnAttachmentRoots(getLeafHost);
 const speakerOwnWordsTurn = createSpeakerOwnWordsTurn(getLeafHost);
 const ownEnvironmentOrigin = createOwnEnvironmentOrigin(getLeafHost);
@@ -19359,7 +19360,7 @@ const INTERNAL_ROUTES = buildINTERNAL_ROUTES({
   cloudGuestDriven, codeChangeScopeForTurn, commandVariablesFor, computerCallGate, computerControl,
   computerPreviewSurface, computerSelectionMoves, computerSelectionTurns, confidentialPerspicaxRefusal,
   confinedSecretUses, confinedWrites, confirmHeldCard, connectorCallRan, connectorSetupContext,
-  connectorSetupSpeaker, connectorSetupStore, connectorThread, connectorsTurnPrincipal, consoleEngineAllowed,
+  connectorSetupSpeaker, connectorSetupStore, connectorThread, connectorsTurnPrincipal, consoleEngineAllowed, icloudForTurn,
   consoleMemoryMirror, conversationPeople, coordinationRequestId, coordinator, createChannel, credentialVault,
   currentBrowserSession, customRules, customSecretVault, defaultSelection, delegateOnRuntime, delegationWatch,
   desktopBridges, directRequestOwners, effectiveBotOwner, effectiveBrowserProfile, engineDisplayName,
@@ -23155,11 +23156,10 @@ const connectorRegistry = new ConnectorRegistry({
     }),
   ],
 });
-/** #3348 (L5): the hosts that run call_connector, one per provider. The
- * Grok host (#3350, L7), the Claude host (#3352, L9) and the Codex host
- * (#3353, L10) each run one approved call on the person's own sign-in of
- * that provider. */
+/** Each host runs an approved call with the person's own sign-in (#3348).
+ * iCloud reads only the calendars that person selected. */
 const connectorHub = createConnectorHub([
+  icloudHost(personConnections, person => readerTimeZone(person)),
   ...(testConnectorHost ? [testConnectorHost.host] : []),
   createGrokConnectorHost({
     launch: (principalId, account) => {
@@ -25590,7 +25590,7 @@ registerBotAvatarGenerateRoutesGroup({
   forgetTemporaryBrowser, guardedRequestSnapshot, handoffs, hostedModels, interruptAllDirectThreads,
   interruptDirectThread, isAgentConversation, isApprovalMode, isProactiveMode, isTeamMemorySharing,
   limitFailover, liveApprovalChange, localPrincipalId, lockedLookRefusal, maySetBotHost,
-  releaseMachineTurnsForBot, mcpServerNameError, memberAutoRefused, memberBotFieldRefusal,
+  releaseMachineTurnsForBot, mcpServerNameError, memberAutoRefused, memberBotFieldRefusal, inboxViewer,
   memberBotFieldViolation, workingFolder, memberOwnedInOrg, memberOwnsBot, memoryUpkeep, skillReview, myChrome,
   normalizeAllowedRecipients, normalizeOutboundPolicy, normalizeProactiveMode, parsePageTargetDefault,
   orgFullAccessRefusalFor, ownerChosenVisibility, ownerSettingsForbidden, parseBotProfilePatch,

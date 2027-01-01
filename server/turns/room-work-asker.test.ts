@@ -138,6 +138,10 @@ describe("a turn that goes on for an earlier one", () => {
     expect(roomTurnAsker(host, turn)).toEqual(unknown);
     // a personal server keeps its rule
     expect(roomTurnAsker(world({ solo: true, room: rows }).host, { ...turn, askedIn: "removed" }).speaker).toEqual(person("ben"));
+    // the person's own line there names nobody either: the turn keeps which it was
+    const own = { room: [line("mine", undefined, { provenance: "person" }), line("auto")], solo: true };
+    expect(roomTurnAsker(world(own).host, { ...turn, askedIn: "mine" })).toMatchObject({ speaker: { origin: "operator" }, work: { askedIn: "mine" } });
+    expect(roomTurnAsker(world(own).host, { ...turn, askedIn: "auto" })).toMatchObject({ speaker: { origin: "operator" }, work: { askedIn: "" } });
     expect(roomTurnAsker(world({ solo: true }).host, turn)).toEqual({ speaker: { origin: "operator" }, work: { askedIn: "" }, gone: false });
   });
 });

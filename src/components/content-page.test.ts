@@ -14,6 +14,13 @@ import {
   ROW_MENU_BUTTON, RowMenu, usePageActionButton,
 } from "./content-page";
 
+it("pairs the Projects primary action with the navy header inks, including hover", () => {
+  const css = readFileSync(join(__dirname, "../styles.css"), "utf8");
+  expect(css).toContain('[data-skin="pulsatrix-light"][data-interface-layout="grok"] [data-projects-new].ui-button-primary:enabled:hover');
+  const header = css.slice(css.indexOf('[data-skin="pulsatrix-light"] .content-topbar:where(')).split("\n}")[0]!;
+  expect(header).toMatch(/& \[data-projects-new\]\.ui-button-primary\s*\{[^}]*background: var\(--color-sidebar-ink\);[^}]*color: var\(--color-sidebar\);/);
+});
+
 describe("the content frame's phone margin", () => {
   const source = readFileSync(join(__dirname, "content-page.tsx"), "utf8");
 

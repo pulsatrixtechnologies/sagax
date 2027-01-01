@@ -2,6 +2,7 @@
 /** coordinatorValidate (#1388). Pure move from server/index.ts. */
 import { ROUTE_REFUSAL } from "../../shared/route-refusals.ts";
 import { personGone } from "../people/person-gone.ts";
+import { personalResultProblem } from "./icloudForTurn.ts";
 import { roomWorkAbandoned } from "../turns/room-work-asker.ts";
 export type Host = Record<string, any>;
 
@@ -22,6 +23,9 @@ function coordinatorValidate(node: HandoffView, parent?: HandoffView) {
   const host = getHost();
 
   if (askedByPersonGone(host, node)) return ROUTE_REFUSAL.sourceGone;
+  // The room may have gained a reader while a teammate read for its person.
+  const personal = personalResultProblem(host, node, parent);
+  if (personal) return personal;
   // A one-way notice that started belongs to its recipient (send_to_bot
   // moves ownership): a later change to the sender's peers or review does
   // not take it back. Its thread and bot must still exist.

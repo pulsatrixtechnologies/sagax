@@ -161,7 +161,7 @@ describe("activity detail modal", () => {
     // never a native dialog or the old Settings frame size
     expect(window + history).not.toContain("560px");
     expect(window + history).not.toContain("<dialog");
-    expect(window + history).not.toContain("h-[min(700px,calc(100dvh-96px))]");
+    expect(window + history).not.toContain("h-[min(700px,calc(var(--dialog-height)-96px))]");
   });
 
   it("puts the actions in the head, the summary at the left and the steps at the right when wide", () => {

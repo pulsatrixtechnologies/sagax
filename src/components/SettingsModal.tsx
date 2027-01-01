@@ -259,7 +259,7 @@ export function SettingsModal() {
           event.stopPropagation();
           setQuery("");
         }}
-        className={cn(SETTINGS_WINDOW_SURFACE, "flex h-[min(700px,calc(100dvh-96px))] w-[min(900px,calc(100vw-40px))] overflow-hidden outline-none transition-[opacity,scale] duration-base ease-out-quint starting:scale-98 starting:opacity-0 motion-reduce:transition-none")}
+        className={cn(SETTINGS_WINDOW_SURFACE, "flex h-[min(700px,calc(var(--dialog-height)-96px))] w-[min(900px,calc(var(--dialog-width)-40px))] overflow-hidden outline-none transition-[opacity,scale] duration-base ease-out-quint starting:scale-98 starting:opacity-0 motion-reduce:transition-none")}
       >
         <span id="app-settings-title" className="sr-only">{t("settings.title")}</span>
         {/* M-20261211-002: the reference's left column, its six pages and Invite teammates (D-20261211-005) */}

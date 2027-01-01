@@ -257,7 +257,9 @@ export function sessionMemoryHitFor(botId: string, hit: MemoryHit, audience?: Me
   if (terms.length && !line) return null;
   const plain = hit.snippet.replace(/\[([^[\]]+)\]/g, "$1").replace(/…/g, " ").replace(/\s+/g, " ").trim();
   const shown = visible.replace(/\s+/g, " ");
-  if (plain && shown.includes(plain.slice(0, 80))) return hit;
+  if (plain && shown.includes(audience.sources ? plain : plain.slice(0, 80))) return hit;
+  // others read it: a cut that is not in the text they may see says nothing
+  if (!line && audience.sources) return null;
   if (!line) return memoryReadersOf(hit.snippet) && !memoryMayShow(memoryReadersOf(hit.snippet), audience) ? null : hit;
   return { ...hit, snippet: line.replace(/\s+/g, " ").trim().slice(0, 400) };
 }
@@ -285,6 +287,7 @@ export function memoryPassages(botId: string, query: string, audience?: MemoryDe
     return [];
   }
   return hits
+    .flatMap((hit) => audience && audience.kind !== "person" && audience.sources ? sessionMemoryHitFor(botId, hit, audience) ?? [] : [hit])
     .filter((hit) => recalled(hit.file) && enoughMatches(query, hit.snippet) && passageMayShow(botId, hit, audience))
     .map((hit) => ({ source: "memory" as const, label: hit.file, at: hit.at, snippet: plain(hit.snippet) }));
 }

@@ -250,6 +250,10 @@ describe("AccessSection on the profile page (plain surface)", () => {
 const people = ["ada", "ada2"].map((login, i) => ({
   principalId: `pr_12345678-1234-4567-890a-00000000000${i}`, name: "Ada", login,
 }));
+vi.mock("@/lib/desktop-bridge", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/desktop-bridge")>(),
+  useDesktopBridgeStatus: () => ({ devices: [{ kind: "computer", key: "studio pc", name: "Studio PC" }] }),
+}));
 const hostId = "h_" + "a".repeat(32);
 vi.mock("@/lib/host-computers", async importOriginal => ({
   ...await importOriginal<typeof import("@/lib/host-computers")>(),
@@ -285,6 +289,22 @@ describe("lasting bot permissions", () => {
     const pair = ["1", "2"].map(end => peerAllowKey("message_person", "pr_abcdef01-1234-4567-890a-00000000000" + end));
     const labels = Array.from(renderGrants(pair).matchAll(/<bdi>(.*?)<\/bdi>/g), match => match[1]);
     expect(new Set(labels).size).toBe(2);
+  });
+
+  it("keeps the same desktop label when a similar grant is removed", () => {
+    const keys = ["alpha", "beta", "gamma"].map(end => peerAllowKey("use_computer", "local-owner/" + "x".repeat(48) + end));
+    const labels = (entries: string[]) => Array.from(renderGrants(entries).matchAll(/<bdi>(.*?)<\/bdi>/g), match => match[1]);
+    expect(labels(keys.slice(1))).toEqual(labels(keys).slice(1));
+    expect(labels(keys.slice(2))).toEqual(labels(keys).slice(2));
+  });
+
+  it("uses the registered spelling for the viewer's computer only", () => {
+    expect(visibleLabel("use_computer:local-owner/studio pc")).toContain("Studio PC");
+    expect(visibleLabel("use_computer:other/studio pc")).not.toContain("Studio PC");
+  });
+
+  it("pairs inner quotation marks without changing apostrophes", () => {
+    expect(visibleLabel('use_computer:local-owner/Ada’s "Lab"')).toContain("Ada’s ‘Lab’");
   });
 
   it("distinguishes desktops even with identical truncated names and different lengths", () => {

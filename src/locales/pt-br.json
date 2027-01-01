@@ -2926,7 +2926,6 @@
   "rich.email.title": "Rascunho de e-mail",
   "backup.waitingForWrites": "Aguardando o fim da gravação dos arquivos…",
   "backup.downloadDestination": "Procure {filename} nos seus downloads.",
-  "chat.turnCause.retiredFreeModel": "O OpenCode não oferece mais este modelo gratuito. Escolha um modelo para este bot.",
   "botAccess.permission.tool": "Executar {tool} em {service} com quaisquer parâmetros",
   "botAccess.permission.configured": "Via {provider} com a configuração salva",
   "botAccess.permission.artifact": "Gravar nos bancos de dados do ArtifactData mesmo em rotinas sem supervisão",

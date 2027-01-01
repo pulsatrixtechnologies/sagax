@@ -293,6 +293,8 @@
 //                      HTTP_PROXY first; the reply carries proxy:<status>:<body>.
 //   FAKE_CLAUDE_MCP_PAUSE_MS a pause between two calls (a test can change
 //                      the world in between).
+//   FAKE_CLAUDE_MCP_SAY_FIRST a pattern: what matches it in all a turn with
+//                      calls was given is said in a line of its own before them.
 //   FAKE_CLAUDE_MCP_DUMP path to write {servers, calls:[{server, tool, listed,
 //                      ok, text}]} as JSON after the calls (text cut at
 //                      FAKE_CLAUDE_MCP_TEXT_LIMIT characters, default 500).
@@ -1428,7 +1430,11 @@ const playTurn = (prompt: JsonValue, late = false) => {
       ...call,
       arguments: Object.fromEntries(Object.entries(call.arguments).map(([key, value]) => [key, value === "$ATTACHED_FILE" ? attachedPath : value === "$PROMPT_ID" ? promptId : value === "$PROMPT_ID2" ? promptId2 : value])),
     });
-    void runFakeMcpCalls(fakeMcpCalls.filter((call) => !call.onSteer && (!call.when || promptText.includes(call.when)) && !call.unless?.some((text) => promptText.includes(text))).map(withAttached), argAfter("--mcp-config")).then(
+    const mine = fakeMcpCalls.filter((call) => !call.onSteer && (!call.when || promptText.includes(call.when)) && !call.unless?.some((text) => promptText.includes(text)));
+    const first = process.env.FAKE_CLAUDE_MCP_SAY_FIRST && mine.length
+      ? new RegExp(process.env.FAKE_CLAUDE_MCP_SAY_FIRST).exec(JSON.stringify([launchFiles?.systemPrompt, volatileNote, prompt]))?.[0] : undefined;
+    if (first) out({ type: "assistant", message: { content: [{ type: "text", text: `FIRST ${first}` }] } });
+    void runFakeMcpCalls(mine.map(withAttached), argAfter("--mcp-config")).then(
       (note) => playReply(prompt, note),
       (error: unknown) => playReply(prompt, `mcp:error:${error instanceof Error ? error.message : String(error)}`),
     );

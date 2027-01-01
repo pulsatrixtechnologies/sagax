@@ -122,6 +122,15 @@ describe("Permissions on the profile page (plain surface)", () => {
     expectReferenceLook(node);
   });
 
+  it("offers removal but no edit for a legacy person grant", async () => {
+    const key = "message_person:pr_demo";
+    fixture.api.mockResolvedValue({ rules: [{ id: legacyRuleId("bot-1", key), legacy: true,
+      botId: "bot-1", tool: key, scope: {}, behavior: "allow", description: "Old label" }] });
+    const node = await renderPlain(createElement(OwnerPermissionsCard, { bot: bot() }));
+    expect(node.querySelector('[aria-label="Edit rule"]')).toBeNull();
+    expect(node.querySelector('[aria-label="Delete rule"]')).not.toBeNull();
+  });
+
   it("keeps names unavailable during loading, failure and empty results, then resolves them", async () => {
     const principalId = "pr_12345678-1234-4567-890a-000000000000";
     const key = "message_person:" + principalId;

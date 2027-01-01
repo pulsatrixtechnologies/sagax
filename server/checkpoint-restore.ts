@@ -7,9 +7,10 @@
 // simply not have seen it (ignored or excluded, then shown or renamed). What a
 // restore does remove or overwrite is copied aside first, never destroyed.
 import { chmod, copyFile, lstat, mkdir, mkdtemp, readdir, readlink, rm, rmdir, unlink, writeFile } from "node:fs/promises";
-import type { Stats } from "node:fs";
+import type { BigIntStats } from "node:fs";
 import { dirname, join, posix } from "node:path";
 
+import { statMilliseconds } from "./exact-file-stat.ts";
 import { turnRecords, turnRef, withShadow, type TurnRecord } from "./checkpoints.ts";
 
 export interface TurnRestore {
@@ -61,7 +62,7 @@ async function blocker(worktree: string, path: string): Promise<string | null> {
 }
 
 /** Whether what is on disk is exactly this side of the change. */
-async function holds(git: Git, worktree: string, path: string, stat: Stats | null, side: Side): Promise<boolean> {
+async function holds(git: Git, worktree: string, path: string, stat: BigIntStats | null, side: Side): Promise<boolean> {
   if (side.mode === ABSENT) return stat === null;
   if (stat === null) return false;
   const file = join(worktree, path);
@@ -69,29 +70,29 @@ async function holds(git: Git, worktree: string, path: string, stat: Stats | nul
     return stat.isSymbolicLink() && (await git(["hash-object", "--stdin"], await readlink(file))).trim() === side.oid;
   }
   if (!stat.isFile()) return false;
-  if (process.platform !== "win32" && (stat.mode & 0o100 ? "100755" : "100644") !== side.mode) return false;
+  if (process.platform !== "win32" && (stat.mode & 0o100n ? "100755" : "100644") !== side.mode) return false;
   return (await git(["hash-object", `--path=${path}`, "--", file])).trim() === side.oid;
 }
 
 /** Whether a file was already there when the pre-turn snapshot was taken. A
  * rename keeps the modification time, a rewrite in place the birth time. */
-function predates(stat: Stats, since: number): boolean {
-  return stat.mtimeMs < since || (stat.birthtimeMs > 0 && stat.birthtimeMs < since);
+function predates(stat: BigIntStats, since: number): boolean {
+  return statMilliseconds(stat.mtimeNs) < since || (stat.birthtimeNs > 0n && statMilliseconds(stat.birthtimeNs) < since);
 }
 
 /** Whether a removed file can no longer return to its place, which someone
  * else has since taken. What this turn created there makes way first. */
-async function stranded(worktree: string, all: Change[], source: Change, copy: Stats): Promise<boolean> {
+async function stranded(worktree: string, all: Change[], source: Change, copy: BigIntStats): Promise<boolean> {
   const above = await blocker(worktree, source.path);
   if (above !== null) return !all.some((change) => change.path === above && change.before.mode === ABSENT);
-  const there = await lstat(join(worktree, source.path)).catch(missing);
+  const there = await lstat(join(worktree, source.path), { bigint: true }).catch(missing);
   // The same file under both names is a case-only rename.
   return there !== null && !there.isDirectory() && !(there.dev === copy.dev && there.ino === copy.ino);
 }
 
 /** Whether a created file stays. A copy of a file the turn removed goes only if
  * that one can come back; anything else goes only if it is newer than the turn. */
-async function mustKeep(worktree: string, all: Change[], created: Change, stat: Stats, since: number): Promise<boolean> {
+async function mustKeep(worktree: string, all: Change[], created: Change, stat: BigIntStats, since: number): Promise<boolean> {
   const sources = all.filter((change) => change.after.mode === ABSENT && change.before.oid === created.after.oid);
   for (const source of sources) if (await stranded(worktree, all, source, stat)) return true;
   return sources.length === 0 && predates(stat, since);
@@ -165,10 +166,10 @@ async function apply(git: Git, worktree: string, shadow: string, commit: string,
         result.kept.push(path);
         continue;
       }
-      let stat = await lstat(target).catch(missing);
+      let stat = await lstat(target, { bigint: true }).catch(missing);
       if (before.mode !== ABSENT && after.mode === ABSENT && stat?.isDirectory()) {
         await removeEmptyFolder(target);
-        stat = await lstat(target).catch(missing);
+        stat = await lstat(target, { bigint: true }).catch(missing);
       }
       // Already as it was: nothing to do. A folder where a created file was
       // counts too, since the file itself is gone.
@@ -189,7 +190,7 @@ async function apply(git: Git, worktree: string, shadow: string, commit: string,
         await git(["checkout", `${commit}^`, "--", `:(literal)${path}`]);
         // git rewrites the file with default permissions; keep the file's own.
         if (stat?.isFile() && before.mode !== SYMLINK) {
-          const mode = stat.mode & 0o777;
+          const mode = Number(stat.mode & 0o777n);
           await chmod(target, before.mode === "100755" ? mode | ((mode & 0o444) >> 2) : mode & ~0o111);
         }
       }

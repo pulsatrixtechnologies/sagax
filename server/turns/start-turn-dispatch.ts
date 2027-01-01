@@ -122,6 +122,10 @@ export function createDispatchStartTurn(host: StartTurnHost) {
     if (!directTurnClaimIsCurrent(state.bot.id, state.dispatchClaimId, state.threadId)) throw new DirectTurnSetupCancelled("turn stopped during command lookup");
     if (!state.warmOnly) turnTrace(state.threadId, "command");
     const engineCommand = typedCommand.kind === "engine" ? typedCommand : null;
+    if (!state.warmOnly && state.commandContext) {
+      state.recalled = await state.commandContext(Boolean(engineCommand));
+      if (!directTurnClaimIsCurrent(state.bot.id, state.dispatchClaimId, state.threadId)) throw new DirectTurnSetupCancelled("turn stopped during context lookup");
+    }
     // With no session to resume, the command runs in a new one that never
     // saw the conversation: the next turn must still rebuild it, so the
     // bookkeeping that would mark the context delivered is left for it.

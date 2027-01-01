@@ -151,6 +151,7 @@ export const boxes = {
     launch: [20, 0, 360, 44], add: [20, 44, 360, 44], search: [20, 88, 360, 46], bots: [20, 156, 360, 320],
     cancel: [170, 524, 72, 44], confirm: [250, 524, 130, 44],
   },
+  planFigures: { windows: [14, 12, 280, 28], credits: [14, 44, 280, 28] },
   accountEmail: { email: [88, 57, 124, 20], copy: [216, 55, 24, 24] },
   appConnections: {
     add: [0, 0, 180, 44],

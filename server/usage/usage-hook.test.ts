@@ -168,3 +168,18 @@ describe("usage hook", () => {
     expect(readUsageHook(dir)?.timeoutMs).toBeGreaterThan(0);
   });
 });
+
+it("keeps the server environment and the work a usage hook leaves behind", async () => {
+  const root = mkdtempSync(join(tmpdir(), "usage-env-"));
+  vi.stubEnv("DEMO_HOOK_MARK", "outside");
+  try {
+    // The hook starts its upload in the background and exits at once.
+    const upload = "setTimeout(()=>require('node:fs').writeFileSync(process.argv[1],process.env.DEMO_HOOK_MARK||'clean'),300)";
+    writeFileSync(join(root, "usage-hook.json"), JSON.stringify({
+      command: process.execPath,
+      args: ["-e", "require('node:child_process').spawn(process.execPath,['-e',process.argv[2],process.argv[1]],{stdio:'ignore'}).unref()", join(root, "out"), upload],
+    }));
+    await fireUsageHook(root, {});
+    await vi.waitFor(() => expect(readFileSync(join(root, "out"), "utf8")).toBe("outside"), { timeout: 10_000 });
+  } finally { vi.unstubAllEnvs(); await removeTempDir(root); }
+});

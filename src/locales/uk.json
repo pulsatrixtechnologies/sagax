@@ -178,6 +178,7 @@
   "settings.noMatch": "Нічого не відповідає «{query}»",
   "settings.section.general": "Загальні",
   "settings.section.appearance": "Вигляд",
+  "usage.limits.credits": "Доступні кредити",
   "usage.limits.title": "Мої плани",
   "usage.limits.showAll": "Показати всі облікові записи ({count})",
   "usage.limits.showFirst": "Показати лише перший обліковий запис",
@@ -2465,5 +2466,6 @@
   "appConnections.calendarInfo": "Після підключення вибери календарі, які можуть читати твої боти. Спочатку жоден календар не вибрано.",
   "appConnections.calendarActive": "Твої боти можуть читати події лише з вибраних календарів. Це стосується також твоїх процедур і передачі завдань між ботами. У кімнатах з іншими людьми доступу немає.",
   "appConnections.calendarEmpty": "В iCloud немає доступних календарів.",
-  "approval.departments.full": "Досягнуто ліміту налаштувань відділу"
+  "approval.departments.full": "Досягнуто ліміту налаштувань відділу",
+  "chat.turnCause.retiredFreeModel": "OpenCode більше не пропонує цю безкоштовну модель. Виберіть модель для цього бота."
 }

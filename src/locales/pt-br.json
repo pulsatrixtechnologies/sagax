@@ -1869,6 +1869,7 @@
   "sidebar.notices.remaining": "Mais {count}",
   "settings.section.notifications": "Notificações",
   "settings.section.privacy": "Privacidade",
+  "usage.limits.credits": "Créditos disponíveis",
   "usage.limits.title": "Meus planos",
   "usage.limits.showAll": "Ver as {count} contas",
   "usage.limits.showFirst": "Ver apenas a primeira conta",
@@ -2915,5 +2916,6 @@
   "appConnections.calendarInfo": "Depois de conectar, escolha os calendários que seus bots podem ler. Nenhum vem selecionado por padrão.",
   "appConnections.calendarActive": "Seus bots só podem ler os eventos dos calendários que você selecionar. Isso vale também para suas rotinas e quando seus bots passam tarefas entre si. Eles não podem ler eventos em salas com outras pessoas.",
   "appConnections.calendarEmpty": "Nenhum calendário disponível no iCloud.",
-  "approval.departments.full": "O limite de preferências de departamento foi atingido"
+  "approval.departments.full": "O limite de preferências de departamento foi atingido",
+  "chat.turnCause.retiredFreeModel": "O OpenCode não oferece mais este modelo gratuito. Escolha um modelo para este bot."
 }

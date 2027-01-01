@@ -81,6 +81,7 @@
   "settings.close": "सेटिंग्स बंद करें",
   "settings.noMatch": "“{query}” से कुछ मेल नहीं खाता",
   "settings.section.general": "सामान्य",
+  "usage.limits.credits": "उपलब्ध क्रेडिट",
   "usage.limits.title": "मेरी योजनाएँ",
   "usage.limits.showAll": "सभी {count} खाते देखें",
   "usage.limits.showFirst": "केवल पहला खाता देखें",
@@ -1983,5 +1984,6 @@
   "appConnections.calendarInfo": "कनेक्ट करने के बाद वे कैलेंडर चुनें जिन्हें आपके बॉट पढ़ सकते हैं। डिफ़ॉल्ट रूप से कोई कैलेंडर नहीं चुना जाता।",
   "appConnections.calendarActive": "आपके बॉट सिर्फ़ आपके चुने हुए कैलेंडर के इवेंट पढ़ सकते हैं। यह आपकी रूटीन और आपके बॉट के बीच काम सौंपने पर भी लागू होता है। दूसरे लोगों वाले कमरों में वे इवेंट नहीं पढ़ सकते।",
   "appConnections.calendarEmpty": "iCloud में कोई कैलेंडर उपलब्ध नहीं है।",
-  "approval.departments.full": "विभाग की प्राथमिकताओं की सीमा पूरी हो गई है"
+  "approval.departments.full": "विभाग की प्राथमिकताओं की सीमा पूरी हो गई है",
+  "chat.turnCause.retiredFreeModel": "OpenCode अब यह मुफ़्त मॉडल उपलब्ध नहीं कराता। इस बॉट के लिए कोई मॉडल चुनें।"
 }

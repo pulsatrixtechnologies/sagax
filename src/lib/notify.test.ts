@@ -307,7 +307,7 @@ describe("notifications that stay", () => {
     });
     const onOpen = vi.fn();
     const onDeny = vi.fn();
-    listenForBannerDenials(onDeny);
+    listenForBannerDenials(onDeny, vi.fn());
     act?.("reposted", "deny", { threadId: "old", requestId: "previous" });
     expect(onDeny).toHaveBeenCalledWith(expect.objectContaining({ requestId: "previous" }));
     onDeny.mockClear();

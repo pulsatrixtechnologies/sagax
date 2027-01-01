@@ -21,7 +21,7 @@ export interface CodeChangeScope {
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 const changed = () => new WorkspacePathError("The target file changed. Ask the bot to prepare a fresh proposal.", 409);
 const unavailable = "This conversation has no accessible project folder for a code change.";
-const identity = (file: { dev: number; ino: number }) => `${file.dev}:${file.ino}`;
+const identity = (file: { dev: bigint; ino: bigint }) => `${file.dev}:${file.ino}`;
 
 function checkFile(scope: CodeChangeScope, input: unknown) {
   const path = normaliseWorkspacePath(input);
@@ -35,15 +35,15 @@ function checkFile(scope: CodeChangeScope, input: unknown) {
       credentialLocation(absolute) || scope.refuse?.(absolute)) {
     throw new WorkspacePathError("That file is outside the permitted project files.", 403);
   }
-  const target = hash(JSON.stringify([scope.principal, absolute, identity(statSync(root)), identity(statSync(dirname(absolute)))]));
-  return { ...file, absolute, target };
+  const target = hash(JSON.stringify([scope.principal, absolute, identity(statSync(root, { bigint: true })), identity(statSync(dirname(absolute), { bigint: true }))]));
+  return { ...file, absolute, target, stat: statSync(absolute, { bigint: true }) };
 }
 
 function readFile(file: ReturnType<typeof checkFile>): string {
   const fd = openSync(file.absolute, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
-    const stat = fstatSync(fd);
-    if (!stat.isFile() || stat.nlink !== 1 || identity(stat) !== identity(file.stat)) throw changed();
+    const stat = fstatSync(fd, { bigint: true });
+    if (!stat.isFile() || stat.nlink !== 1n || identity(stat) !== identity(file.stat)) throw changed();
     if (stat.size > CODE_CHANGE_MAX_BYTES * 2) {
       throw new WorkspacePathError("The file is too large to review as a code change.");
     }
@@ -157,7 +157,7 @@ function replaceFile(scope: CodeChangeScope, file: ReturnType<typeof checkFile>,
   const temporary = join(dirname(file.absolute), `.code-change-${randomUUID()}`);
   try {
     writeFileSync(temporary, next, { flag: "wx", mode: 0o600 });
-    chmodSync(temporary, file.stat.mode & 0o777);
+    chmodSync(temporary, Number(file.stat.mode & 0o777n));
     const latest = checkFile(scope, file.path);
     if (latest.target !== file.target || identity(latest.stat) !== identity(file.stat) || hash(readFile(latest)) !== base) throw changed();
     renameSync(temporary, latest.absolute);

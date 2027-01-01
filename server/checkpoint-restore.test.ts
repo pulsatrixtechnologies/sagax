@@ -6,11 +6,22 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { restoreTurnFiles } from "./checkpoint-restore.ts";
 import { CHECKPOINTS_DIR, diffWorkingTree, release, snapshot } from "./checkpoints.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
+
+const identities = vi.hoisted(() => new Map<string, bigint>());
+vi.mock("node:fs/promises", async (load) => {
+  const fs = await load<typeof import("node:fs/promises")>();
+  return { ...fs, async lstat(path: string, options?: { bigint?: boolean }) {
+    const result = await fs.lstat(path, options);
+    const id = identities.get(path);
+    if (id !== undefined) Object.assign(result, { ino: options?.bigint ? id : Number(id) });
+    return result;
+  } };
+});
 
 const scratchDirs: string[] = [];
 afterAll(async () => {
@@ -238,6 +249,23 @@ describe("restoreTurnFiles", () => {
 
     expect(result?.kept).toEqual([to]);
     expect(ws.read(to)).toBe("only copy");
+  });
+
+  it("keeps a stranded copy when neighboring file IDs round to the same number", async () => {
+    const ws = workspace({ "source.txt": "only copy" });
+    await turn(ws, "turn-1", () => {
+      renameSync(ws.at("source.txt"), ws.at("copy.txt"));
+    });
+    ws.write("source.txt", "new data");
+    const id = 2n ** 53n + 4n;
+    expect(Number(id)).toBe(Number(id + 1n));
+    identities.set(realpathSync(ws.at("source.txt")), id);
+    identities.set(realpathSync(ws.at("copy.txt")), id + 1n);
+    try {
+      const result = await restoreTurnFiles(ws.bot, "thread-ada", "turn-1");
+      expect(result?.kept).toContain("copy.txt");
+      expect(ws.read("copy.txt")).toBe("only copy");
+    } finally { identities.clear(); }
   });
 
   // A case-only rename needs a filesystem that tells the two names apart: on

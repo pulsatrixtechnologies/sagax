@@ -78,6 +78,7 @@
   "settings.close": "关闭设置",
   "settings.noMatch": "没有与“{query}”匹配的内容",
   "settings.section.general": "通用",
+  "usage.limits.credits": "可用额度",
   "usage.limits.title": "我的套餐",
   "usage.limits.showAll": "查看全部 {count} 个账号",
   "usage.limits.showFirst": "仅显示第一个账号",
@@ -2719,5 +2720,6 @@
   "appConnections.calendarInfo": "连接后，选择允许机器人读取的日历。默认不选中任何日历。",
   "appConnections.calendarActive": "你的机器人只能读取所选日历中的日程。这也适用于你的例程和机器人之间的任务交接。在有其他人的房间中，机器人无法读取日程。",
   "appConnections.calendarEmpty": "iCloud 中没有可用的日历。",
-  "approval.departments.full": "部门偏好设置已达上限"
+  "approval.departments.full": "部门偏好设置已达上限",
+  "chat.turnCause.retiredFreeModel": "OpenCode 已不再提供此免费模型。请为此机器人选择模型。"
 }

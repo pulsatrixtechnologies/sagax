@@ -817,11 +817,11 @@ export class OrgLibrary {
     let descriptor: number | null = null;
     try {
       const path = this.blobPath(sha256);
-      const before = lstatSync(path);
+      const before = lstatSync(path, { bigint: true });
       if (!before.isFile() || before.size > PACKAGE_MAX_BYTES) return null;
       descriptor = openSync(path, constants.O_RDONLY | (process.platform === "win32" ? 0 : constants.O_NOFOLLOW ?? 0));
-      const opened = fstatSync(descriptor);
-      if (!opened.isFile() || opened.size > PACKAGE_MAX_BYTES || opened.ino !== before.ino) return null;
+      const opened = fstatSync(descriptor, { bigint: true });
+      if (!opened.isFile() || opened.size > PACKAGE_MAX_BYTES || opened.dev !== before.dev || opened.ino !== before.ino) return null;
       const bytes = readFileSync(descriptor);
       return sha256Hex(bytes) === sha256 ? bytes : null;
     } catch {
@@ -841,9 +841,9 @@ export class OrgLibrary {
     const sha = entry.release.sha256;
     let key: string;
     try {
-      const stat = lstatSync(this.blobPath(sha));
+      const stat = lstatSync(this.blobPath(sha), { bigint: true });
       if (!stat.isFile()) return "unavailable";
-      key = `${stat.size}:${stat.mtimeMs}:${stat.ino}`;
+      key = `${stat.size}:${stat.mtimeNs}:${stat.dev}:${stat.ino}`;
     } catch {
       return "unavailable";
     }

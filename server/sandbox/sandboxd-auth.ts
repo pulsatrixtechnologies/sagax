@@ -117,8 +117,8 @@ export function readSandboxdKey(file: string): string {
 export function sandboxdKeySource(file: string, now: () => number = Date.now): () => readonly string[] {
   let keys: readonly string[] = readSandboxdKeys(file);
   const stamp = (): string => {
-    const info = statSync(file);
-    return `${info.ino}:${info.size}:${info.mtimeMs}`;
+    const info = statSync(file, { bigint: true });
+    return `${info.ino}:${info.size}:${info.mtimeNs}`;
   };
   let seen = stamp();
   let checkedAt = now();

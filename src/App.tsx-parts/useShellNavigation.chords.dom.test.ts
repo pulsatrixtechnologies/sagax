@@ -298,3 +298,33 @@ it.each(INTERFACE_LAYOUT_IDS)("does not redraw the %s shell as messages arrive",
   }
   expect(renders).not.toHaveBeenCalled();
 });
+
+it("keeps Claude shortcuts beside a docked panel but stops at a dialog over it", async () => {
+  await mount("claude");
+  const fixture = document.createElement("div");
+  fixture.innerHTML = `
+    <aside role="dialog" class="app-docked-panel"></aside>
+    <section data-recent-threads>
+      <button data-sidebar-thread-row aria-current="page"></button>
+      <button data-sidebar-thread-row></button>
+    </section>`;
+  container.append(fixture);
+  const select = vi.fn();
+  fixture.querySelectorAll("button")[1]!.onclick = select;
+  const keys = async () => {
+    await press("2", { metaKey: true });
+    await press("]", { metaKey: true, shiftKey: true });
+    await press("n", { metaKey: true });
+  };
+  dispatched.mockClear();
+  const dialog = document.createElement("div");
+  dialog.setAttribute("role", "dialog");
+  fixture.append(dialog);
+  await keys();
+  expect(select).not.toHaveBeenCalled();
+  expect(dispatched).not.toHaveBeenCalledWith({ type: "newTask", botId: "atlas" });
+  dialog.remove();
+  await keys();
+  expect.soft(select).toHaveBeenCalledTimes(2);
+  expect(dispatched).toHaveBeenCalledWith({ type: "newTask", botId: "atlas" });
+});

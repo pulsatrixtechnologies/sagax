@@ -1,6 +1,6 @@
 import { useNewConversation } from "@/hooks/use-new-conversation";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
-import { MODAL } from "./layout-chord-modal";
+import { windowOver } from "./layout-chord-modal";
 import { useBotListDrawer } from "@/hooks/use-bot-list-drawer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -35,7 +35,7 @@ function selectRecent(event: KeyboardEvent, closeDrawer: () => void): boolean {
     : key === "[" || code === "BracketLeft" ? -1
     : key === "]" || code === "BracketRight" ? 1 : 0;
   if (index < 0 && !delta) return false;
-  if (document.querySelector(MODAL)) return true;
+  if (windowOver()) return true;
   const rows = Array.from(document.querySelectorAll<HTMLButtonElement>(
     "[data-recent-threads] button[data-sidebar-thread-row]:not(:disabled)",
   )).filter(row => !row.closest("[inert], [hidden]"));
@@ -257,7 +257,7 @@ export function useShellNavigation() {
       if (e.key === "n" && !e.shiftKey) {
         e.preventDefault();
         if (interfaceLayoutChoice.get() === "claude" && !composeOpen) {
-          if (e.repeat || document.querySelector(MODAL)) return;
+          if (e.repeat || windowOver()) return;
           setDrawerOpen(false);
           startNew();
         } else setComposeOpen((open) => !open);

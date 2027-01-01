@@ -4,7 +4,7 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import type { MaintenanceQueue } from "./workspace-backup-maintenance.ts";
 
 /** `purpose` keeps the desktop's cloud backup apart from an export the person asks for on the same session. */
-export type ExportInput = { password: string; clientState: Record<string, string>; purpose?: "cloud" };
+export type ExportInput = { password: string; clientState: Record<string, string>; purpose?: "cloud"; scope?: "full" | "essentials" };
 /** The latest request that asked after a job: what it is made with, and whose access is checked when it runs. */
 export type ExportAsker = { req: IncomingMessage; auth: RequestAuth; input: ExportInput };
 type Ready = Extract<WorkspaceBackupExportStatus, { state: "ready" }>;
@@ -62,6 +62,9 @@ export function createExportJobs(options: {
       const requester = `${owner}/${asker.input.purpose ?? ""}`;
       const current = queued.get(requester);
       if (current) {
+        if ((current.asker.input.scope ?? "full") !== (asker.input.scope ?? "full")) {
+          throw failure("Another backup scope is in progress. Wait for it to finish.", 409);
+        }
         // Still waiting: the archive is made with what was typed last. Already being made: only the same password follows it.
         if (current.status.state === "waiting") current.asker.input = asker.input;
         else if (current.asker.input.password !== asker.input.password) throw failure("Another backup operation is in progress. Wait for it to finish.", 409);

@@ -75,6 +75,24 @@ suite("Customize menu from the keyboard (#11226)", () => {
     }
   }, 120_000);
 
+  it.each(["save", "cancel"])("keeps focus through Customize and %s", async (exit) => {
+    const page = await open();
+    try {
+      await page.keyboard.press("ContextMenu");
+      await page.locator(POPUP).waitFor();
+      await page.keyboard.press("Enter");
+      await page.locator("[data-ui-customize-save]").waitFor();
+      expect(await focused(page, "[data-ui-customize-save]")).toBe(true);
+      if (exit === "cancel") await page.keyboard.press("Shift+Tab");
+      expect(await focused(page, "[data-ui-customize-" + exit + "]")).toBe(true);
+      await page.keyboard.press("Enter");
+      await page.locator("[data-ui-customize-save]").waitFor({ state: "detached", timeout: 3000 });
+      expect(await focused(page, "[data-team-map-add] summary")).toBe(true);
+    } finally {
+      await page.close();
+    }
+  }, 120_000);
+
   it("Enter chooses Customize and never runs the command under the menu", async () => {
     const page = await open();
     try {

@@ -122,7 +122,7 @@ export function PlacesNav({ rail, startNew, onNavigate }: { rail: boolean; start
   return <nav aria-label={t("sidebar.places.destinations")} data-places-list="places" className="flex w-full flex-col gap-0.5">
     {destinations(at < 0 ? rows : rows.slice(0, at))}
     {at >= 0 && <UiMovable zoneId="places" id="more" label={t("chat.more")} list={ids} className="block w-full">
-      <SidebarPopoverMenu restoreOnSelect ariaLabel={t("chat.more")} placement="beside" items={items}
+      <SidebarPopoverMenu openOnHover={!customize.active} restoreOnSelect ariaLabel={t("chat.more")} placement="beside" items={items}
         renderTrigger={({ open: shown, attention }) => <span data-places-more="" className={cn(placeRowClass(false, rail), shown && "bg-sidebar-hover")}>
           <Ellipsis size={18} strokeWidth={1.6} aria-hidden="true" className="shrink-0" />
           {!rail && <span className="min-w-0 flex-1 truncate">{t("chat.more")}</span>}

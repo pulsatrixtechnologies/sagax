@@ -169,6 +169,8 @@ export const boxes = {
     link: [17, 324, 115, 32],
     refresh: [17, 90, 95, 32],
     calendarActive: [17, 90, 566, 40],
+    calendarStatus: [17, 138, 566, 44],
+    calendarList: [17, 190, 566, 88],
     manage: [17, 144, 130, 32],
     disconnect: [455, 144, 128, 32],
     groupActive: [17, 90, 566, 40],

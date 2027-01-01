@@ -1,4 +1,4 @@
-// Loaded only by icloud-calendar.e2e.test.ts via --import: inside that server,
+// Loaded only by the icloud-calendar*.e2e.test.ts files via --import: inside that server,
 // caldav.icloud.com is the test's own loopback server, so no test ever reaches
 // Apple. Everything else, the pollers' guarded request included, is real.
 import dns from "node:dns";

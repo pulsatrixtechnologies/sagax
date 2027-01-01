@@ -224,5 +224,7 @@ export function roomTurnAsker(host: Host, turn: RoomTurn): RoomTurnAsker {
   const last: Message | undefined = host.store.activePath(threadId).findLast((message: Message) => message.role === "user" && message.sender?.id);
   const speaker: TurnSpeaker | undefined = last && { origin: "person", principalId: last.sender!.id!, groupId };
   if (last && speaker && !goneNow(speaker)) return { speaker, work: { askedIn: last.id }, gone: false };
-  return { speaker: automation(host, threadId), work: { askedIn: "" }, gone: false };
+  // A personal server's own line names nobody either: its root keeps which line asked.
+  const own = line?.role === "user" && line.provenance === "person" && !line.sender?.id ? askedIn! : "";
+  return { speaker: automation(host, threadId), work: { askedIn: own }, gone: false };
 }

@@ -175,6 +175,7 @@ const support: AcpSupport = {
     const review = turn.antigravityReview;
     const offered = acpOffersMode(configOptions, "auto");
     review?.offer(offered);
+    if (review) review.native = false;
     const native = turn.approvalMode === "auto" && offered && review?.allowed() && !sagaxReviewsAuto(turn.botId);
     const wanted = antigravityPermissionMode(config.fullAuto, turn.approvalMode, native ? configOptions : []);
     const apply = async (value: string) => {
@@ -186,7 +187,10 @@ const support: AcpSupport = {
       return (value !== "auto" || available) && options.find((option: any) => option?.id === "mode")?.currentValue === value;
     };
     if (wanted === "auto") {
-      if (await apply("auto").catch(() => false)) return;
+      if (await apply("auto").catch(() => false)) {
+        review!.native = true;
+        return;
+      }
       review?.offer(false);
       if (await apply("default")) return;
       throw new Error("Antigravity did not apply default permission mode.");

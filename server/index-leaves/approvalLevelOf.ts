@@ -1,6 +1,5 @@
 // @ts-nocheck
 /** approvalLevelOf (#1388). Pure move from server/index.ts. */
-import { effectiveAuto } from "../approvals/antigravity-auto.ts";
 import { appliedLevelReason } from "../../shared/approval-mode.ts";
 export type Host = Record<string, any>;
 
@@ -10,7 +9,7 @@ function approvalLevelOf(botId: string, threadId?: string): { setting: ApprovalM
   const { approvalModeFor, memberAutoApprovalAllowed, memberTurnLevel } = host;
   const stored = host.store.bot(botId);
   if (!stored) return null;
-  const setting = effectiveAuto(stored, host.registry?.get(stored.modelSelection.instanceId)?.driverKind, approvalModeFor({ approvalMode: stored.approvalMode, autoApprove: stored.autoApprove }));
+  const setting = approvalModeFor({ approvalMode: stored.approvalMode, autoApprove: stored.autoApprove });
   const thread = threadId ?? stored.threadId;
   const projected = host.store.projectBotForTask(botId, thread) ?? stored;
   const applied = host.approvalModeForTurn(projected, false, thread);

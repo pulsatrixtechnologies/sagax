@@ -24,6 +24,7 @@ import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { orgFullAccessFor } from "@/lib/full-access";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { EMPTY_PERSONAL_SECTIONS, personalSectionNames, usePersonalSections } from "@/lib/personal-sections";
+import { viewerOwnsBot as isOwnedBy } from "@/lib/primary-bot";
 import { viewerActorId } from "@/lib/viewer";
 import { viewerOwnTeamNames } from "@/lib/viewer-teams";
 import { api, type Bot } from "@/state/store";
@@ -152,13 +153,14 @@ export function PermissionsSection({
   const approvalMixed = Boolean(bulk && mixedFields?.has("approvalMode"));
   const proactiveMixed = Boolean(bulk && mixedFields?.has("proactiveMode"));
   const peerMixed = Boolean(bulk && mixedFields?.has("approvePeerComms"));
-  const ownsBot = !draft && viewerOwnsBot(state.config, bot);
-  const nativeChoice = ownsBot && engine?.driverKind === "antigravityAgent" && bot.antigravityAuto
-    ? { chooseAntigravityAuto: true } : {};
+  // Only the bot's own owner picks Antigravity's native Auto: an admin who may edit the bot is refused by the server.
+  const nativeAuto = !draft && engine?.driverKind === "antigravityAgent" && isOwnedBy(bot, viewerActorId(state.config)) ? bot.antigravityAuto : undefined;
+  const nativeChoice = nativeAuto ? { chooseAntigravityAuto: true } : {};
   const setApprovalMode = (mode: ApprovalMode) => {
     // Mixed bulk: the draft has no shared level, but botApprovalSetting may
     // still read as Ask; allow picking that level explicitly (#1701).
-    if (mode === approvalMode && !approvalMixed) return;
+    // An older saved Auto shows as Ask on Antigravity: picking Auto there is a change.
+    if (mode === approvalMode && !approvalMixed && !(mode === "auto" && nativeAuto === "offered")) return;
     setApprovalNotice(bot.busy ? t("approvalMode.whileWorking") : null);
     if (mode === "full") {
       applyFull(bot.id);
@@ -209,6 +211,7 @@ export function PermissionsSection({
     && canEditBotField(state.config, bot, "grokAccountConnectors");
   const showHooks = inPart("hooks") && !draft && canEditBotField(state.config, bot, "allowedRecipients");
   // the owner always manages their own bot's permission mode and rules
+  const ownsBot = !draft && viewerOwnsBot(state.config, bot);
   const showOwnerPermissions = inPart("ownerRules") && ownsBot;
   const showCustomRules = inPart("customRules") && ownsBot;
   // 2026-10-15: this bot's tool access and parallel conversations (they were
@@ -231,7 +234,7 @@ export function PermissionsSection({
 
   const approvalSelector = showApproval && (
     <ApprovalModeSelector
-      antigravityAuto={ownsBot ? bot.antigravityAuto : undefined}
+      antigravityAuto={nativeAuto}
       approvalMode={approvalMode}
       autoApprove={approvalMode === "auto"}
       providerName={engine?.displayName ?? bot.name}

@@ -1,6 +1,5 @@
 // PATCH /api/bots/:id access, approval, peers, and standing grants (#1383).
 // Never imports server/index.ts.
-import { effectiveAuto } from "../approvals/antigravity-auto.ts";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { botMcpSelectionRefusal } from "../mcp/mcp-server-cap.ts";
 import type { BotPatchState, BotsMutateEnv } from "./bots-mutate-helpers.ts";
@@ -219,9 +218,6 @@ export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchSta
       return true;
     }
   }
-  const saved = env.approvalModeFor(existingBot ?? {});
-  const currentApprovalMode = saved === "auto" && existingBot
-    ? effectiveAuto(existingBot, env.registry.get(existingBot.modelSelection.instanceId)?.driverKind, saved) : saved;
   let requestedApprovalMode: ApprovalMode;
   if (body.approvalMode !== undefined) {
     if (!env.isApprovalMode(body.approvalMode)) {
@@ -237,8 +233,9 @@ export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchSta
     // never silently create Full access.
     requestedApprovalMode = body.autoApprove ? "auto" : "ask";
   } else {
-    requestedApprovalMode = currentApprovalMode;
+    requestedApprovalMode = env.approvalModeFor(existingBot ?? {});
   }
+  const currentApprovalMode = env.approvalModeFor(existingBot ?? {});
   const approvalChangeRequested = body.approvalMode !== undefined || body.autoApprove !== undefined;
   if (approvalChangeRequested && (requestedApprovalMode === "full" || requestedApprovalMode === "custom") && existingBot && env.memberOwnedInOrg(existingBot)) {
     env.json(env.res, 409, env.MEMBER_BOT_FULL_ACCESS);
@@ -299,7 +296,7 @@ export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchSta
   const wantsComputer = computerSpecified ? requestedComputer : existingBot?.computer;
   const wantsAuto = requestedApprovalMode === "auto";
   const alreadyGranted =
-    existingBot?.computer === "local" && currentApprovalMode === "auto";
+    existingBot?.computer === "local" && env.approvalModeFor(existingBot) === "auto";
   if (wantsComputer === "local" && wantsAuto === true && !alreadyGranted && body.acknowledgeLocalAuto !== true) {
     env.json(env.res, 400, {
       error: "Auto mode on this computer requires confirming the warning first (acknowledgeLocalAuto)"

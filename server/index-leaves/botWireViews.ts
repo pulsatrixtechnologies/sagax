@@ -1,4 +1,4 @@
-import { antigravityOffer, antigravitySelected, effectiveAuto } from "../approvals/antigravity-auto.ts";
+import { antigravityField } from "../approvals/antigravity-auto.ts";
 import { approvalModeFor, type AppliedApprovalLevel, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { instructionsLead } from "../../shared/instructions-lead.ts";
 import { liveCardKind } from "../../shared/live-approval.ts";
@@ -19,7 +19,6 @@ import { toWireTask, type BotRecord, type Store, type TaskRecord } from "../stor
 const shownFolder = (remoteCwd: string | undefined) => remoteCwd ? { cwd: remoteCwd } : {};
 
 interface BotWireViewDeps {
-  driverKind?(bot: BotRecord): string | undefined;
   externalRuntime?(botId: string): boolean;
   store: Pick<Store, "activityOf" | "bot" | "bots" | "botByThread" | "messagesFor" | "messagesTail" | "tasks">;
   threadsWithActiveCoordination(): ReadonlySet<string>;
@@ -40,6 +39,11 @@ interface BotWireViewDeps {
 
 export const HELD_ACTIVITY = { busy: true, activity: "working" } as const;
 
+function wireApprovalFields(bot: BotRecord, pending = false) {
+  const approvalMode = pending ? "ask" : approvalModeFor({ ...bot, approvalGrant: undefined });
+  return { approvalMode, autoApprove: approvalMode === "auto", ...antigravityField(bot) };
+}
+
 export function createBotWireViews({
   store,
   threadsWithActiveCoordination,
@@ -52,17 +56,9 @@ export function createBotWireViews({
   workFolderFor,
   isOrganization,
   defaultTurnPayerFor,
-  driverKind, externalRuntime,
+  externalRuntime,
   picturesAccepted,
 }: BotWireViewDeps) {
-  function wireApprovalFields(bot: BotRecord, pending = false) {
-    const kind = driverKind?.(bot);
-    const approvalMode = pending ? "ask" : effectiveAuto(bot, kind, approvalModeFor({ ...bot, approvalGrant: undefined }));
-    const offered = kind === "antigravityAgent" && antigravityOffer(bot);
-    return { approvalMode, autoApprove: approvalMode === "auto",
-      ...(offered ? { antigravityAuto: approvalMode === "auto" && antigravitySelected(bot) ? "selected" as const : "offered" as const } : {}) };
-  }
-
   /** WireBot.picturesAccepted and WireTask.picturesAccepted: a thread is
    * judged on the model it runs on, with its bot's photo model. */
   const pictures = (modelSelection: ModelSelection, owner: BotRecord | null | undefined, task?: TaskRecord) => {

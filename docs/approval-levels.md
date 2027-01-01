@@ -522,21 +522,39 @@ engine, and the new engine's Full access is turned on again through its own
 confirmation. Switching to an engine that cannot run the bot's level (for
 example Auto-accept edits on Codex) also asks to choose Ask first.
 
-### Antigravity approval levels
+### Antigravity: Ask, Edits, its own Auto, or Auto (full access)
 
-**Ask for approval** uses `default`, **Auto-accept edits** uses `auto_edit`,
-and **Full access** uses `yolo`. When a session advertises `auto`, its owner
-can choose **Approve for me** (Auto). The engine then reviews calls itself.
-Personal and organization Deny or Ask first rules keep the engine asking
-Sagax so the rules can decide. Always allow still applies to matching calls.
-The Sagax reviewer setting also keeps the engine asking Sagax.
+For Antigravity, the composer and bot settings offer **Ask for approval**,
+**Auto-accept edits** (its native `auto_edit` mode), and **Auto (full access)**,
+which is the Full access level under another name: native `yolo` mode, and the
+remaining tool-permission requests are approved without an automatic reviewer.
 
-Old `auto` and `autoApprove` settings and organization defaults keep asking
-until the owner makes this choice. The choice belongs to this bot and owner.
-Changing level, changing engines, transferring ownership or copying the bot
-does not carry the choice forward. Returning to Ask restores prompts on the
-next turn, even in a reused session. If Auto disappears, the engine must
-confirm Ask before the prompt runs. Questions still require an answer.
+When the bot's session offers the engine's own `auto` mode, its owner also
+sees **Approve for me**, and Full access goes by its usual name. Picking
+Approve for me is saved apart from the level, for this bot, this owner and this
+engine. It decides one thing: the engine runs in `auto` and reviews calls
+itself. It stays on `default`, and asks Sagax about each call, when:
+
+- a personal or organization rule says Deny or Ask first, whatever the call;
+  a rule added during a turn takes the running engine back to `default`;
+- the Sagax reviewer is turned on for the bot;
+- the session no longer offers `auto`.
+
+Sagax then answers at the bot's level, Approve for me, after the rules. The
+choice is cleared by a change of level, engine or owner, and a copy of the bot
+does not have it. It survives a restart. The session's offer does not: a bot
+without the choice shows Approve for me again after its next turn.
+
+Without that choice nothing differs from an engine without `auto`. An `auto`
+level that is older, inherited, set by an organization default or picked on a
+phone keeps the engine on `default` and Sagax answers its requests as Approve
+for me. The web selector shows such a bot as Ask until its owner picks a level.
+Work a Primary Bot or teammate hands to this bot with `coordinate_bots` keeps
+the level it was handed out at, and does not lower the bot's own level. A team
+change gives the engine's own Auto only to the viewer's own bots that offer it.
+
+Switching back to Ask restores prompts on the next turn. Questions and
+missing-credential forms still require an answer.
 
 ## Asking you questions
 
@@ -579,7 +597,7 @@ multi-question card renders its structured form on current apps instead.
 | Codex | `on-request` approvals, `workspace-write` sandbox, you review | not offered (Ask already writes in the workspace) | same sandbox, native `auto_review` reviewer | `never` approvals, `danger-full-access` sandbox |
 | Claude | Native `default` | Native `acceptEdits` | Native `auto` | Native `bypassPermissions` |
 | Cursor | Native default | not offered | Native `--auto-review` | Native `--force` |
-| Antigravity | Native `default` | Native `auto_edit` | Native `auto` after an explicit choice when offered, otherwise Ask | Native `yolo` plus automatic approval of remaining tool-permission requests |
+| Antigravity | Native `default` | Native `auto_edit` | Native `auto` once the owner picks it and the session offers it; otherwise native `default`, with Sagax answering | Native `yolo` plus automatic approval of remaining tool-permission requests; shown as Auto when the session has no `auto` |
 | Grok Build | Native `default` | Native `acceptEdits` | Native `--permission-mode auto`; availability of Grok's reviewer depends on its feature rollout | Native `bypassPermissions` plus automatic approval of remaining tool-permission requests |
 | OpenCode | Ask | not offered | Ask | Approve individual ACP permission requests, never task questions |
 | Qwen Code | Native `default` | Native `--approval-mode auto-edit` | Native `--approval-mode auto` (Qwen's LLM classifier approves safe actions, blocks risky ones) | `--yolo`, plus automatic approval of remaining ACP permission requests |

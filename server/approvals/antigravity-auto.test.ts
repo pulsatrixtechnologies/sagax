@@ -1,21 +1,20 @@
 import { expect, it } from "vitest";
 import { Store } from "../store.ts";
 import { orgNewBotApprovalMode } from "../org/org-full-access.ts";
-import { antigravitySelected, antigravityTurn, effectiveAuto } from "./antigravity-auto.ts";
+import { antigravitySelected, antigravityField, antigravityTurn } from "./antigravity-auto.ts";
 import { isAgentSettingsField } from "../fleet-agent-settings.ts";
 
 const selection = () => ({ instanceId: "fixture", model: "example" });
 const engine = { instanceId: "fixture", driverKind: "antigravityAgent" };
 
-it("keeps organization defaults and inherited Auto at Ask until the owner chooses", () => {
+it("keeps the engine off its own Auto for an inherited level until the owner chooses", () => {
   const store = new Store(selection);
   const bot = store.createBot({}, { seedMessages: false, approvalMode: orgNewBotApprovalMode(undefined) });
   expect(bot.approvalMode).toBe("auto");
   const review = antigravityTurn(bot, engine, () => true).antigravityReview!;
   review.offer(true);
   expect(review.allowed()).toBe(false);
-  expect(effectiveAuto(bot, engine.driverKind, "auto")).toBe("ask");
-  expect(effectiveAuto(bot, "codex", "auto")).toBe("auto");
+  expect(antigravityField(bot)).toEqual({ antigravityAuto: "offered" });
   expect(isAgentSettingsField("chooseAntigravityAuto")).toBe(false);
   expect(isAgentSettingsField("antigravityAutoGrant")).toBe(false);
 });
@@ -27,7 +26,11 @@ it.each(["level", "owner", "engine", "all threads"])("persists the owner's choic
   store.patchBot(bot.id, { approvalMode: "auto", autoApprove: true, antigravityAutoGrant: grant });
   const restored = new Store(selection);
   const saved = restored.bot(bot.id)!;
-  expect(antigravitySelected(saved)).toBe(true);
+  // shown, and ready for the first turn, before any session has run
+  expect(antigravityField(saved)).toEqual({ antigravityAuto: "selected" });
+  const first = antigravityTurn(saved, engine, () => true).antigravityReview!;
+  first.offer(true);
+  expect(first.allowed()).toBe(true);
   const copy = restored.createBot(saved, { seedMessages: false });
   expect(copy.antigravityAutoGrant).toBeUndefined();
   expect(antigravitySelected({ ...saved, id: copy.id })).toBe(false);

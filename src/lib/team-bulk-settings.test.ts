@@ -55,14 +55,25 @@ describe("team-wide settings", () => {
     expect(plan.map((row) => row.status)).toEqual(["apply", "unchanged", "skip", "skip"]);
     expect(plan[0]).toMatchObject({ patch: { approvalMode: "auto", applyToAllThreads: true } });
     expect(plan[2]).toMatchObject({ reason: expect.stringMatching(/busy/) });
-    const offered = { ...bots[3]!, antigravityAuto: "offered" as const };
-    expect(planTeamChange([offered], [engine("ag", "antigravityAgent", ["x"])], { kind: "approval", mode: "auto" })[0])
-      .toMatchObject({ status: "apply", patch: { approvalMode: "auto", chooseAntigravityAuto: true } });
+    // Antigravity's picker offers no Auto: the team change says so instead of
+    // writing a level that bot's own panel would never offer.
     const auto = planTeamChange([bots[3]!], [engine("ag", "antigravityAgent", ["x"])], { kind: "approval", mode: "auto" });
     expect(TEAM_APPROVAL_MODES).not.toContain("full");
     expect(auto[0]).toMatchObject({ status: "skip", reason: "Ag does not offer this approval level" });
     expect(planTeamChange([bot("codex", { modelSelection: { instanceId: "codex", model: "gpt-5" } })], instances,
       { kind: "approval", mode: "edits" })[0]).toMatchObject({ status: "skip" });
+  });
+
+  it("offers Antigravity's own Auto to the bot's owner only, an older saved Auto included", () => {
+    const ag = [engine("ag", "antigravityAgent", ["x"])];
+    const plan = (fields: Partial<Bot>) => planTeamChange(
+      [bot("ag", { modelSelection: { instanceId: "ag", model: "x" }, ownerUserId: "pr_ada", antigravityAuto: "offered", ...fields })],
+      ag, { kind: "approval", mode: "auto" }, { viewerId: "pr_ada" })[0]!;
+    const chosen = { status: "apply", patch: { approvalMode: "auto", chooseAntigravityAuto: true } };
+    expect(plan({})).toMatchObject(chosen);
+    expect(plan({ approvalMode: "auto" })).toMatchObject(chosen);
+    expect(plan({ approvalMode: "auto", antigravityAuto: "selected" }).status).toBe("unchanged");
+    expect(plan({ ownerUserId: "pr_fern" }).status).toBe("skip");
   });
 
   it("sends every level to each bot and every one of its threads, the same way, as the bot API receives it", async () => {

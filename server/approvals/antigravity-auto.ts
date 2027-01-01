@@ -1,6 +1,8 @@
 import type { BotRecord } from "../store.ts";
-import type { ApprovalMode } from "../../shared/approval-mode.ts";
 
+// Antigravity's native Auto. The owner's saved choice decides one thing: which
+// mode the engine runs in. The bot's level, what Sagax answers at that level
+// and work handed to the bot are the same with and without it.
 // A session offer is transient. Only the owner's choice survives a restart.
 type Target = Pick<BotRecord, "id" | "modelSelection" | "ownerUserId" | "antigravityAutoGrant">;
 const offers = new Map<string, { instanceId: string; owner?: string }>();
@@ -16,8 +18,10 @@ export function antigravitySelected(bot: Target) {
   return !!grant && grant.botId === bot.id && grant.owner === bot.ownerUserId && grant.instanceId === bot.modelSelection.instanceId;
 }
 
-export function effectiveAuto(bot: Target, kind: string | undefined, mode: ApprovalMode) {
-  return mode === "auto" && kind === "antigravityAgent" && !(antigravitySelected(bot) && antigravityOffer(bot)) ? "ask" : mode;
+/** What the owner's selector needs: a saved choice, or a session that offers one. */
+export function antigravityField(bot: Target): Pick<BotRecord, "antigravityAuto"> {
+  if (antigravitySelected(bot)) return { antigravityAuto: "selected" };
+  return antigravityOffer(bot) ? { antigravityAuto: "offered" } : {};
 }
 
 export function revokeStaleAuto(bot: BotRecord, patch: Partial<BotRecord>) {
@@ -36,12 +40,14 @@ export function approvalRulesSaved() {
 }
 
 export interface AntigravityReview {
+  /** Set by the driver once the engine confirmed `auto` for this turn. */
+  native?: boolean;
   offer(available: boolean): void;
   allowed(): boolean;
   watch(check: () => void): () => void;
 }
 
-export function antigravityTurn(bot: Target, engine: { instanceId: string; driverKind: string }, allowed: () => boolean) {
+export function antigravityTurn(bot: Target, engine: { instanceId: string; driverKind: string }, noRuleAsks: () => boolean): { antigravityReview?: AntigravityReview } {
   if (engine.driverKind !== "antigravityAgent") return {};
   const { id, ownerUserId: owner } = bot;
   const { instanceId } = engine;
@@ -53,7 +59,7 @@ export function antigravityTurn(bot: Target, engine: { instanceId: string; drive
         approvalRulesSaved();
       }
     },
-    allowed: () => bot.modelSelection.instanceId === instanceId && antigravitySelected(bot) && antigravityOffer(bot) && allowed(),
+    allowed: () => bot.modelSelection.instanceId === instanceId && antigravitySelected(bot) && antigravityOffer(bot) && noRuleAsks(),
     watch(check: () => void) {
       listeners.add(check);
       return () => { listeners.delete(check); };

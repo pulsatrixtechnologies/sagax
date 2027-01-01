@@ -169,7 +169,7 @@ export function createSendTurn(deps: SendTurnDeps) {
             }
             await establishAcpTurn(ctx);
             const review = turn.antigravityReview;
-            if (review && turn.approvalMode === "auto") {
+            if (review?.native) {
               // Recheck after setup and after each rule write. If the live
               // downgrade fails, interrupt before leaving Auto unattended.
               let lowering: Promise<void> | undefined;

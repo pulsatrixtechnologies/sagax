@@ -770,14 +770,20 @@ it("uploads a restored import when shared data changes back during upload", asyn
   await job.run("one");
   expect(store.sharedRows(id)).toEqual({ items: { a: 1 } });
   put(2);
+  let during: string[] = [];
   const normal = request.getMockImplementation()!;
   request.mockImplementation(async (url, init) => {
     const response = await normal(url, init);
-    if (init.method === "PUT" && url.endsWith("/records.json")) put(1);
+    if (init.method === "PUT" && url.endsWith("/records.json")) {
+      put(1);
+      during = [job, open()].map(reader => reader.status("one").states[id].state);
+    }
     return response;
   });
   await job.run("one");
   expect(JSON.parse(files.get("notes/records.json")!)).toEqual({ items: { a: 2 } });
+  expect(during).toEqual(["pending", "pending"]);
+  expect(open().status("one").states[id].state).not.toBe("synced");
   request.mockImplementation(normal);
   await open().run("one");
   expect(job.status("one").states[id].state).toBe("synced");

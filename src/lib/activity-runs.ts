@@ -46,6 +46,8 @@ export type TranscriptItem = ActivityTranscriptItem;
  * the turn. All three must remain visible and are never folded. */
 export function statusActivity(message: Message): { kind: "recovery" | "notice" | "stopped" | "team"; text: string } | null {
   const name = message.kind === "activity" ? message.tool?.name : undefined;
+  const roomLimit = message.kind === "activity" ? message.tool?.roomReplyLimit : undefined;
+  if (roomLimit !== undefined) return { kind: "notice", text: t("chat.roomReplyLimit", { limit: String(roomLimit) }) };
   // #4901: a Heavy run's row (the Team of Experts), drawn by HeavyTeamRow; the name is its fallback line
   if (message.kind === "activity" && message.tool?.team) return { kind: "team", text: name ?? "" };
   // 2026-10-18: the bot left a provider the organization no longer offers

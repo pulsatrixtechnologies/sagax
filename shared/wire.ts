@@ -1196,6 +1196,7 @@ export interface WireMessage extends WaitLineField, CallerRowFields {
      * had the connector it needed; drawn in the reader's language. The
      * switch is retired (#3356): only lines already stored carry it. */
     connectorSwitch?: { engine: string; connector: string };
+    roomReplyLimit?: number;
     /** #1372: a 1:1 goal's status (server/solo-goal.ts); drawn in the
      * reader's language. */
     soloGoal?: SoloGoalLine;

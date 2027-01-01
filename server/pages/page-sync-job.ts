@@ -442,6 +442,13 @@ export class PageSyncJob {
     // accounted for by pullPage, including a remote deletion.
     const skip = [...held, ...Object.keys(imported), ...pull.pulled, ...pull.removed, ...pull.conflicts.map(item => item.path)];
     for (const path of skip) setFile(base, path, local[path]);
+    // The person may revert a local edit while the upload is in flight.
+    // Even across a restart, matching the old snapshot no longer proves
+    // that the repository still holds it.
+    if (state.seen && !state.waiting && state.seen !== digest(JSON.stringify(local))) {
+      state.waiting = true;
+      this.save(id, state);
+    }
     await pushPage(repo, folder, source, { synced: base, conflicts: [] }, { includeRecords });
     if (!current()) throw Error("Page changed");
     if (content !== source.content || kind !== source.kind || title !== source.title) {

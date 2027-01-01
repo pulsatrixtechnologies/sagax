@@ -1,4 +1,6 @@
 {
+  "backup.essentials": "Cette sauvegarde n'inclut pas les dossiers de travail des conversations ni les fichiers des bureaux virtuels. La restauration garde ceux qui sont déjà là.",
+  "backup.replaceEssentials": "Seules les données incluses sont remplacées. Une copie de sécurité est conservée. Redémarrage requis.",
   "kept.keptParts": "Fichiers gardés",
   "kept.keptTools": "Actions du fichier",
   "kept.keptBulk": "Actions du groupe",
@@ -5772,7 +5774,10 @@
   "settings.profiles.title": "Profils de navigateur",
   "settings.profiles.usedBy": "utilisé par {names}",
   "settings.roomReplies.title": "Réponses automatiques par message de salon",
-  "settings.roomReplies.subtitle": "Nombre de fois où les bots peuvent s’interpeller après un message, toutes branches confondues. La valeur par défaut est 12.",
+  "chat.roomReplyLimit": "Les réponses automatiques ont cessé. Ce message a atteint la limite de {limit}.",
+  "chat.roomReplyChange": "Modifie la limite dans Réglages > Général > Avancé > Bots.",
+  "chat.roomReplyAsk": "Demande à ton administrateur de modifier la limite.",
+  "settings.roomReplies.subtitle": "Nombre de fois où les bots peuvent s’interpeller après un message, toutes branches confondues. La valeur par défaut est 12. La modification prend effet au prochain message.",
   "settings.roomReplies.range": "Entre un nombre entier positif.",
   "settings.roomReplies.error": "Impossible d’enregistrer la limite de réponses automatiques.",
   "settings.roomReplies.unit": "réponses",

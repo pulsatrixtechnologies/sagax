@@ -2,6 +2,8 @@
   "version": 1,
   "locales": {
     "de": {
+      "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
+      "backup.replaceEssentials": "a54738b046084b0388bba72c440786e60a954d2858534628bac01aa4b475ef56",
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
       "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
@@ -2021,6 +2023,8 @@
       "usage.limits.creditsLine": "7df1c5e66dbdb993e0cde1c7891e5e1413efe18b0dc5bbe12fcd1a07149893a2"
     },
     "es": {
+      "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
+      "backup.replaceEssentials": "a54738b046084b0388bba72c440786e60a954d2858534628bac01aa4b475ef56",
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
       "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
@@ -4022,6 +4026,8 @@
       "usage.limits.creditsLine": "7df1c5e66dbdb993e0cde1c7891e5e1413efe18b0dc5bbe12fcd1a07149893a2"
     },
     "fr": {
+      "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
+      "backup.replaceEssentials": "a54738b046084b0388bba72c440786e60a954d2858534628bac01aa4b475ef56",
       "kept.keptParts": "9f5f6392ac78a02836703fa46236ebe052689f4effe716cdc6ceeac2139c11a0",
       "kept.keptTools": "fb3d7e2c77f460706428729a60ca584ad6fcf6994660f4e11d06d92e4c8fb76d",
       "kept.keptBulk": "aa987cf14daa872f033df989aebfd4a2f1fcd0097d578cb75a9bd15614f4ad1c",
@@ -9795,7 +9801,10 @@
       "settings.profiles.title": "7c4ee8d74f0e2a5ba159c9f679a1cdfd64be506d7abb43524bae1385863a4d45",
       "settings.profiles.usedBy": "33615c6f5b9d54eaaf329a5dd6fcd19db6a94b75761c26977a465650f9c73782",
       "settings.roomReplies.title": "b598e489af3e8d57a77965a56177cc8d71e0938e03f3071096f9ff73fc686cbd",
-      "settings.roomReplies.subtitle": "45591dd2bb49a403319d68ba930f9051bfb1bec97732c43eca76f74d52960e94",
+      "chat.roomReplyLimit": "4fcf45debe0c5b6fe436772bb97ed68574ae81e5c0779596160fcba02907a437",
+      "chat.roomReplyChange": "28d1283763a725cd9f8a7e5e3942df4995e92ba1f25dee555599f7c41eacd478",
+      "chat.roomReplyAsk": "5df3667656e351f5af756590df9eefe49a5ac69f28bb3725435e7cfed3e8a3b3",
+      "settings.roomReplies.subtitle": "c7ef7dc71b6d246187a794c376235c2543e438850155de235617b96b14e4d401",
       "settings.roomReplies.range": "8a810480a5880693a854d99dabef298dc3af685f780a97dd37ad5bc53c7dcd73",
       "settings.roomReplies.error": "117a9006ae84b975bb977a45c61f1b0a95bf55dcdcf901a7d07efd40dd36d35d",
       "settings.roomReplies.unit": "b994278263e7906e3925654120c01d34c283e039057558e2b618756d0604b5a9",
@@ -22736,6 +22745,8 @@
       "usage.limits.creditsLine": "7df1c5e66dbdb993e0cde1c7891e5e1413efe18b0dc5bbe12fcd1a07149893a2"
     },
     "hi": {
+      "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
+      "backup.replaceEssentials": "a54738b046084b0388bba72c440786e60a954d2858534628bac01aa4b475ef56",
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
       "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
@@ -24727,6 +24738,8 @@
       "usage.limits.creditsLine": "7df1c5e66dbdb993e0cde1c7891e5e1413efe18b0dc5bbe12fcd1a07149893a2"
     },
     "ja": {
+      "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
+      "backup.replaceEssentials": "a54738b046084b0388bba72c440786e60a954d2858534628bac01aa4b475ef56",
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
       "projects.title": "04e2a9728af7584043c5d58ae29e7cd811883e8dab15fc6287675270669a3ada",
@@ -28488,6 +28501,8 @@
       "usage.limits.creditsLine": "7df1c5e66dbdb993e0cde1c7891e5e1413efe18b0dc5bbe12fcd1a07149893a2"
     },
     "pt-br": {
+      "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
+      "backup.replaceEssentials": "a54738b046084b0388bba72c440786e60a954d2858534628bac01aa4b475ef56",
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "rich.email.senderNotVerified": "a99d71240629241529b891f96f820569f0d774a9b99c375889aac428b110c893",
       "rich.email.senderUnchecked": "9ea3ff29d72df9b192837fa21cfedf828928b261cf62e8c09d0d3cbe014f887e",
@@ -31411,6 +31426,8 @@
       "usage.limits.creditsLine": "7df1c5e66dbdb993e0cde1c7891e5e1413efe18b0dc5bbe12fcd1a07149893a2"
     },
     "uk": {
+      "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
+      "backup.replaceEssentials": "a54738b046084b0388bba72c440786e60a954d2858534628bac01aa4b475ef56",
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
       "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
@@ -33884,6 +33901,8 @@
       "usage.limits.creditsLine": "7df1c5e66dbdb993e0cde1c7891e5e1413efe18b0dc5bbe12fcd1a07149893a2"
     },
     "zh": {
+      "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
+      "backup.replaceEssentials": "a54738b046084b0388bba72c440786e60a954d2858534628bac01aa4b475ef56",
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "settings.privacy.productInsights.title": "8cd599bd440cdad24c6f5e41b736ef86e39877b0c63dc687f31d76dd6ad1d5e0",
       "settings.privacy.productInsights.short": "ec84c75ca29a07f843753c8311818a0a9010805c657e0b26993e9671f23fec05",
@@ -36611,6 +36630,8 @@
       "usage.limits.creditsLine": "7df1c5e66dbdb993e0cde1c7891e5e1413efe18b0dc5bbe12fcd1a07149893a2"
     },
     "zh-tw": {
+      "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
+      "backup.replaceEssentials": "a54738b046084b0388bba72c440786e60a954d2858534628bac01aa4b475ef56",
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",
       "settings.group.themeColors": "69f349c55a50ffc391a0e0c889356ee1432c0769f3b318f3dad15ec149a8cbfa",
       "projects.title": "04e2a9728af7584043c5d58ae29e7cd811883e8dab15fc6287675270669a3ada",

@@ -31,6 +31,7 @@ import { teamMemoryWording } from "../memory/team-memory-scope.ts";
 import { recordsForTurnBot, turnIsRecordsOwners } from "../person-memory/turn-records.ts";
 import { handleMemoryRecord } from "./internal-memory-records.ts";
 import { notebook } from "../memory/notebook-wiring.ts";
+import type { MemoryDestination } from "../memory/memory-audience.ts";
 import { applyMemoryUpdate } from "../workspace/workspace.ts";
 import { createMemoryWrites, type MemoryWriterDeps } from "./internal-memory-writes.ts";
 
@@ -91,6 +92,8 @@ export interface InternalMemoryDeps extends MemoryWriterDeps {
   groupByThread(threadId: string): InternalMemoryGroup | null | undefined;
   taskByThread(botId: string, threadId: string): { title?: string; ownerPrincipalId?: string; openedBy?: { botId?: string } } | null | undefined;
   isConfidentialThread(threadId: string): boolean;
+  /** Where a note read now would show (server/index-leaves/turnAudience.ts). */
+  notesDestination?(bot: InternalMemoryBot, threadId: string): MemoryDestination | undefined;
   ownsThread(botId: string, threadId: string): boolean;
   /** Throws Error & { status: 401 } when the turn is no longer live. */
   requireActive(capability: InternalCapabilityView): void;
@@ -658,10 +661,12 @@ async function answerMemoryRecord(
   const body = (await readBody()) ?? {};
   const threadId = capability.threadId;
   const room = deps.groupByThread(threadId);
+  // read in work handed on from a room, a record shows that room's facts only
+  const placed = action === "read" && !room ? deps.notesDestination?.(sender, threadId) : undefined;
   const call = {
     confidential: deps.isConfidentialThread(threadId),
     memoryEnabled: sender.memoryEnabled !== false,
-    ...(room ? { roomId: room.id, narrowerRoom: !deps.roomFeedsBot(room, sender) } : {}),
+    ...(room ? { roomId: room.id, narrowerRoom: !deps.roomFeedsBot(room, sender) } : placed ? { roomId: "id" in placed ? placed.id ?? "" : "" } : {}),
     threadId,
     botId: sender.id,
     ownersTurn: turnIsRecordsOwners(sender.id, threadId),

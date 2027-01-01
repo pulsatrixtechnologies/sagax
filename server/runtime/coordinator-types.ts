@@ -83,6 +83,8 @@ export interface HandoffView {
   /** A one-way notice (send_to_bot, an aside): nothing returns to the
    * requester; its result, failure and questions stay in its own thread. */
   oneWay?: boolean;
+  /** The identical request of another tree this one joined, whose answer it took (runtime Assignment.joins). */
+  joins?: string;
   /** A consultation: answer, act on nothing. */
   consult?: boolean;
   /** Admitted ahead of other queued work (send_to_bot priority now). */

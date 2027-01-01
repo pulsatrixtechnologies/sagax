@@ -131,6 +131,11 @@ describe("tasks", () => {
     store.setResumeCursor(bot.id, "claude", "aaaaaaaa-0000-4000-8000-000000000009", thread);
     store.forgetEngineSessions(bot.id, thread);
     expect(store.taskByThread(bot.id, thread)!.carriedThreads).toBeUndefined();
+    // what the work that ended by then was told of stays known, in private
+    store.noteCarriedThreads(bot.id, thread, ["topic-c"]);
+    store.forgetEngineSessions(bot.id, thread);
+    expect(store.taskByThread(bot.id, thread)!.carriedEarlier).toEqual({ until: expect.any(Number), threads: ["topic-a", "topic-b", "topic-c"] });
+    expect(toWireTask(store.taskByThread(bot.id, thread)!, bot.modelSelection)).not.toHaveProperty("carriedEarlier");
     store.noteCarriedThreads(bot.id, "missing", ["topic-a"]);
     // a session from before the record stays unknown, so it still counts as
     // a carrier of anything

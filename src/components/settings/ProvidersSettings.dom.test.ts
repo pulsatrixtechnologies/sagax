@@ -1981,6 +1981,7 @@ it.each(["en", "fr"] as const)("keeps a retry for MiniMax sign-out waiting for t
   await render();
   const row = host.querySelector('[data-providers-active] [data-provider="minimaxcode"]');
   expect(row?.textContent).toContain(lang === "fr" ? "Vérifie ta connexion réseau" : "Check your network");
+  expect(row?.querySelector("[data-provider-summary]")?.classList.contains("line-clamp-2")).toBe(false);
   expect(row?.querySelector("[data-provider-action]")).toBeNull();
   await page("minimaxcode");
   expect(host.querySelector('[data-provider-action="signOut"]')).not.toBeNull();

@@ -3,9 +3,11 @@ import { Download, Loader2, Upload } from "lucide-react";
 import { ESSENTIALS_WARNING, WORKSPACE_BACKUP_RECONNECT, type WorkspaceBackupReconnect, type WorkspaceBackupSummary } from "../../shared/workspace-backup";
 import { api } from "@/state/store";
 import { useStoreFields } from "@/state/store-selector";
+import { useUiLayout } from "@/lib/ui-layout/preference";
 import { canManageBackups } from "@/lib/viewer";
 import { t, activeLocale } from "@/lib/i18n";
-import { DANGER_PILL, DescribedRow, HelpTip, PILL, SettingsGroup } from "./SettingsPrimitives";
+import { SettingsChoiceBlocks } from "./settings/SettingsChoiceBlocks";
+import { Switch, DANGER_PILL, DescribedRow, HelpTip, PILL, SettingsGroup } from "./SettingsPrimitives";
 import { collectWorkspaceClientState, WORKSPACE_RESTORE_MARKER } from "@/lib/workspace-backup-client";
 import { uploadBackupFile, previewUploadedBackup, cancelBackupUpload, followBackupExport } from "@/lib/workspace-backup-upload";
 import { safeDownloadFilename } from "@/lib/message-file";
@@ -81,6 +83,10 @@ function WorkspaceBackupForm() {
   const [open, setOpen] = useState<"export" | "import" | null>(null);
   const [waitingForWrites, setWaitingForWrites] = useState(false);
 
+  const [selectedEssentials, setSelectedEssentials] = useState(false);
+  const scopeVisible = useUiLayout().zones.backupOptions.order.includes("scope");
+  const onlyEssentials = scopeVisible && selectedEssentials;
+
   const refresh = async () => {
     try {
       const result: BackupStatus = await api("/api/workspace-backup/status");
@@ -94,6 +100,13 @@ function WorkspaceBackupForm() {
     void refresh();
     return () => { alive.current = false; transfer.current?.abort(); };
   }, []);
+
+  useEffect(() => {
+    if (!scopeVisible && selectedEssentials) {
+      setSelectedEssentials(false);
+      setDownload(null);
+    }
+  }, [scopeVisible, selectedEssentials]);
 
   const perform = async (operation: NonNullable<typeof busy>, work: () => Promise<void>) => {
     if (lock.current || !status || status.busy || status.pendingRestore) return;
@@ -111,7 +124,7 @@ function WorkspaceBackupForm() {
     transfer.current = controller;
     setDownload(null);
     setWaitingForWrites(false);
-    const result = await followBackupExport({ password: exportPassword, clientState: collectWorkspaceClientState() }, {
+    const result = await followBackupExport({ ...(onlyEssentials ? { scope: "essentials" as const } : {}), password: exportPassword, clientState: collectWorkspaceClientState() }, {
       api, signal: controller.signal,
       onState: (state) => { if (alive.current) setWaitingForWrites(state === "waiting"); },
     });
@@ -176,13 +189,14 @@ function WorkspaceBackupForm() {
   // each a pill that opens its form under the row. Replacing the
   // installation is a red pill, after the typed REPLACE.
   const essentials = preview?.summary.scope === "essentials";
+  const showEssentials = open === "export" ? onlyEssentials : essentials;
   const toggle = (which: "export" | "import") => setOpen((current) => current === which ? null : which);
   return <SettingsGroup
-    title={essentials ? t("backup.restoreAction") : t("backup.title")}
+    title={showEssentials ? t("backup.options") : t("backup.title")}
     groupId="backups"
     accessory={<HelpTip label={t("backup.included")}>
       <ul className="list-disc space-y-1 pl-4" data-backup-included>
-        <li>{t("backup.scope")}</li>
+        <li>{showEssentials ? t("backup.essentials") : t("backup.scope")}</li>
         <li>{t("backup.excluded")}</li>
         <li className="text-warning">{t("backup.privacy")}</li>
       </ul>
@@ -203,11 +217,18 @@ function WorkspaceBackupForm() {
               : t("backup.short")}
           </span>}
           below={open === "export" && <form data-backup-form="export" className="mt-2 flex flex-col gap-2.5" onSubmit={(event) => { event.preventDefault(); void exportBackup(); }}>
-            <label className="text-[12px] text-ink-secondary">{t("backup.exportPassword")}<input type="password" autoComplete="new-password" minLength={12} maxLength={1024} required disabled={disabled} value={exportPassword} onChange={(event) => setExportPassword(event.target.value)} className={`${inputClass} mt-1`} /></label>
-            <label className="text-[12px] text-ink-secondary">{t("backup.confirmPassword")}<input type="password" autoComplete="new-password" minLength={12} maxLength={1024} required disabled={disabled} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className={`${inputClass} mt-1`} /></label>
+            <SettingsChoiceBlocks zoneId="backupOptions" items={{
+              scope: <DescribedRow rowId="backupScope" label={t("backup.only")} description={t("backup.omitted")}>
+                <Switch aria-label={t("backup.only")} checked={onlyEssentials} disabled={disabled} onClick={() => { setSelectedEssentials(!onlyEssentials); setDownload(null); }} />
+              </DescribedRow>,
+              password: <div className="flex flex-col gap-2.5">
+                <label className="text-[12px] text-ink-secondary">{t("backup.exportPassword")}<input type="password" autoComplete="new-password" minLength={12} maxLength={1024} required disabled={disabled} value={exportPassword} onChange={(event) => setExportPassword(event.target.value)} className={`${inputClass} mt-1`} /></label>
+                <label className="text-[12px] text-ink-secondary">{t("backup.confirmPassword")}<input type="password" autoComplete="new-password" minLength={12} maxLength={1024} required disabled={disabled} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className={`${inputClass} mt-1`} /></label>
+              </div>,
+            }} />
             <p className="text-[12px] leading-4 text-ink-secondary">{t("backup.passwordHint")}</p>
             <p className="text-[12px] leading-4 text-warning">{t("backup.privacy")}</p>
-            <button type="submit" disabled={disabled || !validPassword(exportPassword) || exportPassword !== confirmPassword} className={primaryPill}>{busy === "export" ? <Loader2 aria-hidden="true" size={14} className="animate-spin" /> : <Download aria-hidden="true" size={14} />}{busy === "export" && !waitingForWrites ? t("backup.exporting") : t("backup.export")}</button>
+            <button type="submit" disabled={disabled || !validPassword(exportPassword) || exportPassword !== confirmPassword} className={primaryPill}>{busy === "export" ? <Loader2 aria-hidden="true" size={14} className="animate-spin" /> : <Download aria-hidden="true" size={14} />}{busy === "export" && !waitingForWrites ? t("backup.exporting") : onlyEssentials ? t("backup.exportEssentials") : t("backup.export")}</button>
             {download && <a href={download.url} download={download.filename} className={`${PILL} self-end break-all`}>{t("backup.downloadAgain", { filename: download.filename })}</a>}
           </form>}
         >
@@ -227,7 +248,7 @@ function WorkspaceBackupForm() {
           <DescribedRow
             label={t("backup.restoreAction")}
             rowId="backupRestore"
-            description={essentials ? undefined : t("backup.restoreHint")}
+            description={essentials ? t("backup.restoreIncluded") : t("backup.restoreHint")}
             below={open === "import" && <div data-backup-form="import" className="mt-2 flex flex-col gap-2.5">
               <form className="flex flex-col gap-2.5" onSubmit={(event) => { event.preventDefault(); void previewBackup(); }}>
                 {/* The dialog offers .sagaxbackup only. An older .ombbackup still uploads: the server reads the bytes, not the name. */}

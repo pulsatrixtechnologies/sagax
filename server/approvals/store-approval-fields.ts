@@ -11,6 +11,8 @@ import {
 import type { WireBot, WireTask } from "../../shared/wire.ts";
 
 export interface StoredApproval {
+  /** A personal choice, never inferred from a default or a delegated level. */
+  antigravityAutoGrant?: { botId: string; owner?: string; instanceId: string };
   /** Creation default used until the current owner chooses a personal mode. */
   approvalModeFallback?: PersonApprovalMode;
   /** Server-private elevation journal. Full/Custom executes as Ask until

@@ -38,7 +38,7 @@ const lazy = await import("./lazy-settings-sections");
 const render = () => renderToStaticMarkup(createElement(SettingsModal));
 
 const DEVELOPER_CARDS = [
-  "developer.conversation", "general.usage", "organization.roomTurns", "organization.mcpCalls",
+  "developer.conversation", "general.usage", "organization.roomTurns", "organization.roomReplies", "organization.mcpCalls",
   "general.loopGuard", "general.telemetry", "general.threadCleanup", "developer.diagnostics",
   "general.diagnostics", "general.logs", "developer.claudeCode",
 ];
@@ -81,6 +81,12 @@ describe("Settings > Developer (#2636)", () => {
     expect(html).not.toMatch(/[–—]/);
   });
 
+  it("shows the default and the administrator’s saved automatic reply limit", () => {
+    expect(render()).toMatch(/id="room-automatic-replies"[^>]*value="12"/);
+    fixture.config = { rooms: { turnTimeoutMinutes: 5, automaticReplies: 7 }, viewer: { operator: true, role: "admin" } };
+    expect(render()).toMatch(/id="room-automatic-replies"[^>]*value="7"/);
+  });
+
   it("shows the same cards in Simple mode (no Advanced fold, no Developer mode switch)", () => {
     fixture.advanced = false;
     const html = render();
@@ -98,6 +104,7 @@ describe("Settings > Developer (#2636)", () => {
     expect(html).not.toContain('data-settings-card="general.loopGuard"');
     expect(html).not.toContain('data-settings-card="general.telemetry"');
     expect(html).not.toContain('data-settings-card="organization.mcpCalls"');
+    expect(html).not.toContain('data-settings-card="organization.roomReplies"');
   });
 
   it("keeps technical options and the direct help link off their origin pages", () => {

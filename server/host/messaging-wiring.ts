@@ -355,8 +355,8 @@ export function buildTeamSetupRequests({
     store, teams: teamSetupTeams,
     french: chief => languageOfPerson(effectiveBotOwner(chief)).startsWith("fr"),
     departments: createDepartmentAdapter({
-      store, computers: teamComputers, preferences: sectionChannels ? syncedPreferenceStore : undefined,
-      owner: effectiveBotOwner, teams: teamSetupTeams,
+      store, computers: teamComputers, channels: sectionChannels, preferences: sectionChannels ? syncedPreferenceStore : undefined,
+      owner: effectiveBotOwner, teams: teamSetupTeams, remoteHostTeams, renamePublishedTeam,
       settled(plan) {
         recordDepartmentPlan(plan);
         broadcast({ kind: "sections", sections: store.sections, departmentPlans: readDepartmentPlans() });
@@ -760,7 +760,7 @@ export function buildINTERNAL_ROUTES({
   cloudGuestDriven, codeChangeScopeForTurn, commandVariablesFor, computerCallGate, computerControl,
   computerPreviewSurface, computerSelectionMoves, computerSelectionTurns, confidentialPerspicaxRefusal,
   confinedSecretUses, confinedWrites, confirmHeldCard, connectorCallRan, connectorSetupContext,
-  connectorSetupSpeaker, connectorSetupStore, connectorThread, connectorsTurnPrincipal, consoleEngineAllowed,
+  connectorSetupSpeaker, connectorSetupStore, connectorThread, connectorsTurnPrincipal, consoleEngineAllowed, icloudForTurn,
   consoleMemoryMirror, conversationPeople, coordinationRequestId, coordinator, createChannel, credentialVault,
   currentBrowserSession, customRules, customSecretVault, defaultSelection, delegateOnRuntime, delegationWatch,
   desktopBridges, directRequestOwners, effectiveBotOwner, effectiveBrowserProfile, engineDisplayName,
@@ -822,7 +822,7 @@ export function buildINTERNAL_ROUTES({
     computerPreviewSurface, computerSelectionMoves, computerSelectionTurns,
     confidentialPerspicaxRefusal, confinedSecretUses, confinedWrites, confirmHeldCard, connectorCallRan,
     connectorSetupContext, connectorSetupSpeaker, connectorSetupStore, connectorThread,
-    connectorsTurnPrincipal, consoleEngineAllowed, consoleMemoryMirror, conversationPeople,
+    connectorsTurnPrincipal, consoleEngineAllowed, icloudForTurn, consoleMemoryMirror, conversationPeople,
     coordinationRequestId, coordinator, createChannel, credentialVault, currentBrowserSession,
     customRules, customSecretVault, defaultSelection, delegateOnRuntime, delegationWatch,
     desktopBridges, directRequestOwners, effectiveBotOwner, effectiveBrowserProfile,

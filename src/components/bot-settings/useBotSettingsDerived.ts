@@ -74,6 +74,7 @@ export type BotPatch = Partial<
   /** #2048: null clears the remembered publish target. */
   pageTargetDefault?: string | null;
   acknowledgeLocalAuto?: boolean;
+  chooseAntigravityAuto?: boolean;
   confirmFullAccess?: boolean;
   acknowledgePeerScope?: boolean;
   /** #5019: the soul editor's typing, sorted when the editor is left. */

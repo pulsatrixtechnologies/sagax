@@ -170,3 +170,32 @@ describe("the earned banner and the windows (#10013)", () => {
     expect(toaster().style.top).toBe("");
   });
 });
+
+it("uses the space above recent pages", async () => {
+  const pages = await openWindow(510, 210, "false");
+  pages.setAttribute("data-home-pages", "");
+  await showBanner();
+  expect(toaster().style.top).toBe("255px");
+});
+
+it("keeps the greeting above recent pages readable too", async () => {
+  const pages = await openWindow(476, 200, "false");
+  pages.setAttribute("data-home-pages", "");
+  const greeting = await openWindow(204, 32, "false");
+  greeting.setAttribute("data-greeting-home", "");
+  await showBanner();
+  expect(toaster().style.top).toBe("102px");
+});
+
+it("centres the banner in the remaining space as the sidebar changes", async () => {
+  const sidebar = await openWindow(0, 900, "false");
+  sidebar.setAttribute("data-sidebar", "");
+  boxes.set(sidebar, rect(0, 900, 260));
+  await showBanner();
+  expect(toaster().style.left).toBe(`${(window.innerWidth + 260) / 2}px`);
+  boxes.set(sidebar, rect(0, 900, 60));
+  await act(async () => { window.dispatchEvent(new Event("resize")); });
+  expect(toaster().style.left).toBe(`${(window.innerWidth + 60) / 2}px`);
+  await close(sidebar);
+  expect(toaster().style.left).toBe("");
+});

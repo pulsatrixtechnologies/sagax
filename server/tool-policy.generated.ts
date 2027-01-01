@@ -102,6 +102,7 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"GET","kind":"prefix","route":"/api/instances/","tier":"read","readOnly":true,"scope":"instances:read","defaultEnabled":true},
   {"method":"POST","kind":"exact","route":"/api/instances/chatgpt-accounts","tier":"write","readOnly":false,"scope":"instances:write","defaultEnabled":true},
   {"method":"POST","kind":"exact","route":"/api/instances/claude-accounts","tier":"write","readOnly":false,"scope":"instances:write","defaultEnabled":true},
+  {"method":"POST","kind":"exact","route":"/api/instances/minimax-accounts","tier":"write","readOnly":false,"scope":"instances:write","defaultEnabled":true},
   {"method":"ANY","kind":"exact","route":"/api/internal","tier":"write","readOnly":false,"scope":"internal:write","defaultEnabled":true},
   {"method":"ANY","kind":"prefix","route":"/api/internal/","tier":"write","readOnly":false,"scope":"internal:write","defaultEnabled":true},
   {"method":"GET","kind":"prefix","route":"/api/internal/","tier":"read","readOnly":true,"scope":"internal:read","defaultEnabled":true},

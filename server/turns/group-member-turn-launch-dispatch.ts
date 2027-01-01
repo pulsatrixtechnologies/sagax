@@ -1,5 +1,6 @@
 // @ts-nocheck
 // #1383: room-member launch, dispatch. Never imports server/index.ts.
+import { antigravityTurn } from "../approvals/antigravity-auto.ts";
 import { confinementInput } from "./unproven-turn.ts";
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
 import { ATTACHMENTS_DIR } from "../attachments/attachments.ts";
@@ -24,10 +25,17 @@ export function createGuardRoomMemberDispatch(host: GroupMemberTurnHost) {
   } = host;
 
   return function guardRoomMemberDispatch(ctx: GroupMemberTurnCtx) {
-    const { isCancelled, group, bot, threadId } = ctx;
+    const { isCancelled, group, bot, threadId, roomSpeaker } = ctx;
+  // Each thread has its own speaker. The group's busyBotId names only the
+  // last one to start: with two threads at work it is another member's, and
+  // reading it here dropped the first one's turn without a word (#11557).
+  const speaker = groupSpeakers.get(threadId);
+  // A newer turn owns this thread: its speaker is not ours to release.
+  if (speaker && speaker !== roomSpeaker) return false;
   if (
     isCancelled?.() ||
-    store.group(group.id)?.busyBotId !== bot.id ||
+    !speaker ||
+    !store.group(group.id) ||
     store.bot(bot.id)?.busy !== true
   ) {
     groupSpeakers.delete(threadId);
@@ -337,6 +345,7 @@ const sendRoomTurn = async (roomTurnAccess: TurnAccess | undefined) => {
         ...(engineCommand ? { harnessCommand: { name: engineCommand.command.name, args: engineCommand.args, ...(engineCommand.command.path ? { path: engineCommand.command.path } : {}) } } : {}),
         images: await fitTurnImagesForModel(turnImages, { language: languageOfPerson(roomSpeakerId) }),
         approvalMode: engineTurnLevel(readyBot, threadId, auditFullAccessTurn(readyBot, threadId, turnApprovalMode)),
+        ...antigravityTurn(readyBot, instance, () => engineTurnLevel(readyBot, threadId, "full") === "full"),
         toolScope: roomToolScope,
         ...confinementInput(roomEngineConfinement, () => confinedWhy(threadId)),
         system: roomSystem.text,

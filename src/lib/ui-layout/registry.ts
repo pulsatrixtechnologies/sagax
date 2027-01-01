@@ -427,6 +427,15 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "credits", labelKey: "usage.limits.credits", fixed: false, hideable: true },
     ],
   },
+  botLimits: {
+    id: "botLimits",
+    labelKey: "settings.developer.bots",
+    components: [
+      { id: "turns", labelKey: "settings.roomTurns.title", fixed: false, hideable: true },
+      { id: "replies", labelKey: "settings.roomReplies.title", fixed: false, hideable: true },
+      { id: "calls", labelKey: "settings.mcpCalls.title", fixed: false, hideable: true },
+    ],
+  },
   accountEmail: {
     id: "accountEmail",
     labelKey: "settings.section.account",
@@ -454,6 +463,8 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "link", labelKey: "appConnections.link", fixed: false, hideable: true },
       { id: "refresh", labelKey: "people.refresh", fixed: false, hideable: true },
       { id: "calendarActive", labelKey: "appConnections.calendarActive", fixed: false, hideable: true },
+      { id: "calendarStatus", labelKey: "appConnections.unavailable", fixed: false, hideable: true },
+      { id: "calendarList", labelKey: "appConnections.calendarList", fixed: false, hideable: true },
       { id: "manage", labelKey: "appConnections.manage", fixed: false, hideable: true },
       { id: "disconnect", labelKey: "engineConnect.disconnect", fixed: false, hideable: true },
       { id: "groupActive", labelKey: "appConnections.groupActive", fixed: false, hideable: true },
@@ -535,6 +546,14 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     components: [
       { id: "segments", labelKey: "usage.breakdown.segmentAria", fixed: false, hideable: true },
       { id: "figures", labelKey: "usage.group.breakdown", fixed: false, hideable: true },
+    ],
+  },
+  backupOptions: {
+    id: "backupOptions",
+    labelKey: "backup.exportAction",
+    components: [
+      { id: "scope", labelKey: "backup.only", fixed: false, hideable: true },
+      { id: "password", labelKey: "backup.exportPassword", fixed: false, hideable: false },
     ],
   },
   reviewChoices: {

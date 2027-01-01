@@ -172,4 +172,22 @@ posixOnly("messages read mid-turn e2e", () => {
     expect(rows.filter((m) => m.role === "user" && m.text === text)).toHaveLength(1);
     await waitFor(async () => (await getBot(bot.id)).busy === false, "the turn to end");
   }, 60_000);
+
+  it("two messages in a row to an engine that cannot steer: the turn the second one cut leaves no words unread (#11607)", async () => {
+    writeFileSync(join(home, "acp-gate"), "go");
+    const bot = await busyBot("gemini", "hello");
+    const idle = (what: string) => waitFor(async () => (await getBot(bot.id)).busy === false, what);
+    await idle("the first turn to end");
+    rmSync(join(home, "acp-gate"), { force: true });
+    const path = `/api/bots/${bot.id}/messages`;
+    expect((await api("POST", path, { text: "make the export UTF-8", threadId: bot.threadId })).status).toBe(202);
+    const second = await api("POST", path, { text: "and add a header row", threadId: bot.threadId });
+    expect(second.body.preempting, JSON.stringify(second.body)).toBe(true);
+    writeFileSync(join(home, "acp-gate"), "go");
+    // the fake answers with the prompt it was given
+    const answer = async () => (await messages(bot.threadId)).findLast((m) => m.role === "bot" && m.kind === "text" && m.text?.includes("and add a header row"))?.text;
+    await waitFor(async () => Boolean(await answer()), "the answer to the second message");
+    expect(await answer()).toContain("make the export UTF-8");
+    await idle("the second turn to end");
+  }, 60_000);
 });

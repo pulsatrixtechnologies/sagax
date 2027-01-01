@@ -13,6 +13,7 @@
 import type { WireMessage as Message } from "../../shared/wire.ts";
 import { historyLine } from "../../shared/outside-line.ts";
 import type { RuntimeEvent } from "../contracts.ts";
+import { UnreadWords } from "./unread-words.ts";
 
 /** One active-branch message as a provider would read it. */
 export interface ContextMessage {
@@ -25,6 +26,8 @@ export interface ContextMessage {
   /** written into a turn that was already running: that turn may have read it
    * before it ended, and no provider says whether it did */
   steered?: boolean;
+  /** carried by a turn stopped before its engine acted: the session may hold it */
+  cut?: boolean;
   /** a person's words said on a voice call (Message.voiceCall) */
   spoken?: boolean;
 }
@@ -135,7 +138,7 @@ export function renderUnseen(unseen: readonly UnseenMessage[]): { block: string;
       ...(deferred > 0 ? [`(${deferred} older unseen message${deferred === 1 ? " is" : "s are"} not shown in this turn.)`, ""] : []),
       ...(earlier > 0 ? [`(The first ${earlier === 1 ? "message is" : `${earlier} messages are`} older than messages you have already seen.)`, ""] : []),
       ...shown.map((m) => {
-        const how = `${m.spoken ? " (said on the phone call)" : ""}${m.steered ? " (sent while an earlier turn was running; you may already have it)" : ""}`;
+        const how = `${m.spoken ? " (said on the phone call)" : ""}${m.steered ? " (sent while an earlier turn was running; you may already have it)" : m.cut ? " (your turn on this was stopped before you answered it; you may already have it)" : ""}`;
         return historyLine(m, `User${how}`, `Assistant${how}`);
       }),
     ].join("\n");
@@ -295,6 +298,8 @@ export class Handoffs {
   private readonly now: () => number;
   /** steered message id -> when a model call took it in (#4046) */
   private readonly receipts = new Map<string, number>();
+  /** The same promise for engines without such a record (#11607). */
+  readonly unread = new UnreadWords();
 
   constructor(store: HandoffStore, now: () => number = Date.now) {
     this.store = store;
@@ -329,6 +334,7 @@ export class Handoffs {
 
   /** The thread is gone. */
   forget(threadId: string): void {
+    this.unread.forget(threadId);
     this.pending.delete(threadId);
   }
 
@@ -338,8 +344,10 @@ export class Handoffs {
    * taken the thread. Used by saved-steps replay. */
   withhold(threadId: string): (turnId: string) => void {
     const pending = this.pending.get(threadId);
+    const unread = this.unread.withhold(threadId);
     this.pending.delete(threadId);
     return (turnId) => {
+      unread(turnId);
       if (!pending || this.pending.has(threadId)) return;
       pending.turnId ??= turnId;
       this.pending.set(threadId, pending);
@@ -349,6 +357,7 @@ export class Handoffs {
   /** Just before sendTurn: an adapter may emit the whole turn before it
    * resolves. `update` carries what setup changed in the handoff. */
   dispatching(threadId: string, claimId: string, update?: Partial<Handoff>): void {
+    this.unread.dispatching(threadId, claimId);
     const pending = this.pending.get(threadId);
     if (pending?.claimId !== claimId) return;
     Object.assign(pending, update);
@@ -356,6 +365,7 @@ export class Handoffs {
   }
 
   bindTurn(threadId: string, claimId: string, turnId: string | undefined): void {
+    this.unread.bindTurn(threadId, claimId, turnId);
     const pending = this.pending.get(threadId);
     if (pending?.claimId === claimId) pending.turnId ??= turnId;
   }
@@ -404,12 +414,14 @@ export class Handoffs {
 
   /** The person pressed Stop: what they sent into this turn is withdrawn. */
   stoppedByPerson(threadId: string): void {
+    this.unread.stoppedByPerson(threadId);
     const pending = this.pending.get(threadId);
     if (pending) pending.stopped = true;
   }
 
   /** The turn ended before dispatch completed. */
   abandon(threadId: string, claimId: string): void {
+    this.unread.abandon(threadId, claimId);
     const pending = this.pending.get(threadId);
     if (pending?.claimId !== claimId) return;
     this.pending.delete(threadId);
@@ -417,6 +429,7 @@ export class Handoffs {
   }
 
   onEvent(event: RuntimeEvent): void {
+    this.unread.onEvent(event, actedOn(event) || (event.type === "turn.completed" && event.ok));
     const pending = this.pending.get(event.threadId);
     if (!pending?.dispatched || event.providerInstanceId !== pending.instanceId) return;
     if (pending.turnId && event.turnId && event.turnId !== pending.turnId) return;

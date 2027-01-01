@@ -1869,6 +1869,7 @@
   "sidebar.notices.remaining": "Mais {count}",
   "settings.section.notifications": "Notificações",
   "settings.section.privacy": "Privacidade",
+  "usage.limits.credits": "Créditos disponíveis",
   "usage.limits.title": "Meus planos",
   "usage.limits.showAll": "Ver as {count} contas",
   "usage.limits.showFirst": "Ver apenas a primeira conta",

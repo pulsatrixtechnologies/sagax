@@ -234,6 +234,8 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `settings.general.classicPalette` | `appearanceChoices.classicPalette` | `settings.presets.classic` | no | yes | 0, 448, 638, 56 | 28 x 28 | 1440 x 900 |
 | `settings.security.reviewMode` | `reviewChoices.reviewMode` | `approvalRules.mode.row` | no | yes | 0, 0, 640, 279 | 28 x 28 | 1440 x 900 |
 | `settings.security.exceptions` | `reviewChoices.exceptions` | `settings.permissions.exceptions` | no | yes | 0, 291, 640, 278 | 28 x 28 | 1440 x 900 |
+| `settings.usage.windows` | `planFigures.windows` | `usage.limits.title` | no | yes | 14, 12, 280, 28 | 28 x 28 | 1440 x 900 |
+| `settings.usage.credits` | `planFigures.credits` | `usage.limits.credits` | no | yes | 14, 44, 280, 28 | 28 x 28 | 1440 x 900 |
 | `settings.account.email` | `accountEmail.email` | `phone.signIn.email` | no | yes | 88, 57, 124, 20 | 28 x 20 | 1440 x 900 |
 | `settings.account.copy` | `accountEmail.copy` | `settings.account.copyEmail` | no | yes | 216, 55, 24, 24 | 24 x 24 | 1440 x 900 |
 | `settings.usage.segments` | `usageBreakdown.segments` | `usage.breakdown.segmentAria` | no | yes | 303, 14, 299, 24 | 28 x 24 | 1440 x 900 |
@@ -528,6 +530,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 - `projectList`: `projects.all`
 - `applicationGrant`: `authorizeApp.launch`
 - `appAccess`: `mcp.copy.action`
+- `planFigures`: `usage.limits.title`
 - `accountEmail`: `settings.section.account`
 - `appConnections`: `connectApps.title`
 - `drawing`: `pages.board.open`
@@ -599,8 +602,8 @@ Light and dark, English and French. Capture each area with registered elements.
 - work.projectDetails
 - work.projectList
 - work.achievements
-- settings.account
 - settings.usage
+- settings.account
 - settings.apps
 - settings.applicationGrant
 - windows.connections

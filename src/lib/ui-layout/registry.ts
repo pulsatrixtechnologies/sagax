@@ -431,7 +431,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     id: "planFigures",
     labelKey: "usage.limits.title",
     components: [
-      { id: "windows", labelKey: "usage.limits.title", fixed: false, hideable: true },
+      { id: "windows", labelKey: "composer.meter.planLimits", fixed: false, hideable: true },
       { id: "credits", labelKey: "usage.limits.credits", fixed: false, hideable: true },
     ],
   },

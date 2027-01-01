@@ -169,6 +169,7 @@
   "settings.noMatch": "Nichts passt zu „{query}“",
   "settings.section.general": "Allgemein",
   "usage.limits.credits": "Verfügbare Credits",
+  "usage.limits.creditsLine": "Verfügbare Credits: {amount}",
   "usage.limits.title": "Meine Tarife",
   "usage.limits.showAll": "Alle {count} Konten anzeigen",
   "usage.limits.showFirst": "Nur das erste Konto anzeigen",
@@ -2016,5 +2017,7 @@
   "rich.email.from": "Von",
   "rich.email.title": "E-Mail-Entwurf",
   "rich.email.senderNotVerified": "{from} ist keine bestätigte Absenderadresse dieses {connector}-Kontos.",
-  "rich.email.senderUnchecked": "{connector} konnte {from} nicht bestätigen. Prüfe das Konto und versuche es erneut."
+  "rich.email.senderUnchecked": "{connector} konnte {from} nicht bestätigen. Prüfe das Konto und versuche es erneut.",
+  "backup.waitingForWrites": "Warten, bis alle Dateien gespeichert sind…",
+  "backup.downloadDestination": "Suche in deinen Downloads nach {filename}."
 }

@@ -167,6 +167,7 @@
   "settings.section.general": "一般",
   "settings.section.appearance": "外觀",
   "usage.limits.credits": "可用額度",
+  "usage.limits.creditsLine": "可用額度：{amount}",
   "usage.limits.title": "我的方案",
   "usage.limits.showAll": "查看全部 {count} 個帳號",
   "usage.limits.showFirst": "只顯示第一個帳號",
@@ -3641,5 +3642,7 @@
   "rich.email.from": "寄件者",
   "rich.email.title": "郵件草稿",
   "rich.email.senderNotVerified": "{from} 不是此 {connector} 帳戶已驗證的寄件者地址。",
-  "rich.email.senderUnchecked": "{connector} 無法驗證 {from}。請檢查帳戶後再試一次。"
+  "rich.email.senderUnchecked": "{connector} 無法驗證 {from}。請檢查帳戶後再試一次。",
+  "backup.waitingForWrites": "正在等待檔案儲存完畢…",
+  "backup.downloadDestination": "請在下載項目中尋找 {filename}。"
 }

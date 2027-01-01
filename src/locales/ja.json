@@ -79,6 +79,7 @@
   "settings.noMatch": "「{query}」に一致するものはありません",
   "settings.section.general": "一般",
   "usage.limits.credits": "利用可能なクレジット",
+  "usage.limits.creditsLine": "利用可能なクレジット：{amount}",
   "usage.limits.title": "マイプラン",
   "usage.limits.showAll": "全{count}件のアカウントを表示",
   "usage.limits.showFirst": "最初のアカウントのみ表示",
@@ -3758,5 +3759,7 @@
   "rich.email.from": "差出人",
   "rich.email.title": "メールの下書き",
   "rich.email.senderNotVerified": "{from} はこの {connector} アカウントの確認済みの差出人アドレスではありません。",
-  "rich.email.senderUnchecked": "{connector} で {from} を確認できませんでした。アカウントを確認してもう一度お試しください。"
+  "rich.email.senderUnchecked": "{connector} で {from} を確認できませんでした。アカウントを確認してもう一度お試しください。",
+  "backup.waitingForWrites": "ファイルの保存が終わるのを待っています…",
+  "backup.downloadDestination": "ダウンロードで {filename} を確認してください。"
 }

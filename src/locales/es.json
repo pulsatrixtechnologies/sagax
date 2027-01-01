@@ -82,6 +82,7 @@
   "settings.noMatch": "Nada coincide con «{query}»",
   "settings.section.general": "General",
   "usage.limits.credits": "Créditos disponibles",
+  "usage.limits.creditsLine": "Créditos disponibles: {amount}",
   "usage.limits.title": "Mis planes",
   "usage.limits.showAll": "Ver las {count} cuentas",
   "usage.limits.showFirst": "Ver solo la primera cuenta",
@@ -1998,5 +1999,7 @@
   "rich.email.from": "De",
   "rich.email.title": "Borrador de correo",
   "rich.email.senderNotVerified": "{from} no es una dirección de envío verificada de esta cuenta de {connector}.",
-  "rich.email.senderUnchecked": "{connector} no pudo verificar {from}. Revisa la cuenta e inténtalo de nuevo."
+  "rich.email.senderUnchecked": "{connector} no pudo verificar {from}. Revisa la cuenta e inténtalo de nuevo.",
+  "backup.waitingForWrites": "Esperando a que se guarden los archivos…",
+  "backup.downloadDestination": "Busca {filename} en tus descargas."
 }

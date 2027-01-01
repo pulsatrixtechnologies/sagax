@@ -82,6 +82,7 @@
   "settings.noMatch": "“{query}” से कुछ मेल नहीं खाता",
   "settings.section.general": "सामान्य",
   "usage.limits.credits": "उपलब्ध क्रेडिट",
+  "usage.limits.creditsLine": "उपलब्ध क्रेडिट: {amount}",
   "usage.limits.title": "मेरी योजनाएँ",
   "usage.limits.showAll": "सभी {count} खाते देखें",
   "usage.limits.showFirst": "केवल पहला खाता देखें",
@@ -1988,5 +1989,7 @@
   "rich.email.from": "प्रेषक",
   "rich.email.title": "ईमेल ड्राफ़्ट",
   "rich.email.senderNotVerified": "{from} इस {connector} खाते का सत्यापित प्रेषक पता नहीं है।",
-  "rich.email.senderUnchecked": "{connector} ने {from} की पुष्टि नहीं की। खाता जाँचकर फिर कोशिश करें।"
+  "rich.email.senderUnchecked": "{connector} ने {from} की पुष्टि नहीं की। खाता जाँचकर फिर कोशिश करें।",
+  "backup.waitingForWrites": "फ़ाइलें सहेजे जाने का इंतज़ार है…",
+  "backup.downloadDestination": "अपने डाउनलोड में {filename} देखें।"
 }

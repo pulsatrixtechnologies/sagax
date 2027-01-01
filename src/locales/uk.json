@@ -179,6 +179,7 @@
   "settings.section.general": "Загальні",
   "settings.section.appearance": "Вигляд",
   "usage.limits.credits": "Доступні кредити",
+  "usage.limits.creditsLine": "Доступні кредити: {amount}",
   "usage.limits.title": "Мої плани",
   "usage.limits.showAll": "Показати всі облікові записи ({count})",
   "usage.limits.showFirst": "Показати лише перший обліковий запис",
@@ -2470,5 +2471,7 @@
   "rich.email.from": "Від",
   "rich.email.title": "Чернетка листа",
   "rich.email.senderNotVerified": "{from} не є підтвердженою адресою відправника цього облікового запису {connector}.",
-  "rich.email.senderUnchecked": "{connector} не вдалося перевірити {from}. Перевір обліковий запис і спробуй ще раз."
+  "rich.email.senderUnchecked": "{connector} не вдалося перевірити {from}. Перевір обліковий запис і спробуй ще раз.",
+  "backup.waitingForWrites": "Очікуємо завершення збереження файлів…",
+  "backup.downloadDestination": "Знайдіть {filename} у завантаженнях."
 }

@@ -1870,6 +1870,7 @@
   "settings.section.notifications": "Notificações",
   "settings.section.privacy": "Privacidade",
   "usage.limits.credits": "Créditos disponíveis",
+  "usage.limits.creditsLine": "Créditos disponíveis: {amount}",
   "usage.limits.title": "Meus planos",
   "usage.limits.showAll": "Ver as {count} contas",
   "usage.limits.showFirst": "Ver apenas a primeira conta",
@@ -2918,5 +2919,7 @@
   "approval.departments.full": "O limite de preferências de departamento foi atingido",
   "chat.turnCause.retiredFreeModel": "O OpenCode não oferece mais este modelo gratuito. Escolha um modelo para este bot.",
   "rich.email.from": "De",
-  "rich.email.title": "Rascunho de e-mail"
+  "rich.email.title": "Rascunho de e-mail",
+  "backup.waitingForWrites": "Aguardando o fim da gravação dos arquivos…",
+  "backup.downloadDestination": "Procure {filename} nos seus downloads."
 }

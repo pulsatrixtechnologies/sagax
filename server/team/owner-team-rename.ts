@@ -13,6 +13,12 @@ export interface OwnerTeamStores {
   renamePublishedTeam?: typeof renamePublishedTeam;
 }
 
+/** A placement with a stable id is unambiguous even when another owner
+ * uses the same label. Legacy placements still need a distinct name. */
+export function conflictsWithTeamComputer(computers: TeamComputers | undefined, name: string, sectionId?: string) {
+  return computers?.list().some(entry => entry.section === name && !(sectionId && entry.sectionId));
+}
+
 type Move = { from: string; to: string; id?: string };
 
 /** The sidebar and department plans change the same records. Hold live events

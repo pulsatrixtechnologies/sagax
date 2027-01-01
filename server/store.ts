@@ -24,6 +24,8 @@ import { discardNativeLog } from "./drivers/native.ts";
 import { applyHumanIds } from "./rooms/channel-membership.ts";
 import { narrowToolScope, parseToolScope, toolScopeWidens, type ToolScope } from "../shared/tool-scope.ts";
 import { isForcedModelMode } from "../shared/model-mode.ts";
+import { isProposingRoom } from "./team/department-plan.ts";
+import { conflictsWithTeamComputer } from "./team/owner-team-rename.ts";
 import { SoloDepartments } from "./team/solo-departments.ts";
 import { ensureSections, readSections, changeEmptySection } from "./rooms/section-context.ts";
 import { isSectionId, migrateSectionLinks, sameTeamLink } from "./rooms/section-link.ts";
@@ -1589,16 +1591,7 @@ export class Store {
       return "Team name must be 1 to 60 characters without control characters";
     }
     if (name === wanted) return undefined;
-    // #2045: another person's same display name (or their computer) is fine.
-    // Only refuse when this team's own rename would collide with a different
-    // computer already labeled `wanted` without a distinct section id.
-    const computerConflict = computers?.list().some((entry) => {
-      if (entry.section === null || entry.section !== wanted) return false;
-      if (sectionId && entry.sectionId === sectionId) return false;
-      if (sectionId && entry.sectionId) return false;
-      return true;
-    });
-    if (computerConflict) return "A team with that name already exists";
+    if (conflictsWithTeamComputer(computers, wanted, sectionId)) return "A team with that name already exists";
     const owner = ownerKey.trim().toLowerCase();
     const link = { name, id: sectionId };
     const members = this.bots.filter((bot) => sameTeamLink(bot, link) && this.botOwnerKey(bot) === owner);
@@ -1615,9 +1608,8 @@ export class Store {
     const affected = this.bots.filter((bot) => this.botOwnerKey(bot) === owner && (
       members.includes(bot) || managedHit(bot)
     ));
-    if (affected.some((bot) => bot.id !== proposing?.botId && (bot.busy || bot.tasks?.some((task) => task.busy))) || rooms.some(group =>
-      group.busyBotId && !(group.busyBotId === proposing?.botId &&
-        (group.threadId === proposing.threadId || group.tasks?.some(task => task.threadId === proposing.threadId))))) {
+    if (affected.some((bot) => bot.id !== proposing?.botId && (bot.busy || bot.tasks?.some((task) => task.busy)))
+      || rooms.some(group => group.busyBotId && !isProposingRoom(group, proposing))) {
       return "Stop this team's active work before renaming the team";
     }
     const nextBots = this.bots.map((bot) => ({

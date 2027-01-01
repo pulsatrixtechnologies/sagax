@@ -16,6 +16,14 @@ export interface DepartmentState {
 /** The bot and conversation a plan comes from, when that is the bot's only
  * active work: a rename never waits for the turn that asks for it. */
 export interface ProposingTurn { botId: string; threadId: string }
+
+export function isProposingRoom(room: {
+  busyBotId?: string | null; threadId?: string; tasks?: ReadonlyArray<{ threadId: string }>;
+}, turn?: ProposingTurn): boolean {
+  return Boolean(turn && room.busyBotId === turn.botId &&
+    (room.threadId === turn.threadId || room.tasks?.some(task => task.threadId === turn.threadId)));
+}
+
 export interface DepartmentUndo {
   before: DepartmentState;
   revision: string;

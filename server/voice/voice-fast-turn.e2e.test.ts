@@ -133,7 +133,10 @@ it("a barge-in cuts the answer being written, and lines said meanwhile become on
     // the earlier as context; or the newest joins the turn the first started;
     // or, said once that turn runs, the newest starts beside it (#4216)
     await t.send(said(3, "[gate:hold] check the printer"));
-    await expect.poll(t.busy, { timeout: 15_000 }).toBe(true);
+    // The engine must hold the turn before the stop (#11558). Busy comes
+    // first, during setup: a stop there ends at once, before the next line
+    // is said, and the two lines are then two turns with an answer each.
+    await expect.poll(() => t.prompts().some((prompt) => prompt.includes("check the printer")), { timeout: 15_000 }).toBe(true);
     const stopping = t.api("POST", `/api/bots/${t.bot.id}/interrupt`, { threadId: t.thread });
     await new Promise((resolve) => setTimeout(resolve, 20));
     await t.send(said(4, "the one upstairs"));

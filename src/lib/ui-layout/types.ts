@@ -29,6 +29,7 @@ export const ZONE_IDS = [
   "places",
   "desktopFolderControls", "appearanceChoices",
   "serverTurnLimits",
+  "backupOptions",
   "reviewChoices",
   "drawing",
   "projectTabs", "creationTools", "creationFilters", "creationRow",

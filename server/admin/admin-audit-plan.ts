@@ -20,7 +20,7 @@ export interface AuditPlan {
 
 /** The "add an account" routes and the engine each one adds to, for the audit log. */
 const ACCOUNT_ADD_ENGINES = new Map([["/api/instances/claude-accounts", "claude"], ["/api/instances/chatgpt-accounts", "chatgpt"],
-  ["/api/instances/antigravity-accounts", "antigravity"]]);
+  ["/api/instances/minimax-accounts", "minimaxCode"], ["/api/instances/antigravity-accounts", "antigravity"]]);
 
 export type AdminAuditPlanDeps = {
   requiredScope: (method: string, path: string, opts: { sharedComputers: boolean }) => string | null | undefined;

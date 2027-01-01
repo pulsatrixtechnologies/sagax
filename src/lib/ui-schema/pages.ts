@@ -49,6 +49,7 @@ export const ZONE_AREAS = {
   sidebar: "shell.sidebar",
   desktopFolderControls: "bot.folders",
   serverTurnLimits: "settings.general",
+  backupOptions: "settings.general",
   appearanceChoices: "settings.general",
   reviewChoices: "settings.security",
   places: "shell.places",

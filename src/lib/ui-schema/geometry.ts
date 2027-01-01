@@ -169,6 +169,8 @@ export const boxes = {
     link: [17, 324, 115, 32],
     refresh: [17, 90, 95, 32],
     calendarActive: [17, 90, 566, 40],
+    calendarStatus: [17, 138, 566, 44],
+    calendarList: [17, 190, 566, 88],
     manage: [17, 144, 130, 32],
     disconnect: [455, 144, 128, 32],
     groupActive: [17, 90, 566, 40],
@@ -226,6 +228,7 @@ export const boxes = {
   },
   usageBreakdown: { segments: [303, 14, 299, 24], figures: [14, 86, 588, 58] },
   serverTurnLimits: { global: [0, 0, 640, 72], room: [0, 72, 640, 72], mcp: [0, 144, 640, 72] },
+  backupOptions: { scope: [0, 0, 640, 72], password: [0, 72, 640, 72] },
   reviewChoices: {
     reviewMode: [0, 0, 640, 279], exceptions: [0, 291, 640, 278],
   },

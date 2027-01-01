@@ -37,8 +37,8 @@ export interface TurnConnectors {
 }
 
 /** Providers whose connectors the connector hub calls. */
-export type TurnConnectorHubProvider = "claude-ai" | "grok-com" | "chatgpt-apps";
-export const TURN_CONNECTOR_HUB_PROVIDERS: readonly TurnConnectorHubProvider[] = ["claude-ai", "grok-com", "chatgpt-apps"];
+export type TurnConnectorHubProvider = "claude-ai" | "grok-com" | "chatgpt-apps" | "icloud";
+export const TURN_CONNECTOR_HUB_PROVIDERS: readonly TurnConnectorHubProvider[] = ["claude-ai", "grok-com", "chatgpt-apps", "icloud"];
 
 /** #3357: the dev panel's counters of one connector called through the hub:
  * how many calls, how many failed, how many ran on a warm process, and the

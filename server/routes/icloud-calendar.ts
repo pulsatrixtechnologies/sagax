@@ -10,14 +10,21 @@ import { z } from "zod";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { IcloudCalendars } from "../calendar/icloud-connection.ts";
+import { discoverIcloudCalendars } from "../calendar/icloud-events.ts";
+import { guardedHttp, type PollerHttp } from "../triggers/trigger-pollers.ts";
 import { PersonConnectionsError } from "../people/person-connections.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface IcloudCalendarRouteDeps {
   calendars: IcloudCalendars;
+  http?: PollerHttp;
   /** The person this request is for, or null when it names nobody. */
   person(auth: RequestAuth): string | null;
 }
+
+// Keep selection on the same person-only, tool-disabled path as sign-in.
+const selection = z.object({ connectedAt: z.number(), id: z.string().regex(/^[a-f0-9]{64}$/), allowed: z.boolean() }).strict();
+const listing = z.object({ connectedAt: z.number(), list: z.literal(true) }).strict();
 
 // A colon would end the user name in the Basic header.
 const bodySchema = z.object({
@@ -35,7 +42,19 @@ export function createIcloudCalendarRoutes(deps: IcloudCalendarRouteDeps): Route
       if (method === "GET" && path === "/api/me/icloud-calendar") return json(res, 200, deps.calendars.status(person));
       if (method === "DELETE" && path === "/api/me/icloud-calendar") return json(res, 200, deps.calendars.disconnect(person));
       if (method === "PUT" && path === "/api/me/icloud-calendar/credentials") {
-        const body = bodySchema.safeParse(await readBody(req).catch(() => null));
+        const input = await readBody(req).catch(() => null);
+        const list = listing.safeParse(input);
+        if (list.success) {
+          const calendars = await deps.calendars.choices(person, list.data.connectedAt,
+            current => discoverIcloudCalendars(deps.http ?? guardedHttp(false), current));
+          return json(res, 200, { calendars });
+        }
+        const change = selection.safeParse(input);
+        if (change.success) {
+          const { connectedAt, id, allowed } = change.data;
+          return json(res, 200, deps.calendars.allow(person, connectedAt, id, allowed));
+        }
+        const body = bodySchema.safeParse(input);
         if (!body.success) return json(res, 400, { error: "Send { appleId, password }, each on one line.", code: "invalid_body" });
         return json(res, 200, await deps.calendars.connect(person, body.data));
       }

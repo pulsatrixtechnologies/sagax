@@ -4604,6 +4604,7 @@ const floatingBotWindows = createFloatingBotWindows({
   // the page on screen drives it (each account has its page)
   getMainWindow: () => pageHandle(mainPage()),
   isTrustedMain: (event) => isDesktopUiSender(event),
+  pointing: () => quickBar.pointing(),
   pageUrl: () => `${detachedPageOrigin()}/?${FLOATING_QUERY}`,
   session: detachedUiSessionIfNeeded,
   preload: path.join(__dirname, "floating-bot-preload.cjs"),
@@ -4735,7 +4736,8 @@ function focusShell() {
   if (mainWindow && !mainWindow.isDestroyed()) bringMainWindowForward(mainWindow);
 }
 // The bar and the pick overlay are the same page, under the same preload, for the account in front.
-const quickBarPage = { BrowserWindow, screen, ipcMain, page: mainPage, session: detachedUiSessionIfNeeded,
+// While the overlay points for a bot whose mascot is on the desktop, that mascot leaves it (#11705).
+const quickBarPage = { mascots: floatingBotWindows, BrowserWindow, screen, ipcMain, page: mainPage, session: detachedUiSessionIfNeeded,
   url: () => `${detachedPageOrigin()}/?quick-bar=1`, preload: path.join(__dirname, "quick-bar-preload.cjs") };
 const quickBar = createQuickBar({
   permissions: macCardOptions({ app, systemPreferences, status: osPermissionStatus, open: openPermissionPane,

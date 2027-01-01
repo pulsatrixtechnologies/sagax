@@ -80,9 +80,19 @@ export function handleFloatingEvent(botId: string, event: FloatingEvent, deps: F
   }
   const session = sessionsRef.current[botId] ?? newFloatingSession();
   const openInApp = () => openThread(dispatch, { botId, threadId: session.threadId ?? bot.threadId }, stateRef.current, showThreadsRef.current);
+  const startPointing = () => {
+    patch(botId, { open: false });
+    setTrayFor((current) => (current === botId ? null : current));
+    window.ogb?.quickBar?.point?.(botId);
+  };
   // the chat opening puts this bot's tray away (they share the room above the mascot)
   if ((event.type === "click" && !session.open) || (event.type === "menu" && event.id === "balloon" && !session.open)) setTrayFor((current) => (current === botId ? null : current));
   switch (event.type) {
+    case "point":
+      // asked at the press: where pointing cannot start now, the press opens the balloon as before
+      if (window.ogb?.quickBar?.pointing?.()) startPointing();
+      else patch(botId, { open: !session.open });
+      break;
     case "click":
       patch(botId, { open: !session.open });
       break;
@@ -97,6 +107,8 @@ export function handleFloatingEvent(botId: string, event: FloatingEvent, deps: F
       patch(botId, { open: false });
       break;
     case "open":
+      // the second press of a double click: what the first one started gives way to the app
+      window.ogb?.quickBar?.point?.(null);
       openInApp();
       break;
     case "send":
@@ -107,6 +119,8 @@ export function handleFloatingEvent(botId: string, event: FloatingEvent, deps: F
     case "menu": {
       if (event.id === "call") runMascotCallEvent(botId, currentCall() === botId ? "end" : "start", {}, callDeps(botId));
       else if (event.id === "open") openInApp();
+      // the same start as the composer's own row: the Quick bar opens on this bot and points
+      else if (event.id === "point") startPointing();
       else if (event.id === "balloon") patch(botId, { open: !session.open });
       else if (event.id === "dock") unfloatBot(botId);
       else if (event.id === "snooze") {

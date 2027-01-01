@@ -7,7 +7,7 @@ import { UiMovableBlock } from "../ui-customize/UiMovableBlock";
 import { useUiCustomize } from "../ui-customize/UiCustomizeMode";
 
 export function SettingsChoiceBlocks({ zoneId, items }: {
-  zoneId: "achievementJournal" | "achievementFilters" | "achievementCategories" | "desktopFolderControls" | "appearanceChoices" | "reviewChoices" | "planFigures" | "accountEmail" | "usageBreakdown" | "applicationGrant" | "appAccess" | "appConnections";
+  zoneId: "achievementJournal" | "achievementFilters" | "achievementCategories" | "desktopFolderControls" | "appearanceChoices" | "backupOptions" | "reviewChoices" | "planFigures" | "accountEmail" | "usageBreakdown" | "applicationGrant" | "appAccess" | "appConnections";
   items: Record<string, ReactNode>;
 }) {
   const saved = useUiLayout();

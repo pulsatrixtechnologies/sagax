@@ -78,6 +78,7 @@ export function defaultUiLayout(): LoadedLayout {
       achievementFilters: { order: defaultZoneOrder("achievementFilters"), hidden: [] },
       achievementCategories: { order: defaultZoneOrder("achievementCategories"), hidden: [] },
       usageBreakdown: { order: defaultZoneOrder("usageBreakdown"), hidden: [] },
+      backupOptions: { order: defaultZoneOrder("backupOptions"), hidden: [] },
       reviewChoices: { order: defaultZoneOrder("reviewChoices"), hidden: [] },
       tableTools: { order: defaultZoneOrder("tableTools"), hidden: [] },
       codeTools: { order: defaultZoneOrder("codeTools"), hidden: [] },

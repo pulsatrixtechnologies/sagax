@@ -537,6 +537,14 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "figures", labelKey: "usage.group.breakdown", fixed: false, hideable: true },
     ],
   },
+  backupOptions: {
+    id: "backupOptions",
+    labelKey: "backup.exportAction",
+    components: [
+      { id: "scope", labelKey: "backup.only", fixed: false, hideable: true },
+      { id: "password", labelKey: "backup.exportPassword", fixed: false, hideable: false },
+    ],
+  },
   reviewChoices: {
     id: "reviewChoices",
     labelKey: "approvalRules.mode.title",

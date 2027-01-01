@@ -16,8 +16,9 @@ type Status = {
 };
 const route = "/api/pages/sync";
 
-export function failure(code: unknown) {
+export function failure(code: unknown, automaticRetry = false) {
   switch (code) {
+    case "rate_limited": return t(automaticRetry ? "pageSync.rateLimitedRetry" : "pageSync.rate_limited");
     case "missing_document": case "invalid_file": case "inactive_file": case "missing_metadata": case "retry_busy":
     case "access_denied": case "repository_not_found": case "github_disconnected":
     case "network_error": case "stale_choice": case "person_only": case "not_found":

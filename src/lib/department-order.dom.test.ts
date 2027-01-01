@@ -147,3 +147,15 @@ it("takes the departments as they are when the server dropped plans it missed", 
   applyDepartmentPlans([kept]);
   expect(readSectionParents().parents).toEqual({ Design: "Atelier" });
 });
+
+it("discards obsolete parent names when the first of 21 missed plans has expired", () => {
+  layout();
+  const history = Array.from({ length: 21 }, (_, i) => ({
+    at: i + 1, previous: i, sections: ["Studio", "Design", "Root"],
+    plan: i ? { ...plan, renameTeams: [], deleteEmptyTeams: [] } : plan,
+  }));
+  applyDepartmentPlans(history.slice(-20));
+  expect(readSectionParents().parents).toEqual({});
+  expect(loadSectionOrder()).toEqual(["section:Studio", "builtin:bots", "section:Design", "section:Root"]);
+  expect(loadCollapsedSections()).toEqual([]);
+});

@@ -61,6 +61,7 @@ export function UiMovableBlock({ zoneId, id, label, list, visibility, nestedCont
           ? "order-first flex flex-wrap items-center justify-end gap-0.5"
           : "absolute right-1 top-1 flex items-center gap-0.5 rounded-full bg-[var(--bot-panel-bg)] pl-1.5 shadow-sm"}>
         <GripVertical size={14} strokeWidth={2} aria-hidden="true" data-ui-movable-handle="" className="ui-movable-handle shrink-0" />
+        {api.draft.zones[zoneId].order.length > 1 && <>
         <button type="button" data-ui-movable-step="up" disabled={at <= 0} onClick={() => step(-1)}
           aria-label={t("ui.customize.moveUpItem", { name: label })} title={t("ui.customize.moveUp")} className={button}>
           <ChevronUp size={15} aria-hidden="true" />
@@ -69,6 +70,7 @@ export function UiMovableBlock({ zoneId, id, label, list, visibility, nestedCont
           aria-label={t("ui.customize.moveDownItem", { name: label })} title={t("ui.customize.moveDown")} className={button}>
           <ChevronDown size={15} aria-hidden="true" />
         </button>
+        </>}
         {(visibility || isHideable(zoneId, id)) && (
           <button type="button" data-ui-movable-hide={shown ? id : undefined} data-ui-movable-show={shown ? undefined : id}
             onClick={visibility?.toggle ?? (() => api.hide(zoneId, id))}

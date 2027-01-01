@@ -6,7 +6,7 @@ import { useUiCustomize } from "./ui-customize/UiCustomizeMode";
 import { emailSendErrorText } from "./EmailCard";
 import { PillSelect } from "./SettingsPrimitives";
 import { SettingsChoiceBlocks } from "./settings/SettingsChoiceBlocks";
-import type { Pending } from "./PendingApproval";
+import type { Pending } from "./pending-approvals";
 
 // A change replaces the card: the focus goes to the menu of the card that
 // takes its place, whichever copy of it is on screen.
@@ -23,6 +23,9 @@ function restoreSenderFocus() {
   }
 }
 
+/** The server lists its addresses in lower case; a draft keeps what was typed. */
+const sameAddress = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
+
 /** The menu of addresses of an email that waits for its yes. `control` is
  * absent when there is nothing to choose (another kind of card, one address,
  * hidden from Customize): the card is then drawn as any other. */
@@ -35,10 +38,10 @@ export function useEmailSender(pending: Pending, threadId: string | undefined, b
   const hidden = (active ? draft : saved).zones.emailApproval.hidden.includes("sender");
   const target = email && from && threadId && !hidden ? { requestId: email.id, threadId, botId: author?.botId ?? bot?.id, account: email.connector.id } : undefined;
   const { addresses, changing, error } = useEmailSenderState(target);
-  const offered = target && (error !== undefined || addresses.some((address) => address !== from));
+  const offered = target && from && (error !== undefined || addresses.some((address) => !sameAddress(address, from)));
   return {
     changing,
-    control: offered ? <EmailSender key={target.requestId} target={target} from={from!} addresses={addresses} changing={changing} error={error} /> : undefined,
+    control: offered ? <EmailSender key={target.requestId} target={target} from={from} addresses={addresses} changing={changing} error={error} /> : undefined,
   };
 }
 
@@ -57,8 +60,8 @@ function EmailSender({ target, from, addresses, changing, error }: {
   return (
     <SettingsChoiceBlocks zoneId="emailApproval" items={{ sender: (
       <div ref={field} data-email-sender={target.requestId} className="inline-block min-w-0 max-w-full align-middle text-[13px]">
-        {addresses.some((address) => address !== from) ? (
-          <PillSelect wrapLabel value={from} ariaLabel={t("rich.email.from")} disabled={changing}
+        {addresses.some((address) => !sameAddress(address, from)) ? (
+          <PillSelect wrapLabel value={addresses.find((address) => sameAddress(address, from)) ?? from} ariaLabel={t("rich.email.from")} disabled={changing}
             options={addresses.map((address) => ({ value: address, label: address }))}
             onChange={(next) => void change(next)} />
         ) : <span className="break-all text-ink">{from}</span>}

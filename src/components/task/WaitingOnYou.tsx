@@ -21,7 +21,8 @@ import { WaitingCardFold } from "../WaitingCardFold";
 import type { Bot } from "@/state/store";
 import { CardMarkdown } from "../CardMarkdown";
 import { OptionCard } from "../OptionCard";
-import { PendingApprovalBox, stepperIndex } from "../PendingApproval";
+import { PendingApprovalBox } from "../PendingApproval";
+import { approvalPlace, useStepper } from "../pending-approvals";
 import { QuestionCard } from "../QuestionCard";
 import { PILL } from "../SettingsPrimitives";
 
@@ -59,10 +60,14 @@ export function WaitingOnYou({ items, threadId, botFor, onCancel, onOpenThread, 
 }) {
   const shown = useWaitingNotPinned(items);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
-  const [activeRequestId, setActiveRequestId] = useState<string | undefined>(undefined);
-  if (shown.length === 0) return null;
   const approvalItems = shown.filter((item): item is Extract<WaitingItem, { kind: "approval" }> => item.kind === "approval");
   const approvalGroups = groupWaitingCards(approvalItems, taskWaitingFace);
+  const visibleApprovals = approvalGroups.map((group) => group.visible.pending);
+  // The box shows one approval at a time. Only that head's fold is drawn:
+  // the others belong to heads the stepper is not showing. Both start at
+  // the first head, and a click moves them together.
+  const [active, setActive] = useStepper(visibleApprovals);
+  if (shown.length === 0) return null;
   const questionGroups = groupWaitingCards(
     shown.filter((item): item is Extract<WaitingItem, { kind: "question" }> => item.kind === "question"),
     taskWaitingFace,
@@ -78,12 +83,8 @@ export function WaitingOnYou({ items, threadId, botFor, onCancel, onOpenThread, 
   };
   const botForPending = (pending: Extract<WaitingItem, { kind: "approval" }>["pending"]) =>
     botFor(items.find((item) => item.kind === "approval" && item.pending === pending)?.botId ?? "");
-  const visibleApprovals = approvalGroups.map((group) => group.visible.pending);
-  // The box shows one approval at a time. Only that head's fold is drawn:
-  // the others belong to heads the stepper is not showing. Both start at
-  // the first head, and a click moves them together.
-  const activeGroup = approvalGroups[stepperIndex(visibleApprovals, activeRequestId)];
-  const activeKey = activeGroup ? JSON.stringify([activeGroup.visible.threadId, activeGroup.visible.pending.requestId]) : "";
+  const activeGroup = approvalGroups[active];
+  const activeKey = activeGroup ? JSON.stringify([activeGroup.visible.threadId, approvalPlace(activeGroup.visible.pending)]) : "";
   return (
     <section data-task-waiting={shown.length} aria-labelledby="task-waiting-title" className={cn("flex flex-col gap-2 rounded-2xl border border-warning/50 bg-warning/[0.07] px-4 pb-3 pt-3", className)}>
       <h3 id="task-waiting-title" className="flex items-center gap-1.5 text-[13px] font-semibold leading-[18px] text-ink">
@@ -97,7 +98,7 @@ export function WaitingOnYou({ items, threadId, botFor, onCancel, onOpenThread, 
             threadId={threadId}
             botFor={botForPending}
             onCancelTurn={onCancel}
-            onActiveRequest={setActiveRequestId}
+            onActiveRequest={setActive}
           />
           {activeGroup && (
             <WaitingCardFold

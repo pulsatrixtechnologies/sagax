@@ -13,7 +13,8 @@ import type { Message } from "@/state/store";
 import { api } from "@/state/store/api";
 import { EmailCard } from "./EmailCard";
 import { InlineApproval } from "./InlineApproval";
-import { PendingApprovalActions, PendingApprovalPanel, pendingApprovals } from "./PendingApproval";
+import { PendingApprovalActions, PendingApprovalBox, PendingApprovalPanel, pendingApprovals } from "./PendingApproval";
+import { WaitingOnYou } from "./task/WaitingOnYou";
 
 vi.mock("@/state/store/api", async (original) => ({ ...await original<typeof import("@/state/store/api")>(), api: vi.fn() }));
 vi.mock("@/state/store-selector", async (original) => ({
@@ -186,6 +187,51 @@ describe("the sender of a waiting email", () => {
     await row("alone");
     expect(menus()).toHaveLength(0);
     expect(outer().hasAttribute("class")).toBe(false);
+  });
+
+  it("offers nothing for the same address written with a capital", async () => {
+    answer = () => offered(team);
+    await copies("capital", "Team@example.test");
+    expect(menus()).toHaveLength(0);
+    answer = () => offered(team, sales);
+    thread += 1;
+    await copies("capital-two", "Team@example.test");
+    expect(menus()[0]!.textContent).toContain(team);
+  });
+
+  const other = (id: string) => {
+    const pending = email(id);
+    return { ...pending, message: { ...pending.message, id: `row-${id}`, card: { ...pending.message.card!, subtitle: `Other ${id}` } } };
+  };
+  const stepTo = (label: string) => act(async () => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click());
+
+  it("stays the request on screen in a stepper, picked or not", async () => {
+    const box = (id: string, before: string[], after: string[] = []) => act(async () => root.render(h(PendingApprovalBox, {
+      approvals: [...before.map(other), email(id), ...after.map(other)], threadId: `thread-${thread}`, botFor: () => undefined, onCancelTurn: () => {},
+    })));
+    await box("first", ["a"]);
+    await stepTo(t("approval.stepper.next"));
+    expect(host.textContent).toContain("Agenda");
+    expect(host.textContent).toContain(t("approval.position", { index: 2, count: 2 }));
+    await box("first-2", ["a"]);
+    expect(host.textContent).toContain(t("approval.position", { index: 2, count: 2 }));
+    // never picked, and a request that was folded under it stands on its own again
+    await act(async () => root.render(null));
+    await box("second", [], ["a"]);
+    expect(host.textContent).toContain(t("approval.position", { index: 1, count: 2 }));
+    await box("second-2", ["b"], ["a"]);
+    expect(host.textContent).toContain(t("approval.position", { index: 2, count: 3 }));
+  });
+
+  it("stays the request on screen at the head of a task", async () => {
+    const head = (id: string) => act(async () => root.render(h(WaitingOnYou, {
+      items: [other("a"), email(id)].map((pending) => ({ kind: "approval" as const, pending, threadId: "task", botId: "bot" })),
+      threadId: "task", botFor: () => undefined, onCancel: () => {},
+    })));
+    await head("task");
+    await stepTo(t("approval.stepper.next"));
+    await head("task-2");
+    expect(host.textContent).toContain(t("approval.position", { index: 2, count: 2 }));
   });
 
   it("names the chosen sender when the original draft is opened again", async () => {

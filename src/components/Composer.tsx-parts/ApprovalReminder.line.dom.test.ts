@@ -145,6 +145,16 @@ describe("the floating approval in the grok layout", () => {
     expect(floating()!.hasAttribute("data-approval-line")).toBe(true);
   });
 
+  it("stays open when another sender gives the request a new id", async () => {
+    await mount();
+    await click(floating()!.querySelector("[data-approval-line-fold]"));
+    ask({ requestId: "request-2" });
+    await mount();
+    await act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)); });
+    expect(floating()!.hasAttribute("data-approval-line")).toBe(false);
+    expect(floating()!.querySelector("[data-approval-line-fold]")!.getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("brings the card of the conversation back from its words", async () => {
     await mount();
     const scroll = vi.fn();

@@ -44,9 +44,9 @@ import { AlwaysAllowCandidate, AlwaysAllowRecipients } from "./PendingApproval.t
 import { KeepsNoRule } from "./PendingApproval.tsx-parts/KeepsNoRule";
 import { ASK_CHIP, ASK_CHIP_IDLE, ASK_CHIP_WRAP, ASK_PRIMARY_BUTTON, CardCloseButton, returnFocusToComposer } from "./AskCard";
 import { CardRecordRefs, CardRecordText, CardRecordWords } from "./CardRecordText";
-import type { Pending } from "./pending-approvals";
+import { approvalPlace, stepperKey, useStepper, type Pending } from "./pending-approvals";
 
-export { pendingApprovals, type Pending } from "./pending-approvals";
+export { pendingApprovals, stepperIndex, type Pending } from "./pending-approvals";
 
 interface ApprovalLabels {
   [tool: string]: LocaleKey;
@@ -171,18 +171,6 @@ export function readOnlyApprovals(approvals: Pending[]): Pending[] {
     if (card.routineRequest || card.skillRequest || card.profileRequest || isRuleApproval(pending) || card.teamSetupRequest || card.questionRequest || card.terminalRequest || card.meetingRequest || card.phoneCallConsent) return false;
     return describeApproval(card.mcpTool ?? pending.tool, card.toolInput ?? card.subtitle, card.toolHints).risk === "read";
   });
-}
-
-/** Which of several pending approvals is on screen: the one picked by id,
- * else the oldest. Following the id (not a number) keeps the same request
- * in view when another one is answered and leaves the list. */
-function stepperKey(pending: Pending): string {
-  return pending.threadId === undefined ? pending.requestId : JSON.stringify([pending.threadId, pending.requestId]);
-}
-
-export function stepperIndex(approvals: Pending[], requestId: string | undefined): number {
-  const at = requestId ? approvals.findIndex((pending) => stepperKey(pending) === requestId) : -1;
-  return at >= 0 ? at : 0;
 }
 
 export function Stepper({ index, count, onPrevious, onNext }: { index: number; count: number; onPrevious?: () => void; onNext?: () => void }) {
@@ -906,11 +894,10 @@ export function PendingApprovalBox({
   initialRequestId?: string;
   /** The request the stepper just showed. Called in the same click as the
    * box's own state, so a host can follow without a later effect. */
-  onActiveRequest?: (requestId: string) => void;
+  onActiveRequest?: (place: string) => void;
 }) {
   const dispatch = useStoreDispatch();
-  const [requestId, setRequestId] = useState<string | undefined>(initialRequestId);
-  const index = stepperIndex(approvals, requestId);
+  const [index, pick] = useStepper(approvals, initialRequestId);
   const pending = approvals[index];
   if (!pending) return null;
   const key = approvalSurfaceKey(pending.message, pending.threadId ?? threadId);
@@ -921,9 +908,10 @@ export function PendingApprovalBox({
   const release = () => reopenApproval(key);
   const readOnly = readOnlyApprovals(approvals);
   const go = (to: number) => {
-    const next = approvals[to] && stepperKey(approvals[to]);
-    setRequestId(next);
-    if (next !== undefined) onActiveRequest?.(next);
+    if (!approvals[to]) return;
+    const next = approvalPlace(approvals[to]);
+    pick(next);
+    onActiveRequest?.(next);
   };
   return (
     // #3414: the compact surface every ask of the chat shares (AskCard)

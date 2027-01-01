@@ -23,7 +23,10 @@
  * size or report for itself. The windows load the app bundle's floating-only
  * page with contextIsolation, a sandbox, no Node, and their own tiny preload.
  */
+import { menuPopupPoint, menuTemplate } from "./floating-bot-menu.mjs";
 import { assistantWindowOptions, clampToDisplays, displaySignature } from "./retro-assistant-window.mjs";
+
+export { menuPopupPoint, menuTemplate };
 
 export const FLOATING_QUERY = "omb-floating-bot=1";
 
@@ -407,26 +410,6 @@ function menuItems(value, depth = 0) {
     });
 }
 
-/**
- * The native menu's template for the snapshot's items: separators, checks,
- * greyed items and one level of submenus. `choose` gets the item's id.
- * `pointKey` is the key that starts pointing now: shown on its row, never
- * taken here (the Quick bar holds it).
- */
-export function menuTemplate(items, choose, pointKey = null) {
-  return items.map((item) => {
-    if (item.type === "separator") return { type: "separator" };
-    if (item.items) return { label: item.label, ...(item.enabled === false ? { enabled: false } : {}), submenu: menuTemplate(item.items, choose) };
-    return {
-      label: item.label,
-      ...(item.id === "point" && pointKey ? { accelerator: pointKey, registerAccelerator: false } : {}),
-      ...(typeof item.checked === "boolean" ? { type: "checkbox", checked: item.checked } : {}),
-      ...(item.enabled === false ? { enabled: false } : {}),
-      click: () => choose(item.id),
-    };
-  });
-}
-
 /** Menu choices that bring the app's window forward (the brain then shows the thread, the settings, the composer). */
 const FOCUS_IDS = new Set(["open", "settings", "attach", "model"]);
 
@@ -518,24 +501,6 @@ export function sanitizeTray(value) {
         }))
     : [];
   return { loading: flag(value.loading), items };
-}
-
-/**
- * Where the mascot's native menu opens, for Menu.popup (window coordinates,
- * DIP): exactly at the click, which the page reports in CSS pixels (times the
- * page's zoom to get DIP; the display's scale factor is the OS's business),
- * kept inside the work area of the display under it (or the nearest one), so
- * it never opens under the menu bar or the Dock or off a screen.
- */
-export function menuPopupPoint(click, zoom, bounds, areas) {
-  const factor = isFiniteNumber(zoom) && zoom > 0 ? zoom : 1;
-  const sx = bounds.x + (isFiniteNumber(click?.x) ? click.x : 0) * factor;
-  const sy = bounds.y + (isFiniteNumber(click?.y) ? click.y : 0) * factor;
-  const distance = (area) => Math.hypot(sx - clampNumber(sx, area.x, area.x + area.width - 1), sy - clampNumber(sy, area.y, area.y + area.height - 1));
-  const area = (areas ?? []).reduce((best, candidate) => (!best || distance(candidate) < distance(best) ? candidate : best), null);
-  const x = area ? clampNumber(sx, area.x, area.x + area.width - 1) : sx;
-  const y = area ? clampNumber(sy, area.y, area.y + area.height - 1) : sy;
-  return { x: Math.round(x - bounds.x), y: Math.round(y - bounds.y) };
 }
 
 /** The call's two levels, 0..1. */

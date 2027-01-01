@@ -4,7 +4,7 @@ import { guardedHttp, type PollerHttp } from "../../triggers/trigger-pollers.ts"
 import type { ConnectorAccount } from "../types.ts";
 import type { ConnectorHost } from "./types.ts";
 
-// This account exists only for the direct turn. Never put it in the engine
+// This account exists only for the owner’s turn. Never put it in the engine
 // registry (also used by pages and rooms), or serialize its authority.
 const grants = new WeakMap<ConnectorAccount, { person: string; valid(): boolean }>();
 
@@ -19,7 +19,7 @@ export function icloudAccount(person: string, connections: Pick<PersonConnection
       key: "icloud:icloud:primary", label: "iCloud", auth: "key", at: connectedAt,
       connectors: [{ id: "icloud_calendar", name: "iCloud Calendar", state: "connected", tools: [{
         id: "list_events",
-        description: "List events in the calendars this person selected. Local dates, from inclusive, to exclusive.",
+        description: "List overlapping events in selected calendars. Local dates, from inclusive, to exclusive, up to 366 days. All-day ends are exclusive. Check note for incomplete results.",
         inputSchema: { type: "object", additionalProperties: false, required: ["from", "to"],
           properties: { from: { type: "string", format: "date" }, to: { type: "string", format: "date" } } },
       }] }],

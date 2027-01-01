@@ -1,4 +1,6 @@
 import { expect, it, vi } from "vitest";
+import { createDestinationTurnOrigin } from "../index-leaves/destinationTurnOrigin.ts";
+import { ownEnvironmentTurnOrigin } from "../people/member-environment.ts";
 import { icloudHost } from "../connectors/hosts/icloud-host.ts";
 import { createEngineConnectorsPromptFor } from "../index-leaves/engineConnectorsPromptFor.ts";
 import { createConnectorHub } from "../connectors/hub.ts";
@@ -106,10 +108,12 @@ function turn(fake: ReturnType<typeof fakeServer>, overrides = {}) {
     samePerson: (a: string, b: string) => a === b,
     cloudGuestDriven: () => false,
     botmailConfined: { withheld: () => false },
-    personDirectTurn: () => true,
+    destinationTurnOrigin: () => "owner",
+    routineRunRoom: () => null,
+    groupVisible: (group: { humanIds: string[] }, id: string) => group.humanIds.includes(id),
     connectorsTurnPrincipal: () => "owner",
     store: { taskByThread: () => null },
-    principals: { byId: () => ({ subject: { sub: "owner" } }) },
+    principals: { list: () => [{ id: "owner" }, { id: "other" }], byId: () => ({ subject: { sub: "owner" } }) },
     perspicaxDirectory: () => ({ directory: () => ({ people: [{ status: "active", sub: "owner" }] }) }),
     ...overrides,
   } as unknown as InternalRoutesHostDeps;
@@ -124,20 +128,21 @@ function turn(fake: ReturnType<typeof fakeServer>, overrides = {}) {
   }) };
 }
 
-it("lists no calendar without an explicit grant or outside a live direct owner turn", async () => {
+it("lists no calendar without an explicit grant or outside a live owner turn", async () => {
   const fake = fakeServer();
   expect(turn(fake).accounts).toEqual([]);
   expect(turn(fake).prompt()).not.toContain("iCloud Calendar");
   await fake.allow();
   expect(turn(fake).prompt()).toContain('call_connector with connector "iCloud Calendar"');
+  expect(turn(fake, { connectorThread: () => ({ bot: {}, group: { humanIds: ["owner"] } }) }).target.ok).toBe(true);
   for (const override of [
     { effectiveBotOwner: () => "other" },
     { connectorsTurnPrincipal: () => "other" },
-    { connectorThread: () => ({ bot: {}, group: {} }) },
+    { connectorThread: () => ({ bot: {}, group: { humanIds: ["owner", "other"] } }) },
     { store: { taskByThread: () => ({ ownerPrincipalId: "other" }) } },
     { cloudGuestDriven: () => true },
     { botmailConfined: { withheld: () => true } },
-    { personDirectTurn: () => false },
+    { destinationTurnOrigin: () => "other" },
     { internalCapabilityIsActive: () => false },
     { perspicaxDirectory: () => ({ directory: () => ({ people: [{ status: "active", sub: "owner", kind: "service" }] }) }) },
   ]) {
@@ -223,4 +228,105 @@ it("does not restore the original occurrence when a cancellation has only its re
     return { ...response, text: response.text.replace("DTSTART:20260310T090000\n", "") };
   }, fake.current, "America/Toronto", week);
   expect(result.events.some(event => event.start.startsWith("2026-03-10"))).toBe(false);
+});
+
+async function schedule(lines: string[], zone = "UTC", dates = { from: "2027-01-06", to: "2027-01-07" }) {
+  const fake = fakeServer();
+  await fake.allow();
+  const data = lines.map((line, i) => `BEGIN:VEVENT\nUID:${i}\n${line}\nEND:VEVENT`).join("\n");
+  return readIcloudEvents(async req => req.method === "REPORT"
+    ? { status: 207, text: `<multistatus><response><calendar-data>${data}</calendar-data></response></multistatus>` }
+    : fake.http(req), fake.current, zone, dates);
+}
+
+it("returns overlapping intervals with exclusive ends, including repeated multi-day spans", async () => {
+  const result = await schedule([
+    "DTSTART;VALUE=DATE:20270104\nDTEND;VALUE=DATE:20270108",
+    "DTSTART:20270105T200000Z\nDTEND:20270106T180000Z",
+    "DTSTART:20261229T120000Z\nDURATION:P2D\nRRULE:FREQ=WEEKLY",
+    "DTSTART;VALUE=DATE:20270105\nDTEND;VALUE=DATE:20270106",
+    "DTSTART:20270106T090000Z\nDURATION:PT8H",
+  ]);
+  expect(result.events.map(e => [e.start, e.end])).toEqual([
+    ["2027-01-04", "2027-01-08"], ["2027-01-05T12:00:00", "2027-01-07T12:00:00"],
+    ["2027-01-05T20:00:00", "2027-01-06T18:00:00"], ["2027-01-06T09:00:00", "2027-01-06T17:00:00"],
+  ]);
+});
+
+it("uses calendar days across a missing midnight and an inclusive DATE cutoff", async () => {
+  for (const zone of ["America/Santiago", "Asia/Tokyo", "Pacific/Kiritimati"]) {
+    const result = await schedule(["DTSTART;VALUE=DATE:20260905\nRRULE:FREQ=DAILY;UNTIL=20260906"], zone,
+      { from: "2026-09-06", to: "2026-09-08" });
+    expect(result.events.map(e => [e.start, e.end])).toEqual([["2026-09-06", "2026-09-07"]]);
+  }
+});
+
+it("expands ordinal weekdays and additional dates without double counting", async () => {
+  const result = await schedule(["DTSTART:20261208T090000Z\nRRULE:FREQ=MONTHLY;BYDAY=2TU\nRDATE:20270106T090000Z,20270112T090000Z"],
+    "UTC", { from: "2027-01-01", to: "2027-02-01" });
+  expect(result.events.map(e => e.start)).toEqual(["2027-01-06T09:00:00", "2027-01-12T09:00:00"]);
+});
+
+it("reports incomplete ranges and bounded output", async () => {
+  expect(await schedule(["DTSTART:20270106T090000Z"], "UTC", { from: "2027-01-01", to: "2047-01-01" })).toHaveProperty("note");
+  const result = await schedule(Array(5001).fill("DTSTART:20270106T090000Z\nSUMMARY:" + "a".repeat(300)));
+  expect(result).toHaveProperty("note");
+  expect(JSON.stringify(result).length).toBeLessThan(100000);
+});
+
+it("distinguishes equal names consistently and skips task-only collections", async () => {
+  const fake = fakeServer();
+  await fake.allow();
+  const http: PollerHttp = async req => {
+    const response = await fake.http(req);
+    return { ...response, text: response.text.replace(">Family<", ">Studio<").replace("</multistatus>",
+      '<response><href>/tasks/</href><calendar/><supported-calendar-component-set><comp name="VTODO"/></supported-calendar-component-set></response></multistatus>') };
+  };
+  const list = await discoverIcloudCalendars(http, fake.current);
+  expect(list).toHaveLength(2);
+  expect(list[0]!.name).not.toBe(list[1]!.name);
+  const read = await readIcloudEvents(req => req.method === "REPORT" ? fake.http(req) : http(req), fake.current, "America/Toronto", week);
+  expect(read.events[0]!.calendar).toBe(list[0]!.name);
+});
+
+it("rejects an incomplete calendar listing", async () => {
+  const fake = fakeServer();
+  await expect(discoverIcloudCalendars(async req => req.headers?.depth === "1"
+    ? { status: 207, text: "<response>".repeat(40000) } : fake.http(req), fake.current)).rejects.toThrow();
+});
+
+it("uses owner lineage for routines and hand-offs and rechecks room readers before a read", async () => {
+  const fake = fakeServer();
+  await fake.allow();
+  for (const origin of ["owner-routine", "peer", "person"]) {
+    const routine = origin === "owner-routine";
+    const peer = origin === "peer";
+    const readers = ["owner"];
+    const destinationTurnOrigin = createDestinationTurnOrigin(() => ({
+      ownEnvironmentTurnOrigin,
+      turnSpeakers: new Map([["thread", { origin, principalId: "owner", fromBotId: "source" }]]),
+      isInternalTurn: () => peer, turnRoutineLineage: new Set(routine ? ["thread"] : []),
+      directRequestOwners: new Map(), isUnattended: () => routine,
+      ownLineageFields: () => ({ botOwnerPrincipalId: "owner", peerFromOwner: peer ? "owner" : undefined,
+        automationTrigger: routine ? "schedule" : undefined }),
+    }));
+    const deps = { destinationTurnOrigin, connectorThread: () => ({ bot: {}, group: { humanIds: readers } }) };
+    const { hub, target, prompt } = turn(fake, deps);
+    expect(prompt()).toContain("iCloud Calendar");
+    if (!target.ok) throw new Error(target.error);
+    const approve = () => ({ engine: "test", decision: Promise.resolve({ behavior: "allow" as const }) });
+    const result = await runConnectorCall(hub, target, "owner", capability, week, approve);
+    expect(result).toMatchObject({ called: { text: expect.stringContaining("Moved") } });
+    readers.push("other");
+    expect(turn(fake, deps).accounts).toEqual([]);
+    expect(prompt()).not.toContain("iCloud Calendar");
+    expect(await runConnectorCall(hub, target, "owner", capability, week, approve)).toMatchObject({ called: { isError: true } });
+  }
+  expect(fake.reports).toHaveLength(3);
+});
+
+it("starts the timed window at the first instant of a day without midnight", async () => {
+  const result = await schedule(["DTSTART:20260906T033000Z", "DTSTART:20260906T040000Z"],
+    "America/Santiago", { from: "2026-09-06", to: "2026-09-07" });
+  expect(result.events.map(e => e.start)).toEqual(["2026-09-06T01:00:00"]);
 });

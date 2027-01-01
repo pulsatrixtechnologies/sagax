@@ -3,11 +3,12 @@ import { z } from "zod";
 import type { IcloudCalendarConnection } from "../people/person-connections.ts";
 import { readCaldav, xmlUnescape, type PollerHttp } from "../triggers/trigger-pollers.ts";
 import { ICLOUD_CALDAV_URL, WHO_AM_I, icloudAuthorization } from "./icloud-connection.ts";
-import { instancesBetween, parseIcs, wallToUtc } from "./ics.ts";
+import { DAY, scheduleIntervals } from "./icloud-schedule.ts";
+import { zonedTimeToUtc } from "../../shared/zoned-time.ts";
 
 type Current = () => IcloudCalendarConnection | undefined;
 const homeQuery = '<propfind xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><prop><C:calendar-home-set/></prop></propfind>';
-const listQuery = '<propfind xmlns="DAV:"><prop><resourcetype/><displayname/></prop></propfind>';
+const listQuery = '<propfind xmlns="DAV:"><prop><resourcetype/><displayname/><C:supported-calendar-component-set xmlns:C="urn:ietf:params:xml:ns:caldav"/></prop></propfind>';
 
 function unavailable(): never {
   throw new Error("iCloud calendar unavailable");
@@ -16,7 +17,7 @@ function unavailable(): never {
 // Only follow DAV references to Apple's calendar servers, including the
 // numbered server returned for this account. No URL comes from tool input.
 function davUrl(xml: string, base: string): string {
-  const href = /<(?:[\w.-]+:)?href\b[^>]*>([^<]+)</i.exec(xml)?.[1];
+  const href = /<(?:[\w.-]+:)?href\b[^<>]*>([^<]+)</i.exec(xml)?.[1];
   if (!href) return unavailable();
   const url = new URL(xmlUnescape(href.trim()), base);
   if (url.protocol !== "https:" || url.port || url.username || url.password ||
@@ -54,16 +55,33 @@ function session(http: PollerHttp, current: Current) {
     const info = await properties(principal, homeQuery);
     const home = davUrl(info.match(/<(?:[\w.-]+:)?calendar-home-set\b[^>]*>[\s\S]*?<\//i)?.[0] ?? "", principal);
     const listing = await properties(home, listQuery, "1");
-    const calendars = [];
-    for (const [entry] of listing.matchAll(/<(?:[\w.-]+:)?response\b[^>]*>[\s\S]*?<\/(?:[\w.-]+:)?response>/gi)) {
+    const calendars: { url: string; id: string; name: string; allowed: boolean }[] = [];
+    const allowed = new Set(saved.allowedCalendars);
+    const names = new Map<string, number>();
+    // Bound each search to one response, including when the tail is missing.
+    for (const entry of listing.split(/<(?:[\w.-]+:)?response(?=[\s/>])/i).slice(1)) {
+      if (!/<\/(?:[\w.-]+:)?response\s*>/i.test(entry)) return unavailable();
       if (!/<(?:[\w.-]+:)?calendar(?=[\s/>])/i.test(entry)) continue;
+      if (/<(?:[\w.-]+:)?comp\s/i.test(entry) &&
+        !/<(?:[\w.-]+:)?comp\s[^<>]*\bname\s*=\s*["']VEVENT["']/i.test(entry)) continue;
       const url = new URL(davUrl(entry, home));
-      const name = entry.match(/<(?:[\w.-]+:)?displayname\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?displayname>/i)?.[1];
+      const name = entry.match(/<(?:[\w.-]+:)?displayname\b[^<>]*>(<!\[CDATA\[[^<]*?\]\]>|[^<]*)<\/(?:[\w.-]+:)?displayname>/i)?.[1];
       const id = createHash("sha256").update(url.href).digest("hex");
-      calendars.push({ url: url.href, id, name: clean(xmlUnescape(name ?? "").trim()).slice(0, 300) || "iCloud",
-        allowed: saved.allowedCalendars?.includes(id) ?? false });
+      const label = clean(xmlUnescape(name ?? "").trim()).slice(0, 300) || "iCloud";
+      names.set(label, (names.get(label) ?? 0) + 1);
+      calendars.push({ url: url.href, id, name: label,
+        allowed: allowed.has(id) });
     }
     check();
+    // Stable across DAV response order, with the same label in the chooser and the read.
+    const next = new Map<string, number>();
+    for (const item of [...calendars].sort((a, b) => a.id.localeCompare(b.id))) {
+      if (names.get(item.name) === 1) continue;
+      let n = (next.get(item.name) ?? 0) + 1;
+      while (names.has(item.name + " (" + n + ")")) n++;
+      next.set(item.name, n);
+      item.name += " (" + n + ")";
+    }
     return calendars;
   }
   return { discover, guarded, authorization, check, clean };
@@ -78,28 +96,39 @@ const range = z.object({ from: z.iso.date(), to: z.iso.date() }).strict();
 
 function midnight(date: string, zone: string) {
   const [year, month, day] = date.split("-").map(Number);
-  return wallToUtc({ year: year!, month: month!, day: day!, hour: 0, minute: 0, second: 0 }, zone);
+  return zonedTimeToUtc(year!, month!, day!, 0, 0, zone);
 }
 
 export async function readIcloudEvents(http: PollerHttp, current: Current, timeZone: string, input: unknown) {
   const dates = range.parse(input);
+  const first = Date.parse(dates.from);
+  const last = Math.min(Date.parse(dates.to), first + 366 * DAY);
+  let partial = last < Date.parse(dates.to);
   const from = midnight(dates.from, timeZone);
-  const to = midnight(dates.to, timeZone);
+  const to = midnight(new Date(last).toISOString().slice(0, 10), timeZone);
   if (from >= to || !current()?.allowedCalendars?.length) return unavailable();
   const access = session(http, current);
   const format = new Intl.DateTimeFormat("sv-SE", { timeZone, dateStyle: "short", timeStyle: "medium" });
   const events = [];
   const selected = (await access.discover()).filter(calendar => calendar.allowed);
   if (!selected.length) return unavailable();
-  for (const calendar of selected) {
+  let budget = 100_000;
+  let bytes = 0;
+  const incomplete = () => { partial = true; };
+  const local = (at: number, allDay: boolean) => allDay ? new Date(at).toISOString().slice(0, 10) : format.format(at).replace(" ", "T");
+  calendars: for (const calendar of selected) {
     const report = await readCaldav(access.guarded, calendar.url, access.authorization, from, to);
     if (!report.complete) return unavailable();
-    for (const { event, start } of instancesBetween(parseIcs(report.text, false, timeZone), from, to - 1)) {
-      const local = format.format(start).replace(" ", "T");
-      events.push({ calendar: calendar.name, title: access.clean(event.summary), allDay: event.allDay,
-        start: event.allDay ? local.slice(0, 10) : local, ...(event.location ? { location: access.clean(event.location) } : {}) });
+    for (const { event, start, end } of scheduleIntervals(report.text, timeZone, [from, to], [first, last], () => --budget >= 0, incomplete)) {
+      const item = { calendar: calendar.name, title: access.clean(event.summary), allDay: event.allDay,
+        start: local(start, event.allDay), end: local(end, event.allDay),
+        ...(event.location ? { location: access.clean(event.location) } : {}) };
+      bytes += Buffer.byteLength(JSON.stringify(item)) + 1;
+      if (bytes > 64_000 || events.length >= 500) { incomplete(); break calendars; }
+      events.push(item);
     }
   }
   access.check();
-  return { timeZone, events: events.sort((a, b) => a.start.localeCompare(b.start)) };
+  return { timeZone, events: events.sort((a, b) => a.start.localeCompare(b.start)),
+    ...(partial ? { note: "Incomplete results. Reads cover at most 366 days, 500 events and 64 KB. Try a shorter range. Some recurrence data may be unsupported." } : {}) };
 }

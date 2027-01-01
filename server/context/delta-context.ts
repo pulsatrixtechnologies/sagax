@@ -419,6 +419,11 @@ export class Handoffs {
     if (pending) pending.stopped = true;
   }
 
+  /** The server cuts the turn without the person asking it to stop. */
+  cutByServer(threadId: string): void {
+    this.unread.cutByServer(threadId);
+  }
+
   /** The turn ended before dispatch completed. */
   abandon(threadId: string, claimId: string): void {
     this.unread.abandon(threadId, claimId);

@@ -429,7 +429,7 @@ export class Handoffs {
   }
 
   onEvent(event: RuntimeEvent): void {
-    this.unread.onEvent(event, actedOn(event) || (event.type === "turn.completed" && event.ok));
+    this.unread.onEvent(event, actedOn(event) || (event.type === "turn.completed" && event.ok && event.stopReason !== "cancelled"));
     const pending = this.pending.get(event.threadId);
     if (!pending?.dispatched || event.providerInstanceId !== pending.instanceId) return;
     if (pending.turnId && event.turnId && event.turnId !== pending.turnId) return;

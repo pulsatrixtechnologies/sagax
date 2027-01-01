@@ -57,6 +57,7 @@ export class UnreadWords {
   stoppedByPerson(threadId: string): void {
     const turn = this.turns.get(threadId);
     if (turn) turn.stopped = true;
+    this.unread.delete(threadId);
   }
 
   /** The turn ended before dispatch completed. */

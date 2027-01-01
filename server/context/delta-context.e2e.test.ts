@@ -840,6 +840,26 @@ it.each([["no session record", "2.1.232"], ["a session record", "2.1.270"]] as c
   expect(f.prompt(f.turns().at(-1))).not.toMatch(/FIRST_WORDS|SECOND_WORDS/);
 }, { env: { FAKE_CLAUDE_VERSION: version } }), hostTimeout(90_000));
 
+// Stop withdraws both: neither comes back with what the person says next.
+it("gives back nothing of two messages in a row once the person pressed Stop (#11607)", () => fixture(async (f) => {
+  await warmUp(f);
+  const held = f.gate("engine-read");
+  await f.restart(() => {}, "SIGTERM", { FAKE_CLAUDE_HOLD_VERSION: held });
+  f.plan[f.chief.id] = { reply: "Noted" };
+  try {
+    await f.send("FIRST_WORDS make it UTF-8");
+    expect(await f.send("SECOND_WORDS add a header row")).toMatchObject({ queued: true, preempting: true });
+    await f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread });
+  } finally {
+    f.open(held);
+  }
+  await f.idle();
+  await f.send("THIRD_WORDS and now?");
+  await f.wait();
+  const last = f.prompt(f.turns().at(-1));
+  expect([count(last, "FIRST_WORDS"), count(last, "SECOND_WORDS"), count(last, "THIRD_WORDS")], last).toEqual([0, 0, 1]);
+}, { env: { FAKE_CLAUDE_VERSION: "2.1.232" } }), hostTimeout(90_000));
+
 // A restart while a Chief waits on teammates, by a quit or update (SIGTERM)
 // or a crash (SIGKILL): each teammate turn it cut runs again once, in its own
 // conversation, told to check what it already did; the Chief resumes once,

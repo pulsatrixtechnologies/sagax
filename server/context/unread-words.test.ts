@@ -38,14 +38,18 @@ describe("UnreadWords", () => {
     expect(renderUnseen([{ id: "a", role: "user", text: "make it UTF-8", cut: true }]).block).toContain("you may already have it");
   });
 
-  it("withdraws what the person stopped, and only what that turn carried", () => {
+  it("withdraws everything unread when the person stops, even before the turn carries it", () => {
     const words = new UnreadWords();
     words.begin("t", "c1", "grok", ["a"]);
     words.abandon("t", "c1");
     words.begin("t", "c2", "grok", ["b"]);
     words.stoppedByPerson("t");
+    // Stop frees the conversation at once: the next message can start first
+    words.begin("t", "c3", "grok", ["c"]);
     words.abandon("t", "c2");
-    expect(unread(words)).toEqual({ a: false });
+    expect(unread(words)).toEqual({});
+    words.abandon("t", "c3");
+    expect(unread(words)).toEqual({ c: false });
   });
 
   it("ignores a late end of a replaced turn and the events of another turn or engine", () => {

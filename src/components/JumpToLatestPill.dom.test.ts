@@ -79,8 +79,8 @@ describe("JumpToLatestPill", () => {
     }
   });
 
-  describe("in the grok layout (#9901)", () => {
-    beforeEach(() => interfaceLayoutChoice.set("grok"));
+  describe.each(["grok", "claude"] as const)("in the %s layout", (layout) => {
+    beforeEach(() => interfaceLayoutChoice.set(layout));
     afterEach(() => {
       interfaceLayoutChoice.set("sagax");
       localStorage.clear();

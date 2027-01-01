@@ -161,6 +161,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
   claude: {
     ...SAGAX,
     id: "claude",
+    jumpToLatest: "round",
     runEnd: "hover",
     quickEntry: true,
     left: "places",

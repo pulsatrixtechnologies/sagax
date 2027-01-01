@@ -89,6 +89,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     expect(INTERFACE_LAYOUTS.claude).toEqual({
       ...SAGAX,
       id: "claude",
+      jumpToLatest: "round",
       runEnd: "hover",
       quickEntry: true,
       left: "places",

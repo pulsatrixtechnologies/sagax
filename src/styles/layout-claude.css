@@ -1010,3 +1010,9 @@
     --make-ink: #bcaef8;
   }
 }
+
+:root[data-interface-layout="claude"] {
+  @media (pointer: fine) {
+    & [data-jump-pill] { width: 36px; height: 36px; }
+  }
+}

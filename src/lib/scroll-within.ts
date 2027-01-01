@@ -1,5 +1,5 @@
 import { drawRowsAhead, keepRowDrawn, letRowsRest } from "@/components/VirtualRow";
-import { MOTION_MS } from "./motion";
+import { EASE, MOTION_MS } from "./motion";
 import { scrollParent } from "./scroll-parent";
 
 /** The transcript a jump moves: never the page or an outer frame. */
@@ -129,7 +129,7 @@ export function holdCentered(find: () => { target: HTMLElement; range?: Range } 
     hold(time);
     step(time);
     // gentler than the app's travel curve, which covers a pane in two or three frames
-    if (Math.abs(from) > 1) travel = thread.animate?.({ transform: [`translateY(${from}px)`, "none"] }, { duration: MOTION_MS.enter, easing: "ease-in-out" });
+    if (Math.abs(from) > 1) travel = thread.animate?.({ transform: [`translateY(${from}px)`, "none"] }, { duration: MOTION_MS.enter, easing: EASE.inOutSoft });
     // it starts a frame later: the browser paints a thread in motion before all of it is ready
     travel?.pause();
   };

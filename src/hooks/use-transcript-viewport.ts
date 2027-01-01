@@ -80,6 +80,24 @@ function useSearchPaging(
   }, [focusMessage, hasMore, olderPending, oldestId, messages, requestOlder]);
 }
 
+/** Whether End moves this transcript: `pressed`, see usePressedHere. */
+function endIsHere(e: KeyboardEvent, target: Element | null, pane: HTMLElement | null, pressed: boolean | null): boolean {
+  if (!pane || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
+  if (target && target !== document.body) {
+    // A split view can have more than one transcript listening.
+    if (!pane.contains(target)) return false;
+    // A focused player seeks to its own end with this key.
+    if (/^(audio|video)$/i.test(target.tagName)) return false;
+    if (target instanceof HTMLElement && target.isContentEditable) return false;
+  } else {
+    if (pressed === false) return false;
+    // Before any press, no pane of a split view owns this key.
+    if (pressed === null && pane.closest('[data-split-workspace="split"]')) return false;
+  }
+  // A page drawn over the chat keeps it mounted, out of reach.
+  return !pane.closest("[inert]");
+}
+
 export function useTranscriptViewport<T extends { id: string; role?: string; sendId?: string }>({
   ownerId,
   threadId,
@@ -419,17 +437,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
         return;
       }
       if (e.key === "End") {
-        const pane = scrollRef.current;
-        if (!pane || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
-        // A split view can have more than one transcript listening.
-        if (target && target !== document.body ? !pane.contains(target) : pressedHereRef.current === false) return;
-        // Before any press, no pane of a split view owns this key.
-        if (pressedHereRef.current === null && (!target || target === document.body) && pane.closest('[data-split-workspace="split"]')) return;
-        // A focused player seeks to its own end with this key.
-        if (target && /^(audio|video)$/i.test(target.tagName)) return;
-        if (target instanceof HTMLElement && target.isContentEditable) return;
-        // A page drawn over the chat keeps it mounted, out of reach.
-        if (pane.closest("[inert]")) return;
+        if (!endIsHere(e, target, scrollRef.current, pressedHereRef.current)) return;
         // Native End can land at the old bottom after the reply has grown.
         // Arm follow now, before the scroll, just like the latest pill.
         e.preventDefault();

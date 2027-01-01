@@ -185,6 +185,20 @@ suite("a card whose yes covers its words", () => {
     }, 240_000);
   }
 
+  it("grok keeps the French request readable above its answers at 390px", async () => {
+    const page = await browser!.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await page.goto(`${base}?layout=grok&lang=fr&skin=daylight&card=approval`);
+      await page.locator("[data-approval-detail]").first().waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const row = page.locator("[data-inline-approval]").first();
+      const subject = await row.locator("[data-approval-detail] span").first().boundingBox();
+      const answer = await row.locator("[data-decision=allow]").boundingBox();
+      expect(subject!.width).toBeGreaterThan(100);
+      expect(subject!.y + subject!.height).toBeLessThanOrEqual(answer!.y);
+    } finally { await page.close(); }
+  }, 120_000);
+
   // Something lies over the page, the card comes under it, then it leaves: no scroll, no change of size, nothing
   // written. The card stands whole in sight, and the answer says so, however it is given: the answers are drawn
   // beside the words, and a press by assistive tech comes with no pointer and no focus at all. What lies over the
@@ -213,6 +227,11 @@ suite("a card whose yes covers its words", () => {
     await page.locator("[data-inline-approval]").first().waitFor({ state: "attached", timeout: 30_000 });
     // under the cover no wheel reaches the conversation: it is moved away from the card by its own scroll
     if (!sheet) await expect.poll(async () => {
+      if (layout === "grok") {
+        // The conversation row stays in charge until it leaves the viewport.
+        await page.locator("[data-transcript-viewport]").first().evaluate(pane => { pane.scrollTop = 0; });
+        return await page.locator(`${CARD} [data-always-allow]`).isVisible();
+      }
       if (await page.locator(CARD).count()) return true;
       await page.evaluate(() => { document.querySelector("[data-transcript-viewport]")!.scrollTop -= 240; });
       return false;

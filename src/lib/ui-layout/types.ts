@@ -28,6 +28,7 @@ export const ZONE_IDS = [
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
   "desktopFolderControls", "appearanceChoices",
+  "serverTurnLimits",
   "reviewChoices",
   "drawing",
   "projectTabs", "creationTools", "creationFilters", "creationRow",

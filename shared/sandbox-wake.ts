@@ -7,7 +7,7 @@ export const SANDBOX_WAKE_TIMEOUT_NOTICE = "notice: The server environment did n
 
 /** #3296: what a waiting turn waits for: the cluster of the environments
  * (it was asleep), or the person's environment on it (its Pod starting). */
-export type SandboxWakeWaitingFor = "cluster" | "environment";
+export type SandboxWakeWaitingFor = "cluster" | "environment" | "capacity";
 
 /** #3296: the live state of the SANDBOX_WAKE_NOTICE row (Message.tool.sandboxWake).
  * The server writes it when the wait starts, refreshes `checkedAt` while it

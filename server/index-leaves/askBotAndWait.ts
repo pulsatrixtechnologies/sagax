@@ -16,7 +16,7 @@ function askBotAndWait(targetBotId: string, message: string, depth: number, from
     // next engine of the chain has not started it yet in this thread.
     let carried: AskBotOutcome | null = null;
     let carryTimer: ReturnType<typeof setTimeout> | undefined;
-    const awaited = { threadId };
+    const awaited = { threadId, callerGeneration: fromThreadId && host.activeInternalGenerationByThread?.get(fromThreadId) };
     host.awaitedAsks.add(awaited);
     const finish = (out: AskBotOutcome) => {
       if (done) return;

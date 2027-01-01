@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createLimitTakeovers } from "../usage/limit-takeovers.ts";
+import { enterGlobalTurn } from "../turns/global-turn-limit.ts";
 import { createAskBotAndWait } from "./askBotAndWait.ts";
 
 // #4878: a routine's verification step, run as a part on an engine inside
@@ -31,7 +32,7 @@ function host(grace = 1_000) {
     for (const listener of listeners) listener({ threadId: "t-part", ...event });
   };
   const ask = createAskBotAndWait(() => h);
-  return { ask: () => ask("bot-1", "verify the plan", 0, "bot-1", "t-run", "t-part", { timeoutMs: 60_000, selfRelay: true }) as Promise<{ status: string; text: string }>, emit, started };
+  return { deps: h, ask: () => ask("bot-1", "verify the plan", 0, "bot-1", "t-run", "t-part", { timeoutMs: 60_000, selfRelay: true }) as Promise<{ status: string; text: string }>, emit, started };
 }
 
 afterEach(() => { vi.useRealTimers(); });
@@ -66,4 +67,27 @@ describe("askBotAndWait and the usage-limit failover (#4878)", () => {
     h.emit({ type: "turn.completed", turnId: "turn-1", ok: false, stopReason: "error" });
     await expect(outcome).resolves.toMatchObject({ status: "failed" });
   });
+});
+
+it("a bot waiting for a synchronous reply gives its only slot to the called bot", async () => {
+  const h = host();
+  const server = Object.assign(h.deps, {
+    cfg: { threads: { maxGlobalTurns: 1 } },
+    turnSpeakerPrincipals: new Map([["t-run", "one"], ["t-part", "one"]]),
+    activeInternalGenerationByThread: new Map([["t-run", "parent"]]),
+    watchdog: { peek: () => ({ waitingOnHuman: false }) },
+    coordinator: { outstandingDirect: () => [], node: () => undefined },
+  });
+  const end = await enterGlobalTurn(server, "t-run", "parent", () => true);
+  const reply = h.ask();
+  try {
+    const release = enterGlobalTurn(server, "t-part", "child", () => true);
+    expect(typeof release).toBe("function");
+    if (typeof release === "function") release();
+  } finally {
+    h.emit({ type: "turn.completed", turnId: "child", ok: true });
+    await reply;
+    end?.();
+  }
+  expect(server.awaitedAsks.size).toBe(0);
 });

@@ -537,6 +537,15 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "figures", labelKey: "usage.group.breakdown", fixed: false, hideable: true },
     ],
   },
+  serverTurnLimits: {
+    id: "serverTurnLimits",
+    labelKey: "settings.developer.bots",
+    components: [
+      { id: "global", labelKey: "settings.globalTurns", fixed: false, hideable: true },
+      { id: "room", labelKey: "settings.roomTurns.title", fixed: false, hideable: false },
+      { id: "mcp", labelKey: "settings.mcpCalls.title", fixed: false, hideable: false },
+    ],
+  },
   reviewChoices: {
     id: "reviewChoices",
     labelKey: "approvalRules.mode.title",

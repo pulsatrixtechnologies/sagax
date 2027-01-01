@@ -93,6 +93,7 @@ function configStatus() {
       }
     },
     threads: {
+      ...(host.cfg.threads?.maxGlobalTurns ? { maxGlobalTurns: host.cfg.threads.maxGlobalTurns } : {}),
       maxConcurrentPerBot: maxConcurrentBotThreads(host.cfg),
       maxParallelPerPerson: maxParallelTasksPerPerson(host.cfg),
       ...(eventLogMaxBytes !== null ? { eventLogMaxBytes } : {}),

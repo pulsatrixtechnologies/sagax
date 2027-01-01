@@ -237,3 +237,21 @@ it.each(["accountEmail", "usageBreakdown", "planFigures"] as const)("keeps both 
     }
   } finally { act(() => root.unmount()); resetUiLayoutStoreForTests(); }
 });
+
+it("moves the global limit beside the other server controls and hides it independently", () => {
+  const root = mount();
+  try {
+    const layout = defaultUiLayout();
+    const items = { global: "limit", room: "room", mcp: "calls" };
+    for (const hidden of [false, true]) {
+      layout.zones.serverTurnLimits = hidden
+        ? { order: ["room", "mcp"], hidden: ["global"] }
+        : { order: ["room", "global", "mcp"], hidden: [] };
+      act(() => {
+        setUiLayout(layout);
+        root.render(createElement(SettingsChoiceBlocks, { zoneId: "serverTurnLimits", items }));
+      });
+      expect(host.textContent).toBe(hidden ? "roomcalls" : "roomlimitcalls");
+    }
+  } finally { act(() => root.unmount()); resetUiLayoutStoreForTests(); }
+});

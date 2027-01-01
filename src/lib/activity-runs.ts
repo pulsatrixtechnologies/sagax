@@ -124,6 +124,7 @@ export function sandboxWakeLineText(line: SandboxWakeLine, now: number): string 
     return t("chat.sandboxWake.ready", { elapsed: formatElapsed(line.endedAt - line.since) });
   }
   const elapsed = formatElapsed(now - line.since);
+  if (line.waitingFor === "capacity") return t("chat.globalTurns", { elapsed });
   return line.waitingFor === "environment"
     ? t("chat.sandboxWake.environment", { since, elapsed })
     : t("chat.sandboxWake.cluster", { since, elapsed });

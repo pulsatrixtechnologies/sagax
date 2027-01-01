@@ -470,6 +470,7 @@ describe("#3296 the live environment wait row", () => {
     ({ id: `w${++seq}`, at: since, role: "bot", kind: "activity", tool: { name: SANDBOX_WAKE_NOTICE, ok: true, sandboxWake } });
 
   it("says what the turn waits for, since when, and how long, then how it ended", () => {
+    expect(sandboxWakeLineText({ waitingFor: "capacity", since }, since + 9_000)).toContain("All turn slots are in use");
     const waiting = sandboxWakeLineText({ waitingFor: "cluster", since }, since + 125_000);
     expect(waiting).toContain("wake up");
     expect(waiting).toContain("2 m 05 s");

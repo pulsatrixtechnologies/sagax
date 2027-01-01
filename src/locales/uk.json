@@ -1,4 +1,6 @@
 {
+  "backup.essentials": "Базова копія не містить робочих папок чатів і файлів віртуальних робочих столів. Під час відновлення наявні в місці призначення папки й файли зберігаються.",
+  "backup.replaceEssentials": "Замінюються лише включені дані. Зберігається страхова копія. Потрібен перезапуск.",
   "botPanel.contact": "Контакт",
   "settings.group.themeColors": "Тема й кольори",
   "projects.title": "Проєкти",
@@ -179,6 +181,7 @@
   "settings.section.general": "Загальні",
   "settings.section.appearance": "Вигляд",
   "usage.limits.credits": "Доступні кредити",
+  "usage.limits.creditsLine": "Доступні кредити: {amount}",
   "usage.limits.title": "Мої плани",
   "usage.limits.showAll": "Показати всі облікові записи ({count})",
   "usage.limits.showFirst": "Показати лише перший обліковий запис",

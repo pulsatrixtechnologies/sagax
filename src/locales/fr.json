@@ -1,4 +1,6 @@
 {
+  "backup.essentials": "Cette sauvegarde n'inclut pas les dossiers de travail des conversations ni les fichiers des bureaux virtuels. La restauration garde ceux qui sont déjà là.",
+  "backup.replaceEssentials": "Seules les données incluses sont remplacées. Une copie de sécurité est conservée. Redémarrage requis.",
   "kept.keptParts": "Fichiers gardés",
   "kept.keptTools": "Actions du fichier",
   "kept.keptBulk": "Actions du groupe",
@@ -12956,6 +12958,7 @@
   "usage.limits.resetsInHours": "Remise à zéro dans {count} heures",
   "usage.limits.resetsInMinutes": "Remise à zéro dans {count} min",
   "usage.limits.credits": "Crédits disponibles",
+  "usage.limits.creditsLine": "Crédits disponibles : {amount}",
   "usage.limits.title": "Mes forfaits",
   "usage.limits.figure": "{percent} %",
   "usage.limits.used": "utilisé",

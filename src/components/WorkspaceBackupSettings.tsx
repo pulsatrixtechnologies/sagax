@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, Loader2, Upload } from "lucide-react";
-import { WORKSPACE_BACKUP_RECONNECT, type WorkspaceBackupReconnect, type WorkspaceBackupSummary } from "../../shared/workspace-backup";
+import { ESSENTIALS_WARNING, WORKSPACE_BACKUP_RECONNECT, type WorkspaceBackupReconnect, type WorkspaceBackupSummary } from "../../shared/workspace-backup";
 import { api } from "@/state/store";
 import { useStoreFields } from "@/state/store-selector";
 import { canManageBackups } from "@/lib/viewer";
@@ -50,7 +50,7 @@ export function WorkspaceBackupSummaryView({ summary }: { summary: WorkspaceBack
       <dt className="text-ink-secondary">{t("backup.bytes")}</dt><dd className="text-ink">{summary.bytes.toLocaleString()}</dd>
     </dl>
     <WorkspaceBackupReconnectList reconnect={summary.reconnect} title={t("backup.reconnect.title")} intro={t("backup.reconnect.intro")} />
-    {summary.warnings.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-4 text-[12px] text-warning">{summary.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}
+    {summary.warnings.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-4 text-[12px] text-warning">{summary.warnings.map((warning, index) => <li key={index}>{warning === ESSENTIALS_WARNING ? t("backup.essentials") : warning}</li>)}</ul>}
     {summary.exclusions.length > 0 && <div className="mt-3 text-[12px] text-ink-secondary"><p className="font-medium">{t("backup.exclusions")}</p><ul className="mt-1 list-disc space-y-1 pl-4">{summary.exclusions.map((exclusion, index) => <li key={index}>{exclusion}</li>)}</ul></div>}
   </div>;
 }
@@ -175,9 +175,10 @@ function WorkspaceBackupForm() {
   // included behind its info button), then two rows, Export and Restore,
   // each a pill that opens its form under the row. Replacing the
   // installation is a red pill, after the typed REPLACE.
+  const essentials = preview?.summary.scope === "essentials";
   const toggle = (which: "export" | "import") => setOpen((current) => current === which ? null : which);
   return <SettingsGroup
-    title={t("backup.title")}
+    title={essentials ? t("backup.restoreAction") : t("backup.title")}
     groupId="backups"
     accessory={<HelpTip label={t("backup.included")}>
       <ul className="list-disc space-y-1 pl-4" data-backup-included>
@@ -226,7 +227,7 @@ function WorkspaceBackupForm() {
           <DescribedRow
             label={t("backup.restoreAction")}
             rowId="backupRestore"
-            description={t("backup.restoreHint")}
+            description={essentials ? undefined : t("backup.restoreHint")}
             below={open === "import" && <div data-backup-form="import" className="mt-2 flex flex-col gap-2.5">
               <form className="flex flex-col gap-2.5" onSubmit={(event) => { event.preventDefault(); void previewBackup(); }}>
                 {/* The dialog offers .sagaxbackup only. An older .ombbackup still uploads: the server reads the bytes, not the name. */}
@@ -235,7 +236,7 @@ function WorkspaceBackupForm() {
               </form>
               {preview && <div className="flex flex-col gap-2.5">
                 <WorkspaceBackupSummaryView summary={preview.summary} />
-                <p className="text-[12px] leading-4 text-danger">{t("backup.replaceWarning")}</p>
+                <p className="text-[12px] leading-4 text-danger">{essentials ? t("backup.replaceEssentials") : t("backup.replaceWarning")}</p>
                 <p className="text-[12px] leading-4 text-danger">{t("backup.trustWarning")}</p>
                 <label className="text-[12px] text-ink-secondary">{t("backup.confirmReplace")}<input value={confirmation} autoComplete="off" spellCheck={false} disabled={disabled} onChange={(event) => setConfirmation(event.target.value)} className={`${inputClass} mt-1`} /></label>
                 <button type="button" disabled={disabled || confirmation !== "REPLACE"} onClick={() => void restoreBackup()} className={`${DANGER_PILL} min-h-[44px] self-end md:min-h-0`}>{busy === "restore" ? t("backup.restoring") : t("backup.replace")}</button>

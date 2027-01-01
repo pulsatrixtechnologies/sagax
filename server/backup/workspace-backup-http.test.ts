@@ -126,6 +126,13 @@ function post(path: string, body: unknown, token = admin.token) {
   return fetch(`${url}${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
 }
 
+it("passes the requested essentials scope to the archive worker", async () => {
+  archive.create.mockResolvedValueOnce(fakeArchive());
+  const response = await post("/api/workspace-backup/export", { password: PASSWORD, scope: "essentials" });
+  expect(response.ok).toBe(true);
+  expect(archive.create).toHaveBeenCalledWith(dataDir, expect.objectContaining({ scope: "essentials" }));
+});
+
 it.each(["revoke", "logout"])("keeps session controls authenticated and usable during a held export (%s)", async (action) => {
   let started!: () => void;
   let release!: () => void;

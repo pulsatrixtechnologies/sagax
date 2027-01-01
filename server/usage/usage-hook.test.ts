@@ -168,3 +168,15 @@ describe("usage hook", () => {
     expect(readUsageHook(dir)?.timeoutMs).toBeGreaterThan(0);
   });
 });
+
+it("passes only the lifecycle environment to usage hooks", async () => {
+  const root = mkdtempSync(join(tmpdir(), "usage-env-"));
+  vi.stubEnv("DEMO_HOOK_MARK", "outside");
+  try {
+    writeFileSync(join(root, "usage-hook.json"), JSON.stringify({
+      command: process.execPath, args: ["-e", "require('node:fs').writeFileSync(process.argv[1],process.env.DEMO_HOOK_MARK || 'clean')", join(root, "out")],
+    }));
+    await fireUsageHook(root, {});
+    expect(readFileSync(join(root, "out"), "utf8")).toBe("clean");
+  } finally { vi.unstubAllEnvs(); await removeTempDir(root); }
+});

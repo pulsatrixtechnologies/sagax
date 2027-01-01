@@ -40,3 +40,38 @@ it.each([
   expect(Date.now() - start).toBeLessThan(3000);
   expect(warn.mock.calls).toEqual([[`[context-command] ${reason}`]]);
 });
+
+it("drops bidirectional and C1 controls and bounds quoted bytes", async () => {
+  configure("console.log('a'+String.fromCharCode(0x202e,0x85,0x2067,0x61c)+'b')");
+  expect(await messageContext(dir, "scout", "")).toMatch(/"ab"$/);
+  configure("process.stdout.write(String.fromCharCode(34).repeat(4096))");
+  expect(await messageContext(dir, "scout", "notes")).toBe("notes");
+});
+
+it("reports bad configuration without its contents", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  for (const bad of ["{invalid", "[]", '{"scout":{}}']) {
+    writeFileSync(join(dir, "context-commands.json"), bad);
+    expect(await messageContext(dir, "scout", "notes")).toBe("notes");
+  }
+  expect(warn.mock.calls).toEqual(Array(3).fill(["[context-command] config"]));
+});
+
+it("uses the lifecycle environment", async () => {
+  vi.stubEnv("DEMO_HOOK_MARK", "outside");
+  try {
+    configure("console.log(process.env.DEMO_HOOK_MARK || 'clean')");
+    expect(await messageContext(dir, "scout", "")).toContain('"clean"');
+  } finally { vi.unstubAllEnvs(); }
+});
+
+it("reaps background work on successful exit", async () => {
+  configure("const c=require('node:child_process').spawn(process.execPath,['-e','setTimeout(()=>{},15000)'],{stdio:'ignore',windowsHide:true}); c.unref(); console.log(c.pid)");
+  const pid = Number(JSON.parse((await messageContext(dir, "scout", "")).split("\n").at(-1)!));
+  expect(pid).toBeGreaterThan(1);
+  try {
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 6000 });
+  } finally {
+    try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+  }
+}, 10000);

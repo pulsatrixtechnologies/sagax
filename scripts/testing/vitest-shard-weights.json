@@ -12,6 +12,7 @@
   "scripts/testing/bot-draft-visibility-ui.e2e.test.ts": 1,
   "scripts/testing/bot-tools-ui.e2e.test.ts": 1,
   "scripts/testing/chat-follow-ui.e2e.test.ts": 1,
+  "scripts/testing/chat-scroll-ui.e2e.test.ts": 1,
   "scripts/testing/cleared-bot-names.guard.test.ts": 8,
   "scripts/testing/cline-native.e2e.test.ts": 1,
   "scripts/testing/cline-ui.e2e.test.ts": 1,

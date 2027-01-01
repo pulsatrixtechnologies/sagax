@@ -572,6 +572,25 @@ describe("transcript viewport", () => {
     });
   });
 
+  it("does not read the glide's late scroll event as the return of a reader who took the bar (#10866)", () => {
+    const view = mount({ messages: rows(30) });
+    const grab = () => view.act(() =>
+      view.current.scrollHandlers.onPointerDown({ target: scroller, nativeEvent: { offsetX: 404 } } as never));
+    const scrollTo = (top: number) => view.act(() => {
+      scroller.scrollTop = top;
+      view.current.scrollHandlers.onScroll();
+    });
+    scrollTo(scroller.bottom - 1);
+    scroller.scrollTop = scroller.bottom; // the glide's last step, its event still to come
+    grab();
+    scrollTo(scroller.bottom);
+    expect(view.current.following).toBe(false);
+    // their own way back to the end does follow again
+    scrollTo(200);
+    scrollTo(scroller.bottom);
+    expect(view.current.following).toBe(true);
+  });
+
   it("treats scrollbar grabs, scroll keys and a dragging finger as leaving the bottom", () => {
     const view = mount({ messages: rows(30) });
     view.act(() =>

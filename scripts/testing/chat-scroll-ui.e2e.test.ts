@@ -1,0 +1,245 @@
+// The conversation under a reader's hand while a reply is written, in the built
+// client with a real server and the fake engine, headless:
+//   - a reader who takes the scrollbar while the thread glides to its last line
+//     stays where they are, even when the glide's last scroll event comes after
+//     the grab (#10866);
+//   - a reply with a table and a chart keeps its blocks at one size when it is
+//     done (#10845);
+//   - at every text size the thumb is drawn inside what it scrolls (#11362).
+//
+// Needs the built client (pnpm exec vite build) and a Chromium for Playwright
+// (its own, or SAGAX_CAPTURE_CHROME). Without them it is skipped with a
+// notice; SAGAX_UI_E2E=1 makes the missing piece a failure.
+// SAGAX_CHAT_SCROLL_OUT names a folder for captures.
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { chromium, type Browser, type Locator, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { launchVerificationServer, runControlOmb, type VerificationServer } from "../control-omb.ts";
+import { INTERFACE_LAYOUT_KEY } from "../../src/lib/interface-layout.ts";
+import { SKIN_KEY } from "../../src/lib/skins.ts";
+import { completionPatch } from "../../src/lib/onboarding.ts";
+import { fixtureApi } from "./preview-fixture.ts";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const dist = process.env.SAGAX_CHAT_SCROLL_DIST || join(root, "dist");
+const executablePath = process.env.SAGAX_CAPTURE_CHROME || (() => {
+  try { return chromium.executablePath(); } catch { return ""; }
+})();
+const ready = existsSync(join(dist, "index.html")) && Boolean(executablePath) && existsSync(executablePath);
+const required = process.env.SAGAX_UI_E2E === "1";
+if (!ready && !required) console.log("skipping chat-scroll ui e2e: it needs the built client and a Chromium for Playwright");
+const outDir = process.env.SAGAX_CHAT_SCROLL_OUT;
+const suite = ready || required ? describe : describe.skip;
+
+const LAYOUTS = ["sagax", "claude", "grok", "dots"] as const;
+const words = "The queue moved since this morning and the first answer time holds steady for every team. ";
+const table = "| Team | Open | Closed |\n| --- | --- | --- |\n| North | 12 | 30 |\n| South | 8 | 21 |\n| East | 5 | 17 |";
+const chart = "```chart\n" + JSON.stringify({ type: "bar", title: "Closed per team", labels: ["North", "South", "East"], series: [{ name: "Closed", values: [30, 21, 17] }] }) + "\n```";
+const wide = "| " + Array.from({ length: 14 }, (_, i) => `Column_number_${i}`).join(" | ") + " |\n|" + " --- |".repeat(14) + "\n"
+  + Array.from({ length: 100 }, (_, row) => `| ${Array.from({ length: 14 }, (_unused, i) => `value_${row}_${i}`).join(" | ")} |`).join("\n");
+const REPLIES = {
+  prose: words.repeat(14),
+  "table then chart": `${words}\n\n${table}\n\n${words.repeat(3)}\n\n${chart}\n\n${words.repeat(3)}`,
+  "chart then table": `${words}\n\n${chart}\n\n${words.repeat(3)}\n\n${table}\n\n${words.repeat(3)}`,
+};
+
+suite("the conversation under the reader's hand", () => {
+  let fixture: VerificationServer | undefined;
+  let browser: Browser | undefined;
+  let url = "";
+  let botId = "";
+  let cli: (...args: string[]) => Promise<any>;
+  let api: ReturnType<typeof fixtureApi>;
+
+  /** The fake engine under another script: what the next turns answer. */
+  const engine = async (name: string, env: Record<string, string>) => {
+    const wrapper = join(fixture!.info.dataDir, `chat-scroll-${name.replaceAll(" ", "-")}.mjs`);
+    writeFileSync(wrapper, ["#!/usr/bin/env node",
+      ...Object.entries({ FAKE_CLAUDE_TOOL_CALLS: "[]", ...env }).map(([key, value]) => `process.env.${key} = ${JSON.stringify(value)};`),
+      `await import(${JSON.stringify(pathToFileURL(join(root, "server/testing/fake-claude-cli.ts")).href)});`,
+    ].join("\n"), { mode: 0o700 });
+    await api("PATCH", "/api/instances/claude", { cli: wrapper });
+  };
+  const written = (reply: keyof typeof REPLIES) => engine(reply, { FAKE_CLAUDE_MODE: "voice", FAKE_CLAUDE_TOKEN_MS: "25", FAKE_CLAUDE_VOICE_REPLY: REPLIES[reply] });
+  const send = (text: string) => cli("send", "--bot", botId, "--text", text);
+  const settled = () => cli("wait", "--bot", botId, "--timeout", "60");
+
+  beforeAll(async () => {
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, [], undefined, dist);
+    url = fixture.info.url;
+    api = fixtureApi(url, { headers: { origin: url } });
+    cli = (...args) => runControlOmb([...args, "--url", url]) as Promise<any>;
+    await engine("history", { FAKE_CLAUDE_REPLY_STATE: join(fixture.info.dataDir, "replies.count"), FAKE_CLAUDE_REPLIES: JSON.stringify([wide, ...Array.from({ length: 6 }, () => words.repeat(6))]) });
+    botId = (await cli("new-bot", "--name", "Ada")).bot.id;
+    const terms = await api("GET", "/api/me/terms");
+    if (terms?.current) await api("POST", "/api/me/terms", { version: terms.current });
+    await api("PUT", "/api/config", completionPatch());
+    for (let turn = 0; turn < 7; turn += 1) {
+      await send(`Question ${turn + 1}.`);
+      await settled();
+    }
+    browser = await chromium.launch({ executablePath, headless: true });
+  }, 180_000);
+
+  afterAll(async () => {
+    await browser?.close();
+    await fixture?.close();
+  }, 60_000);
+
+  const open = async (layout: string, width = 1440, storage: Record<string, string> = {}): Promise<Page> => {
+    const page = await browser!.newPage({ viewport: { width, height: 900 } });
+    await page.addInitScript((entries) => { for (const [key, value] of entries) localStorage.setItem(key, value); },
+      Object.entries({ [INTERFACE_LAYOUT_KEY]: layout, "omb-language": "en", ...storage }));
+    await page.goto(url);
+    await page.locator("[data-transcript-viewport] [data-mid]").last().waitFor({ state: "attached", timeout: 30_000 });
+    await page.waitForTimeout(1_000);
+    return page;
+  };
+
+  // First: the turns below push the wide table out of the drawn rows.
+  describe.each(["default", "large", "xlarge"])("at the %s text size", (size) => {
+    it.each(["light", "dark"] as const)("draws every thumb inside what it scrolls, %s", async (tone) => {
+      const page = await open("sagax", 1440, { "sagax.a11y.textSize.v1": size, [SKIN_KEY]: tone === "light" ? "daylight" : "pulsatrix" });
+      try {
+        /** Scroll `target` with the wheel, then how far its thumbs leave it, in px. */
+        const outside = async (target: Locator, axes: readonly ("x" | "y")[], label: string) => {
+          const box = (await target.boundingBox())!;
+          await page.mouse.move(box.x + box.width / 2, Math.min(Math.max(box.y, 0) + 120, 800));
+          for (const axis of axes) await page.mouse.wheel(axis === "x" ? 120 : 0, axis === "y" ? (label === "conversation" ? -120 : 120) : 0);
+          await page.waitForTimeout(250);
+          if (outDir) {
+            mkdirSync(outDir, { recursive: true });
+            await page.screenshot({ path: join(outDir, `${label}-${size}-${tone}.png`) });
+          }
+          const found = await target.evaluate((element) => {
+            const around = element.getBoundingClientRect();
+            return Object.fromEntries([...document.querySelectorAll<HTMLElement>('[data-overlay-scrollbar-part][data-visible="true"]')].map((part) => {
+              const rect = part.getBoundingClientRect();
+              return [part.dataset.axis!, Math.round(10 * Math.max(0, around.left - rect.left, around.top - rect.top, rect.right - around.right, rect.bottom - around.bottom)) / 10];
+            }));
+          });
+          if (process.env.SAGAX_CHAT_SCROLL_LOG) console.log(JSON.stringify({ size, tone, label, found }));
+          expect.soft(Object.keys(found).sort(), label).toEqual([...axes].sort());
+          for (const [axis, distance] of Object.entries(found)) expect.soft(distance, `${label} ${axis}`).toBeLessThanOrEqual(0.5);
+        };
+        await outside(page.locator("[data-transcript-viewport]"), ["y"], "conversation");
+        const table = page.locator("[data-table-scroll]").first();
+        await table.scrollIntoViewIfNeeded();
+        await table.evaluate((element) => element.scrollIntoView({ block: "center" }));
+        await page.waitForTimeout(1_200);
+        await outside(table, ["x", "y"], "table");
+        await page.getByRole("button", { name: "Open the table in full screen" }).first().click();
+        const sheet = page.locator("dialog[open] [data-table-scroll]");
+        await sheet.waitFor();
+        // Far along both ways, where an error of scale is the largest.
+        await sheet.evaluate((element) => element.scrollTo(element.scrollWidth / 2, element.scrollHeight / 2));
+        await page.waitForTimeout(500);
+        await outside(sheet, ["x", "y"], "dialog");
+      } finally { await page.close(); }
+    }, 60_000);
+  });
+
+  describe.each(LAYOUTS)("in the %s layout", (layout) => {
+    it("leaves a reader who takes the bar in the last pixel of the glide", async () => {
+      await written("prose");
+      const page = await open(layout);
+      try {
+        // The grab falls between the glide's last step and the scroll event of that step.
+        await page.evaluate(() => {
+          const pane = document.querySelector<HTMLElement>("[data-transcript-viewport]")!;
+          const seen = { grabbed: null as number | null };
+          (window as unknown as { seen: typeof seen }).seen = seen;
+          let told = pane.scrollTop;
+          pane.addEventListener("scroll", () => { told = pane.scrollTop; }, { capture: true });
+          const look = () => {
+            const top = pane.scrollTop;
+            if (document.querySelector("[data-live-reply]") && top > told && pane.scrollHeight - pane.clientHeight - top < 1) {
+              const box = pane.getBoundingClientRect();
+              pane.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: box.left + pane.clientWidth + 1, clientY: box.top + 200 }));
+              seen.grabbed = top;
+            } else requestAnimationFrame(() => setTimeout(look));
+          };
+          look();
+        });
+        await send("Write it.");
+        await page.waitForFunction(() => (window as unknown as { seen: { grabbed: number | null } }).seen.grabbed !== null, undefined, { timeout: 30_000 });
+        await settled();
+        await page.waitForTimeout(500);
+        const { moved, below } = await page.evaluate(() => {
+          const pane = document.querySelector<HTMLElement>("[data-transcript-viewport]")!;
+          return { moved: pane.scrollTop - (window as unknown as { seen: { grabbed: number } }).seen.grabbed, below: pane.scrollHeight - pane.clientHeight - pane.scrollTop };
+        });
+        expect(below, "the reply went on below the reader").toBeGreaterThan(40);
+        expect(Math.abs(moved)).toBeLessThanOrEqual(1);
+      } finally { await page.close(); }
+    }, 60_000);
+
+    it("leaves a reader who holds the drawn thumb while the reply is written", async () => {
+      await written("prose");
+      const page = await open(layout);
+      try {
+        const pane = (await page.locator("[data-transcript-viewport]").boundingBox())!;
+        await send("Write it again.");
+        await page.locator("[data-live-reply]").waitFor({ timeout: 30_000 });
+        await page.mouse.move(pane.x + pane.width - 7, pane.y + pane.height / 2);
+        const thumb = page.locator('[data-overlay-scrollbar-part="y"][data-visible="true"]');
+        await thumb.waitFor();
+        const box = (await thumb.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        const held = await page.locator("[data-transcript-viewport]").evaluate((node) => node.scrollTop);
+        await settled();
+        await page.waitForTimeout(500);
+        expect(Math.abs(await page.locator("[data-transcript-viewport]").evaluate((node) => node.scrollTop) - held)).toBeLessThanOrEqual(1);
+        // Back to the end by their own hand: the thread follows again.
+        await page.mouse.move(box.x, pane.y + pane.height - 1, { steps: 4 });
+        await page.mouse.up();
+        await page.waitForTimeout(300);
+        await send("And again.");
+        await settled();
+        await page.waitForTimeout(500);
+        expect(await page.locator("[data-transcript-viewport]").evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThanOrEqual(4);
+      } finally { await page.close(); }
+    }, 90_000);
+
+    it.each(["table then chart", "chart then table"] as const)("keeps the blocks of a reply still when it is done: %s", async (reply) => {
+      await written(reply);
+      const page = await open(layout);
+      try {
+        await page.evaluate(() => {
+          const frames: { live: boolean; height: number; widths: number[] }[] = [];
+          (window as unknown as { frames: typeof frames }).frames = frames;
+          let seen = false;
+          const look = () => {
+            const live = document.querySelector("[data-live-reply] [data-chat-bubble]");
+            seen ||= Boolean(live);
+            const bubble = live ?? (seen ? [...document.querySelectorAll("[data-transcript-viewport] [data-chat-bubble]")].at(-1) : null);
+            if (bubble) frames.push({
+              live: Boolean(live), height: bubble.getBoundingClientRect().height,
+              widths: [...bubble.querySelectorAll(".chat-md > *")].map((block) => Math.round(block.getBoundingClientRect().width)),
+            });
+            requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        });
+        await send("Show the numbers.");
+        await page.locator("[data-live-reply]").waitFor({ timeout: 30_000 });
+        await settled();
+        await page.locator("[data-live-reply]").waitFor({ state: "detached", timeout: 30_000 });
+        await page.waitForTimeout(800);
+        const frames = await page.evaluate(() => (window as unknown as { frames: { live: boolean; height: number; widths: number[] }[] }).frames);
+        const last = frames.filter((frame) => frame.live).at(-1)!;
+        const done = frames.filter((frame) => !frame.live);
+        if (process.env.SAGAX_CHAT_SCROLL_LOG) {
+          const chartWidths = [...new Set(frames.map((frame) => frame.widths.join(",")))];
+          console.log(JSON.stringify({ layout, reply, live: last, settled: done.at(-1), steps: chartWidths }));
+        }
+        expect(done.at(-1)!.widths).toEqual(last.widths);
+        expect(Math.max(...done.map((frame) => Math.abs(frame.height - last.height)))).toBeLessThanOrEqual(1);
+      } finally { await page.close(); }
+    }, 90_000);
+  });
+});

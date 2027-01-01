@@ -22,6 +22,8 @@
  * overlay is open (OVERLAY_SELECTOR).
  */
 
+import { barHeld } from "./bottom-follow";
+
 export const SCROLLING_CLASS = "is-scrolling";
 export const IDLE_MS = 1000;
 /** A scroll this soon after a wheel, touch, key or drag counts as the person's. */
@@ -457,6 +459,7 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
       };
       node.dataset.dragging = "true";
       clearIdle();
+      if (axis === "y") barHeld(active, true);
     });
     node.addEventListener("pointermove", (event) => {
       if (!dragging || dragging.axis !== axis || dragging.pointerId !== event.pointerId || !active) return;
@@ -474,6 +477,7 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
       delete node.dataset.dragging;
       node.releasePointerCapture?.(event.pointerId);
       if (!hovering) scheduleIdle();
+      if (axis === "y" && active) barHeld(active, false);
     };
     node.addEventListener("pointerup", endDrag);
     node.addEventListener("pointercancel", endDrag);

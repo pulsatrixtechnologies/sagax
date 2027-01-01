@@ -42,6 +42,29 @@ export function useReaderOpens(scrollRef: RefObject<HTMLElement | null>, leave: 
   });
 }
 
+const BAR_HELD = "sagax:bar-held";
+
+/** The reader takes (or lets go of) the thumb drawn over `scroller`. It does
+ * not bubble: the bar of a table inside the conversation is not its own. */
+export function barHeld(scroller: Element, held: boolean): void {
+  scroller.dispatchEvent(new CustomEvent(BAR_HELD, { detail: held }));
+}
+
+/** A held bar keeps the pane where it is: the reply being written goes on
+ * below (#10866). Let go of at the end, the pane follows it again. */
+export function useBarHeld(scrollRef: RefObject<HTMLElement | null>, setFollow: (next: boolean) => void): void {
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const onHeld = (event: Event) => {
+      if ((event as CustomEvent<boolean>).detail) setFollow(false);
+      else if (atEnd(scroller)) setFollow(true);
+    };
+    scroller.addEventListener(BAR_HELD, onHeld);
+    return () => scroller.removeEventListener(BAR_HELD, onHeld);
+  });
+}
+
 interface BottomFollowScroller {
   scrollHeight: number;
   scrollTop?: number;

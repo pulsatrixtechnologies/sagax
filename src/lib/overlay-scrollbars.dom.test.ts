@@ -324,6 +324,19 @@ describe("installOverlayScrollbars", () => {
     }
   });
 
+  it("tells the pane its bar is taken, then let go of (#10866)", () => {
+    const held: boolean[] = [];
+    scroller.addEventListener("sagax:bar-held", (event) => held.push((event as CustomEvent<boolean>).detail));
+    wheel();
+    scroll();
+    vi.advanceTimersByTime(20);
+    const thumb = document.querySelector<HTMLElement>('[data-overlay-scrollbar-part="y"]')!;
+    thumb.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientY: 5 }));
+    expect(held).toEqual([true]);
+    thumb.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
+    expect(held).toEqual([true, false]);
+  });
+
   it("hides the thumb while an open menu crosses its strip", () => {
     const menu = document.createElement("div");
     menu.setAttribute("role", "menu");

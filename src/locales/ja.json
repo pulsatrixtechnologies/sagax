@@ -78,6 +78,7 @@
   "settings.close": "設定を閉じる",
   "settings.noMatch": "「{query}」に一致するものはありません",
   "settings.section.general": "一般",
+  "usage.limits.credits": "利用可能なクレジット",
   "usage.limits.title": "マイプラン",
   "usage.limits.showAll": "全{count}件のアカウントを表示",
   "usage.limits.showFirst": "最初のアカウントのみ表示",

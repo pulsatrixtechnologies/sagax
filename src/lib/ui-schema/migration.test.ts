@@ -23,6 +23,7 @@ const prefixes = {
   achievementJournal: "work.achievements",
   achievementFilters: "work.achievements",
   achievementCategories: "work.achievements",
+  planFigures: "settings.usage",
   accountEmail: "settings.account", usageBreakdown: "settings.usage",
   inbox: "shell.inbox",
   routineNotice: "chat.routineNotice", waitingActions: "chat.waitingActions", appForm: "chat.appForm",

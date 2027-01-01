@@ -81,6 +81,7 @@
   "settings.close": "सेटिंग्स बंद करें",
   "settings.noMatch": "“{query}” से कुछ मेल नहीं खाता",
   "settings.section.general": "सामान्य",
+  "usage.limits.credits": "उपलब्ध क्रेडिट",
   "usage.limits.title": "मेरी योजनाएँ",
   "usage.limits.showAll": "सभी {count} खाते देखें",
   "usage.limits.showFirst": "केवल पहला खाता देखें",

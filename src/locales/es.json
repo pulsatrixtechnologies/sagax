@@ -81,6 +81,7 @@
   "settings.close": "Cerrar los ajustes",
   "settings.noMatch": "Nada coincide con «{query}»",
   "settings.section.general": "General",
+  "usage.limits.credits": "Créditos disponibles",
   "usage.limits.title": "Mis planes",
   "usage.limits.showAll": "Ver las {count} cuentas",
   "usage.limits.showFirst": "Ver solo la primera cuenta",

@@ -70,17 +70,20 @@ function reapWindowsHookChildren(parent: number, started: number, ended: number)
     });
 }
 
-// Run both server hooks without a shell, in a separate process group.
-export function spawnServerHook(config: UsageHookConfig, output: "pipe" | "ignore") {
+// Run a server hook without a shell, in a separate process group. The usage
+// hook keeps the server's environment and may leave work behind: hooks in use
+// rely on both. A confined program (the context command) gets the lifecycle
+// hook environment, and its children end with it.
+export function spawnServerHook(config: UsageHookConfig, output: "pipe" | "ignore", confined = false) {
   const started = Date.now();
   const child = spawn(config.command, config.args, {
-    env: scrubHookEnv(process.env, process.cwd()),
+    ...(confined ? { env: scrubHookEnv(process.env, process.cwd()) } : {}),
     windowsHide: true,
     stdio: ["pipe", output, "ignore"],
     detached: process.platform !== "win32",
   });
   // Descendants can hold stdout open after their parent exits, delaying close.
-  child.once("exit", () => {
+  if (confined) child.once("exit", () => {
     if (process.platform !== "win32") stopServerHook(child, reportBackgroundError);
     else if (child.pid) reapWindowsHookChildren(child.pid, started, Date.now());
   });

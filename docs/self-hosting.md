@@ -1757,12 +1757,12 @@ server only the administrator sets this file. Use bot IDs as keys.
 { "scout": { "command": "/usr/local/bin/current-shift", "args": ["--team", "Demo Team"], "timeoutMs": 500 } }
 ```
 
-Before upgrading, check any usage hook or context command that relies on
-inherited variables. Both receive the lifecycle hook environment. The server
+A context command receives the lifecycle hook environment. The server
 passes PATH, TMPDIR and LANG (defaults `/usr/bin:/bin`, `/tmp` and `C.UTF-8`)
 and sets HOME to its working directory. For other variables, point `command`
 at a wrapper that loads them from a file readable only by the service account,
 exports them and runs the program with `exec`, forwarding arguments and stdin.
+Work left in the background ends with the command.
 
 Each ordinary message (excluding engine commands) runs the selected program
 with literal arguments, without a shell or message input. Standard output travels with that message as quoted,
@@ -1781,8 +1781,7 @@ for another system's own reports or billing. Create `<data dir>/usage-hook.json`
 { "command": "/usr/local/bin/report-usage", "args": ["--account", "Demo Team"], "timeoutMs": 10000 }
 ```
 
-The [environment and wrapper instructions](#per-bot-context-commands) above
-apply to the usage hook as well. Set `command` to the executable alone. Move any flags and values into
+The usage hook receives the server's own environment. Set `command` to the executable alone. Move any flags and values into
 `args`, an optional array of strings. Each entry is one literal argument,
 including spaces. The server uses no shell, so leave out shell quoting,
 pipes and redirects. Invalid argument lists disable the hook.

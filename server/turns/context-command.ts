@@ -6,7 +6,7 @@ const MAX_BYTES = 8192;
 
 function run(config: UsageHookConfig): Promise<string> {
   return new Promise((resolve) => {
-    const child = spawnServerHook(config, "pipe");
+    const child = spawnServerHook(config, "pipe", true);
     const chunks: Buffer[] = [];
     let bytes = 0;
     let done = false;

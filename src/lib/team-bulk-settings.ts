@@ -79,10 +79,9 @@ export function teamBots(bots: readonly Bot[], team: string): Bot[] {
 const engineOf = (bot: Bot, instances: readonly InstanceInfo[]) =>
   instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId);
 
-/** Whether this engine's own picker offers the level (approvalModeOptionsFor):
- * Antigravity's explicit grant replaces Auto there, so Auto is not offered. */
-export function teamModeOffered(driverKind: string | undefined, mode: TeamApprovalMode): boolean {
-  return supportsApprovalMode(driverKind, mode) && !(driverKind === "antigravityAgent" && mode === "auto");
+/** Match the individual picker, including session-dependent modes. */
+export function teamModeOffered(driverKind: string | undefined, mode: TeamApprovalMode, offered = false): boolean {
+  return supportsApprovalMode(driverKind, mode) && (driverKind !== "antigravityAgent" || mode !== "auto" || offered);
 }
 
 /** Every model any of these bots' engines offers, each once, with the
@@ -139,10 +138,11 @@ export function planTeamChange(bots: readonly Bot[], instances: readonly Instanc
       // Already set only when the bot and every one of its threads are.
       if ([approvalModeFor(bot), ...threadApprovalModes(bot)].every((mode) => mode === change.mode)) return { bot, status: "unchanged" };
       if (bot.busy || bot.tasks?.some((task) => task.busy)) return { bot, status: "skip", reason: t("teamSettings.skip.busy") };
-      if (!teamModeOffered(engine?.driverKind, change.mode)) {
+      if (!teamModeOffered(engine?.driverKind, change.mode, Boolean(bot.antigravityAuto))) {
         return { bot, status: "skip", reason: t("teamSettings.skip.modeUnsupported", { engine: engineName }) };
       }
-      return { bot, status: "apply", patch: { approvalMode: change.mode, applyToAllThreads: true } };
+      const native = engine?.driverKind === "antigravityAgent" && change.mode === "auto";
+      return { bot, status: "apply", patch: { approvalMode: change.mode, applyToAllThreads: true, ...(native ? { chooseAntigravityAuto: true } : {}) } };
     }
     const current = bot.modelSelection;
     if (!engine) return { bot, status: "skip", reason: t("teamSettings.skip.engineMissing") };

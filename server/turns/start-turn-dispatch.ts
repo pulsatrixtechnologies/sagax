@@ -1,6 +1,7 @@
 // @ts-nocheck
 // #1388 wave 4 step 3: startTurn dispatch (handoffs.dispatching through sendTurn).
 // Never imports server/index.ts.
+import { antigravityTurn } from "../approvals/antigravity-auto.ts";
 import { resolveClaudeSubagentModel } from "../../shared/claude-subagent-model.ts";
 import { ATTACHMENTS_DIR } from "../attachments/attachments.ts";
 import { DATA_DIR } from "../config.ts";
@@ -202,7 +203,8 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       images: modelImages,
       ...(state.resolvedAudio?.length ? { audios: state.resolvedAudio } : {}),
       // #5089: a Heavy expert asks for everything, and the server refuses it (server/heavy-team.ts)
-      approvalMode: heavyExpert ? "ask" : engineTurnLevel(state.bot, state.threadId, auditFullAccessTurn(state.bot, state.threadId, approvalModeForTurn(state.bot, state.commsDepth > 0, state.threadId))),
+      approvalMode: heavyExpert ? "ask" : engineTurnLevel(state.bot, state.threadId, auditFullAccessTurn(state.bot, state.threadId, approvalModeForTurn(state.bot, state.commsDepth > 0, state.threadId)), state.instance.driverKind),
+      ...antigravityTurn(state.bot, state.instance, () => engineTurnLevel(state.bot, state.threadId, "auto", state.instance.driverKind) === "auto"),
       approvalModeNow: () => (heavyExpert ? "ask" : liveApprovalMode(state.bot, state.threadId, state.commsDepth > 0)),
       // a turn that works for a phone call whose line is asked before each
       // operation, or that call's warm, whose process its turns then take (voice/call-line-check.ts)

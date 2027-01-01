@@ -55,8 +55,9 @@ describe("team-wide settings", () => {
     expect(plan.map((row) => row.status)).toEqual(["apply", "unchanged", "skip", "skip"]);
     expect(plan[0]).toMatchObject({ patch: { approvalMode: "auto", applyToAllThreads: true } });
     expect(plan[2]).toMatchObject({ reason: expect.stringMatching(/busy/) });
-    // Antigravity's picker offers no Auto: the team change says so instead of
-    // writing a level that bot's own panel would never offer.
+    const offered = { ...bots[3]!, antigravityAuto: "offered" as const };
+    expect(planTeamChange([offered], [engine("ag", "antigravityAgent", ["x"])], { kind: "approval", mode: "auto" })[0])
+      .toMatchObject({ status: "apply", patch: { approvalMode: "auto", chooseAntigravityAuto: true } });
     const auto = planTeamChange([bots[3]!], [engine("ag", "antigravityAgent", ["x"])], { kind: "approval", mode: "auto" });
     expect(TEAM_APPROVAL_MODES).not.toContain("full");
     expect(auto[0]).toMatchObject({ status: "skip", reason: "Ag does not offer this approval level" });

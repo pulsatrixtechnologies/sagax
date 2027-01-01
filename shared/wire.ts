@@ -594,6 +594,7 @@ export interface WireBot extends WireBotDesk, BotWorkRules {
    * owner chose it in Permissions, never a conversation's. `approvalMode`
    * above may carry the open conversation's level. Server-derived. */
   approvalSetting?: ApprovalMode;
+  antigravityAuto?: "offered" | "selected";
   /** The level the open conversation (`threadId`) really runs at, as the
    * server judges its turns, with why, only when it is not
    * `approvalSetting`. Absent: the conversation runs the bot's setting. */

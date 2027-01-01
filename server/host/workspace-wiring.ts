@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { effectiveAuto } from "../approvals/antigravity-auto.ts";
 import type { PublishedPageRouteDeps } from "../routes/published-pages.ts";
 
 export function buildDataSheets({ DataSheetRegistry, broadcast, dataFrameAudience, dataEngine, DataFailure }: Record<string, any>) {
@@ -526,7 +527,7 @@ export function buildEngineLogins({
   return engineLogins;
 }
 
-export function buildApprovalModeForTurn({
+export function buildApprovalModeForTurn({ registry,
   approvalModeFor, turnApprovalLevel, orgDeniesFull, memberOwnedInOrg, memberTurnLevel,
   memberAutoApprovalAllowed, cfg, cloudGuestDriven, botmailConfined, supportsApprovalMode,
 }: Record<string, any>) {
@@ -545,7 +546,7 @@ export function buildApprovalModeForTurn({
     // while the organization allows them (member-auto-approval.ts). A guest's
     // turn on a Cloud home runs in Ask. Nothing else moves the bot's level,
     // whatever starts the turn (#4200, server/approvals/turn-level.ts).
-    const stored = approvalModeFor(bot);
+    const stored = effectiveAuto(bot, registry?.get(bot.modelSelection.instanceId)?.driverKind, approvalModeFor(bot));
     return turnApprovalLevel({
       level: stored,
       orgDeniesFull: stored === "full" && orgDeniesFull(bot),

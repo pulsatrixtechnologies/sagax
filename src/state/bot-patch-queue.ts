@@ -94,6 +94,7 @@ export type BotUpdatePatch = Partial<BotPatchBody> & {
    * reach the wire inside the coalesced body and must never fold into bot
    * state — the queue strips it from every overlay it hands back. */
   acknowledgeLocalAuto?: boolean;
+  chooseAntigravityAuto?: boolean;
   /** Renderer-local marker that the elevated-risk Full access dialog was
    * confirmed. StoreProvider consumes it before the private Electron request;
    * it is never sent over HTTP or folded into bot state. */
@@ -123,7 +124,7 @@ export type BotUpdatePatch = Partial<BotPatchBody> & {
 /** A wire patch after clear-only values have been normalized for Bot state. */
 export type BotStatePatch = Omit<
   BotUpdatePatch,
-  "computer" | "computerOrder" | "host" | "acknowledgeLocalAuto" | "confirmFullAccess" | "applyToAllThreads" | "organizationFullAccess" | "keepThreadModels" | "threadId" | "teamApply" | "teamInherit" | "soulDraft"
+  "computer" | "computerOrder" | "host" | "chooseAntigravityAuto" | "acknowledgeLocalAuto" | "confirmFullAccess" | "applyToAllThreads" | "organizationFullAccess" | "keepThreadModels" | "threadId" | "teamApply" | "teamInherit" | "soulDraft"
 
 > & {
   computer?: BotComputer;
@@ -206,6 +207,7 @@ const isAbortError = (error: unknown): boolean =>
  * wire-only flags. One strip point covers both overlay paths. */
 const stateOverlay = (patch: BotUpdatePatch): BotStatePatch => {
   const {
+    chooseAntigravityAuto: _nativeChoice,
     acknowledgeLocalAuto: _localAck,
     confirmFullAccess: _fullConfirmation,
     applyToAllThreads: _allThreads,
@@ -322,6 +324,7 @@ export function createBotPatchQueue<B>(options: BotPatchQueueOptions<B>): BotPat
       entry.pending = { ...entry.pending, ...patch };
       // An all-threads scope belongs to the level it came with: a newer level
       // without one (a quick switch from Full back to Ask) is the default only.
+      if (hasOwn(patch, "approvalMode") && !patch.chooseAntigravityAuto) delete entry.pending.chooseAntigravityAuto;
       if (hasOwn(patch, "approvalMode") && !hasOwn(patch, "applyToAllThreads")) delete entry.pending.applyToAllThreads;
       // #5019: a soul sent without the editor's draft flag is a whole write, sorted at once
       if (hasOwn(patch, "soul") && !hasOwn(patch, "soulDraft")) delete entry.pending.soulDraft;

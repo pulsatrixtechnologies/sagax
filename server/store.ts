@@ -4,6 +4,7 @@
 // ProviderSessionDirectory, recipe step 6, persisted from day one). Once
 // those rows hold the roster, bots.json is only a marker that no release
 // reads as bots (#8007). messages.db holds the transcripts.
+import { revokeStaleAuto } from "./approvals/antigravity-auto.ts";
 import { watchBotWork } from "./bot-wake.ts";
 import { advanceActivity, firstTaskIn, forgetOwners, ownerOf, taskIn } from "./thread-lookup.ts";
 import { createHash } from "node:crypto";
@@ -406,7 +407,7 @@ export { UNTITLED_TASK, UNTITLED_THREAD, threadTitleFrom, titleFromMessage, titl
  * WireTask[], avatarUrl is coerced to always-present). The exactness
  * assertion fails to compile when either side drifts, so a new server
  * field forces a decision — wire-visible or private here. */
-export type BotWirePrivateKeys = "resumeCursors" | "tasks" | "avatarUrl" | "approvalGrant" | "approvalModeFallback" | "lastProfileRequestId" | "lastTeamSetupReceipt" | "packageBase" | "perspicax" | "perspicaxActAs" | "assignedSkills" | "temporary" | "createdByBot" | "remoteCwd";
+export type BotWirePrivateKeys = "resumeCursors" | "tasks" | "avatarUrl" | "approvalGrant" | "antigravityAutoGrant" | "approvalModeFallback" | "lastProfileRequestId" | "lastTeamSetupReceipt" | "packageBase" | "perspicax" | "perspicaxActAs" | "assignedSkills" | "temporary" | "createdByBot" | "remoteCwd";
 export type BotWireProjection = Pick<BotRecord, Exclude<keyof BotRecord, BotWirePrivateKeys>>;
 export type BotWireProjectionIsExact = AssertExact<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection> & AssertSameKeys<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection>;
 export const botWireProjectionIsExact: BotWireProjectionIsExact = true;
@@ -2928,6 +2929,9 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     // Runtime revocations must become effective in memory even when disk is
     // unavailable. Profile edits use the separate atomic path below.
     if ("tasks" in patch) forgetOwners(this);
+    revokeStaleAuto(bot, patch);
+    const grant = patch.antigravityAutoGrant;
+    if (grant) patch = { ...patch, antigravityAutoGrant: undefined };
     Object.assign(bot, oneFolder(patch));
     if (levelChanged) {
       // #4200: one level per bot. It reaches every conversation of the bot,
@@ -2950,11 +2954,15 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       bot.unread = botHasPersonUnread(bot);
     }
     this.saveNames.noteBotTasks(tasksBefore, bot.tasks);
-    if (wideningToolScope) {
+    if (wideningToolScope || grant) {
       // New authority becomes live only after its durable save succeeds.
       // Other runtime revocations above still take effect on a failed write.
-      this.saveBots(this.bots.map((candidate) => candidate === bot ? { ...bot, toolScope: nextToolScope } : candidate));
-      bot.toolScope = nextToolScope;
+      const grants = {
+        ...(wideningToolScope ? { toolScope: nextToolScope } : {}),
+        ...(grant ? { antigravityAutoGrant: grant } : {}),
+      };
+      this.saveBots(this.bots.map((candidate) => candidate === bot ? { ...bot, ...grants } : candidate));
+      Object.assign(bot, grants);
     } else this.saveBots();
     this.emit({ type: "bot", botId: id });
     if (typeof patch.soul === "string") {
@@ -2993,6 +3001,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const bot = this.bot(id);
     if (!bot) return null;
     const soulBefore = bot.soul ?? "";
+    revokeStaleAuto(bot, patch);
     const next = { ...bot, ...oneFolder(patch) };
     if (patch.soul !== undefined) {
       // soul write: noted after the save below
@@ -3332,7 +3341,12 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     for (const bot of this.bots) {
       let dirty = false;
       const selected = movedSelection(bot.modelSelection);
-      if (selected) { bot.modelSelection = selected; dirty = true; }
+      if (selected) {
+        const patch = { modelSelection: selected };
+        revokeStaleAuto(bot, patch);
+        Object.assign(bot, patch);
+        dirty = true;
+      }
       if (touches(bot.resumeCursors)) { bot.resumeCursors = rename(bot.resumeCursors); dirty = true; }
       for (const task of bot.tasks ?? []) {
         const taskSelected = task.modelSelection && movedSelection(task.modelSelection);
@@ -3456,6 +3470,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       if (Object.keys(patch).length || tasks.some(taskPatch => Object.keys(taskPatch).length)) changes.push({ bot, patch, tasks });
     }
     if (!changes.length) return moves;
+    for (const { bot, patch } of changes) revokeStaleAuto(bot, patch);
     const next = new Map(changes.map(({ bot, patch, tasks }) => [bot, {
       ...bot, ...patch, tasks: bot.tasks?.map((task, index) => ({ ...task, ...tasks[index] })),
     }]));
@@ -3512,6 +3527,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       if (Object.keys(patch).length || tasks.some((taskPatch) => Object.keys(taskPatch).length)) changes.push({ bot, patch, tasks });
     }
     if (!changes.length) return 0;
+    for (const { bot, patch } of changes) revokeStaleAuto(bot, patch);
     const next = new Map(changes.map(({ bot, patch, tasks }) => [bot, {
       ...bot, ...patch, tasks: bot.tasks?.map((task, index) => ({ ...task, ...tasks[index] })),
     }]));
@@ -4107,6 +4123,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const others = updateBotDefault ? bot.tasks!.map(withoutModel) : bot.tasks!;
     const nextTasks = bot.tasks!.map((candidate, index) => candidate === task ? nextTask : others[index]!);
     const botPatch = updateBotDefault ? { modelSelection: structuredClone(selection) } : {};
+    revokeStaleAuto(bot, botPatch);
     this.saveNames.noteBotTasks(this.saveNames.botTaskDigest(bot.tasks), nextTasks);
     this.saveBots(this.bots.map((candidate) => candidate === bot ? { ...bot, ...botPatch, tasks: nextTasks } : candidate));
     bot.tasks!.forEach((candidate, index) => {
@@ -4158,6 +4175,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const patch = { approvalMode: mode, autoApprove: mode === "auto", ...(mode === undefined ? {} : { alwaysAllow: [] }) };
     // Every thread follows the bot again: no copy, no exception left.
     const tasks = (bot.tasks ?? []).map(task => followingBot(mode === undefined ? task : { ...task, alwaysAllow: [] }));
+    revokeStaleAuto(bot, patch);
     const next = { ...bot, ...patch, approvalGrant: undefined, tasks };
     this.saveNames.noteBotTasks(this.saveNames.botTaskDigest(bot.tasks), tasks);
     this.saveBots(this.bots.map(candidate => candidate === bot ? next : candidate));

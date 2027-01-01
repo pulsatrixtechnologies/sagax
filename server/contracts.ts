@@ -232,6 +232,11 @@ export interface SendTurnInput extends Pick<WireBot, "maxReplyActions"> {
    * `approvalMode` until its next turn. Sagax answers request.opened at this
    * level for every engine. */
   approvalModeNow?: () => ApprovalMode;
+  antigravityReview?: {
+    offer(available: boolean): void;
+    allowed(): boolean;
+    watch(check: () => void): () => void;
+  };
   /** Works for a phone call whose line is asked before each operation (server/voice/call-line-check.ts): nothing that runs one is pre-allowed. */ callLine?: true;
   /** Answers a line nothing proves the sender of (server/turns/unproven-turn.ts), beside `callLine`: nothing of another
    * server is pre-allowed either, and a sandbox of the engine's own only reads, so each action is a card in the app. */

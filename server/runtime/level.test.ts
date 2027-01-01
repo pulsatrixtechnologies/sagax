@@ -57,9 +57,9 @@ describe("assignmentLevel", () => {
       expect(level({ chief: "full", driverKind: "codex" })).toEqual({ level: "full", source: "chief" });
       expect(level({ chief: "auto", driverKind: "codex" })).toEqual({ level: "auto", source: "chief" });
       expect(level({ chief: "edits", driverKind: "codex" })).toEqual({ level: "ask", source: "engine_cap" });
-      // Antigravity: Full and an edits mode, no native reviewer: Auto becomes Edits
+      // Antigravity: native Auto is possible, subject to consent and session support
       expect(level({ chief: "full", driverKind: "antigravityAgent" })).toEqual({ level: "full", source: "chief" });
-      expect(level({ chief: "auto", driverKind: "antigravityAgent" })).toEqual({ level: "edits", source: "engine_cap" });
+      expect(level({ chief: "auto", driverKind: "antigravityAgent" })).toEqual({ level: "auto", source: "chief" });
       expect(level({ chief: "edits", driverKind: "antigravityAgent" })).toEqual({ level: "edits", source: "chief" });
       // OpenCode, the chat family, engines with no permissive mode of their
       // own, and no engine at all: Full (the harness answers what they
@@ -72,12 +72,12 @@ describe("assignmentLevel", () => {
     });
 
     it("says engine_cap whenever the cap lowered the inherited level, down to own included", () => {
-      // capped to exactly the bot's own level
-      expect(level({ own: "edits", chief: "auto", driverKind: "antigravityAgent" })).toEqual({ level: "edits", source: "engine_cap" });
+      // native review can raise Edits to Auto
+      expect(level({ own: "edits", chief: "auto", driverKind: "antigravityAgent" })).toEqual({ level: "auto", source: "chief" });
       // capped below the bot's own level: own wins, and the cap is still why
       expect(level({ own: "edits", chief: "auto", driverKind: "kimiAgent" })).toEqual({ level: "edits", source: "engine_cap" });
-      // capped, but still above own
-      expect(level({ own: "ask", chief: "auto", driverKind: "antigravityAgent" })).toEqual({ level: "edits", source: "engine_cap" });
+      // Auto travels at its own level
+      expect(level({ own: "ask", chief: "auto", driverKind: "antigravityAgent" })).toEqual({ level: "auto", source: "chief" });
       // not capped: the hand-down as it was, Full on every engine
       expect(level({ own: "auto", chief: "full", driverKind: "antigravityAgent" })).toEqual({ level: "full", source: "chief" });
       expect(level({ own: "auto", chief: "full", driverKind: "kimiAgent" })).toEqual({ level: "full", source: "chief" });

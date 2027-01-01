@@ -12839,7 +12839,7 @@ let cacheKeepWarmStatus = (_threadId: string): KeepWarmStatus | undefined => und
 const continuationHolds = new Set<string>();
 const turnContinuationPending = (threadId: string) => continuationHolds.has(threadId) || limitFailover.accountRetryPending(threadId);
 const { wireTask, listedTasks, shownBotActivity, wireBot, wireTrustedApprovalBot, botWaitingOn, botWaitingOnTeammates, threadHasMessages } = createBotWireViews({
-  externalRuntime: id => hasExternalRuntime(EXTERNAL_RUNTIMES_FILE, id),
+  driverKind: bot => registry.get(bot.modelSelection.instanceId)?.driverKind, externalRuntime: id => hasExternalRuntime(EXTERNAL_RUNTIMES_FILE, id),
   store,
   threadsWithActiveCoordination: () => threadsWithActiveCoordination(),
   cacheKeepWarmStatus: (threadId) => cacheKeepWarmStatus(threadId),
@@ -12875,7 +12875,7 @@ function toolScopeForTurn(botId: string, threadId?: string) {
  * sentence builder. The phones (step 5) and the web settings dialog both
  * read this same route, so they can never disagree about what a bot does. */
 
-const approvalModeForTurn = buildApprovalModeForTurn({
+const approvalModeForTurn = buildApprovalModeForTurn({ registry,
   approvalModeFor, turnApprovalLevel, orgDeniesFull, memberOwnedInOrg, memberTurnLevel,
   memberAutoApprovalAllowed, cfg, cloudGuestDriven, botmailConfined, supportsApprovalMode,
 });
@@ -21548,8 +21548,8 @@ function orgDeniesFull(bot: { ownerUserId?: unknown; fullAccessConsent?: unknown
 /** The level the engine runs natively (shared/approval-mode.ts
  * engineApprovalMode): Full with a rule in force runs it at Ask so the rule
  * sees every call; Sagax answers the rest as Full. */
-function engineTurnLevel(bot: BotRecord, threadId: string, level: ApprovalMode): ApprovalMode {
-  if (level !== "ask" && rulesHoldTurn(bot, threadId, true)) return "ask";
+function engineTurnLevel(bot: BotRecord, threadId: string, level: ApprovalMode, kind?: string): ApprovalMode {
+  if (level !== "ask" && rulesHoldTurn(bot, threadId, kind !== "antigravityAgent")) return "ask";
   return engineApprovalMode(level, level === "full" && rulesHoldTurn(bot, threadId));
 }
 /** An organization admin: the operator at this computer, or a person
@@ -25595,7 +25595,7 @@ registerBotAvatarGenerateRoutesGroup({
   forgetTemporaryBrowser, guardedRequestSnapshot, handoffs, hostedModels, interruptAllDirectThreads,
   interruptDirectThread, isAgentConversation, isApprovalMode, isProactiveMode, isTeamMemorySharing,
   limitFailover, liveApprovalChange, localPrincipalId, lockedLookRefusal, maySetBotHost,
-  releaseMachineTurnsForBot, mcpServerNameError, memberAutoRefused, memberBotFieldRefusal,
+  releaseMachineTurnsForBot, mcpServerNameError, memberAutoRefused, memberBotFieldRefusal, inboxViewer,
   memberBotFieldViolation, workingFolder, memberOwnedInOrg, memberOwnsBot, memoryUpkeep, skillReview, myChrome,
   normalizeAllowedRecipients, normalizeOutboundPolicy, normalizeProactiveMode, parsePageTargetDefault,
   orgFullAccessRefusalFor, ownerChosenVisibility, ownerSettingsForbidden, parseBotProfilePatch,

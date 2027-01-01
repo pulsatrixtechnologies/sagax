@@ -337,6 +337,7 @@ const variantValues = (entries: any[]): string[] => entries.flatMap((entry) => (
 ));
 const modes = (process.env.FAKE_ACP_MODES ?? "").split(",").filter(Boolean);
 let currentMode: string | null = modes[0] ?? null;
+let pendingReview: (() => void) | undefined;
 let currentFast: string | null = null;
 // assignment id captured from the last hand-off reply, for a later
 // assignment_status call (and any check_delegation path). Each turn is a
@@ -1569,12 +1570,22 @@ function handle(msg: any) {
           result(msg.id, {});
           break;
         }
+        if (ack === "withdraw" && value === "auto") {
+          modes.splice(modes.indexOf("auto"), 1);
+          result(msg.id, { configOptions: configOptions() });
+          break;
+        }
         currentMode = value;
         configCalls.push({ method: msg.method, params: msg.params });
         if (process.env.FAKE_ACP_DUMP) {
           writeFileSync(`${process.env.FAKE_ACP_DUMP}.config.json`, JSON.stringify(configCalls, null, 2));
         }
         result(msg.id, process.env.FAKE_ACP_EMPTY_MODE_ACK ? {} : { configOptions: configOptions() });
+        if (value === "default" && pendingReview) {
+          const resume = pendingReview;
+          pendingReview = undefined;
+          resume();
+        }
         break;
       }
       if (configId !== "model" || !models.includes(value)) {
@@ -2323,31 +2334,41 @@ function handle(msg: any) {
         return;
       }
       if (mode === "permission") {
-        // ask the client to approve a tool, then — like a real agent once its
-        // card is answered — close the turn with a visible reply instead of
-        // ending bare (a bare end_turn is the lost-turn failure, not a success)
-        pendingPermissionId = 9001;
-        onPermissionAnswered = () => {
-          out({ jsonrpc: "2.0", method: "session/update", params: { update: { sessionUpdate: "agent_message_chunk", content: { text: "handled the permission decision" } } } });
-          complete();
+        const decide = () => {
+          if (process.env.FAKE_ACP_NATIVE_REVIEW && currentMode === "auto") {
+            out({ jsonrpc: "2.0", method: "session/update", params: { update: { sessionUpdate: "agent_message_chunk", content: { text: "Approved by the engine" } } } });
+            complete();
+            return;
+          }
+          // ask the client to approve a tool, then — like a real agent once its
+          // card is answered — close the turn with a visible reply instead of
+          // ending bare (a bare end_turn is the lost-turn failure, not a success)
+          pendingPermissionId = 9001;
+          onPermissionAnswered = () => {
+            out({ jsonrpc: "2.0", method: "session/update", params: { update: { sessionUpdate: "agent_message_chunk", content: { text: "handled the permission decision" } } } });
+            complete();
+          };
+          out({
+            jsonrpc: "2.0",
+            id: pendingPermissionId,
+            method: "session/request_permission",
+            params: {
+              toolCall: process.env.FAKE_ACP_PERMISSION_TOOL_CALL
+                ? JSON.parse(process.env.FAKE_ACP_PERMISSION_TOOL_CALL)
+                : { kind: "execute", rawInput: { command: "echo hi" }, title: "echo hi" },
+              options: process.env.FAKE_ACP_PERMISSION_OPTIONS ? JSON.parse(process.env.FAKE_ACP_PERMISSION_OPTIONS) : [
+                { optionId: "allow-once", kind: "allow_once" },
+                // Grok offers a session-wide allow on some requests and omits
+                // it on others; the driver must cope with both.
+                ...(process.env.FAKE_ACP_ALLOW_ALWAYS ? [{ optionId: "allow-always", kind: "allow_always" }] : []),
+                { optionId: "reject", kind: "reject_once" },
+              ],
+            },
+          });
         };
-        out({
-          jsonrpc: "2.0",
-          id: pendingPermissionId,
-          method: "session/request_permission",
-          params: {
-            toolCall: process.env.FAKE_ACP_PERMISSION_TOOL_CALL
-              ? JSON.parse(process.env.FAKE_ACP_PERMISSION_TOOL_CALL)
-              : { kind: "execute", rawInput: { command: "echo hi" }, title: "echo hi" },
-            options: process.env.FAKE_ACP_PERMISSION_OPTIONS ? JSON.parse(process.env.FAKE_ACP_PERMISSION_OPTIONS) : [
-              { optionId: "allow-once", kind: "allow_once" },
-              // Grok offers a session-wide allow on some requests and omits
-              // it on others; the driver must cope with both.
-              ...(process.env.FAKE_ACP_ALLOW_ALWAYS ? [{ optionId: "allow-always", kind: "allow_always" }] : []),
-              { optionId: "reject", kind: "reject_once" },
-            ],
-          },
-        });
+        const file = process.env.FAKE_ACP_MODE_ACK_FILE;
+        if (currentMode === "auto" && file && existsSync(file) && readFileSync(file, "utf8") === "wait") pendingReview = decide;
+        else decide();
         return;
       }
       if (mode === "lend-question" && agentsMcp) {

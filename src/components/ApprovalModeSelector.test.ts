@@ -67,15 +67,14 @@ describe("approval mode selector", () => {
     expect(approvalModeOptionsFor("grokAgent", false).map((option) => option.mode)).toEqual(["ask", "edits", "auto", "full"]);
   });
 
-  it("offers Antigravity Auto as the explicit full-access grant, not native review", () => {
+  it("offers native review only on an advertising Antigravity session", () => {
     const options = approvalModeOptionsFor("antigravityAgent");
     expect(options.map(({ mode, label }) => ({ mode, label }))).toEqual([
       { mode: "ask", label: "Ask for approval" },
       { mode: "edits", label: "Auto-accept edits" },
-      { mode: "full", label: "Auto (full access)" },
+      { mode: "full", label: "Full access" },
     ]);
-    expect(options[2].chip).toBe("Auto");
-    expect(options[2].description).toContain("Automatically approve tool requests");
+    expect(approvalModeOptionsFor("antigravityAgent", true, undefined, true).map(o => o.mode)).toEqual(["ask", "edits", "auto", "full"]);
     expect(approvalModeOptionsFor("antigravityAgent", false).map((option) => option.mode)).toEqual(["ask", "edits", "full"]);
   });
 
@@ -86,10 +85,15 @@ describe("approval mode selector", () => {
     }));
     for (const html of [render("ask"), render("auto"), render(undefined, true)]) {
       expect(html).toContain('aria-label="Ask for approval for Antigravity"');
-      expect(html).not.toContain('aria-label="Auto (full access)');
+      expect(html).not.toContain('aria-label="Full access');
     }
-    expect(render("full")).toContain('aria-label="Auto (full access) for Antigravity"');
-    expect(render("full", false, false)).toContain('aria-label="Auto (full access) for Antigravity"');
+    const selected = renderToStaticMarkup(createElement(ApprovalModeSelector, {
+      approvalMode: "auto", antigravityAuto: "selected", driverKind: "antigravityAgent",
+      providerName: "Antigravity", onSelect: () => {},
+    }));
+    expect(selected).toContain('aria-label="Approve for me for Antigravity"');
+    expect(render("full")).toContain('aria-label="Full access for Antigravity"');
+    expect(render("full", false, false)).toContain('aria-label="Full access for Antigravity"');
   });
 
   it("explains Auto fallbacks for unknown providers and still offers Full", () => {

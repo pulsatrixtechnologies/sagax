@@ -152,6 +152,9 @@ export function PermissionsSection({
   const approvalMixed = Boolean(bulk && mixedFields?.has("approvalMode"));
   const proactiveMixed = Boolean(bulk && mixedFields?.has("proactiveMode"));
   const peerMixed = Boolean(bulk && mixedFields?.has("approvePeerComms"));
+  const ownsBot = !draft && viewerOwnsBot(state.config, bot);
+  const nativeChoice = ownsBot && engine?.driverKind === "antigravityAgent" && bot.antigravityAuto
+    ? { chooseAntigravityAuto: true } : {};
   const setApprovalMode = (mode: ApprovalMode) => {
     // Mixed bulk: the draft has no shared level, but botApprovalSetting may
     // still read as Ask; allow picking that level explicitly (#1701).
@@ -165,7 +168,7 @@ export function PermissionsSection({
       setLocalAutoWarning(bot.id);
       return;
     }
-    patch({ approvalMode: mode });
+    patch({ approvalMode: mode, ...(mode === "auto" ? nativeChoice : {}) });
   };
   // Re-apply Full to every thread that still holds an exception.
   const setApprovalModeAgain = () => {
@@ -206,7 +209,6 @@ export function PermissionsSection({
     && canEditBotField(state.config, bot, "grokAccountConnectors");
   const showHooks = inPart("hooks") && !draft && canEditBotField(state.config, bot, "allowedRecipients");
   // the owner always manages their own bot's permission mode and rules
-  const ownsBot = !draft && viewerOwnsBot(state.config, bot);
   const showOwnerPermissions = inPart("ownerRules") && ownsBot;
   const showCustomRules = inPart("customRules") && ownsBot;
   // 2026-10-15: this bot's tool access and parallel conversations (they were
@@ -229,6 +231,7 @@ export function PermissionsSection({
 
   const approvalSelector = showApproval && (
     <ApprovalModeSelector
+      antigravityAuto={ownsBot ? bot.antigravityAuto : undefined}
       approvalMode={approvalMode}
       autoApprove={approvalMode === "auto"}
       providerName={engine?.displayName ?? bot.name}
@@ -474,7 +477,7 @@ export function PermissionsSection({
           const target = localAutoWarning;
           setLocalAutoWarning(null);
           if (!target) return;
-          dispatch({ type: "updateBot", botId: target, patch: { approvalMode: "auto", acknowledgeLocalAuto: true } });
+          dispatch({ type: "updateBot", botId: target, patch: { approvalMode: "auto", acknowledgeLocalAuto: true, ...nativeChoice } });
         }}
       />
     </div>

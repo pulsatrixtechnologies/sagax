@@ -52,25 +52,15 @@ export function approvalModeOptions(): ApprovalModeOption[] {
   }));
 }
 
-export function approvalModeOptionsFor(driverKind: string, trustedModesAvailable = true, orgFullAccess?: OrgFullAccess) {
+export function approvalModeOptionsFor(driverKind: string, trustedModesAvailable = true, orgFullAccess?: OrgFullAccess, offersAuto = false) {
   return approvalModeOptions()
     .filter((option) => supportsApprovalMode(driverKind, option.mode)
-      // Antigravity has no native reviewer. Offer its explicit full-access
-      // grant as Auto instead of a second choice that actually behaves as Ask.
-      && (driverKind !== "antigravityAgent" || option.mode !== "auto")
+      && (driverKind !== "antigravityAgent" || option.mode !== "auto" || offersAuto)
       // Full is available from any client (omb #2701). Custom stays desktop
       // only. Organization: the owner sees Full.
       && (option.mode !== "custom" || trustedModesAvailable)
       && (option.mode !== "full" || orgFullAccess !== "hidden"))
     .map((option) => {
-      if (driverKind === "antigravityAgent" && option.mode === "full") {
-        return {
-          ...option,
-          label: t("approvalMode.antigravity.label"),
-          chip: t("approvalMode.auto.chip"),
-          description: t("approvalMode.antigravity.desc"),
-        };
-      }
       return option.mode === "auto" && !hasNativeAutoReview(driverKind)
         ? { ...option, description: t("approvalMode.noNativeReview") }
         : option;
@@ -95,6 +85,7 @@ export function approvalModeSelectionRequiresLocalDesktop(
 export function ApprovalModeSelector({
   approvalMode,
   autoApprove,
+  antigravityAuto,
   providerName,
   driverKind,
   onSelect,
@@ -112,6 +103,7 @@ export function ApprovalModeSelector({
 }: {
   approvalMode?: ApprovalMode;
   autoApprove?: boolean;
+  antigravityAuto?: "offered" | "selected";
   providerName: string;
   driverKind: string;
   onSelect: (mode: ApprovalMode) => void;
@@ -145,16 +137,14 @@ export function ApprovalModeSelector({
   // the bot panel that scrolls around this row never cuts them.
   const menuRef = useRef<HTMLElement | null>(null);
   const savedMode = approvalModeFor({ approvalMode, autoApprove });
-  // Old Antigravity Auto settings still ask. Do not display or silently grant
-  // the new Auto/full-access behavior until the user explicitly selects it.
-  const mode = driverKind === "antigravityAgent" && savedMode === "auto" ? "ask" : savedMode;
+  const mode = driverKind === "antigravityAgent" && savedMode === "auto" && antigravityAuto !== "selected" ? "ask" : savedMode;
   const allOptions = approvalModeOptions();
   const current = mixed
     ? { mode: "ask" as const, label: t("bulkEdit.mixed"), chip: t("bulkEdit.mixed"), description: t("bulkEdit.mixedOpenShort"), Icon: allOptions[0]!.Icon }
     : (approvalModeOptionsFor(driverKind).find((option) => option.mode === mode)
       ?? allOptions.find((option) => option.mode === mode)
       ?? allOptions[0]);
-  const visibleOptions = approvalModeOptionsFor(driverKind, trustedModesAvailable, orgFullAccess);
+  const visibleOptions = approvalModeOptionsFor(driverKind, trustedModesAvailable, orgFullAccess, Boolean(antigravityAuto));
   // Full access granted, then brought back to Ask (an achievement on using it responsibly)
   const previousMode = useRef(savedMode);
   useEffect(() => {

@@ -6,6 +6,7 @@
 // ~/.gemini MCP config and could not surface interactive approvals. Official
 // ACP mounts MCP servers per session and uses the same trusted approval cards
 // as Sagax's other ACP engines.
+import { sagaxReviewsAuto } from "./sagax-reviewer.ts";
 import { join } from "node:path";
 import { realpath, rm } from "node:fs/promises";
 import { killCliTree, type spawnCli } from "../procs.ts";
@@ -171,16 +172,26 @@ const support: AcpSupport = {
   },
 
   configureSession: async ({ request, sessionId, config, turn, configOptions }) => {
-    const wanted = antigravityPermissionMode(config.fullAuto, turn.approvalMode, configOptions);
-    const result = await request("session/set_config_option", {
-      sessionId,
-      configId: "mode",
-      value: wanted,
-    });
-    const mode = Array.isArray(result?.configOptions)
-      ? result.configOptions.find((option: any) => option?.id === "mode")?.currentValue
-      : undefined;
-    if (mode !== wanted) throw new Error(`Antigravity did not apply ${wanted} permission mode.`);
+    const review = turn.antigravityReview;
+    const offered = acpOffersMode(configOptions, "auto");
+    review?.offer(offered);
+    const native = turn.approvalMode === "auto" && offered && review?.allowed() && !sagaxReviewsAuto(turn.botId);
+    const wanted = antigravityPermissionMode(config.fullAuto, turn.approvalMode, native ? configOptions : []);
+    const apply = async (value: string) => {
+      const result = await request("session/set_config_option", { sessionId, configId: "mode", value });
+      const options = result?.configOptions;
+      if (!Array.isArray(options)) return false;
+      const available = acpOffersMode(options, "auto");
+      review?.offer(available);
+      return (value !== "auto" || available) && options.find((option: any) => option?.id === "mode")?.currentValue === value;
+    };
+    if (wanted === "auto") {
+      if (await apply("auto").catch(() => false)) return;
+      review?.offer(false);
+      if (await apply("default")) return;
+      throw new Error("Antigravity did not apply default permission mode.");
+    }
+    if (!await apply(wanted)) throw new Error(`Antigravity did not apply ${wanted} permission mode.`);
   },
 };
 

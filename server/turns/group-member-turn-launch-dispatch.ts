@@ -1,5 +1,6 @@
 // @ts-nocheck
 // #1383: room-member launch, dispatch. Never imports server/index.ts.
+import { antigravityTurn } from "../approvals/antigravity-auto.ts";
 import { confinementInput } from "./unproven-turn.ts";
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
 import { ATTACHMENTS_DIR } from "../attachments/attachments.ts";
@@ -335,7 +336,8 @@ const sendRoomTurn = async (roomTurnAccess: TurnAccess | undefined) => {
         ...(roomRecalled && !engineCommand ? { recalled: roomRecalled } : {}),
         ...(engineCommand ? { harnessCommand: { name: engineCommand.command.name, args: engineCommand.args, ...(engineCommand.command.path ? { path: engineCommand.command.path } : {}) } } : {}),
         images: await fitTurnImagesForModel(turnImages, { language: languageOfPerson(roomSpeakerId) }),
-        approvalMode: engineTurnLevel(readyBot, threadId, auditFullAccessTurn(readyBot, threadId, turnApprovalMode)),
+        approvalMode: engineTurnLevel(readyBot, threadId, auditFullAccessTurn(readyBot, threadId, turnApprovalMode), instance.driverKind),
+        ...antigravityTurn(readyBot, instance, () => engineTurnLevel(readyBot, threadId, "auto", instance.driverKind) === "auto"),
         toolScope: roomToolScope,
         ...confinementInput(roomEngineConfinement, () => confinedWhy(threadId)),
         system: roomSystem.text,

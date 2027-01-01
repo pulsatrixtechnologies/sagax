@@ -1105,6 +1105,7 @@ await import(${JSON.stringify(pathToFileURL(FAKE_ACP).href)});
       const { turnId } = await instance.adapter.sendTurn({
         threadId: "thread-mode-per-turn",
         text: `turn ${index}`,
+        antigravityReview: { offer() {}, allowed: () => true, watch: () => () => {} },
         approvalMode,
         model: "gemini-3.8-flash-high",
         cwd: fake.directory,

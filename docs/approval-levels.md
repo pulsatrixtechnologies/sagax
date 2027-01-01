@@ -522,24 +522,21 @@ engine, and the new engine's Full access is turned on again through its own
 confirmation. Switching to an engine that cannot run the bot's level (for
 example Auto-accept edits on Codex) also asks to choose Ask first.
 
-### Antigravity: Ask, Edits, or Auto (full access)
+### Antigravity approval levels
 
-For Antigravity, the composer and bot settings offer **Ask for approval**,
-**Auto-accept edits** (its native `auto_edit` mode), and **Auto (full access)**.
-Auto enables native `yolo` mode and automatically approves remaining
-tool-permission requests for commands, edits, and computer actions, without an
-automatic reviewer. The composer chip reads **Auto**. This is the Full access
-level under another name, not a separate permission setting, applies at once
-like Full access, and covers every model in that Antigravity instance,
-including Gemini.
+**Ask for approval** uses `default`, **Auto-accept edits** uses `auto_edit`,
+and **Full access** uses `yolo`. When a session advertises `auto`, its owner
+can choose **Approve for me** (Auto). The engine then reviews calls itself.
+Personal and organization Deny or Ask first rules keep the engine asking
+Sagax so the rules can decide. Always allow still applies to matching calls.
+The Sagax reviewer setting also keeps the engine asking Sagax.
 
-Choose Auto explicitly. Old Antigravity
-`auto` / `autoApprove` settings still behave as Ask and are displayed as Ask;
-they never become unrestricted access on upgrade. Switching back to Ask
-restores prompts on the next turn. Questions and missing-credential forms
-still require an answer. A Primary Bot or
-teammate can hand work to this bot with `coordinate_bots` without downgrading
-its explicit Auto (full access) grant. It does not enable Auto on any other bot.
+Old `auto` and `autoApprove` settings and organization defaults keep asking
+until the owner makes this choice. The choice belongs to this bot and owner.
+Changing level, changing engines, transferring ownership or copying the bot
+does not carry the choice forward. Returning to Ask restores prompts on the
+next turn, even in a reused session. If Auto disappears, the engine must
+confirm Ask before the prompt runs. Questions still require an answer.
 
 ## Asking you questions
 
@@ -582,7 +579,7 @@ multi-question card renders its structured form on current apps instead.
 | Codex | `on-request` approvals, `workspace-write` sandbox, you review | not offered (Ask already writes in the workspace) | same sandbox, native `auto_review` reviewer | `never` approvals, `danger-full-access` sandbox |
 | Claude | Native `default` | Native `acceptEdits` | Native `auto` | Native `bypassPermissions` |
 | Cursor | Native default | not offered | Native `--auto-review` | Native `--force` |
-| Antigravity | Native `default` | Native `auto_edit` | Legacy `auto` behaves as Ask; UI Auto selects Full access | Native `yolo` plus automatic approval of remaining tool-permission requests; shown as Auto |
+| Antigravity | Native `default` | Native `auto_edit` | Native `auto` after an explicit choice when offered, otherwise Ask | Native `yolo` plus automatic approval of remaining tool-permission requests |
 | Grok Build | Native `default` | Native `acceptEdits` | Native `--permission-mode auto`; availability of Grok's reviewer depends on its feature rollout | Native `bypassPermissions` plus automatic approval of remaining tool-permission requests |
 | OpenCode | Ask | not offered | Ask | Approve individual ACP permission requests, never task questions |
 | Qwen Code | Native `default` | Native `--approval-mode auto-edit` | Native `--approval-mode auto` (Qwen's LLM classifier approves safe actions, blocks risky ones) | `--yolo`, plus automatic approval of remaining ACP permission requests |

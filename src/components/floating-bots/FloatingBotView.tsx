@@ -58,7 +58,7 @@ export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, 
   const retro = snapshot.retro || snapshot.mascot?.character === "trombi";
 
   const life = useMascotLife({ snapshot, pilot, onMove, drag });
-  const { activity, prowling, away, burst, dispatch, playMove, task, call, mascot, hitTest, stageRef, owlHoverRef, setOwlHover, pet, lastClick, chattingRef } = life;
+  const { activity, prowling, away, burst, dispatch, playMove, task, call, mascot, hitTest, stageRef, owlHoverRef, owlHover, setOwlHover, pet, lastClick, chattingRef } = life;
 
   /** A choice in the menu: a move plays here; anything else is the brain's. */
   const chooseMenu = (id: string) => {
@@ -278,6 +278,7 @@ export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, 
         hitTest={hitTest}
         stageRef={stageRef}
         owlHoverRef={owlHoverRef}
+        owlHover={owlHover}
         setOwlHover={setOwlHover}
         pet={pet}
         lastClick={lastClick}

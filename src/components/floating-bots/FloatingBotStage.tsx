@@ -1,13 +1,13 @@
 // The floating bot's stage: the character (or away badge), its effects, hover
 // controls, captions and call/reply pills. Owns pointer drag, stroke and click.
-import { useEffect, type Dispatch, type MutableRefObject, type PointerEvent as ReactPointerEvent, type RefObject, type SetStateAction } from "react";
+import { useEffect, useRef, type Dispatch, type MutableRefObject, type PointerEvent as ReactPointerEvent, type RefObject, type SetStateAction } from "react";
 import type { MascotActivity, MascotInput } from "./behavior";
 import { mascotMotion } from "./behavior";
 import { clickGesture, eventsForClick, strokeLeave, strokeStep, type StrokeState } from "./gestures";
 import { CAPTIONS_WIDTH, MascotCaptions, MascotHoverControls } from "./MascotControls";
 import { MascotCallPill, type LevelSource, type MascotCallCard } from "./MascotCall";
 import { ReplyPill, usesReplyBubble } from "./ReplyBubble";
-import { DRAG_SLOP as CLICK_SLOP, hoverControlsShown, isDrag, mascotClick } from "./hover-controls";
+import { DRAG_SLOP as CLICK_SLOP, grownPoint, grownUnderPointer, HOVER_GROWTH, hoverControlsShown, PRESS_GIVE, isDrag, mascotClick } from "./hover-controls";
 import { effectLane, pillTop, type EffectSide, type PillSide } from "./placement";
 import type { FloatingEvent, FloatingSnapshot } from "./protocol";
 import { AwayBadge, Character, StageEffects } from "./FloatingBotDecor";
@@ -42,6 +42,7 @@ export interface FloatingBotStageProps {
   hitTest: MutableRefObject<((x: number, y: number) => boolean) | null>;
   stageRef: RefObject<HTMLDivElement | null>;
   owlHoverRef: MutableRefObject<boolean>;
+  owlHover: boolean;
   setOwlHover: (on: boolean) => void;
   pet: MutableRefObject<StrokeState>;
   lastClick: MutableRefObject<number | null>;
@@ -82,6 +83,7 @@ export function FloatingBotStage({
   hitTest,
   stageRef,
   owlHoverRef,
+  owlHover,
   setOwlHover,
   pet,
   lastClick,
@@ -138,7 +140,16 @@ export function FloatingBotStage({
     };
   }, [Boolean(call), onLevels, stageRef]);
 
-  const overOwl = (event: ReactPointerEvent) => !hitTest.current || hitTest.current(event.clientX, event.clientY);
+  const grow = useRef<HTMLSpanElement>(null);
+  const overOwl = (event: ReactPointerEvent) => {
+    const painted = hitTest.current;
+    if (!painted || painted(event.clientX, event.clientY)) return true;
+    // grown under the pointer: still over it where its outline at rest was
+    const box = owlHoverRef.current ? grow.current?.getBoundingClientRect() : undefined;
+    if (!box) return false;
+    const drawn = grownPoint({ x: event.clientX, y: event.clientY }, box, OWL_SIZE);
+    return painted(drawn.x, drawn.y);
+  };
   const controlsOver = () => {
     const over = owlHoverRef.current || controlsHoverRef.current;
     setControls((current) => (current.over === over ? current : { ...current, over, since: now() }));
@@ -151,6 +162,12 @@ export function FloatingBotStage({
     hover(on);
     controlsOver();
   };
+  // parked at the edge the character is not drawn, and no pointer ever leaves it: it comes back at its own size
+  useEffect(() => {
+    if (away) owlHovered(false);
+    // only when it leaves or comes back
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [away]);
   const controlsHover = (on: boolean) => {
     controlsHoverRef.current = on;
     hover(on);
@@ -238,6 +255,7 @@ export function FloatingBotStage({
       data-asleep={asleep ? "" : undefined}
       data-3d=""
       data-away={away ? "" : undefined}
+      data-hover={grownUnderPointer({ over: owlHover, away, character: snapshot.mascot?.character, activity }) ? "" : undefined}
       data-call={call && !away ? (call.muted || call.phase === "held" ? "quiet" : call.phase) : undefined}
       style={{ "--fb-owl": owlColor, ...(away ? {} : { width: STAGE.width, height: STAGE.height, "--fb-feet": `${STAGE.top + OWL_SIZE - 2}px` }) } as React.CSSProperties}
     >
@@ -288,7 +306,11 @@ export function FloatingBotStage({
             onPointerUp={onPointerUp}
             onPointerCancel={() => {
               clearTimeout(drag.current?.timer);
-              if (drag.current?.moved) dispatch({ type: "drag", now: now(), on: false });
+              if (drag.current?.moved) {
+                // the system took the pointer mid-drag: the move still ends (the window sizes itself again)
+                mover.moved();
+                dispatch({ type: "drag", now: now(), on: false });
+              }
               drag.current = null;
             }}
             onKeyDown={(event) => {
@@ -307,20 +329,26 @@ export function FloatingBotStage({
               openMenu(event.clientX, event.clientY);
             }}
           >
-            <span className="fb-body" style={{ position: "absolute", left: STAGE.left, top: STAGE.top, width: OWL_SIZE, height: OWL_SIZE }}>
-              <Character
-                color={snapshot.color}
-                skin={snapshot.skin}
-                avatarSrc={snapshot.avatar?.src ?? null}
-                avatarX={snapshot.avatar?.focusX ?? 0.5}
-                avatarY={snapshot.avatar?.focusY ?? 0.5}
-                look={snapshot.mascot ? JSON.stringify(snapshot.mascot) : ""}
-                pose={snapshot.pose}
-                activity={activity}
-                prowling={prowling}
-                task={task}
-                mascot={mascot}
-              />
+            <span
+              ref={grow}
+              className="fb-grow"
+              style={{ left: STAGE.left, top: STAGE.top, width: OWL_SIZE, height: OWL_SIZE, "--fb-grow": HOVER_GROWTH, "--fb-give": PRESS_GIVE } as React.CSSProperties}
+            >
+              <span className="fb-body" style={{ width: OWL_SIZE, height: OWL_SIZE }}>
+                <Character
+                  color={snapshot.color}
+                  skin={snapshot.skin}
+                  avatarSrc={snapshot.avatar?.src ?? null}
+                  avatarX={snapshot.avatar?.focusX ?? 0.5}
+                  avatarY={snapshot.avatar?.focusY ?? 0.5}
+                  look={snapshot.mascot ? JSON.stringify(snapshot.mascot) : ""}
+                  pose={snapshot.pose}
+                  activity={activity}
+                  prowling={prowling}
+                  task={task}
+                  mascot={mascot}
+                />
+              </span>
             </span>
           </button>
           {!call && balloon && usesReplyBubble(balloon, retro) && (

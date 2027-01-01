@@ -3065,6 +3065,15 @@ Electron restart (no HMR); launch-test them before committing.
   microphone is the app page's (its permission), never the mascot window's.
   Main sanitizes `call`, its events and their settings patches. Measured in
   `verify-mascot-chat.mjs` (call leg); the app's call: `verify-voice-mode.ts`.
+- Under the pointer (#11690) the character grows to 1.2 about its centre, at
+  once (no delay), over the `micro` step on `ease-out-quint`, and back the same
+  way; pressed or carried it gives to 0.95 of that (`HOVER_GROWTH`,
+  `PRESS_GIVE`, `grownUnderPointer` in `hover-controls.ts`). It is a transform
+  on `.fb-grow`, around `.fb-body`: no layout, no window resize, and the box
+  main keeps on screen does not change. Reduced motion jumps to the size. The
+  outline moves as it grows, so `grownPoint` keeps the pointer over it. The
+  ogre's stomp crosses the stage and is done at rest size. Captures and frame
+  times: `scripts/capture/desktop-pet-hover.mjs`.
 - Mascot mode, slice 2 (ChatGPT Pets style). A plain click on the idle
   character opens the chat balloon and never starts a call (the hover call
   button and the hotkey do; `mascotClick` in `hover-controls.ts`: a press

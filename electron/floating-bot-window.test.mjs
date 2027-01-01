@@ -151,6 +151,8 @@ describe("floating bots: one window per bot", () => {
     const { fake, open } = setup();
     const { win } = open("bot_a");
     expect(win.options).toMatchObject({ frame: false, transparent: true, skipTaskbar: true, focusable: false, alwaysOnTop: true, show: false });
+    // the first press on the mascot counts, whatever app is in front (#11690)
+    expect(win.options.acceptFirstMouse).toBe(true);
     expect(win.options.webPreferences).toMatchObject({ contextIsolation: true, sandbox: true, nodeIntegration: false, preload: "/app/electron/floating-bot-preload.cjs" });
     // hidden or covered, the page is throttled: the 3D mascot stops drawing there
     expect(win.options.webPreferences.backgroundThrottling).toBe(true);

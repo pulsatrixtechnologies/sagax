@@ -91,5 +91,18 @@ describe("a choice and the working line", () => {
     state = reducer(state, { type: "decideFailed", threadId: "t1", requestId: "req-1", settle: { answered: undefined }, resumes: true } as Action);
     expect(activity()).toBe("waiting-on-you");
     expect(state.bots[0]!.messages[0]!.card?.answered).toBeUndefined();
+    state = reducer(state, { type: "dismissCard", botId: "a", messageId: "m1" } as Action);
+    expect(activity()).not.toBe("waiting-on-you");
+  });
+
+  it("keeps waiting until the last question closes", () => {
+    mount(card(plan));
+    const bot = state.bots[0]!;
+    bot.messages.push({ ...card(plan), id: "m2", card: { ...bot.messages[0]!.card!, requestId: "req-2" } });
+    state = reducer(state, { type: "decideFailed", threadId: "t1", requestId: "req-1", resumes: true });
+    state = reducer(state, { type: "cardSettled", threadId: "t1", requestId: "req-1", patch: { dismissed: true } });
+    expect(activity()).toBe("waiting-on-you");
+    state = reducer(state, { type: "cardSettled", threadId: "t1", requestId: "req-2", patch: { answered: "Pro" } });
+    expect(activity()).not.toBe("waiting-on-you");
   });
 });

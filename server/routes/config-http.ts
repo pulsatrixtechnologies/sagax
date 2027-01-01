@@ -76,6 +76,7 @@ export function createConfigHttpRoutes(deps: ConfigHttpDeps): RouteHandler {
       // vps (an SSH alias of the server) and box (whose account runs the
       // computers) choose where bots run: an admin's, like an address.
       const field = ["signIn", "profile", "organization", "openaiCompat", "vps", "box"].find((key) => Object.hasOwn(body, key))
+        ?? (record.threads && typeof record.threads === "object" && Object.hasOwn(record.threads, "maxGlobalTurns") ? "threads.maxGlobalTurns" : undefined)
         ?? deps.configAddressField(record) ?? deps.configProviderKeyField(record) ?? (hostFeature ? `features.${hostFeature}` : undefined);
       if (field) {
         return json(res, 403, {

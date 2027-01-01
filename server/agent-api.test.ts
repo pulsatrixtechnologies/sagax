@@ -2865,3 +2865,19 @@ describe("list_agent_models health fields", () => {
     expect((r.body.models as AgentModelChoice[])[0]!.models[0]).toMatchObject(health);
   });
 });
+
+describe("the limit of simultaneous turns", () => {
+  it.each([["blocking", true], ["async", false]] as const)("a %s send holds its caller's turn: %s", async (mode, held) => {
+    const w = world();
+    const holds: string[] = [];
+    let open = 0;
+    const api = createAgentApi({ ...w.deps, awaitedTurn: (caller, thread) => {
+      holds.push(`${caller} ${typeof thread}`); open += 1;
+      return () => { open -= 1; };
+    } });
+    await api.call(bot("bot-x"), "send_prompt", { agent_id: "bot-a", prompt: "check it", mode });
+    await api.call(person("p1"), "send_prompt", { agent_id: "bot-a", prompt: "check it", mode: "blocking" });
+    expect(holds).toEqual(held ? ["src-bot-x string"] : []);
+    expect(open).toBe(0);
+  });
+});

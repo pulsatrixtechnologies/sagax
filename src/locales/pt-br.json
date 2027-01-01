@@ -2914,5 +2914,6 @@
   "appConnections.calendarHint": "Conecte seu calendário agora. Os bots poderão ler o calendário em uma versão futura.",
   "appConnections.calendarInfo": "Aqui você conecta seu calendário. Os bots poderão ler o calendário em uma versão futura.",
   "appConnections.calendarActive": "Seu calendário está conectado. Os bots poderão ler o calendário em uma versão futura.",
-  "approval.departments.full": "O limite de preferências de departamento foi atingido"
+  "approval.departments.full": "O limite de preferências de departamento foi atingido",
+  "chat.turnCause.retiredFreeModel": "O OpenCode não oferece mais este modelo gratuito. Escolha um modelo para este bot."
 }

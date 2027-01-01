@@ -18,6 +18,7 @@ import { ProactiveChoiceCard } from "./ProactiveChoiceCard";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { BotEditorStore, initialState } = await import("@/state/store");
+const { reducer } = await import("@/state/store/reducer");
 
 const dispatched: Array<Record<string, unknown>> = [];
 const bot = { id: "orla", name: "Orla", color: "violet", threadId: "main", messages: [], tasks: [] } as unknown as Bot;
@@ -61,12 +62,16 @@ afterEach(() => {
 
 describe("a choice question and a free-text question (#3471)", () => {
   it.each([["a choice question", ["North", "South"]], ["a free-text question", []]] as const)("%s has the skip, and a skip is never a deny", async (_name, options) => {
-    await render(createElement(QuestionCard, { threadId: "main", bot, message: question({}, [...options]) }));
+    const message = question({}, [...options]);
+    await render(createElement(QuestionCard, { threadId: "main", bot, message }));
     expect(skipButton()?.getAttribute("aria-label")).toBe("Skip this without answering");
     await act(async () => { skipButton()!.click(); });
     expect(dispatched).toContainEqual({ type: "skipCard", threadId: "main", requestId: "req-q1" });
     expect(dispatched.some((action) => action.type === "decideRequest")).toBe(false);
-    // folded into one quiet line at once
+    // the store folds it at once, before the server answers (#10899): one quiet line
+    const store = reducer({ ...initialState, bots: [{ ...bot, messages: [message] }] } as never,
+      { type: "cardSettled", threadId: "main", requestId: "req-q1", patch: { skipped: true } } as never);
+    await render(createElement(QuestionCard, { threadId: "main", bot, message: store.bots[0]!.messages[0]! }));
     expect(host.textContent).toContain("Skipped, no answer");
     expect(host.querySelector("textarea")).toBeNull();
   });

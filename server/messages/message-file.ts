@@ -582,14 +582,14 @@ export async function openMessageFile(href: string, roots: readonly string[], op
       // O_NONBLOCK keeps a FIFO planted at the path from hanging a filesystem pool thread.
       const nonBlock = typeof constants.O_NONBLOCK === "number" ? constants.O_NONBLOCK : 0;
       handle = await open(canonicalBefore, constants.O_RDONLY | noFollow | nonBlock);
-      const opened = await handle.stat();
+      const opened = await handle.stat({ bigint: true });
       if (opened.isDirectory()) throw statusError(400, "the link points to a folder, not a file", "directory");
       if (!opened.isFile()) throw statusError(400, "the link does not point to a regular file");
       const canonicalAfter = await realpath(candidate);
       if (!containedBy(held.root, canonicalAfter)) throw outsideWorkspace();
       const refusedAfter = refusal(held, canonicalAfter, lookup.closed);
       if (refusedAfter) throw refusedAfter;
-      const after = await stat(canonicalAfter);
+      const after = await stat(canonicalAfter, { bigint: true });
       if (opened.dev !== after.dev || opened.ino !== after.ino) {
         throw statusError(409, "the linked file changed while it was being opened");
       }

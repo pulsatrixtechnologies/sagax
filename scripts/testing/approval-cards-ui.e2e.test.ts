@@ -8,13 +8,17 @@
 //   - a week-long approval reads in days, and its three answers share one
 //     resting style;
 //   - with reduced motion, a card that just arrived is answered in the thread;
-//   - in every layout, the end of the conversation always shows a whole answer.
+//   - in every layout, the end of the conversation always shows a whole answer;
+//   - an email whose sender can be chosen keeps its title, what it sends and
+//     every answer in view over the message bar of a low window.
 // Each case runs its own server and raises its own card.
 //
 // Needs a Chromium for Playwright: its own download, or SAGAX_CAPTURE_CHROME
 // (a chrome-headless-shell or Chrome binary). Without one it is skipped with
 // a notice; SAGAX_UI_E2E=1 makes the missing browser a failure.
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -48,7 +52,8 @@ async function expectInside(card: Locator, selector: string, text: string) {
   expect(past.right).toBeLessThanOrEqual(0);
 }
 
-interface Chat { page: Page; ask: () => Promise<void>; close: () => Promise<void> }
+type Api = ReturnType<typeof fixtureApi>;
+interface Chat { page: Page; api: Api; botId: string; threadId: string; ask: () => Promise<void>; close: () => Promise<void> }
 
 async function openChat(browser: Browser, engine: Record<string, string>, approvalMode?: string): Promise<Chat> {
   const fixture: VerificationServer = await launchVerificationServer({ ...process.env, ...engine });
@@ -87,7 +92,7 @@ async function openChat(browser: Browser, engine: Record<string, string>, approv
     throw error;
   }
   return {
-    page,
+    page, api, botId: bot.id, threadId,
     ask: async () => { await say("[card] please do it"); },
     close,
   };
@@ -290,6 +295,45 @@ suite("the waiting cards of a chat", () => {
       expect(result.copies, layout).toEqual(["floating", "thread"]);
     }
   }), 240_000);
+
+  // The sender was drawn among the answers, in the card's sticky foot: a low
+  // window then showed neither the title nor an answer (#9799).
+  it("keeps an email's title and answers over the message bar, its sender apart from them", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-sender-ui-"));
+    const script = join(dir, "gmail.cjs");
+    writeFileSync(script, `require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+      const { id, method } = JSON.parse(line);
+      const answer = (result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
+      if (method === "initialize") answer({ protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "gmail", version: "1" } });
+      if (method === "tools/list") answer({ tools: ["send_email", "list_send_as"].map((name) => ({ name, inputSchema: { type: "object" } })) });
+      if (method === "tools/call") answer({ content: [{ type: "text", text: JSON.stringify({ sendAs: [{ sendAsEmail: "ada@acme.test", isPrimary: true }, { sendAsEmail: "sales@acme.test", verificationStatus: "accepted" }] }) }] });
+    });`);
+    try {
+      await withChat({}, "ask", async ({ page, api, botId, threadId }) => {
+        await api("POST", "/api/mcp/servers/import", { json: JSON.stringify({ mcpServers: { gmail: { command: process.execPath, args: [script] } } }) });
+        await api("PATCH", "/api/mcp/servers/gmail", { enabled: true });
+        await api("PATCH", `/api/bots/${botId}`, { mcpServers: ["gmail"] });
+        await api("POST", `/api/threads/${threadId}/email-drafts`, { botId, draftKey: "low", draft: { from: "ada@acme.test", to: ["marie@example.com"], subject: "Agenda", body: "Hello" } });
+        for (const size of [{ width: 390, height: 560 }, { width: 1440, height: 560 }]) {
+          await page.setViewportSize(size);
+          await toEnd(page);
+          await scrollUp(page, 650);
+          const card = page.locator("[data-approval-fallback] [data-inline-approval]");
+          await card.locator("[data-email-sender] button").waitFor({ state: "attached", timeout: 30_000 });
+          await settle(page);
+          const hidden = await card.evaluate((node) => [...node.querySelectorAll<HTMLElement>("[data-approval-title], [data-approval-summary], [data-approval-actions] button")].filter((part) => {
+            const box = part.getBoundingClientRect();
+            const over = document.elementFromPoint(box.left + Math.min(20, box.width / 2), box.top + box.height / 2);
+            return !over || !(part.contains(over) || over.contains(part));
+          }).map((part) => part.textContent));
+          expect(hidden, `${size.width}`).toEqual([]);
+          expect(await card.locator("[data-approval-buttons] [data-email-sender]").count()).toBe(0);
+        }
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
 
   it("never leaves a focusable Jump to latest out of sight in a short pane", () => withApproval(async (chat) => {
     const { page } = chat;

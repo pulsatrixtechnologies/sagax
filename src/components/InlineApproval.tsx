@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Timer } from "lucide-react";
-import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, setMessageExpanded, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
+import { approvalSurfaceKey, followRequest, reserveApproval, reopenApproval, settleApproval, setMessageExpanded, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { approvalTimeLeft } from "@/lib/approval-expiry";
@@ -8,6 +8,7 @@ import { scrollMotion } from "@/lib/motion";
 import { readInChat, reviewPrintOf, useRequestReview } from "@/lib/request-review";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
+import { useEmailSender } from "./EmailApproval";
 import { ConversationApproval, type ApprovalLineProps } from "./ConversationApproval";
 import { CardCloseButton } from "./AskCard";
 import { isRuleApproval, PendingApprovalActions, PendingApprovalPanel, type Pending } from "./PendingApproval";
@@ -216,6 +217,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
     return true;
   };
   const failed = () => reopenApproval(key);
+  useLayoutEffect(() => followRequest(message, pending.threadId ?? threadId), [message, pending.threadId, threadId]);
   const [now, setNow] = useState(Date.now);
   const allowFirst = useFloatingPhoneWidth(Boolean(fallback), ref, Boolean(line));
   const { under, low, more } = useAnswersUnderFoot(Boolean(fallback) && !line, ref);
@@ -245,6 +247,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   }, [deadline, seconds, now]);
   const requestId = message.card?.approvalOrigin?.requestId ?? pending.requestId;
   const askedIn = pending.threadId ?? threadId;
+  const { control: sender } = useEmailSender(pending, askedIn, bot);
   const stop = fallback?.cancel ?? (() => {
     if (groupId) dispatch({ type: "interruptGroup", groupId, threadId: askedIn });
     else if (bot || conversationBotId) dispatch({ type: "interrupt", botId: bot?.id ?? conversationBotId!, threadId: askedIn });
@@ -277,7 +280,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   );
   const detail = (
     <>
-      <PendingApprovalPanel inline floating={Boolean(fallback)} pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={controls} line={line}
+      <PendingApprovalPanel inline floating={Boolean(fallback)} pending={pending} threadId={threadId} count={1} index={0} bot={bot} askerName={askerName} controls={controls} line={line}
         messageFold={message.card?.confinedRequest?.kind === "person-message" ? {
           expanded: expandedMessages.has(key), onToggle: (open) => setMessageExpanded(key, open), lines: fallback ? 2 : 4,
         } : undefined} />
@@ -320,7 +323,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
         <div data-approval-buttons="" inert={seconds !== 0 && (!canAnswer || covered)}
           className={seconds !== 0 && !canAnswer ? "invisible [&:not([inert])]:visible" : undefined}>
           <ConversationApproval {...conversationLine} status={seconds === 0 ? t("approval.pill.expired") : conversationLine.status}
-            actions={quick ? answers : undefined}>
+            actions={quick ? answers : undefined} sender={sender}>
             {detail}
           </ConversationApproval>
         </div>

@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { Check, ChevronDown, Copy, Eye, PencilLine, Play, ShieldCheck, Trash2, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { isSenderFact } from "./approval-fact-name";
 import { RISK_LABEL, type ApprovalRisk } from "@/lib/approval-describe";
 import { CardRecordRefs, CardRecordText } from "./CardRecordText";
 
@@ -118,7 +119,7 @@ const LINE_VALUE_MAX = 80;
  * and on what, so it can be answered from the line. A long content is bounded
  * and scrolls, its line breaks kept; the chevron opens it whole in the card.
  * Pressing the title brings the transcript's own card back on screen. */
-export function ApprovalLineHead({ title, who, summary, risk, command, tool, facts, notes, aside, onJump }: {
+export function ApprovalLineHead({ title, who, summary, risk, command, tool, facts, sender, notes, aside, onJump }: {
   title: ReactNode;
   who?: string;
   summary?: string;
@@ -129,6 +130,8 @@ export function ApprovalLineHead({ title, who, summary, risk, command, tool, fac
   tool?: string;
   /** the arguments, each with its name */
   facts?: ReadonlyArray<readonly [{ text: string; known: boolean }, string]>;
+  /** the menu that stands in place of the address of the sender */
+  sender?: ReactNode;
   /** why it waits (a held note, the person's rule), the proposal, the details */
   notes?: ReactNode;
   aside?: ReactNode;
@@ -180,7 +183,7 @@ export function ApprovalLineHead({ title, who, summary, risk, command, tool, fac
             )}
             {facts?.map(([name, value]) => (
               <span key={name.text} data-approval-fact="" className={value.includes("\n") || value.length > LINE_VALUE_MAX ? "block whitespace-pre-wrap" : "me-2.5"}>
-                <span className="text-ink-tertiary">{t("approval.line.factName", { name: name.known ? name.text : name.text.charAt(0).toLocaleUpperCase() + name.text.slice(1) })}</span> {value}<CardRecordRefs text={value} />{" "}
+                <span className="text-ink-tertiary">{t("approval.line.factName", { name: name.known ? name.text : name.text.charAt(0).toLocaleUpperCase() + name.text.slice(1) })}</span> {sender && isSenderFact(name) ? sender : <>{value}<CardRecordRefs text={value} /></>}{" "}
               </span>
             ))}
           </div>

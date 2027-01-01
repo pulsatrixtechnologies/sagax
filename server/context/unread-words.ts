@@ -18,6 +18,8 @@ interface Turn {
   dispatched: boolean;
   acted: boolean;
   stopped: boolean;
+  /** the server ended it to read other words, not the engine by itself */
+  cut: boolean;
   /** the stored messages its text holds, its own included */
   carried: Set<string>;
 }
@@ -34,7 +36,7 @@ export class UnreadWords {
 
   /** The turn has the thread. `own`: the stored messages it was started for. */
   begin(threadId: string, claimId: string, instanceId: string, own: string[]): void {
-    this.turns.set(threadId, { claimId, instanceId, dispatched: false, acted: false, stopped: false, carried: new Set(own) });
+    this.turns.set(threadId, { claimId, instanceId, dispatched: false, acted: false, stopped: false, cut: false, carried: new Set(own) });
   }
 
   /** Earlier unread messages the turn's text holds as well. */
@@ -58,6 +60,13 @@ export class UnreadWords {
     const turn = this.turns.get(threadId);
     if (turn) turn.stopped = true;
     this.unread.delete(threadId);
+  }
+
+  /** The server ends the turn while its engine works: for waiting words, a
+   * busy computer, another engine. */
+  cutByServer(threadId: string): void {
+    const turn = this.turns.get(threadId);
+    if (turn) turn.cut = true;
   }
 
   /** The turn ended before dispatch completed. */
@@ -95,8 +104,11 @@ export class UnreadWords {
     if (!turn) return;
     this.turns.delete(threadId);
     const unread = new Map(this.unread.get(threadId));
+    // A dispatched turn that failed by itself is not offered again: the person
+    // saw the error, and the resumed session owns what it was sent (#11646).
+    const settled = turn.acted || turn.stopped || (turn.dispatched && !turn.cut);
     for (const id of turn.carried) {
-      if (turn.acted || turn.stopped) unread.delete(id);
+      if (settled) unread.delete(id);
       else unread.set(id, turn.dispatched || unread.get(id) === true);
     }
     if (unread.size > 0) this.unread.set(threadId, unread);

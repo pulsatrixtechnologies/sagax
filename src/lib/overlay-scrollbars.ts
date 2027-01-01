@@ -22,6 +22,8 @@
  * overlay is open (OVERLAY_SELECTOR).
  */
 
+import { barHeld } from "./bottom-follow";
+
 export const SCROLLING_CLASS = "is-scrolling";
 export const IDLE_MS = 1000;
 /** A scroll this soon after a wheel, touch, key or drag counts as the person's. */
@@ -135,6 +137,24 @@ function overlayDisabled(doc: Document): boolean {
   return doc.documentElement?.dataset.skin === "retro98";
 }
 
+/** The ancestors of `el`, up to `host`, that cut off what leaves them, and on
+ * which axis: the composer's frame clips in width only, and its menus open
+ * above it (#11362). */
+function clippers(el: Element, position: string, host: Element, win: Window): { node: Element; x: boolean; y: boolean }[] {
+  const found: { node: Element; x: boolean; y: boolean }[] = [];
+  const cuts = (overflow: string) => /auto|scroll|hidden|clip|overlay/.test(overflow);
+  for (let node = el.parentElement; node && node !== win.document.body && position !== "fixed"; node = node.parentElement) {
+    const style = win.getComputedStyle(node);
+    // An absolute box is cut only from the ancestor that places it.
+    if (position === "absolute" && style.position === "static" && (style.transform || "none") === "none") continue;
+    const [x, y] = [cuts(style.overflowX), cuts(style.overflowY)];
+    if (style.display !== "contents" && (x || y)) found.push({ node, x, y });
+    if (node === host) break;
+    position = style.position;
+  }
+  return found;
+}
+
 interface Part {
   axis: Axis;
   node: HTMLDivElement;
@@ -191,14 +211,19 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     const table = el.hasAttribute("data-table-scroll");
     const pane = table ? el.closest("[data-transcript-viewport]") : null;
     const viewport = pane && win!.getComputedStyle(pane);
+    // Rectangles and the pointer are in window pixels, the thumb's own style in
+    // the pixels of a page the text size zooms (#11362). A browser that does not
+    // report the zoom also leaves it out of its rectangles.
+    const zoom = target.currentCSSZoom ?? 1;
+    const px = (length: string) => (parseFloat(length) || 0) * zoom;
     return {
-      pane,
-      insetTop: viewport ? parseFloat(viewport.scrollPaddingTop) || 0 : 0,
-      insetBottom: viewport ? parseFloat(viewport.scrollPaddingBottom) || 0 : 0,
+      zoom, pane, clips: clippers(el, style.position, target, win!),
+      insetTop: viewport ? px(viewport.scrollPaddingTop) : 0,
+      insetBottom: viewport ? px(viewport.scrollPaddingBottom) : 0,
       target, layer: String(scrollerLayer(el, target, win!)),
       ink: style.getPropertyValue("--color-ink").trim(),
-      top: parseFloat(table ? style.scrollPaddingTop : style.getPropertyValue("--glass-top")) || 0,
-      bottom: parseFloat(style.getPropertyValue("--glass-bottom")) || 0,
+      top: px(table ? style.scrollPaddingTop : style.getPropertyValue("--glass-top")),
+      bottom: px(style.getPropertyValue("--glass-bottom")),
       rtl: style.direction === "rtl", y: scrollsOn(style, "y"), x: scrollsOn(style, "x"),
     };
   }
@@ -214,29 +239,45 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
   function tracks(el: Element) {
     // Content can grow without resizing the viewport. Keep overflow live.
     const info = track ??= measureTrack(el);
-    const { top, bottom, rtl } = info;
+    const { top, bottom, rtl, zoom } = info;
+    const [inset, hit, corner] = [INSET_PX * zoom, HIT_PX * zoom, 8 * zoom];
     // A sibling can move the scroller without triggering ResizeObserver.
     const rect = el.getBoundingClientRect();
-    // A fixed thumb escapes the transcript's clipping. Follow the visible
-    // part of a message table as it moves behind the header or composer.
+    // A fixed thumb escapes what clips its scroller. Keep it on the part that
+    // shows: inside the window, every ancestor on the axis it clips and, for a
+    // message table, between the header and the composer.
     const pane = info.pane?.getBoundingClientRect();
-    const start = Math.max(rect.top + top, pane ? pane.top + info.insetTop : rect.top);
-    const end = Math.min(rect.bottom, pane ? pane.bottom - info.insetBottom : rect.bottom);
-    const x = info.x && (!pane || end - start >= HIT_PX + INSET_PX) && overflows(el, "x");
-    const y = info.y && overflows(el, "y");
+    const shown = { left: Math.max(rect.left, 0), top: Math.max(rect.top, 0),
+      right: Math.min(rect.right, win!.innerWidth), bottom: Math.min(rect.bottom, win!.innerHeight) };
+    for (const clip of info.clips) {
+      const around = clip.node.getBoundingClientRect();
+      if (clip.x) {
+        shown.left = Math.max(shown.left, around.left);
+        shown.right = Math.min(shown.right, around.right);
+      }
+      if (clip.y) {
+        shown.top = Math.max(shown.top, around.top);
+        shown.bottom = Math.min(shown.bottom, around.bottom);
+      }
+    }
+    const start = Math.max(rect.top + top, shown.top, pane ? pane.top + info.insetTop : shown.top);
+    const end = Math.min(shown.bottom, pane ? pane.bottom - info.insetBottom : shown.bottom);
+    const x = info.x && end - start >= hit + inset && overflows(el, "x");
+    const y = info.y && shown.right - shown.left >= hit + inset && overflows(el, "y");
     return {
       ...info,
-      y: { visible: y, length: end - start - bottom - INSET_PX * 2 - (x ? 8 : 0),
-        start: start + INSET_PX, cross: rtl ? rect.left + INSET_PX : rect.right - INSET_PX - HIT_PX },
-      x: { visible: x, length: rect.width - INSET_PX * 2 - (y ? 8 : 0),
-        start: rect.left + INSET_PX, cross: end - INSET_PX - HIT_PX },
+      y: { visible: y, length: end - start - bottom - inset * 2 - (x ? corner : 0),
+        start: start + inset, cross: rtl ? shown.left + inset : shown.right - inset - hit },
+      x: { visible: x, length: shown.right - shown.left - inset * 2 - (y ? corner : 0),
+        start: shown.left + inset, cross: end - inset - hit },
     };
   }
 
-  function input(el: Element, axis: Axis, trackLength: number): ThumbInput {
+  function input(el: Element, axis: Axis, trackLength: number, zoom: number): ThumbInput {
+    const minThumb = MIN_THUMB_PX * zoom;
     return axis === "y"
-      ? { scrollSize: el.scrollHeight, clientSize: el.clientHeight, scrollPos: el.scrollTop, trackLength }
-      : { scrollSize: el.scrollWidth, clientSize: el.clientWidth, scrollPos: el.scrollLeft, trackLength };
+      ? { scrollSize: el.scrollHeight, clientSize: el.clientHeight, scrollPos: el.scrollTop, trackLength, minThumb }
+      : { scrollSize: el.scrollWidth, clientSize: el.clientWidth, scrollPos: el.scrollLeft, trackLength, minThumb };
   }
 
   function paint() {
@@ -247,7 +288,8 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
       return;
     }
     const bars = tracks(el);
-    const { target, ink, layer } = bars;
+    const { target, ink, layer, zoom } = bars;
+    const hit = HIT_PX * zoom;
     const translate = target === doc.body && el.hasAttribute("data-transcript-viewport");
     const overlays = Array.from(queryOpenOverlays(doc))
       .filter(overlay => !overlay.contains(el))
@@ -257,13 +299,13 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     // Compute both hit boxes in viewport coordinates before touching either thumb.
     const positions = parts.map(({ axis }) => {
       const t = bars[axis];
-      const geometry = t.visible && thumbGeometry(input(el, axis, t.length));
+      const geometry = t.visible && thumbGeometry(input(el, axis, t.length, zoom));
       if (!geometry) return null;
       const vertical = axis === "y";
       const left = vertical ? t.cross : t.start + geometry.offset;
       const top = vertical ? t.start + geometry.offset : t.cross;
-      const box = { left, top, right: left + (vertical ? HIT_PX : geometry.size),
-        bottom: top + (vertical ? geometry.size : HIT_PX) };
+      const box = { left, top, right: left + (vertical ? hit : geometry.size),
+        bottom: top + (vertical ? geometry.size : hit) };
       return { left, top, size: geometry.size,
         visible: !overlays.some(rect => crosses(rect, box)) };
     });
@@ -274,7 +316,8 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
         node.dataset.visible = "false";
         return;
       }
-      const { left, top, size, visible } = position;
+      const { visible } = position;
+      const [left, top, size] = [position.left / zoom, position.top / zoom, position.size / zoom];
       if (node.parentElement !== target) target.appendChild(node);
       node.style.zIndex = layer;
       if (ink) node.style.setProperty("--overlay-scrollbar-ink", ink);
@@ -287,8 +330,8 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
       node.dataset.visible = String(visible);
     });
 
-    // A dialog can be a containing block, or sit under a CSS zoom. No property
-    // list names every cause: measure where the thumbs landed, both reads first.
+    // A dialog can be a containing block. No property list names every
+    // cause: measure where the thumbs landed, both reads first.
     if (target === doc.body) return;
     const landed = parts.map(({ node }, index) => positions[index] && node.getBoundingClientRect());
     parts.forEach(({ node }, index) => {
@@ -297,8 +340,8 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
       if (!position || !placed) return;
       const dx = position.left - placed.left;
       const dy = position.top - placed.top;
-      if (Math.abs(dx) > 0.5) node.style.left = `${position.left + dx}px`;
-      if (Math.abs(dy) > 0.5) node.style.top = `${position.top + dy}px`;
+      if (Math.abs(dx) > 0.5) node.style.left = `${(position.left + dx) / zoom}px`;
+      if (Math.abs(dy) > 0.5) node.style.top = `${(position.top + dy) / zoom}px`;
     });
   }
 
@@ -319,7 +362,9 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
       el.classList.add(SCROLLING_CLASS);
       resize.observe(el);
       for (let node: Element | null = el; node; node = node.parentElement) {
-        attributes.observe(node, { attributeFilter: ["class", "style", "dir", "data-skin", "open"] });
+        // Any attribute: a rule can hang the ink, the zoom or the overflow on
+        // a data-* one (the skin's tint, the text size) while the bar shows.
+        attributes.observe(node, { attributes: true });
       }
     }
     requestPaint();
@@ -366,7 +411,7 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
       edges.length = 0;
       edgeAttributes.disconnect();
       for (let el: Element | null = target; el && el !== doc.documentElement; el = el.parentElement) {
-        edgeAttributes.observe(el, { attributeFilter: ["style", "class", "dir"] });
+        edgeAttributes.observe(el, { attributes: true });
         const style = win!.getComputedStyle(el);
         const horizontal = scrollsOn(style, "x");
         const vertical = scrollsOn(style, "y");
@@ -458,12 +503,14 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
       };
       node.dataset.dragging = "true";
       clearIdle();
+      if (axis === "y") barHeld(active, true);
     });
     node.addEventListener("pointermove", (event) => {
       if (!dragging || dragging.axis !== axis || dragging.pointerId !== event.pointerId || !active) return;
-      const t = tracks(active)[axis];
+      const bars = tracks(active);
+      const t = bars[axis];
       const delta = (axis === "y" ? event.clientY : event.clientX) - dragging.start;
-      const next = dragging.startScroll + scrollDeltaForThumbDelta(delta, input(active, axis, t.length));
+      const next = dragging.startScroll + scrollDeltaForThumbDelta(delta, input(active, axis, t.length, bars.zoom));
       if (axis === "y") active.scrollTop = next;
       else active.scrollLeft = next;
       requestPaint();
@@ -474,6 +521,7 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
       delete node.dataset.dragging;
       node.releasePointerCapture?.(event.pointerId);
       if (!hovering) scheduleIdle();
+      if (axis === "y" && active) barHeld(active, false);
     };
     node.addEventListener("pointerup", endDrag);
     node.addEventListener("pointercancel", endDrag);

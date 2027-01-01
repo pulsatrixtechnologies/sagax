@@ -12,7 +12,7 @@ import {
   useState,
   type DependencyList,
 } from "react";
-import { BOTTOM_FOLLOW_THRESHOLD, haltBottomChase, smoothBottomFollow, useBottomFollowResize, useReaderOpens } from "@/lib/bottom-follow";
+import { BOTTOM_FOLLOW_THRESHOLD, haltBottomChase, smoothBottomFollow, useBarHeld, useBottomFollowResize, useReaderOpens } from "@/lib/bottom-follow";
 import { useFocusMessage } from "@/lib/focus-message";
 import { prefersReducedMotion, scrollMotion } from "@/lib/motion";
 import {
@@ -93,7 +93,8 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   const touchY = useRef(0);
   /** True from a search jump until the reader scrolls or follow is armed. */
   const landingRef = useRef(false);
-  /** The end a resized pane was brought back to for a reader who does not follow. */
+  /** Where a resized pane was brought back to its end, or where follow was
+   * switched off: a scroll event from there is not the reader's. */
   const keptEndRef = useRef<number | null>(null);
 
   // Windowed transcript: only a tail of the thread mounts (screenshots make
@@ -150,7 +151,12 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   const smoothFollowRef = useRef(false);
   smoothFollowRef.current = smoothBottomFollow(streaming, prefersReducedMotion());
   const setBottomFollow = useCallback((next: boolean) => {
-    if (!next && scrollRef.current) haltBottomChase(scrollRef.current);
+    if (!next && scrollRef.current) {
+      haltBottomChase(scrollRef.current);
+      // The glide stopped here may owe one more scroll event. Come after the
+      // reader took over, it must not read as their own return to the end (#10866).
+      keptEndRef.current = scrollRef.current.scrollTop;
+    }
     if (next) landingRef.current = false;
     followRef.current = next;
     setFollow(next);
@@ -165,6 +171,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   useBottomFollowResize(scrollRef, transcriptRef, followRef, transcriptShown ? transcriptKey : null, smoothFollowRef, landingRef, keptEndRef);
 
   useReaderOpens(scrollRef, () => setBottomFollow(false));
+  useBarHeld(scrollRef, setBottomFollow, followRef, smoothFollowRef);
 
   // A thread switch keeps the same owner, so the key is the transcript.
   // The search-focus effect below still turns follow off for a jump.

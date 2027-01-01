@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@/state/store";
 import { pendingApprovals, PendingApprovalBox } from "./PendingApproval";
 import { InlineApproval } from "./InlineApproval";
+import { approvalSurfaceKey, settleApproval } from "@/lib/approval-visibility";
 import { INTERFACE_LAYOUT_IDS, interfaceLayoutChoice } from "@/lib/interface-layout";
 
 const send = vi.hoisted(() => vi.fn());
@@ -129,6 +130,36 @@ it("shares a decision with a task or routine head before the composer loads it",
   expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "decideRequest", behavior: "allow" }));
   flushSync(() => root.render(createElement(InlineApproval, { pending, threadId, bot })));
   expect(host.querySelector("[data-approval-actions]")).toBeNull();
+});
+
+it("gives an email its answers back once a change of sender gave it a new request, and only then", () => {
+  const email = (requestId: string, origin?: string): Message => ({
+    id: origin ? "relayed-email" : "email", role: "bot", kind: "options", at: 1,
+    card: {
+      title: "Send an email", subtitle: "", tool: "mail.send", options: ["Allow", "Deny"], requestId,
+      emailSendRequest: { id: requestId, draftKey: "draft", draft: { from: "ada@example.org", to: ["cleo@example.org"], cc: [], bcc: [], subject: "Notes", body: "Hello" }, connector: { kind: "bot", id: "mail", label: "mail" } },
+      ...(origin ? { approvalOrigin: { threadId: "worker-thread", requestId: origin, messageId: "origin" } } : {}),
+    },
+  } as unknown as Message);
+  const draw = (message: Message) => flushSync(() => root.render(createElement(InlineApproval, { pending: pendingApprovals([message])[0]!, threadId: "report-thread", bot })));
+  const answers = () => host.querySelector("[data-approval-actions]") !== null;
+  const answer = (message: Message) => flushSync(() => settleApproval(approvalSurfaceKey(message, "report-thread")));
+  show(email("first"));
+  answer(email("first"));
+  expect(answers()).toBe(false);
+  draw(email("second"));
+  expect(answers()).toBe(true);
+  // answered on the new request: a list that still holds the old one changes nothing
+  answer(email("second"));
+  draw(email("first"));
+  expect(answers()).toBe(false);
+  draw(email("second"));
+  expect(answers()).toBe(false);
+  // one relayed request is drawn under two ids: the second is not a new one
+  draw(email("relay-1", "origin-request"));
+  answer(email("relay-1", "origin-request"));
+  draw(email("relay-2", "origin-request"));
+  expect(answers()).toBe(false);
 });
 
 it("reviews both actions and their sources and warnings before confirming the batch", () => {

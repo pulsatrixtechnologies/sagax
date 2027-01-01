@@ -788,6 +788,12 @@ export function prefersWideBubble(text: string): boolean {
   return WIDE_FENCE.test(text) || TABLE_RULE.test(text) || ANT_ARTIFACT.test(text);
 }
 
+/** Whether a reply holds a table. All its other blocks then keep the prose
+ * width (.chat-wide in styles.css), while it is written as once it is done. */
+export function holdsTable(source: string): boolean {
+  return TABLE_RULE.test(source);
+}
+
 /** Raster data: URLs are safe to show inline (no network, no script); SVG
  * and every other media type stay blocked. */
 export function isInlineRasterDataUrl(value: string): boolean {

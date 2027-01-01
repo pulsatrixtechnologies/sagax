@@ -1,6 +1,7 @@
 import { followUpSuggestions } from "@/lib/follow-up-preference";
 import type { Action, Bot, OptionCardData } from "./model";
 import { api } from "./api";
+import { refreshEmailSender } from "@/lib/email-approval";
 import { readableError } from "@/lib/plain-error";
 import { singleStreamTurnField } from "@/lib/thread-preferences";
 import { noteNewChatTopic } from "@/lib/fresh-topic";
@@ -269,6 +270,7 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
                 action.onError?.(settled.text, true);
                 return;
               }
+              if (error?.body?.code === "sender_not_verified") refreshEmailSender(action.requestId);
               // A settings flush failure deliberately stops the response;
               // otherwise it could resume work under a stale approval level.
               showError(error);

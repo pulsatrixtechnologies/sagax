@@ -168,7 +168,7 @@ function useFocusFollows(withdrawn: boolean, ref: RefObject<HTMLDivElement | nul
     const focused = document.activeElement;
     if (!withdrawn || !card || focused === card || !card.contains(focused)) return;
     const copy = Array.from(document.querySelectorAll<HTMLElement>("[data-approval-fallback] [data-inline-approval]")).find((each) => each.dataset.inlineApproval === id);
-    const same = ["[data-expandable-toggle]", "[data-decision=allow]", "[data-decision=deny]"].find((control) => focused!.matches(control));
+    const same = ["[data-expandable-toggle]", "[data-decision=review]", "[data-decision=allow]", "[data-decision=deny]"].find((control) => focused!.matches(control));
     (copy?.querySelector<HTMLElement>(same ?? "button") ?? copy?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
   }, [withdrawn, ref, id]);
 }
@@ -225,10 +225,21 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   // a request read whole: the press that shows it opens the card with it
   const review = useRequestReview(reviewPrintOf(message.card));
   const wasReading = useRef(review?.open);
+  const opening = useRef(false);
   useLayoutEffect(() => {
-    if (review?.open && !wasReading.current && line) fold?.onToggle();
+    if (review?.open && !wasReading.current && line) {
+      opening.current = true;
+      fold?.onToggle();
+    }
     wasReading.current = review?.open;
   }, [review?.open]);
+  // the line leaves with its copy of the text, and a text no copy draws is
+  // closed: the same press opens it in the card (a row in the thread has none)
+  useLayoutEffect(() => {
+    if (line || !opening.current) return;
+    opening.current = false;
+    review?.setOpen(true);
+  }, [Boolean(line)]);
   // the chevron is drawn anew with the line or the card: the focus stays on it
   const refocusFold = useRef(false);
   useLayoutEffect(() => {

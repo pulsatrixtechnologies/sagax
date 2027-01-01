@@ -42,6 +42,7 @@ export function labelsFor(bot: Pick<Bot, "name">, liveliness: FloatingLiveliness
     pin: t("floatingBots.pin"),
     menuLively: t("floatingBots.menu.lively", { level: t(`floatingBots.lively.${liveliness}`) }),
     menuTalk: t("floatingBots.menu.talk"),
+    menuPoint: t("floatingBots.menu.point"),
     menuCloseChat: t("floatingBots.menu.closeChat"),
     menuCall: t("floatingBots.menu.startCall"),
     menuHangUp: t("floatingBots.menu.hangUp"),

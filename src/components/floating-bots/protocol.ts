@@ -195,6 +195,8 @@ export interface FloatingSnapshot {
   call?: FloatingCall | null;
   /** The activity tray, while it is open (the mascot's count, the field's bell, the menu). */
   tray?: FloatingTray | null;
+  /** A press on the mascot starts point and chat instead of opening its field. */
+  point?: boolean;
   /** What waits on the person; null when nothing does. */
   waiting?: FloatingWaiting | null;
   /** The prompt field that comes out under the pointer; null when the person hid it (Customize). */
@@ -205,11 +207,13 @@ export interface FloatingSnapshot {
 
 
 /**
+ * "point" is a press on the mascot where the desktop app can point at the
+ * screen (snapshot.point): it starts point and chat (#11705).
  * "click" opens or closes the balloon (a double click, or Enter); "play" is a
  * single click on the mascot and "pet" a stroke over it (both raise its mood).
  */
 export type FloatingEvent =
-  | { type: "click" | "context" | "dismiss" | "open" | "play" | "pet" }
+  | { type: "click" | "context" | "dismiss" | "open" | "play" | "pet" | "point" }
   | { type: "menu"; id: string }
   | { type: "send"; text: string }
   | { type: "call"; action: FloatingCallAction; voice?: string; patch?: Record<string, string | number | boolean> }
@@ -331,5 +335,5 @@ export function isFloatingEvent(value: unknown): value is FloatingEvent {
   if (event.type === "send") return typeof event.text === "string" && event.text.trim().length > 0;
   if (event.type === "tray") return typeof (event as { open?: unknown }).open === "boolean";
   if (event.type === "work") return (event.action === "allow" || event.action === "stop" || event.action === "open") && typeof event.id === "string" && TRAY_ID.test(event.id);
-  return ["click", "context", "dismiss", "open", "play", "pet"].includes(event.type as string);
+  return ["click", "context", "dismiss", "open", "play", "pet", "point"].includes(event.type as string);
 }

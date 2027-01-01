@@ -166,8 +166,12 @@ export function FloatingBotStage({
   // a finger has no hover: it brings nothing out, its press opens the field
   const byTouch = useRef(false);
   const fieldBusy = useRef(false);
+  // point and chat put the field away: its words are kept, but they hold it out again only once the pointer is back
+  const released = useRef(false);
   const controlsOver = useCallback(() => {
-    const over = (owlHoverRef.current && !byTouch.current) || controlsHoverRef.current || fieldBusy.current;
+    const pointed = (owlHoverRef.current && !byTouch.current) || controlsHoverRef.current;
+    if (pointed) released.current = false;
+    const over = pointed || (fieldBusy.current && !released.current);
     setControls((current) => (current.over === over ? current : { ...current, over, since: now(), closed: over && current.closed }));
   }, [controlsHoverRef, owlHoverRef, setControls]);
   const onFieldBusy = useCallback((busy: boolean) => {
@@ -189,6 +193,26 @@ export function FloatingBotStage({
     hover(owlHoverRef.current);
     setControls({ over: owlHoverRef.current, since: now(), shown: false, closed: owlHoverRef.current });
   };
+  // Point and chat took the mascot off the desktop, whatever started it (a press, the menu, its key): a hidden
+  // window hears no pointer leave, so the stay ends here. Back in its place, the field waits for the pointer again.
+  const canPoint = snapshot.point === true;
+  useEffect(() => {
+    if (!canPoint) return;
+    const onHidden = () => {
+      if (!document.hidden) return;
+      const typing = document.activeElement;
+      if (typing instanceof HTMLElement && typing.closest(".fb-reply-call[data-peek]")) typing.blur();
+      controlsHoverRef.current = false;
+      owlHovered(false);
+      hover(false);
+      released.current = true;
+      setControls({ over: false, since: now(), shown: false });
+    };
+    document.addEventListener("visibilitychange", onHidden);
+    return () => document.removeEventListener("visibilitychange", onHidden);
+    // what it calls reads refs and setters only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canPoint]);
   const wasPinned = useRef(pinned);
   useLayoutEffect(() => {
     if (wasPinned.current && !pinned) putFieldAway();
@@ -238,9 +262,17 @@ export function FloatingBotStage({
       onEvent({ type: "pet" });
     }
   };
-  /** A press on the mascot (or Enter on it), and nothing else, decides here what it starts: the chat's field, or the app on a second press. */
-  const onMascotPress = (gesture: "single" | "double") => {
-    for (const event of eventsForClick(gesture)) onEvent(event);
+  /**
+   * A press on the mascot (or Enter on it), and nothing else, decides here what it starts: point and chat where the
+   * desktop app has it (#11705), the prompt field elsewhere and under a finger, the app on a second press.
+   */
+  const onMascotPress = (gesture: "single" | "double", touch = false) => {
+    const pointing = canPoint && !touch;
+    if (pointing && gesture === "single") {
+      putFieldAway();
+      released.current = true;
+    }
+    for (const event of eventsForClick(gesture, pointing)) onEvent(event);
   };
   const point = (event: ReactPointerEvent) => (mover.coords === "screen" ? { x: event.screenX, y: event.screenY } : { x: event.clientX, y: event.clientY });
   const artCenter = () => {
@@ -300,7 +332,7 @@ export function FloatingBotStage({
       lastClick.current = gesture === "double" ? null : now();
       const click = mascotClick({ moved: false, menu: false, onCall: Boolean(snapshot.call), botAudible: Boolean(snapshot.call?.botAudible), gesture });
       if (click === "interrupt") onEvent({ type: "call", action: "interrupt" });
-      else if (click === "chat" || click === "open") onMascotPress(gesture);
+      else if (click === "chat" || click === "open") onMascotPress(gesture, event.pointerType === "touch");
     }
     if (!hovering.current) interactive?.(false);
   };

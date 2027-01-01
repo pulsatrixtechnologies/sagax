@@ -3075,7 +3075,8 @@ Electron restart (no HMR); launch-test them before committing.
   ogre's stomp crosses the stage and is done at rest size. Captures and frame
   times: `scripts/capture/desktop-pet-hover.mjs`.
 - Mascot mode, slice 2 (ChatGPT Pets style). A plain click on the idle
-  character opens the chat balloon and never starts a call (the field's voice
+  character starts point and chat where the desktop app has it (#11705, the
+  Mac), opens the chat balloon elsewhere, and never starts a call (the field's voice
   button and the hotkey do; `mascotClick` in `hover-controls.ts`: a press
   that travels `DRAG_SLOP` is a drag, a long press or right click is the
   menu, a double click opens the app, a click on a call never ends it).
@@ -3083,7 +3084,10 @@ Electron restart (no HMR); launch-test them before committing.
   (`ReplyPill`, `peek`) comes out under it `HOVER_IN_MS` after the pointer
   arrives and goes `HOVER_OUT_MS` after it leaves (`hoverControlsShown`), and
   stays while it has the focus or holds text; a press on the mascot
-  (`onMascotPress`) pins that same field with its draft. Against a screen's
+  (`onMascotPress`) pins that same field with its draft. Where the press
+  starts point and chat, the field goes at once and keeps its draft; the
+  mascot leaves its place, and once it is back the field waits for the
+  pointer again. Under a finger the press always opens the field. Against a screen's
   edge the field slides in (`fieldShift`), the mascot does not move. What
   waits (`waiting.ts`: every open approval, kept while the card is closed) is
   said in words for `ANNOUNCE_MS`, then folds into a count on the shoulder

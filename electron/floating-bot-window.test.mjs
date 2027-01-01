@@ -117,6 +117,7 @@ function setup(extra = {}) {
     writePositions: (positions) => { saved.positions = JSON.parse(JSON.stringify(positions)); },
     focusMain,
     Menu: extra.Menu,
+    pointing: extra.pointing,
     log: (line) => logs.push(line),
   });
   const fromMain = { sender: fake.main.webContents };
@@ -821,6 +822,36 @@ describe("floating bots: the menu opens at the pointer", () => {
   });
 });
 
+describe("floating bots: point and chat (#11705)", () => {
+  it("takes the mascot off the desktop and brings it back to the same spot, once each", () => {
+    const { controller, open } = setup();
+    const { win } = open("bot_a");
+    win.hide = () => win.calls.push(["hide"]);
+    const at = win.getBounds();
+    const seen = () => win.calls.filter(([name]) => name === "hide" || name === "showInactive").map(([name]) => name);
+    const before = seen().length;
+    expect(controller.stands("bot_a")).toBe(true);
+    expect(controller.stands("bot_b")).toBe(false);
+    controller.show("bot_a");
+    controller.hide("bot_a");
+    controller.hide("bot_a");
+    // the system may pull a window partly off screen back on as it shows
+    const showInactive = win.showInactive;
+    win.showInactive = function () { showInactive.call(this); this.bounds = { ...this.bounds, x: this.bounds.x - 40 }; };
+    controller.show("bot_a");
+    expect(seen().slice(before)).toEqual(["hide", "showInactive"]);
+    expect(win.getBounds()).toEqual(at);
+    controller.hide("bot_b");
+    controller.show("bot_b");
+  });
+
+  it("passes on that a press starts pointing, and the press itself", () => {
+    expect(sanitizeFloatingSnapshot({ ...SNAPSHOT, point: true }).point).toBe(true);
+    expect(sanitizeFloatingSnapshot({ ...SNAPSHOT, point: "yes" })).not.toHaveProperty("point");
+    expect(sanitizeFloatingEvent({ type: "point", text: "x" })).toEqual({ type: "point" });
+  });
+});
+
 describe("floating bots: the mascot's right-click menu", () => {
   const MENU = [
     { id: "balloon", label: "Talk" },
@@ -847,6 +878,25 @@ describe("floating bots: the mascot's right-click menu", () => {
     return { ...ctx, a, popup, template: () => template };
   };
   const sentToBrain = (fake) => fake.main.webContents.sent.filter(([channel]) => channel === "floating-bots:event").map(([, value]) => value.event.id);
+
+  it("shows the key that points beside Point and chat, and leaves the row out when pointing cannot start (#11705)", () => {
+    const pop = (pointing) => {
+      let template = null;
+      const Menu = { buildFromTemplate: (items) => { template = items; return { popup() {} }; } };
+      const ctx = setup({ Menu, pointing });
+      const a = ctx.open("bot_a");
+      ctx.emit("floating-bots:update", ctx.fromMain, { botId: "bot_a", snapshot: { ...SNAPSHOT, menu: [{ id: "point", label: "Point and chat" }, ...MENU] } });
+      ctx.emit("floating-bots:menu", a.from, { x: 10, y: 10 });
+      return { ctx, template };
+    };
+    const { ctx, template } = pop(() => ({ shortcut: "Alt+Space" }));
+    // the Quick bar holds the key: the menu only shows it
+    expect(template[0]).toMatchObject({ label: "Point and chat", accelerator: "Alt+Space", registerAccelerator: false });
+    template[0].click();
+    expect(sentToBrain(ctx.fake)).toEqual(["point"]);
+    expect(pop(() => ({ shortcut: null })).template[0]).not.toHaveProperty("accelerator");
+    for (const cannot of [() => null, undefined]) expect(pop(cannot).template[0].label).toBe("Talk");
+  });
 
   it("passes the balloon's composer row labels, bounded, and nothing else", () => {
     const clean = sanitizeFloatingSnapshot({ ...SNAPSHOT, balloon: { ...SNAPSHOT.balloon, input: { ...SNAPSHOT.balloon.input, attach: "Joindre", model: "m".repeat(200), modelTitle: "t", url: "https://x" } } });

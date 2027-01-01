@@ -258,6 +258,15 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     labelKey: "task.sheet.waiting",
     components: [{ id: "done", labelKey: "approvals.attention.handled", hideable: true, fixed: false }],
   },
+  mascotPoint: {
+    id: "mascotPoint",
+    labelKey: "floatingBots.menu.point",
+    components: [
+      { id: "menu", labelKey: "settings.mascotPoint.menu", hideable: true, fixed: false },
+      { id: "mascot", labelKey: "settings.mascotPoint.mascot", hideable: true, fixed: false },
+      { id: "label", labelKey: "settings.mascotPoint.label", hideable: true, fixed: false },
+    ],
+  },
   mascotHover: {
     id: "mascotHover",
     labelKey: "settings.mascotsCard.title",

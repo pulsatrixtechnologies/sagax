@@ -1,5 +1,6 @@
 import { changeFocus, useFocusPins, fullPage, useFullPage } from "@/lib/focus-pins";
 import { SettingsChoiceBlocks } from "./SettingsChoiceBlocks";
+import { MascotPointRows } from "./MascotPointRows";
 import { MascotHoverRows } from "./MascotHoverRows";
 import { offersUsageMenuBar, SettingBadge, SettingsDot, useSettingChanged } from "./SettingsNews";
 import { QuestionPlacementRow } from "./QuestionPlacementRow";
@@ -584,6 +585,7 @@ export function MascotsPage() {
             </CompactRow>
             <SwitchLine label={t("settings.floatingBots.barkSound.title")} checked={prefs.barkSound} onChange={setFloatingBarkSound} />
             <SwitchLine label={t("settings.floatingBots.captions.title")} checked={captions} onChange={(next) => writeCallSettings({ captions: next })} />
+            {window.ogb?.quickBar?.point && <MascotPointRows />}
             <MascotHoverRows />
           </div>
         )}

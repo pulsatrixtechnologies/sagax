@@ -84,6 +84,7 @@ export interface FloatingLabels {
   menuLively?: string;
   /** The right-click menu as the maintainer set it out (absent: the older, flat menu's labels). */
   menuTalk?: string;
+  menuPoint?: string;
   menuCloseChat?: string;
   menuCall?: string;
   menuHangUp?: string;
@@ -105,6 +106,8 @@ export interface FloatingMenuExtras {
   call?: "start" | "end" | null;
   /** The person's bots for "Switch bot": this one checked, one already on the desktop greyed. */
   bots?: { id: string; name: string; floating: boolean }[];
+  /** The desktop app can point at the screen for this bot (the Mac app's Quick bar). */
+  point?: boolean;
   /** The character's moves, named. */
   moves?: { clip: string; label: string }[];
 }
@@ -180,9 +183,12 @@ export function floatingStatus(bot: FloatingBot, session: FloatingSession, strea
 export const SWITCH_BOTS_MAX = 24;
 
 /**
- * The mascot's right-click menu: Talk, Start a voice call, Activity, Open in the app;
+ * The mascot's right-click menu. Where the desktop app can point at the screen
+ * (`extras.point`, #11705): Point and chat, the voice call; Talk, Activity,
+ * Switch bot, Moves; the hides; the desktop options, Settings, Open in the app. Elsewhere:
+ * Talk, Start a voice call, Activity, Open in the app;
  * Switch bot and Moves (submenus); Hide for 1 hour and Put back in the window; the desktop
- * options (always on top, fly away, activity) and Settings. Ids: "balloon",
+ * options (always on top, fly away, activity) and Settings. Ids: "point", "balloon",
  * "call", "activity", "open", "switch:<botId>", "move:<clip>", "snooze", "dock", "top",
  * "fly", "lively", "settings".
  */
@@ -195,12 +201,15 @@ export function floatingMenu(labels: FloatingLabels, session: FloatingSession, a
   const bots = (extras.bots ?? []).slice(0, SWITCH_BOTS_MAX);
   const moves = extras.moves ?? [];
   const sep = (n: number): FloatingMenuItem => ({ id: `sep-${n}`, label: "", type: "separator" });
+  const talk: FloatingMenuItem = { id: "balloon", label: session.open ? labels.menuCloseChat ?? labels.menuHide : labels.menuTalk ?? labels.menuShow };
+  const call: FloatingMenuItem[] = extras.call ? [{ id: "call", label: extras.call === "end" ? labels.menuHangUp ?? "" : labels.menuCall ?? "" }] : [];
+  const activity: FloatingMenuItem[] = labels.menuActivity ? [{ id: "activity", label: labels.menuActivity }] : [];
+  const open: FloatingMenuItem = { id: "open", label: labels.menuOpen };
+  const point = Boolean(extras.point && labels.menuPoint);
   return [
-    { id: "balloon", label: session.open ? labels.menuCloseChat ?? labels.menuHide : labels.menuTalk ?? labels.menuShow },
-    ...(extras.call ? [{ id: "call", label: extras.call === "end" ? labels.menuHangUp ?? "" : labels.menuCall ?? "" }] : []),
-    ...(labels.menuActivity ? [{ id: "activity", label: labels.menuActivity }] : []),
-    { id: "open", label: labels.menuOpen },
-    ...(bots.length > 1 || moves.length ? [sep(1)] : []),
+    ...(point
+      ? [{ id: "point", label: labels.menuPoint! }, ...call, sep(1), talk, ...activity]
+      : [talk, ...call, ...activity, open, ...(bots.length > 1 || moves.length ? [sep(1)] : [])]),
     ...(bots.length > 1 && labels.menuSwitch
       ? [{
           id: "switch",
@@ -220,6 +229,7 @@ export function floatingMenu(labels: FloatingLabels, session: FloatingSession, a
     sep(3),
     ...(labels.menuOptions ? [{ id: "options", label: labels.menuOptions, items: options }] : options),
     ...(labels.menuSettings ? [{ id: "settings", label: labels.menuSettings }] : []),
+    ...(point ? [open] : []),
   ];
 }
 

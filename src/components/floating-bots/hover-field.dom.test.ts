@@ -194,6 +194,129 @@ describe("the prompt field under the pointer", () => {
   });
 });
 
+describe("with point and chat, where a press starts it (#11705)", () => {
+  /** The desktop window is hidden while the mode runs, and shown where it stood after. */
+  const windowHidden = (hidden: boolean) => act(async () => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  afterEach(() => { Reflect.deleteProperty(document, "hidden"); });
+
+  it("a press starts the mode, by pointer or by Enter, and the field goes at once", async () => {
+    await show({ point: true });
+    await enter();
+    expect(out()).toBe(true);
+    await press();
+    expect(events).toEqual([{ type: "point" }]);
+    await wait(10);
+    expect(out()).toBe(false);
+    // the pointer still rests on the mascot until the layer is up: the field stays away
+    await wait(HOVER_IN_MS * 5);
+    expect(out()).toBe(false);
+    await key(art(), "Enter");
+    expect(events.at(-1)).toEqual({ type: "point" });
+  });
+
+  it("without the mode, the same press pins the field", async () => {
+    await enter();
+    await press();
+    expect(events).toEqual([{ type: "click" }]);
+    expect(one("[data-reply-open]")).not.toBeNull();
+  });
+
+  it("a finger opens the field even where the mode exists", async () => {
+    await show({ point: true });
+    await press({ pointerType: "touch" });
+    expect(events).toEqual([{ type: "click" }]);
+    expect(one("[data-reply-open]")).not.toBeNull();
+  });
+
+  it("a drag still moves the mascot and starts nothing", async () => {
+    await show({ point: true });
+    await pointer(art(), "pointerdown", { screenX: 60, screenY: 60 });
+    await pointer(art(), "pointermove", { screenX: 63, screenY: 60 });
+    expect(mover.moveBy).not.toHaveBeenCalled();
+    await pointer(art(), "pointermove", { screenX: 64, screenY: 60 });
+    await pointer(art(), "pointerup", { screenX: 64, screenY: 60 });
+    expect(mover.moveBy).toHaveBeenCalledWith(4, 0);
+    expect(events).toEqual([]);
+  });
+
+  it("back in its place the mascot is at its own size, and the field obeys the pointer again", async () => {
+    await show({ point: true });
+    await enter();
+    await press();
+    await windowHidden(true);
+    await windowHidden(false);
+    expect(interactive).toHaveBeenLastCalledWith(false);
+    expect(stage().hasAttribute("data-hover")).toBe(false);
+    await wait(1000);
+    expect(out()).toBe(false);
+    await enter();
+    expect(out()).toBe(true);
+    await leave(art());
+    await wait(HOVER_OUT_MS + 10);
+    expect(out()).toBe(false);
+  });
+
+  it("started by its menu row or its key while words are typed, it takes the field away and keeps the words", async () => {
+    await show({ point: true });
+    await enter();
+    await act(async () => input().focus());
+    await type("half a thought");
+    await windowHidden(true);
+    expect(wantsKeyboard).toHaveBeenLastCalledWith(false);
+    await windowHidden(false);
+    await wait(1000);
+    expect(out()).toBe(false);
+    await enter();
+    expect(out()).toBe(true);
+    expect(input().value).toBe("half a thought");
+    // in use again: it stays, as any field that holds text
+    await leave(art());
+    await wait(HOVER_OUT_MS * 3);
+    expect(out()).toBe(true);
+  });
+
+  it("pressed with words typed, the pointer leaving the mascot does not bring the field back out", async () => {
+    await show({ point: true });
+    await enter();
+    await type("half a thought");
+    await press();
+    await leave(art());
+    await wait(HOVER_IN_MS * 5);
+    expect(out()).toBe(false);
+    await enter();
+    expect(out()).toBe(true);
+    expect(input().value).toBe("half a thought");
+  });
+
+  it("where pointing cannot start at the press, the field is pinned with what was typed", async () => {
+    await show({ point: true });
+    await enter();
+    await type("half a thought");
+    await press();
+    await show({ balloon });
+    expect(one("[data-reply-open]")).not.toBeNull();
+    expect(input().value).toBe("half a thought");
+  });
+
+  it("the count and its card work before and after the mode", async () => {
+    await show({ point: true, waiting: { count: 1, latest: "", at: 1 } });
+    await act(async () => badge()!.click());
+    expect(one("[data-tray]")).not.toBeNull();
+    await show({ tray: null });
+    await wait(400);
+    await press();
+    await windowHidden(true);
+    await show({ waiting: { count: 2, latest: "", at: 2 } });
+    await windowHidden(false);
+    expect(badge()!.querySelector(".fb-badge-count")!.textContent).toBe("2");
+    await act(async () => badge()!.click());
+    expect(one("[data-tray]")).not.toBeNull();
+  });
+});
+
 describe("a finger on the mascot", () => {
   it("brings nothing out by itself: its press opens the field, the count opens the card", async () => {
     await show({ waiting: { count: 1, latest: "Send an email", at: 1 } });

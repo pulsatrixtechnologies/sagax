@@ -17966,7 +17966,7 @@ const teamSetupRequests = buildTeamSetupRequests({
   store, teamSetupTeams, effectiveBotOwner, sectionChannels, canAccessTeam, languageOfPerson, teamComputers,
   primaryCovers, primaryBotSameOwner, proposalPersistence, MAX_WORKSPACE_BOTS, workingFolder, botCreationOffered,
   ownerBotsReadOnly, teamSetupDirectSource, keptCardRule, assertTeamComputerChangeIdle, connectorThread, broadcast,
-  hasDirectDispatch, activeGroupTurnForBot, threadBusy, directTurnDispatchClaims, validateModelProposal, remoteHostTeams,
+  hasDirectDispatch, activeGroupTurnForBot, threadBusy, directTurnDispatchClaims, activeInternalGenerationByThread, validateModelProposal, remoteHostTeams,
   driverCapabilitiesFor, deleteBotWithLifecycle, importPluginTeamForBot, syncedPreferenceStore, renamePublishedTeam,
 }, { get routines() { return routines; } });
 

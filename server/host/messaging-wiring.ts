@@ -356,7 +356,7 @@ export function buildTeamSetupRequests({
   store, teamSetupTeams, effectiveBotOwner, sectionChannels, canAccessTeam,
   primaryCovers, primaryBotSameOwner, proposalPersistence, MAX_WORKSPACE_BOTS, workingFolder, botCreationOffered,
   ownerBotsReadOnly, teamSetupDirectSource, keptCardRule, assertTeamComputerChangeIdle, connectorThread,
-  hasDirectDispatch, activeGroupTurnForBot, threadBusy, directTurnDispatchClaims, validateModelProposal,
+  hasDirectDispatch, activeGroupTurnForBot, threadBusy, directTurnDispatchClaims, activeInternalGenerationByThread, validateModelProposal,
   driverCapabilitiesFor, deleteBotWithLifecycle, importPluginTeamForBot,
   languageOfPerson, teamComputers, syncedPreferenceStore, broadcast, remoteHostTeams, renamePublishedTeam,
 }: Record<string, any>, liveDeps: Record<string, any>) {
@@ -392,6 +392,7 @@ export function buildTeamSetupRequests({
     },
     validateChange: (before, fields) => assertTeamComputerChangeIdle(before, { ...before, ...fields }),
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
+    liveTurn: threadId => activeInternalGenerationByThread.get(threadId),
     targetBusy: (botId, sourceThreadId) => {
       if (!sourceThreadId) return Boolean(store.bot(botId)?.busy || hasDirectDispatch(botId) || activeGroupTurnForBot(botId) || liveDeps.routines?.activeRunForBot(botId));
       const group = activeGroupTurnForBot(botId);

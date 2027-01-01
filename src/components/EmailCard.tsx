@@ -42,9 +42,6 @@ export function emailSendErrorText(failure: unknown): string {
     if (failure.body?.code === "invalid_draft") return t("rich.email.invalid", { detail: failure.message });
     if (failure.body?.code === "email_draft_owner_only") return t("rich.email.ownerOnly");
     if (failure.body?.code === "email_drafts_off") return t("rich.email.draftsOff");
-    const sender = { from: String(failure.body?.from), connector: String(failure.body?.connector) };
-    if (failure.body?.code === "sender_not_verified") return t("rich.email.senderNotVerified", sender);
-    if (failure.body?.code === "sender_unchecked") return t("rich.email.senderUnchecked", sender);
   }
   return readableError(failure);
 }

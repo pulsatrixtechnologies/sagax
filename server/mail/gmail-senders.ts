@@ -73,10 +73,11 @@ export async function checkEmailSender(
   const { connector, from } = input;
   const allowed = await emailSenderOptions(input, deps);
   if (allowed === undefined) return {};
-  if (!allowed || (!from && !allowed.primary)) {
+  // Without an explicit From, the connector can still pick its default.
+  if (!from) return allowed?.primary ? { from: allowed.primary } : {};
+  if (!allowed) {
     return { code: "sender_unchecked", from, connector: connector.label, error: `${connector.label} could not verify the sender. Check the account and try again.` };
   }
-  if (!from) return { from: allowed.primary };
   if (!allowed.addresses.includes(from.toLowerCase())) {
     return { code: "sender_not_verified", from, connector: connector.label, error: `${from} is not a verified sender address of this ${connector.label} account.` };
   }

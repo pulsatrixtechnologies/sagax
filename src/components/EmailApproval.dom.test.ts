@@ -45,3 +45,31 @@ it("changes only the sender on the open request and restores it when the origina
     vi.unstubAllGlobals();
   }
 });
+
+it("locks both copies and removes a refused choice from both menus", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const from = "team@example.test";
+  const alias = "sales@example.test";
+  let reject!: (error: Error) => void;
+  try {
+    vi.mocked(api).mockResolvedValueOnce({ addresses: [from, alias] }).mockResolvedValueOnce({ addresses: [from, alias] })
+      .mockImplementationOnce(() => new Promise((_, fail) => { reject = fail; }))
+      .mockResolvedValue({ addresses: [from] });
+    await act(async () => root.render(["chat", "sheet"].map(key => h(EmailApproval, {
+      key, threadId: "thread", requestId: "shared", from, children: h("button", {}, "Allow"),
+    }))));
+    await act(async () => host.querySelector<HTMLButtonElement>("[data-pill-select]")!.click());
+    await act(async () => document.querySelectorAll<HTMLElement>('[role="option"]')[1]!.click());
+    expect(host.querySelectorAll("[inert] button")).toHaveLength(2);
+    await act(async () => reject(new Error("refused")));
+    expect(host.querySelectorAll("[inert]")).toHaveLength(0);
+    expect(host.querySelectorAll("[data-pill-select]")).toHaveLength(0);
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});

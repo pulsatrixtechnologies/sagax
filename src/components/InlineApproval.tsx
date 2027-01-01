@@ -273,7 +273,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   const answers = (needsDetail?: () => boolean) => (
     heldXDraftOf(message)
       ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>
-      : <PendingApprovalActions needsDetail={needsDetail} variant="inline" active={canAnswer} allowFirst={allowFirst} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />
+      : <PendingApprovalActions line={Boolean(line)} needsDetail={needsDetail} variant="inline" active={canAnswer} allowFirst={allowFirst} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />
   );
   const detail = (
     <>

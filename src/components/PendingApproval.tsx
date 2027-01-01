@@ -443,7 +443,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
         ) : undefined}
       />
       {files}
-      {inline && view && !paths && <ApprovalFacts view={view} tool={pending.tool} shownText={commandLine} />}
+      {inline && view && !view.senderPicker && !paths && <ApprovalFacts view={view} tool={pending.tool} shownText={commandLine} />}
       {!inline && !proposal && (visibleText || view?.args || pending.tool) && (
         // #3414: the raw detail (the command, the arguments) stays behind
         // one quiet, folded "Details", the way the chat's step rows open
@@ -518,6 +518,7 @@ export function PendingApprovalActions({
   canRemember = true,
   active = true,
   allowFirst = false,
+  line,
   needsDetail,
   onDecided,
   onDecideFailed,
@@ -534,6 +535,7 @@ export function PendingApprovalActions({
   active?: boolean;
   /** phone-width floating card (#10228): Allow once shown first */
   allowFirst?: boolean;
+  line?: boolean;
   needsDetail?: () => boolean;
   /** told once an answer was sent (the Inbox tray shows what follows) */
   /** `ruleKept`: what becomes of "Always allow" on a card whose yes covers its words (D-20261226-002) */
@@ -687,7 +689,8 @@ export function PendingApprovalActions({
   // A shortened request opens in full before permission can be given.
   const email = pending.message.card?.emailSendRequest;
   const withSender = (answers: ReactNode) => email?.draft.from && email.connector.kind === "bot" ? (
-    <EmailApproval key={email.id} from={email.draft.from} requestId={email.id}
+    <EmailApproval details={variant === "inline" && !needsDetail && !line ? toolApprovalView(pending.message.card!) : undefined}
+      key={email.id} from={email.draft.from} requestId={email.id}
       botId={pending.message.from?.botId ?? bot?.id} threadId={answerAddress?.threadId ?? pending.threadId ?? threadId}>
       {answers}
     </EmailApproval>

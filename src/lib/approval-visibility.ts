@@ -22,7 +22,13 @@ const modalOverlay = "[data-modal-overlay]";
 const drawer = '[data-sidebar-layout="drawer"], [data-drawer-scrim]';
 /** The detail sheet still answers through its row. Probe behind it so
  * opening it never transfers a waiting approval to the floating reminder. */
-const passesOver = (candidate: Element) => Boolean(candidate.closest("[data-approval-sheet]") || candidate.closest(rescue) || candidate.closest(modalOverlay) || candidate.closest(drawer));
+function approvalMenu(candidate: Element) {
+  const list = candidate.closest('[role="listbox"]');
+  return list?.id && Array.from(candidate.ownerDocument.querySelectorAll("[data-email-sender] [aria-controls]"))
+    .some(button => button.getAttribute("aria-controls") === list.id);
+}
+
+const passesOver = (candidate: Element) => Boolean(approvalMenu(candidate) || candidate.closest("[data-approval-sheet]") || candidate.closest(rescue) || candidate.closest(modalOverlay) || candidate.closest(drawer));
 
 // The overlay mounts and unmounts while the chat stays mounted, so its
 // presence is watched on its own: the cards behind it are painted but must
@@ -187,11 +193,14 @@ function onScreen(element: HTMLElement, aside = false) {
   // through. A hit at the centre alone can miss a covered answer (#10936).
   const floor = composerFloor(element) ?? Infinity;
   const inert = group.hasAttribute("inert");
+  const changing = group.querySelector<HTMLElement>("[data-email-answers][inert]");
+  if (changing) changing.removeAttribute("inert");
   if (inert) group.removeAttribute("inert");
   try {
     return Array.from(buttons).every((button) => button.getBoundingClientRect().bottom <= floor && button.contains(hit(button, aside)));
   } finally {
     if (inert) group.setAttribute("inert", "");
+    if (changing) changing.setAttribute("inert", "");
   }
 }
 
@@ -384,7 +393,7 @@ function watchLayout() {
   window.addEventListener("animationstart", moving, true);
   const mutations = new MutationObserver((entries) => {
     if (entries.some(({ target, attributeName }) =>
-      attributeName !== "inert" || !(target as Element).hasAttribute("data-approval-buttons"))) requestSample();
+      attributeName !== "inert" || !(target as Element).matches("[data-approval-buttons], [data-email-answers]"))) requestSample();
   });
   mutations.observe(document.documentElement, {
     subtree: true, childList: true, characterData: true,

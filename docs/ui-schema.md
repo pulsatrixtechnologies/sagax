@@ -100,8 +100,8 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `chat.appForm.error` | `appForm.error` | `computerScreen.state.error` | no | yes | 12, 392, 536, 40 | 28 x 28 | 1440 x 900 |
 | `chat.appForm.decline` | `appForm.decline` | `pages.decline` | no | yes | 383, 444, 83, 44 | 28 x 28 | 1440 x 900 |
 | `chat.appForm.send` | `appForm.send` | `chat.send` | no | yes | 470, 444, 78, 44 | 28 x 28 | 1440 x 900 |
-| `chat.waitingActions.sender` | `emailApproval.sender` | `rich.email.from` | no | yes | 14, 12, 280, 28 | 28 x 28 | 1440 x 900 |
-| `chat.waitingActions.answers` | `emailApproval.answers` | `approval.action.confirm` | no | yes | 14, 44, 280, 28 | 28 x 28 | 1440 x 900 |
+| `chat.waitingActions.sender` | `emailApproval.sender` | `rich.email.from` | no | no | 14, 12, 280, 28 | 28 x 28 | 1440 x 900 |
+| `chat.waitingActions.answers` | `emailApproval.answers` | `approval.action.confirm` | no | no | 14, 44, 280, 28 | 28 x 28 | 1440 x 900 |
 | `chat.composer.field` | - | `composer.placeholder.message` | yes | no | 41, 6, 301, 33 | 301 x 33 | 301 x 33 |
 | `chat.composer.send` | - | `composer.send.message` | yes | no | 683, 9, 28, 28 | 28 x 28 | 28 x 28 |
 

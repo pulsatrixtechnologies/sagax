@@ -111,6 +111,19 @@ afterEach(() => {
 });
 
 describe("an approval card under a confirm dialog", () => {
+  it("looks through the sender menu while keeping the approval in the chat", async () => {
+    cover = () => container.querySelector('[role="listbox"]');
+    mount(createElement("div", null,
+      createElement(Harness, { open: false }),
+      createElement("div", { "data-email-sender": "request" }, createElement("button", { "aria-controls": "senders" })),
+      createElement("ul", { role: "listbox", id: "senders" }),
+    ));
+    await vi.waitFor(() => {
+      expect(card()?.hasAttribute("inert")).toBe(false);
+      expect(container.querySelector("[data-approval-fallback]")).toBeNull();
+    });
+  });
+
   it("stays painted and inert under a real confirm dialog, and answers again once it closes", async () => {
     mount(createElement(Harness, { open: false }));
     await vi.waitFor(() => {

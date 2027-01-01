@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { defaultUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
+import { parseUiLayout, defaultUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { chatAccent } from "@/lib/chat-accent";
 import { chooseSkin } from "@/lib/skins";
@@ -219,7 +219,13 @@ it.each(["grok", "sagax", "claude", "dots"] as const)("leaves Escape to Settings
   } finally { window.removeEventListener("keydown", reached); act(() => root.unmount()); host.remove(); }
 });
 
-it.each(["accountEmail", "usageBreakdown", "planFigures", "emailApproval"] as const)("keeps both %s controls independently hideable", (zoneId) => {
+it("keeps email answers available even after loading a hidden answer block", () => {
+  const layout = defaultUiLayout();
+  layout.zones.emailApproval = { order: ["sender"], hidden: ["answers"] };
+  expect(parseUiLayout(JSON.stringify(layout)).zones.emailApproval.order).toContain("answers");
+});
+
+it.each(["accountEmail", "usageBreakdown"] as const)("keeps both %s controls independently hideable", (zoneId) => {
   const root = mount();
   try {
     const layout = defaultUiLayout();

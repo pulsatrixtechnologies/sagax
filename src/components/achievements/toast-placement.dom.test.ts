@@ -63,7 +63,7 @@ beforeEach(async () => {
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
   vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
   HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-    if (this.hasAttribute("data-achievement-toaster")) return rect(0, BANNER_HEIGHT);
+    if (this.hasAttribute("data-achievement-toaster")) return rect(490, BANNER_HEIGHT, 300);
     return boxes.get(this) ?? rect(0, 0, 0);
   };
   container = document.createElement("div");
@@ -214,4 +214,38 @@ it("keeps the pending question above recent pages clear", async () => {
   (await openWindow(240, 280, "false")).setAttribute("data-ask-card", "pending");
   await showBanner();
   expect(toaster().style.top).toBe("120px");
+});
+
+it("holds the whole unlock until the phone drawer closes", async () => {
+  const drawer = await openWindow(0, 844, "false");
+  drawer.setAttribute("data-sidebar", "");
+  boxes.set(drawer, rect(0, 844, window.innerWidth - 110));
+  await showBanner();
+  expect(seen()).toBe(false);
+  await wait(TOAST_SHOW_MS * 2);
+  await close(drawer);
+  expect(seen()).toBe(true);
+  expect(fanfare).toHaveBeenCalledTimes(1);
+});
+
+it("leaves the banner below a short first question", async () => {
+  (await openWindow(120, 160, "false")).setAttribute("data-ask-card", "pending");
+  await showBanner();
+  expect(toaster().style.top).toBe("");
+});
+
+it("does not follow a scrolling question while it still overlaps", async () => {
+  const question = await openWindow(350, 400, "false");
+  question.setAttribute("data-ask-card", "pending");
+  await showBanner();
+  const first = toaster().style.top;
+  expect(first).not.toBe("");
+  boxes.set(question, rect(380, 400));
+  await act(async () => { document.dispatchEvent(new Event("scroll")); });
+  expect(toaster().style.top).toBe(first);
+});
+
+it("reserves 300px for a single achievement before sizing to its words", () => {
+  const css = readFileSync(join(process.cwd(), "src/components/achievements/achievements.css"), "utf8");
+  expect(css.match(/\.achievement-toast \{[^}]+/)?.[0]).toContain("min-width: 300px");
 });

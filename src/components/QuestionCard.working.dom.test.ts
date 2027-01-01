@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BotEditorStore, type Message, type useStore } from "@/state/store";
 import { initialState, type Action, type AppState, type Bot } from "@/state/store/model";
 import { reducer } from "@/state/store/reducer";
+import { servedWaitingItems, waitingEntriesFrom } from "../../shared/waiting-items";
 import type { AskQuestion } from "../../shared/ask-question";
 import { QuestionCard } from "./QuestionCard";
 
@@ -167,10 +168,30 @@ it.each([{ answered: "skipped", skipped: true }, { answered: "answer", answeredT
   expect(activity()).toBe("working");
 });
 
-it("keeps a wait for an older question outside the loaded page", () => {
+it.each([true, false])("skips the newest question with an older open request outside the page: %s", older => {
   mount(card(plan));
   Object.assign(state.bots[0]!, { activity: "waiting-on-you", busy: true, hasMore: true,
-    waitingOn: { threadId: "t1", messageId: "older", text: "Which site?" } });
-  state = reducer(state, { type: "dismissCard", botId: "a", messageId: "m1" });
-  expect(activity()).toBe("waiting-on-you");
+    waitingOn: { threadId: "t1", messageId: "m1", text: plan.question } });
+  const items = servedWaitingItems(waitingEntriesFrom((older ? [0, 1] : [1]).map(at => {
+    const requestId = `req-${at}`;
+    const messageId = `m${at}`;
+    const question = card(at ? plan : { ...plan, question: "Which site?" });
+    return {
+      key: `t1:${requestId}`, threadId: "t1", requestId, messageId, botId: "a", botName: "Dev",
+      at, scope: "mine", kind: "question", decidable: true, bulk: "question",
+      message: { ...question, id: messageId, at, card: { ...question.card, requestId } },
+    };
+  }), 2));
+  state = reducer(state, { type: "waitingRequests", botId: "a", items });
+  state = reducer(state, { type: "cardSettled", threadId: "t1", requestId: "req-1", patch: { answered: "skipped", skipped: true } });
+  expect(activity()).toBe(older ? "waiting-on-you" : "working");
+});
+
+it("restores a resting bot when Deny is refused after restart", () => {
+  mount(card(plan));
+  Object.assign(state.bots[0]!, { activity: "waiting-on-you", busy: false });
+  const target = { threadId: "t1", requestId: "req-1", resumes: true };
+  state = reducer(state, { type: "decideRequest", ...target, behavior: "deny", settle: { answered: "deny" } });
+  state = reducer(state, { type: "decideFailed", ...target, settle: { answered: undefined } });
+  expect(state.bots[0]).toMatchObject({ activity: "waiting-on-you", busy: false });
 });

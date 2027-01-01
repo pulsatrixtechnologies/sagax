@@ -36,8 +36,11 @@ function openRequest(message: Bot["messages"][number]) {
 }
 
 function missingWait(bot: Bot, threadId?: string) {
-  return bot.hasMore && bot.waitingOn && bot.waitingOn.threadId === threadId &&
-    !bot.messages.some(message => message.id === bot.waitingOn?.messageId);
+  if (!bot.hasMore) return false;
+  // waitingOn names only the newest card, often the one just answered.
+  const loaded = new Set(bot.messages.map(message => message.id));
+  return (bot.waitingOn && bot.waitingOn.threadId === threadId && !loaded.has(bot.waitingOn.messageId)) ||
+    bot.waitingRequests?.some(item => item.threadId === threadId && item.messageId && !loaded.has(item.messageId));
 }
 
 /** The bot picked the work back up after the choice. */

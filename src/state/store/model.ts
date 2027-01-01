@@ -498,6 +498,8 @@ export interface Bot extends Pick<import("../../../shared/wire").WireBot, "resea
   waitingOnTeammates?: WireTeammateWait[];
   /** WireBot.waitingOn: the open card "Waiting for you" waits on. */
   waitingOn?: WaitingOnCard;
+  /** Addresses of live cards from the composer's unpaginated approvals list. */
+  waitingRequests?: WaitingRequest[];
   /** Bot-to-bot conversations waiting on the viewer's approval
    * (WireBot.waitingApprovals): never listed, their cards join the open
    * conversation's approval box (parallel-approvals.ts). */
@@ -1612,7 +1614,10 @@ export function replaceBotQueues(state: AppState, queues: AppState["pendingQueue
 
 export type BotAnnouncement = Omit<Bot, "messages"> & { messages?: Message[] };
 
+type WaitingRequest = Pick<import("../../../shared/waiting-item").WaitingItem, "id" | "threadId" | "messageId" | "kind">;
+
 export type Action =
+  | { type: "waitingRequests"; botId: string; items: WaitingRequest[] }
   /** A launch that waited too long for the server drops the stored drawing. */
   | { type: "provisionalExpired" }
   | {

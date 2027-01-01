@@ -93,6 +93,12 @@ export function reduceBots(state: AppState, action: Action, reduce: ReduceFn): A
         activeLeafId: message.id,
       })), threadId, message.at);
     }
+    case "waitingRequests": {
+      const waitingRequests = action.items
+        .filter(item => item.kind === "question" || item.kind === "approval")
+        .map(({ id, threadId, messageId, kind }) => ({ id, threadId, messageId, kind }));
+      return updateBot(state, action.botId, bot => ({ ...bot, waitingRequests }));
+    }
     case "choiceContinuing":
       return choiceContinuing(state, action.botId, action.threadId);
     case "dismissCard":
@@ -111,6 +117,8 @@ export function reduceBots(state: AppState, action: Action, reduce: ReduceFn): A
       const reopened = action.settle
         ? reduce(state, { type: "cardSettled", threadId: action.threadId, requestId: action.requestId, patch: action.settle })
         : state;
+      // cardSettled already restored the saved busy flag, including a resting bot.
+      if (action.settle && reopened.bots.some(bot => bot.threadId === action.threadId && bot.activity === "waiting-on-you")) return reopened;
       const owner = action.resumes ? threadOwnerId(reopened, action.threadId) : undefined;
       return owner ? choiceWaitingAgain(reopened, owner, action.threadId) : reopened;
     }

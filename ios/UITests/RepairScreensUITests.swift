@@ -95,4 +95,31 @@ final class RepairScreensUITests: XCTestCase {
             field.typeText(XCUIKeyboardKey.delete.rawValue)
         }
     }
+
+    @MainActor
+    func testMetersOnBothSides() {
+        play("meters") { app, name in
+            let elements = app.descendants(matching: .any)
+            let field = elements["meter-field"].firstMatch
+            let plan = elements["meter-usage"].firstMatch
+            let context = elements["meter-context"].firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 30))
+            func sides(_ left: XCUIElement, _ right: XCUIElement, _ state: String) {
+                XCTAssertTrue(left.waitForExistence(timeout: 10))
+                XCTAssertTrue(right.waitForExistence(timeout: 10))
+                XCTAssertLessThan(left.frame.maxX, field.frame.minX)
+                XCTAssertGreaterThan(right.frame.minX, field.frame.maxX)
+                capture(name + "-" + state)
+            }
+            sides(plan, context, "initial")
+            app.buttons["meter-swap"].tap()
+            sides(context, plan, "swapped")
+            app.buttons["meter-toggle"].tap()
+            XCTAssertTrue(plan.waitForNonExistence(timeout: 10))
+            XCTAssertTrue(context.waitForNonExistence(timeout: 10))
+            capture(name + "-hidden")
+            app.buttons["meter-toggle"].tap()
+            sides(context, plan, "restored")
+        }
+    }
 }

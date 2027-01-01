@@ -33,6 +33,8 @@ struct RepairPreview: View {
                     Text(verbatim: LiveDictation.deviceWords("Euh, bonjour le monde.", language: "fr",
                                                             settings: settings, open: false))
                 }
+            case "meters":
+                MeterPreview()
             default:
                 EmptyView()
             }
@@ -50,6 +52,59 @@ private extension RepairPreview {
          "snippet":"2*3*4 et __init__","matchStart":9,"matchLength":8,"name":"Scout","onActivePath":true}
         """#
         return try? JSONDecoder().decode(SearchHit.self, from: Data(json.utf8))
+    }
+}
+
+/// Two independent seats, with fixed readings in place of a plan request.
+private struct MeterPreview: View {
+    @State private var layout = UILayout()
+
+    private func seats(_ left: Bool) -> [String] {
+        layout.seatedItems(beforeField: left, in: .composerBar, two: true)
+    }
+
+    @ViewBuilder
+    private func rings(_ left: Bool) -> some View {
+        ForEach(seats(left), id: \.self) { id in
+            if id == "context" {
+                ContextIndicator(percent: 48).accessibilityIdentifier("meter-context")
+            } else if id == "usage" {
+                DesktopUsageCircles(week: 82, session: nil, context: nil, weekTone: Theme.warning,
+                                    sessionTone: .clear, contextTone: .clear)
+                    .padding(.horizontal, 4)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityHidden(false)
+                    .accessibilityLabel(Text("Usage pill"))
+                    .accessibilityIdentifier("meter-usage")
+            }
+        }
+    }
+
+    var body: some View {
+        let hidden = layout.hiddenSeats(.composerBar, two: true).contains("context")
+        HStack(spacing: 12) {
+            rings(true)
+            Text("Message").frame(maxWidth: .infinity).accessibilityIdentifier("meter-field")
+            rings(false)
+        }
+        .padding().background(Theme.card, in: Capsule())
+        Button {
+            for id in ["context", "usage"] { layout.move(.composerBar, id, beside: "field", two: true) }
+        } label: {
+            Image(systemName: "arrow.left.arrow.right").frame(width: 44, height: 44)
+        }
+        .disabled(hidden)
+        .accessibilityIdentifier("meter-swap")
+        Button {
+            for id in ["context", "usage"] { layout.toggle(.composerBar, id, two: true) }
+            // Showing a hidden item appends it. Place context back across the field.
+            if hidden && seats(false).contains("context") {
+                layout.move(.composerBar, "context", beside: "field", two: true)
+            }
+        } label: {
+            Image(systemName: hidden ? "eye" : "eye.slash").frame(width: 44, height: 44)
+        }
+        .accessibilityIdentifier("meter-toggle")
     }
 }
 #endif

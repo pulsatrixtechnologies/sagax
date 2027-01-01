@@ -51,7 +51,7 @@ const row = (name: string, at: number, requestId: string, card: object): InboxAp
 const command = (at: number) => row("command", at, "command", { subtitle: "git status", tool: "Bash", toolInput: JSON.stringify({ command: "git status" }) });
 const email = (name: string, at: number, requestId = name, from = TEAM) => row(name, at, requestId, {
   subtitle: `Send the email "${name}"`, tool: "send_email_draft", toolInput: JSON.stringify({ from, to: ["ada@example.test"], subject: name }),
-  emailSendRequest: { id: requestId, draftKey: name, draft: { from, to: ["ada@example.test"], cc: [], bcc: [], subject: name, body: name }, connector: { kind: "bot", id: "gmail", label: "gmail" }, by: "me", status: "pending", at },
+  emailSendRequest: { id: requestId, draftKey: name, draft: { from, to: ["ada@example.test"], cc: [], bcc: [], subject: name, body: name }, connector: { kind: "bot", id: "gmail", label: "gmail" }, by: "me", status: "pending", at, ...(requestId === name ? {} : { at: at - 1, senderRevision: 1 }) },
 });
 
 let host: HTMLDivElement;

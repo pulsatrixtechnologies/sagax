@@ -9,7 +9,7 @@ import { resolveAgentBrowserBinary } from "../../server/browser/browser-engine.t
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlOmb } from "../control-omb.ts";
 import { UI_TOOLS_DIR } from "./control-omb-ui.ts";
-import { clickAccessible } from "./ui-click.ts";
+import { clickAccessible, waitForStill } from "./ui-click.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -126,6 +126,8 @@ describe("Slack management in agent settings", () => {
     const sidebarRow = Object.entries(sidebar.refs as Record<string, { role: string; name: string }>)
       .find(([, entry]) => entry.role === "button" && entry.name.includes("Slack Juniper") && !entry.name.startsWith("Open "));
     expect(sidebarRow).toBeDefined();
+    // The new row unfolds as it arrives (SidebarRowMotion): a click is for a row at rest (#11736).
+    await waitForStill({ evaluate }, `[data-sidebar-bot-row="${second.id}"]`);
     await clickAccessible({ click, evaluate }, sidebarRow![1].name);
     await evaluate("window.slackFixture.mode = 'ready'; true");
     currentName = "Slack Juniper";

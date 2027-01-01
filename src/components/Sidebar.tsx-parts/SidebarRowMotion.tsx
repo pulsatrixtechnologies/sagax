@@ -6,7 +6,7 @@
 //
 // A class, for getSnapshotBeforeUpdate: it reads the rows as they show (mid
 // travel included) just before React changes them, and only when the order did.
-import { Component, createRef, type ReactNode } from "react";
+import { Component, createRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { EASE, MOTION_MS, prefersReducedMotion } from "@/lib/motion";
 
@@ -60,6 +60,19 @@ function pictureOf(row: HTMLElement): HTMLElement {
   return copy;
 }
 
+/** A release further than this from its press is a drag, not a click. */
+const CLICK_SLOP = 5;
+const CONTROLS = "button, a[href], [role=button]";
+
+/** Whether a node is drawn at a point, from its box alone. The browser's own
+ * hit test is no help here: Chromium keeps an element out of reach for as long
+ * as its clip-path animates, however much of it shows. */
+function drawnAt(node: Element, x: number, y: number): boolean {
+  const box = node.getBoundingClientRect();
+  const folded = Number.parseFloat(/^inset\(\S+ \S+ (\S+?)px/.exec(getComputedStyle(node).clipPath)?.[1] ?? "0") || 0;
+  return x >= box.left && x < box.right && y >= box.top && y < box.bottom - folded;
+}
+
 interface Props {
   className?: string;
   /** Every row drawn, in order. Filled by the children of the same render. */
@@ -74,6 +87,10 @@ export class SidebarRowMotion extends Component<Props> {
   private root = createRef<HTMLDivElement>();
   private ghosts = createRef<HTMLDivElement>();
   private running: Animation[] = [];
+  /** How far each row travels in the move under way. */
+  private travel = new Map<Element, number>();
+  /** What a press made during a move was meant for. */
+  private pressed: { control: Element; x: number; y: number } | null = null;
 
   override getSnapshotBeforeUpdate(previous: Props): Snapshot | null {
     const root = this.root.current;
@@ -123,6 +140,7 @@ export class SidebarRowMotion extends Component<Props> {
         this.play(node, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_MS.ui, easing: EASE.standard });
         continue;
       }
+      this.travel.set(node, Math.abs(was.top - now.top));
       const moved = was.top - now.top - section;
       if (Math.abs(moved) < 0.5 || Math.max(was.top, now.top) < -now.height || Math.min(was.top, now.top) > window.innerHeight) continue;
       this.play(node, [{ transform: `translateY(${moved}px)` }, { transform: "translateY(0px)" }], timing);
@@ -148,11 +166,42 @@ export class SidebarRowMotion extends Component<Props> {
   private stop(): void {
     for (const animation of this.running) animation.cancel();
     this.running = [];
+    this.travel.clear();
   }
+
+  /** A press during a move is for the row drawn under the pointer (#11736).
+   * Where a row crosses others, it is for the one that stays nearest its place. */
+  private onPointerDownCapture = (event: ReactPointerEvent): void => {
+    this.pressed = null;
+    const root = this.root.current;
+    if (!root || event.button !== 0 || !this.running.some(({ playState }) => playState === "running")) return;
+    const { clientX: x, clientY: y } = event;
+    const target = event.target as Element;
+    const travel = (node: Element) => this.travel.get(node) ?? 0;
+    const row = [...root.querySelectorAll(`[${ROW_MOTION_ATTR}]`)].filter((node) => drawnAt(node, x, y))
+      .sort((a, b) => travel(a) - travel(b) || Number(b.contains(target)) - Number(a.contains(target)))[0];
+    const control = row?.contains(target) ? target
+      : [...row?.querySelectorAll(CONTROLS) ?? []].filter((node) => drawnAt(node, x, y) && getComputedStyle(node).pointerEvents !== "none").at(-1);
+    if (control) this.pressed = { control, x, y };
+  };
+
+  /** The rows went on between the press and the release, so the browser gives
+   * the click to another row, or to none: hand it to what was pressed. */
+  private onClickCapture = (event: ReactMouseEvent): void => {
+    const pressed = this.pressed;
+    this.pressed = null;
+    if (!pressed?.control.isConnected || event.detail === 0) return;
+    if ((pressed.control.closest(CONTROLS) ?? pressed.control).contains(event.target as Node)) return;
+    if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > CLICK_SLOP) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const { detail, clientX, clientY, screenX, screenY, shiftKey, metaKey, ctrlKey, altKey } = event;
+    pressed.control.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, view: window, detail, clientX, clientY, screenX, screenY, shiftKey, metaKey, ctrlKey, altKey }));
+  };
 
   override render(): ReactNode {
     return (
-      <div ref={this.root} className={cn("relative", this.props.className)}>
+      <div ref={this.root} className={cn("relative", this.props.className)} onPointerDownCapture={this.onPointerDownCapture} onClickCapture={this.onClickCapture}>
         {this.props.children}
         {/* the rows on their way out: pictures only, never React's own nodes */}
         <div ref={this.ghosts} inert aria-hidden="true" data-row-motion-leaving="" className="pointer-events-none absolute inset-0 empty:hidden" />

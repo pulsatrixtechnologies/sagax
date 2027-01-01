@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { clickByAccessibleNameJs, closePluginsJs, openAccountMenu, openPanelAria, openProfileView, openProfileViewJs, openTeamMenuJs, overlaysOpenJs } from "./ui-click.ts";
+import { clickByAccessibleNameJs, closePluginsJs, openAccountMenu, openPanelAria, openProfileView, openProfileViewJs, openTeamMenuJs, overlaysOpenJs, stillJs, waitForStill } from "./ui-click.ts";
 
 describe("renderer e2e click helpers", () => {
   it("opens the account menu only when it is collapsed", async () => {
@@ -82,5 +82,28 @@ describe("former Tools pages through My profile (#6476)", () => {
     for (const smoke of ["./compose-flow.ts", "./team-computers-ui.e2e.test.ts", "./trust-controls-ui.e2e.test.ts"]) {
       expect(readFileSync(new URL(smoke, import.meta.url), "utf8")).not.toMatch(/click\(\s*["']Tools["']\s*\)/);
     }
+  });
+});
+
+describe("waiting for an element at rest (#11736)", () => {
+  const animation = (playState: string, endTime: number) => ({ playState, effect: { getComputedTiming: () => ({ endTime }) } });
+  const node = (animations: unknown[], parentElement: unknown = null) => ({ getAnimations: () => animations, parentElement });
+  const still = (element: unknown) => new Function("document", `return ${stillJs("[data-row]")}`)({ querySelector: () => element }) as boolean;
+
+  it("is not still while it or what holds it travels, nor before it is there", () => {
+    expect(still(node([animation("running", 320)]))).toBe(false);
+    expect(still(node([], node([animation("running", 320)])))).toBe(false);
+    expect(still(null)).toBe(false);
+  });
+
+  it("is still once the travel ended, whatever loops for ever around it", () => {
+    expect(still(node([animation("finished", 320)], node([animation("running", Infinity)])))).toBe(true);
+  });
+
+  it("asks until it is still, and gives up with the element's name", async () => {
+    const evaluate = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    await waitForStill({ evaluate }, "[data-row]");
+    expect(evaluate).toHaveBeenCalledTimes(2);
+    await expect(waitForStill({ evaluate: async () => false }, "[data-row]", 60)).rejects.toThrow("[data-row] was not still within 60ms");
   });
 });

@@ -23162,7 +23162,7 @@ const connectorRegistry = new ConnectorRegistry({
   ],
 });
 /** Each host runs an approved call with the person's own sign-in (#3348).
- * iCloud grants are bound to the owner's direct turn. */
+ * iCloud reads only the calendars that person selected. */
 const connectorHub = createConnectorHub([
   icloudHost(personConnections, person => readerTimeZone(person)),
   ...(testConnectorHost ? [testConnectorHost.host] : []),

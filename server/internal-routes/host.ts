@@ -64,8 +64,7 @@ import { createCredentialVaultInternalRoutes } from "../routes/credential-vault-
 import { createEventSubscriptionsInternalRoutes } from "../routes/event-subscriptions-internal.ts";
 import { createHostComputerInternalRoutes } from "../routes/host-computers.ts";
 import { createAgentSessionRoutes } from "../routes/internal-agent-sessions.ts";
-import { createInternalBotChatRoutes } from "../routes/internal-bot-chat.ts";
-import { connectorAccountsForTurn } from "./connector-accounts.ts";
+import { createInternalBotChatRoutes } from "../routes/internal-bot-chat.ts"; import { connectorAccountsForTurn } from "./connector-accounts.ts";
 import { createCallConnectorInternalRoute, createConnectorsInternalRoutes } from "../routes/internal-connectors.ts";
 import { copyProgressPatch } from "../routes/internal-environments-shared-computers.ts";
 import { createInternalEnvironmentsRoutes } from "../routes/internal-environments.ts";

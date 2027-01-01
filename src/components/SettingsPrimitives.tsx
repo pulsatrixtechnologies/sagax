@@ -580,7 +580,10 @@ export function PillSelect<T extends string>({
   triggerClass,
   leading,
   triggerProps,
+  wrapLabel,
 }: {
+  /** Addresses with a shared prefix need the complete label to distinguish them. */
+  wrapLabel?: boolean;
   triggerProps?: Pick<ComponentProps<"button">, "id" | "autoFocus"> & { "data-quiet-field"?: "" };
   /** An icon at the start of the closed control. */
   leading?: React.ReactNode;
@@ -674,10 +677,10 @@ export function PillSelect<T extends string>({
         }}
         data-pill-select=""
         data-pill-mixed={mixed || value === undefined ? "" : undefined}
-        className={triggerClass ?? (fill ? TABLE_CELL_CONTROL : cn("inline-flex h-7 min-w-0 max-w-[min(240px,100%)] items-center gap-1 text-[13px] leading-[18px] text-ink transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:cursor-not-allowed disabled:opacity-50 aria-expanded:bg-hover motion-reduce:transition-none", plain ? "rounded-full px-2.5" : "rounded-lg border border-border px-2", bordered && "h-6 border border-[var(--bot-panel-pill-border)] px-2", active && "bg-raised"))}
+        className={triggerClass ?? (fill ? TABLE_CELL_CONTROL : cn("inline-flex h-7 min-w-0 max-w-[min(240px,100%)] items-center gap-1 text-[13px] leading-[18px] text-ink transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:cursor-not-allowed disabled:opacity-50 aria-expanded:bg-hover motion-reduce:transition-none", plain ? "rounded-full px-2.5" : "rounded-lg border border-border px-2", bordered && "h-6 border border-[var(--bot-panel-pill-border)] px-2", active && "bg-raised", wrapLabel && "h-auto min-h-7 text-start"))}
       >
         {leading}
-        <span data-quiet-field-value={quiet} className={cn("min-w-0 truncate", fill && "flex-1 text-left", (mixed || value === undefined) && "text-ink-secondary")}>{current?.color && <span aria-hidden="true" className="mr-1.5 inline-block size-2 rounded-full align-middle" style={{ background: current.color }} />}{shown}</span>
+        <span data-quiet-field-value={quiet} className={cn("min-w-0", wrapLabel ? "whitespace-normal break-all" : "truncate", fill && "flex-1 text-left", (mixed || value === undefined) && "text-ink-secondary")}>{current?.color && <span aria-hidden="true" className="mr-1.5 inline-block size-2 rounded-full align-middle" style={{ background: current.color }} />}{shown}</span>
         {current?.triggerSuffix && <span className="shrink-0 text-ink-secondary">{current.triggerSuffix}</span>}
         {current?.count !== undefined && <span className="shrink-0 tabular-nums text-ink-tertiary">{current.count}</span>}
         <ChevronDown size={13} aria-hidden="true" data-quiet-field-chevron={quiet} className="shrink-0 text-ink-secondary" />
@@ -762,7 +765,7 @@ export function PillSelect<T extends string>({
                 ) : (
                   <span className="flex min-w-0 flex-1 items-center gap-2">
                     {option.color && <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: option.color }} />}
-                    <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                    <span className={cn("min-w-0 flex-1", wrapLabel ? "whitespace-normal break-all" : "truncate")}>{option.label}</span>
                     {option.count !== undefined && <span className="tabular-nums text-ink-tertiary">{option.count}</span>}
                   </span>
                 )}

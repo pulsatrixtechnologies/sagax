@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
+import { useUiLayout } from "@/lib/ui-layout/preference";
+import { useUiCustomize } from "./ui-customize/UiCustomizeMode";
 import { api } from "@/state/store";
 import { emailSendErrorText } from "./EmailCard";
 import { PillSelect } from "./SettingsPrimitives";
@@ -33,6 +35,9 @@ export function EmailApproval({ from, threadId, requestId, botId, details, child
   details?: ToolApprovalView;
   children: ReactNode;
 }) {
+  const saved = useUiLayout();
+  const { active: customizing, draft } = useUiCustomize();
+  const hidden = (customizing ? draft : saved).zones.emailApproval.hidden.includes("sender");
   const path = `/api/threads/${encodeURIComponent(threadId)}/email-drafts`;
   const [addresses, setAddresses] = useState<string[]>([]);
   const { busy: changing, revision } = useEmailSenderState(requestId);
@@ -40,6 +45,7 @@ export function EmailApproval({ from, threadId, requestId, botId, details, child
   useEffect(restoreSenderFocus, [addresses, changing]);
   const [error, setError] = useState("");
   useEffect(() => {
+    if (hidden) return;
     let active = true;
     void api<{ addresses: string[] }>(path, {
       method: "POST", body: JSON.stringify({ action: "senderOptions", requestId, botId }),
@@ -49,7 +55,7 @@ export function EmailApproval({ from, threadId, requestId, botId, details, child
       if (active) setError(emailSendErrorText(failure));
     });
     return () => { active = false; };
-  }, [path, requestId, botId, revision]);
+  }, [path, requestId, botId, revision, hidden]);
 
   const change = async (next: string) => {
     if (next === from || !beginSenderChange(requestId)) return;
@@ -72,8 +78,8 @@ export function EmailApproval({ from, threadId, requestId, botId, details, child
   const label = t("rich.email.from");
   const control = (
     <div ref={field} data-email-sender={requestId} className="min-w-0 text-[13px]">
-      {addresses.some(address => address !== from) ? (
-        <PillSelect value={from} ariaLabel={label} disabled={changing}
+      {!hidden && addresses.some(address => address !== from) ? (
+        <PillSelect wrapLabel value={from} ariaLabel={label} disabled={changing}
           options={addresses.map(address => ({ value: address, label: address }))}
           onChange={next => void change(next)} />
       ) : <span className="min-w-0 break-all text-ink">{from}</span>}
@@ -89,7 +95,10 @@ export function EmailApproval({ from, threadId, requestId, botId, details, child
       <span>{label}</span>{control}
     </div>
   );
-  return <SettingsChoiceBlocks zoneId="emailApproval" items={{
-    sender, answers: <div data-email-answers="" inert={changing} aria-busy={changing}>{children}</div>,
-  }} />;
+  // Hiding the picker still leaves the draft details and plain From visible.
+  const answers = <div data-email-answers="" inert={changing} aria-busy={changing}>{children}</div>;
+  return <>
+    {hidden && sender}
+    <SettingsChoiceBlocks zoneId="emailApproval" items={{ sender, answers }} />
+  </>;
 }

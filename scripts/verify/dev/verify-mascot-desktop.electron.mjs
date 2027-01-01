@@ -93,7 +93,7 @@ async function waitFor(win, code, ms = 15000) {
 const boxes = (win) => js(win, `(() => {
   const r = (q) => { const b = document.querySelector(q)?.getBoundingClientRect(); return b && b.width ? { x: b.left, y: b.top, width: b.width, height: b.height } : null; };
   const stage = document.querySelector(".fb-stage")?.getBoundingClientRect();
-  const body = document.querySelector(".fb-body");
+  const body = document.querySelector(".fb-grow"); // the holder that carries left/top/width/height; its hover scale does not touch them
   const root = document.querySelector(".fb-root");
   return {
     body: stage && body ? { x: stage.left + parseFloat(body.style.left), y: stage.top + parseFloat(body.style.top), width: parseFloat(body.style.width), height: parseFloat(body.style.height) } : null,

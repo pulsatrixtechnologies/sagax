@@ -21,6 +21,11 @@
   color: #fff;
 }
 
+/* Let the bubble give its actions room even outside the transcript viewport. */
+[data-chat-bubble]:has(.vpc-card) {
+  min-width: 0;
+}
+
 .vpc-stage {
   container-type: size;
   position: relative;

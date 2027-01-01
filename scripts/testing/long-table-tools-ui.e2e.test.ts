@@ -162,6 +162,20 @@ suite("a long message table keeps its rows clear of the tools held open", () => 
     }
   };
 
+  it("draws keyboard focus inside the whole table frame", async () => {
+    await table().waitFor({ timeout: 30_000 });
+    const box = table().locator("[data-table-scroll]");
+    await box.locator("th button").first().focus();
+    await page.keyboard.press("Shift+Tab");
+    expect(await box.evaluate(node => node.matches(":focus-visible"))).toBe(true);
+    expect(await box.evaluate(node => getComputedStyle(node).outlineStyle)).toBe("none");
+    expect(await table().evaluate(node => {
+      const ring = getComputedStyle(node);
+      return ring.outlineStyle === "solid" && parseFloat(ring.outlineWidth) > 0
+        && parseFloat(ring.outlineOffset) <= -parseFloat(ring.outlineWidth);
+    })).toBe(true);
+  }, 60_000);
+
   it("keeps links clear of sticky titles with tools closed (#11269)", async () => {
     await table().waitFor({ timeout: 30_000 });
     const box = table().locator("[data-table-scroll]");

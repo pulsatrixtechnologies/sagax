@@ -13,6 +13,7 @@ import type { Crumb } from "../Breadcrumb";
 import { OutsideImage } from "../OutsideImage";
 import { WhopIcon } from "../WhopIcon";
 import { builtinGlyph } from "@/lib/builtin-icons";
+import { usePluginsAsPage } from "./plugins-page";
 import { SETTINGS_CARD_SURFACE } from "../SettingsPrimitives";
 
 /** A connectable app's catalog card, as the Connect apps views read it. */
@@ -177,11 +178,12 @@ export function PluginPageHeader({ title, trail, onBack, named = false, stuckTit
    * centred over a hairline. */
   stuckTitle?: string | null;
 }) {
+  const drawerInset = usePluginsAsPage() && "max-drawer:pl-13";
   const crumbs = trail ?? [{ label: t("connectApps.title"), onSelect: onBack }];
   const from = crumbs[crumbs.length - 1]?.label;
   if (stuckTitle !== undefined) {
     return (
-      <div className={cn("relative flex h-[52px] shrink-0 items-center border-b px-3 pr-14 transition-colors motion-reduce:transition-none", stuckTitle ? "border-hairline-weak" : "border-transparent")} data-plugins-page-bar data-breadcrumb="" data-plugins-page-stuck={stuckTitle ? "" : undefined}>
+      <div className={cn("relative flex h-[52px] shrink-0 items-center border-b px-3 pr-14 transition-colors motion-reduce:transition-none", drawerInset, stuckTitle ? "border-hairline-weak" : "border-transparent")} data-plugins-page-bar data-breadcrumb="" data-plugins-page-stuck={stuckTitle ? "" : undefined}>
         <button
           type="button"
           onClick={onBack}
@@ -201,13 +203,13 @@ export function PluginPageHeader({ title, trail, onBack, named = false, stuckTit
     // The row's centre line is the window close button's (CATEGORY_MODAL.close: top 10px, 32px tall, centre 26px):
     // a named bar sits its 32px link 10px down (pt-2.5), a titled bar is 52px tall and centres. A named bar's
     // link glyph starts on the page's own left edge (px-4, sm:px-[34px], as the header below); the hover pill leans left of it.
-    <div className={cn("relative flex shrink-0 pr-14", named ? "items-start px-4 pb-1 pt-2.5 sm:px-[34px]" : "h-[52px] items-center px-3")} data-plugins-page-bar data-breadcrumb="">
+    <div className={cn("relative flex shrink-0 pr-14", named ? "items-start px-4 pb-1 pt-2.5 sm:px-[34px]" : "h-[52px] items-center px-3", drawerInset)} data-plugins-page-bar data-breadcrumb="">
       <button
         type="button"
         onClick={onBack}
         aria-label={from ? t("connectApps.backTo", { name: from }) : t("breadcrumb.back")}
         title={crumbs.map((crumb) => crumb.label).join(" / ")}
-        className={cn("flex h-8 shrink-0 items-center gap-1 rounded-full text-ink hover:bg-hover", named && from ? "-ml-3.5 min-w-0 max-w-[60%] pl-1.5 pr-3 text-[13px] leading-5" : "w-8 justify-center")}
+        className={cn("flex h-8 shrink-0 items-center gap-1 rounded-full text-ink hover:bg-hover", named && from ? "-ml-3.5 min-w-0 max-w-[60%] pl-1.5 pr-3 text-[13px] leading-5" : "w-8 justify-center", drawerInset && named && "max-drawer:ml-0")}
         data-breadcrumb-back=""
         data-plugins-back=""
       >

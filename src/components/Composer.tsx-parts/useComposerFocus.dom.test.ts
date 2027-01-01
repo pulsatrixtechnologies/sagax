@@ -72,6 +72,15 @@ describe("automatic composer focus", () => {
     }
   });
 
+  it("keeps the first Tab destination when focus returns through browser chrome", () => {
+    const input = mount();
+    input.blur();
+    window.dispatchEvent(new Event("focus"));
+    opener.focus();
+    paint();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it.each(["focus", DESKTOP_WINDOW_FOCUS_EVENT])("handles window event %s", (event) => {
     const input = mount("group:demo:one", false);
     expect(document.activeElement).not.toBe(input);

@@ -7,7 +7,10 @@ import { splitThreadLinkMarkdown } from "./thread-refs";
 export interface PasteLinkEdit { from: number; to: number; insert: string }
 
 const SITE = String.raw`(?:[\p{L}\d_-]{1,63}\.){1,8}\p{L}{2,63}(?![\p{L}\d-])`;
-const HOST = String.raw`${SITE}|\[[a-f\d.]*:[a-f\d.:]+\]|\b(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|[a-z_][a-z\d_-]{0,62}(?=:(?:\d{4,5}|80|443)\b|:\d{2,5}[/?#]))\b`;
+// A path disambiguates a short host. Without one, require a multi-character
+// name and a common development port: a word and a number can be prose.
+const NAMED = String.raw`[a-z_][a-z\d_-]{0,62}(?=:\d{2,5}[/?#])|[a-z_][a-z\d_-]{1,62}(?=:(?:3000|5173|8000|8080|8443)\b)`;
+const HOST = String.raw`${SITE}|\[(?=[a-f\d:]*::|(?:[a-f\d]{1,4}:){6})[a-f\d.]*:[a-f\d.:]+\]|\b(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|${NAMED})\b`;
 /** An address in typed text: with a scheme, with www., an email, or a site,
  * localhost or an IP address, with or without a port and a path. */
 const TYPED_ADDRESS = new RegExp(
@@ -67,7 +70,10 @@ export function pasteLinkEdit(text: string, start: number, end: number, pasted: 
     if (span.link?.image) return null;
     if (span.link) return relink(from, from + span.link.label.length + 2, to);
     if (span.code) {
-      if (start > from || end < to) return null;
+      // A lone tick inside the new label is literal. A tick before the
+      // selection or a partial selection of paired code still guards it.
+      const lone = span.raw.startsWith("`") && !span.raw.includes("`", 1);
+      if (start > from || (end < to && !lone)) return null;
       continue;
     }
     for (const address of span.raw.matchAll(TYPED_ADDRESS)) {

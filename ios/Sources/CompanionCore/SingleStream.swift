@@ -14,6 +14,11 @@
 import Foundation
 
 public enum SingleStream {
+
+    /// A live topic has a dated heading only after earlier topics are drawn.
+    public static func showsLiveDivider(readBack: Bool, earlierShown: Int, earlierAvailable: Bool, hasLiveTopic: Bool) -> Bool {
+        readBack && earlierShown > 0 && earlierAvailable && hasLiveTopic
+    }
     /// Whether a thread is a segment of its bot's stream (`isStreamSegment`):
     /// never a routine run, a results thread, a hidden AI-client
     /// conversation, a confidential thread, a bot-opened thread, a parallel

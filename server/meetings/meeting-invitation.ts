@@ -53,10 +53,10 @@ const graphPage = z.object({
     onlineMeeting: z.object({ joinUrl: z.string().nullish() }).nullish(),
     onlineMeetingUrl: z.string().nullish(),
     location: graphLocation.nullish(),
-    locations: z.array(graphLocation).optional(),
-    subject: z.string().optional(),
-    isOnlineMeeting: z.boolean().optional(),
-    hasAttachments: z.boolean().optional(),
+    locations: z.array(graphLocation).nullish(),
+    subject: z.string().nullish(),
+    isOnlineMeeting: z.boolean().nullish(),
+    hasAttachments: z.boolean().nullish(),
     organizer: recipient.nullish(),
     attendees: z.array(recipient).nullish(),
   })),
@@ -89,7 +89,11 @@ async function graphInvitations(deps: CalendarDeps, graph: TriggerGraphConfig, o
         && event.hasAttachments === false && event.isOnlineMeeting === false && !event.onlineMeeting && !event.onlineMeetingUrl) {
         // Only plain, fully read text can rule out a link. Markup, encoded
         // characters and relative URLs can conceal one.
-        const text = event.body.content.replace(/<\/?(?:html|body|p|div|span|br)\s*\/?>/gi, "");
+        // Keep HTML so a link behind ordinary text remains visible. Only
+        // ignore a head containing a charset declaration, never a redirect.
+        const text = event.body.content
+          .replace(/<head>\s*<meta\s+(?:charset=(?:utf-8|"utf-8"|'utf-8')|http-equiv="content-type"\s+content="text\/html;\s*charset=utf-8")\s*\/?>\s*<\/head>/gi, "")
+          .replace(/<\/?(?:html|body|p|div|span|br)\s*\/?>/gi, "");
         const fields = [event.subject, text, ...[event.location, ...event.locations]
           .flatMap(place => [place?.displayName, place?.locationUri])];
         if (!fields.some(field => field && /[<>&]|\/\//.test(field)) && linkIn(occurrence.meeting, fields) === "none") return [];

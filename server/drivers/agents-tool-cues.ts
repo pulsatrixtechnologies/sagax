@@ -12,7 +12,7 @@ const HEADING = "\nWhat a name is for:";
 const PURPOSE: Readonly<Record<string, string>> = {
   show_widget: "a chart in the chat, or a choice card",
   ask_choice: "a choice card",
-  propose_page: "a page",
+  propose_page: "a page, dashboard or view inside Sagax, never an HTML file served from a computer",
   show_html: "a live page to look at in the chat",
   attach_file: "a file to hand over",
 };

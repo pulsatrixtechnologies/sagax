@@ -80,6 +80,21 @@ describe("sagax_help", () => {
     expect(answer.text.length).toBeLessThan(4000);
   });
 
+  // #11717: asked for a view of their sessions, the help led to no page
+  it.each([
+    "a page to watch my coding sessions",
+    "dashboard to monitor the terminals of several CLI agents",
+    "Fais-moi un tableau de bord pour voir mes consoles",
+  ])("leads to the pages guide: « %s »", (question) => {
+    expect(searchKnowledge(index, question, 4).map((match) => match.section.id)).toContain("guide:pages");
+  });
+
+  it("says where a page's source can run (#11717)", () => {
+    const guide = index.base.sections.find((section) => section.id === "guide:pages");
+    expect(guide?.text).toContain("only on the bot's Local VM");
+    expect(guide?.text).toContain("never an HTML file served or exposed from a computer");
+  });
+
   it("gives a guide that matches best whole, with its steps (#2734)", () => {
     const answer = helpAnswer(index, "install sagax remote access unattended on my Linux server", { organization: false });
     expect(answer.ids).toEqual(["guide:remote-access-unattended"]);

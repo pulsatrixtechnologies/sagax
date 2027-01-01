@@ -78,8 +78,13 @@ export class SidebarRowMotion extends Component<Props> {
   override getSnapshotBeforeUpdate(previous: Props): Snapshot | null {
     const root = this.root.current;
     const { order, scene } = this.props;
+    if (previous.scene !== scene) {
+      this.stop();
+      this.clearPictures();
+      return null;
+    }
     if (!root || order.length === previous.order.length && order.every((id, index) => id === previous.order[index])) return null;
-    const travels = previous.scene === scene && typeof root.animate === "function" && !prefersReducedMotion() && listTravels(previous.order, order);
+    const travels = typeof root.animate === "function" && !prefersReducedMotion() && listTravels(previous.order, order);
     if (!travels) {
       this.stop();
       return null;
@@ -135,13 +140,29 @@ export class SidebarRowMotion extends Component<Props> {
       Object.assign(copy.style, { position: "absolute", top: `${top}px`, left: `${left}px`, width: `${width}px`, height: `${height}px`, margin: "0" });
       this.ghosts.current?.append(copy);
       const fold = copy.animate([{ clipPath: "inset(0 0 0px 0)", opacity: 1 }, { clipPath: `inset(0 0 ${height}px 0)`, opacity: 0 }], timing);
-      const gone = () => copy.remove();
+      document.addEventListener("input", this.onSearch, true);
+      const gone = () => {
+        copy.remove();
+        if (!this.ghosts.current?.childElementCount) document.removeEventListener("input", this.onSearch, true);
+      };
       fold.onfinish = gone;
       fold.oncancel = gone;
     }
   }
 
+  // Search lives in the command palette. Typing there need not change
+  // the sidebar's order or cause a render before the fold finishes.
+  private onSearch = (event: Event): void => {
+    if (event.target instanceof HTMLInputElement && event.target.closest("[data-command-palette]")) this.clearPictures();
+  };
+
+  private clearPictures(): void {
+    document.removeEventListener("input", this.onSearch, true);
+    this.ghosts.current?.replaceChildren();
+  }
+
   override componentWillUnmount(): void {
+    this.clearPictures();
     this.stop();
   }
 

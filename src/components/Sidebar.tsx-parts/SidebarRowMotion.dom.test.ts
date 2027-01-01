@@ -88,6 +88,29 @@ describe("SidebarRowMotion (#11695)", () => {
     expect(leaving().childElementCount).toBe(0);
   });
 
+  it("drops a leaving picture on the first palette input even with unchanged row order", async () => {
+    await draw(["a", "b"]);
+    await draw(["a"]);
+    const palette = document.body.appendChild(document.createElement("div"));
+    const input = palette.appendChild(document.createElement("input"));
+    try {
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(leaving().childElementCount).toBe(1);
+      palette.dataset.commandPalette = "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(leaving().childElementCount).toBe(0);
+    } finally {
+      palette.remove();
+    }
+  });
+
+  it("clears the picture when the scene changes without reordering", async () => {
+    await draw(["a", "b"]);
+    await draw(["a"]);
+    await draw(["a"], "search");
+    expect(leaving().childElementCount).toBe(0);
+  });
+
   it("draws in place a search or a folded section, and everything under reduced motion", async () => {
     await draw(["a", "b"]);
     await draw(["b"], "search");

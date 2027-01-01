@@ -22719,7 +22719,12 @@
       "pageSync.openProposal": "7376180daa2e7627041fa4e685a86f936bd9bdb5821f91ce3f46b12c0cc01beb",
       "approval.bannerDenyFailed": "90fe1cdc118fa71500f1b8a071ab93a62b2f1d012024041dca5e1ba1285b7f67",
       "chat.turnCause.retiredFreeModel": "8db41ba9b456dce06f281e20ca4a0f001c4904c481acb88ee6a9309d38050d38",
-      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a"
+      "usage.limits.credits": "418b97b6778f5a5328f7a6f5f712c7fe2a90140e752de62550dbb3aebac4c34a",
+      "engineSetup.minimax.connectedAccount": "65c88e8970570af1bfa550a0b974a49ae6b54ec9e8a11157c0ba15c3b39afa99",
+      "engineSetup.minimax.description": "691063b47b526a28397d43a321ce8dd051fba2732253f47775e91fdf56ce15c3",
+      "engineSetup.minimax.start": "a043764ec4b5ccf1a60557d210cc6da8086b8d284ac75a4b9fb6cc3c63195ebf",
+      "engineSetup.minimax.addAccount": "5c3309e6adc17b07b1dc773bf5163dee90cf9ea4323ec9e6ee34d228d0150dba",
+      "engineSetup.minimax.addAccountHint": "2cfc5c0037d92b08ccd26907cf1d537233e3226ab245f98e623d625ac71f186b"
     },
     "hi": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",

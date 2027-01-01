@@ -59,6 +59,8 @@ export interface DeviceSignIn {
   status?: { args: readonly string[]; read(code: number | null, output: string): DeviceSignInState };
   /** Without a status command: whether the sign-in a turn uses is now there. */
   signedIn?(env: Env): boolean;
+  /** A completed device challenge may expire before our local deadline. */
+  expired?(env: Env): boolean;
   /** The sign-out probe when a plain boolean is not enough: a credential
    * folder that cannot be read is `unknown`, and sign-out refuses instead of
    * reporting a removal that never happened. */
@@ -161,6 +163,10 @@ export class DeviceAuthController {
       flow.expiryTimer.unref();
       this.flow = flow;
       const login = () => this.run(flow, [...this.spec.loginArgs], env, home, (loginCode, loginOutput) => {
+        if (flow.ready && this.spec.expired?.(env)) {
+          this.finish(flow, "expired", `The ${account} sign-in code expired. Start sign-in again.`);
+          return;
+        }
         if (loginCode !== 0 || !flow.ready) {
           this.finish(flow, "failed", this.spec.failure(loginOutput));
           return;

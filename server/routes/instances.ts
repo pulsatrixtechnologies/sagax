@@ -13,6 +13,7 @@
 //
 // Hosted workspaces refuse non-GET under /api/instances/. Company.* accounts
 // are read-only here. /api/cli-candidates and /api/cli-test stay elsewhere.
+import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 
@@ -490,7 +491,8 @@ export function createInstancesRoutes(deps: InstancesRouteDeps): RouteHandler {
       } finally { deps.setProviderConfigBusy(false); }
     }
 
-    if (method === "POST" && path === "/api/instances/chatgpt-accounts") {
+    const miniMaxAccount = path === "/api/instances/minimax-accounts";
+    if (method === "POST" && (miniMaxAccount || path === "/api/instances/chatgpt-accounts")) {
       if (!isJsonContentType(req)) return json(res, 415, { error: "content-type must be application/json" });
       const parsed = createClaudeAccountSchema.pick({ displayName: true }).safeParse(await readBody(req, 8192));
       if (!parsed.success) return json(res, 400, { error: "Enter an account name (up to 80 characters)." });
@@ -498,6 +500,18 @@ export function createInstancesRoutes(deps: InstancesRouteDeps): RouteHandler {
       deps.setProviderConfigBusy(true);
       try {
         const instances = persistableInstanceConfigs(deps.cfg);
+        if (miniMaxAccount) {
+          const instanceId = `minimaxCode-${randomUUID()}`;
+          const source = instances.minimaxCode;
+          const cli = source?.driver === "minimaxCodeAgent" ? (source.config as { cli?: unknown } | undefined)?.cli : undefined;
+          instances[instanceId] = {
+            driver: "minimaxCodeAgent", displayName: parsed.data.displayName, ...addedBy(deps, auth),
+            environment: { MINIMAX_DATA_DIR: join(deps.dataDir, "providers", instanceId) },
+            config: typeof cli === "string" && cli ? { cli } : {},
+          };
+          await deps.persistProviderInstance(instanceId, instances);
+          return json(res, 201, { instanceId, instances: await deps.instancesForViewer(viewerOf(auth)) });
+        }
         const instanceId = `chatgpt-${randomUUID()}`;
         // Reuse the selected executable, never another account's environment.
         const cli = (instances.chatgpt?.config as { cli?: unknown } | undefined)?.cli

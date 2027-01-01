@@ -1908,3 +1908,20 @@ describe("Context size on a provider's page (#4417)", () => {
     expect(host.querySelector("[data-provider-context-size]")).toBeNull();
   });
 });
+
+it("offers a separate MiniMax account and reflects only its own connected state", async () => {
+  const account = (id: string, authenticated: boolean) => instance(id, "minimaxCodeAgent", id, {
+    access: "subscription", authentication: { method: "device-code", signOut: false },
+    snapshot: { state: "available", authenticated },
+  });
+  fixture.instances = [account("personal", true), account("studio", false)];
+  await page("minimaxcode");
+  const line = (id: string) => host.querySelector('[data-provider-line="account:' + id + '"]');
+  expect(line("personal")?.textContent).toContain("Connected");
+  expect(line("studio")?.textContent).not.toContain("Connected");
+  expect(host.querySelector("[data-provider-add-account]")?.textContent).toContain("Add MiniMax account");
+  fixture.instances = [account("personal", false), account("studio", true)];
+  await page("minimaxcode");
+  expect(line("studio")?.textContent).toContain("Connected");
+  expect(line("personal")?.textContent).not.toContain("Connected");
+});

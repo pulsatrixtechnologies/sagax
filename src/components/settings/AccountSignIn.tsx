@@ -94,10 +94,15 @@ export function signInLink(way: Pick<SignInWay, "vendor" | "base">, auth: Pick<D
     case "claude": return claudeSignInLink(auth.authorizationUrl);
     case "chatgpt": return chatgptPlanLink(auth.authorizationUrl);
     case "cursor": return cursorSignInLink(auth.authorizationUrl);
+    case "minimax": return deviceSignInLink("minimax", auth.authorizationUrl, auth.userCode);
     case "other": return personal ? httpsPage(auth.authorizationUrl) : null;
     default: return deviceSignInLink(way.vendor, auth.authorizationUrl, auth.userCode) ?? (personal ? httpsPage(auth.authorizationUrl) : null);
   }
 }
+
+// Settings can unmount while the person finishes in a browser. Keep only
+// the flow identifier in memory. The server checks the owner on every poll.
+const pendingMiniMax = new Map<string, string>();
 
 type Busy = "start" | "finish" | "cancel" | null;
 
@@ -144,26 +149,41 @@ export function useAccountSignIn(
     await done.current();
   };
 
+  const account = way?.vendor === "minimax" ? way.base : null;
+  useEffect(() => {
+    const flowId = account && pendingMiniMax.get(account);
+    if (account) setAuth(flowId ? { phase: "waiting", flowId, authorizationUrl: null, expiresAt: null } : null);
+  }, [account]);
+
   const waiting = auth?.phase === "waiting" && Boolean(auth.flowId);
   useEffect(() => {
     if (!way || !waiting || !auth) return;
     const controller = new AbortController();
     const remaining = auth.expiresAt ? Date.parse(auth.expiresAt) - Date.now() : Number.NaN;
     const expiry = Number.isFinite(remaining)
-      ? window.setTimeout(() => { controller.abort(); setAuth(ended("expired")); }, Math.max(0, remaining))
+      ? window.setTimeout(() => {
+        controller.abort();
+        if (account) pendingMiniMax.delete(account);
+        setAuth(ended("expired"));
+      }, Math.max(0, remaining))
       : null;
     // a pasted code finishes it; the other kinds end on the vendor's page
     const poll = way.kind === "paste" || busy ? null : window.setTimeout(() => {
       void api(path("status", `flowId=${encodeURIComponent(auth.flowId!)}`), { signal: controller.signal })
         .then(async ({ auth: next }: { auth: DeviceSignInStatus }) => {
           if (controller.signal.aborted) return;
+          if (account && next.phase !== "waiting") pendingMiniMax.delete(account);
           if (next.phase === "succeeded") { await succeed(); return; }
           if (next.phase === "cancelled") { setAuth(null); return; }
           setAuth(next.phase === "waiting" ? { ...auth, ...next } : next);
         })
         .catch((cause: unknown) => {
           if (controller.signal.aborted) return;
-          if (deviceFlowUnavailable(cause)) { setAuth(ended("failed", t("providers.signIn.ended"))); return; }
+          if (deviceFlowUnavailable(cause)) {
+            if (account) pendingMiniMax.delete(account);
+            setAuth(ended("failed", t("providers.signIn.ended")));
+            return;
+          }
           // a passing network failure: ask again, never start another sign-in
           setAuth({ ...auth });
         });
@@ -173,7 +193,7 @@ export function useAccountSignIn(
       if (poll !== null) window.clearTimeout(poll);
       controller.abort();
     };
-  }, [auth, busy, waiting]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [auth, busy, waiting, account]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = async () => {
     if (!way || busy) return;
@@ -183,6 +203,7 @@ export function useAccountSignIn(
     try {
       const { auth: next }: { auth: DeviceSignInStatus } = await api(path("start"), { method: "POST", body: "{}" });
       if (next.phase === "succeeded") { await succeed(); return; }
+      if (account && next.phase === "waiting" && next.flowId) pendingMiniMax.set(account, next.flowId);
       setAuth(next);
       // a browser sign-in has nothing to enter here: its page opens at once
       const link = way.kind === "page" && next.phase === "waiting" ? signInLink(way, next) : null;
@@ -224,6 +245,7 @@ export function useAccountSignIn(
   const cancel = async () => {
     const flowId = auth?.flowId;
     if (!way || busy) return;
+    if (account) pendingMiniMax.delete(account);
     setBusy("cancel");
     try {
       if (flowId) await api(path("cancel"), { method: "POST", body: JSON.stringify({ flowId }) });
@@ -305,9 +327,10 @@ export function SignInSteps({ flow, way, rowId, inset = true }: {
     return <p data-sign-in-outcome={rowId} role="status" className={cn(pad, inset && "pb-2.5", "text-[12px] leading-4")}><StatusText tone="warning">{flow.outcome}</StatusText></p>;
   }
   if (!auth || auth.phase !== "waiting") return null;
+  if (way.vendor === "minimax" && !auth.authorizationUrl && !auth.expiresAt) return null;
   const link = signInLink(way, auth);
   // a code is shown only in its vendor's own shape, never raw output
-  const known = way.vendor === "codex" || way.vendor === "grok" || way.vendor === "kimi";
+  const known = way.vendor === "codex" || way.vendor === "grok" || way.vendor === "kimi" || way.vendor === "minimax";
   const deviceCode = way.kind === "device" && auth.userCode && (!known || isDeviceSignInCode(way.vendor as DeviceSignInProvider, auth.userCode)) ? auth.userCode : null;
   // a code from the vendor's page comes back here (Claude; a person's sign-in that names no code to enter)
   const paste = way.kind === "paste" || (way.kind === "device" && !auth.userCode);

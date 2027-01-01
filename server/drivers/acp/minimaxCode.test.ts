@@ -24,6 +24,9 @@ it("starts minimaxCode in ACP mode and confirms the requested permissions", asyn
   });
   const recorder = recordEvents(instance.adapter);
   try {
+    expect(typeof instance.startAuthentication).toBe("function");
+    expect(typeof instance.getAuthentication).toBe("function");
+    expect(typeof instance.cancelAuthentication).toBe("function");
     const { turnId } = await instance.adapter.sendTurn({ threadId: "iris", text: "hello", approvalMode: "ask" });
     await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
     expect(JSON.parse(readFileSync(dump, "utf8")).argv).toEqual(["acp"]);
@@ -57,7 +60,7 @@ echo '{"status":"${status}"}' > "$dir/auth-state.json"
       const start = await controller.start();
       expect(start).toMatchObject({ authorizationUrl: url, userCode: "ABCD1234" });
       await vi.waitFor(async () => {
-        expect((await controller.get(start.flowId!)).phase).toBe(status === "authenticated" ? "succeeded" : "failed");
+        expect((await controller.get(start.flowId!)).phase).toBe(status === "authenticated" ? "succeeded" : status === "expired" ? "expired" : "failed");
       });
     } finally {
       await controller.dispose();

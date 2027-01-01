@@ -116,3 +116,21 @@ RECURRENCE-ID;RANGE=THISANDFUTURE${id}
 DTSTART${start}`, "2026-03-09", "2026-03-11");
   expect(items.map(item => item.start)).toEqual(["09", "10"].map(day => Date.parse(`2026-03-${day}T${expected}Z`)));
 });
+
+// The split names the missing hour as an instant, the new start as a clock time.
+it.each([
+  ["Europe/Paris", "20260327T023000", "20260329T013000Z", "20260329T023000", "2026-03-30T00:30:00Z"],
+  ["Europe/London", "20260327T013000", "20260329T013000Z", "20260329T013000", "2026-03-30T00:30:00Z"],
+  ["America/Toronto", "20260306T020000", "20260308T060000Z", "20260308T020000", "2026-03-09T06:00:00Z"],
+  // midnight itself is missing: the instant falls on the day before
+  ["America/Santiago", "20260904T003000", "20260906T033000Z", "20260906T003000", "2026-09-07T03:30:00Z"],
+])("keeps the clock of a series split on its missing hour in %s", (zone, first, id, start, expected) => {
+  const items = read(`DTSTART;TZID=${zone}:${first}
+RRULE:FREQ=DAILY;COUNT=5
+END:VEVENT
+BEGIN:VEVENT
+UID:demo
+RECURRENCE-ID;RANGE=THISANDFUTURE:${id}
+DTSTART;TZID=${zone}:${start}`, expected.slice(0, 10), new Date(Date.parse(expected) + 36e5).toISOString().slice(0, 16) + ":00Z");
+  expect(items.map(item => item.start)).toEqual([Date.parse(expected)]);
+});

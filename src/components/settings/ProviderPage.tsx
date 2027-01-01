@@ -629,7 +629,7 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   const selection = bot && currentTaskBot(bot).modelSelection;
   const confirmed = selection?.auto ? bot?.tasks?.find(task => task.threadId === bot.threadId)?.autoModel?.instanceId : selection?.instanceId;
   const { active, remaining } = accountStatus(row.instanceIds, confirmed, useAccountBalances(), !!row.slot);
-  const tone = row.state === "connected" ? "success" : row.state === "reconnect" ? "warning" : "neutral";
+  const tone = row.state === "connected" ? "success" : row.state === "reconnect" || row.state === "signOutPending" ? "warning" : "neutral";
   const action = lineAction(row, list);
   const way = signInWay(instance, mine, row.slot);
   const refresh = async () => {

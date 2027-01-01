@@ -61,10 +61,18 @@ function occurrences(event: IcsEvent, from: number, to: number, zone: string, sp
     // A Z suffix encodes an instant, unlike an explicit change of TZID.
     const zulu = fields.find(p => p.name === "DTSTART")!.value.trim().endsWith("Z");
     if (zulu) target = tz;
-    // A missing spring hour cannot round-trip through an instant.
+    // A missing spring hour cannot round-trip through an instant: the moved
+    // occurrence keeps the time the file writes, or else the series' own.
     const id = parseDateValue(fields.find(p => p.name === "RECURRENCE-ID")!, zone);
-    const source = id?.zone === tz && id.wall ? wallToUtc(id.wall, "UTC") : civil(anchor);
-    delta = (zulu ? civil(replacement) : wallToUtc(effective.local!.parts, "UTC")) - source;
+    const day = zonedParts(anchor, tz);
+    // Where midnight is the missing hour, the instant falls on the day before.
+    const own = [0, 1].map(next => ({ ...base, year: day.year, month: day.month, day: day.day + next }))
+      .find(wall => wallToUtc(wall, tz) === anchor);
+    const written = id?.zone === tz && id.wall ? id.wall : own;
+    const source = written ? wallToUtc(written, "UTC") : civil(anchor);
+    // The same instant on both sides moves nothing.
+    delta = zulu && replacement === anchor ? 0
+      : (zulu ? civil(replacement) : wallToUtc(effective.local!.parts, "UTC")) - source;
   }
   const starts = new Map<number, number | undefined>();
   if (!event.rrule || event.recurrenceId !== undefined) starts.set(first, wallToUtc(base, "UTC"));

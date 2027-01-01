@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** configStatus (#1388). Pure move from server/index.ts. */
 import * as boat from "../computer/boat.ts";
+import { DEFAULT_ROOM_AUTOMATIC_REPLIES } from "../../shared/room-reply-limit.ts";
 import { threadEventLogMaxBytes, threadEventLogRetentionDays, semanticRecallEnabled, vpsSshAlias, openCodeProviderKeys, liveSettingsFor, roomTurnTimeoutMinutes, mcpCallTimeoutMinutes, cacheKeepWarmSettings, maxConcurrentBotThreads, maxParallelTasksPerPerson, localVmMode, localVmMaxInstances, localVmIdleTimeoutMinutes, localVmResources, skillAuthoringEnabled, skillReviewEnabled, skillReviewSteps, skillsLibraryEnabled, showToolCallsEnabled, routinesInConversationEnabled, templatesEnabled, vpsComputerEnabled, boatComputerEnabled, decisionModelEnabled, dataWindowEnabled, meetingNotetakerEnabled, routineGroupSettingsEnabled, builtInBrowserEnabled, sharedComputersEnabled, claudeUserMcpEnabled, autoRecallEnabled, roomMemoryCaptureEnabled, llmThreadTitlesEnabled } from "../config.ts";
 // productInsightsEnabled lives in config-features.ts and is not re-exported
 // by config.ts, so it gets its own import line
@@ -77,7 +78,10 @@ function configStatus() {
     managedPolicy: host.managedPolicy.summary(),
     // not a secret — the settings picker shows it; "" = follow the system
     language: host.cfg.language ?? "",
-    rooms: { turnTimeoutMinutes: roomTurnTimeoutMinutes(host.cfg) },
+    rooms: {
+      turnTimeoutMinutes: roomTurnTimeoutMinutes(host.cfg),
+      automaticReplies: host.cfg.rooms?.automaticReplies ?? DEFAULT_ROOM_AUTOMATIC_REPLIES,
+    },
     mcp: { callTimeoutMinutes: mcpCallTimeoutMinutes(host.cfg) },
     automaticRecovery: host.cfg.automaticRecovery ?? { enabled: false },
     cacheKeepWarm: cacheKeepWarmSettings(host.cfg),

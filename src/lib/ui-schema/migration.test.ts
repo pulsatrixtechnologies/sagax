@@ -24,6 +24,7 @@ const prefixes = {
   achievementFilters: "work.achievements",
   achievementCategories: "work.achievements",
   planFigures: "settings.usage",
+  botLimits: "settings.botLimits",
   accountEmail: "settings.account", usageBreakdown: "settings.usage",
   inbox: "shell.inbox",
   routineNotice: "chat.routineNotice", waitingActions: "chat.waitingActions", appForm: "chat.appForm",

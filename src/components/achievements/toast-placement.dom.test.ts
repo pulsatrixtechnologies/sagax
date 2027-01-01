@@ -245,6 +245,15 @@ it("does not follow a scrolling question while it still overlaps", async () => {
   expect(toaster().style.top).toBe(first);
 });
 
+it("keeps clear of the question after the window is resized", async () => {
+  (await openWindow(350, 400, "false")).setAttribute("data-ask-card", "pending");
+  await showBanner();
+  const placed = toaster().style.top;
+  expect(placed).not.toBe("");
+  await act(async () => { window.dispatchEvent(new Event("resize")); });
+  expect(toaster().style.top).toBe(placed);
+});
+
 it("reserves 300px for a single achievement before sizing to its words", () => {
   const css = readFileSync(join(process.cwd(), "src/components/achievements/achievements.css"), "utf8");
   expect(css.match(/\.achievement-toast \{[^}]+/)?.[0]).toContain("min-width: 300px");

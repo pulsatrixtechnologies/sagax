@@ -103,6 +103,8 @@ export function useBannerPlace(ref: RefObject<HTMLElement | null>, shown: string
     const resize = () => {
       banner.removeAttribute("data-placed");
       banner.style.top = "";
+      // back at its own place: the question above is avoided anew
+      aboveQuestion = false;
       place();
       void banner.offsetHeight;
       banner.setAttribute("data-placed", "");

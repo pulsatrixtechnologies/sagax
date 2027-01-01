@@ -199,3 +199,19 @@ it("centres the banner in the remaining space as the sidebar changes", async () 
   await close(sidebar);
   expect(toaster().style.left).toBe("");
 });
+
+it("fits the banner beside a wide sidebar", async () => {
+  const sidebar = await openWindow(0, 900, "false");
+  sidebar.setAttribute("data-sidebar", "");
+  boxes.set(sidebar, rect(0, 900, window.innerWidth - 330));
+  await showBanner();
+  expect(toaster().style.maxWidth).toBe("322px");
+  expect(seen()).toBe(true);
+});
+
+it("keeps the pending question above recent pages clear", async () => {
+  (await openWindow(540, 200, "false")).setAttribute("data-home-pages", "");
+  (await openWindow(240, 280, "false")).setAttribute("data-ask-card", "pending");
+  await showBanner();
+  expect(toaster().style.top).toBe("120px");
+});

@@ -6,9 +6,9 @@
 // one that opens, closes or changes size while the banner is up counts too.
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
-/** Keep clear of recent pages and modal windows, never a docked panel or
+/** Keep clear of questions, recent pages and modal windows, never a docked panel or
  * a floating one (those say aria-modal="false"). */
-const WINDOWS = '[aria-modal="true"], dialog[open], [data-home-pages]:not([hidden])';
+const WINDOWS = '[aria-modal="true"], dialog[open], [data-home-pages]:not([hidden]), [data-ask-card="pending"]';
 /** Clear space kept above and under the banner in the backdrop, in pixels:
  * small enough that a phone's 72px of backdrop still holds the banner. */
 const GAP = 4;
@@ -24,6 +24,7 @@ function highestWindowTop(): number | null {
     const greeting = element.hasAttribute("data-home-pages")
       ? document.querySelector("[data-greeting-home]")?.getBoundingClientRect()
       : undefined;
+    if (element.hasAttribute("data-ask-card") && (rect.bottom <= 0 || rect.top >= window.innerHeight)) continue;
     const edge = greeting?.height ? Math.min(rect.top, greeting.top) : rect.top;
     if (top === null || edge < top) top = edge;
   }
@@ -65,7 +66,8 @@ export function useBannerPlace(ref: RefObject<HTMLElement | null>, shown: string
       const space = window.innerWidth - left;
       const center = left ? `${left + space / 2}px` : "";
       if (banner.style.left !== center) banner.style.left = center;
-      if (left && space < banner.getBoundingClientRect().width + 2 * GAP) return hold(true);
+      const limit = left ? `${Math.max(0, space - 2 * GAP)}px` : "";
+      if (banner.style.maxWidth !== limit) banner.style.maxWidth = limit;
       const top = highestWindowTop();
       if (top === null) {
         moveTo("");
@@ -82,14 +84,16 @@ export function useBannerPlace(ref: RefObject<HTMLElement | null>, shown: string
     banner.setAttribute("data-placed", "");
 
     const observer = new MutationObserver(place);
-    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "hidden", "open", "aria-modal"] });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "hidden", "open", "aria-modal", "data-ask-card"] });
     window.addEventListener("resize", place);
+    document.addEventListener("scroll", place, true);
     // a window still scaling or sliding in is measured again once it has landed
     document.addEventListener("animationend", place, true);
     document.addEventListener("transitionend", place, true);
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", place);
+      document.removeEventListener("scroll", place, true);
       document.removeEventListener("animationend", place, true);
       document.removeEventListener("transitionend", place, true);
       banner.removeAttribute("data-placed");

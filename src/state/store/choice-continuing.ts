@@ -4,7 +4,7 @@
 import type { AppState, Bot } from "./model";
 import { updateBot, withMascotMotion } from "./model";
 
-function withActivity(bot: Bot, threadId: string | undefined, activity: "working" | "waiting-on-you" | "idle"): Bot {
+function withActivity(bot: Bot, threadId: string | undefined, activity: "working" | "waiting-on-you" | "idle", busy = activity !== "idle"): Bot {
   const where = threadId || bot.threadId;
   const now = Date.now();
   const tasks = bot.tasks?.map((task) => {
@@ -12,7 +12,7 @@ function withActivity(bot: Bot, threadId: string | undefined, activity: "working
     return {
       ...task,
       activity,
-      busy: activity !== "idle",
+      busy,
       ...(activity === "working" ? { turnStartedAt: task.turnStartedAt ?? now } : {}),
     };
   });
@@ -23,7 +23,7 @@ function withActivity(bot: Bot, threadId: string | undefined, activity: "working
     ...(here
       ? {
           activity,
-          busy: activity !== "idle",
+          busy,
           ...(activity === "working" ? { turnStartedAt: bot.turnStartedAt ?? now } : {}),
         }
       : {}),
@@ -35,18 +35,23 @@ function openRequest(message: Bot["messages"][number]) {
   return card?.requestId && !card.answered && !card.dismissed && !card.expired;
 }
 
+function missingWait(bot: Bot, threadId?: string) {
+  return bot.hasMore && bot.waitingOn && bot.waitingOn.threadId === threadId &&
+    !bot.messages.some(message => message.id === bot.waitingOn?.messageId);
+}
+
 /** The bot picked the work back up after the choice. */
 export function choiceContinuing(state: AppState, botId: string, threadId?: string, requestId?: string): AppState {
   if (requestId) {
     const bot = state.bots.find(row => row.id === botId && row.threadId === threadId);
-    if (bot?.activity === "waiting-on-you" && bot.messages.some(m => openRequest(m) && m.card?.requestId !== requestId)) return state;
+    if (bot?.activity === "waiting-on-you" && (missingWait(bot, threadId) || bot.messages.some(m => openRequest(m) && m.card?.requestId !== requestId))) return state;
   }
   return updateBot(withMascotMotion(state, botId, "working"), botId, (bot) => withActivity(bot, threadId, "working"));
 }
 
 /** The answer did not reach the bot: the card is open again, so the turn waits. */
-export function choiceWaitingAgain(state: AppState, botId: string, threadId?: string): AppState {
-  return updateBot(state, botId, (bot) => withActivity(bot, threadId, "waiting-on-you"));
+export function choiceWaitingAgain(state: AppState, botId: string, threadId?: string, busy = true): AppState {
+  return updateBot(state, botId, (bot) => withActivity(bot, threadId, "waiting-on-you", busy));
 }
 
 /** The bot that owns a thread (its main thread or one of its tasks). */
@@ -62,6 +67,7 @@ export function reconcileClosedChoice(before: AppState, after: AppState, threadI
   const previous = before.bots.find(row => row.id === bot.id);
   if (!previous || previous.messages === bot.messages) return after;
   if (!previous.messages.some(openRequest) || bot.messages.some(openRequest)) return after;
+  if (missingWait(bot, threadId)) return after;
   if (bot.waitingApprovals?.some(row => row.threadId === threadId)) return after;
   return updateBot(after, bot.id, current => {
     const next = withActivity(current, threadId, "idle");

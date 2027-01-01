@@ -26,8 +26,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  min-width: 300px;
-  max-width: min(640px, calc(100vw - 32px));
+  min-width: min(300px, 100%);
+  max-width: min(640px, 100%);
   padding: 8px 14px 8px 8px;
   border-radius: 999px;
   color: #f4f6fa;
@@ -163,8 +163,7 @@
    badge and the gaps shrink and the reward's picture goes, its line naming it.
    The banner stays at 64px at most, which the backdrop above a window holds. */
 @media (max-width: 560px) {
-  .achievement-toaster,
-  .achievement-toast { max-width: calc(100vw - 16px); }
+  .achievement-toaster { max-width: calc(100vw - 16px); }
   .achievement-toast { padding-left: 6px; padding-right: 8px; }
   .achievement-toast,
   .achievement-toast-open { gap: 8px; }
@@ -174,7 +173,7 @@
 
 /* Several at once: three names need more than one pill line on a narrow
    window, so they take a second one, still within 64px. */
-.achievement-toast[data-group] { max-width: min(720px, calc(100vw - 32px)); }
+.achievement-toast[data-group] { max-width: min(720px, 100%); }
 @media (max-width: 780px) {
   .achievement-toast[data-group] { padding-top: 4px; padding-bottom: 4px; }
   .achievement-toast[data-group] .achievement-toast-text { line-height: 1.15; }

@@ -150,3 +150,27 @@ describe("a choice and the working line", () => {
     expect(activity()).not.toBe("waiting-on-you");
   });
 });
+
+it("restores a non-busy wait when a skip is refused after restart", () => {
+  mount(card(plan));
+  Object.assign(state.bots[0]!, { activity: "waiting-on-you", busy: false });
+  const target = { type: "cardSettled", threadId: "t1", requestId: "req-1" } as const;
+  state = reducer(state, { ...target, patch: { answered: "skipped", skipped: true } });
+  state = reducer(state, { ...target, patch: { answered: undefined, skipped: undefined } });
+  expect(state.bots[0]).toMatchObject({ activity: "waiting-on-you", busy: false });
+});
+
+it.each([{ answered: "skipped", skipped: true }, { answered: "answer", answeredText: "Pro" }])("continues a live question immediately on $answered", patch => {
+  mount(card(plan));
+  Object.assign(state.bots[0]!, { activity: "waiting-on-you", busy: true });
+  state = reducer(state, { type: "cardSettled", threadId: "t1", requestId: "req-1", patch });
+  expect(activity()).toBe("working");
+});
+
+it("keeps a wait for an older question outside the loaded page", () => {
+  mount(card(plan));
+  Object.assign(state.bots[0]!, { activity: "waiting-on-you", busy: true, hasMore: true,
+    waitingOn: { threadId: "t1", messageId: "older", text: "Which site?" } });
+  state = reducer(state, { type: "dismissCard", botId: "a", messageId: "m1" });
+  expect(activity()).toBe("waiting-on-you");
+});

@@ -98,8 +98,6 @@ export interface Message extends Pick<import("../../../shared/wire").WireMessage
    * voice notes, documents, audio and video a bot attached with attach_file. */
   attachments?: import("../../../shared/wire").WireMessage["attachments"];
   card?: OptionCardData;
-  /** Local only. Restore the sidebar preview if an optimistic answer is refused. */
-  waitBeforeAnswer?: { waitingOn?: WaitingOnCard };
   /** Inline xterm session after a terminal request was allowed. */
   terminalEmbed?: import("../../../shared/terminal-resources").TerminalEmbed;
   /** Tailcat remote-support card. The tunnel address is never on this object. */

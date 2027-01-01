@@ -1,7 +1,7 @@
 // Domain slice of the client store reduce(messages).
 // Returns the next state when it handles the action, otherwise undefined.
 import { choiceWaitingAgain } from "./choice-continuing";
-import type {Action, AppState} from "./model";
+import type {Action, AppState, Bot} from "./model";
 import {bumpThreadUpdatedAt, optimisticMessageId, rewindThreadUpdatedAt, updateBot, withMascotMotion, type Message} from "./model";
 
 export type ReduceFn = (state: AppState, action: Action) => AppState;
@@ -116,7 +116,8 @@ export function reduceMessages(state: AppState, action: Action, _reduce: ReduceF
     case "messageRemoved":
       return withoutMessage(state, action.threadId, action.messageId);
     case "cardSettled": {
-      const settle = (m: Message) => m.card?.requestId === action.requestId
+      type LocalMessage = Message & { waitBeforeAnswer?: Pick<Bot, "waitingOn"> };
+      const settle = (m: LocalMessage): LocalMessage => m.card?.requestId === action.requestId
         ? { ...m, card: { ...m.card, ...action.patch } } : m;
       const group = state.groups.find((g) => g.threadId === action.threadId);
       if (group) return { ...state, groups: state.groups.map((g) => (g.id === group.id ? { ...g, messages: g.messages.map(settle) } : g)) };
@@ -124,8 +125,8 @@ export function reduceMessages(state: AppState, action: Action, _reduce: ReduceF
       if (!bot) return state;
       // A routine card may never have paused a turn. Only undo a wait
       // that this request actually replaced, including its sidebar preview.
-      let restore: Message["waitBeforeAnswer"];
-      const messages = bot.messages.map(message => {
+      let restore: LocalMessage["waitBeforeAnswer"];
+      const messages = bot.messages.map((message: LocalMessage) => {
         const next = settle(message);
         if (next === message) return message;
         if (message.waitBeforeAnswer && !next.card?.answered && !next.card?.dismissed && !next.card?.expired) {
@@ -136,7 +137,7 @@ export function reduceMessages(state: AppState, action: Action, _reduce: ReduceF
         }
         return next;
       });
-      const next = updateBot(state, bot.id, current => ({ ...current, messages, ...(restore ?? {}) }));
+      const next = updateBot(state, bot.id, current => ({ ...current, messages, ...restore }));
       return restore ? choiceWaitingAgain(next, bot.id, action.threadId) : next;
     }
     case "messagePatched": {

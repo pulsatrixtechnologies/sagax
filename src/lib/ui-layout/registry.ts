@@ -455,7 +455,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "refresh", labelKey: "people.refresh", fixed: false, hideable: true },
       { id: "calendarActive", labelKey: "appConnections.calendarActive", fixed: false, hideable: true },
       { id: "calendarStatus", labelKey: "appConnections.unavailable", fixed: false, hideable: true },
-      { id: "calendarList", labelKey: "connectApps.mac.perm.calendarsTitle", fixed: false, hideable: true },
+      { id: "calendarList", labelKey: "appConnections.calendarList", fixed: false, hideable: true },
       { id: "manage", labelKey: "appConnections.manage", fixed: false, hideable: true },
       { id: "disconnect", labelKey: "engineConnect.disconnect", fixed: false, hideable: true },
       { id: "groupActive", labelKey: "appConnections.groupActive", fixed: false, hideable: true },

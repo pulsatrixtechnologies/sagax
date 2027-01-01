@@ -79,15 +79,37 @@ it("uses saved card order and visibility in each layout", async () => {
   }
 });
 
-it("retries failed calendar discovery and shows an empty result", async () => {
-  const host = document.createElement("div");
-  const root = createRoot(host);
-  vi.mocked(api).mockResolvedValueOnce({ connected: true, appleId: "ada@example.test", connectedAt: 1 })
-    .mockRejectedValueOnce(new Error()).mockResolvedValueOnce({ calendars: [] });
-  await act(async () => root.render(createElement(AppConnections, { summary: true, back: () => {} })));
-  const retry = host.querySelector<HTMLButtonElement>('[data-ui-movable="calendarStatus"] button');
-  expect(retry).toBeTruthy();
-  await act(async () => retry!.click());
-  expect(host.textContent).toContain("No calendars");
-  await act(async () => root.unmount());
+it("retries failed calendar discovery, keeps the focus and shows an empty result", async () => {
+  const calendars = [{ id: "a", name: "Studio", allowed: false }, { id: "b", name: "Family", allowed: false }];
+  for (const found of [[], calendars]) {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    vi.mocked(api).mockResolvedValueOnce({ connected: true, appleId: "ada@example.test", connectedAt: 1 })
+      .mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error()).mockResolvedValueOnce({ calendars: found });
+    await act(async () => root.render(createElement(AppConnections, { summary: true, back: () => {} })));
+    const retry = () => host.querySelector<HTMLButtonElement>('[data-ui-movable="calendarStatus"] button');
+    retry()!.focus();
+    await act(async () => retry()!.click());
+    // it failed again: Retry is still there, still focused
+    expect(document.activeElement).toBe(retry());
+    await act(async () => retry()!.click());
+    expect(retry()).toBeNull();
+    const switches = host.querySelectorAll<HTMLButtonElement>('[role="switch"]');
+    if (!found.length) {
+      expect(host.textContent).toContain("No calendars");
+      expect(document.activeElement?.getAttribute("role")).toBe("status");
+    } else {
+      expect(document.activeElement).toBe(switches[0]);
+      // a switch that failed is the one the focus returns to
+      vi.mocked(api).mockRejectedValueOnce(new Error()).mockResolvedValueOnce({ id: "b", allowed: true });
+      await act(async () => switches[1]!.click());
+      retry()!.focus();
+      await act(async () => retry()!.click());
+      expect(document.activeElement).toBe(switches[1]);
+      expect(switches[1]!.getAttribute("aria-checked")).toBe("true");
+    }
+    await act(async () => root.unmount());
+    host.remove();
+  }
 });

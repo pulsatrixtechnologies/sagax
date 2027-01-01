@@ -6,9 +6,9 @@ import type { ConnectorHost } from "./types.ts";
 
 // This account exists only for the owner’s turn. Never put it in the engine
 // registry (also used by pages and rooms), or serialize its authority.
-const grants = new WeakMap<ConnectorAccount, { person: string; valid(): boolean }>();
+const grants = new WeakMap<ConnectorAccount, { person: string; valid(): boolean; read(): void }>();
 
-export function icloudAccount(person: string, connections: Pick<PersonConnections, "icloudCalendar">, ownsTurn: () => boolean): ConnectorAccount[] {
+export function icloudAccount(person: string, connections: Pick<PersonConnections, "icloudCalendar">, ownsTurn: () => boolean, read: () => void = () => {}): ConnectorAccount[] {
   if (!person || !ownsTurn()) return [];
   try {
     const saved = connections.icloudCalendar(person);
@@ -24,7 +24,7 @@ export function icloudAccount(person: string, connections: Pick<PersonConnection
           properties: { from: { type: "string", format: "date" }, to: { type: "string", format: "date" } } },
       }] }],
     };
-    grants.set(account, { person, valid() {
+    grants.set(account, { person, read, valid() {
       if (!ownsTurn()) return false;
       const live = connections.icloudCalendar(person);
       return live?.connectedAt === connectedAt && live.permissionVersion === permissionVersion;
@@ -46,7 +46,9 @@ export function icloudHost(connections: Pick<PersonConnections, "icloudCalendar"
       try {
         const current = () => grant.valid() ? connections.icloudCalendar(principalId) : undefined;
         const result = await readIcloudEvents(http, current, zone(principalId) ?? Intl.DateTimeFormat().resolvedOptions().timeZone, args);
-        return grant.valid() ? { text: JSON.stringify(result) } : unavailable;
+        if (!grant.valid()) return unavailable;
+        grant.read();
+        return { text: JSON.stringify(result) };
       } catch {
         // Provider failures and transport exceptions can contain credentials.
         return unavailable;

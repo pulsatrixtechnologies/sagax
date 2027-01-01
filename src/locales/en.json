@@ -85,6 +85,7 @@
   "appConnections.linked": "Group linked",
   "appConnections.calendarActive": "Your bots can read events only in the calendars you select, including in your routines and when they pass work to each other. They can’t read them in rooms with other people.",
   "appConnections.calendarEmpty": "No calendars available in iCloud.",
+  "appConnections.calendarList": "Calendars your bots can read",
   "appConnections.groupActive": "New messages arrive in the {name} team. Remove the link to stop receiving them.",
   "appConnections.manage": "Manage access",
   "appConnections.change": "Change group",

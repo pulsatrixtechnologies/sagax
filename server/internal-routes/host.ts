@@ -418,8 +418,7 @@ export interface InternalRoutesHostDeps {
   connectorSetupSpeaker: (threadId: string) => string | undefined;
   connectorSetupStore: (...args: any[]) => any;
   connectorsTurnPrincipal: (botId: string, threadId: string) => string;
-  destinationTurnOrigin: (bot: BotRecord, threadId: string, person: string) => "owner" | "other";
-  groupVisible: (group: { threadId: string }, viewerId: string) => boolean;
+  icloudForTurn: ReturnType<typeof import("../index-leaves/icloudForTurn.ts").createIcloudForTurn>;
   connectorThread: ReturnType<typeof createConnectorThread>;
   consoleEngineAllowed: (instanceId: string) => boolean;
   consoleMemoryMirror: ReturnType<typeof installConsoleMemoryMirror>;

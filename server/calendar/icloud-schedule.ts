@@ -1,6 +1,6 @@
 import { dayRule, durationMs } from "./ics-invitations.ts";
 import { recurrenceRule } from "./ics-recurrence.ts";
-import { parseDateValue, parseIcs, wallToUtc, type IcsEvent, type Property } from "./ics.ts";
+import { knownZone, parseDateValue, parseIcs, wallToUtc, type IcsEvent, type Property } from "./ics.ts";
 
 export const DAY = 86_400_000;
 
@@ -8,6 +8,14 @@ export const DAY = 86_400_000;
 // conversion to or from a missing local midnight can change their date.
 function dateValue(prop: Property, zone: string) {
   return parseDateValue(prop, prop.value.length === 8 ? "UTC" : zone)?.utc;
+}
+
+/** A plain date ends a timed series with that whole day, in the series' zone. */
+function untilValue(value: string, allDay: boolean, tz: string) {
+  const at = dateValue({ name: "UNTIL", params: {}, value }, tz);
+  if (at === undefined || allDay || value.length !== 8) return at;
+  const next = new Date(at + DAY);
+  return wallToUtc({ year: next.getUTCFullYear(), month: next.getUTCMonth() + 1, day: next.getUTCDate(), hour: 0, minute: 0, second: 0 }, tz) - 1;
 }
 
 function occurrences(event: IcsEvent, from: number, to: number, zone: string, spend: () => boolean,
@@ -30,7 +38,7 @@ function occurrences(event: IcsEvent, from: number, to: number, zone: string, sp
     const dayZero = Math.floor(wallToUtc(base, "UTC") / DAY);
     const on = rule && dayRule(rule, dayZero);
     const cutoff = rule?.get("UNTIL");
-    const until = cutoff ? dateValue({ name: "UNTIL", params: {}, value: cutoff }, tz) : Infinity;
+    const until = cutoff ? untilValue(cutoff, event.allDay, tz) : Infinity;
     if (!on || until === undefined) { incomplete(); starts.add(first); }
     else {
       let left = Number(rule?.get("COUNT") ?? Infinity);
@@ -80,9 +88,11 @@ export function* scheduleIntervals(text: string, zone: string, timed: [number, n
   for (const event of events) {
     if (event.status === "CANCELLED") continue;
     const [from, to] = event.allDay ? days : timed;
+    const unknownZone = !event.allDay && event.source!.properties.some(p =>
+      /^(?:DTSTART|DTEND)$/.test(p.name) && !p.value.endsWith("Z") && p.params.TZID && !knownZone(p.params.TZID));
     for (const interval of occurrences(event, from, to, zone, spend, incomplete)) {
       if (event.recurrenceId === undefined && replaced.get(event.uid)?.has(interval.start)) continue;
-      yield { event, ...interval };
+      yield { event, unknownZone, ...interval };
     }
   }
 }

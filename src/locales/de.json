@@ -2012,6 +2012,7 @@
   "appConnections.calendarInfo": "Wähle nach dem Verbinden die Kalender aus, die deine Bots lesen dürfen. Standardmäßig ist keiner ausgewählt.",
   "appConnections.calendarActive": "Deine Bots können nur Termine aus den ausgewählten Kalendern lesen. Das gilt auch für deine Routinen und die Übergabe zwischen deinen Bots. In Räumen mit anderen Personen ist kein Zugriff möglich.",
   "appConnections.calendarEmpty": "Keine Kalender in iCloud verfügbar.",
+  "appConnections.calendarList": "Kalender, die deine Bots lesen können",
   "approval.departments.full": "Das Limit für Abteilungseinstellungen ist erreicht",
   "chat.turnCause.retiredFreeModel": "OpenCode bietet dieses kostenlose Modell nicht mehr an. Wähle ein Modell für diesen Bot."
 }

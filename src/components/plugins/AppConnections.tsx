@@ -117,11 +117,26 @@ function CalendarChoices({ connectedAt }: { connectedAt: number }) {
   const [busy, setBusy] = useState(true);
   const [attempt, reload] = useState(0);
   const [failure, setFailure] = useState<CalendarChoice | "list" | null>(null);
+  const again = useRef<HTMLButtonElement>(null);
+  const empty = useRef<HTMLParagraphElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  /** The calendar the focus goes to once Retry, which had it, is gone ("" = the first). */
+  const focusNext = useRef<string | null>(null);
+  function recovered(id = "") {
+    if (again.current && document.activeElement === again.current) focusNext.current = id;
+    setFailure(null);
+  }
+  useEffect(() => {
+    if (focusNext.current === null || failure || busy) return;
+    const switches = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[role="switch"]') ?? []);
+    (switches.find(item => item.dataset.calendar === focusNext.current) ?? switches[0] ?? empty.current)?.focus();
+    focusNext.current = null;
+  }, [failure, busy]);
   useEffect(() => {
     let live = true;
     void api<{ calendars: CalendarChoice[] }>(calendarPath + "/credentials", {
       method: "PUT", body: JSON.stringify({ connectedAt, list: true }),
-    }).then(result => { if (live) setItems(result.calendars); })
+    }).then(result => { if (live) { setItems(result.calendars); recovered(); } })
       .catch(() => { if (live) setFailure("list"); })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
@@ -130,12 +145,13 @@ function CalendarChoices({ connectedAt }: { connectedAt: number }) {
   async function toggle(item: CalendarChoice) {
     if (busy) return;
     setBusy(true);
-    setFailure(null);
+    if (failure !== item) setFailure(null);
     try {
       const saved = await api<Pick<CalendarChoice, "id" | "allowed">>(calendarPath + "/credentials", {
         method: "PUT", body: JSON.stringify({ connectedAt, id: item.id, allowed: !item.allowed }),
       });
       setItems(rows => rows.map(row => row.id === saved.id ? { ...row, allowed: saved.allowed } : row));
+      recovered(item.id);
     } catch {
       setFailure(item);
     } finally {
@@ -144,8 +160,8 @@ function CalendarChoices({ connectedAt }: { connectedAt: number }) {
   }
 
   function retry() {
+    if (busy) return;
     if (failure && failure !== "list") return void toggle(failure);
-    setFailure(null);
     setBusy(true);
     reload(n => n + 1);
   }
@@ -154,12 +170,12 @@ function CalendarChoices({ connectedAt }: { connectedAt: number }) {
     calendarActive: <p className="text-ink-secondary">{t("appConnections.calendarActive")}</p>,
     calendarStatus: failure ? <div className={actions}>
       <p role="alert" className={note}>{t("appConnections.unavailable")}</p>
-      <button type="button" className={secondary} onClick={retry}>{t("connectors.action.retry")}</button>
-    </div> : !items.length && <p role="status">{t(busy ? "myConnections.loading" : "appConnections.calendarEmpty")}</p>,
-    calendarList: items.length > 0 && <div aria-busy={busy}>
-      {items.map(item => <label key={item.id} className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
+      <button ref={again} type="button" className={secondary} aria-disabled={busy} onClick={retry}>{t("connectors.action.retry")}</button>
+    </div> : !items.length && <p ref={empty} tabIndex={-1} role="status">{t(busy ? "myConnections.loading" : "appConnections.calendarEmpty")}</p>,
+    calendarList: items.length > 0 && <div ref={list} aria-busy={busy}>
+      {items.map(item => <label key={item.id} className="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-1.5">
         <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">{item.name}</span>
-        <Switch aria-label={item.name} checked={item.allowed} aria-disabled={busy} onClick={() => void toggle(item)} />
+        <Switch data-calendar={item.id} aria-label={item.name} checked={item.allowed} aria-disabled={busy} onClick={() => void toggle(item)} />
       </label>)}
     </div>,
   }} />;

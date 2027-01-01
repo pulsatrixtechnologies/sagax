@@ -409,7 +409,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `windows.connections.refresh` | `appConnections.refresh` | `people.refresh` | no | yes | 17, 90, 95, 32 | 28 x 28 | 1440 x 900 |
 | `windows.connections.calendarActive` | `appConnections.calendarActive` | `appConnections.calendarActive` | no | yes | 17, 90, 566, 40 | 28 x 28 | 1440 x 900 |
 | `windows.connections.calendarStatus` | `appConnections.calendarStatus` | `appConnections.unavailable` | no | yes | 17, 138, 566, 44 | 28 x 28 | 1440 x 900 |
-| `windows.connections.calendarList` | `appConnections.calendarList` | `connectApps.mac.perm.calendarsTitle` | no | yes | 17, 190, 566, 88 | 28 x 28 | 1440 x 900 |
+| `windows.connections.calendarList` | `appConnections.calendarList` | `appConnections.calendarList` | no | yes | 17, 190, 566, 88 | 28 x 28 | 1440 x 900 |
 | `windows.connections.manage` | `appConnections.manage` | `appConnections.manage` | no | yes | 17, 144, 130, 32 | 28 x 28 | 1440 x 900 |
 | `windows.connections.disconnect` | `appConnections.disconnect` | `engineConnect.disconnect` | no | yes | 455, 144, 128, 32 | 28 x 28 | 1440 x 900 |
 | `windows.connections.groupActive` | `appConnections.groupActive` | `appConnections.groupActive` | no | yes | 17, 90, 566, 40 | 28 x 28 | 1440 x 900 |

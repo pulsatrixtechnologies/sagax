@@ -85,6 +85,7 @@
   "appConnections.linked": "Groupe lié",
   "appConnections.calendarActive": "Tes bots peuvent lire seulement les calendriers que tu sélectionnes, y compris dans tes routines et quand ils se passent une tâche. Ils ne peuvent pas les lire dans un salon avec d’autres personnes.",
   "appConnections.calendarEmpty": "Aucun calendrier disponible dans iCloud.",
+  "appConnections.calendarList": "Calendriers que tes bots peuvent lire",
   "appConnections.groupActive": "Les nouveaux messages arrivent dans l’équipe {name}. Retire le lien pour arrêter de les recevoir.",
   "appConnections.manage": "Gérer les accès",
   "appConnections.change": "Changer de groupe",

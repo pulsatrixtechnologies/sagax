@@ -2341,7 +2341,7 @@ import { createMemberHostToolPlace } from "./index-leaves/memberHostToolPlace.ts
 import { createMayRunRoutineNow } from "./index-leaves/mayRunRoutineNow.ts";
 import { createJoinPrewarm } from "./index-leaves/joinPrewarm.ts";
 import { createInboxDestination } from "./index-leaves/inboxDestination.ts";
-import { createDestinationTurnOrigin } from "./index-leaves/destinationTurnOrigin.ts";
+import { createDestinationTurnOrigin } from "./index-leaves/destinationTurnOrigin.ts"; import { createIcloudForTurn } from "./index-leaves/icloudForTurn.ts";
 import { createDefaultTurnPayerFor } from "./index-leaves/defaultTurnPayerFor.ts";
 import { createDashFreeReply } from "./index-leaves/dashFreeReply.ts";
 import { createConnectorThread } from "./index-leaves/connectorThread.ts";
@@ -7557,7 +7557,7 @@ bindLeafHost({
   get orgSettings() { return orgSettings; },
   get roomSectionAccess() { return roomSectionAccess; },
   get authzViewerFromId() { return authzViewerFromId; },
-  get groupVisible() { return groupVisible; }, get routineRunRoom() { return routineRunRoom; },
+  get groupVisible() { return groupVisible; }, get routineRunRoom() { return routineRunRoom; }, get icloudForTurn() { return icloudForTurn; }, get roomTurnWork() { return roomTurnWork; },
   get mayPlaceRoomIn() { return mayPlaceRoomIn; },
   get roomSectionMoveRefusal() { return roomSectionMoveRefusal; },
   get resolveManagedNameFor() { return resolveManagedNameFor; },
@@ -8576,7 +8576,7 @@ const ownEnvironmentRequest = createOwnEnvironmentRequest(getLeafHost);
 const ownDestinationRequest = createOwnDestinationRequest(getLeafHost);
 const destinationOfCall = createDestinationOfCall(getLeafHost);
 const ownComputerChoiceRequest = createOwnComputerChoiceRequest(getLeafHost);
-const destinationTurnOrigin = createDestinationTurnOrigin(getLeafHost);
+const destinationTurnOrigin = createDestinationTurnOrigin(getLeafHost), icloudForTurn = createIcloudForTurn(getLeafHost);
 const ownAttachmentRoots = createOwnAttachmentRoots(getLeafHost);
 const speakerOwnWordsTurn = createSpeakerOwnWordsTurn(getLeafHost);
 const ownEnvironmentOrigin = createOwnEnvironmentOrigin(getLeafHost);
@@ -19365,7 +19365,7 @@ const INTERNAL_ROUTES = buildINTERNAL_ROUTES({
   cloudGuestDriven, codeChangeScopeForTurn, commandVariablesFor, computerCallGate, computerControl,
   computerPreviewSurface, computerSelectionMoves, computerSelectionTurns, confidentialPerspicaxRefusal,
   confinedSecretUses, confinedWrites, confirmHeldCard, connectorCallRan, connectorSetupContext,
-  connectorSetupSpeaker, connectorSetupStore, connectorThread, connectorsTurnPrincipal, consoleEngineAllowed, destinationTurnOrigin, groupVisible,
+  connectorSetupSpeaker, connectorSetupStore, connectorThread, connectorsTurnPrincipal, consoleEngineAllowed, icloudForTurn,
   consoleMemoryMirror, conversationPeople, coordinationRequestId, coordinator, createChannel, credentialVault,
   currentBrowserSession, customRules, customSecretVault, defaultSelection, delegateOnRuntime, delegationWatch,
   desktopBridges, directRequestOwners, effectiveBotOwner, effectiveBrowserProfile, engineDisplayName,

@@ -3754,6 +3754,7 @@
   "appConnections.calendarInfo": "接続後に、ボットが読み取れるカレンダーを選んでください。最初は何も選択されていません。",
   "appConnections.calendarActive": "ボットは選択したカレンダーの予定だけを読み取れます。ルーティンやボット間でのタスクの引き継ぎでも同様です。他の人がいるルームでは読み取れません。",
   "appConnections.calendarEmpty": "iCloud に利用できるカレンダーはありません。",
+  "appConnections.calendarList": "ボットが読めるカレンダー",
   "approval.departments.full": "部門の設定が上限に達しました",
   "chat.turnCause.retiredFreeModel": "OpenCode ではこの無料モデルの提供が終了しました。このボットのモデルを選んでください。"
 }

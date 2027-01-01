@@ -3,7 +3,6 @@
  * #3351 (connectors across engines L8): the one connector list of
  * server/connectors/list-prompt.ts, the same text for the same person on
  * every engine and turn kind. */
-import { icloudForTurn } from "../internal-routes/connector-accounts.ts";
 import { connectorListPrompt, nativeConnectorMounts } from "../connectors/list-prompt.ts";
 import { connectorConventionsPrompt } from "../perspicax/perspicax-conventions.ts";
 import { allowsTool } from "../../shared/tool-scope.ts";
@@ -31,8 +30,8 @@ function engineConnectorsPromptFor(bot: BotRecord, instance: Parameters<typeof w
     principal: plan.principal,
     confined: plan.guestConfined,
     foreign: plan.account === "foreign",
-    accounts: turn.threadId && !plan.guestConfined && host.personConnections
-      ? [...plan.accounts(), ...icloudForTurn(host, plan.principal, bot.id, turn.threadId, () => host.perspicaxDirectory, () => true)]
+    accounts: turn.threadId && !plan.guestConfined && host.icloudForTurn
+      ? [...plan.accounts(), ...host.icloudForTurn(plan.principal, bot.id, turn.threadId, () => true)]
       : plan.accounts(),
     native: nativeConnectorMounts(plan, {
       ...(slot ? { slot } : {}),

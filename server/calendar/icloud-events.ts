@@ -119,9 +119,10 @@ export async function readIcloudEvents(http: PollerHttp, current: Current, timeZ
   calendars: for (const calendar of selected) {
     const report = await readCaldav(access.guarded, calendar.url, access.authorization, from, to);
     if (!report.complete) return unavailable();
-    for (const { event, start, end } of scheduleIntervals(report.text, timeZone, [from, to], [first, last], () => --budget >= 0, incomplete)) {
+    for (const { event, unknownZone, start, end } of scheduleIntervals(report.text, timeZone, [from, to], [first, last], () => --budget >= 0, incomplete)) {
       const item = { calendar: calendar.name, title: access.clean(event.summary), allDay: event.allDay,
         start: local(start, event.allDay), end: local(end, event.allDay),
+        ...(unknownZone ? { timeZoneUnknown: true } : {}),
         ...(event.location ? { location: access.clean(event.location) } : {}) };
       bytes += Buffer.byteLength(JSON.stringify(item)) + 1;
       if (bytes > 64_000 || events.length >= 500) { incomplete(); break calendars; }
@@ -129,6 +130,9 @@ export async function readIcloudEvents(http: PollerHttp, current: Current, timeZ
     }
   }
   access.check();
-  return { timeZone, events: events.sort((a, b) => a.start.localeCompare(b.start)),
-    ...(partial ? { note: "Incomplete results. Reads cover at most 366 days, 500 events and 64 KB. Try a shorter range. Some recurrence data may be unsupported." } : {}) };
+  const notes = [
+    ...(partial ? ["Incomplete results. Reads cover at most 366 days, 500 events and 64 KB. Try a shorter range. Some recurrence data may be unsupported."] : []),
+    ...(events.some(event => event.timeZoneUnknown) ? ["The time zone of events marked timeZoneUnknown is not known here. Their times are as written in the calendar, not converted: say so."] : []),
+  ];
+  return { timeZone, events: events.sort((a, b) => a.start.localeCompare(b.start)), ...(notes.length ? { note: notes.join(" ") } : {}) };
 }

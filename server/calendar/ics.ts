@@ -170,7 +170,8 @@ export function parseDateValue(prop: Property, scheduleZone?: string): { utc?: n
   if (!parsed) return null;
   const { wall, allDay, zulu } = parsed;
   if (allDay && !scheduleZone) return { wall, zone: "UTC", allDay };
-  const zone = zulu ? "UTC" : zoneFor(prop.params.TZID ?? scheduleZone);
+  // A schedule reads a time in an unknown zone as its person's own, and says so (icloud-schedule.ts).
+  const zone = zulu ? "UTC" : scheduleZone ? (prop.params.TZID && knownZone(prop.params.TZID)) || zoneFor(scheduleZone) : zoneFor(prop.params.TZID);
   return { utc: wallToUtc(wall, zone), wall, zone, allDay };
 }
 

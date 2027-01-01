@@ -3637,6 +3637,7 @@
   "appConnections.calendarInfo": "連結後，選擇允許機器人讀取的行事曆。預設不會選取任何行事曆。",
   "appConnections.calendarActive": "你的機器人只能讀取所選行事曆中的行程。這也適用於你的例行工作和機器人之間的任務交接。在有其他人的房間中，機器人無法讀取行程。",
   "appConnections.calendarEmpty": "iCloud 中沒有可用的行事曆。",
+  "appConnections.calendarList": "你的機器人可以讀取的行事曆",
   "approval.departments.full": "部門偏好設定已達上限",
   "chat.turnCause.retiredFreeModel": "OpenCode 已不再提供此免費模型。請為這個機器人選擇模型。"
 }

@@ -871,6 +871,20 @@ export function disposableEngineHomePath(path: string): boolean {
   return !!rest && /^(?:tmp|\.tmp|\.cache|Library\/Caches)(?:\/|$)/i.test(rest);
 }
 
+export function checkBackupCompatibility(value: unknown, currentAppVersion?: string) {
+  if (record(value) && record(value.summary) && value.summary.format === "openmaus.workspace-backup" && typeof value.summary.appVersion === "string") {
+    if ((typeof value.scope === "string" && !["full", "essentials"].includes(value.scope)) || (typeof value.summary.version === "number" && value.summary.version > 1))
+      throw new Error("Unsupported backup format or scope. Update the app before restoring it.");
+    const versions = [value.summary.appVersion, currentAppVersion ?? ""].map((version) => /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(version)?.slice(1).map(Number));
+    if (versions[0] && versions[1]) {
+      for (let i = 0; i < 3; i++) {
+        if (versions[0][i] > versions[1][i]) throw new Error("This backup was made by a newer Sagax version. Update the app before restoring it.");
+        if (versions[0][i] < versions[1][i]) break;
+      }
+    }
+  }
+}
+
 export function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }

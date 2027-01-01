@@ -1,4 +1,6 @@
 {
+  "backup.essentials": "La sauvegarde essentielle exclut les dossiers de travail des conversations et les fichiers des bureaux virtuels. La restauration conserve ceux déjà sur la destination.",
+  "backup.replaceEssentials": "Seules les données incluses sont remplacées. Une copie de sécurité est conservée. Redémarrage requis.",
   "kept.keptParts": "Fichiers gardés",
   "kept.keptTools": "Actions du fichier",
   "kept.keptBulk": "Actions du groupe",

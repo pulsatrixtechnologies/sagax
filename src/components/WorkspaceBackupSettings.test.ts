@@ -1,7 +1,7 @@
 import { Children, createElement, isValidElement, type EffectCallback, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { WorkspaceBackupSummary } from "../../shared/workspace-backup";
+import { ESSENTIALS_WARNING, type WorkspaceBackupSummary } from "../../shared/workspace-backup";
 
 const fixture = vi.hoisted(() => ({ values: [] as unknown[], index: 0, effects: [] as EffectCallback[], api: vi.fn() }));
 vi.mock("react", async (original) => ({ ...await original<typeof import("react")>(),
@@ -95,6 +95,19 @@ describe("Settings full backups", () => {
     expect(html).not.toContain("Replace installation");
     const preview = renderToStaticMarkup(createElement(WorkspaceBackupSummaryView, { summary }));
     for (const text of ["Validated backup", "0.1.71", "Bots", "Threads", "Messages", "Fixture warning", "External CLI sign-ins"]) expect(preview).toContain(text);
+  });
+
+  it("explains essentials before export and limits replacement to the included data", () => {
+    openForm("export");
+    expect(render().html).toContain("conversation work folders and virtual desktop files");
+    openForm("import");
+    fixture.values[9] = { id: summary.id, summary: { ...summary, scope: "essentials", warnings: [ESSENTIALS_WARNING] } };
+    const html = render().html;
+    expect(html).toContain("Essentials backups omit");
+    expect(html).toContain("Only the included data");
+    expect(html).not.toMatch(/replaces everything|full backup/i);
+    fixture.values[9] = { id: summary.id, summary };
+    expect(render().html).toContain("This replaces everything");
   });
 
   it("lists what to reconnect, by category with counts only, in the preview and after the restore", async () => {

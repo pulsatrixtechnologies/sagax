@@ -1,4 +1,6 @@
 {
+  "backup.essentials": "La copia esencial excluye las carpetas de trabajo de los chats y los archivos de escritorios virtuales. Al restaurar se conservan los del destino.",
+  "backup.replaceEssentials": "Solo se reemplazan los datos incluidos. Se guarda una copia de seguridad. Hay que reiniciar.",
   "botPanel.contact": "Contacto",
   "settings.group.themeColors": "Tema y colores",
   "projects.title": "Proyectos",

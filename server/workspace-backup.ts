@@ -36,13 +36,13 @@ import { refuseCompressedArchive } from "./backup/workspace-backup-plain-tar.ts"
 
 import {
   canOmitRuntimeLink, canOmitSpecialFile, CLAUDE_AUTH_FIELDS, configSecretCounts, confidentialDataScopePath, countRosterRecords, destinationSignInFile, disposableEngineHomePath, engineSettingsPath, ephemeralWorkspaceTokenPath, examplePaths, excludedVmHomeRuntimePath, excludedWorkspaceAuthPath, liveDataEnginePath,
-  environmentSecretPaths, omittedFromEssentials, portableWorkspaceConfig, preserveDestinationVmHomeDirs, record, ReconnectTally, redownloadedOrgLibraryPath, registrySettingsPath, restoredLibraryIndexPath, restoredWorkspaceConfig, savedSignInPath, secretCategory, withoutEngineSecrets, withoutRegistrySecrets,
+  checkBackupCompatibility, environmentSecretPaths, omittedFromEssentials, portableWorkspaceConfig, preserveDestinationVmHomeDirs, record, ReconnectTally, redownloadedOrgLibraryPath, registrySettingsPath, restoredLibraryIndexPath, restoredWorkspaceConfig, savedSignInPath, secretCategory, withoutEngineSecrets, withoutRegistrySecrets,
 } from "./backup/workspace-backup-policy.ts";
 import { installationCapabilityBridge } from "./capabilities/installation-capability-bridge.ts";
 import {
   INSTALLATION_CAPABILITIES_FILE, SKILLS_LIBRARY_INDEX_FORMAT, SKILLS_LIBRARY_INDEX_PART, SKILLS_LIBRARY_INDEX_VERSION, SKILLS_LIBRARY_RESTORE_IMPORT,
 } from "../shared/capability-stores.ts";
-import { WORKSPACE_BACKUP_RECONNECT, type WorkspaceBackupClientState, type WorkspaceBackupPrivateMetadata, type WorkspaceBackupReconnectCategory, type WorkspaceBackupSummary } from "../shared/workspace-backup.ts";
+import { ESSENTIALS_WARNING, WORKSPACE_BACKUP_RECONNECT, type WorkspaceBackupClientState, type WorkspaceBackupPrivateMetadata, type WorkspaceBackupReconnectCategory, type WorkspaceBackupSummary } from "../shared/workspace-backup.ts";
 import { engineMacMetadataPath } from "./mac-metadata.ts";
 import { LINE_COUNTS_FILE } from "./threads/log-line-count.ts";
 
@@ -87,6 +87,7 @@ const EXCLUDED = new Set([
 ]);
 // 2026-10-18 15:55 « Exclure tout » (workspace-backup-policy.ts savedSignInPath)
 const NO_SECRET_NOTE = "No secret is included: engine sign-ins and API keys, provider keys, personal connections, the credential vault, MCP sign-ins, headers and environment values, GitHub tokens, cloud agent keys, trigger secrets, phone push registrations and signing keys. Settings are included. After a restore, reconnect what the reconnect list names; this device keeps its own.";
+const FULL_DISKS = "VM/container disk layers and remote cloud data; durable files inside this workspace are included.";
 const EXCLUSION_NOTES = [
   "Device pairing, server identity, live leases and runtime files (existing destination identities are preserved).",
   NO_SECRET_NOTE,
@@ -94,9 +95,15 @@ const EXCLUSION_NOTES = [
   "Downloaded tools and caches; these can be installed again.",
   "Installed dependency folders (node_modules) and symbolic links inside conversation work folders; reinstall or recreate them in the project.",
   "External project folders, CLI login homes, browser session homes, OS keychains, companion devices and other servers.",
-  "VM/container disk layers and remote cloud data; durable files inside this workspace are included.",
+  FULL_DISKS,
 ];
 const RESTORE_WARNING = "Restoring pauses routines, webhooks and calendar calls, and does not resume pending delegations, queued chat messages or queued runs. Definitions and historical receipts are retained; review before enabling them again.";
+
+function describeEssentials(summary: WorkspaceBackupSummary) {
+  summary.scope = "essentials";
+  summary.exclusions = summary.exclusions.map(note => note === FULL_DISKS ? "VM/container disk layers and remote cloud data." : note);
+  if (!summary.warnings.includes(ESSENTIALS_WARNING)) summary.warnings.unshift(ESSENTIALS_WARNING);
+}
 
 type Entry = { path: string; type: "file" | "directory"; size: number; mode: number; sha256?: string };
 /** A part of the archive beside manifest.json and data/: a file the data
@@ -894,6 +901,7 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
       ...databaseCounts(join(snapshot, "data", "messages.db")),
       exclusions: EXCLUSION_NOTES, warnings,
     };
+    if (options.scope === "essentials") describeEssentials(summary);
     const reconnectList = reconnect.result();
     if (Object.keys(reconnectList).length) summary.reconnect = reconnectList;
     const manifest: Manifest = {
@@ -926,7 +934,8 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
   } finally { key.fill(0); }
 }
 
-function validateManifest(value: unknown): Manifest {
+function validateManifest(value: unknown, currentAppVersion?: string): Manifest {
+  checkBackupCompatibility(value, currentAppVersion);
   if (!record(value) || !record(value.summary) || value.summary.format !== "openmaus.workspace-backup" || value.summary.version !== 1 ||
     typeof value.summary.id !== "string" || !ID.test(value.summary.id) || typeof value.summary.createdAt !== "string" ||
     !Number.isFinite(Date.parse(value.summary.createdAt)) || typeof value.summary.appVersion !== "string" ||
@@ -936,7 +945,8 @@ function validateManifest(value: unknown): Manifest {
     value.sourceDataDir.replaceAll("\\", "/").split("/").some((part) => part === "." || part === "..") ||
     (value.scope !== undefined && value.scope !== "full" && value.scope !== "essentials") ||
     Object.keys(value).some((key) => !["scope", "summary", "sourceDataDir", "clientState", "entries", "parts"].includes(key)) ||
-    Object.keys(value.summary).some((key) => !["format", "version", "id", "createdAt", "appVersion", "files", "directories", "bytes", "bots", "groups", "threads", "messages", "exclusions", "warnings", "reconnect"].includes(key)) || !record(value.clientState) ||
+    (value.summary.scope !== undefined && value.summary.scope !== value.scope) ||
+    Object.keys(value.summary).some((key) => !["scope", "format", "version", "id", "createdAt", "appVersion", "files", "directories", "bytes", "bots", "groups", "threads", "messages", "exclusions", "warnings", "reconnect"].includes(key)) || !record(value.clientState) ||
     !Object.values(value.clientState).every((item) => typeof item === "string") || !Array.isArray(value.entries) ||
     value.entries.length > MAX_WORKSPACE_BACKUP_FILES) throw new Error("Invalid or unsupported workspace backup metadata.");
   if (Object.keys(value.clientState).some((key) => !WORKSPACE_BACKUP_CLIENT_KEYS.includes(key as typeof WORKSPACE_BACKUP_CLIENT_KEYS[number])) ||
@@ -987,7 +997,10 @@ function validateManifest(value: unknown): Manifest {
     const parts = path.split("/");
     for (let i = 1; i < parts.length; i++) if (names.get(parts.slice(0, i).join("/")) !== "directory") throw new Error("A backup entry has an unsafe parent.");
   }
-  return value as unknown as Manifest;
+  const manifest = value as unknown as Manifest;
+  // Early essentials archives carried the full backup notes and no summary scope.
+  if (manifest.scope === "essentials") describeEssentials(manifest.summary);
+  return manifest;
 }
 
 async function decryptArchive(inputPath: string, plaintext: string, password: string): Promise<void> {
@@ -1057,8 +1070,8 @@ function readLibraryIndexPart(directory: string, manifest: Manifest): Record<str
     Object.keys(value.entries).length !== part.entries) throw new Error("Invalid or unsupported skills library index in this backup.");
   return value.entries;
 }
-function validateStaged(directory: string, expected?: Map<string, { type: string; size: number }>): Manifest {
-  const manifest = validateManifest(privateJson(join(directory, "manifest.json")));
+function validateStaged(directory: string, expected?: Map<string, { type: string; size: number }>, currentAppVersion?: string): Manifest {
+  const manifest = validateManifest(privateJson(join(directory, "manifest.json")), currentAppVersion);
   const partCount = manifest.parts?.skillsLibraryIndex ? 1 : 0;
   if (expected && expected.size !== manifest.entries.length + 2 + partCount) throw new Error("Archive entries do not match the backup manifest.");
   if (expected && partCount && expected.get(SKILLS_LIBRARY_INDEX_PART)?.size !== manifest.parts!.skillsLibraryIndex!.size) throw new Error("Archive contents do not match the backup manifest.");
@@ -1114,14 +1127,7 @@ export async function stageWorkspaceBackup(dataDir: string, archivePath: string,
     const staged = join(job.directory, "staged");
     folder(staged);
     await tar.extract({ input: createReadStream(plaintext), cwd: staged, strict: true, preservePaths: false, umask: 0o077, chmod: false });
-    const manifest = withoutConfidentialEngineSessions(staged, withoutConfidentialDataScopes(staged, withoutEngineCredentials(staged, validateStaged(staged, expected))));
-    const versions = [manifest.summary.appVersion, options.currentAppVersion ?? ""].map((version) => /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(version)?.slice(1).map(Number));
-    if (versions[0] && versions[1]) {
-      for (let i = 0; i < 3; i++) {
-        if (versions[0][i] > versions[1][i]) throw new Error("This backup was made by a newer Sagax version. Update the app before restoring it.");
-        if (versions[0][i] < versions[1][i]) break;
-      }
-    }
+    const manifest = withoutConfidentialEngineSessions(staged, withoutConfidentialDataScopes(staged, withoutEngineCredentials(staged, validateStaged(staged, expected, options.currentAppVersion))));
     rmSync(plaintext);
     writeJson(join(job.directory, "ready.json"), { id: job.id, summary: manifest.summary });
     return { id: job.id, summary: manifest.summary };

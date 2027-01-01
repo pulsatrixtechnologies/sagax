@@ -1,3 +1,5 @@
+import { myDevices, useDesktopBridgeStatus } from "@/lib/desktop-bridge";
+import { viewerActorId } from "@/lib/viewer";
 import { useOrgPeople } from "@/lib/perspicax-org";
 import { useHostComputers } from "@/lib/host-computers";
 import { personLabel } from "@/lib/human-label";
@@ -14,7 +16,12 @@ import { usePaneRows } from "./PaneSection";
 // The same text goes into a textarea, a dialog and an accessible name.
 // Unicode isolates work in all three, including where markup cannot go.
 function quoted(value = "", limit = 48): string {
-  const chars = Array.from(value.replace(/\p{Bidi_Control}/gu, "").replace(/[“”„«»「」"]/g, "'").replace(/\s+/g, " ").trim());
+  let opening = true;
+  const clean = value.replace(/\p{Bidi_Control}/gu, "").replace(/[“”„«»「」"]/g, () => {
+    opening = !opening;
+    return opening ? "’" : "‘";
+  });
+  const chars = Array.from(clean.replace(/\s+/g, " ").trim());
   const short = chars.length > limit ? chars.slice(0, limit - 1).join("") + "…" : chars.join("");
   return t("botAccess.permission.quoted", { name: `\u2068${short}\u2069` });
 }
@@ -81,7 +88,10 @@ function alwaysLabel(entry: string, targetFor: (action: string, id: string) => s
 }
 
 export function usePermissionLabel(entries: readonly string[]) {
-  const { bots, groups } = useStoreFields("bots", "groups");
+  const { bots, groups, config } = useStoreFields("bots", "groups", "config");
+  const ownDesktop = viewerActorId(config) + "/";
+  const needsDevices = entries.some(entry => entry.startsWith("use_computer:" + ownDesktop));
+  const devices = myDevices(useDesktopBridgeStatus(needsDevices ? undefined : null));
   const people = useOrgPeople();
   const { hosts } = useHostComputers(entries.some(entry => entry.startsWith("use_computer:host:")));
   function targetFor(action: string, id: string): string {
@@ -97,11 +107,17 @@ export function usePermissionLabel(entries: readonly string[]) {
     }
     if (action === "use_computer") {
       if (!id.startsWith("host:")) {
-        const desktopName = (key: string) => quoted(key.slice(key.indexOf("/") + 1));
-        const name = desktopName(id);
-        const twins = entries.filter(key => key.startsWith("use_computer:") && !key.startsWith("use_computer:host:")
-          && desktopName(key.slice("use_computer:".length)) === name).sort();
-        return twins.length > 1 ? `${name} (${twins.indexOf("use_computer:" + id) + 1})` : name;
+        // Grants use the original lower-case host key. Only the viewer's
+        // own device list can supply its current display name.
+        const key = id.slice(id.indexOf("/") + 1);
+        const device = id.startsWith(ownDesktop)
+          ? devices.find(item => item.kind === "computer" && item.key === key) : undefined;
+        // Let long names wrap. A position in the list changes on removal.
+        const name = quoted(device?.name || key, Infinity);
+        if (device && devices.some(other => other !== device && other.kind === "computer" && other.name === device.name)) {
+          return `${name} (${quoted(key, Infinity)})`;
+        }
+        return name;
       }
       const host = hosts.find(h => h.hostId === id.slice(5));
       if (!host) return tagged(t("botAccess.permission.unavailableName"));

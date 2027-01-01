@@ -1996,7 +1996,6 @@
   "rich.email.senderUnchecked": "{connector} ने {from} की पुष्टि नहीं की। खाता जाँचकर फिर कोशिश करें।",
   "backup.waitingForWrites": "फ़ाइलें सहेजे जाने का इंतज़ार है…",
   "backup.downloadDestination": "अपने डाउनलोड में {filename} देखें।",
-  "chat.turnCause.retiredFreeModel": "OpenCode अब यह मुफ़्त मॉडल उपलब्ध नहीं कराता। इस बॉट के लिए कोई मॉडल चुनें।",
   "botAccess.permission.tool": "{service} में किसी भी इनपुट के साथ {tool} चलाएँ",
   "botAccess.permission.configured": "सहेजे गए कॉन्फ़िगरेशन से {provider} के ज़रिए",
   "botAccess.permission.artifact": "बिना निगरानी वाले रूटीन में भी ArtifactData डेटाबेस में लिखें",

@@ -967,11 +967,26 @@ describe("department review", () => {
     const h = setup();
     const original = structuredClone(h.rows());
     expect((await h.resolve(h.propose(change).requestId))?.result.state).toBe("applied");
+    const undoRecord = h.chief.lastTeamSetupReceipt!.undo!;
+    undoRecord.revision = undoRecord.revision.replace(/^v2:/, "");
     // The released adapter read just the folders. After restart it also sees team ids.
     Object.assign(h.rows().find(row => row.name === "Design")!, { teamId: "design" });
     const undo = h.propose({ reason: "Restore", undoDepartments: true });
     expect((await h.resolve(undo.requestId))?.result.state).toBe("applied");
     expect(h.rows()).toEqual(original);
+  });
+  it("rejects a pending rename when a team appears behind a folder", async () => {
+    const h = setup();
+    const card = h.propose();
+    Object.assign(h.rows()[0]!, { teamId: "new" });
+    expect((await h.resolve(card.requestId))?.result.state).toBe("cancelled");
+    expect(h.departments.write).not.toHaveBeenCalled();
+  });
+  it("rejects undo when a team appears after a folder-only edit", async () => {
+    const h = setup();
+    await h.resolve(h.propose().requestId);
+    Object.assign(h.rows()[1]!, { teamId: "new" });
+    expect(() => h.propose({ reason: "Restore", undoDepartments: true })).toThrow("No unchanged department plan to undo");
   });
   it("rejects a current undo after a team is replaced under the same name", async () => {
     const h = setup();
@@ -983,6 +998,8 @@ describe("department review", () => {
   it.each([false, true])("checks a pending card across an update (folder edited %s)", async edited => {
     const h = setup();
     const card = h.propose();
+    const saved = h.messages[0]!.card!.teamSetupRequest!.departments!;
+    saved.revision = saved.revision.replace(/^v2:/, "");
     Object.assign(h.rows()[2]!, { teamId: "design" });
     if (edited) h.rows()[2]!.items.push("bot:New");
     expect((await h.resolve(card.requestId))?.result.state).toBe(edited ? "cancelled" : "applied");

@@ -6834,6 +6834,19 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 :root[data-text-size="large"]:not([data-zoom-native]) { zoom: 1.1; --page-zoom: 1.1; }
 :root[data-text-size="xlarge"]:not([data-zoom-native]) { zoom: 1.25; --page-zoom: 1.25; }
 
+:root {
+  --dialog-width: calc(100vw / var(--page-zoom, 1));
+  --dialog-height: calc(100dvh / var(--page-zoom, 1));
+}
+
+/* Anchored dialogs also have a preferred width. Keep that width until
+   the zoomed page has less space than the dialog and its gutters. */
+:root:is([data-text-size="large"], [data-text-size="xlarge"]):not([data-zoom-native])
+  [data-anchored-popover][role="dialog"] {
+  max-width: calc(var(--dialog-width) - 24px);
+}
+
+
 /* A message's time is painted, not a text node. A right-to-left drag on
    one's own message reaches the bar that sits before the bubble, and
    Windows still copies a user-select:none text node in that range. */

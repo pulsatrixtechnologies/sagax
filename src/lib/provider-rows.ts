@@ -23,6 +23,7 @@ import type { LocalModelSettings } from "@/lib/desktop-local-models";
 import type { KeyRowId } from "@/components/settings/ProviderKeys";
 import type { PersonalVoiceKeyProvider, PersonalVoiceKeysView } from "../../shared/person-voice-keys";
 import { PERSONAL_PROVIDER_NAMES, type ProviderAccountsView, type PersonalProviderServer } from "../../shared/provider-accounts";
+import { MINIMAX_PENDING } from "../../shared/engine-sign-in-words";
 import { myTurnsReady, turnsPayer } from "../../shared/org-engine-readiness";
 import { keyProvidersOfDriver } from "../../shared/harness-matrix";
 import { isToolName } from "../../shared/model-accounts";
@@ -31,10 +32,10 @@ import { vendorsForKeyUse, PROVIDER_USES, type CatalogConnectionKind, type Conne
 
 /** Where its key lives, always said. */
 export type ProviderKeyWhere = "perspicax" | "server" | "session" | "none";
-/** The five honest states, plus `available`: not connected yet (the fold
+/** A pending sign-out stays visible for retry. `available`: not connected yet (the fold
  * "To connect", and Add a provider), plus `missing`: this computer's local
  * engine has no loopback server added yet (#8614). */
-export type ProviderState = "connected" | "reconnect" | "keyMissing" | "adminOff" | "offline" | "available" | "missing";
+export type ProviderState = "signOutPending" | "connected" | "reconnect" | "keyMissing" | "adminOff" | "offline" | "available" | "missing";
 export type ProviderKind = "account" | "key" | "server" | "local";
 
 export interface ProviderRow {
@@ -222,7 +223,8 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
     rows.push({
       id: `account:${instance.instanceId}`, kind: "account", name: instance.displayName, payer: ownPayer,
       keyWhere: subscription ? "session" : "server",
-      state: ready ? "connected" : instance.snapshot.state === "available" && instance.snapshot.authenticated === false ? "available" : instance.snapshot.state === "unavailable" ? "available" : "keyMissing",
+      state: instance.snapshot.reason === MINIMAX_PENDING ? "signOutPending"
+        : ready ? "connected" : instance.snapshot.state === "available" && instance.snapshot.authenticated === false ? "available" : instance.snapshot.state === "unavailable" ? "available" : "keyMissing",
       instanceIds: [instance.instanceId], brings: [], manage: input.manageKeys, ...(instance.driverKind === "claudeAgent" ? { claude: true } : {}),
       // a sign-in the engine made with an API key: the line says so, never a ChatGPT or Claude account
       ...(instance.snapshot.account?.method === "api-key" ? { onApiKey: true } : {}),
@@ -455,7 +457,7 @@ export function providerGroupKey(row: ProviderRow, instances: ReadonlyArray<Pick
 // The lower the rank, the more the state is the one to fix first; a group
 // takes its lowest-ranked state, so a fix-first state must rank below
 // `connected` (#8614: missing joins offline above it).
-const STATE_RANK: Record<ProviderState, number> = { reconnect: 0, keyMissing: 1, offline: 2, missing: 3, connected: 4, available: 5, adminOff: 6 };
+const STATE_RANK: Record<ProviderState, number> = { signOutPending: -1, reconnect: 0, keyMissing: 1, offline: 2, missing: 3, connected: 4, available: 5, adminOff: 6 };
 
 /**
  * The rows the person sees (#2080, JC 2026-11-05): what they use. Turned off
@@ -510,7 +512,7 @@ export function connectionAction(row: Pick<ProviderRow, "kind" | "state" | "mana
   if (row.kind === "local") return row.state === "connected" ? "turnOff" : row.state === "missing" || row.state === "offline" ? null : "turnOn";
   if (row.state === "reconnect") return "signInAgain";
   if (row.kind === "server") return row.manage ? "remove" : null;
-  if (row.kind === "account") return row.state === "connected" ? (canSignOut ? "signOut" : null) : "signIn";
+  if (row.kind === "account") return row.state === "connected" || row.state === "signOutPending" ? (canSignOut ? "signOut" : null) : "signIn";
   if (!row.manage) return null;
   return row.state === "connected" ? "remove" : "addKey";
 }

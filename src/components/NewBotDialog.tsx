@@ -443,7 +443,7 @@ export function LocalNewBotDialog({ defaultsMode = false, onClose, section, onCr
   }
   return <div className={cn(DIALOG.backdrop, "z-[70]")} hidden={!defaultsMode && parent.state.appSettingsOpen}>
     <div ref={dialog} role="dialog" aria-modal="true" aria-label={title} aria-busy={saving} tabIndex={-1}
-      className={`${DIALOG.frame} h-[min(760px,94dvh)] max-w-[720px]`}>
+      className={`${DIALOG.frame} h-[min(760px,94dvh/var(--page-zoom,1))] max-w-[720px]`}>
       <div className={DIALOG.header}>
         <h2 className={DIALOG.title}>{title}</h2>
         <button type="button" onClick={() => closeRef.current()} aria-label={t("common.close")}

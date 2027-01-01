@@ -7,6 +7,7 @@
 // are read once (legacyModes) to carry them into the approval level
 // (approval-level-migration.ts), then dropped (dropLegacyModes).
 
+import { approvalRulesSaved } from "../approvals/antigravity-auto.ts";
 import { PERSON_APPROVAL_MODES, type PersonApprovalMode } from "../../shared/approval-mode.ts";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -133,6 +134,7 @@ export class OwnerApprovalStore {
     if (this.unreadable) throw Object.assign(new Error("Saved approval rules could not be read. Repair owner-approvals.json first."), { status: 503 });
     mkdirSync(dirname(this.file), { recursive: true });
     writeFileAtomic(this.file, JSON.stringify(data, null, 2), { mode: 0o600 });
+    approvalRulesSaved();
   }
 
   /** One person's rules, optionally only those that can apply to one bot. */

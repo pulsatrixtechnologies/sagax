@@ -6,10 +6,12 @@
 // ~/.gemini MCP config and could not surface interactive approvals. Official
 // ACP mounts MCP servers per session and uses the same trusted approval cards
 // as Sagax's other ACP engines.
+import { sagaxReviewsAuto } from "./sagax-reviewer.ts";
 import { join } from "node:path";
 import { realpath, rm } from "node:fs/promises";
 import { killCliTree, type spawnCli } from "../procs.ts";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
+import { acpOffersMode } from "./acp/config-options.ts";
 import { antigravityAccount } from "./antigravity-account.ts";
 import type {
   DriverCreateInput,
@@ -52,10 +54,10 @@ export const STATIC_ANTIGRAVITY_MODELS: ModelCatalog = {
   ],
 };
 
-/** Antigravity's own session modes: `yolo` for Full access, `auto_edit` for
- * auto-accept edits, `default` otherwise (Ask, and Auto, which it has no
- * reviewer for). */
-export function antigravityPermissionMode(fullAuto: boolean, approvalMode?: ApprovalMode): "yolo" | "auto_edit" | "default" {
+/** The harness has already applied mandatory rules to this turn's level.
+ * Recheck the session's advertised values even when reusing a process. */
+export function antigravityPermissionMode(fullAuto: boolean, approvalMode?: ApprovalMode, configOptions?: unknown): "yolo" | "auto_edit" | "auto" | "default" {
+  if (approvalMode === "auto" && acpOffersMode(configOptions, "auto")) return "auto";
   if (fullAuto || approvalMode === "full") return "yolo";
   return approvalMode === "edits" ? "auto_edit" : "default";
 }
@@ -169,17 +171,31 @@ const support: AcpSupport = {
     }
   },
 
-  configureSession: async ({ request, sessionId, config, turn }) => {
-    const wanted = antigravityPermissionMode(config.fullAuto, turn.approvalMode);
-    const result = await request("session/set_config_option", {
-      sessionId,
-      configId: "mode",
-      value: wanted,
-    });
-    const mode = Array.isArray(result?.configOptions)
-      ? result.configOptions.find((option: any) => option?.id === "mode")?.currentValue
-      : undefined;
-    if (mode !== wanted) throw new Error(`Antigravity did not apply ${wanted} permission mode.`);
+  configureSession: async ({ request, sessionId, config, turn, configOptions }) => {
+    const review = turn.antigravityReview;
+    const offered = acpOffersMode(configOptions, "auto");
+    review?.offer(offered);
+    if (review) review.native = false;
+    const native = turn.approvalMode === "auto" && offered && review?.allowed() && !sagaxReviewsAuto(turn.botId);
+    const wanted = antigravityPermissionMode(config.fullAuto, turn.approvalMode, native ? configOptions : []);
+    const apply = async (value: string) => {
+      const result = await request("session/set_config_option", { sessionId, configId: "mode", value });
+      const options = result?.configOptions;
+      if (!Array.isArray(options)) return false;
+      const available = acpOffersMode(options, "auto");
+      review?.offer(available);
+      return (value !== "auto" || available) && options.find((option: any) => option?.id === "mode")?.currentValue === value;
+    };
+    if (wanted === "auto") {
+      if (await apply("auto").catch(() => false)) {
+        review!.native = true;
+        return;
+      }
+      review?.offer(false);
+      if (await apply("default")) return;
+      throw new Error("Antigravity did not apply default permission mode.");
+    }
+    if (!await apply(wanted)) throw new Error(`Antigravity did not apply ${wanted} permission mode.`);
   },
 };
 

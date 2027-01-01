@@ -351,6 +351,7 @@ export function reduceBots(state: AppState, action: Action, reduce: ReduceFn): A
         ? { ...animated, bots: withPrimaryBot(animated.bots, target) }
         : animated;
       const {
+        chooseAntigravityAuto: _nativeChoice,
         acknowledgeLocalAuto: _localAck,
         confirmFullAccess: _fullConfirmation,
         applyToAllThreads: _allThreads,

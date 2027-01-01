@@ -24,3 +24,4 @@ export function engineSignInKey(text: string): typeof keys[keyof typeof keys] | 
 }
 
 export const MINIMAX_UPDATE_REQUIRED = en["engineSetup.minimax.update"];
+export const MINIMAX_SIGN_IN_FAILED = "MiniMax Code sign-in did not finish. Start sign-in again for a new code.";

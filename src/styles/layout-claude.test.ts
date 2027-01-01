@@ -135,3 +135,12 @@ it("keeps the keyboard's focus ring on the phone's drawer button", () => {
   expect(rule).not.toContain("box-shadow");
   expect(small).toMatch(/\[data-drawer-button\]:not\(:focus-visible\) \{\s*box-shadow: none;/);
 });
+
+it("delays hover alone, fades the actions out quickly and leaves keyboard focus immediate", () => {
+  expect(sheet).toContain("[data-message-bar][data-time-at-rest] > [data-hover-actions]");
+  expect(sheet).toContain("transition: opacity var(--transition-duration-instant)");
+  expect(sheet).toContain(".group:hover:not(:focus-within)");
+  expect(sheet).toContain("transition-delay: calc(var(--transition-duration-ui) / 2)");
+  expect(sheet).toContain("transition-duration: var(--transition-duration-micro)");
+  expect(sheet).toContain("&:focus-within { transition: none; }");
+});

@@ -7569,8 +7569,19 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 /* The frame clips the scroll box and may reserve space beside it for tools.
    Draw keyboard focus on the frame, clear of the column markers. */
 .rich-table:has([data-table-scroll]:focus-visible:not([data-pointer-focus])) {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
+  position: relative;
+  isolation: isolate;
+  /* Paint above sticky headings and the hidden-column marks. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    border-radius: inherit;
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
+  }
   /* Nested, to win over the high contrast outline of every focused element. */
   & [data-table-scroll]:focus-visible { outline: none; }
 }

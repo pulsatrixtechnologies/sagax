@@ -22,6 +22,7 @@ import { standingGrantsAllowed } from "../rules/custom-rules-org.ts";
 import { deliverableNotification, type Notification } from "../notify.ts";
 import { peerAllowKey, type PeerAction } from "./peer-approval-key.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
+import { awaitedPerson } from "../turns/global-turn-limit.ts";
 import { turnWaitedOnPerson } from "../waits/waiting-on-person.ts";
 
 export { peerAllowKey } from "./peer-approval-key.ts";
@@ -196,6 +197,8 @@ export function requestPeerApproval(
   message: string,
   action: PeerAction,
   sourceThreadId = from.threadId,
+  /** false: no call of that thread's turn is held on the card. */
+  held = true,
 ): Promise<PeerApprovalOutcome> {
   if (bus.autoApply?.(from.id, sourceThreadId) || allowKeyAllowed(from, peerAllowKey(action, target.id))) {
     return Promise.resolve("allow");
@@ -209,7 +212,7 @@ export function requestPeerApproval(
     && standingGrantsAllowed() && botRecipientAllowed(from.allowedRecipients, target.id)) {
     return Promise.resolve("allow");
   }
-  return new Promise((resolve) => {
+  const answer = new Promise<PeerApprovalOutcome>((resolve) => {
     const requestId = newId();
     // the card has to exist before the entry, so a timeout or an answer can
     // always find it to settle
@@ -236,6 +239,7 @@ export function requestPeerApproval(
       bus,
     });
   });
+  return held ? awaitedPerson(bus.store, sourceThreadId, answer) : answer;
 }
 
 /** Called by the respond endpoints BEFORE forwarding to the provider

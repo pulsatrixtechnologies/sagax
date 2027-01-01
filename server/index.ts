@@ -2109,7 +2109,7 @@ import { createReachMeCard } from "./index-leaves/reachMeCard.ts";
 import { createPendingApprovalCards } from "./index-leaves/pendingApprovalCards.ts";
 import { createOrgUsageFacts } from "./index-leaves/orgUsageFacts.ts";
 import { createOfferPeerNotice } from "./index-leaves/offerPeerNotice.ts";
-import { createEndSandboxWakeRows, createEndSandboxWakeRowsLeftOpen, createNoteSandboxClusterWait, type SandboxWakeRow } from "./index-leaves/noteSandboxClusterWait.ts";
+import { createEndSandboxWakeRows, createEndSandboxWakeRowsLeftOpen, createNoteSandboxClusterWait, touchPlaceWaits, type SandboxWakeRow } from "./index-leaves/noteSandboxClusterWait.ts";
 import { createMigrateGithubCredentials } from "./index-leaves/migrateGithubCredentials.ts";
 import { createManagedBoatOwners } from "./index-leaves/managedBoatOwners.ts";
 import { createIncidentRefused } from "./index-leaves/incidentRefused.ts";
@@ -17603,7 +17603,7 @@ async function startTurn(
   text: string,
   opts?: StartTurnOptions,
 ) {
-  return (startTurnRunner as typeof startTurnRunner)(botId, text, opts);
+  return startTurnRunner(botId, text, opts);
 }
 
 // ── routines: persisted definitions → detached bot tasks ───────────────
@@ -18152,7 +18152,7 @@ const roomHandoffTimer = setInterval(() => {
       parkedNodesToReconcile.delete(id);
       reconcileParkedNode(node);
     }
-    coordinator.tick();
+    touchPlaceWaits(getLeafHost()); coordinator.tick();
   } catch (error) { console.error("coordinator:", error); }
 }, 250);
 roomHandoffTimer.unref();
@@ -25626,7 +25626,7 @@ function runRoutes(...args: any[]) {
 /** #1388 wave 4 step 2: test capability mint and /api/internal/* harness block. */
 
 const runGroupMemberTurnRunner = buildRunGroupMemberTurnRunner({
-  createRunGroupMemberTurn, followUpPreference, summaryModelFor, RoomTurnDeadline, roomMemberContexts, broadcast,
+  getLeafHost, createRunGroupMemberTurn, followUpPreference, summaryModelFor, RoomTurnDeadline, roomMemberContexts, broadcast,
   publicGroupState, briefCrossingLabel, languageOfPerson, joinPerson, claimRecallCrossings, roomTurnEnd,
   destinationForBot, withClaimsFlag, groupMemorySystemPrompt, unavailableCommandError, forgetTurnReach,
   memberTurnSelection, roomRosterLine, roomPeopleOf, roomPeerRosterSystemPrompt, roomTurnTimeoutMessage,
@@ -25695,7 +25695,7 @@ const runGroupMemberTurnRunner = buildRunGroupMemberTurnRunner({
 });
 
 const startTurnRunner = createStartTurn({
-  followUpPreference,
+  getLeafHost, followUpPreference,
   summaryModelFor,
   AUTO_COMPUTER_RULES,
   forgetThreadEngineSessions, turnAudience,

@@ -438,6 +438,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     id: "botLimits",
     labelKey: "settings.developer.bots",
     components: [
+      { id: "global", labelKey: "settings.globalTurns", fixed: false, hideable: true },
       { id: "turns", labelKey: "settings.roomTurns.title", fixed: false, hideable: true },
       { id: "replies", labelKey: "settings.roomReplies.title", fixed: false, hideable: true },
       { id: "calls", labelKey: "settings.mcpCalls.title", fixed: false, hideable: true },

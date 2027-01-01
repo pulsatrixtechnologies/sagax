@@ -126,7 +126,7 @@ function useArrangement(viewer: string, onNavigate?: () => void) {
       key: item.key, label: item.label, subtitle: t("sidebar.places.move"), icon: <item.icon size={16} />, onSelect: () => edit(item.key),
     })),
   ];
-  return { shortcuts, names: saved.names, assigned: (id: string) => saved.membership[id], menu, move, edit, editing, remove };
+  return { onNavigate, shortcuts, names: saved.names, assigned: (id: string) => saved.membership[id], menu, move, edit, editing, remove };
 }
 
 const Organizer = createContext<ReturnType<typeof useArrangement> | null>(null);

@@ -339,6 +339,7 @@ export function SidebarPopoverMenu({
   openOnHover = false,
   menuClassName = "left-0 right-0",
   placement = "above",
+  inlineTarget,
   docked = false,
   banner,
   renderTrigger,
@@ -352,6 +353,8 @@ export function SidebarPopoverMenu({
    * the list on the body, below its start; "beside" the same, at the
    * trigger's side while the window has the room (#10941). */
   placement?: "above" | "below" | "below-start" | "beside";
+  /** Keep the menu under its row in the column flow, clear of neighbouring content. */
+  inlineTarget?: HTMLElement | null;
   /** The menu stays open in the page's flow above its trigger, with the same
    * rows and second levels, instead of floating over it (Settings > Appearance
    * "Show the account menu above my name"). The trigger still opens and
@@ -465,7 +468,7 @@ export function SidebarPopoverMenu({
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-submenu="${CSS.escape(key)}"] [role="menuitem"]:not([disabled])`)?.focus());
   };
   const motion = useMenuMotion(open);
-  useAnchoredPopover(floating && motion.shown, rootRef, panelRef, { prefer: "below", align: "start", beside: placement === "beside" });
+  useAnchoredPopover(!inlineTarget && floating && motion.shown, rootRef, panelRef, { prefer: "below", align: "start", beside: placement === "beside" });
   useLayoutEffect(() => {
     if (floating && open) focusFirstMenuItem(panelRef.current);
   }, [floating, open]);
@@ -528,7 +531,7 @@ export function SidebarPopoverMenu({
         // row corners; its fill, hairline and shadow are `.menu-surface`
         MENU_SURFACE,
         MENU_FIT_ROW,
-        docked ? "relative mb-1 w-full" : floating ? "fixed z-[70] overflow-y-auto" : "absolute z-40",
+        inlineTarget ? "relative w-full min-w-0!" : docked ? "relative mb-1 w-full" : floating ? "fixed z-[70] overflow-y-auto" : "absolute z-40",
         // above: the foot's width (w-auto), still on the shared floor.
         // below: the labels' width.
         docked || floating ? undefined : placement === "below" ? "top-full right-0 mt-1" : cn("bottom-full mb-1 w-auto", menuClassName),
@@ -702,7 +705,7 @@ export function SidebarPopoverMenu({
         {renderTrigger({ open, attention, attentionTone })}
       </button>
 
-      {!docked && panel && (floating ? createPortal(panel, document.body) : panel)}
+      {!docked && panel && (floating ? createPortal(panel, inlineTarget ?? document.body) : panel)}
     </div>
   );
 }

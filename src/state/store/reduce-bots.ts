@@ -105,7 +105,7 @@ export function reduceBots(state: AppState, action: Action, reduce: ReduceFn): A
         ? reduce(state, { type: "cardSettled", threadId: action.threadId, requestId: action.requestId, patch: action.settle })
         : state;
       const owner = action.resumes ? threadOwnerId(settled, action.threadId) : undefined;
-      return owner ? choiceContinuing(settled, owner, action.threadId) : settled;
+      return owner ? choiceContinuing(settled, owner, action.threadId, action.requestId) : settled;
     }
     case "decideFailed": {
       const reopened = action.settle

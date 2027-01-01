@@ -631,10 +631,10 @@ export function readSkillFile(botId: string, name: string): string | null {
   let descriptor: number | null = null;
   try {
     const path = join(directory, "SKILL.md");
-    const before = lstatSync(path);
+    const before = lstatSync(path, { bigint: true });
     if (!before.isFile() || before.size > SKILL_FILE_MAX_BYTES) return null;
     descriptor = openSync(path, constants.O_RDONLY | (process.platform === "win32" ? 0 : constants.O_NOFOLLOW ?? 0));
-    const opened = fstatSync(descriptor);
+    const opened = fstatSync(descriptor, { bigint: true });
     if (
       !opened.isFile() ||
       opened.size > SKILL_FILE_MAX_BYTES ||
@@ -1100,16 +1100,16 @@ function installedLearnedSkillMatches(
   return directory ? learnedSkillDirectoryMatches(directory, entry.sha256) : false;
 }
 
-function directoryIdentity(path: string): { dev: number; ino: number } | null {
+function directoryIdentity(path: string): { dev: bigint; ino: bigint } | null {
   try {
-    const stat = lstatSync(path);
+    const stat = lstatSync(path, { bigint: true });
     return stat.isDirectory() && !stat.isSymbolicLink() ? { dev: stat.dev, ino: stat.ino } : null;
   } catch {
     return null;
   }
 }
 
-function sameDirectoryIdentity(path: string, expected: { dev: number; ino: number }): boolean {
+function sameDirectoryIdentity(path: string, expected: { dev: bigint; ino: bigint }): boolean {
   const current = directoryIdentity(path);
   return current?.dev === expected.dev && current.ino === expected.ino;
 }

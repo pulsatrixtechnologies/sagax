@@ -12938,6 +12938,7 @@
   "usage.limits.resetsInDaysOne": "Resets in {count} days",
   "usage.limits.resetsInHours": "Resets in {count} hours",
   "usage.limits.resetsInMinutes": "Resets in {count} min",
+  "usage.limits.credits": "Available credits",
   "usage.limits.title": "My plans",
   "usage.limits.figure": "{percent}%",
   "usage.limits.used": "used",
@@ -18702,5 +18703,6 @@
   "pageSync.openProposal": "Open the proposal",
   "approval.bannerDenyFailed": "Request not denied. Open the request and try again.",
   "backup.waitingForWrites": "Waiting for files to finish saving…",
-  "backup.downloadDestination": "Check your downloads for {filename}."
+  "backup.downloadDestination": "Check your downloads for {filename}.",
+  "chat.turnCause.retiredFreeModel": "OpenCode no longer offers this free model. Choose a model for this bot."
 }

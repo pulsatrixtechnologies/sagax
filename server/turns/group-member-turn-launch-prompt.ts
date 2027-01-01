@@ -1,6 +1,6 @@
 // @ts-nocheck
 // #1383: room-member launch, system prompt. Never imports server/index.ts.
-import { messageContext } from "./context-command.ts";
+import { deferredContext } from "./context-command.ts";
 import { followUpPromptPart } from "../messages/follow-up-suggestions.ts";
 import { followUpCarrier } from "../../shared/summary-choice.ts";
 import { picturesNotAttached } from "../media/office-media.ts";
@@ -378,7 +378,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
   if (integrations.custom) integrations.connectorsKept = keptConnectors(readyBot.id, roomToolKeepPerson, Object.keys(integrations.custom), roomLeftOut ?? [], roomListingEngine);
   offerAgentsCatalog(readyBot.id, roomToolKeepPerson, threadId, integrations.agents);
   offerConnectorCatalogs(readyBot.id, roomToolKeepPerson, threadId, integrations.connectorsKept);
-    ctx.commandContext = DATA_DIR ? await messageContext(DATA_DIR, bot.id, "") : "";
+    ctx.commandContext = deferredContext(DATA_DIR, bot.id, "");
     ctx.text = text;
     ctx.cwd = cwd;
     ctx.roomCompactPrompt = roomCompactPrompt;

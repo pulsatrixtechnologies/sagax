@@ -31,6 +31,7 @@ export const ZONE_AREAS = {
   achievementJournal: "work.achievements",
   achievementFilters: "work.achievements",
   achievementCategories: "work.achievements",
+  planFigures: "settings.usage",
   accountEmail: "settings.account", usageBreakdown: "settings.usage",
   teamMenu: "work.teamMenu",
   routineNotice: "chat.routineNotice",

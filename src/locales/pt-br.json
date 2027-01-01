@@ -1869,6 +1869,7 @@
   "sidebar.notices.remaining": "Mais {count}",
   "settings.section.notifications": "Notificações",
   "settings.section.privacy": "Privacidade",
+  "usage.limits.credits": "Créditos disponíveis",
   "usage.limits.title": "Meus planos",
   "usage.limits.showAll": "Ver as {count} contas",
   "usage.limits.showFirst": "Ver apenas a primeira conta",
@@ -2916,5 +2917,6 @@
   "appConnections.calendarActive": "Seu calendário está conectado. Os bots poderão ler o calendário em uma versão futura.",
   "approval.departments.full": "O limite de preferências de departamento foi atingido",
   "backup.waitingForWrites": "Aguardando o fim da gravação dos arquivos…",
-  "backup.downloadDestination": "Procure {filename} nos seus downloads."
+  "backup.downloadDestination": "Procure {filename} nos seus downloads.",
+  "chat.turnCause.retiredFreeModel": "O OpenCode não oferece mais este modelo gratuito. Escolha um modelo para este bot."
 }

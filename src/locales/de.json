@@ -168,6 +168,7 @@
   "settings.close": "Einstellungen schließen",
   "settings.noMatch": "Nichts passt zu „{query}“",
   "settings.section.general": "Allgemein",
+  "usage.limits.credits": "Verfügbare Credits",
   "usage.limits.title": "Meine Tarife",
   "usage.limits.showAll": "Alle {count} Konten anzeigen",
   "usage.limits.showFirst": "Nur das erste Konto anzeigen",
@@ -2012,5 +2013,6 @@
   "appConnections.calendarActive": "Dein Kalender ist verbunden. Bots können ihn in einer späteren Version lesen.",
   "approval.departments.full": "Das Limit für Abteilungseinstellungen ist erreicht",
   "backup.waitingForWrites": "Warten, bis alle Dateien gespeichert sind…",
-  "backup.downloadDestination": "Suche in deinen Downloads nach {filename}."
+  "backup.downloadDestination": "Suche in deinen Downloads nach {filename}.",
+  "chat.turnCause.retiredFreeModel": "OpenCode bietet dieses kostenlose Modell nicht mehr an. Wähle ein Modell für diesen Bot."
 }

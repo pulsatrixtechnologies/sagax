@@ -1,3 +1,4 @@
+import { localizedEngineCause } from "./engine-error-text";
 import { routineReadinessLine } from "./routine-readiness";
 import type { RoutineReadinessCheck } from "../../shared/routine-readiness";
 import type { Routine, RoutineRun } from "./routines";
@@ -64,7 +65,8 @@ const ROUTINE_FAILURE_KEYS = {
  * bare stop code (rpc_error) turned into a sentence that says what to do. */
 export function routineRunError(error: string | undefined): string | undefined {
   const text = error?.trim();
-  if (!text || !/^[a-z][a-z0-9_]*$/.test(text)) return error;
+  if (!text) return error;
+  if (!/^[a-z][a-z0-9_]*$/.test(text)) return localizedEngineCause(text) ?? error;
   const key = Object.hasOwn(ROUTINE_FAILURE_KEYS, text) ? ROUTINE_FAILURE_KEYS[text as keyof typeof ROUTINE_FAILURE_KEYS] : null;
   return key ? t(key) : t("routines.failure.code", { code: text });
 }

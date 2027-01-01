@@ -1983,5 +1983,9 @@
   "appConnections.calendarInfo": "यहाँ आप अपना कैलेंडर जोड़ सकते हैं। बॉट इसे बाद के संस्करण में पढ़ सकेंगे।",
   "appConnections.calendarActive": "आपका कैलेंडर जुड़ गया है। बॉट इसे बाद के संस्करण में पढ़ सकेंगे।",
   "approval.departments.full": "विभाग की प्राथमिकताओं की सीमा पूरी हो गई है",
-  "chat.turnCause.retiredFreeModel": "OpenCode अब यह मुफ़्त मॉडल उपलब्ध नहीं कराता। इस बॉट के लिए कोई मॉडल चुनें।"
+  "chat.turnCause.retiredFreeModel": "OpenCode अब यह मुफ़्त मॉडल उपलब्ध नहीं कराता। इस बॉट के लिए कोई मॉडल चुनें।",
+  "rich.email.from": "प्रेषक",
+  "rich.email.title": "ईमेल ड्राफ़्ट",
+  "rich.email.senderNotVerified": "{from} इस {connector} खाते का सत्यापित प्रेषक पता नहीं है।",
+  "rich.email.senderUnchecked": "{connector} ने {from} की पुष्टि नहीं की। खाता जाँचकर फिर कोशिश करें।"
 }

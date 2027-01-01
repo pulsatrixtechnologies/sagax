@@ -219,7 +219,7 @@ it.each(["grok", "sagax", "claude", "dots"] as const)("leaves Escape to Settings
   } finally { window.removeEventListener("keydown", reached); act(() => root.unmount()); host.remove(); }
 });
 
-it.each(["accountEmail", "usageBreakdown"] as const)("keeps both %s controls independently hideable", (zoneId) => {
+it.each(["accountEmail", "usageBreakdown", "emailApproval"] as const)("keeps both %s controls independently hideable", (zoneId) => {
   const root = mount();
   try {
     const layout = defaultUiLayout();

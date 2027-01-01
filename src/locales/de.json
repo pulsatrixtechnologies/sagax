@@ -2011,5 +2011,9 @@
   "appConnections.calendarInfo": "Hier verbindest du deinen Kalender. Bots können ihn in einer späteren Version lesen.",
   "appConnections.calendarActive": "Dein Kalender ist verbunden. Bots können ihn in einer späteren Version lesen.",
   "approval.departments.full": "Das Limit für Abteilungseinstellungen ist erreicht",
-  "chat.turnCause.retiredFreeModel": "OpenCode bietet dieses kostenlose Modell nicht mehr an. Wähle ein Modell für diesen Bot."
+  "chat.turnCause.retiredFreeModel": "OpenCode bietet dieses kostenlose Modell nicht mehr an. Wähle ein Modell für diesen Bot.",
+  "rich.email.from": "Von",
+  "rich.email.title": "E-Mail-Entwurf",
+  "rich.email.senderNotVerified": "{from} ist keine bestätigte Absenderadresse dieses {connector}-Kontos.",
+  "rich.email.senderUnchecked": "{connector} konnte {from} nicht bestätigen. Prüfe das Konto und versuche es erneut."
 }

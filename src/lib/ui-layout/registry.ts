@@ -375,6 +375,14 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "new", labelKey: "projects.new", fixed: false, hideable: true },
     ],
   },
+  emailApproval: {
+    id: "emailApproval",
+    labelKey: "rich.email.title",
+    components: [
+      { id: "sender", labelKey: "rich.email.from", fixed: false, hideable: true },
+      { id: "answers", labelKey: "approval.action.confirm", fixed: false, hideable: true },
+    ],
+  },
   applicationGrant: {
     id: "applicationGrant",
     labelKey: "authorizeApp.launch",

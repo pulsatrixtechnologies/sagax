@@ -39,6 +39,12 @@ describe("EmailCard", () => {
     });
   });
 
+  it("keeps the original lookup on retry without replacing the chosen From", () => {
+    expect(JSON.parse(emailSendBody("b1", "k", { ...draft, from: "sales@acme.test" }, ""))).toMatchObject({
+      sourceFrom: "", draft: { from: "sales@acme.test" },
+    });
+  });
+
   it("reads the send of the draft's own sender", () => {
     expect(emailSendStatusPath("t1", "k", "sales@acme.test")).toBe("/api/threads/t1/email-drafts/k?from=sales%40acme.test");
     expect(emailSendStatusPath("t1", "k", undefined)).toBe("/api/threads/t1/email-drafts/k?from=");

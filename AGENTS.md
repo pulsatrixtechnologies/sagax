@@ -188,14 +188,13 @@ Nested `AGENTS.md` wins in its directory.
 
 ## Bots
 
-- Operator-set bot context commands supply untrusted message data (2026-12-31, #10590).
 - One team plan sets multiple bots' backup AIs after server checks (2026-12-27, #11166).
 - The Primary Bot does everything the person asks, payments included; the approval level is the only barrier (2026-10-20).
 - A soul holds identity, persona and voice only: every soul write goes through the store's soul sort, which files an added rule in RULES.md, a procedure or reference in docs/, a fact in memory, and keeps what it cannot sort (`docs/code/bots.md`, 2026-11-19, #5019).
 - Every setting is an action of `sagax_settings`; a raised level runs up to the speaking bot's own level, never Full (2026-10-19).
 - Bot tabs are Activity, Library and Coding during coding chats. Resume retries the stopped step. Only Restart repeats all (2026-11-05, 2026-11-06, 2026-12-26, #2085, #2125, #9821).
-- Orchestrators name work, step and plan only in optional handover fields. No form, extra tool or status tracking (2026-11-10, #3463).
-- Any person's bot may create bots. Each starts locked down under the same human owner (2026-10-17).
+- An orchestrator names a piece of work, its step and its plan only through the optional fields of its hand-over tools: no form, second tool or status to keep up (2026-11-10, #3463).
+- Every bot of a person may create bots; a new bot belongs to the creator's owner, never to a bot or another person, and starts locked down (2026-10-17).
 - A floating window holds no session and calls no API; the desktop mascot is never branded after another product.
 
 ## Computers and browsers

@@ -263,3 +263,68 @@ it("outlines what can be set without a box, a tremble or a size", () => {
   expect(rule).not.toMatch(/(^|[\s;{])(margin|padding|border|width|height|display|position|transform)\s*:/);
   expect(css).not.toContain("jiggle");
 });
+
+describe("opening the mode, and leaving it", () => {
+  // A measure after a write makes the browser lay the whole page out again, once per element.
+  it("measures every element before it writes on any", () => {
+    mount(h(Library));
+    const steps: string[] = [];
+    const { getComputedStyle } = window;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((...args) => { steps.push("measure"); return getComputedStyle.apply(window, args); });
+    vi.spyOn(globalThis, "getComputedStyle").mockImplementation((...args) => { steps.push("measure"); return getComputedStyle.apply(window, args); });
+    const { setAttribute } = Element.prototype;
+    vi.spyOn(Element.prototype, "setAttribute").mockImplementation(function (this: Element, name, value) {
+      if (name === "data-ui-target" && value === "") steps.push("write");
+      setAttribute.call(this, name, value);
+    });
+    act(() => api.begin());
+    expect(steps.filter((step) => step === "write").length).toBeGreaterThan(3);
+    expect(steps.slice(steps.indexOf("write"), steps.lastIndexOf("write"))).not.toContain("measure");
+  });
+
+  it("closes the bar on the first Escape after a touch, and keeps the changes", () => {
+    mount(h(Library));
+    act(() => api.begin());
+    press("view", "eye");
+    touch("search");
+    const escape = () => act(() => { (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    escape();
+    expect(bar()).toBeNull();
+    expect(api.active).toBe(true);
+    expect(api.draft.zones.library.hidden).toContain("view");
+    escape();
+    expect(api.active).toBe(false);
+  });
+
+  it("does not count a press on the trays or the bar as a press outside an open panel", () => {
+    const outside = vi.fn();
+    // Both orders: a panel opened before the mode, and one opened after it.
+    document.addEventListener("pointerdown", outside, true);
+    mount(h(Library));
+    act(() => api.begin());
+    window.addEventListener("pointerdown", outside);
+    touch("search");
+    outside.mockClear();
+    const down = (node: Element) => act(() => { node.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, button: 0 })); });
+    down(document.querySelector("[data-ui-customize-chrome] summary")!);
+    down(barButton("up")!);
+    expect(outside).not.toHaveBeenCalled();
+    expect(bar()).not.toBeNull();
+    document.removeEventListener("pointerdown", outside, true);
+    window.removeEventListener("pointerdown", outside);
+  });
+
+  it("gives the keyboard the next Restore, then Save", async () => {
+    mount(h(Library));
+    act(() => api.begin());
+    press("view", "eye");
+    press("search", "eye");
+    const restore = () => [...document.querySelectorAll<HTMLButtonElement>("[data-ui-customize-restore]")];
+    act(() => restore()[0]!.click());
+    await frame();
+    expect(document.activeElement).toBe(restore()[0]);
+    act(() => restore()[0]!.click());
+    await frame();
+    expect(document.activeElement?.hasAttribute("data-ui-customize-save")).toBe(true);
+  });
+});

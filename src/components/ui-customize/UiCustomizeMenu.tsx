@@ -346,6 +346,8 @@ export function useCustomizeMenu(
       id={labelId}
       aria-label={label ?? t("ui.customize.menu.aria")}
       data-ui-customize-menu=""
+      // Not a press outside the panel it was opened in (the Inbox): that one stays open.
+      onPointerDown={(event) => event.stopPropagation()}
       data-ui-customize-menu-zone={menu.target.zoneId}
       data-ui-customize-menu-id={menu.target.id ?? undefined}
       style={{ left: menu.left, top: menu.top }}

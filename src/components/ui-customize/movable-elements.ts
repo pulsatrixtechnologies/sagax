@@ -114,7 +114,10 @@ export function undrawn(drawnBoxes: ReadonlyMap<Element, HTMLElement[]>): Movabl
       if (around?.checkVisibility?.({ visibilityProperty: true }) !== false) found.set(key, spec);
     }
   }
-  return [...found.values()].filter((spec): spec is MovableSpec => spec !== null);
+  const list = [...found.values()].filter((spec): spec is MovableSpec => spec !== null);
+  // What was opened over the page (a panel, the Inbox) comes last in it, and first here.
+  const zones = [...new Set(list.map((spec) => spec.zoneId))].reverse();
+  return zones.flatMap((zoneId) => list.filter((spec) => spec.zoneId === zoneId));
 }
 
 /** The node the gesture that opened the mode landed on. */

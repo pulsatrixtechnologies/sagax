@@ -4091,6 +4091,12 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 /* The open phone drawer owns the viewport. Closing it brings back the
    same trays, including Restore for any item just hidden in the drawer. */
 :root:has([data-drawer-scrim]) [data-ui-customize-chrome] { display: none; }
+/* The Inbox opens over a phone's drawer. The trays then stand at the top, clear of it: what it does not draw now is set from them (#11443). */
+:root:has([data-drawer-scrim]):has([data-inbox-tray]) [data-ui-customize-chrome] {
+  display: flex;
+  top: 0.75rem !important;
+  bottom: auto !important;
+}
 /* Keep the first Restore and the first open setting in view. At the
    12rem floor, leave 2.5rem for Save and .75rem for gaps and padding. */
 @media (min-height: 500px) {
@@ -4108,6 +4114,11 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
     min-height: calc(3.5rem + 2 * var(--row-padding));
     padding-block: var(--row-padding);
   }
+}
+/* A short window with something hidden has room for one row of the open tray:
+   the first setting keeps it, and what the page does not draw follows. */
+@media (max-height: 650px) {
+  [data-ui-customize-chrome]:has([data-ui-customize-hidden]) [data-ui-customize-undrawn] { order: 1; }
 }
 /* The two free places of the plan float beside the editor while it is set. */
 [data-composer-drop] {
@@ -4140,6 +4151,9 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   outline-offset: -1px !important;
   /* Words with no room around them keep the line off their letters. */
   &[data-ui-target-tight] { outline-offset: 2px !important; }
+  /* The fill of a chosen tab lies under the line, not over it. */
+  &:has(> [data-tab-indicator]) { isolation: isolate; }
+  & > [data-tab-indicator] { z-index: -1; }
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
@@ -4151,9 +4165,6 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   &:focus-visible, &[data-ui-target="selected"], &[data-ui-target="dragging"] {
     outline: 2px solid var(--target-ink) !important;
   }
-  /* The fill of a chosen tab lies under the line, not over it. */
-  &:has(> [data-tab-indicator]) { isolation: isolate; }
-  & > [data-tab-indicator] { z-index: -1; }
   &[data-ui-target="dragging"] { opacity: 0.5; }
 }
 /* A frame inside an element, or a control that is off, lets the press reach the mode. */
@@ -4171,6 +4182,9 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   outline-offset: -2px;
 }
 
+/* "Everything here is hidden" leaves as soon as one section of the bot panel draws something (#11438). */
+[data-bot-panel-sections]:has(> [data-ui-movable] > :not([hidden], :empty)) > [data-ui-all-hidden] { display: none; }
+
 [data-composer-drop][data-composer-drop-active="1"] {
   border-color: color-mix(in oklab, var(--color-accent) 70%, var(--color-hairline));
   background: color-mix(in oklab, var(--color-accent) 12%, transparent);
@@ -4185,9 +4199,6 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   to { transform: translateX(28px); opacity: 0; }
 }
 /* A page's detail panel (DetailPanel.tsx) slides in, never under reduced motion. */
-/* "Everything here is hidden" leaves as soon as one section of the bot panel draws something (#11438). */
-[data-bot-panel-sections]:has(> [data-ui-movable] > :not([hidden], :empty)) > [data-ui-all-hidden] { display: none; }
-
 @media (prefers-reduced-motion: reduce) {
   .detail-panel { animation: none; }
 }
@@ -7289,6 +7300,16 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   }
 }
 
+/* A wide row of controls in a narrow bar: the title stands in the room left
+   beside it instead of the middle of the bar (ChatViewHeader measures, #11523). */
+@container chathead (width >= 30rem) {
+  [data-title-beside] > [data-chat-header-align="center"]:has([data-bot-header-name]):not(:has([data-voice-pill])) {
+    position: static;
+    max-width: none !important;
+    min-width: 0;
+  }
+}
+
 /* With a live call, the right controls can take more than half the
    column. Let the title use the space between them and history. */
 @container chathead (width < 40rem) {
@@ -7306,16 +7327,6 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     gap: 0;
     padding-inline: 10px;
   }
-/* A wide row of controls in a narrow bar: the title stands in the room left
-   beside it instead of the middle of the bar (ChatViewHeader measures, #11523). */
-@container chathead (width >= 30rem) {
-  [data-title-beside] > [data-chat-header-align="center"]:has([data-bot-header-name]):not(:has([data-voice-pill])) {
-    position: static;
-    max-width: none !important;
-    min-width: 0;
-  }
-}
-
   [data-desktop-strip] ~ .app-shell-row [data-chat-header-start]:has([data-history-back]) {
     flex-shrink: 0;
     max-width: 30%;

@@ -287,8 +287,6 @@ export function UiCustomizeTargets({ host, onUndrawn }: { host: Element; onUndra
     const onPointerDown = (event: PointerEvent) => {
       if (!event.isPrimary || event.button !== 0 || event.ctrlKey) return;
       const target = element(event);
-      // A press on the bar never closes the menu its element is in.
-      if (target?.closest("[data-ui-customize-bar]")) event.stopPropagation();
       if (target?.closest("[data-ui-customize-grip]")) {
         press = { node: anchor.current?.node ?? null, x: event.clientX, y: event.clientY, id: event.pointerId, again: false, drags: true };
         return;
@@ -302,6 +300,13 @@ export function UiCustomizeTargets({ host, onUndrawn }: { host: Element; onUndra
       }
       event.stopPropagation();
       press = { node, x: event.clientX, y: event.clientY, id: event.pointerId, again: node === anchor.current?.node, drags: event.pointerType === "mouse" };
+    };
+    // A menu, or the Inbox, closes on a press outside it. A press on what the
+    // mode draws over the app is not one: read on the window, before any of them.
+    const onFloat = (event: PointerEvent | MouseEvent) => {
+      if (!element(event)?.closest(FLOATS)) return;
+      if (event.type === "pointerdown") onPointerDown(event as PointerEvent);
+      event.stopPropagation();
     };
     const onPointerMove = (event: PointerEvent) => {
       if (drag.current) {
@@ -381,9 +386,11 @@ export function UiCustomizeTargets({ host, onUndrawn }: { host: Element; onUndra
       on("dragstart", onDragStart), on("keydown", onKey),
     ];
     window.addEventListener("blur", onCancel);
+    for (const type of ["pointerdown", "mousedown"] as const) window.addEventListener(type, onFloat, true);
     return () => {
       off.forEach((stop) => stop());
       window.removeEventListener("blur", onCancel);
+      for (const type of ["pointerdown", "mousedown"] as const) window.removeEventListener(type, onFloat, true);
       release(false);
     };
   }, [conceal, focusOn, follow, pick, step]);

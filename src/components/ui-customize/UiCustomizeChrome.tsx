@@ -69,9 +69,8 @@ function PiecePosition({ id }: { id: Piece }) {
  * it) is set from here: its name is the element the bar opens on. */
 function NotDrawn({ list }: { list: readonly MovableSpec[] }) {
   if (!list.length) return null;
-  return <div data-ui-customize-undrawn="" className="mt-2 border-t border-hairline-weak pt-2">
-    <div className="text-[12px] text-ink-secondary">{t("ui.customize.undrawn")}</div>
-    <ul className="mt-1 flex max-w-md flex-wrap gap-1.5">
+  return <div data-ui-customize-undrawn="" className="mb-2 mt-1.5 border-b border-hairline-weak pb-2">
+    <ul aria-label={t("ui.customize.undrawn")} className="flex max-w-md flex-wrap gap-1.5">
       {list.map(spec => <li key={`${spec.zoneId}:${spec.id}`}>
         <UiMovable {...spec}><span className="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-ink touch:min-h-11">
           {spec.label}<span className="text-[11px] text-ink-secondary">{t(ZONE_REGISTRY[spec.zoneId].labelKey as LocaleKey)}</span>
@@ -160,9 +159,11 @@ export function UiCustomizeChrome() {
       className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-center gap-2 px-3 pb-3"
     >
       <details className="pointer-events-auto min-h-10 overflow-auto overscroll-contain rounded-xl border border-hairline bg-panel px-3 py-2 shadow-lg">
-        <summary className="cursor-pointer text-[13px] text-ink">{split && <>{t("settings.search")} · </>}{t("routines.title")} · {t("settings.group.conversation")}</summary>
-        {layoutPieces(split).map(id => <PiecePosition key={id} id={id} />)}
-        <NotDrawn list={missing} />
+        <summary className="cursor-pointer text-[13px] text-ink">{missing.length > 0 && <>{t("ui.customize.undrawnCount", { count: missing.length })} · </>}{split && <>{t("settings.search")} · </>}{t("routines.title")} · {t("settings.group.conversation")}</summary>
+        <div className="flex flex-col">
+          <NotDrawn list={missing} />
+          {layoutPieces(split).map(id => <PiecePosition key={id} id={id} />)}
+        </div>
       </details>
       {hiddenEntries.length > 0 && (
         <div
@@ -182,11 +183,15 @@ export function UiCustomizeChrome() {
                   data-ui-customize-restore={row.id}
                   data-ui-customize-restore-zone={row.zoneId}
                   onClick={event => {
-                    api.restore(row.zoneId, row.id);
                     const at = hiddenEntries.indexOf(row);
-                    if (row.zoneId === "teamMenu" && event.detail === 0) {
-                      requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-team-map-add] summary")?.focus());
-                    }
+                    api.restore(row.zoneId, row.id);
+                    const keyboard = event.detail === 0;
+                    // The button leaves with its row: the next Restore takes the focus, then the toolbar.
+                    requestAnimationFrame(() => {
+                      if (row.zoneId === "teamMenu" && keyboard) return document.querySelector<HTMLElement>("[data-team-map-add] summary")?.focus();
+                      const rest = chromeRef.current?.querySelectorAll<HTMLElement>("[data-ui-customize-restore]");
+                      (rest?.[Math.min(at, rest.length - 1)] ?? chromeRef.current?.querySelector<HTMLElement>("[data-ui-customize-save]"))?.focus({ preventScroll: !keyboard });
+                    });
                   }}
                   className="rounded-full px-2.5 py-1 text-[12px] text-ink-secondary hover:bg-menu-hover hover:text-ink"
                 >

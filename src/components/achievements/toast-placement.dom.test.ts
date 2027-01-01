@@ -186,3 +186,16 @@ it("keeps the greeting above recent pages readable too", async () => {
   await showBanner();
   expect(toaster().style.top).toBe("102px");
 });
+
+it("centres the banner in the remaining space as the sidebar changes", async () => {
+  const sidebar = await openWindow(0, 900, "false");
+  sidebar.setAttribute("data-sidebar", "");
+  boxes.set(sidebar, rect(0, 900, 260));
+  await showBanner();
+  expect(toaster().style.left).toBe(`${(window.innerWidth + 260) / 2}px`);
+  boxes.set(sidebar, rect(0, 900, 60));
+  await act(async () => { window.dispatchEvent(new Event("resize")); });
+  expect(toaster().style.left).toBe(`${(window.innerWidth + 60) / 2}px`);
+  await close(sidebar);
+  expect(toaster().style.left).toBe("");
+});

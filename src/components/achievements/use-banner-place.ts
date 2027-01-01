@@ -59,6 +59,13 @@ export function useBannerPlace(ref: RefObject<HTMLElement | null>, shown: string
       }
     };
     const place = () => {
+      // The sidebar can be resized, collapsed to a rail or slid off screen.
+      const sidebar = document.querySelector("[data-sidebar]")?.getBoundingClientRect();
+      const left = sidebar?.width ? Math.max(0, sidebar.right) : 0;
+      const space = window.innerWidth - left;
+      const center = left ? `${left + space / 2}px` : "";
+      if (banner.style.left !== center) banner.style.left = center;
+      if (left && space < banner.getBoundingClientRect().width + 2 * GAP) return hold(true);
       const top = highestWindowTop();
       if (top === null) {
         moveTo("");

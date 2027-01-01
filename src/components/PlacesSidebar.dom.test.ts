@@ -522,6 +522,7 @@ describe("the Claude layout's left column", () => {
     const drawer = await drawDrawer();
     await act(async () => q("[data-places-organize] button")!.click());
     expect(q("[data-places-create-menu] [role=menu]")).not.toBeNull();
+    expect(q("[data-places-create-menu] [role=menu]")!.classList.contains("overflow-y-auto")).toBe(false);
     const escape = async () => act(async () => {
       document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     });

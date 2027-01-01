@@ -531,7 +531,7 @@ export function SidebarPopoverMenu({
         // row corners; its fill, hairline and shadow are `.menu-surface`
         MENU_SURFACE,
         MENU_FIT_ROW,
-        inlineTarget ? "relative w-full min-w-0! max-h-[40dvh] overflow-y-auto" : docked ? "relative mb-1 w-full" : floating ? "fixed z-[70] overflow-y-auto" : "absolute z-40",
+        inlineTarget ? "relative w-full min-w-0!" : docked ? "relative mb-1 w-full" : floating ? "fixed z-[70] overflow-y-auto" : "absolute z-40",
         // above: the foot's width (w-auto), still on the shared floor.
         // below: the labels' width.
         docked || floating ? undefined : placement === "below" ? "top-full right-0 mt-1" : cn("bottom-full mb-1 w-auto", menuClassName),

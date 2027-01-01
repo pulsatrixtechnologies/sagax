@@ -9,3 +9,7 @@ export function factName(key: string): { text: string; known: boolean } {
     ? { text: t(id as LocaleKey), known: true }
     : { text: key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]/g, " "), known: false };
 }
+
+/** The row that names the sender of an email: its menu, when there is one,
+ * stands in place of the address. */
+export const isSenderFact = (name: { text: string }) => name.text === factName("from").text;

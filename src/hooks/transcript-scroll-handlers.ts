@@ -81,8 +81,9 @@ export function transcriptScrollHandlers({
     // for one frame: the browser clamps the jump onto an end that is not the
     // real one. Arming follow there pulled the reader off the match (#10764).
     const clampedLanding = landingRef.current && height < previousScrollHeight.current;
-    // The pane was resized and kept the end in view: not the reader's scroll,
-    // so one who took the scrollbar there is not made to follow (#10559).
+    // The pane was resized and kept the end in view (#10559), or its glide
+    // landed as the reader took over (#10866): not the reader's scroll, so one
+    // who took the scrollbar there is not made to follow.
     const keptEnd = keptEndRef.current === scrollTop;
     keptEndRef.current = null;
     previousScrollHeight.current = height;

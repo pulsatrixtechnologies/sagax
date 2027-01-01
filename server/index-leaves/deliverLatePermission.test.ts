@@ -213,7 +213,9 @@ describe("closeOpenApprovals", () => {
 
   it("only a safe-point interrupt asks to keep the permission card", async () => {
     const calls: unknown[][] = [];
+    const cut = vi.fn();
     const host: Record<string, any> = {
+      handoffs: { cutByServer: cut },
       pendingComputerResumes: new Map(),
       store: { taskByThread: () => null, patchMessage() {} },
       directRequestOwners: new Map(),
@@ -230,5 +232,7 @@ describe("closeOpenApprovals", () => {
     await interrupt("b1", "t1", { cause: "safe-point" });
     await interrupt("b1", "t1", { cause: "stop" });
     expect(calls).toEqual([["t1", { keepPermissions: true }], ["t1", undefined]]);
+    // the words of a turn cut to read others are kept for the next one; a stopped one's are not
+    expect(cut).toHaveBeenCalledExactlyOnceWith("t1");
   });
 });

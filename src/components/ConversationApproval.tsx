@@ -31,7 +31,9 @@ function ApprovalSheet({ id, title, close, children }: { id: string; title: stri
 export type ApprovalLineProps = { card: OptionCardData; name?: string; end: boolean; status: string };
 
 /** Keep the same trigger and the same request while its answers move into the sheet. */
-export function ConversationApproval({ card, name, end, status, actions, children }: ApprovalLineProps & {
+export function ConversationApproval({ card, name, end, status, actions, sender, children }: ApprovalLineProps & {
+  /** the sender menu of an email: the row then wraps what it asks, with the menu and the answers under it */
+  sender?: ReactNode;
   actions?: (needsDetail: () => boolean) => ReactNode;
   children: ReactNode;
 }) {
@@ -54,15 +56,20 @@ export function ConversationApproval({ card, name, end, status, actions, childre
   };
   const show = () => setOpen(true);
   return (
-    <div className={cn("flex w-fit max-w-full items-center gap-1 rounded-2xl bg-composer px-2 text-[13px] text-ink", actions && "max-sm:flex-col max-sm:items-stretch max-sm:pb-2", end && "ms-auto")}>
+    <div className={cn("flex w-fit max-w-full items-center gap-1 rounded-2xl bg-composer px-2 text-[13px] text-ink", sender && "flex-col items-stretch pb-2", actions && "max-sm:flex-col max-sm:items-stretch max-sm:pb-2", end && "ms-auto")}>
       <button type="button" data-approval-detail="" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
         onClick={show} title={title} aria-label={[title, subject !== title && subject, status].filter(Boolean).join(" · ")} className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-xl px-1 hover:bg-raised-hover focus-visible:ring-2 focus-visible:ring-focus">
         <ShieldCheck size={15} aria-hidden="true" className="shrink-0" />
-        <span ref={text} className="truncate text-start">{subject}</span>
+        <span ref={text} className={sender ? "min-w-0 break-words text-start" : "truncate text-start"}>{subject}</span>
         <span role="status" className="shrink-0 whitespace-nowrap text-xs text-ink-secondary">{status}</span>
         <ChevronRight size={14} aria-hidden="true" className="shrink-0" />
       </button>
-      {actions?.(needsDetail)}
+      {sender ? (
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 px-1">
+          <div className="me-auto flex min-w-0 max-w-full items-center gap-2 text-ink-secondary"><span>{t("rich.email.from")}</span>{sender}</div>
+          {actions?.(needsDetail)}
+        </div>
+      ) : actions?.(needsDetail)}
       {open && <ApprovalSheet id={id} title={status} close={() => setOpen(false)}>{children}</ApprovalSheet>}
     </div>
   );

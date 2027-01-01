@@ -172,7 +172,7 @@ function CardBody({ entry, bot, list }: { entry: InboxApproval; bot?: Bot; list:
     return (
       // the panel and its answers bring the transcript card's own 16px gutters: the tray's card already has 12
       <div className="-mx-4 -mb-3" data-inbox-approval="">
-        <PendingApprovalPanel pending={pending} count={1} index={0} bot={bot} locale={activeLocale()} inline hostNamesAsker />
+        <PendingApprovalPanel pending={pending} threadId={entry.threadId} count={1} index={0} bot={bot} locale={activeLocale()} inline hostNamesAsker />
         <PendingApprovalActions
           key={entry.key}
           pending={pending}

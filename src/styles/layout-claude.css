@@ -183,16 +183,18 @@
     background: var(--layout-user-bubble, var(--color-bubble-user));
     color: var(--color-ink);
   }
-  & [data-retro-role="bot"] .chat-md :is(p, ul, ol, pre, blockquote, table):not(:first-child) {
+  & :is([data-retro-role="bot"], [data-live-reply]) .chat-md :is(p, ul, ol, pre, blockquote, table):not(:first-child),
+  /* each block of a reply being written is a first child: the gap it has once done (#10845) */
+  & [data-live-reply] :not(:first-child) > .chat-md > :is(p, ul, ol, pre, blockquote, table):first-child {
     margin-top: 11px;
   }
-  & [data-retro-role="bot"] .chat-md li + li {
+  & :is([data-retro-role="bot"], [data-live-reply]) .chat-md li + li {
     margin-top: 4px;
   }
-  & [data-retro-role="bot"] .chat-md :is(strong, b) {
+  & :is([data-retro-role="bot"], [data-live-reply]) .chat-md :is(strong, b) {
     font-weight: 600;
   }
-  & [data-retro-role="bot"] .chat-md blockquote {
+  & :is([data-retro-role="bot"], [data-live-reply]) .chat-md blockquote {
     border: 0;
     border-inline-start: 4px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
     margin-inline: 3px 0;
@@ -200,7 +202,7 @@
     font-style: normal;
     color: var(--color-ink-secondary);
   }
-  & [data-retro-role="bot"] .chat-md :not(pre) > code {
+  & :is([data-retro-role="bot"], [data-live-reply]) .chat-md :not(pre) > code {
     border: 0;
     border-radius: 5px;
     padding: 1px 4px;
@@ -208,7 +210,7 @@
     background: color-mix(in srgb, var(--color-ink) 8%, transparent);
     color: var(--color-ink);
   }
-  & [data-retro-role="bot"] .chat-md a:not([class*="chip"]) {
+  & :is([data-retro-role="bot"], [data-live-reply]) .chat-md a:not([class*="chip"]) {
     color: var(--quiet-link);
     text-decoration-line: underline;
     text-decoration-color: color-mix(in srgb, var(--quiet-link) 55%, transparent);

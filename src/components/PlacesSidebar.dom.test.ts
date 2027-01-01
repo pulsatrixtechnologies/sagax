@@ -123,6 +123,23 @@ afterEach(() => {
 });
 
 describe("the Claude layout's left column", () => {
+  it.each(["chat", "code"] as const)("closes the drawer on the active %s mode", async (mode) => {
+    state = { ...state, activeView: mode };
+    const drawer = await drawDrawer();
+    const button = q(`[data-places-mode='${mode}']`)!;
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => { button.click(); });
+    expect(drawer).toHaveBeenCalledWith(false);
+  });
+
+  it("closes the drawer on the current recent conversation", async () => {
+    const drawer = await drawDrawer();
+    const row = q("[data-recent-threads] [data-sidebar-thread-row='t-atlas']")!;
+    expect(row.getAttribute("aria-current")).toBe("page");
+    await act(async () => { row.click(); });
+    expect(drawer).toHaveBeenCalledWith(false);
+  });
+
   it("holds collapse, back, forward and the two modes in the title bar (#10941)", async () => {
     await draw();
     expect(q("[data-sidebar-window-dots]")).toBeNull();

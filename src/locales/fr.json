@@ -7879,6 +7879,7 @@
   "backup.exportEssentials": "Exporter l’essentiel",
   "backup.options": "Sauvegardes",
   "backup.omitted": "Les dossiers de travail des conversations et les bureaux virtuels sont exclus et restent en place à la restauration.",
+  "backup.restoreIncluded": "Remplace seulement les données de cette sauvegarde.",
   "backup.title": "Sauvegarde complète",
   "backup.short": "Une copie chiffrée de tes bots, conversations et fichiers, à restaurer ici ou sur un autre ordinateur.",
   "backup.included": "Ce qui est inclus",

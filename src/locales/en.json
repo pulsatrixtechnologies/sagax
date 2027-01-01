@@ -10058,6 +10058,7 @@
   "backup.exportEssentials": "Export essentials",
   "backup.options": "Backups",
   "backup.omitted": "Conversation work folders and virtual desktops stay out of the backup and in place on restore.",
+  "backup.restoreIncluded": "Replaces only the data in this backup.",
   "backup.title": "Full backup",
   "backup.short": "An encrypted copy of your bots, conversations and files, to restore here or on another computer.",
   "backup.included": "What is included",

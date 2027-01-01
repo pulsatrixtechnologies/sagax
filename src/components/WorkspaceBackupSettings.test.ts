@@ -101,10 +101,15 @@ describe("Settings full backups", () => {
     openForm("import");
     fixture.values[9] = { id: summary.id, summary: { ...summary, scope: "essentials", warnings: [ESSENTIALS_WARNING] } };
     const html = render().html;
+    expect(html).toContain("Backups");
+    expect(html.match(/Restore a backup/g)).toHaveLength(1);
+    expect(html).toContain("Replaces only the data in this backup.");
     expect(html).toContain("Essentials backups omit");
     expect(html).toContain("Only the included data");
     expect(html).not.toMatch(/replaces everything|full backup/i);
     fixture.values[9] = { id: summary.id, summary };
+    expect(render().html).toContain("Full backup");
+    expect(render().html).toContain("Replaces everything here, once the file is checked.");
     expect(render().html).toContain("This replaces everything");
   });
 

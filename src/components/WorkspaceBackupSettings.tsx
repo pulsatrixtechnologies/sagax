@@ -181,7 +181,7 @@ function WorkspaceBackupForm() {
   const essentials = preview?.summary.scope === "essentials";
   const toggle = (which: "export" | "import") => setOpen((current) => current === which ? null : which);
   return <SettingsGroup
-    title={essentials ? t("backup.restoreAction") : onlyEssentials && open === "export" ? t("backup.options") : t("backup.title")}
+    title={essentials || (onlyEssentials && open === "export") ? t("backup.options") : t("backup.title")}
     groupId="backups"
     accessory={<HelpTip label={t("backup.included")}>
       <ul className="list-disc space-y-1 pl-4" data-backup-included>
@@ -237,7 +237,7 @@ function WorkspaceBackupForm() {
           <DescribedRow
             label={t("backup.restoreAction")}
             rowId="backupRestore"
-            description={essentials ? undefined : t("backup.restoreHint")}
+            description={essentials ? t("backup.restoreIncluded") : t("backup.restoreHint")}
             below={open === "import" && <div data-backup-form="import" className="mt-2 flex flex-col gap-2.5">
               <form className="flex flex-col gap-2.5" onSubmit={(event) => { event.preventDefault(); void previewBackup(); }}>
                 {/* The dialog offers .sagaxbackup only. An older .ombbackup still uploads: the server reads the bytes, not the name. */}

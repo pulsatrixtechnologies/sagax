@@ -173,7 +173,7 @@ suite("a long message table keeps its rows clear of the tools held open", () => 
         node === document.activeElement, node.hasAttribute("data-pointer-focus"),
         getComputedStyle(node).outlineStyle,
       ]), key).toEqual([true, true, "none"]);
-      expect.soft(await table().evaluate(node => getComputedStyle(node).outlineStyle), key).toBe("none");
+      expect.soft(await table().evaluate(node => getComputedStyle(node, "::after").outlineStyle), key).toBe("none");
       await box.blur();
     }
   }, 60_000);
@@ -186,7 +186,7 @@ suite("a long message table keeps its rows clear of the tools held open", () => 
       await box.focus();
       await page.keyboard.press("ArrowDown");
       expect(await box.evaluate(node => getComputedStyle(node).outlineStyle)).toBe("none");
-      expect(await table().evaluate(node => getComputedStyle(node).outlineStyle)).toBe("solid");
+      expect(await table().evaluate(node => getComputedStyle(node, "::after").outlineStyle)).toBe("solid");
     } finally {
       await page.evaluate(() => { delete document.documentElement.dataset.contrast; });
       await box.blur();
@@ -201,8 +201,11 @@ suite("a long message table keeps its rows clear of the tools held open", () => 
     expect(await box.evaluate(node => node.matches(":focus-visible"))).toBe(true);
     expect(await box.evaluate(node => getComputedStyle(node).outlineStyle)).toBe("none");
     expect(await table().evaluate(node => {
-      const ring = getComputedStyle(node);
-      return ring.outlineStyle === "solid" && parseFloat(ring.outlineWidth) > 0
+      const ring = getComputedStyle(node, "::after");
+      const obstacles = node.querySelectorAll("th, [data-table-more]");
+      return ring.position === "absolute" && ring.pointerEvents === "none"
+        && Array.from(obstacles).every(part => Number(ring.zIndex) > (parseInt(getComputedStyle(part).zIndex) || 0))
+        && ring.outlineStyle === "solid" && parseFloat(ring.outlineWidth) > 0
         && parseFloat(ring.outlineOffset) <= -parseFloat(ring.outlineWidth);
     })).toBe(true);
   }, 60_000);

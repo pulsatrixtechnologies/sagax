@@ -27,6 +27,7 @@ import { signInHostIsHere } from "@/lib/sign-in";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { readableError } from "@/lib/plain-error";
 import type { MyEngine } from "@/lib/perspicax-org";
+import { MINIMAX_UPDATE_REQUIRED } from "../../../shared/engine-sign-in-words";
 import { cursorSignInLink } from "../../../shared/cli-sign-in";
 import { deviceSignInLink, isDeviceSignInCode, type DeviceSignInProvider } from "../../../shared/device-sign-in";
 import { claudeSignInLink } from "../../../shared/cli-sign-in";
@@ -210,7 +211,7 @@ export function useAccountSignIn(
       if (link) void openExternalLink(link).catch(() => {});
     } catch (cause) {
       setAuth(null);
-      setError(explain(cause));
+      setError(account && cause instanceof Error && cause.message === MINIMAX_UPDATE_REQUIRED ? t("engineSetup.minimax.update") : explain(cause));
     } finally {
       setBusy(null);
     }

@@ -819,7 +819,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET"], path: /^\/api\/me\/engines\/[\w.-]+\/moves$/, feature: "orgDirectory" },
   // #4435: a person adds an account of their own beside a provider's first
   // one (theirs alone, server/engines/account-owner.ts); no administrator
-  { methods: ["POST"], path: /^\/api\/instances\/(?:claude|chatgpt|antigravity|minimax)-accounts$/, feature: "orgDirectory" },
+  { methods: ["POST"], path: /^\/api\/instances\/(?:claude|chatgpt|antigravity)-accounts$/, feature: "orgDirectory" },
   // The caller's own claude.ai connectors (server/harness-connectors.ts):
   // names and statuses of their own account only. The admin switch
   // (PUT /api/harness-connectors/settings) stays admin.

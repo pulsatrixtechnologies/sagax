@@ -1919,6 +1919,7 @@ it("offers a separate MiniMax account and reflects only its own connected state"
   const line = (id: string) => host.querySelector('[data-provider-line="account:' + id + '"]');
   expect(line("personal")?.textContent).toContain("Connected");
   expect(line("studio")?.textContent).not.toContain("Connected");
+  expect(line("studio")?.querySelector("[data-provider-remove]")?.getAttribute("title")).toContain("on disk");
   expect(host.querySelector("[data-provider-add-account]")?.textContent).toContain("Add MiniMax account");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
@@ -1934,6 +1935,7 @@ it("offers a separate MiniMax account and reflects only its own connected state"
     };
     await click(line("studio")!.querySelector('[data-provider-action="signIn"]'));
     expect(!!line("studio")?.querySelector("[data-sign-in-open]")).toBe(true);
+    expect(line("studio")?.querySelector("[data-sign-in-state]")?.parentElement?.classList.contains("flex-wrap")).toBe(true);
     expect(!!line("personal")?.querySelector("[data-sign-in-open]")).toBe(false);
     await act(async () => { vi.advanceTimersByTime(2000); });
     await page("minimaxcode");
@@ -1941,4 +1943,14 @@ it("offers a separate MiniMax account and reflects only its own connected state"
     expect(line("personal")?.textContent).toContain("Connected");
     expect(!!host.querySelector("[data-sign-in-code]")).toBe(false);
   } finally { vi.useRealTimers(); }
+});
+
+it("omits MiniMax account creation in an organization", async () => {
+  fixture.org = ORG;
+  fixture.instances = [instance("studio", "minimaxCodeAgent", "Studio", {
+    access: "subscription", authentication: { method: "device-code", signOut: true },
+    snapshot: { state: "available", authenticated: true },
+  })];
+  await page("minimaxcode");
+  expect(host.textContent).not.toContain("Add MiniMax account");
 });

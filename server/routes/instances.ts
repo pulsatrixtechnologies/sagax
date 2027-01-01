@@ -492,6 +492,9 @@ export function createInstancesRoutes(deps: InstancesRouteDeps): RouteHandler {
     }
 
     const miniMaxAccount = path === "/api/instances/minimax-accounts";
+    if (method === "POST" && miniMaxAccount && deps.identityKind() === "perspicax") {
+      return json(res, 403, { error: "MiniMax Code account sign-in is unavailable on this organization server." });
+    }
     if (method === "POST" && (miniMaxAccount || path === "/api/instances/chatgpt-accounts")) {
       if (!isJsonContentType(req)) return json(res, 415, { error: "content-type must be application/json" });
       const parsed = createClaudeAccountSchema.pick({ displayName: true }).safeParse(await readBody(req, 8192));

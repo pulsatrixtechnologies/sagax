@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { removeTempDir } from "../../testing/cleanup.ts";
@@ -39,29 +39,49 @@ it("starts minimaxCode in ACP mode and confirms the requested permissions", asyn
   }
 });
 
-it.skipIf(process.platform === "win32").each(["authenticated", "authorizing", "expired"])(
+it.skipIf(process.platform === "win32").each(["authenticated", "authorizing", "expired_token", "denied", "renewed", "old", "timeout"])(
   "confirms MiniMax Code login from the CLI's saved state (%s)", async (status) => {
     const home = mkdtempSync(join(tmpdir(), "device-"));
     const cli = join(home, "mcode");
     const url = "https://account.minimax.io/oauth2/device/authorize?user_code=ABCD1234";
     writeFileSync(cli, `#!/bin/sh
 if [ "$*" = "--version" ]; then echo 'Demo 1.0.0'; exit 0; fi
-[ "$*" = "login --region global --no-browser" ] || exit 1
-echo 'Open: ${url}' >&2
-echo 'Code: ABCD1234' >&2
 dir="$MINIMAX_DATA_DIR/auth/prod/en/mcode-public"
 mkdir -p "$dir"
-echo '{"status":"${status}"}' > "$dir/auth-state.json"
+if [ "$*" = "logout --region global" ]; then echo '{"status":"anonymous"}' > "$dir/auth-state.json"; exit 0; fi
+[ "$*" = "login --region global --no-browser" ] || exit 1
+if [ "${status}" = old ]; then echo "error: unknown option '--region'" >&2; exit 1; fi
+if [ "${status}" = renewed ]; then echo '{"status":"authenticated"}' > "$dir/auth-state.json"; exit 0; fi
+echo '{"status":"authorizing"}' > "$dir/auth-state.json"
+echo 'Open: ${url}' >&2
+echo 'Code: ABCD1234' >&2
+case "${status}" in
+  authenticated) echo '{"status":"authenticated"}' > "$dir/auth-state.json"; exit 0 ;;
+  authorizing) exit 0 ;;
+  expired_token) echo 'The OAuth server rejected the request (expired_token).' >&2 ;;
+  timeout) echo 'The OAuth device authorization expired.' >&2 ;;
+  denied) echo 'The OAuth server rejected the request (access_denied).' >&2 ;;
+esac
+echo '{"status":"error"}' > "$dir/auth-state.json"
+exit 1
 `, { mode: 0o700 });
     const controller = new MinimaxDeviceAuthController({
       cli, environment: () => ({ HOME: home, MINIMAX_DATA_DIR: join(home, "data"), PATH: process.env.PATH }),
       startupTimeoutMs: 3000,
     });
     try {
+      if (status === "old") {
+        await expect(controller.start()).rejects.toThrow(/Update MiniMax Code/);
+        return;
+      }
       const start = await controller.start();
+      if (status === "renewed") {
+        expect(start.phase).toBe("succeeded");
+        return;
+      }
       expect(start.authorizationUrl === url && start.userCode === "ABCD1234").toBe(true);
       await vi.waitFor(async () => {
-        expect((await controller.get(start.flowId!)).phase).toBe(status === "authenticated" ? "succeeded" : status === "expired" ? "expired" : "failed");
+        expect((await controller.get(start.flowId!)).phase).toBe(status === "authenticated" ? "succeeded" : (status === "expired_token" || status === "timeout") ? "expired" : "failed");
       });
       const instance = await MinimaxCodeAgentDriver.create({
         instanceId: "studio", displayName: "Studio", enabled: true, config: { cli, fullAuto: false },
@@ -69,6 +89,10 @@ echo '{"status":"${status}"}' > "$dir/auth-state.json"
       });
       try {
         expect((await instance.snapshot()).authenticated).toBe(status === "authenticated");
+        if (status === "authenticated") {
+          await instance.signOut!();
+          expect((await instance.snapshot()).authenticated).toBe(false);
+        }
       } finally { await instance.dispose(); }
     } finally {
       await controller.dispose();
@@ -76,3 +100,55 @@ echo '{"status":"${status}"}' > "$dir/auth-state.json"
     }
   },
 );
+
+it.each(["anonymous", "error", "expired", "authorizing"])("keeps a terminal sign-in in either region when the other is %s", async (status) => {
+  const home = mkdtempSync(join(tmpdir(), "regions-"));
+  try {
+    for (const active of ["en", "cn"]) {
+      for (const region of ["en", "cn"]) {
+        const dir = join(home, "auth", "prod", region, "mcode-public");
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, "auth-state.json"), JSON.stringify({ status: active === region ? "authenticated" : status }));
+      }
+      const instance = await MinimaxCodeAgentDriver.create({
+        instanceId: "studio", displayName: "Studio", enabled: true,
+        config: { cli: join(import.meta.dirname, "../../testing/fake-acp-cli.ts"), fullAuto: false },
+        environment: { HOME: home, MINIMAX_DATA_DIR: home },
+      });
+      try { expect((await instance.snapshot()).authenticated).toBe(true); }
+      finally { await instance.dispose(); }
+    }
+  } finally { await removeTempDir(home); }
+});
+
+it.skipIf(process.platform === "win32")("signs out both regional sessions in the selected home and verifies the result", async () => {
+  const home = mkdtempSync(join(tmpdir(), "regional-logout-"));
+  const cli = join(home, "mcode");
+  const data = join(home, "studio");
+  const controller = new MinimaxDeviceAuthController({
+    cli, environment: () => ({ HOME: home, MINIMAX_DATA_DIR: data, PATH: process.env.PATH }),
+  });
+  try {
+    for (const region of ["en", "cn"]) {
+      const dir = join(data, "auth", "prod", region, "mcode-public");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "auth-state.json"), JSON.stringify({ status: "authenticated" }));
+    }
+    writeFileSync(cli, `#!/bin/sh
+case "$*" in
+  "logout --region global") region=en ;;
+  "logout --region cn") region=cn ;;
+  *) exit 1 ;;
+esac
+echo '{"status":"anonymous"}' > "$MINIMAX_DATA_DIR/auth/prod/$region/mcode-public/auth-state.json"
+`, { mode: 0o700 });
+    await controller.signOut();
+    for (const region of ["en", "cn"]) {
+      const state = join(data, "auth", "prod", region, "mcode-public", "auth-state.json");
+      expect(JSON.parse(readFileSync(state, "utf8")).status).toBe("anonymous");
+    }
+  } finally {
+    await controller.dispose();
+    await removeTempDir(home);
+  }
+});

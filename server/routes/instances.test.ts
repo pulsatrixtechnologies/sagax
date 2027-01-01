@@ -366,3 +366,10 @@ it("gives each added MiniMax account a separate data directory and only reuses t
   }
   expect(dirs.size).toBe(2);
 });
+
+it("refuses MiniMax accounts that cannot be signed in on an organization server", async () => {
+  const { call, cfg } = harness({ identityKind: () => "perspicax" });
+  const result = await call("POST", "/api/instances/minimax-accounts", { body: { displayName: "Studio" } });
+  expect(result.sent?.status).toBe(403);
+  expect(Object.keys(cfg.instances!).some((id) => id.startsWith("minimaxCode-"))).toBe(false);
+});

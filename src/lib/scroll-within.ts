@@ -1,3 +1,4 @@
+import { drawRowsAhead, letRowsRest } from "@/components/VirtualRow";
 import { MOTION_MS } from "./motion";
 import { scrollParent } from "./scroll-parent";
 
@@ -39,6 +40,8 @@ const LANDING_MS = 3_000;
 /** In heights of the pane: a target this near is glided to from where the reader is, a farther one from `FAR_PANES` away. */
 const NEAR_PANES = 1.5;
 const FAR_PANES = 1;
+/** Frames the rows along a glide get to be drawn before it leaves, while the reader's place stays on screen. */
+const AHEAD_FRAMES = 15;
 const TAKES_OVER = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
 
 const landings = new WeakMap<Element, () => void>();
@@ -55,7 +58,8 @@ export function keepLanding(scroller: Element): boolean {
  * Rows that were never drawn hold an estimated height: a jump draws the ones around its target,
  * which then take their real height and push it away. A smooth scroll of the browser ends at the
  * first of those changes, so the scroll itself is immediate and `glide` moves the drawn thread
- * to it, on the compositor. The reader's first gesture ends it where the thread then shows.
+ * to it, on the compositor, once the rows along its way are drawn. The reader's first gesture
+ * ends it where the thread then shows.
  * `find` reads the target anew each time, as a re-render replaces it. */
 export function holdCentered(find: () => { target: HTMLElement; range?: Range } | null, glide = false): () => void {
   const first = find();
@@ -65,13 +69,16 @@ export function holdCentered(find: () => { target: HTMLElement; range?: Range } 
   const threadTop = () => (thread.getBoundingClientRect().top - scroller.getBoundingClientRect().top) / zoomOf(scroller) + scroller.scrollTop;
   const origin = threadTop();
   /** How far the glide draws the thread from where it is scrolled. */
-  const drawnOff = () => threadTop() - origin;
-  let until = Infinity;
+  const drawnOff = () => travel ? threadTop() - origin : 0;
+  const ahead = new Set<HTMLElement>();
+  let until = 0;
   let still = 0;
+  let waited = 0;
   let frame = 0;
   let travel: Animation | undefined;
   const stop = () => {
     cancelAnimationFrame(frame);
+    letRowsRest(ahead);
     if (landings.get(scroller) === settle) landings.delete(scroller);
     for (const gesture of TAKES_OVER) window.removeEventListener(gesture, stop, true);
     if (!travel || travel.playState === "finished") return;
@@ -80,13 +87,18 @@ export function holdCentered(find: () => { target: HTMLElement; range?: Range } 
     // the pane can already show another thread, whose place is not this jump's
     if (find()) scroller.scrollTo({ top, behavior: "instant" });
   };
-  /** The way to the target's place, made at once. */
-  const settle = () => {
+  /** Where the target is centred; null once it is gone. */
+  const place = () => {
     const found = find();
     if (!found) return null;
+    const top = centeredTop(scroller, (found.range ?? found.target).getBoundingClientRect()) - drawnOff();
+    return Math.max(0, Math.min(top, scroller.scrollHeight - scroller.clientHeight));
+  };
+  /** The way to the target's place, made at once. */
+  const settle = () => {
+    const top = place();
+    if (top === null) return null;
     const before = scroller.scrollTop;
-    const centered = centeredTop(scroller, (found.range ?? found.target).getBoundingClientRect()) - (travel ? drawnOff() : 0);
-    const top = Math.max(0, Math.min(centered, scroller.scrollHeight - scroller.clientHeight));
     if (Math.abs(top - before) <= 1) return 0;
     scroller.scrollTo({ top, behavior: "instant" });
     return scroller.scrollTop - before;
@@ -94,23 +106,34 @@ export function holdCentered(find: () => { target: HTMLElement; range?: Range } 
   const step = (time: number) => {
     const moved = settle();
     if (moved === null || time > until) return stop();
-    if (until === Infinity) {
-      until = time + LANDING_MS;
-      if (glide && moved) {
-        const pane = scroller.clientHeight;
-        const from = Math.abs(moved) > NEAR_PANES * pane ? Math.sign(moved) * FAR_PANES * pane : moved;
-        // gentler than the app's travel curve, which covers a pane in two or three frames
-        travel = thread.animate?.({ transform: [`translateY(${from}px)`, "none"] }, { duration: MOTION_MS.enter, easing: "ease-in-out" });
-        // it leaves once the rows around its start are drawn, a frame later
-        travel?.pause();
-      }
-    } else if (travel?.playState === "paused") travel.play();
+    if (travel?.playState === "paused") travel.play();
     still = moved ? 0 : still + 1;
     if (still >= LANDED_FRAMES && (!travel || travel.playState === "finished")) return stop();
     frame = requestAnimationFrame(step);
   };
-  landings.set(scroller, settle);
-  for (const gesture of TAKES_OVER) window.addEventListener(gesture, stop, { capture: true, passive: true });
-  frame = requestAnimationFrame(step);
+  const hold = (time: number) => {
+    until = time + LANDING_MS;
+    landings.set(scroller, settle);
+    for (const gesture of TAKES_OVER) window.addEventListener(gesture, stop, { capture: true, passive: true });
+  };
+  const leave = (time: number) => {
+    const top = place();
+    if (top === null) return stop();
+    const pane = scroller.clientHeight;
+    const way = top - scroller.scrollTop;
+    const from = Math.abs(way) > NEAR_PANES * pane ? Math.sign(way) * FAR_PANES * pane : way;
+    if (!drawRowsAhead(scroller, Math.min(top, top - from), Math.max(top, top - from) + pane, ahead) && waited++ < AHEAD_FRAMES) {
+      frame = requestAnimationFrame(leave);
+      return;
+    }
+    hold(time);
+    step(time);
+    // gentler than the app's travel curve, which covers a pane in two or three frames
+    if (Math.abs(from) > 1) travel = thread.animate?.({ transform: [`translateY(${from}px)`, "none"] }, { duration: MOTION_MS.enter, easing: "ease-in-out" });
+    // it starts a frame later: the browser paints a thread in motion before all of it is ready
+    travel?.pause();
+  };
+  if (!glide) hold(performance.now());
+  frame = requestAnimationFrame(glide ? leave : step);
   return stop;
 }

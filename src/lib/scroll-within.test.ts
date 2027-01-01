@@ -154,6 +154,38 @@ describe("with ordinary motion the thread glides to the target", () => {
     expect(travel.playState).toBe("running");
   });
 
+  it("keeps the reader's place on screen until the rows on the way are drawn", () => {
+    scroller.scrollTop = 1_400;
+    const target = glide();
+    const held = document.createElement("div");
+    held.dataset.virtualRow = "held";
+    held.getBoundingClientRect = () => ({ ...rect(1_800 - scroller.scrollTop, 96), width: 300 });
+    const far = held.cloneNode() as HTMLElement;
+    far.getBoundingClientRect = () => ({ ...rect(4_000 - scroller.scrollTop, 96), width: 300 });
+    target.parentElement!.append(held, far);
+    tick(3);
+    expect(scroller.scrollTop).toBe(1_400);
+    expect(animate).not.toHaveBeenCalled();
+    expect(held.style.contentVisibility).toBe("visible");
+    expect(far.style.contentVisibility).toBe("");
+    held.dataset.virtualRow = "live";
+    tick(1);
+    expect(scroller.scrollTop).toBe(1_850);
+    expect(animate).toHaveBeenCalledOnce();
+    release();
+    expect(held.style.contentVisibility).toBe("");
+  });
+
+  it("does not wait for ever for a row that is never drawn", () => {
+    const target = glide();
+    const held = document.createElement("div");
+    held.dataset.virtualRow = "held";
+    held.getBoundingClientRect = () => ({ ...rect(1_900 - scroller.scrollTop, 96), width: 300 });
+    target.parentElement!.append(held);
+    tick(20);
+    expect(scroller.scrollTop).toBe(1_850);
+  });
+
   it.each([[0, 400], [4_600, -400]])("covers the last height of the pane when it is far (from %i)", (from, way) => {
     scroller.scrollTop = from;
     glide();

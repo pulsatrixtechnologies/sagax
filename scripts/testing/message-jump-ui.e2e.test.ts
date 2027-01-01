@@ -97,17 +97,26 @@ suite("a jump lands on its message (#11475)", () => {
     try {
       await page.evaluate(() => {
         const seen: number[] = [];
-        (window as unknown as { __seen: number[] }).__seen = seen;
+        const blanks: number[] = [];
+        Object.assign(window, { __seen: seen, __blanks: blanks });
+        const pane = document.querySelector("[data-transcript-viewport]")!.getBoundingClientRect();
         const look = () => {
           const message = document.querySelector('[data-mid="a2"] [data-chat-bubble]');
-          if (message) seen.push(message.getBoundingClientRect().top);
+          const top = message?.getBoundingClientRect().top;
+          if (top !== undefined) seen.push(top);
+          // from the cut to the end of the glide
+          if (top !== undefined && Math.abs(top) < 1.5 * pane.height) blanks.push([...document.querySelectorAll('[data-transcript-viewport] [data-virtual-row="held"]')].filter((row) => {
+            const box = row.getBoundingClientRect();
+            return box.height > 0 && box.bottom > pane.top && box.top < pane.bottom;
+          }).length);
           requestAnimationFrame(look);
         };
         look();
       });
       await page.locator('button[title="Jump to the pinned message"]').click();
       await landed(page, "a2");
-      const { seen, pane } = await page.evaluate(() => ({
+      const { seen, blanks, pane } = await page.evaluate(() => ({
+        blanks: (window as unknown as { __blanks: number[] }).__blanks,
         seen: (window as unknown as { __seen: number[] }).__seen,
         pane: document.querySelector("[data-transcript-viewport]")!.clientHeight,
       }));
@@ -118,6 +127,7 @@ suite("a jump lands on its message (#11475)", () => {
       if (motion === "reduce") expect(way.length).toBeLessThan(4);
       else {
         expect(way.length).toBeGreaterThanOrEqual(4);
+        expect(Math.max(...blanks), "rows shown before they are drawn").toBe(0);
         expect([...way].sort((a, b) => a - b), "one way, never back").toEqual(way);
       }
     } finally {

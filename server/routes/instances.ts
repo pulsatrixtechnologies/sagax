@@ -346,6 +346,30 @@ async function updateInstanceTool(deps: InstancesRouteDeps, instanceId: string, 
   return json(res, 200, { ok: true, version: outcome.version });
 }
 
+/** A further ChatGPT plan account. */
+function addChatgptAccount(deps: InstancesRouteDeps, auth: Parameters<typeof addedBy>[1], instances: ReturnType<typeof persistableInstanceConfigs>, displayName: string): string {
+  const instanceId = `chatgpt-${randomUUID()}`;
+  // Reuse the selected executable, never another account's environment.
+  const cli = (instances.chatgpt?.config as { cli?: unknown } | undefined)?.cli
+    ?? (instances.codex?.config as { cli?: unknown } | undefined)?.cli;
+  instances[instanceId] = { driver: "codex", displayName, ...addedBy(deps, auth),
+    config: { authMode: "chatgpt-plan", ...(typeof cli === "string" && cli ? { cli } : {}) } };
+  return instanceId;
+}
+
+/** A further MiniMax Code account: its own folder, the executable already picked. */
+function addMiniMaxAccount(deps: InstancesRouteDeps, auth: Parameters<typeof addedBy>[1], instances: ReturnType<typeof persistableInstanceConfigs>, displayName: string): string {
+  const instanceId = `minimaxCode-${randomUUID()}`;
+  const source = instances.minimaxCode;
+  const cli = source?.driver === "minimaxCodeAgent" ? (source.config as { cli?: unknown } | undefined)?.cli : undefined;
+  instances[instanceId] = {
+    driver: "minimaxCodeAgent", displayName, ...addedBy(deps, auth),
+    environment: { MINIMAX_DATA_DIR: join(deps.dataDir, "providers", instanceId) },
+    config: typeof cli === "string" && cli ? { cli } : {},
+  };
+  return instanceId;
+}
+
 export function createInstancesRoutes(deps: InstancesRouteDeps): RouteHandler {
   const proxied = deps.isProxied ?? isProxied;
   const loopbackHost = deps.isLoopbackHost ?? isLoopbackHost;
@@ -492,9 +516,7 @@ export function createInstancesRoutes(deps: InstancesRouteDeps): RouteHandler {
     }
 
     const miniMaxAccount = path === "/api/instances/minimax-accounts";
-    if (method === "POST" && miniMaxAccount && deps.identityKind() === "perspicax") {
-      return json(res, 403, { error: "MiniMax Code account sign-in is unavailable on this organization server." });
-    }
+    if (method === "POST" && miniMaxAccount && deps.identityKind() === "perspicax") return json(res, 403, { error: "MiniMax Code account sign-in is unavailable on this organization server." });
     if (method === "POST" && (miniMaxAccount || path === "/api/instances/chatgpt-accounts")) {
       if (!isJsonContentType(req)) return json(res, 415, { error: "content-type must be application/json" });
       const parsed = createClaudeAccountSchema.pick({ displayName: true }).safeParse(await readBody(req, 8192));
@@ -503,24 +525,7 @@ export function createInstancesRoutes(deps: InstancesRouteDeps): RouteHandler {
       deps.setProviderConfigBusy(true);
       try {
         const instances = persistableInstanceConfigs(deps.cfg);
-        if (miniMaxAccount) {
-          const instanceId = `minimaxCode-${randomUUID()}`;
-          const source = instances.minimaxCode;
-          const cli = source?.driver === "minimaxCodeAgent" ? (source.config as { cli?: unknown } | undefined)?.cli : undefined;
-          instances[instanceId] = {
-            driver: "minimaxCodeAgent", displayName: parsed.data.displayName, ...addedBy(deps, auth),
-            environment: { MINIMAX_DATA_DIR: join(deps.dataDir, "providers", instanceId) },
-            config: typeof cli === "string" && cli ? { cli } : {},
-          };
-          await deps.persistProviderInstance(instanceId, instances);
-          return json(res, 201, { instanceId, instances: await deps.instancesForViewer(viewerOf(auth)) });
-        }
-        const instanceId = `chatgpt-${randomUUID()}`;
-        // Reuse the selected executable, never another account's environment.
-        const cli = (instances.chatgpt?.config as { cli?: unknown } | undefined)?.cli
-          ?? (instances.codex?.config as { cli?: unknown } | undefined)?.cli;
-        instances[instanceId] = { driver: "codex", displayName: parsed.data.displayName, ...addedBy(deps, auth),
-          config: { authMode: "chatgpt-plan", ...(typeof cli === "string" && cli ? { cli } : {}) } };
+        const instanceId = (miniMaxAccount ? addMiniMaxAccount : addChatgptAccount)(deps, auth, instances, parsed.data.displayName);
         await deps.persistProviderInstance(instanceId, instances);
         return json(res, 201, { instanceId, instances: await deps.instancesForViewer(viewerOf(auth)) });
       } finally { deps.setProviderConfigBusy(false); }

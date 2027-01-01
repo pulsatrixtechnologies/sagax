@@ -9,7 +9,7 @@ import { RemoteHostTeams } from "../remote-support/remote-host-teams.ts";
 import { randomUUID } from "node:crypto";
 import { mintInternalCapability } from "../testing/internal-capability.ts";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -21,6 +21,8 @@ import { startFakeOidcProvider, type FakeOidcProvider, type FakeOidcUser } from 
 import { freePortBlock } from "../testing/ports.ts";
 
 const SERVER_DIR = dirname(dirname(fileURLToPath(import.meta.url)));
+// scripted: a machine with no engine refuses a message (409)
+const FAKE_CLAUDE = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
 const posixOnly = describe.skipIf(process.platform === "win32");
 const A: FakeOidcUser = { sub: "01J9ISOA0000000000000000AA", name: "Anne", preferred_username: "anne", role: "admin", teams: [] };
 const B: FakeOidcUser = { sub: "01J9ISOB0000000000000000BB", name: "Benoit", preferred_username: "benoit", role: "employee", teams: [] };
@@ -143,6 +145,10 @@ posixOnly("#2045 isolation: a person lists only their own teams", () => {
     writeFileSync(join(home, "link", "pulsabot.json"), JSON.stringify({
       version: 1, issuer: idp.issuer, client_id: "pulsa-bot", server_id: idp.serverId, origin: BASE, link_token: idp.linkToken,
     }), { mode: 0o640 });
+    chmodSync(FAKE_CLAUDE, 0o755);
+    writeFileSync(join(data, "config.json"), JSON.stringify({
+      instances: { claude: { driver: "claudeAgent", environment: {}, config: { cli: FAKE_CLAUDE, fullAuto: true } } },
+    }));
     await start();
     a = await signIn(A);
     b = await signIn(B);
@@ -219,7 +225,8 @@ posixOnly("#2045 isolation: a person lists only their own teams", () => {
     const file = await uploaded.json() as { path: string };
     const url = "https://example.test/brief";
     const text = `Read ${url}\n\n<attached-file path="${file.path}" name="notes.txt" />`;
-    expect((await api("POST", `/api/bots/${peer.id}/messages`, a, { threadId: peer.threadId, text })).status).toBe(202);
+    const sent = await api("POST", `/api/bots/${peer.id}/messages`, a, { threadId: peer.threadId, text });
+    expect(sent.status, sent.text).toBe(202);
     const get = async (path: string) => (await api("GET", "/api/" + path, a)).body;
     const messages = async (id: string) => (await get(`threads/${id}/messages?limit=100`)).messages;
     await expect.poll(async () => (await get("bots")).bots.find((bot: any) => bot.id === peer.id)?.busy).toBeFalsy();

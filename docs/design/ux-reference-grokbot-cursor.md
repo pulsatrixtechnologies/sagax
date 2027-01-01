@@ -2211,6 +2211,9 @@ and `sidebar-logo-preferences.test.ts`:
   selected tile is a card in `--color-sidebar-card` (7% of the rail's
   ink over the rail: #222222 on Midnight). Sagax's wording stays: Primary
   Bot, and the bot's own title.
+- The Primary Bot star's ring and the sharer badge's (`.avatar-cutout`) take
+  the fill under them: the row or tile sets `--avatar-wash` beside its own
+  hover or selected fill (#11694). A tile's hover is the rows' full wash.
 - The Primary Bot star (`PrimaryBotBadge`): a quarter of the avatar (16 on a
   tile), tucked into the corner of the avatar's box, ringed in what it sits
   on (the card colour on a selected tile), orange `#f48a29` in every skin
@@ -2586,7 +2589,8 @@ values from the rail's ink), glyphs at `CIRCLE_ICON`.
   (`--color-circle`: a skin's `raised`, or its `--circle-fill` where `raised`
   means something else: Daylight, Meadow; Pulsatrix Light's navy band and
   rail take a 7% step of the rail's ink over the navy).
-- Ring: 1px, the ink at 6% dark, 8% light (`--color-circle-ring`). It reads
+- Ring: half a pixel (#11694; 1px before), the ink at 6% dark, 8% light
+  (`--color-circle-ring`). It reads
   as no ring on the dark rail, a hairline on the light one. Before: 10% of
   the ink, a visible ring.
 - Glyph: the reference's 16px glyphs fill about 13 to 14px with a stroke of
@@ -2595,9 +2599,16 @@ values from the rail's ink), glyphs at `CIRCLE_ICON`.
   (`--color-circle-glyph`). Before: search 16px, the rail's glyphs in the
   secondary grey (66%).
 - Hover: a 6% wash of the ink over the fill (#2c2c2c dark, #f1f1f1 light).
-  Pressed has no state of its own; a button whose menu is open keeps the
-  hover wash, as the reference's open menus do.
+  A button whose menu is open keeps the hover wash, as the reference's open
+  menus do.
+- Pressed (#11694): scale 0.98 in 50ms (`instant`), the same on every shared
+  control: `.ui-button`, `.ui-icon-button`, `.ui-pill`, `.ui-circle-button`,
+  `.ui-menu-row`, and `.ui-press` for one drawn with its own classes (the top
+  pills, the chat pill, pinned tiles, menu rows, the composer's circles).
+  Colours ease in 120ms (`micro`). Reduced motion: no scale, no transition.
 - Keyboard focus: the shared accent ring (unchanged here).
+- Pointer (#11694): the hand on every control; Settings > Appearance >
+  Accessibility can keep the arrow (`sagax.a11y.arrowPointer.v1`).
 
 The chat pill (`CHAT_PILL_CLASS`, `PillName`, `CHAT_PILL_AVATAR_PX`; the bot
 chat, a group, a person, a split pane, a coding chat, a bot-to-bot sheet and

@@ -12317,6 +12317,7 @@
   "settings.a11y.motion.title": "Réduire les animations",
   "settings.a11y.motion.system": "Suivre le système",
   "settings.a11y.motion.reduce": "Toujours réduire",
+  "settings.a11y.arrowPointer.title": "Garder la flèche du pointeur sur les boutons et les menus",
   "settings.a11y.contrast.title": "Contraste",
   "settings.a11y.contrast.system": "Standard",
   "settings.a11y.contrast.high": "Élevé",

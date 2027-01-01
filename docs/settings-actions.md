@@ -358,6 +358,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Glyph ripple | Settings > General > Appearance > More appearance > Background | `sagax_settings` get, set `appearance.glyphRipple` | simple |
 | Hibou 98 | Settings > General > Appearance | `sagax_settings` get, set `appearance.retro98` | simple |
 | Reduce motion (follow the system, or always) | Settings > General > Appearance > More appearance > Accessibility | `sagax_settings` get, set `appearance.reduceMotion` | simple |
+| Keep the arrow pointer on buttons and menus (off, the default: the hand) | Settings > General > Appearance > More appearance > Accessibility | `sagax_settings` get, set `appearance.arrowPointer` | simple |
 | Contrast (standard, or high; under the Dots theme: system follows the device, medium, high is increased) | Settings > General > Appearance > More appearance > Accessibility | `sagax_settings` get, set `appearance.highContrast` | simple |
 | HD mascots (painted art for the characters that have it, or the classic look) | Settings > General > Appearance > More appearance > Mascots | `sagax_settings` get, set `appearance.hdMascots` | simple |
 | Text size (default, large, extra large; small under the Dots theme) | Settings > General > Appearance > More appearance > Accessibility | `sagax_settings` get, set `appearance.textSize` | simple |
@@ -378,6 +379,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Primary Bot in the sidebar (tile, the large tile; row, a regular row) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.primaryBotStyle` | simple |
 | Routines badge | Settings > General > Appearance | `sagax_settings` get, set `appearance.routinesBadge` | simple |
 | Sidebar density | Settings > General > Appearance | `sagax_settings` get, set `appearance.sidebarDensity` | simple |
+| Show waiting questions in the conversation by default (off) or dock them above the message bar (on) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.dockQuestions` | simple |
 | Show follow-up suggestions after bot replies (on by default) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.followUpSuggestions` | simple |
 | Keep the avatar when a step fails | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.keepAvatarOnFailure` | simple |
 | Fresh topic after | Settings > General > Appearance | `sagax_settings` get, set `appearance.freshTopicAfter` | simple |

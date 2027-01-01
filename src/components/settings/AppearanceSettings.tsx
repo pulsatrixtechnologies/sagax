@@ -64,7 +64,7 @@ import { personWorkThreads, usePersonWorkThreads } from "@/lib/person-work-threa
 import { sidebarBotThreads, useSidebarBotThreads } from "@/lib/sidebar-bot-threads";
 import { setSidebarPeopleApart, useSidebarPeopleApart } from "@/lib/sidebar-people-apart-preference";
 import { setShowRoutinesBadge, useShowRoutinesBadge } from "@/lib/routines-badge-preferences";
-import { contrastChoice, CONTRAST_CHOICES, MOTION_CHOICES, motionChoice, standardContrast, standardTextSize, TEXT_SIZE_CHOICES, textSizeChoice } from "@/lib/accessibility-preferences";
+import { contrastChoice, CONTRAST_CHOICES, MOTION_CHOICES, arrowPointerChoice, motionChoice, standardContrast, standardTextSize, TEXT_SIZE_CHOICES, textSizeChoice } from "@/lib/accessibility-preferences";
 import { useDotsWorn } from "@/lib/dots-appearance";
 import { DotsContrastRow, DotsTextSizeRow } from "./DotsAppearanceRows";
 import { BOT_HOTKEY_MODIFIERS, botHotkeyModifierChoice, botHotkeysChoice, hardwareAccelerationChoice, hasDesktopShellPreferences, openProgramsChoice, spellcheckChoice, menuBarIconChoice, usageMenuBarChoice } from "@/lib/desktop-shell-preferences";
@@ -618,6 +618,7 @@ export function AccessibilityGroup({ title = t("settings.group.accessibility") }
   const motion = motionChoice.use();
   const contrast = contrastChoice.use();
   const size = textSizeChoice.use();
+  const arrowPointer = arrowPointerChoice.use() === "on";
   const dots = useDotsWorn();
   return (
     <div data-settings-card="appearance.accessibility">
@@ -647,6 +648,7 @@ export function AccessibilityGroup({ title = t("settings.group.accessibility") }
             options={MOTION_CHOICES.map((id) => ({ value: id, label: t(`settings.a11y.motion.${id}`) }))}
           />
         </CompactRow>
+        <SwitchLine label={t("settings.a11y.arrowPointer.title")} checked={arrowPointer} onChange={(on) => arrowPointerChoice.set(on ? "on" : "off")} rowId="arrowPointer" />
       </SettingsGroup>
     </div>
   );

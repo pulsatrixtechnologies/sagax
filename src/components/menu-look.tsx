@@ -51,7 +51,7 @@ export const SUBMENU_SIDE_OFFSET = -4;
 /** A row's shape: 32px, 8px inside each side, 6px from the glyph, 10px
  * corners. A row with a second line adds `h-auto py-1.5`. A disabled row
  * dims in src/styles.css (`.menu-surface` rows). */
-export const MENU_ROW_SHAPE = "flex h-8 w-full shrink-0 items-center gap-1.5 rounded-[10px] px-2 text-left text-[14px] leading-5";
+export const MENU_ROW_SHAPE = "ui-press flex h-8 w-full shrink-0 items-center gap-1.5 rounded-[10px] px-2 text-left text-[14px] leading-5";
 
 /** A row in the primary ink, hovered (or keyboard focused) at 6% of it. */
 export const MENU_ROW = cn(MENU_ROW_SHAPE, "text-ink hover:bg-menu-hover focus-visible:bg-menu-hover");

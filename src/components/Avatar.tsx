@@ -11,6 +11,7 @@ import {
   useImperativeHandle,
   useRef,
   useState,
+  type CSSProperties,
 } from "react";
 import { agentStateForBot, type AgentState, type MascotLiveBot, type MausColor, type MausMotion, type MausState } from "@/lib/mascot";
 import { t } from "@/lib/i18n";
@@ -201,7 +202,8 @@ export type BotAvatarProps = Omit<MausAvatarProps, "color"> & {
    * a white star at the bottom-right corner. Lists pass it (sidebar,
    * pickers, team map, chat header); a transcript does not. */
   primary?: boolean;
-  /** The ring around the star, in the colour of what the avatar sits on. */
+  /** The ring around the star, in the colour of what the avatar sits on. A
+   * row whose fill changes sets `--avatar-wash`, laid over it (styles.css). */
   primaryRingClassName?: string;
   /** Draw the mascot as large as its box, as the reference design's sidebar does (avatarFillScale). */
   fillBox?: boolean;
@@ -217,7 +219,7 @@ export function PrimaryBotBadge({ size, ringClassName = "ring-panel", label }: {
   // ground about 2.7px wide at 60px.
   const badge = Math.min(16, Math.max(10, Math.round((size * 16) / 60)));
   const star = Math.max(6, Math.round(badge / 2));
-  const ring = size >= 48 ? "ring-[2.5px]" : "ring-[1.5px]";
+  const ring = size >= 48 ? "2.5px" : "1.5px";
   return (
     <span
       data-testid="primary-bot-badge"
@@ -225,8 +227,8 @@ export function PrimaryBotBadge({ size, ringClassName = "ring-panel", label }: {
       aria-label={label}
       aria-hidden={label ? undefined : true}
       title={label}
-      className={`pointer-events-none absolute flex items-center justify-center rounded-full bg-primary-badge text-primary-badge-ink ${ring} ${ringClassName}`}
-      style={{ width: badge, height: badge, right: 0, bottom: 0 }}
+      className={`pointer-events-none absolute flex items-center justify-center rounded-full bg-primary-badge text-primary-badge-ink avatar-cutout ${ringClassName}`}
+      style={{ width: badge, height: badge, right: 0, bottom: 0, "--cutout-width": ring } as CSSProperties}
     >
       <svg viewBox="0 0 24 24" width={star} height={star} fill="currentColor" aria-hidden="true">
         <path d="M12 2.6l2.83 5.73 6.33.92-4.58 4.46 1.08 6.3L12 17.03l-5.66 2.98 1.08-6.3-4.58-4.46 6.33-.92z" />

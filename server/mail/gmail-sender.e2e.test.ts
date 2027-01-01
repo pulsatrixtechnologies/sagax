@@ -85,8 +85,32 @@ it("sends from a verified Gmail alias and refuses another account's address", as
       expect(await shown(second, key)).toBe(two);
       expect(await shown(first, key)).toBe(one);
     }
+    const change = (requestId: string, from?: string) => api("POST", `/api/threads/${threadId}/email-drafts`, {
+      botId: bot.id, requestId, action: from ? "changeSender" : "senderOptions", from,
+    });
+    const original = await send("", "switch");
+    const lookup = async () => (await api("GET", `/api/threads/${threadId}/email-drafts/switch?from=`)).body.send;
+    expect(await lookup()).toMatchObject({ requestId: original, from: "ada@acme.test" });
+    expect(await change(original)).toMatchObject({ status: 200, body: { addresses: ["ada@acme.test", "sales@acme.test"] } });
+    expect(await change(original, "eve@other.test")).toMatchObject({ status: 400, body: { code: "sender_not_verified" } });
+    const switched = await change(original, "sales@acme.test");
+    expect(switched.status).toBe(200);
+    expect(switched.body.requestId).not.toBe(original);
+    const stale = await api("POST", `/api/threads/${threadId}/respond`, { requestId: original, behavior: "allow" });
+    expect(stale.status).toBeGreaterThanOrEqual(400);
+    expect(await lookup()).toMatchObject({ requestId: switched.body.requestId, from: "sales@acme.test", status: "pending" });
+    const messages = (await api("GET", `/api/threads/${threadId}/messages?limit=80`)).body.messages;
+    const updated = messages.find((row: any) => row.card?.requestId === switched.body.requestId).card;
+    expect(updated.subtitle).toContain("sales@acme.test");
+    expect(updated.emailSendRequest.draft).toMatchObject({ ...draft, from: "sales@acme.test" });
+    expect(await change(original, "ada@acme.test")).toMatchObject({ status: 409 });
+    writeFileSync(script, FAKE_GMAIL.replace("accepted", "pending"));
+    const revoked = await api("POST", `/api/threads/${threadId}/respond`, { requestId: switched.body.requestId, behavior: "allow" });
+    expect(revoked).toMatchObject({ status: 400, body: { code: "sender_not_verified" } });
+    writeFileSync(script, FAKE_GMAIL);
     const allowed = await api("POST", `/api/threads/${threadId}/respond`, { requestId: asked.body.requestId, behavior: "allow" });
     expect(allowed).toMatchObject({ status: 200, body: { send: "handed-off" } });
+    expect(await change(asked.body.requestId, "ada@acme.test")).toMatchObject({ status: 409 });
   } finally {
     await fixture.close();
     rmSync(dir, { recursive: true, force: true });

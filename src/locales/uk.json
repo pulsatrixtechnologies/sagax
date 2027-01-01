@@ -2466,5 +2466,9 @@
   "appConnections.calendarInfo": "Тут можна підключити календар. Боти зможуть читати його в одній із наступних версій.",
   "appConnections.calendarActive": "Календар підключено. Боти зможуть читати його в одній із наступних версій.",
   "approval.departments.full": "Досягнуто ліміту налаштувань відділу",
-  "chat.turnCause.retiredFreeModel": "OpenCode більше не пропонує цю безкоштовну модель. Виберіть модель для цього бота."
+  "chat.turnCause.retiredFreeModel": "OpenCode більше не пропонує цю безкоштовну модель. Виберіть модель для цього бота.",
+  "rich.email.from": "Від",
+  "rich.email.title": "Чернетка листа",
+  "rich.email.senderNotVerified": "{from} не є підтвердженою адресою відправника цього облікового запису {connector}.",
+  "rich.email.senderUnchecked": "{connector} не вдалося перевірити {from}. Перевір обліковий запис і спробуй ще раз."
 }

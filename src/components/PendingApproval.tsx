@@ -10,6 +10,7 @@
 import { memo, useState, type ReactNode } from "react";
 import { Bot as BotIcon, ChevronDown, ChevronLeft, ChevronRight, GitFork } from "lucide-react";
 import type { Bot } from "@/state/store";
+import { EmailApproval } from "./EmailApproval";
 import { useStoreDispatch } from "@/state/store-selector";
 import { approvalSurfaceKey, reopenApproval, reserveApproval, settleApproval } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
@@ -289,7 +290,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   // over a room's composer still names the bot it waits on.
   const inlineAction = view?.action;
   const batch = card?.skillRequest?.batch;
-  const title = batch?.length
+  const title = card?.emailSendRequest ? t("rich.email.title") : batch?.length
     ? t("approval.skillBatch.title")
     : !view
       ? inline && proposal && card ? approvalProposalTitle(card, titleName ?? askerName) : label(pending)
@@ -684,8 +685,15 @@ export function PendingApprovalActions({
   const denyLabel = isSuggestion ? t("approval.action.notNow") : isRoutineRequest || isProfileRequest || isRuleRequest || isTeamSetup ? t("approval.action.cancel") : t("approval.action.deny");
   // The compact answers use the same reservation and dispatch as the sheet.
   // A shortened request opens in full before permission can be given.
+  const email = pending.message.card?.emailSendRequest;
+  const withSender = (answers: ReactNode) => email?.draft.from && email.connector.kind === "bot" ? (
+    <EmailApproval key={email.id} from={email.draft.from} requestId={email.id}
+      botId={pending.message.from?.botId ?? bot?.id} threadId={answerAddress?.threadId ?? pending.threadId ?? threadId}>
+      {answers}
+    </EmailApproval>
+  ) : answers;
   if (needsDetail) {
-    return (
+    return withSender(
       <div className="flex shrink-0 items-center gap-1 [&_button]:px-2 [&_button]:text-xs" onClickCapture={(event) => { click.byKeyboard = event.detail === 0; }}>
         <button type="button" data-decision="deny" className={secondary} onClick={() => decide("deny")}>{denyLabel}</button>
         <button type="button" data-decision="allow" className={ASK_PRIMARY_BUTTON} onClick={() => {
@@ -838,7 +846,7 @@ export function PendingApprovalActions({
   const ruleError = ruleSaveError && (
     <div role="alert" className="basis-full text-[12px] text-danger">{t("botPanel.rules.error", { error: ruleSaveError })}</div>
   );
-  return (
+  return withSender(
     <div ref={answersRef} className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined} onClickCapture={(event) => { click.byKeyboard = event.detail === 0; }}>
       {appLine}
       {riskHint}

@@ -2720,5 +2720,9 @@
   "appConnections.calendarInfo": "在这里连接日历。机器人将在后续版本中支持读取日历。",
   "appConnections.calendarActive": "日历已连接。机器人将在后续版本中支持读取日历。",
   "approval.departments.full": "部门偏好设置已达上限",
-  "chat.turnCause.retiredFreeModel": "OpenCode 已不再提供此免费模型。请为此机器人选择模型。"
+  "chat.turnCause.retiredFreeModel": "OpenCode 已不再提供此免费模型。请为此机器人选择模型。",
+  "rich.email.from": "发件人",
+  "rich.email.title": "邮件草稿",
+  "rich.email.senderNotVerified": "{from} 不是此 {connector} 账号已验证的发件人地址。",
+  "rich.email.senderUnchecked": "{connector} 无法验证 {from}。请检查账号后重试。"
 }

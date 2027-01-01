@@ -56,14 +56,14 @@ export function replaceAttachmentTags(text: string, labels: AttachmentLabels = E
 // brackets (what a paste over words with parentheses writes) or hold one
 // balanced pair of its own.
 const WEB_ADDRESS = String.raw`<https?:\/\/[^<>\s]+>|https?:\/\/(?:[^\s()<>]|\([^\s()<>]*\))+`;
-const linkTail = (address: string) => new RegExp(String.raw`\]\((?:${address})(?:[ \t]+"[^"]*")?\)`, "iy");
+const linkTail = (address: string) => new RegExp(String.raw`\]\((${address})(?:[ \t]+"[^"]*")?\)`, "iy");
 const WEB_LINK_TAIL = linkTail(WEB_ADDRESS);
 /** What a person's bubble draws as a link: a web, conversation or document address. */
 const CHAT_LINK_TAIL = linkTail(String.raw`${WEB_ADDRESS}|sagax:\/\/thread\/[^\s()<>]+|\/api\/threads\/[^/\s()<>]+\/files\/[^/\s()<>]+`);
 const CODE_OR_BRACKET = /`[^`]*`|\[/g;
 const LINK_LABEL = /(?:\\.|[^\\[\]])+/y;
 
-interface LinkSpan { start: number; end: number; label: string }
+interface LinkSpan { start: number; end: number; label: string; address: string }
 
 /** Each link of a typed text whose address `tail` accepts. One pass: a label
  * that opens no link is stepped over, not read again for each bracket in it. */
@@ -78,12 +78,19 @@ function linkSpans(text: string, tail: RegExp): LinkSpan[] {
     if (!LINK_LABEL.test(text)) continue;
     labelEnd = LINK_LABEL.lastIndex;
     tail.lastIndex = labelEnd;
-    if (!tail.test(text)) continue;
+    const match = tail.exec(text);
+    if (!match) continue;
     const end = tail.lastIndex;
-    spans.push({ start, end, label: text.slice(start + 1, labelEnd).replace(/\\(.)/g, "$1") });
+    spans.push({ start, end, address: match[1]!, label: text.slice(start + 1, labelEnd).replace(/\\(.)/g, "$1") });
     CODE_OR_BRACKET.lastIndex = end;
   }
   return spans;
+}
+
+/** A search hit in a link destination can show just that address, without
+ * revealing unrelated markup, attachment paths or hidden peer notes. */
+export function matchingLinkAddress(text: string, needle: string): string | undefined {
+  return linkSpans(text, CHAT_LINK_TAIL).find(span => span.address.toLowerCase().includes(needle))?.address;
 }
 
 function linksAsLabels(text: string, tail: RegExp): string {

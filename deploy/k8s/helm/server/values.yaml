@@ -19,6 +19,8 @@ domain: chat.example.invalid
 
 # How many bots the server accepts. Empty keeps 100. Quote the number.
 maxBots: ""
+# Path inside the server container.
+welcomeFile: ""
 
 service:
   type: ClusterIP

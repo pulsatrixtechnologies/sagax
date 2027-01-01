@@ -204,8 +204,8 @@ export function OwnerPermissionsCard({ bot, leading }: { bot: Pick<Bot, "id" | "
                     {editing === rule.id ? (
                       <RuleEditor rule={rule} botId={bot.id} onCancel={() => setEditing(null)} onSave={(patch) => saveRule(rule, patch)} />
                     ) : (
-                      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-3">
-                        <div className="min-w-0">
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+                        <div className="min-w-0 max-sm:col-span-full">
                           <RuleText text={rule.description} />
                           <div className={cn("mt-0.5 flex flex-wrap gap-1.5", plain ? "text-[12px] leading-4 text-ink-secondary" : "text-[12px] text-ink-tertiary")}>
                             {rule.botId === null && <span>{t("botPanel.rules.allBots")}</span>}

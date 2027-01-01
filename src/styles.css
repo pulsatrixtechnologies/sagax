@@ -7563,6 +7563,13 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   }
 }
 
+/* Keyboard focus clears the sticky titles. A title already in view must
+   cancel the same inset when its sort button takes focus. Leave room for
+   the focus outline even at fractional row positions (#11269). */
+.rich-table { --table-focus-inset: calc(var(--table-head-height, 0px) + 2px); }
+.rich-table [data-table-scroll] { scroll-padding-top: var(--table-focus-inset); }
+.rich-table [data-block-sort] { scroll-margin-top: calc(-1 * var(--table-focus-inset)); }
+
 /* The tools a layout reveals. A mouse opens them over the content from a
    button where there is no text, with no band kept above the block; touch and
    Customize keep them in their own row (#10175). */
@@ -7727,6 +7734,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   @media (hover: hover) and (pointer: fine) {
     &:not(:has(.ui-movable)) {
       & [data-table-scroll] { margin-inline-end: 28px; }
+      & [data-table-more="right"] { right: 28px; }
       & > [data-block-reveal] {
         right: 0;
         background: linear-gradient(var(--color-raised), var(--color-raised)) top / 100% var(--block-tools-top) no-repeat;

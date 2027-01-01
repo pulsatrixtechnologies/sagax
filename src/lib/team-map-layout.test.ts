@@ -142,6 +142,8 @@ describe("team map org chart placement", () => {
 
   it("keeps an empty team as a block and sizes the chart by columns", () => {
     const layout = layoutOrgChart([...world(), section("blank", [], [])], { ...base, columns: 4 });
+    // Three lines of instructions at 16px, plus the border and padding.
+    expect(layout.blocks.find((block) => block.key === "blank")!.h).toBeGreaterThanOrEqual(44 + 50 + 12);
     expect(layout.blocks.find((block) => block.key === "blank")!.bots).toHaveLength(0);
     expect(layout.width).toBe(4 * BLOCK_W + 3 * GAP_X + 88);
     expect(columnsFor(880)).toBe(3);

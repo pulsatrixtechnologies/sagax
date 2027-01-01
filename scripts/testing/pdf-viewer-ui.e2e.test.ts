@@ -47,6 +47,19 @@ describe.runIf(required || existsSync(executablePath))("PDF file actions (#11187
         await dialog.locator("canvas[data-rendered]").first().waitFor({ timeout: 60_000 });
         if (layout === "dots") await dialog.locator("header [aria-haspopup=dialog]").waitFor();
         await page.evaluate(() => document.fonts.ready);
+        const header = dialog.locator("header");
+        const geometry = await header.evaluate(node => {
+          const input = node.querySelector<HTMLInputElement>('input[type="search"]')!;
+          const context = document.createElement("canvas").getContext("2d")!;
+          context.font = getComputedStyle(input).font;
+          return {
+            close: node.lastElementChild!.getBoundingClientRect().top,
+            title: node.querySelector("h2")!.getBoundingClientRect().bottom,
+            fits: context.measureText(input.placeholder).width <= input.clientWidth,
+          };
+        });
+        expect(geometry.close).toBeLessThan(geometry.title);
+        expect(geometry.fits).toBe(true);
         const action = (id: string) => dialog.locator(`[data-ui-movable=${id}] button`);
         const top = (id: string) => action(id).evaluate(button => button.getBoundingClientRect().top);
         expect(await top("print")).toBe(await top("save"));

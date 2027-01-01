@@ -5,7 +5,8 @@
 // stays as it is; the hook is off until the file exists and says so, and
 // only whoever controls the server can write that file (admin-only on a
 // shared server). A failing, missing or slow hook never takes the turn down
-// with it: it resolves, and its errors go to the background-error log.
+// with it: it resolves and logs serialization, launch, nonzero exit,
+// signal and timeout failures to the background error log.
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -74,17 +75,29 @@ export function fireUsageHook(dataDir: string, record: unknown): Promise<void> {
       resolve();
       return;
     }
-    const finish = () => { clearTimeout(timer); resolve(); };
+    // Timeout, error and close can describe the same failure.
+    let finished = false;
+    const finish = (error?: Error) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      if (error) reportBackgroundError(error);
+      resolve();
+    };
     const timer = setTimeout(() => {
+      finish(new Error(`Usage hook timed out after ${config.timeoutMs} ms`));
       try {
         if (process.platform === "win32") void killCliTree(child).catch(reportBackgroundError);
         else if (pid === undefined) child.kill("SIGKILL");
         else process.kill(-pid, "SIGKILL");
       } catch { /* already gone */ }
-      resolve();
     }, config.timeoutMs);
-    child.on("error", (error) => { reportBackgroundError(error); finish(); });
-    child.on("close", finish);
+    child.on("error", finish);
+    child.on("close", (code, signal) => {
+      if (signal) finish(new Error(`Usage hook stopped by signal ${signal}`));
+      else if (code !== 0) finish(new Error(`Usage hook exited with status ${code}`));
+      else finish();
+    });
     // A killed hook closes its pipe mid-write: not a failure of the turn.
     child.stdin.on("error", () => {});
     child.stdin.end(payload);

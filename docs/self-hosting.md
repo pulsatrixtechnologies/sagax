@@ -1748,6 +1748,23 @@ curl -H "Authorization: Bearer $TOKEN" -o usage.csv \
 Dates are inclusive, UTC, at most a year apart; without them you get the
 current month to date.
 
+### Per-bot context commands
+
+On your own install, create `<data dir>/context-commands.json`. On a shared
+server only the administrator sets this file. Use bot IDs as keys.
+
+```json
+{ "scout": { "command": "/usr/local/bin/current-shift", "args": ["--team", "Demo Team"], "timeoutMs": 500 } }
+```
+
+Each message runs the selected program with literal arguments, without a
+shell or message input. Standard output travels with that message as quoted,
+untrusted data. Return only information everyone using the bot may see.
+The server discards empty output, output over 8192 bytes and results from
+failed or timed-out commands. Failures log only a category. The default
+timeout is 1000 ms, capped at 2000 ms. Remove a bot entry to turn it off
+on the next message. Without a file all commands are off.
+
 ### The post-turn usage hook
 
 Optional: a program that receives the usage record of every settled turn,

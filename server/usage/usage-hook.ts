@@ -7,7 +7,7 @@
 // shared server). A failing, missing or slow hook never takes the turn down
 // with it: it resolves and logs serialization, launch, nonzero exit,
 // signal and timeout failures to the background error log.
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { reportBackgroundError } from "../background-error.ts";
@@ -34,6 +34,10 @@ export function readUsageHook(dataDir: string): UsageHookConfig | null {
   } catch {
     return null;
   }
+  return parseHookCommand(parsed);
+}
+
+export function parseHookCommand(parsed: unknown): UsageHookConfig | null {
   if (!parsed || typeof parsed !== "object") return null;
   const { command, args = [], timeoutMs } = parsed as Record<string, unknown>;
   if (typeof command !== "string" || !command.trim()) return null;
@@ -42,6 +46,23 @@ export function readUsageHook(dataDir: string): UsageHookConfig | null {
     ? Math.min(Math.round(timeoutMs), MAX_TIMEOUT_MS)
     : DEFAULT_TIMEOUT_MS;
   return { command, args, timeoutMs: timeout };
+}
+
+// Run both server hooks without a shell, in a separate process group.
+export function spawnServerHook(config: UsageHookConfig, output: "pipe" | "ignore") {
+  return spawn(config.command, config.args, {
+    windowsHide: true,
+    stdio: ["pipe", output, "ignore"],
+    detached: process.platform !== "win32",
+  });
+}
+
+export function stopServerHook(child: ChildProcess, onError: (error: unknown) => void): void {
+  try {
+    if (process.platform === "win32") void killCliTree(child).catch(onError);
+    else if (child.pid === undefined) child.kill("SIGKILL");
+    else process.kill(-child.pid, "SIGKILL");
+  } catch { /* already gone */ }
 }
 
 /** Run the configured hook with one settled record. Never rejects: the
@@ -61,15 +82,8 @@ export function fireUsageHook(dataDir: string, record: unknown): Promise<void> {
   }
   return new Promise((resolve) => {
     let child;
-    let pid;
     try {
-      // A separate POSIX group lets the timeout stop descendants too.
-      child = spawn(config.command, config.args, {
-        windowsHide: true,
-        stdio: ["pipe", "ignore", "ignore"],
-        ...(process.platform === "win32" ? {} : { detached: true }),
-      });
-      pid = child.pid;
+      child = spawnServerHook(config, "ignore");
     } catch (error) {
       reportBackgroundError(error);
       resolve();
@@ -86,11 +100,7 @@ export function fireUsageHook(dataDir: string, record: unknown): Promise<void> {
     };
     const timer = setTimeout(() => {
       finish(new Error(`Usage hook timed out after ${config.timeoutMs} ms`));
-      try {
-        if (process.platform === "win32") void killCliTree(child).catch(reportBackgroundError);
-        else if (pid === undefined) child.kill("SIGKILL");
-        else process.kill(-pid, "SIGKILL");
-      } catch { /* already gone */ }
+      stopServerHook(child, reportBackgroundError);
     }, config.timeoutMs);
     child.on("error", finish);
     child.on("close", (code, signal) => {
@@ -99,7 +109,7 @@ export function fireUsageHook(dataDir: string, record: unknown): Promise<void> {
       else finish();
     });
     // A killed hook closes its pipe mid-write: not a failure of the turn.
-    child.stdin.on("error", () => {});
-    child.stdin.end(payload);
+    child.stdin!.on("error", () => {});
+    child.stdin!.end(payload);
   });
 }

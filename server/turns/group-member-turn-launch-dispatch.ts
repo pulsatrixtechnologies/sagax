@@ -266,7 +266,8 @@ export function createBeginRoomMemberOutcome(host: GroupMemberTurnHost) {
     idleEngines.noteBusy(threadId);
     // notes only in a room: a private chat reaches a room through the
     // explicit, disclosed session_search, never automatically
-    const roomRecalled = cardContinuation ? "" : autoRecallPrompt(bot, threadId, resolvedLatestImages.text, { conversations: false, userName, audience: { kind: "room", id: readyGroup.id } });
+    const roomNotes = cardContinuation ? "" : autoRecallPrompt(bot, threadId, resolvedLatestImages.text, { conversations: false, userName, audience: { kind: "room", id: readyGroup.id } });
+    const roomRecalled = [roomNotes, ctx.commandContext].filter(Boolean).join("\n\n");
     const roomSpeaker: TurnSpeaker = ctx.roomAccessSpeaker;
     // The person's engine command for this member (shared/harness-commands.ts
     // groupCommandTarget): it reaches the engine verbatim, like in a 1:1.

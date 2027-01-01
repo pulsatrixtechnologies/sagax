@@ -280,6 +280,8 @@ suite("Customize in the whole app", () => {
       await page.locator(composerElement(id)).first().focus();
       await page.keyboard.press("Delete");
       await page.locator(`[data-ui-customize-restore="${id}"]`).waitFor();
+      // Hiding hands the focus to the next element a frame later.
+      await settle(page);
     }
     await page.locator("[data-ui-customize-restore]").first().focus();
     await page.keyboard.press("Enter");

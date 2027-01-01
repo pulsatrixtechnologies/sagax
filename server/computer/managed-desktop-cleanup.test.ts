@@ -68,6 +68,7 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
   const directRequestOwners = new Map<string, { messageId?: string; stopped: boolean; generations: Set<string> }>();
   const stopAwaiting: string[] = [], patched: Array<[string, string, object]> = [];
   const stoppedCards: string[] = [];
+  const serverCuts: string[] = [];
   for (const threadId of threadIds) {
     const bot = { id: threadId, busy: true, modelSelection: { instanceId: "company" } };
     bots.set(threadId, bot); tasks.set(threadId, { threadId, busy: true });
@@ -81,6 +82,7 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
   }
   const context = vm.createContext({
     companyShutdown: false, providerInstancesChanging: new Set(),
+    handoffs: { cutByServer: (threadId: string) => serverCuts.push(threadId) },
     providerAuthSessions: { clearInstance() {} }, bus: { detach: (id: string) => detached.push(id) },
     liveTurnByThread: new Map(), stoppedTurnText: (_threadId: string, _turnId: string | undefined, cause: string) => cause,
     turnStops: { stopping: (threadId: string, _turnId: string | undefined, cause: string) => causes.push({ threadId, cause, interrupted: interruptCalls.includes(threadId) }) },
@@ -112,7 +114,7 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
     autoVmClaims,
     turnResources: { release() {} }, settlingResourceOwners: new Map(), turnComputerResources: new Map(), teamComputerTurns: new Map(),
     coordinator: { stopAwaitingDirect: (threadId: string) => { stopAwaiting.push(threadId); return []; } },
-    interruptKeepsTeammates, handoffs: { cutByServer() {} },
+    interruptKeepsTeammates,
     noteTeammatesLeftRunning() {}, stopParkedCards: (threadId: string) => stoppedCards.push(threadId),
     cancelDirectTurnDispatch: (_botId: string, threadId: string) => cancelled.push(threadId),
     cancelGroupTurnOperations: (_groupId: string, threadId: string, outcome?: { status: string; detail: string; byHarness?: boolean }) => {
@@ -136,7 +138,7 @@ function fixture(kind: "direct" | "group", threadIds = ["first"]) {
     bots, tasks, groups, owners, directBots, speakers, vmLeases, approvals, screens, watched,
     autoVmClaims,
     interruptCalls, cancelled, revoked, messages, settled, detached, roomStops, causes,
-    directRequestOwners, stopAwaiting, patched,
+    directRequestOwners, stopAwaiting, patched, serverCuts,
     context,
     stop: () => context.stopCompanyInstances(["company"]) as Promise<void>,
     interrupt: (threadId: string) => context.interruptDirectThread(threadId, threadId) as Promise<void>,
@@ -225,6 +227,7 @@ it("stops a Company room turn with the cause, not as the person's Stop", async (
 it("notes the Company cause for each direct turn before interrupting it", async () => {
   const f = fixture("direct", ["first", "second"]), stopping = f.stop();
   await Promise.all([f.started("first"), f.started("second")]); f.finish("first"); f.finish("second"); await stopping;
+  expect(f.serverCuts).toEqual(["first", "second"]);
   expect(f.causes).toEqual(["first", "second"].map(threadId => ({ threadId, cause: "turn interrupted — the Company connection changed", interrupted: false })));
 });
 

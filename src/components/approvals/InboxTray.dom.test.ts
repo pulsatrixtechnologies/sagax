@@ -190,6 +190,29 @@ describe("the Inbox tray", () => {
     expect(host.contains(tray())).toBe(false);
   });
 
+  it("keeps a resized tray ten window pixels above the bell at Extra large", async () => {
+    const callbacks: Array<() => void> = [];
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private callback: () => void) {}
+      observe(node: HTMLElement) {
+        if (node.hasAttribute("data-inbox-tray")) callbacks.push(this.callback);
+      }
+      disconnect() {}
+      unobserve() {}
+    });
+    try {
+      await open();
+      const panel = tray()!;
+      panel.dataset.side = "top";
+      host.querySelector<HTMLElement>("[data-sidebar-account-row]")!.getBoundingClientRect = () => new DOMRect(10, 610, 40, 30);
+      Object.defineProperties(panel, { currentCSSZoom: { value: 1.25 }, offsetHeight: { value: 200 } });
+      callbacks.forEach(callback => callback());
+      expect(panel.style.top).toBe("280px");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("wears its head: three text tabs with the waiting count, Filters, More options and Close", async () => {
     await open();
     const head = q("[data-inbox-tray-head]")!;

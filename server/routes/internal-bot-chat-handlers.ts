@@ -348,6 +348,8 @@ export async function handleAskBot(opened: OpenedBotChat): Promise<typeof PASS |
       if (!sender || !peer || !canReachPeer(sender, peer)) {
         return json(res, 403, { error: "Result withheld: team access changed while the teammate was working" });
       }
+      const withheld = opened.resultWithheld?.(taskId, { botId: from.id, threadId: fromThreadId });
+      if (withheld) return json(res, 403, { error: `Result withheld: ${withheld}` });
       const ok = node.status === "completed";
       const expired = node.status === "expired";
       return json(res, 200, { botName: peer.name, text: node.result || (ok ? "(no reply text)" : expired ? "The wait on the person ran out" : "The teammate's turn did not finish"),

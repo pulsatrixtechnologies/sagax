@@ -79,7 +79,7 @@ export type RoutineRunCardReport = { text: string; at: number };
 
 export type { OptionCardData, SecretRequestCardData } from "./model-cards";
 export type { PluginsPage, PluginsPageRequest } from "./plugins-page";
-import type { OptionCardData, SecretRequestCardData } from "./model-cards";
+import type { ChoiceAction, OptionCardData, SecretRequestCardData, WaitingRequest } from "./model-cards";
 
 export interface Message extends Pick<import("../../../shared/wire").WireMessage, "peerPost" | "widget" | "app" | "routineToggle" | "pagePublish" | "artifactCard" | "requested" | "finalCapture" | "outbound" | "dataContext" | "roster" | "signIn" | "relayVia" | "webhookPost" | "relayOf" | "relayTrace" | "relayAsk" | "relayGroup" | "recordText" | "attachmentDelivery" | "chatPost" | "followUpSuggestions" | "memoryLean" | "turnSucceeded"> {
   id: string;
@@ -498,6 +498,8 @@ export interface Bot extends Pick<import("../../../shared/wire").WireBot, "resea
   waitingOnTeammates?: WireTeammateWait[];
   /** WireBot.waitingOn: the open card "Waiting for you" waits on. */
   waitingOn?: WaitingOnCard;
+  /** Addresses of live cards from the composer's unpaginated approvals list. */
+  waitingRequests?: WaitingRequest[];
   /** Bot-to-bot conversations waiting on the viewer's approval
    * (WireBot.waitingApprovals): never listed, their cards join the open
    * conversation's approval box (parallel-approvals.ts). */
@@ -1613,6 +1615,7 @@ export function replaceBotQueues(state: AppState, queues: AppState["pendingQueue
 export type BotAnnouncement = Omit<Bot, "messages"> & { messages?: Message[] };
 
 export type Action =
+  | ChoiceAction
   /** A launch that waited too long for the server drops the stored drawing. */
   | { type: "provisionalExpired" }
   | {
@@ -1811,11 +1814,6 @@ export type Action =
   | { type: "markUnread"; botId: string }
   /** Play a one-shot mascot motion on a bot, as the appearance card's moves do. */
   | { type: "playMascotMotion"; botId: string; kind: Exclude<MausMotion, "none"> }
-  /** #4489: a button choice was taken. The working line comes on now. */
-  | { type: "choiceContinuing"; botId: string; threadId?: string }
-  /** #4489: a decideRequest with `settle` / `resumes` did not reach the
-   * server: `settle` puts the card back, and the turn waits again. */
-  | { type: "decideFailed"; threadId: string; requestId: string; settle?: Partial<OptionCardData>; resumes?: boolean }
   | { type: "botPatched"; bot: BotAnnouncement }
   | { type: "messageAdded"; threadId: string; message: Message }
   | { type: "messagePatched"; threadId: string; message: Message }

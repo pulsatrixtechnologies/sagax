@@ -9,7 +9,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { loadLocale } from "@/lib/i18n";
-import type { Bot, Message } from "@/state/store";
+import { dispatchSendEffects } from "@/state/store/dispatch-send";
+import type { DispatchEnv } from "@/state/store/dispatch-types";
+import { reducer } from "@/state/store/reducer";
+import type { Action, AppState, Bot, Message } from "@/state/store";
 import type { PersonAttentionCard } from "../../shared/person-attention";
 import { AttentionCard } from "./AttentionCard";
 import { OptionCard } from "./OptionCard";
@@ -18,7 +21,6 @@ import { ProactiveChoiceCard } from "./ProactiveChoiceCard";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const { BotEditorStore, initialState } = await import("@/state/store");
-const { reducer } = await import("@/state/store/reducer");
 
 const dispatched: Array<Record<string, unknown>> = [];
 const bot = { id: "orla", name: "Orla", color: "violet", threadId: "main", messages: [], tasks: [] } as unknown as Bot;
@@ -68,10 +70,12 @@ describe("a choice question and a free-text question (#3471)", () => {
     await act(async () => { skipButton()!.click(); });
     expect(dispatched).toContainEqual({ type: "skipCard", threadId: "main", requestId: "req-q1" });
     expect(dispatched.some((action) => action.type === "decideRequest")).toBe(false);
-    // the store folds it at once, before the server answers (#10899): one quiet line
-    const store = reducer({ ...initialState, bots: [{ ...bot, messages: [message] }] } as never,
-      { type: "cardSettled", threadId: "main", requestId: "req-q1", patch: { skipped: true } } as never);
-    await render(createElement(QuestionCard, { threadId: "main", bot, message: store.bots[0]!.messages[0]! }));
+    // The store owns the optimistic fold so a refused skip can reopen it.
+    let state: AppState = { ...initialState, bots: [{ ...bot, messages: [message], busy: true, activity: "waiting-on-you" }] };
+    const rawDispatch = (action: Action) => { state = reducer(state, action); };
+    dispatchSendEffects(dispatched.find(action => action.type === "skipCard") as Action, { rawDispatch } as DispatchEnv);
+    expect(state.bots[0]!.activity).toBe("working");
+    await render(createElement(QuestionCard, { threadId: "main", bot, message: state.bots[0]!.messages[0]! }));
     expect(host.textContent).toContain("Skipped, no answer");
     expect(host.querySelector("textarea")).toBeNull();
   });

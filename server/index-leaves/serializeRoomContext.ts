@@ -25,7 +25,7 @@ function serializeRoomContext(   threadId: string,   userName: string,   textOve
       if (m.roomRequest?.phase === "result") {
         // Keep the chat receipt small without erasing the report from later
         // turns. Resolve from the existing bounded store and recheck access.
-        return host.teammateReportContext(m.roomRequest.id, readerBotId);
+        return host.teammateReportContext(m.roomRequest.id, readerBotId, m, threadId);
       }
       const overridden = overrides.get(m.id);
       const rendered = overridden !== undefined ? { ...m, text: overridden } : m;

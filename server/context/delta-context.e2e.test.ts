@@ -840,6 +840,79 @@ it.each([["no session record", "2.1.232"], ["a session record", "2.1.270"]] as c
   expect(f.prompt(f.turns().at(-1))).not.toMatch(/FIRST_WORDS|SECOND_WORDS/);
 }, { env: { FAKE_CLAUDE_VERSION: version } }), hostTimeout(90_000));
 
+it.each(["2.1.232", "2.1.270"])("Stop during the second turn withdraws both messages (#11640, %s)", version => fixture(async (f) => {
+  await warmUp(f);
+  const held = f.gate("engine-read");
+  await f.restart(() => {}, "SIGTERM", { FAKE_CLAUDE_HOLD_VERSION: held });
+  f.plan[f.chief.id] = { readyFile: f.gate("ready"), gateFile: f.gate("second"), reply: "Never shown" };
+  try {
+    await f.send("FIRST_WORDS make it UTF-8");
+    expect(await f.send("SECOND_WORDS add a header row")).toMatchObject({ queued: true, preempting: true });
+  } finally {
+    f.open(held);
+  }
+  await expect.poll(() => existsSync(f.gate("ready")), { timeout: hostTimeout(15_000) }).toBe(true);
+  expect(f.consumed()).toBe(2);
+  await f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread });
+  await f.idle();
+  f.open(f.gate("second"));
+  f.plan[f.chief.id] = { reply: "Done" };
+  await f.send("THIRD_WORDS and now?");
+  await f.wait();
+  const next = f.prompt(f.turns().at(-1));
+  expect([count(next, "FIRST_WORDS"), count(next, "SECOND_WORDS"), count(next, "THIRD_WORDS")]).toEqual([0, 0, 1]);
+}, { env: { FAKE_CLAUDE_VERSION: version } }), hostTimeout(90_000));
+
+it.each(["2.1.232", "2.1.270"])("Stop while the first turn is still being cut withdraws it (#11640, %s)", version => fixture(async (f) => {
+  await warmUp(f);
+  const held = f.gate("engine-read");
+  await f.restart(() => {}, "SIGTERM", { FAKE_CLAUDE_HOLD_VERSION: held });
+  f.plan[f.chief.id] = { reply: "Noted" };
+  try {
+    await f.send("FIRST_WORDS make it UTF-8");
+    expect(await f.send("SECOND_WORDS add a header row")).toMatchObject({ queued: true, preempting: true });
+    await f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread });
+  } finally {
+    f.open(held);
+  }
+  await f.idle();
+  f.plan[f.chief.id] = { reply: "Done" };
+  await f.send("THIRD_WORDS and now?");
+  await f.wait();
+  const given = f.turns().map((turn: any) => count(f.prompt(turn), "FIRST_WORDS"));
+  expect(given.reduce((all: number, one: number) => all + one, 0)).toBe(0);
+}, { env: { FAKE_CLAUDE_VERSION: version } }), hostTimeout(90_000));
+
+// The person's Stop withdraws the person's words, never a teammate's that
+// an earlier cut left unread (engines with a session record).
+it("keeps a teammate's words on offer when the person stops the turn that carried them (#11640)", () => fixture(async (f) => {
+  await warmUp(f);
+  f.plan[f.lead.id] = { reply: "NEEDS INPUT: Clive, can you send me the PEER_WORDS export key?", gateFile: f.gate("lead") };
+  f.plan[f.chief.id] = { steps: [{ tool: "send_to_bot", arguments: { bot_id: f.lead.id, title: "Notice", message: "Read the notice", reply: "none" } }], reply: "Sent" };
+  await f.send("Tell Engineering about the notice.");
+  await f.wait();
+  // a tool server that is slow to start keeps the teammate's turn in setup
+  const script = join(f.dataDir, "slow-mcp.mjs");
+  writeFileSync(script, `import { existsSync } from "node:fs";\nsetInterval(() => { if (existsSync(${JSON.stringify(f.gate("mcp"))})) process.exit(1); }, 20);\nprocess.stdin.resume();\n`);
+  f.plan[f.chief.id] = { readyFile: f.gate("ready"), gateFile: f.gate("second"), reply: "Never shown" };
+  f.save();
+  await f.api("/api/mcp/servers", { name: "slow", command: process.execPath, args: [script] });
+  await f.api("/api/mcp/servers/slow", { enabled: true }, "PATCH");
+  f.open(f.gate("lead"));
+  await expect.poll(async () => (await f.messages()).some((m: any) => m.role === "user" && m.text?.includes("PEER_WORDS")), { timeout: hostTimeout(20_000), interval: 20 }).toBe(true);
+  expect(await f.send("SECOND_WORDS add a header row")).toMatchObject({ preempting: true });
+  f.open(f.gate("mcp"));
+  await expect.poll(() => existsSync(f.gate("ready")), { timeout: hostTimeout(20_000) }).toBe(true);
+  await f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread });
+  await f.idle();
+  f.open(f.gate("second"));
+  f.plan[f.chief.id] = { reply: "Done" };
+  await f.send("THIRD_WORDS and now?");
+  await f.wait();
+  const next = f.prompt(f.turns().at(-1));
+  expect([count(next, "PEER_WORDS"), count(next, "SECOND_WORDS"), count(next, "THIRD_WORDS")]).toEqual([1, 0, 1]);
+}), hostTimeout(120_000));
+
 // Stop withdraws both: neither comes back with what the person says next.
 it("gives back nothing of two messages in a row once the person pressed Stop (#11607)", () => fixture(async (f) => {
   await warmUp(f);

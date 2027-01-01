@@ -180,8 +180,8 @@ describe("Settings full backups", () => {
     expect(renderToStaticMarkup(help())).not.toContain("Essentials backups omit");
   });
 
-  it.each(["full", "essentials", "hidden"])("exports encrypted state by POST without putting the password in a URL or storage (%s)", async (mode) => {
-    const essentials = mode === "essentials";
+  it.each(["full", "essentials", "hidden", "hiddenDuringExport"])("exports encrypted state by POST without putting the password in a URL or storage (%s)", async (mode) => {
+    const essentials = mode === "essentials" || mode === "hiddenDuringExport";
     await ready();
     storage.set("omb-drafts", "private draft"); storage.set("auth-token", "not exported"); storage.set("omb-webhook-credentials", "not exported either");
     openForm("export");
@@ -206,7 +206,13 @@ describe("Settings full backups", () => {
     vi.stubGlobal("document", { createElement: () => link, body: { append: vi.fn() } });
     fixture.api.mockResolvedValueOnce({ state: "ready", id: "download-id", filename: "fixture.sagaxbackup" });
     const form = view.nodes.find((node) => node.type === "form")!;
-    submit(form); submit(form); await flush();
+    submit(form); submit(form);
+    if (mode === "hiddenDuringExport") {
+      fixture.hidden = true;
+      render();
+    }
+    await flush();
+    if (mode === "hiddenDuringExport") expect(render().html).not.toContain(link.href);
     expect(fixture.api).toHaveBeenCalledTimes(2); // one status, one export
     const [path, init] = fixture.api.mock.calls[1];
     expect(path).toMatch(/^\/api\/workspace-backup\/export-jobs\/[a-f0-9-]{36}$/);

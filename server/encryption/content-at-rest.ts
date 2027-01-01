@@ -27,7 +27,7 @@
 // thread's (or bot's, or the workspace's) key. A log file is migrated the
 // same way: a copy, verified line by line, renamed over the original, with
 // the lines appended meanwhile carried over.
-import { exactFileStat, sameFileVersion, type ExactFileStat } from "../exact-file-stat.ts";
+import { exactFileStat, matchesListedFile, sameFileVersion, type ExactFileStat } from "../exact-file-stat.ts";
 import { createHash, createSecretKey, randomUUID } from "node:crypto";
 import {
   closeSync,
@@ -296,19 +296,17 @@ export function atRestInfoSync(path: string, borrowed?: number): { sealed: boole
   }
 }
 
-const sizeCache = new Map<string, { ino: number; size: number; mtimeMs: number; plain: number }>();
-/** Reuse plaintext sizes during listings only when the supplied inode is exact. */
+const sizeCache = new Map<string, { ino: string; size: number; mtimeMs: number; ctimeMs: number; plain: number }>();
+/** Reuse plaintext sizes only when the file id matches without rounding. */
 export function plainSizeFor(path: string, stat: Pick<Stats, "ino" | "size" | "mtimeMs">): number {
   if (stat.size < 5) return stat.size;
-  // A rounded identifier cannot establish a cache hit.
-  if (!Number.isSafeInteger(stat.ino)) return atRestInfoSync(path)?.size ?? stat.size;
   const known = sizeCache.get(path);
-  if (known && known.ino === stat.ino && known.size === stat.size && known.mtimeMs === stat.mtimeMs) return known.plain;
+  if (known && matchesListedFile(path, stat, known)) return known.plain;
   const info = atRestInfoSync(path);
-  const plain = info?.size ?? stat.size;
+  if (!info) return stat.size;
   if (sizeCache.size > 20_000) sizeCache.clear();
-  sizeCache.set(path, { ino: stat.ino, size: stat.size, mtimeMs: stat.mtimeMs, plain });
-  return plain;
+  sizeCache.set(path, { ino: info.stat.ino, size: info.stat.size, mtimeMs: info.stat.mtimeMs, ctimeMs: info.stat.ctimeMs, plain: info.size });
+  return info.size;
 }
 
 /** The plaintext size of a file (its own size when plain). */

@@ -17,11 +17,14 @@ export interface MemoryReaders {
   id?: string;
 }
 
-/** Where a fact would be shown. `public` is wider than a person, a group or a room. */
+/** Where a fact would be shown. `public` is wider than a person, a group or a room.
+ * `sources`: other people read it, and these are the conversations they can
+ * all open, as a note names them (workspace.ts memorySourceText). Absent: a
+ * note keeps its source. */
 export type MemoryDestination =
   | { kind: "person" }
-  | { kind: "group" | "room"; id?: string }
-  | { kind: "public" };
+  | { kind: "group" | "room"; id?: string; sources?: readonly string[] }
+  | { kind: "public"; sources?: readonly string[] };
 
 const READER_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const READERS_MARK = / · readers (person|group:([A-Za-z0-9_-]{1,64})|room:([A-Za-z0-9_-]{1,64}))(?= · |$)/;
@@ -80,6 +83,16 @@ export function memoryHitMayShow(snippet: string, fileText: string | null, audie
   return fileText.split("\n").some((row) => row.includes(plain) && memoryMayShow(memoryReadersOf(row), audience));
 }
 
+const SOURCE_LABEL = /^(\s*- (?:\d{4}-\d{2}-\d{2}|\d{2}:\d{2}) · )from ((?:chat|room) [^·\n]+?)(?: \(noticed\))? · /gm;
+
+/** The title of a conversation these readers cannot open goes from a note;
+ * the note and its date stay. */
+function withoutPrivateSources(text: string, destination: MemoryDestination): string {
+  if (destination.kind === "person" || !destination.sources) return text;
+  const shown = new Set(destination.sources);
+  return text.replace(SOURCE_LABEL, (whole, head: string, source: string) => shown.has(source) ? whole : head);
+}
+
 /** The text a turn or a wider copy may see. The file is not changed.
  * Held entries, and the lines under them, are left out. */
 export function withoutWiderAudience(text: string, destination: MemoryDestination): { text: string; held: number } {
@@ -91,6 +104,6 @@ export function withoutWiderAudience(text: string, destination: MemoryDestinatio
     held += 1;
     for (let line = entry.line; line < entry.end; line += 1) hidden.add(line);
   }
-  if (!hidden.size) return { text, held: 0 };
-  return { text: text.split("\n").filter((_, index) => !hidden.has(index)).join("\n"), held };
+  const kept = hidden.size ? text.split("\n").filter((_, index) => !hidden.has(index)).join("\n") : text;
+  return { text: withoutPrivateSources(kept, destination), held };
 }

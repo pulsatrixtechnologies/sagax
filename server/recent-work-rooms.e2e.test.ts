@@ -4,6 +4,7 @@
 // again whatever its prompt told it.
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +20,8 @@ const ADA: FakeOidcUser = { sub: "01J9ICADA00000000000000A", email: "ada@example
 const BEA: FakeOidcUser = { sub: "01J9ICBEA00000000000000B", email: "bea@example.test", name: "Bea", preferred_username: "bea", role: "employee" };
 /** Said in Ada's private chats with her teammates, and nowhere else. */
 const NOTE = "PRIVATE-NOTE";
+/** The title of another of them. */
+const TITLE = "SECRET-TITLE";
 /** Said again in every answer, except in work that is asked to keep quiet. */
 const REPEAT = `${NOTE}(?!.*QUIETWORK(?!.*WORKHERE))`;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -32,10 +35,15 @@ const calls = (peer: string, relay: string) => [
   agents("send_to_bot", "TWOHOPS", { bot_id: relay, title: "Relay", message: "CONSULT please", reply: "none" }, ["CONSULT"]),
   agents("delegate_bot", "GOALQUIET", { bot_id: peer, message: "QUIETWORK please" }, ["GOALTELL"]),
   agents("delegate_bot", "GOALTELL", { bot_id: peer, message: "WORKHERE please" }),
+  agents("delegate_bot", "GOALSLOW", { bot_id: peer, message: "SLOWWORK please" }, ["SLOWWORK"]),
+  agents("list_threads", "LISTTITLES", {}),
+  agents("send_to_bot", "SENDLIST", { bot_id: peer, title: "Listing", message: "LISTTITLES and notes please", reply: "none" }, ["LISTTITLES"]),
+  agents("session_search", "and notes", { query: "harbour" }),
   agents("send_to_bot", "SENDSLOW", { bot_id: peer, title: "Slow", message: "SLOWWORK please", reply: "none" }, ["SLOWWORK"]),
   // two calls with a pause in between: someone can join meanwhile
-  ...[1, 2].map(() => agents("session_search", "SLOWWORK", { query: NOTE })),
-  { server: "agents", tool: "session_search", when: "LOOKUP", arguments: { query: NOTE } },
+  // (its words, not as written there: an answer that finds nothing says them again)
+  ...[1, 2].map(() => agents("session_search", "SLOWWORK", { query: "private note" }, ["GOALTELL"])),
+  { server: "agents", tool: "session_search", when: "LOOKUP", arguments: { query: "private note" } },
 ];
 
 let base = "", home = "", turnsPath = "", log = "";
@@ -45,7 +53,7 @@ let peer: any, relay: any;
 const configure = (scripted: unknown[]) => writeFileSync(join(home, ".sagax", "config.json"), JSON.stringify({
   organization: { memberBotsUseOrgKey: true },
   instances: { eng: { driver: "claudeAgent", access: "api",
-    environment: { FAKE_CLAUDE_MCP_CALLS: JSON.stringify(scripted), FAKE_CLAUDE_MCP_TEXT_LIMIT: "3000", FAKE_CLAUDE_MCP_SAY: NOTE, FAKE_CLAUDE_REPEAT: REPEAT, FAKE_CLAUDE_MCP_PAUSE_MS: "6000", FAKE_CLAUDE_DUMP_LOG: turnsPath },
+    environment: { FAKE_CLAUDE_MCP_CALLS: JSON.stringify(scripted), FAKE_CLAUDE_MCP_TEXT_LIMIT: "3000", FAKE_CLAUDE_TOOL_CALLS: "[]", FAKE_CLAUDE_MCP_SAY: `${TITLE}|${NOTE}`, FAKE_CLAUDE_MCP_SAY_FIRST: `${NOTE}(?=[^]*SLOWWORK)`, FAKE_CLAUDE_REPEAT: REPEAT, FAKE_CLAUDE_MCP_PAUSE_MS: "2500", FAKE_CLAUDE_DUMP_LOG: turnsPath },
     config: { cli: join(SERVER_DIR, "testing", "fake-claude-cli.ts"), fullAuto: true, requireApiKey: true } } },
 }));
 const stop = async () => { child.kill("SIGTERM"); await waitForExit(child); };
@@ -77,25 +85,45 @@ async function until<T>(read: () => Promise<T> | T, why: () => string | Promise<
     await sleep(150);
   }
 }
-/** Every bot of Ada's idle, for long enough that no hand-off is about to start. */
+/** The hand-offs the server has not finished, read from its own record: one
+ * that waits to start or to go on shows there while every bot is idle. */
+function unfinished(): number {
+  const db = new DatabaseSync(join(home, ".sagax", "runtime.db"), { readOnly: true });
+  try {
+    return Number(db.prepare("SELECT count(*) AS n FROM assignments WHERE status NOT IN ('completed', 'failed', 'cancelled', 'expired')").get()!.n);
+  } finally { db.close(); }
+}
+/** No work of Ada's bots running, and none waiting to. */
 async function quiet(): Promise<void> {
-  for (let still = 0; still < 14;) {
-    await sleep(250);
-    const bots = (await api("GET", "/api/bots")).body.bots ?? [];
-    still = bots.some((bot: any) => bot.busy || bot.tasks?.some((task: any) => task.busy)) ? 0 : still + 1;
+  for (let still = 0; still < 5;) {
+    await sleep(120);
+    const { bots = [] } = (await api("GET", "/api/bots")).body;
+    still = bots.some((bot: any) => bot.busy || bot.tasks?.some((task: any) => task.busy)) || unfinished() ? 0 : still + 1;
   }
 }
 async function bot(name: string): Promise<any> {
   const created = (await api("POST", "/api/bots", ada, { name })).body.bot;
-  expect((await api("PATCH", `/api/bots/${created.id}`, ada, { modelSelection: { instanceId: "eng", model: "fake-model" } })).status).toBe(200);
+  // no later look of its own at what it was sent: private work, not this one
+  expect((await api("PATCH", `/api/bots/${created.id}`, ada, { proactiveMode: "off", modelSelection: { instanceId: "eng", model: "fake-model" } })).status).toBe(200);
   expect((await api("PATCH", `/api/bots/${created.id}/tasks/${created.threadId}`, ada, { approvalMode: "auto" })).status).toBe(200);
   return created;
 }
+/** A room with a bot of its own. Every bot's prompt names its teammates: a
+ * name with a marker in it would set off that call in each later turn. */
 async function room(name: string, humanIds: string[], member?: any): Promise<any> {
   const first = member ?? await bot(`In ${name}`);
   const made = await api("POST", "/api/groups", ada, { name, memberIds: [first.id], humanIds, setup: { bulletin: "", defaultResponder: { kind: "member", botId: first.id } } });
   expect(made.status, made.text).toBeLessThan(300);
   return made.body.group;
+}
+/** The room's rows once every send shown there says how it ended. */
+async function settled(threadId: string, cookie: string): Promise<string> {
+  let text = "";
+  await until(async () => {
+    text = await messages(threadId, cookie);
+    return !JSON.parse(text).messages.some((row: any) => row.sendReceipt && !["done", "failed"].includes(row.sendReceipt.state));
+  }, () => `a send never settled: ${text.slice(-2000)}`);
+  return text;
 }
 const messages = async (threadId: string, cookie = ada) => (await api("GET", `/api/threads/${threadId}/messages?limit=100`, cookie)).text;
 
@@ -113,8 +141,7 @@ async function worked(send: () => Promise<{ status: number; text: string }>, mar
   const before = turns().length;
   const sent = await send();
   expect(sent.status, sent.text).toBeLessThan(300);
-  // the teammate's own later look at what it was sent is private, not this work
-  const mine = () => turns().slice(before).filter((turn) => turn.text.includes(marker) && !turn.text.includes("PROACTIVE EVENT"));
+  const mine = () => turns().slice(before).filter((turn) => turn.text.includes(marker));
   await until(() => mine().length, () => `no turn: ${log.slice(-3000)}`);
   await quiet();
   return mine();
@@ -151,7 +178,7 @@ posixOnly("recent work of handed-on work", () => {
       });
       child.stdout!.on("data", (chunk) => (log += chunk));
       child.stderr!.on("data", (chunk) => (log += chunk));
-      await until(() => fetch(`${base}/api/health`, { signal: AbortSignal.timeout(2_000) }).then((res) => res.ok, () => false), () => `server never came up:\n${log.slice(-4000)}`);
+      await until(() => fetch(`${base}/api/health`, { signal: AbortSignal.timeout(2_000) }).then((res) => res.ok, () => false), () => `server never came up:\n${log.slice(-4000)}`, 120_000);
     };
     configure([]);
     await start();
@@ -163,6 +190,7 @@ posixOnly("recent work of handed-on work", () => {
     relay = await bot("Relay");
     // the private chats the recent work block would quote
     for (const one of [peer, relay]) await worked(tell(one, `Keep ${NOTE} for me`), NOTE);
+    expect((await api("POST", `/api/bots/${peer.id}/tasks`, ada, { title: `${TITLE} plan`, activate: false })).status).toBeLessThan(300);
     await stop();
     configure(calls(peer.id, relay.id));
     await start();
@@ -174,9 +202,9 @@ posixOnly("recent work of handed-on work", () => {
   });
 
   it.each(["SENDONE", "SENDBACK", "TWOHOPS"])("keeps a private chat out of %s from a room other people read", async (marker) => {
-    const shared = await room(`Shared ${marker}`, [adaId, beaId]);
+    const shared = await room(`Shared ${marker.toLowerCase()}`, [adaId, beaId]);
     for (const turn of await worked(ask(shared.threadId, shared, `${marker} now`))) expect(turn.given).not.toContain(NOTE);
-    expect(await messages(shared.threadId, bea)).not.toContain(NOTE);
+    expect(await settled(shared.threadId, bea)).not.toContain(NOTE);
   }, 120_000);
 
   it("keeps it out of work handed on from a thread of that room", async () => {
@@ -185,7 +213,7 @@ posixOnly("recent work of handed-on work", () => {
     expect(made.status, made.text).toBeLessThan(300);
     const threadId = made.body.task?.threadId ?? made.body.threadId;
     for (const turn of await worked(ask(threadId, shared, "SENDONE now"))) expect(turn.given).not.toContain(NOTE);
-    expect(await messages(threadId, bea)).not.toContain(NOTE);
+    expect(await settled(threadId, bea)).not.toContain(NOTE);
   }, 120_000);
 
   it("keeps it out of a search that handed-on work makes", async () => {
@@ -236,6 +264,49 @@ posixOnly("recent work of handed-on work", () => {
     expect(seen).not.toContain(NOTE);
   }, 240_000);
 
+  it("gives a conversation its own past as its readers of now may see it", async () => {
+    await worked(tell(peer, `Yet again keep ${NOTE}`), NOTE);
+    const alone = await room("Given again", [adaId]);
+    await quiet();
+    const before = turns().length;
+    expect((await goal(alone, "GOALSLOW one")()).status).toBeLessThan(300);
+    await until(() => turns().slice(before).some((turn) => turn.text.includes("SLOWWORK")), () => `no turn: ${log.slice(-3000)}`);
+    expect((await api("PATCH", `/api/groups/${alone.id}`, ada, { humanIds: [adaId, beaId] })).status).toBe(200);
+    await quiet();
+    const tasks = (await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === peer.id).tasks;
+    const held = await Promise.all(tasks.filter((task: any) => task.openedBy?.threadId === alone.threadId).map((task: any) => messages(task.threadId)));
+    expect(held.join()).toContain(`FIRST ${NOTE}`);
+    expect(await messages(alone.threadId, bea)).toContain("cannot be shared");
+    const next = await worked(goal(alone, "GOALTELL two"));
+    expect(next[0]!.goesOn).toBe(false);
+    for (const turn of next) expect(turn.given).not.toContain(NOTE);
+    expect(await messages(alone.threadId, bea)).not.toContain(NOTE);
+  }, 120_000);
+
+  it("names none of the teammate's other chats there, in its notes, a list or a search", async () => {
+    const notes = join(home, ".sagax", "workspaces", peer.id, "MEMORY.md");
+    const kept = existsSync(notes) ? readFileSync(notes, "utf8") : "";
+    writeFileSync(notes, `- 2026-12-01 · from chat "${TITLE} plan" · The harbour opens at six\n`);
+    try {
+      const shared = await room("Titles", [adaId, beaId]);
+      const open = await worked(ask(shared.threadId, shared, "SENDLIST now"), "LISTTITLES");
+      for (const turn of open) {
+        expect(turn.given).toContain("The harbour opens at six");
+        expect(turn.given).not.toContain(TITLE);
+      }
+      const listings = async () => (await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === peer.id).tasks
+        .filter((task: any) => task.title === "Listing").sort((a: any, b: any) => b.createdAt - a.createdAt);
+      const said = await messages((await listings())[0].threadId);
+      expect(said).toContain("list_threads:ok");
+      expect(said).toContain("session_search:ok");
+      expect(said).not.toContain(TITLE);
+      // the person alone reads: all of it, as it was
+      const alone = await room("Titles alone", [adaId]);
+      for (const turn of await worked(ask(alone.threadId, alone, "SENDLIST now"), "LISTTITLES")) expect(turn.given).toContain(`${TITLE} plan`);
+      expect(await messages((await listings())[0].threadId)).toMatch(new RegExp(`list_threads:ok ${TITLE}.*session_search:ok ${TITLE}`));
+    } finally { writeFileSync(notes, kept); }
+  }, 120_000);
+
   it("lets it hand on more work after another room it drew on was archived", async () => {
     const other = await room("Elsewhere", [adaId, beaId], peer);
     await worked(ask(other.threadId, other, `Everyone here keeps ${NOTE}`), NOTE);
@@ -268,7 +339,7 @@ posixOnly("recent work of handed-on work", () => {
     const own = await messages(work.threadId);
     expect(own).toContain(`REPEATED ${NOTE}`);
     expect(own).not.toContain("Send failed");
-    const seen = await messages(alone.threadId, bea);
+    const seen = await settled(alone.threadId, bea);
     expect(seen).toContain("cannot be shared in a room with other people");
     expect(seen).not.toContain(NOTE);
   }, 240_000);

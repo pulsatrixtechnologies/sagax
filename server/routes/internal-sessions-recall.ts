@@ -141,7 +141,9 @@ export async function handleInternalSessionsRecall(
     // private chat is one: in a 1:1 the user already owns every thread
     // the bot can reach, and a room's lines were said in the open.
     const inRoom = Boolean(deps.groupByThread(fromThreadId));
-    const found = q ? recallMessages(q, ownThreads, limit, range) : recentMessages(ownThreads, range ?? {}, limit);
+    const withheldUntil = deps.turnAudience?.withheldUntil?.(from, fromThreadId);
+    const found = (q ? recallMessages(q, ownThreads, limit, range) : recentMessages(ownThreads, range ?? {}, limit))
+      .filter((hit) => withheldUntil === undefined || hit.threadId !== fromThreadId || hit.role === "user" || hit.at > withheldUntil);
     const hits = found.map((hit) => {
       const room = roomByThread.get(hit.threadId);
       return {
@@ -198,7 +200,8 @@ export async function handleInternalSessionsRecall(
     const own = (threadId === from.threadId || Boolean(deps.taskByThread(from.id, threadId)) || Boolean(readRoom)) &&
       (!readAllow || readAllow(threadId));
     const message = own ? (messageId ? readMessageText(threadId, messageId) : readLatestMessageText(threadId)) : null;
-    if (!message) return json(res, 404, { error: "no such message in your conversations" });
+    const withheldUntil = threadId === fromThreadId ? deps.turnAudience?.withheldUntil?.(from, fromThreadId) : undefined;
+    if (!message || (withheldUntil !== undefined && message.role !== "user" && message.at <= withheldUntil)) return json(res, 404, { error: "no such message in your conversations" });
     const readInRoom = Boolean(deps.groupByThread(fromThreadId));
     const readCrossed = readInRoom && !readRoom && threadId !== fromThreadId;
     if (readCrossed) discloseRecall(deps, from, fromThreadId, [threadId]);

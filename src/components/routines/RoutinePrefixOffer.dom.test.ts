@@ -34,8 +34,8 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 let host: HTMLDivElement;
 let root: Root;
 const flush = async () => { await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); }); };
-const mount = async (routines: Routine[]) => {
-  await act(async () => { root.render(createElement(RoutineFolderList, { bot: bot as never, routines, runs: [], grouped: true, viewerPrincipalId: null, onOpen: () => {}, onCreateIn: () => {} })); });
+const mount = async (routines: Routine[], leadingClock = false) => {
+  await act(async () => { root.render(createElement(RoutineFolderList, { bot: bot as never, leadingClock, routines, runs: [], grouped: true, viewerPrincipalId: null, onOpen: () => {}, onCreateIn: () => {} })); });
   await flush();
 };
 const offer = () => host.querySelector("[data-routine-prefix-offer]");
@@ -74,6 +74,20 @@ describe("the Sort by prefix banner", () => {
     await flush();
     await act(async () => host.querySelector<HTMLButtonElement>("[data-routine-folder-undo]")!.click());
     expect(JSON.parse(String(send.mock.calls.at(-1)?.[1].body))).toEqual({ action: "restore", botId: bot.id, undo });
+  });
+
+  it.each([false, true])("orders mixed folder rows by position (flat %s)", async (flat) => {
+    fixture.state.routineFolders = { [bot.id]: ["Reports"] };
+    fixture.state.webhooks = [{ id: "hook", name: "Invoices", botId: bot.id, enabled: true, folder: "Reports" }];
+    const rows = () => [...host.querySelectorAll<HTMLElement>("[data-filed-trigger], [data-routine-id]")].map(node => node.dataset.filedTrigger ?? node.dataset.routineId);
+    for (const position of ["start", "end"]) {
+      localStorage.setItem("sagax.triggerFolders.position.v1", position);
+      await mount([routine("r1", "Morning", "Reports")], flat);
+      expect(rows()).toEqual(position === "start" ? ["hook", "r1"] : ["r1", "hook"]);
+    }
+    localStorage.setItem("sagax.triggerFolders.v1", "off");
+    await mount([routine("r1", "Morning", "Reports")], flat);
+    expect(rows()).toEqual(["r1"]);
   });
 
   it("lists the triggers a folder holds in the bot panel, and opens them", async () => {

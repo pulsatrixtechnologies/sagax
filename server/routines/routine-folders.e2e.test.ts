@@ -169,6 +169,14 @@ posixOnly("Routine folders: a member arranges their own bot's routines", () => {
     expect(names).toEqual(["Weekly review", "[Daily] Morning summary", "[Dev] Nightly check"]);
   });
 
+  it("includes a trigger owner without folders through the mounted listing", async () => {
+    const id = (await api("POST", "/api/bots", auth.bob, { name: "Alerts" })).body.bot.id;
+    expect((await api("GET", "/api/routines", auth.bob)).body.triggerBotIds).not.toContain(id);
+    const created = await api("POST", "/api/webhooks", auth.bob, { name: "Updates", prompt: "Summarize.", botId: id });
+    expect(created.status).toBe(201);
+    expect((await api("GET", "/api/routines", auth.bob)).body.triggerBotIds).toContain(id);
+  });
+
   it("files both triggers through the webhook route and follows rename, delete and Undo", async () => {
     const change = (body: object) => api("POST", "/api/routines/folders", auth.bob, { botId, ...body });
     expect((await change({ action: "create", name: "Reports" })).status).toBe(200);

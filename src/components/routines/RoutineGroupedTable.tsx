@@ -17,7 +17,7 @@ import { createPortal } from "react-dom";
 
 import type { WebhookTrigger } from "@/lib/webhooks";
 import { usePiecePosition } from "../ui-customize/UiCustomizeMode";
-import { folderCountLabel, TriggerRow, useAllFiledTriggers } from "./TriggerFolder";
+import { folderCountLabel, TriggerMoves, TriggerRow, useAllFiledTriggers } from "./TriggerFolder";
 import { BotAvatar } from "@/components/Avatar";
 import { MENU_ROW, MenuDivider, menuRow } from "@/components/menu-look";
 import { t } from "@/lib/i18n";
@@ -121,7 +121,7 @@ export function RoutineGroupedTable({ triggers = [], groupBy, onCollapseChange, 
       if (await restoreFolders(dispatch, notice.undos)) setNotice(null);
     } finally { setBusy(false); }
   };
-  return <>
+  return <TriggerMoves>
     {notice && <FolderNotices serverNote={false} setServerNote={() => {}} notice={{ text: notice.text, undo: notice.undos[0]! }} setNotice={(next) => { if (!next) setNotice(null); }} busy={busy} undo={undo}
       showOffer={false} offerCount={0} offerFolders={0} sortByPrefix={async () => {}} dismissOffer={() => {}} />}
     <div role="table" aria-label={t("routines.list")} data-routine-groups={groupBy}>
@@ -133,7 +133,7 @@ export function RoutineGroupedTable({ triggers = [], groupBy, onCollapseChange, 
           own={own} onDeleted={setNotice} collapsed={collapsed.has(folderGroupKey(group.folder))} onToggle={() => toggle(folderGroupKey(group.folder))} {...shared} />)}
       {groupBy === "folder" && <NewFolderRow bots={bots} />}
     </div>
-  </>;
+  </TriggerMoves>;
 }
 
 /** "New folder" while grouped by folder: a name, and which bot keeps it when the person has several (a folder

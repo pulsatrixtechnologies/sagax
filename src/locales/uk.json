@@ -178,6 +178,7 @@
   "settings.noMatch": "Нічого не відповідає «{query}»",
   "settings.section.general": "Загальні",
   "settings.section.appearance": "Вигляд",
+  "usage.limits.credits": "Доступні кредити",
   "usage.limits.title": "Мої плани",
   "usage.limits.showAll": "Показати всі облікові записи ({count})",
   "usage.limits.showFirst": "Показати лише перший обліковий запис",

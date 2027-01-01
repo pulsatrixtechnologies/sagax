@@ -78,6 +78,7 @@
   "settings.close": "关闭设置",
   "settings.noMatch": "没有与“{query}”匹配的内容",
   "settings.section.general": "通用",
+  "usage.limits.credits": "可用额度",
   "usage.limits.title": "我的套餐",
   "usage.limits.showAll": "查看全部 {count} 个账号",
   "usage.limits.showFirst": "仅显示第一个账号",

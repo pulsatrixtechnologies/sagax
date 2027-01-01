@@ -7571,8 +7571,10 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 .rich-table:has([data-table-scroll]:focus-visible:not([data-pointer-focus])) {
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
-  & [data-table-scroll]:focus-visible { outline: none; }
 }
+/* A scroll key after a click can trigger the browser's own outline.
+   Only the frame above draws focus, and only for keyboard navigation. */
+.rich-table [data-table-scroll]:focus-visible { outline: none; }
 .rich-table [data-table-more] { padding-inline: 2px; }
 .rich-table [data-table-scroll] { scroll-padding-top: var(--table-focus-inset); }
 .rich-table [data-block-sort] { scroll-margin-top: calc(-1 * var(--table-focus-inset)); }

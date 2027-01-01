@@ -838,6 +838,8 @@
   --menu-hairline: color-mix(in srgb, var(--color-ink) 12%, transparent);
   /* Less dark ink brightens the edge on light skins. */
   --composer-focus-alpha-step: -0.07;
+  /* A light skin keeps its resting edge under the pointer (#11694). */
+  --composer-hover-edge: var(--menu-hairline);
   --menu-glyph: color-mix(in srgb, var(--color-ink) 66%, transparent);
   --menu-shadow: 0 3px 8px 0 color-mix(in srgb, var(--color-ink) 7%, transparent), 0 2px 5px 0 color-mix(in srgb, var(--color-ink) 7%, transparent), 0 1px 1px 0 color-mix(in srgb, var(--color-ink) 7%, transparent);
   /* a light page takes the shadow alone: the fill stays the menus' */

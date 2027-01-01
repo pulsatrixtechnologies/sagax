@@ -2,6 +2,8 @@
 // reference does. The classes are the contract; the computed values are
 // measured in scripts/testing/shared-controls-motion-ui.e2e.test.ts.
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
@@ -35,6 +37,14 @@ describe("press and hover feedback", () => {
   it("the composer's edge strengthens under the pointer, and focus keeps its own step", () => {
     expect(COMPOSER_PILL).toContain("not-focus-within:hover:border-[var(--composer-hover-edge)]");
     expect(COMPOSER_PILL).toContain(" focus-within:border-[var(--composer-focus-edge)]");
+  });
+
+  it("a light skin keeps its resting edge under the pointer, a dark skin's gets stronger", () => {
+    const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
+    const light = css.match(/\[data-skin="sagax-light"\]\) \{\n  --menu-hairline:[^}]*\}/)?.[0];
+    expect(light).toContain("--composer-hover-edge: var(--menu-hairline);");
+    expect(css).toContain("--composer-focus-alpha-step: 0.10;");
+    expect(css).toContain("--composer-hover-edge: rgb(from var(--menu-hairline) r g b / calc(alpha + var(--composer-focus-alpha-step) / 2));");
   });
 
   it("the Primary Bot star's ring follows the fill it sits on", () => {

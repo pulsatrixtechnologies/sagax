@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { InternalRouteContext } from "./internal-route.ts";
 import { createInternalSessionsRoutes, type InternalSessionsDeps } from "./internal-sessions.ts";
 import { PASS } from "./table.ts";
+import { appendMemoryLog, updateMemory } from "../workspace/workspace.ts";
 
 // #2702: session_read reads real rows; here, one message per thread
 vi.mock("../messages/message-db.ts", async (importOriginal) => ({
@@ -299,6 +300,18 @@ describe("createInternalSessionsRoutes", () => {
       rooms: [{ id: "g1", name: "Ops", members: ["Ledger"] }],
       unpostable: [],
     });
+  });
+
+  it("GET /session-search leaves the daily log and the person's own lines out of work others will read", async () => {
+    appendMemoryLog(BOT.id, "Filed the quarterly ledger");
+    updateMemory(BOT.id, { action: "append", text: "The ledger opens in spring" }, { readers: { kind: "person" } });
+    const hits = async (over: Partial<InternalSessionsDeps>) => {
+      const { sent } = await call(createInternalSessionsRoutes(baseDeps(over)), { path: "/api/internal/session-search", method: "GET", query: `fromBotId=${BOT.id}&q=ledger&scope=memory` });
+      return (sent[0]!.body as { memoryHits: Array<{ file: string }> }).memoryHits.map((hit) => hit.file.replace(/\/[\d-]+\.md$/, "")).sort();
+    };
+    expect(await hits({})).toEqual(["MEMORY.md", "memory/log"]);
+    expect(await hits({ turnAudience: { notes: () => undefined, dailyLog: () => true } })).toEqual(["MEMORY.md", "memory/log"]);
+    expect(await hits({ turnAudience: { notes: () => ({ kind: "room", id: "r1" }), dailyLog: () => false } })).toEqual([]);
   });
 
   it("GET /session-search refuses an unknown sender (403)", async () => {

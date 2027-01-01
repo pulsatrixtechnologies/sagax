@@ -113,6 +113,9 @@ export interface TaskRecord extends Omit<WireTask, TaskWireDerivedKeys> {
    * turns predate it: unknown, so any session it holds counts as a carrier.
    * Ids only. */
   carriedThreads?: string[];
+  /** The same of the sessions forgotten before `until`: what the work that
+   * ended by then was told of (server/index-leaves/turnAudience.ts). */
+  carriedEarlier?: { until: number; threads: string[] };
   /** #4407: this thread's turn was running when a thread its session carried
    * was made confidential. That turn keeps its process to the end, so its
    * engine sessions are forgotten again before its next turn starts: the

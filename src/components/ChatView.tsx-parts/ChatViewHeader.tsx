@@ -421,8 +421,8 @@ export function ChatViewHeader({
   // The rail and reader cover this header at runtime. Their controls share
   // the same order in Customize, with the pin switch as the dividing point.
   if (uiCustomize.active) {
-    controlById.pinRail = <span className="whitespace-nowrap text-xs">{t("ui.customize.item.pinRail")}</span>;
-    controlById.threadReturn = <span className="whitespace-nowrap text-xs">{t("ui.customize.item.threadReturn")}</span>;
+    controlById.pinRail = <span className="whitespace-nowrap text-xs text-ink">{t("ui.customize.item.pinRail")}</span>;
+    controlById.threadReturn = <span className="whitespace-nowrap text-xs text-ink">{t("ui.customize.item.threadReturn")}</span>;
   }
   if (!dotsPins) controlById.focusPins = <FocusToggle />;
   const orderedControls = controlOrder.map((id) => id === "liveCall" ? liveCall : wrapControl(id, controlById[id] ?? null));

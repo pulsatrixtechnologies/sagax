@@ -18734,5 +18734,20 @@
   "approval.bannerDenyFailed": "Request not denied. Open the request and try again.",
   "backup.waitingForWrites": "Waiting for files to finish saving…",
   "backup.downloadDestination": "Check your downloads for {filename}.",
-  "chat.turnCause.retiredFreeModel": "OpenCode no longer offers this free model. Choose a model for this bot."
+  "chat.turnCause.retiredFreeModel": "OpenCode no longer offers this free model. Choose a model for this bot.",
+  "botAccess.permission.tool": "Run {tool} in {service} with any inputs",
+  "botAccess.permission.configured": "Via {provider} with the saved configuration",
+  "botAccess.permission.artifact": "Write to ArtifactData databases, even in unattended routines",
+  "botAccess.permission.formerPerson": "a person no longer in the directory",
+  "botAccess.permission.quoted": "“{name}”",
+  "botAccess.permission.unavailableName": "Name unavailable",
+  "botAccess.permission.ambiguous": "Run this MCP tool with any inputs ({key})",
+  "botAccess.permission.person": "Send any message to {target}",
+  "botAccess.permission.computer": "Use the computer {target} on future turns",
+  "botAccess.permission.payment": "All payment actions, including purchases, transfers and subscriptions",
+  "botAccess.permission.send": "All sending actions, including publishing, signing and uploading",
+  "botAccess.permission.delete": "All removal actions, including resets and closing accounts",
+  "botAccess.permission.step": "All workflow steps, including saving, approving and creating",
+  "botAccess.permission.unknown": "Unknown permission",
+  "botAccess.permission.fullKey": "Full key"
 }

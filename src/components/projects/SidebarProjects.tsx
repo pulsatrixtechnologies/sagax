@@ -120,12 +120,14 @@ function WaitingDot({ sizeClassName }: { sizeClassName?: string }) {
   return <StatusDot tone="warning" hollow label={t("botTasks.waiting")} className="absolute -bottom-0.5 -left-0.5" sizeClassName={sizeClassName} />;
 }
 
-function SidebarProjectRow({ cache, entry, bot, latest, waiting, current, onOpen, roster, density }: ReturnType<typeof projectRow> & {
+function SidebarProjectRow({ cache, entry, bot, latest, waiting, current, onOpen, onList, roster, density }: ReturnType<typeof projectRow> & {
   cache: PreviewCache;
   roster: ReturnType<typeof projectRosterPresentation>;
   density: string;
   current: boolean;
   onOpen: () => void;
+  /** Opens the list of projects: the open one was just deleted from its row. */
+  onList: () => void;
 }) {
   const rail = density === "icons";
   const compact = density === "compact";
@@ -143,10 +145,9 @@ function SidebarProjectRow({ cache, entry, bot, latest, waiting, current, onOpen
   const facts = [count, words.icon === "auto" ? null : words.placeOnly ?? words.label].filter(Boolean).join(" · ");
   // A dated row keeps its second line for what happens now, as a bot's does.
   const second = nameDate ? waiting ? t("sidebar.preview.waiting") : null : message || facts;
-  const dispatch = useStoreDispatch();
   const button = useRef<HTMLButtonElement>(null);
   const focusRow = () => button.current?.focus();
-  const actions = useProjectActions(bot.id, entry.project, () => { if (current) dispatch({ type: "showProjects" }); }, () => button.current);
+  const actions = useProjectActions(bot.id, entry.project, () => { if (current) onList(); }, () => button.current);
   const [point, setPoint] = useState<{ left: number; top: number } | null>(null);
   const close = () => setPoint(null);
   const menu = useCustomizeMenu(point && { ...point, target: { zoneId: "sidebar", id: "projects" } }, close, {
@@ -282,7 +283,7 @@ export function SidebarProjects({ density, fold, onNavigate }: {
           {shown.map(row => {
             const { bot, entry } = row;
             const current = activeView === "projects" && projectsFocus?.botId === bot.id && projectsFocus.projectId === entry.project.id;
-            return <SidebarProjectRow key={JSON.stringify([viewer, bot.id, entry.project.id])} cache={cache} {...row} roster={roster} density={density} current={current} onOpen={() => open(bot.id, entry.project.id)} />;
+            return <SidebarProjectRow key={JSON.stringify([viewer, bot.id, entry.project.id])} cache={cache} {...row} roster={roster} density={density} current={current} onOpen={() => open(bot.id, entry.project.id)} onList={() => open()} />;
           })}
           {!roster && <>{add}{all}</>}
           {roster && rows.length > RECENT_PROJECTS && (rail ? all : (

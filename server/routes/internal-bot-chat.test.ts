@@ -428,6 +428,17 @@ describe("GET /send-status", () => {
     expect(sends[0]).toMatchObject({ threadId: "t-a", botName: PEER.name, state: "done", summary: "Booked.", delivered: true });
   });
 
+  it("says why, in place of the reply, when this conversation may not read it", async () => {
+    const asked: unknown[] = [];
+    const deps = depsWith([{ threadId: "t-a", title: "Book", openedBy: sentFrom("t-1", { delegationId: "d-a" }) }]);
+    deps.resultWithheld = (id, reader) => { asked.push([id, reader]); return "Not for this room"; };
+    const { sent, run } = call(createInternalBotChatRoutes(deps), { path: "/api/internal/send-status", method: "GET" });
+    await run();
+    expect(sent[0]?.body).toMatchObject({ sends: [{ state: "done", summary: "Not for this room" }] });
+    expect(JSON.stringify(sent[0]?.body)).not.toContain("Booked.");
+    expect(asked).toEqual([["d-a", { botId: BOT.id, threadId: "t-1" }]]);
+  });
+
   it("recovers a completed send from its receipt after the runtime and reply are gone", async () => {
     const deps = depsWith([{ threadId: "t-b", title: "Book", openedBy: sentFrom("t-1") }]);
     deps.store.messagesFor = (id) => id === "t-1" ? [

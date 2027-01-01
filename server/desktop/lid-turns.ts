@@ -3,7 +3,19 @@ import type { LidReturnHost } from "./lid-return-types.ts";
 import { text, type ToolResult } from "./desktop-tool-result.ts";
 import type { SleepJob } from "./lid-capture.ts";
 
+const LIMIT_MS = 15 * 60_000;
+type Outcome = "acquired" | "stopped" | "gave_up";
+type Wait = {
+  resource: string;
+  started: number;
+  count: number;
+  outcome: Outcome;
+  notice(expired: boolean): void;
+};
+
 type Pending = {
+  sleeping?: boolean;
+  settled?: boolean;
   person: string;
   threadId: string;
   active(): boolean;
@@ -21,11 +33,23 @@ export class LidTurns {
 
   // The watchdog tracks one computer wait per thread, even when several
   // writes in the same turn are captured together.
-  private readonly waits = new Map<string, { resource: string; started: number; count: number }>();
+  private readonly waits = new Map<string, Wait>();
 
   private readonly publish: LidReturnHost["publishWait"];
 
-  constructor(publish?: LidReturnHost["publishWait"]) { this.publish = publish; }
+  private readonly notify: LidReturnHost["waitNotice"];
+
+  constructor(publish?: LidReturnHost["publishWait"], notify?: LidReturnHost["waitNotice"]) {
+    this.publish = publish;
+    this.notify = notify;
+  }
+
+  sleeping(jobs: SleepJob[]) {
+    for (const job of jobs) {
+      const call = this.calls.get(job.id);
+      if (call) call.sleeping = true;
+    }
+  }
 
   private event(threadId: string, resource: string) {
     return { threadId, resource, eventId: randomUUID(), createdAt: new Date().toISOString(), provider: "harness" as const };
@@ -40,6 +64,7 @@ export class LidTurns {
     // The disconnect rejects the transport before the synchronous sleep
     // edge publishes its bundle. Only a published write owns the reply.
     return request.catch(error => {
+      if (!call.directory && call.sleeping) return unconfirmed();
       if (!call.directory) throw error;
       return returned;
     }).finally(() => {
@@ -48,7 +73,7 @@ export class LidTurns {
       if (wait && --wait.count === 0) {
         this.waits.delete(threadId);
         this.publish?.({ ...this.event(threadId, wait.resource), type: "turn.wait_ended",
-          waitedMs: Date.now() - wait.started, outcome: active() ? "acquired" : "stopped" });
+          waitedMs: Date.now() - wait.started, outcome: wait.outcome });
       }
       if (!this.calls.size) {
         clearInterval(this.timer);
@@ -72,27 +97,59 @@ export class LidTurns {
       if (wait) wait.count++;
       else {
         const resource = "computer:desktop:" + computerId;
-        this.waits.set(call.threadId, { resource, started: Date.now(), count: 1 });
+        const { person, threadId } = call;
+        const botId = job.botId;
+        const notice = (expired: boolean) => {
+          try {
+            if (botId) this.notify?.({ person, botId, threadId, limitMs: LIMIT_MS, expired });
+          } catch { /* A failed chat append must not strand the tool call. */ }
+        };
+        this.waits.set(threadId, { resource, started: Date.now(), count: 1, outcome: "acquired", notice });
+        notice(false);
         this.publish?.({ ...this.event(call.threadId, resource), type: "turn.wait_started" });
       }
       // A stopped turn must release its pending request even if the
       // computer never connects again.
-      this.timer ??= setInterval(() => this.cancel(item => !item.active()), 1000).unref();
+      this.timer ??= setInterval(() => this.sweep(), 1000).unref();
     }
+  }
+
+  private settle(call: Pending, outcome: Outcome, result: ToolResult) {
+    if (call.settled) return;
+    call.settled = true;
+    const wait = this.waits.get(call.threadId);
+    if (wait && wait.outcome !== "gave_up" && outcome !== "acquired") {
+      wait.outcome = outcome;
+      if (outcome === "gave_up") wait.notice(true);
+    }
+    call.resolve(result);
+  }
+
+  private check(call: Pending) {
+    const wait = this.waits.get(call.threadId);
+    if (!wait || call.settled) return false;
+    if (!call.active()) this.settle(call, "stopped", ended());
+    else if (Date.now() - wait.started >= LIMIT_MS) {
+      this.settle(call, "gave_up", text("The wait for the computer expired. Check the conversation before retrying.", true));
+    }
+    return !call.settled;
+  }
+
+  private sweep() {
+    for (const call of this.calls.values()) if (call.directory) this.check(call);
   }
 
   finish(directory: string, destination: string, at?: string) {
     for (const call of this.calls.values()) {
-      if (call.directory !== directory || call.destination !== destination) continue;
-      call.resolve(!call.active() ? ended() : at
-        ? text("Verified the returned file at " + at)
-        : text("The file return was not confirmed. Check the conversation before retrying.", true));
+      if (call.directory !== directory || call.destination !== destination || !this.check(call)) continue;
+      this.settle(call, "acquired", at ? text("Verified the returned file at " + at) : unconfirmed());
     }
   }
 
   cancel(matches: (item: Pending) => boolean) {
-    for (const call of this.calls.values()) if (call.directory && matches(call)) call.resolve(ended());
+    for (const call of this.calls.values()) if (call.directory && matches(call)) this.settle(call, "stopped", ended());
   }
 }
 
+const unconfirmed = () => text("The file return was not confirmed. Check the conversation before retrying.", true);
 const ended = () => text("The turn ended before the file return was confirmed.", true);

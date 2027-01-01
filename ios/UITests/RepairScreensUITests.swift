@@ -11,7 +11,7 @@ final class RepairScreensUITests: XCTestCase {
                 "-AppleLanguages", "(fr-CA)", "-AppleLocale", "fr_CA", "-paritySkin", skin,
                 "-companion.onboarding.welcomeSeen", "YES",
                 "-companion.onboarding.notificationsSeen", "YES",
-            ] + (screen == "call" ? ["-demo", "-demo-skip-terms"] : ["-store-preview", "-repair-preview", screen])
+            ] + (["call", "paste"].contains(screen) ? ["-demo", "-demo-skip-terms"] : ["-store-preview", "-repair-preview", screen])
             app.launch()
             defer { app.terminate() }
             check(app, "\(device)-fr-\(mode)-\(screen)")
@@ -63,6 +63,36 @@ final class RepairScreensUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Euh, bonjour le monde."].waitForExistence(timeout: 30))
             XCTAssertTrue(app.staticTexts["Bonjour le monde."].exists)
             capture(name)
+        }
+    }
+
+    @MainActor
+    func testPasteLinkAndUndo() {
+        play("paste") { app, name in
+            openOfflineChat("demo-scout", in: app)
+            let field = app.descendants(matching: .any)["message-input"].firstMatch
+            field.tap()
+            let words = "voir la page"
+            field.typeText(words)
+            app.typeKey("a", modifierFlags: .command)
+            let address = "https://example.org/guide"
+            UIPasteboard.general.string = address
+            app.typeKey("v", modifierFlags: .command)
+            let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons.matching(
+                NSPredicate(format: "label IN %@", ["Allow Paste", "Autoriser le collage"])
+            ).firstMatch
+            if allow.waitForExistence(timeout: 5) { allow.tap() }
+            func expectDraft(_ text: String) {
+                let match = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
+                XCTAssertEqual(XCTWaiter.wait(for: [match], timeout: 20), .completed)
+            }
+            expectDraft("[\(words)](\(address))")
+            capture(name + "-linked")
+            app.typeKey("z", modifierFlags: .command)
+            expectDraft(words)
+            capture(name + "-undo")
+            app.typeKey("a", modifierFlags: .command)
+            field.typeText(XCUIKeyboardKey.delete.rawValue)
         }
     }
 }

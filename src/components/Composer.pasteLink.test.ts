@@ -307,6 +307,8 @@ describe("edge cases of a web address pasted over selected words", () => {
     });
 
   it.each([
+    ["see [the `«docs» now](https://old.example.org)", "the `docs now"],
+    ["see «the `docs» today", "the `docs"],
     ["foo [«bar [baz»]]", "bar [baz"],
     ["see [the «docs»] today", "docs"],
     ["see [the [«docs»] now](https://old.example.org)", "the [docs] now"],
@@ -323,7 +325,8 @@ describe("edge cases of a web address pasted over selected words", () => {
   // The bubble reads a backtick that never closes as code to the end of the
   // message: a link written after it would show its Markdown.
   // words main links, and a backslash that would leave the Markdown as typed
-  it.each([["voir page:12", "page"], ["Chapter:3 is done", "Chapter"], ["ratio a:1", "a"], ["Done.Then we left", "Then"], ["C:\\\\docs now", "docs"]])(
+  it.each([["[12:30] restarted", "12"], ["[12:30:45]", "12"], ["[a:b]", "a"],
+    ["nas:80", "nas"], ["page:1234", "page"], ["a:8080 b", "a"], ["voir page:12", "page"], ["Chapter:3 is done", "Chapter"], ["ratio a:1", "a"], ["Done.Then we left", "Then"], ["C:\\\\docs now", "docs"]])(
     "links the word of %s", (text, word) => {
       const at = text.indexOf(word);
       expect(pasteLinkEdit(text, at, at + word.length, NEW)?.insert).toBe(`[${word}](${NEW})`);

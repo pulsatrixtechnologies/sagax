@@ -1,6 +1,8 @@
 // @ts-nocheck
 /** resolveAndSendEmailDraft (#1388). Pure move from server/index.ts. */
 import { EMAIL_SEND_REQUEST_PREFIX, emailSendInstruction } from "../../shared/email-draft-send.ts";
+import { checkEmailSender } from "../mail/gmail-senders.ts";
+import { mcpDisabledTools } from "../config.ts";
 export type Host = Record<string, any>;
 
 export function createResolveAndSendEmailDraft(getHost: () => Host): any {
@@ -10,8 +12,8 @@ async function resolveAndSendEmailDraft(res: ServerResponse, auth: RequestAuth, 
   if (!requestId.startsWith(EMAIL_SEND_REQUEST_PREFIX)) return false;
   const message = host.emailSendMessage(threadId, requestId);
   const card = message?.card;
-  if (!message || !card?.emailSendRequest) return false;
-  if (card.answered || card.dismissed || card.expired) {
+  // A replaced mail request must never reach the generic answer handler.
+  if (!message || !card?.emailSendRequest || card.answered || card.dismissed || card.expired) {
     json(res, 409, { error: "The request is no longer open." });
     return true;
   }
@@ -32,6 +34,24 @@ async function resolveAndSendEmailDraft(res: ServerResponse, auth: RequestAuth, 
   if (!bot) {
     json(res, 409, { error: "This bot is no longer here." });
     return true;
+  }
+  if (request.draft.from && request.connector.kind === "bot") {
+    const person = host.actorPrincipalId(auth);
+    await host.refreshMcpOAuth(bot, person);
+    const sender = await checkEmailSender({
+      connector: request.connector, from: request.draft.from,
+      servers: host.engineMcpServers(bot, undefined, person), disabled: mcpDisabledTools(host.cfg),
+    });
+    // Another answer or a sender change may have won during the live check.
+    const current = host.emailSendMessage(threadId, requestId)?.card;
+    if (!current || current.answered || current.dismissed || current.expired || current.emailSendRequest.status !== "pending") {
+      json(res, 409, { error: "The request is no longer open." });
+      return true;
+    }
+    if ("error" in sender || sender.from !== request.draft.from) {
+      json(res, 400, "error" in sender ? sender : { error: "The sender is no longer available." });
+      return true;
+    }
   }
   decided("user-approved");
   if (request.connector.kind === "smtp") {

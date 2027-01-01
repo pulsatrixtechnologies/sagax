@@ -79,7 +79,7 @@ vi.mock("react", async (original) => ({ ...await original<typeof import("react")
 const store = vi.hoisted(() => ({
   selectStream: undefined as undefined | ((state: { streaming: Record<string, string> }) => unknown),
   state: {
-    focusMessage: null as null | { threadId: string; messageId: string; segment?: true; nonce: number; consumed: boolean },
+    focusMessage: null as null | { threadId: string; messageId: string; matchText?: string; segment?: true; nonce: number; consumed: boolean },
     loadingOlder: {} as Record<string, true>,
   },
   dispatch: (() => {}) as (action: unknown) => void,
@@ -965,6 +965,25 @@ describe("transcript viewport", () => {
     view.rerender({ threadId: "thread", messages: [...rows(50, 50), ...rows(50, 100)] });
     expect(view.current.following).toBe(true);
     expect(scroller.scrollTop).toBe(scroller.bottom);
+  });
+
+  it("pages to a search result once per cursor, including after a failed request (#11561)", () => {
+    const view = mount({ messages: rows(150, 300), hasMore: true });
+    store.state.focusMessage = { threadId: "thread", messageId: "m10", matchText: "Amber", nonce: 1, consumed: false };
+    view.rerender({});
+    const page = { type: "loadOlderMessages", threadId: "thread" };
+    expect(dispatched).toEqual([page]);
+    store.state.loadingOlder.thread = true;
+    view.rerender({});
+    delete store.state.loadingOlder.thread;
+    view.rerender({ messages: rows(151, 300) });
+    expect(dispatched).toEqual([page]);
+    view.rerender({ messages: rows(301, 150) });
+    expect(dispatched).toEqual([page, page]);
+    view.rerender({ messages: rows(451), hasMore: false });
+    expect(view.current.windowedMessages.map(row => row.id)).toContain("m10");
+    expect(view.current.windowedMessages).toHaveLength(120);
+    expect(dispatched).toHaveLength(2);
   });
 
   it("opens a bounded window around a search result and pages forward from it", () => {

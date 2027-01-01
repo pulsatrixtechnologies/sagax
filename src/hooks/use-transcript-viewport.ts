@@ -59,6 +59,27 @@ function usePressedHere(scrollRef: RefObject<HTMLElement | null>) {
   return pressedHereRef;
 }
 
+function useSearchPaging(
+  focusMessage: AppState["focusMessage"],
+  messages: readonly { id: string }[],
+  hasMore: boolean,
+  olderPending: boolean,
+  requestOlder: () => void,
+) {
+  const oldestId = messages[0]?.id;
+  // A search can reach beyond the snapshot. Ask once per cursor: a failed
+  // page clears the pending flag but leaves both hasMore and the cursor intact.
+  const requestedHit = useRef<{ nonce: number; before: string } | null>(null);
+  useEffect(() => {
+    const hit = focusMessage;
+    if (!hit?.matchText || hit.consumed || hit.segment || !hasMore || olderPending || !oldestId) return;
+    if (messages.some(row => row.id === hit.messageId)) return;
+    if (requestedHit.current?.nonce === hit.nonce && requestedHit.current.before === oldestId) return;
+    requestedHit.current = { nonce: hit.nonce, before: oldestId };
+    requestOlder();
+  }, [focusMessage, hasMore, olderPending, oldestId, messages, requestOlder]);
+}
+
 export function useTranscriptViewport<T extends { id: string; role?: string; sendId?: string }>({
   ownerId,
   threadId,
@@ -317,6 +338,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     if (onLoadOlder) onLoadOlder();
     else dispatch({ type: "loadOlderMessages", threadId });
   }, [onLoadOlder, dispatch, threadId]);
+  useSearchPaging(focusMessage, messages, hasMore, olderPending, requestOlder);
   const loadOlder = () => {
     holdRowForPrepend();
     requestOlder();

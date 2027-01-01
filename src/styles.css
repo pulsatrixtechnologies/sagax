@@ -366,7 +366,7 @@
   min-height: 30px;
   border-radius: 6px;
   color: var(--color-ink-secondary);
-  cursor: pointer;
+  cursor: var(--control-cursor, pointer);
 }
 .table-action:hover, .table-action[aria-pressed="true"] { background: var(--color-raised); color: var(--color-ink); }
 .table-action:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
@@ -820,6 +820,8 @@
   /* A small lightness step on the same hairline, including in high contrast.
      More light ink brightens the edge on dark skins. */
   --composer-focus-alpha-step: 0.10;
+  /* Under the pointer the same edge moves half as far as on focus (#11694). */
+  --composer-hover-edge: rgb(from var(--menu-hairline) r g b / calc(alpha + var(--composer-focus-alpha-step) / 2));
   --composer-focus-edge: rgb(from var(--menu-hairline) r g b / calc(alpha + var(--composer-focus-alpha-step)));
   /* A card that floats over the conversation (the record card, #4572): the
      reference's popup shadow (three layers, `0 3px 8px`, `0 2px 5px`,
@@ -836,6 +838,8 @@
   --menu-hairline: color-mix(in srgb, var(--color-ink) 12%, transparent);
   /* Less dark ink brightens the edge on light skins. */
   --composer-focus-alpha-step: -0.07;
+  /* A light skin keeps its resting edge under the pointer (#11694). */
+  --composer-hover-edge: var(--menu-hairline);
   --menu-glyph: color-mix(in srgb, var(--color-ink) 66%, transparent);
   --menu-shadow: 0 3px 8px 0 color-mix(in srgb, var(--color-ink) 7%, transparent), 0 2px 5px 0 color-mix(in srgb, var(--color-ink) 7%, transparent), 0 1px 1px 0 color-mix(in srgb, var(--color-ink) 7%, transparent);
   /* a light page takes the shadow alone: the fill stays the menus' */
@@ -3495,9 +3499,6 @@ body {
   /* The reference design's pill button: 30px, fully round, no border. Secondary is a
      translucent gray; .ui-button-primary is the white pill. */
   .ui-button {
-    transition-property: background-color, color, scale;
-    transition-duration: var(--transition-duration-micro);
-    transition-timing-function: var(--ease-out-quint);
     height: 30px;
     padding: 0 13px;
     border-radius: 9999px;
@@ -3513,7 +3514,6 @@ body {
     height: 28px;
     border-radius: 6px;
     color: var(--color-ink-secondary);
-    transition: background-color var(--transition-duration-micro) var(--ease-standard), color var(--transition-duration-micro) var(--ease-standard);
   }
   /* Control scale (from upstream): `.ui-button` stays the 30px pill above;
      the size classes step it down for dense rows and inline actions. */
@@ -3550,7 +3550,6 @@ body {
     font-size: 13px;
     font-weight: 500;
     line-height: 1.25rem;
-    transition: background-color var(--transition-duration-micro) var(--ease-standard), color var(--transition-duration-micro) var(--ease-standard);
   }
   button.ui-pill:enabled:hover,
   a.ui-pill:hover {
@@ -3634,9 +3633,23 @@ body {
     cursor: not-allowed;
     opacity: 0.56;
   }
-  .ui-circle-button {
-    transition: background-color var(--transition-duration-micro) var(--ease-out-quint),
-      scale var(--transition-duration-micro) var(--ease-out-quint);
+  /* Pointer feedback (#11694): the colours ease in on `micro`, the press
+     (scale 0.98) lands and leaves on `instant`. `.ui-press` is the same
+     feedback for a control drawn with its own classes: a pill, a round or
+     icon button, a tile, a menu row. Do not pair it with a `transition-*`
+     utility, which would replace this list. */
+  :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-menu-row, .ui-press) {
+    transition-property: background-color, color, border-color, opacity, scale;
+    transition-duration: var(--transition-duration-micro), var(--transition-duration-micro), var(--transition-duration-micro), var(--transition-duration-micro), var(--transition-duration-instant);
+    transition-timing-function: var(--ease-out-quint);
+  }
+  /* A badge cut out of an avatar (the Primary Bot star, the sharer's face):
+     its ring is the ground (`ring-*` gives the colour) with the row's or the
+     tile's wash laid over it, so it follows the fill under the pointer. The
+     row sets `--avatar-wash` beside its own fill. */
+  .avatar-cutout {
+    box-shadow: 0 0 0 var(--cutout-width, 2px) var(--avatar-wash, transparent), 0 0 0 var(--cutout-width, 2px) var(--tw-ring-color);
+    transition: box-shadow var(--transition-duration-micro) var(--ease-out-quint);
   }
   .ui-switch {
     transition: background-color var(--transition-duration-ui) var(--ease-out-quint);
@@ -3644,18 +3657,20 @@ body {
   .ui-switch-thumb {
     transition: translate var(--transition-duration-ui) var(--ease-out-quint);
   }
-  /* Press feedback is available only when both motion preferences allow it. */
+  /* Press feedback is available only when both motion preferences allow it.
+     A menu row that opens a submenu keeps still: the submenu is placed from
+     the row's own box. */
   @media (prefers-reduced-motion: no-preference) {
-    :where(:root:not([data-reduced-motion="true"])) :is(.ui-button, .ui-circle-button):enabled:active {
+    :where(:root:not([data-reduced-motion="true"])) :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-menu-row, .ui-press):is(button, a, summary, [role]):not(:disabled, [aria-disabled="true"], [role="menuitem"][aria-haspopup]):active {
       scale: 0.98;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-switch, .ui-switch-thumb) {
+    :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-menu-row, .ui-press, .avatar-cutout, .ui-switch, .ui-switch-thumb) {
       transition: none;
     }
   }
-  :where(:root[data-reduced-motion="true"]) :is(.ui-button, .ui-circle-button, .ui-switch, .ui-switch-thumb) {
+  :where(:root[data-reduced-motion="true"]) :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-menu-row, .ui-press, .avatar-cutout, .ui-switch, .ui-switch-thumb) {
     transition: none;
   }
 }
@@ -5851,13 +5866,34 @@ select optgroup {
 
 @layer base {
   :where(
-    button:not(:disabled, [aria-disabled="true"], [aria-busy="true"]),
-    [role="button"]:not(:disabled, [aria-disabled="true"], [aria-busy="true"]),
-    [role="link"]:not([aria-disabled="true"], [aria-busy="true"]),
-    summary:not([aria-disabled="true"], [aria-busy="true"])
-  ) {
-    cursor: pointer;
+    button, summary, select,
+    input:is([type="checkbox"], [type="radio"], [type="color"], [type="file"]),
+    label:has(input:is([type="checkbox"], [type="radio"]):enabled),
+    :is([role="button"], [role="link"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"],
+      [role="option"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"])
+  ):where(:not(:disabled, [aria-disabled="true"], [aria-busy="true"])) {
+    cursor: var(--control-cursor, pointer);
   }
+  /* A hover that changes a colour eases it, on every control (#11694). A
+     component's own transition wins: this is the floor, never the ceiling. */
+  :where(
+    button, summary, a[href],
+    :is([role="button"], [role="link"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"],
+      [role="option"], [role="tab"])
+  ) {
+    transition: background-color var(--transition-duration-micro) var(--ease-out-quint),
+      color var(--transition-duration-micro) var(--ease-out-quint),
+      border-color var(--transition-duration-micro) var(--ease-out-quint);
+  }
+}
+/* Settings > Appearance > Accessibility, Arrow pointer on controls: the arrow
+   over every control, the hand kept for links. Unlayered, so it also wins over
+   the `cursor-pointer` utility. */
+:root[data-pointer="arrow"] {
+  --control-cursor: default;
+}
+:root[data-pointer="arrow"] .cursor-pointer:not(a) {
+  cursor: default;
 }
 
 /* An owl's steady motions in CSS (src/lib/owl/owl-loop.ts sets data-owl-motion,

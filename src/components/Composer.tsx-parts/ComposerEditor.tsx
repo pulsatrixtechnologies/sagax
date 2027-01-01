@@ -24,7 +24,7 @@ import { useComposerOneRow } from "./composer-one-row";
 
 /** The composer's field: the menu family's edge (`menu-edge`, the account
  * menu's hairline and shadow), a softer focus step, the raised fill. */
-export const COMPOSER_PILL = "@container/composer relative z-[1] min-h-11 rounded-[22px] menu-edge bg-composer px-2 py-[5px] transition-colors focus-within:border-[var(--composer-focus-edge)]";
+export const COMPOSER_PILL = "@container/composer relative z-[1] min-h-11 rounded-[22px] menu-edge bg-composer px-2 py-[5px] transition-colors not-focus-within:hover:border-[var(--composer-hover-edge)] focus-within:border-[var(--composer-focus-edge)]";
 
 /** The field alone subscribes to the draft. The editor around it does not,
  * so a key does not render the action bar. */

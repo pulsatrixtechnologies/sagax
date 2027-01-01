@@ -12304,6 +12304,7 @@
   "settings.a11y.motion.title": "Reduce motion",
   "settings.a11y.motion.system": "Follow the system",
   "settings.a11y.motion.reduce": "Always reduce",
+  "settings.a11y.arrowPointer.title": "Keep the arrow pointer on buttons and menus",
   "settings.a11y.contrast.title": "Contrast",
   "settings.a11y.contrast.system": "Standard",
   "settings.a11y.contrast.high": "High",

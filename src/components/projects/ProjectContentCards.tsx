@@ -4,10 +4,11 @@
 // list with a drop zone and Add. Both read GET .../content and write the
 // project's own routes (src/lib/project-view.ts); each change comes back
 // with the bot, so the summary on every device follows.
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { FileText, FolderOpen, Plus, Trash2, Upload, type LucideIcon } from "lucide-react";
 
 import { useStoreDispatch } from "@/state/store-selector";
+import { CARD_GUARD_MS } from "@/lib/card-guard";
 import { cn } from "@/lib/cn";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { t } from "@/lib/i18n";
@@ -90,9 +91,6 @@ function useLoaded(loaded: boolean, onLoaded?: () => void) {
   useEffect(() => { if (loaded) onLoaded?.(); }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-/** How long a notice is on screen before a press can answer it. */
-export const NOTICE_READ_MS = 400;
-
 /** Whether a press answers `notice`: one begun before the notice was on screen, or just as it
  * appeared, was meant for what the button said until then (#11462). */
 function usePressAnswers(notice: string | undefined) {
@@ -105,15 +103,34 @@ function usePressAnswers(notice: string | undefined) {
     return () => cancelAnimationFrame(frame);
   }, [notice]);
   const begin = () => { pressedAt.current = performance.now(); };
+  const forget = () => { pressedAt.current = null; };
   return {
     press: {
-      onPointerDown: begin,
-      onKeyDown: (event: KeyboardEvent) => { if (!event.repeat && (event.key === "Enter" || event.key === " ")) begin(); },
+      onPointerDown: (event: PointerEvent<HTMLElement>) => {
+        if (event.button !== 0) return;
+        begin();
+        // let go beside the button, or taken over by a scroll: no click follows. Leaving the
+        // button is not the end: a mouse can come back, and a finger leaves before its click.
+        const button = event.currentTarget;
+        const end = new AbortController();
+        window.addEventListener("pointercancel", () => { end.abort(); forget(); }, { capture: true, signal: end.signal });
+        window.addEventListener("pointerup", ({ clientX: x, clientY: y }) => {
+          end.abort();
+          const box = button.getBoundingClientRect();
+          if (x < box.left || x > box.right || y < box.top || y > box.bottom) forget();
+        }, { capture: true, signal: end.signal });
+      },
+      onKeyDown: (event: KeyboardEvent) => {
+        // Enter held clicks at each repeat: the same press, which cannot answer twice
+        if (event.repeat && event.key === "Enter") event.preventDefault();
+        if (!event.repeat && (event.key === "Enter" || event.key === " ")) begin();
+      },
+      onBlur: forget,
     },
     answers: () => {
       const begun = pressedAt.current ?? performance.now();
       pressedAt.current = null;
-      return notice === undefined || begun - shownAt.current >= NOTICE_READ_MS;
+      return notice === undefined || begun - shownAt.current >= CARD_GUARD_MS;
     },
   };
 }

@@ -106,7 +106,7 @@ const { UiCustomizeContextMenu, UiCustomizeProvider } = await import("../ui-cust
 const { ConfirmProvider } = await import("../ConfirmProvider");
 const { loadCollapsedSections, saveCollapsedSections, toggleCollapsedSection } = await import("@/lib/sidebar-preferences");
 const { ProjectsView } = await import("./ProjectsPage");
-const { NOTICE_READ_MS } = await import("./ProjectContentCards");
+const { CARD_GUARD_MS } = await import("@/lib/card-guard");
 const { ProjectFolderPlaceLine } = await import("./ProjectPlaceLine");
 const { ProjectConversationTitle } = await import("./ProjectConversationTitle");
 const { ThreadMenuItems } = await import("../ThreadMenu");
@@ -1024,7 +1024,7 @@ describe("the keyboard's place and the words being written on a project's page (
     await act(async () => { send!({ type: "hydrate", bots: [owner], groups: [], sections: [], computerControl: {} } as never); });
     await settle();
   };
-  const noticeRead = async () => { await act(async () => { await new Promise((resolve) => setTimeout(resolve, NOTICE_READ_MS + 100)); }); };
+  const noticeRead = async () => { await act(async () => { await new Promise((resolve) => setTimeout(resolve, CARD_GUARD_MS + 100)); }); };
   const LAYOUTS = ["sagax", "grok"] as const;
   const show = async (layout: (typeof LAYOUTS)[number], bots?: Bot[]) => {
     localStorage.setItem("sagax.interfaceLayout.v1", layout);
@@ -1208,6 +1208,83 @@ describe("the keyboard's place and the words being written on a project's page (
     await push("[data-project-instructions-save]");
     expect(instructions).toBe("My words");
     expect(editor()).toBeNull();
+  });
+
+  // a browser clicks a button at each keydown of Enter, repeats included, unless the page refuses it
+  const enter = async (repeat = false) => {
+    const save = find("[data-project-instructions-save]")!;
+    save.focus();
+    if (save.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat, bubbles: true, cancelable: true }))) await click(save);
+  };
+  const conflict = async () => {
+    await show("grok");
+    await push("[data-project-instructions-edit]");
+    await type(editor(), "My words");
+  };
+  const kept = () => {
+    expect(instructions).toBe("Their words");
+    expect(editor()!.value).toBe("My words");
+  };
+
+  it.each(["the notice is there before the first click", "the first click finds the change"])("Enter held on Save never replaces the newer text (%s)", async (when) => {
+    await conflict();
+    if (when === "the first click finds the change") instructions = "Their words";
+    else await changeElsewhere("Their words");
+    await enter();
+    expect(find("[data-project-instructions-conflict]")).toBeTruthy();
+    await noticeRead();
+    for (let i = 0; i < 3; i++) await enter(true);
+    kept();
+  });
+
+  it("Enter pressed again and again counts only once the notice could be read", async () => {
+    await conflict();
+    await changeElsewhere("Their words");
+    for (let i = 0; i < 3; i++) await enter();
+    kept();
+    await noticeRead();
+    await enter();
+    expect(instructions).toBe("My words");
+  });
+
+  it("a click 450 ms after the notice is still too early", async () => {
+    await conflict();
+    await changeElsewhere("Their words");
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+    await push("[data-project-instructions-save]");
+    kept();
+  });
+
+  it.each(["pointerup", "pointercancel", "blur"])("a press that ended without a click (%s) does not swallow a later one", async (how) => {
+    await conflict();
+    const save = find("[data-project-instructions-save]")!;
+    if (how === "blur") {
+      save.focus();
+      save.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+      editor()!.focus();
+    } else {
+      save.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      // let go beside the button
+      document.body.dispatchEvent(new MouseEvent(how, { bubbles: true, clientX: 900, clientY: 900 }));
+    }
+    await changeElsewhere("Their words");
+    await noticeRead();
+    // a screen reader clicks with no press before it
+    await push("[data-project-instructions-save]");
+    expect(instructions).toBe("My words");
+  });
+
+  it.each(["outside and back", "a finger lifted on the button"])("a press still on its way to a click is remembered (%s)", async (how) => {
+    await conflict();
+    const save = find("[data-project-instructions-save]")!;
+    save.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    if (how === "outside and back") save.dispatchEvent(new MouseEvent("pointerout", { bubbles: true, buttons: 1, relatedTarget: document.body }));
+    await changeElsewhere("Their words");
+    await noticeRead();
+    save.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+    if (how !== "outside and back") save.dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body }));
+    await push("[data-project-instructions-save]");
+    kept();
   });
 
   it("Save asks first when the text changed somewhere else and nothing said so yet", async () => {

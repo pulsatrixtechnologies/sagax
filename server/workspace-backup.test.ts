@@ -268,12 +268,29 @@ describe("encrypted full workspace backups", () => {
     const exported = await createWorkspaceBackup(source, { password: PASSWORD, scope });
     const staged = await stageWorkspaceBackup(target, exported.path, { password: PASSWORD });
     expect(staged.summary.files).toBe(scope === "essentials" ? 1 : 4);
+    const manifest = readJson(join(target, ".backups", staged.id, "staged", "manifest.json"));
+    expect(manifest.scope).toBe(scope === "essentials" ? scope : undefined);
     commitPendingWorkspaceRestore(target, staged.id);
     expect(applyPendingWorkspaceRestore(target).restored).toBe(true);
     for (const root of roots) {
       expect(readFileSync(join(target, root, "note"), "utf8")).toBe(scope === "essentials" ? "destination" : "source");
     }
     expect(readFileSync(join(target, "workspaces", "note"), "utf8")).toBe("source");
+  });
+
+  it("rejects unknown scopes and entries that contradict an essentials archive", async () => {
+    const source = directory();
+    mkdirSync(join(source, "vm-home"));
+    const exported = await createWorkspaceBackup(source, { password: PASSWORD });
+    const target = directory();
+    const staged = await stageWorkspaceBackup(target, exported.path, { password: PASSWORD });
+    const path = join(target, ".backups", staged.id, "staged", "manifest.json");
+    const manifest = readJson(path);
+    json(path, { ...manifest, scope: "unknown" });
+    expect(() => commitPendingWorkspaceRestore(target, staged.id)).toThrow(/unsupported/);
+    json(path, { ...manifest, scope: "essentials" });
+    expect(() => commitPendingWorkspaceRestore(target, staged.id)).toThrow(/Unsafe/);
+    expect(readPendingWorkspaceRestoreMetadata(target)).toBeNull();
   });
 
   it("also pauses pending chat follow-ups when restoring into the original home", async () => {

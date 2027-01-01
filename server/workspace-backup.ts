@@ -36,7 +36,7 @@ import { refuseCompressedArchive } from "./backup/workspace-backup-plain-tar.ts"
 
 import {
   canOmitRuntimeLink, canOmitSpecialFile, CLAUDE_AUTH_FIELDS, configSecretCounts, confidentialDataScopePath, countRosterRecords, destinationSignInFile, disposableEngineHomePath, engineSettingsPath, ephemeralWorkspaceTokenPath, examplePaths, excludedVmHomeRuntimePath, excludedWorkspaceAuthPath, liveDataEnginePath,
-  omittedFromEssentials, portableWorkspaceConfig, preserveDestinationVmHomeDirs, record, ReconnectTally, redownloadedOrgLibraryPath, registrySettingsPath, restoredLibraryIndexPath, restoredWorkspaceConfig, savedSignInPath, secretCategory, withoutEngineSecrets, withoutRegistrySecrets,
+  environmentSecretPaths, omittedFromEssentials, portableWorkspaceConfig, preserveDestinationVmHomeDirs, record, ReconnectTally, redownloadedOrgLibraryPath, registrySettingsPath, restoredLibraryIndexPath, restoredWorkspaceConfig, savedSignInPath, secretCategory, withoutEngineSecrets, withoutRegistrySecrets,
 } from "./backup/workspace-backup-policy.ts";
 import { installationCapabilityBridge } from "./capabilities/installation-capability-bridge.ts";
 import {
@@ -165,23 +165,6 @@ const LIVE_DATABASE_SIDECARS = new Set(Object.keys(SNAPSHOT_DATABASES).flatMap((
  * still costs account sign-ins, as it would have without one. */
 function keptInPlace(name: string): boolean {
   return preserved(name) || ["sessions.json.open", "sessions.json.unsynced"].includes(name.toLowerCase()) || destinationSignInFile(name);
-}
-/** Files a `*_FILE` variable names (a Docker secret, the Perspicax link
- * file `SAGAX_PERSPICAX_LINK_FILE`, a mail password) when they sit inside
- * the data folder: never exported, and left in place by a restore. */
-function environmentSecretPaths(dataDir: string): Set<string> {
-  const paths = new Set<string>();
-  let root: string;
-  try { root = realpathSync(dataDir); } catch { root = resolve(dataDir); }
-  for (const [name, value] of Object.entries(process.env)) {
-    if (!name.endsWith("_FILE") || typeof value !== "string" || !value.trim()) continue;
-    const target = resolve(value.trim());
-    for (const base of new Set([root, resolve(dataDir)])) {
-      const path = relative(base, target).replaceAll("\\", "/");
-      if (path && path !== ".." && !path.startsWith("../") && !isAbsolute(path)) paths.add(path);
-    }
-  }
-  return paths;
 }
 function folder(path: string): void {
   mkdirSync(path, { recursive: true, mode: 0o700 });
@@ -1437,6 +1420,7 @@ function prepareRestore(dataDir: string, id: string, manifest: Manifest): string
   // one in place (applyPendingWorkspaceRestore), a nested one copied into the
   // install copy, never the archive's.
   for (const path of environmentSecretPaths(dataDir)) {
+    if (manifest.scope === "essentials" && omittedFromEssentials(path)) continue;
     rmSync(join(prepared, path), { recursive: true, force: true });
     const parts = path.split("/");
     const source = join(dataDir, path);

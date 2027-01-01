@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
   type DependencyList,
+  type RefObject,
 } from "react";
 import { BOTTOM_FOLLOW_THRESHOLD, haltBottomChase, smoothBottomFollow, useBarHeld, useBottomFollowResize, useReaderOpens } from "@/lib/bottom-follow";
 import { useFocusMessage } from "@/lib/focus-message";
@@ -41,6 +42,21 @@ function useLiveTopicJump(threadId: string, focus: AppState["focusMessage"], jum
     dispatch({ type: "focusMessageConsumed", nonce: focus.nonce });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per ask
   }, [focus?.nonce, threadId]);
+}
+
+/** Whether the reader last pressed in this transcript: with the focus on the
+ * body, that decides which scroller End belongs to. Kept as a yes or no,
+ * since the pressed row can leave the page once scrolled away. */
+function usePressedHere(scrollRef: RefObject<HTMLElement | null>) {
+  const pressedHereRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    const onPress = (e: PointerEvent) => {
+      if (e.type === "pointerdown") pressedHereRef.current = Boolean(scrollRef.current?.contains(e.target as Node));
+    };
+    window.addEventListener("pointerdown", onPress, true);
+    return () => window.removeEventListener("pointerdown", onPress, true);
+  }, [scrollRef]);
+  return pressedHereRef;
 }
 
 export function useTranscriptViewport<T extends { id: string; role?: string; sendId?: string }>({
@@ -354,17 +370,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     });
   }, [setBottomFollow, transcriptKey, tailStart]);
 
-  // Whether the reader last pressed in this transcript: with the focus on the
-  // body, that decides which scroller End belongs to. Kept as a yes or no,
-  // since the pressed row can leave the page once scrolled away.
-  const pressedHereRef = useRef<boolean | null>(null);
-  useEffect(() => {
-    const onPress = (e: PointerEvent) => {
-      if (e.type === "pointerdown") pressedHereRef.current = Boolean(scrollRef.current?.contains(e.target as Node));
-    };
-    window.addEventListener("pointerdown", onPress, true);
-    return () => window.removeEventListener("pointerdown", onPress, true);
-  }, []);
+  const pressedHereRef = usePressedHere(scrollRef);
 
   // PageUp, Home and ArrowUp detach like an upward wheel. End resumes follow.
   useEffect(() => {
@@ -387,6 +393,8 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
         if (!pane || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
         // A split view can have more than one transcript listening.
         if (target && target !== document.body ? !pane.contains(target) : pressedHereRef.current === false) return;
+        // Before any press, no pane of a split view owns this key.
+        if (pressedHereRef.current === null && (!target || target === document.body) && pane.closest('[data-split-workspace="split"]')) return;
         // A focused player seeks to its own end with this key.
         if (target && /^(audio|video)$/i.test(target.tagName)) return;
         if (target instanceof HTMLElement && target.isContentEditable) return;

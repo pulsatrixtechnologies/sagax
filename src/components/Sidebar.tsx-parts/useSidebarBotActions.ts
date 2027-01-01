@@ -38,14 +38,14 @@ export function useSidebarBotActions({
   const [teamFeedback, setTeamFeedback] = useState<TeamFeedback | null>(null);
   const [primaryPicker, setPrimaryPicker] = useState<{ currentId: string; pending: boolean; error: string | null } | null>(null);
 
-  // Esc closes the drawer, mirroring ApiKeys.tsx:75-85. Bound only while the
-  // drawer is open — on mobile, exactly when a bot/room context menu or the
-  // New Room panel can be open on top of it, so the same Escape press closes
-  // them together. Fine, since both directions are "get me out of here."
+  // The topmost surface handles Escape first. Its listener can run on
+  // window, after this document listener, so check for it before closing.
   useEffect(() => {
     if (!open || confirm || deletingRoom) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (document.querySelector('dialog[open], [role="alertdialog"], [role="dialog"][aria-modal="true"], [role="menu"]:not([hidden],[inert])')) return;
+      onClose();
     };
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);

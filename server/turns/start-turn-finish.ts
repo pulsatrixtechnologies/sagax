@@ -28,6 +28,7 @@ export function createFinishStartTurn(host: StartTurnHost) {
     clearCancelledProviderHandshake,
     clearDirectTurnDispatch,
     clearFailedAutoPin,
+    clearThreadStopping,
     clearTurnDigestState,
     computerSelectionTurns,
     cfg,
@@ -132,6 +133,9 @@ let e: any = cause;
           retryDelegationsWaitingOn(state.bot.id);
         }
         if (ownsLatestGeneration) {
+          // No turn.completed follows a stop during setup: left here, the
+          // stop's mark made the next turn refuse every line (#11558).
+          clearThreadStopping(state.threadId);
           drainQueuedSends();
           drainComputerResumes();
           drainSecretResumes();

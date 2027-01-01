@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { describeRun, groupActivityRuns, groupTranscript, isHiddenStatusActivity, isRecoveryActivity, isStatusActivity, isToolStep, sandboxWakeElapsed, sandboxWakeLineText, sandboxWakeLiveLine, statusActivity } from "./activity-runs";
 import { collapseIncomingLines, incomingParties, incomingTail } from "./incoming-line";
 import type { Message } from "@/state/store";
-import { SANDBOX_WAKE_NOTICE, SANDBOX_WAKE_TIMEOUT_NOTICE } from "../../shared/sandbox-wake";
+import { CAPACITY_WAIT_NOTICE, SANDBOX_WAKE_NOTICE, SANDBOX_WAKE_TIMEOUT_NOTICE } from "../../shared/sandbox-wake";
 import { workspaceLineName } from "../../shared/workspace-line";
 import { ONE_PASSWORD_WAITING } from "../../shared/credential-vault";
 
@@ -470,6 +470,11 @@ describe("#3296 the live environment wait row", () => {
     ({ id: `w${++seq}`, at: since, role: "bot", kind: "activity", tool: { name: SANDBOX_WAKE_NOTICE, ok: true, sandboxWake } });
 
   it("says what the turn waits for, since when, and how long, then how it ended", () => {
+    const capacity = row({ waitingFor: "capacity", since });
+    capacity.tool!.name = CAPACITY_WAIT_NOTICE;
+    expect(isHiddenStatusActivity(capacity)).toBe(false);
+    expect(isStatusActivity(capacity)).toBe(true);
+    expect(sandboxWakeLiveLine(capacity, true)?.waitingFor).toBe("capacity");
     expect(sandboxWakeLineText({ waitingFor: "capacity", since }, since + 9_000)).toContain("All turn slots are in use");
     const waiting = sandboxWakeLineText({ waitingFor: "cluster", since }, since + 125_000);
     expect(waiting).toContain("wake up");

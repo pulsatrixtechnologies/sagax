@@ -91,3 +91,19 @@ it("a bot waiting for a synchronous reply gives its only slot to the called bot"
   }
   expect(server.awaitedAsks.size).toBe(0);
 });
+
+it("does not charge a Heavy expert for time queued behind another turn", async () => {
+  vi.useFakeTimers();
+  const h = host();
+  const result = h.ask();
+  const [ask] = h.deps.awaitedAsks as Set<{ capacityWait?(waiting: boolean): void }>;
+  await vi.advanceTimersByTimeAsync(10_000);
+  ask.capacityWait?.(true);
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(h.deps.awaitedAsks.size).toBe(1);
+  ask.capacityWait?.(false);
+  await vi.advanceTimersByTimeAsync(49_999);
+  expect(h.deps.awaitedAsks.size).toBe(1);
+  await vi.advanceTimersByTimeAsync(1);
+  await expect(result).resolves.toMatchObject({ status: "timeout" });
+});

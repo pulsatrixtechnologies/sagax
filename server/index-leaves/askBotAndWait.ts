@@ -63,7 +63,24 @@ function askBotAndWait(targetBotId: string, message: string, depth: number, from
     });
     // Timing out does NOT stop the peer's turn — the caller decides whether
     // the still-running work becomes a delegation claim ticket instead.
-    const timer = setTimeout(() => finish({ status: "timeout", text }), options.timeoutMs ?? host.ASK_BOT_TIMEOUT_MS);
+    let remaining = options.timeoutMs ?? host.ASK_BOT_TIMEOUT_MS;
+    let started = Date.now();
+    const expire = () => finish({ status: "timeout", text });
+    let timer = setTimeout(expire, remaining);
+    // Heavy plan and expert turns have a work budget. Preserve the time
+    // already spent before admission, but exclude the server queue.
+    if (options.selfRelay && options.timeoutMs !== undefined) {
+      awaited.capacityWait = (waiting: boolean) => {
+        if (done) return;
+        if (waiting) {
+          clearTimeout(timer);
+          remaining = Math.max(0, remaining - (Date.now() - started));
+        } else {
+          started = Date.now();
+          timer = setTimeout(expire, remaining);
+        }
+      };
+    }
     // The asker's identity rides on the stored line as well as in the note
     // prefixed to it: the wording is for the model reading this turn, the
     // field is for anything that reads the transcript later.

@@ -2171,6 +2171,7 @@ import { createPurgeDeletedThreadEngines } from "./index-leaves/purgeDeletedThre
 import { createCloseWarmEnginesForThreads } from "./engines/warm-engines.ts";
 import { createPersonEngineAccess } from "./index-leaves/personEngineAccess.ts";
 import { createOrgFullAccessRefusalFor } from "./index-leaves/orgFullAccessRefusalFor.ts";
+import { createClearThreadStopping } from "./index-leaves/clearThreadStopping.ts";
 import { createMarkThreadStopping } from "./index-leaves/markThreadStopping.ts";
 import { createLocalVmPayload } from "./index-leaves/localVmPayload.ts";
 import { createListedBotVisible } from "./index-leaves/listedBotVisible.ts";
@@ -7979,6 +7980,7 @@ const canAdmitDirectTurn = createCanAdmitDirectTurn(getLeafHost);
 const coordinatorSlotUse = createCoordinatorSlotUse(getLeafHost);
 const unattendedDispatchState = createUnattendedDispatchState(getLeafHost);
 const requestedTaskBot = createRequestedTaskBot(getLeafHost);
+const clearThreadStopping = createClearThreadStopping(getLeafHost);
 const markThreadStopping = createMarkThreadStopping(getLeafHost);
 const stopDirectThreadByPerson = createStopDirectThreadByPerson(getLeafHost);
 const interruptDirectThread = createInterruptDirectThread(getLeafHost);
@@ -10839,13 +10841,6 @@ const threadStoppedAt = new Map<string, number>();
  * not stopped on purpose, so the call watchdog still answers them. */
 const threadStoppedUtterance = new Map<string, string>();
 
-
-function clearThreadStopping(threadId: string): void {
-  const timer = stoppingThreads.get(threadId);
-  if (!timer) return;
-  clearTimeout(timer);
-  stoppingThreads.delete(threadId);
-}
 
 /** Stop one direct thread the way the Stop button does. Mark the thread
  * stopping so words sent while it settles wait for the next turn, withdraw
@@ -25815,6 +25810,7 @@ const startTurnRunner = createStartTurn({
   clearDirectTurnDispatch,
   clearFailedAutoPin,
   clearInternalTurn,
+  clearThreadStopping,
   clearTurnDigestState,
   clearUnattended,
   cloudEngine,

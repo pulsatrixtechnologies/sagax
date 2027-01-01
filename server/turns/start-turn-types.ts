@@ -116,6 +116,7 @@ export type StartTurnHost = {
   clearDirectTurnDispatch: any,
   clearFailedAutoPin: any,
   clearInternalTurn: any,
+  clearThreadStopping: any,
   clearTurnDigestState: any,
   clearUnattended: any,
   cloudEngine: any,

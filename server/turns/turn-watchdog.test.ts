@@ -8,7 +8,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { ProviderAdapter, RuntimeEvent } from "../contracts.ts";
 import type { Message } from "../store.ts";
 import { createStoppedTurnText } from "../index-leaves/stoppedTurnText.ts";
-import { TurnStops, noRecordedWork, stoppedTurnOutcome } from "./turn-outcome.ts";
+import { withTurnEvidence } from "../runtime/engine-recovery.ts";
+import { TurnStops, stoppedTurnOutcome } from "./turn-outcome.ts";
 import { engineCommandCpuMs, engineProcessExited, engineProcessGone, ENGINE_EXIT_STALL_MS, stallLimitMs, stallNotice, stuckCommand, TurnWatchdog, type StallReason, type TurnWatchdogOptions, type WatchedTurn } from "./turn-watchdog.ts";
 
 const STALL = 10_000;
@@ -698,7 +699,7 @@ it("verifies the host record and shows recovery in the requesting conversation",
   const notice = { role: "bot", kind: "activity", id: "exit", tool: { ok: false, name: "stalled" } };
   const appendMessage = vi.fn();
   const context = vm.createContext({
-    computerParks: new Map(), noRecordedWork, turnRows: () => [request, notice], resumableCards: () => [],
+    computerParks: new Map(), withTurnEvidence, turnRows: () => [request, notice], resumableCards: () => [],
     node: { id: "job", parentId: "root", threadId: "task" }, parent: { threadId: "origin" },
     bot: { id: "worker", name: "Scout" }, group: undefined, store: { appendMessage, taskByThread: () => undefined },
   });

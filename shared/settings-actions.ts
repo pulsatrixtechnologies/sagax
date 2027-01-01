@@ -900,6 +900,7 @@ config("server.threads", "server", "threads", "object", "Conversation cleanup", 
 config("server.showToolCalls", "server", "features.showToolCalls", "boolean", "Show tool calls", "Settings > General > Appearance");
 config("server.feature", "server", "features", "object", "Experimental features ({skillAuthoring, browser, connectedApps, decisionModel, dataWindow, meetingNotetaker, llmThreadTitles})", "Settings > General > Advanced > Experimental");
 config("server.routinesInConversation", "server", "features.routinesInConversation", "boolean", "Routines in conversation", "Settings > Organization > Bots");
+config("server.roomAutomaticReplies", "server", "rooms.automaticReplies", "number", "Automatic replies per message", "Settings > General > Advanced > Bots");
 config("server.roomTurnTimeout", "server", "rooms.turnTimeoutMinutes", "number", "Room turn limit", "Settings > Organization > Rooms");
 config("server.mcpCallTimeout", "server", "mcp.callTimeoutMinutes", "number", "MCP call time limit", "Settings > Organization");
 config("server.localVm", "computer", "localVm", "object", "Local VM ({mode, maxInstances, idleTimeoutMinutes})", "Settings > Computer");

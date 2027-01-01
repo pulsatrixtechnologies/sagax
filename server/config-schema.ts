@@ -122,11 +122,12 @@ const browserEngineConfigSchema = z.object({
   idleTimeoutMinutes: z.number().int().min(1).max(60).optional(), // an unused browser closes after this (browserIdleMs)
 });
 const roomConfigSchema = z.object({
+  automaticReplies: z.number().int().positive().optional(),
   turnTimeoutMinutes: z
     .number()
     .int()
     .min(MIN_ROOM_TURN_TIMEOUT_MINUTES)
-    .max(MAX_ROOM_TURN_TIMEOUT_MINUTES),
+    .max(MAX_ROOM_TURN_TIMEOUT_MINUTES).optional(),
 });
 const mcpConfigSchema = z.object({
   /** Ceiling (minutes) for one bot MCP tool call. Missing values resolve to
@@ -905,7 +906,7 @@ export interface AppConfig extends HelperConfig {
   imageGen?: ImageGenerationConfig;
   live?: { voice?: string; readTypedReplies?: boolean; idleMinutes?: number };
   profile?: { name?: string; email?: string; aboutMe?: string; avatarUrl?: string };
-  rooms?: { turnTimeoutMinutes: number };
+  rooms?: { turnTimeoutMinutes?: number; automaticReplies?: number };
   mcp?: { callTimeoutMinutes?: number };
   threads?: { maxConcurrentPerBot: number; maxParallelPerPerson?: number; eventLogMaxBytes?: number; eventLogRetentionDays?: number };
   context?: { rebuildBytes?: number; compactAt?: number; autoCompact?: boolean; autoCompactOffBots?: string[]; roomCompactAt?: number; staleSessionHours?: number; staleSessionBytes?: number; staleSessionColdMinutes?: number };

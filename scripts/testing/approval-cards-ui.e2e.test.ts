@@ -125,7 +125,7 @@ const covered = (page: Page, card: string) => page.evaluate(async (selector) => 
   for (let top = end; top >= Math.max(0, end - 600); top -= 6) {
     scroller.scrollTop = top;
     await frame();
-    const pill = document.querySelector<HTMLElement>("[data-jump-pill]");
+    const pill = document.querySelector<HTMLElement>("[data-jump-pill]:not([inert])");
     if (!pill || getComputedStyle(pill).visibility === "hidden") continue;
     shown += 1;
     const a = pill.getBoundingClientRect();
@@ -351,7 +351,7 @@ suite("the waiting cards of a chat", () => {
         for (let top = end; top >= Math.max(0, end - 800); top -= 20) {
           scroller.scrollTop = top;
           await wait();
-          const pill = document.querySelector<HTMLElement>("[data-jump-pill]");
+          const pill = document.querySelector<HTMLElement>("[data-jump-pill]:not([inert])");
           if (!pill || pill.tabIndex < 0) continue;
           const box = pill.getBoundingClientRect();
           if (!pill.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))) found.push(Math.round(box.top));

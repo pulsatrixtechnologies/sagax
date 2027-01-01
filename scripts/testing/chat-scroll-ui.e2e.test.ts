@@ -262,7 +262,8 @@ suite("the conversation under the reader's hand", () => {
         const pane = page.locator("[data-transcript-viewport]");
         await pane.evaluate((el) => { el.tabIndex = 0; el.focus({ preventScroll: true }); });
         await page.keyboard.press("PageUp");
-        const pill = page.locator("[data-jump-pill]");
+        // A pill on its way out stays for its fade, inert: it is already gone for the reader.
+        const pill = page.locator("[data-jump-pill]:not([inert])");
         await pill.waitFor();
         await page.waitForTimeout(500);
         const held = await pane.evaluate((el) => [el.scrollTop, el.scrollHeight]);

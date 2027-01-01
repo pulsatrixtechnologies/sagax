@@ -215,6 +215,16 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
       )}
       {tipFor && tipAt && typeof document !== "undefined" && createPortal(
         <div id={tipId} role="tooltip" data-mode-tooltip={tipFor}
+          ref={(tip) => {
+            const row = rootRef.current?.querySelector<HTMLElement>(`[data-mode-row="${tipFor}"]`);
+            if (!tip || !row || tip.getBoundingClientRect().left >= 0) return;
+            // neither side has room: above the row, across the window
+            const zoom = pageZoom(tip);
+            tip.style.right = "auto";
+            tip.style.left = "8px";
+            tip.style.maxWidth = `${Math.min(TIP_WIDTH, window.innerWidth / zoom - 16)}px`;
+            tip.style.top = `${Math.max(8, row.getBoundingClientRect().top / zoom - tip.offsetHeight - TIP_GAP)}px`;
+          }}
           style={{ ...(tipAt.side === "right" ? { left: tipAt.x } : { right: tipAt.x }), top: tipAt.top, maxWidth: TIP_WIDTH }}
           className={cn("pointer-events-none fixed w-max px-3 py-1.5 text-[13px] leading-5 text-ink", POPOVER_LAYER, MENU_BOX, "popover-surface")}>
           {resolutions?.[tipFor]?.held

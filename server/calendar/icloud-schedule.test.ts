@@ -122,6 +122,9 @@ it.each([
   ["Europe/Paris", "20260327T023000", "20260329T013000Z", "20260329T023000", "2026-03-30T00:30:00Z"],
   ["Europe/London", "20260327T013000", "20260329T013000Z", "20260329T013000", "2026-03-30T00:30:00Z"],
   ["America/Toronto", "20260306T020000", "20260308T060000Z", "20260308T020000", "2026-03-09T06:00:00Z"],
+  // the new start is written as the clock showed it that day
+  ["Europe/Paris", "20260327T023000", "20260329T013000Z", "20260329T033000", "2026-03-30T00:30:00Z"],
+  ["America/Toronto", "20260306T020000", "20260308T060000Z", "20260308T010000", "2026-03-09T06:00:00Z"],
   // midnight itself is missing: the instant falls on the day before
   ["America/Santiago", "20260904T003000", "20260906T033000Z", "20260906T003000", "2026-09-07T03:30:00Z"],
 ])("keeps the clock of a series split on its missing hour in %s", (zone, first, id, start, expected) => {

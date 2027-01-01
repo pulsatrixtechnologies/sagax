@@ -70,8 +70,10 @@ function occurrences(event: IcsEvent, from: number, to: number, zone: string, sp
       .find(wall => wallToUtc(wall, tz) === anchor);
     const written = id?.zone === tz && id.wall ? id.wall : own;
     const source = written ? wallToUtc(written, "UTC") : civil(anchor);
-    // The same instant on both sides moves nothing.
-    delta = zulu && replacement === anchor ? 0
+    // The same instant on both sides moves nothing, unless the file writes
+    // two clock times for it: then the person chose the second one.
+    const wrote = id?.zone === tz && id.wall !== undefined;
+    delta = replacement === anchor && (zulu || (target === tz && !wrote)) ? 0
       : (zulu ? civil(replacement) : wallToUtc(effective.local!.parts, "UTC")) - source;
   }
   const starts = new Map<number, number | undefined>();

@@ -25,10 +25,17 @@ export function createGuardRoomMemberDispatch(host: GroupMemberTurnHost) {
   } = host;
 
   return function guardRoomMemberDispatch(ctx: GroupMemberTurnCtx) {
-    const { isCancelled, group, bot, threadId } = ctx;
+    const { isCancelled, group, bot, threadId, roomSpeaker } = ctx;
+  // Each thread has its own speaker. The group's busyBotId names only the
+  // last one to start: with two threads at work it is another member's, and
+  // reading it here dropped the first one's turn without a word (#11557).
+  const speaker = groupSpeakers.get(threadId);
+  // A newer turn owns this thread: its speaker is not ours to release.
+  if (speaker && speaker !== roomSpeaker) return false;
   if (
     isCancelled?.() ||
-    store.group(group.id)?.busyBotId !== bot.id ||
+    !speaker ||
+    !store.group(group.id) ||
     store.bot(bot.id)?.busy !== true
   ) {
     groupSpeakers.delete(threadId);

@@ -865,3 +865,26 @@ describe("the Claude layout's left column", () => {
     expect(q("[data-sidebar-connect-apps]")).not.toBeNull();
   });
 });
+
+it("opens More on hover without taking focus and stays open across the portal", async () => {
+  await draw();
+  const trigger = q("[data-places-more]")!.closest("button")!;
+  const previous = document.activeElement;
+  vi.useRealTimers();
+  vi.useFakeTimers();
+  const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  trigger.parentElement!.dispatchEvent(new Event("pointerenter"));
+  await wait(119);
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  await wait(1);
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  expect(document.activeElement).toBe(previous);
+  trigger.parentElement!.dispatchEvent(new Event("pointerleave"));
+  const panel = document.getElementById(trigger.getAttribute("aria-controls")!)!;
+  panel.dispatchEvent(new Event("pointerenter"));
+  await wait(300);
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  panel.dispatchEvent(new Event("pointerleave"));
+  await wait(180);
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+});

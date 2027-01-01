@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { contrastRatio, toHex } from "../../src/lib/color-contrast.ts";
 import { startGallery } from "../capture/record-window-gallery.mjs";
 
 const executablePath = process.env.SAGAX_CAPTURE_CHROME || chromium.executablePath();
@@ -28,10 +29,10 @@ suite("conversation header title in Customize mode (#9989)", () => {
     gallery?.stop();
   });
 
-  async function open(width: number, layout: string, name: "short" | "long", customize: boolean): Promise<Page> {
+  async function open(width: number, layout: string, name: "short" | "long", customize: boolean, skin?: string): Promise<Page> {
     // Reduced motion stills the mode's tremble, so a click finds a stable button.
     const page = await browser!.newPage({ viewport: { width, height: 700 }, reducedMotion: "reduce" });
-    const query = new URLSearchParams({ layout, name, lang: "en", page: "closed", ...(customize ? { customize: "1" } : {}) });
+    const query = new URLSearchParams({ layout, name, lang: "en", page: "closed", ...(customize ? { customize: "1" } : {}), ...(skin ? { skin } : {}) });
     const url = `${gallery!.base.replace("record-window.html", "interface-layouts.html")}?${query}`;
     const ready = page.locator(customize ? TITLE : "[data-chat-header-bar]").first();
     await page.goto(url);
@@ -67,12 +68,15 @@ suite("conversation header title in Customize mode (#9989)", () => {
                 labelFull: label.scrollWidth,
                 overControls: a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom,
                 spill: pill.scrollWidth - pill.clientWidth,
+                chevron: pill.querySelector("[data-dots-open-profile] > svg")?.getBoundingClientRect().width ?? 13,
                 underBar: firstLine - bar.getBoundingClientRect().bottom,
               };
             }, TITLE);
             expect(shown.labelWidth, "px of the name shown").toBeGreaterThanOrEqual(Math.min(shown.labelFull, 100));
             expect(shown.overControls).toBe(false);
             expect(shown.spill).toBeLessThanOrEqual(1);
+            // #11414: a long name gives way, not the arrow after it
+            expect(shown.chevron, "px of the name's arrow").toBeGreaterThanOrEqual(12.5);
             // The dashed outlines sit 3px outside each row. A 4px row gap lets
             // them cross, and the Dots mascot (pulled up by its own margin)
             // sits on the controls' outline. The painted edges must clear.
@@ -123,5 +127,48 @@ suite("conversation header title in Customize mode (#9989)", () => {
         await page.close();
       }
     }, 150_000);
+  }
+
+  // #11450: Pulsatrix Light paints the header navy and its words light. The
+  // Claude layout's bar is light, so those words were near white on near white.
+  for (const layout of ["claude", "sagax", "grok", "dots"]) {
+    for (const width of [390, 1440]) {
+      for (const customize of [false, true]) {
+        it(`reads on its bar in Pulsatrix Light: ${layout}, ${width}px${customize ? ", Customize" : ""}`, async () => {
+          const page = await open(width, layout, "short", customize, "pulsatrix-light");
+          try {
+            const { ground, parts } = await page.evaluate(() => {
+              const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+              /** The colour seen: every ground from the page up, then the ink over it. */
+              const seen = (el: Element, ink: boolean) => {
+                const under: string[] = [];
+                for (let node: Element | null = el; node; node = node.parentElement) under.unshift(getComputedStyle(node).backgroundColor);
+                ctx.clearRect(0, 0, 1, 1);
+                for (const color of ink ? [...under, getComputedStyle(el).color] : under) { ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1); }
+                const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+                return { r: r!, g: g!, b: b! };
+              };
+              const bar = document.querySelector("[data-chat-header-bar]")!;
+              const drawn = (el: Element) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest("[data-ui-movable-hide], [data-owl], [data-mascot-fit]");
+              const words = [...bar.querySelectorAll("*")].filter((el) => drawn(el) && [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent!.trim()));
+              const icons = [...bar.querySelectorAll("button > svg")].filter(drawn);
+              return {
+                ground: seen(bar, false),
+                parts: [...words, ...icons].map((el) => ({ what: el.textContent!.trim() || el.closest("button")!.getAttribute("aria-label") || "icon", ink: seen(el, true), ground: seen(el, false) })),
+              };
+            });
+            expect(parts.length).toBeGreaterThan(1);
+            for (const part of parts) {
+              expect.soft(contrastRatio(toHex(part.ink), toHex(part.ground)), part.what).toBeGreaterThanOrEqual(4.5);
+            }
+            // the other layouts keep the navy bar; in Customize a bar on several rows is on the page's ground
+            if (layout === "claude") expect(ground.r).toBeGreaterThan(200);
+            else if (!customize) expect(ground.r).toBeLessThan(60);
+          } finally {
+            await page.close();
+          }
+        }, 150_000);
+      }
+    }
   }
 });

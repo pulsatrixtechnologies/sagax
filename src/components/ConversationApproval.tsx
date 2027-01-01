@@ -54,7 +54,7 @@ export function ConversationApproval({ card, name, end, status, actions, childre
   };
   const show = () => setOpen(true);
   return (
-    <div className={cn("flex w-fit max-w-full items-center gap-1 rounded-2xl bg-composer px-2 text-[13px] text-ink", end && "ms-auto")}>
+    <div className={cn("flex w-fit max-w-full items-center gap-1 rounded-2xl bg-composer px-2 text-[13px] text-ink", actions && "max-sm:flex-col max-sm:items-stretch max-sm:pb-2", end && "ms-auto")}>
       <button type="button" data-approval-detail="" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
         onClick={show} title={title} aria-label={[title, subject !== title && subject, status].filter(Boolean).join(" · ")} className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-xl px-1 hover:bg-raised-hover focus-visible:ring-2 focus-visible:ring-focus">
         <ShieldCheck size={15} aria-hidden="true" className="shrink-0" />

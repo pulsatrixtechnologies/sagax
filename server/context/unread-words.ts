@@ -1,0 +1,105 @@
+// Words of a turn that ended before its engine acted on them (#11607).
+//
+// A person's message starts a turn. When a second one arrives before the
+// engine can take words into that turn, the turn is cut at once (safe-point
+// preempt) and the second message starts the next one. An engine with
+// `strictResume` keeps a record of what its session was handed, so the first
+// message is offered again as unseen. The others resume their session with
+// the new message only: nobody had given them the first one, and nothing
+// said so. This keeps those ids, in memory, until a turn carries them.
+
+import type { RuntimeEvent } from "../contracts.ts";
+
+interface Turn {
+  claimId: string;
+  instanceId: string;
+  turnId?: string;
+  /** sendTurn was called: the session may hold the words */
+  dispatched: boolean;
+  acted: boolean;
+  stopped: boolean;
+  /** the stored messages its text holds, its own included */
+  carried: Set<string>;
+}
+
+export class UnreadWords {
+  private readonly turns = new Map<string, Turn>();
+  /** thread -> message id -> whether the session may hold it already */
+  private readonly unread = new Map<string, Map<string, boolean>>();
+
+  /** The thread's unread messages; true: its session may hold it already. */
+  of(threadId: string): ReadonlyMap<string, boolean> {
+    return this.unread.get(threadId) ?? new Map();
+  }
+
+  /** The turn has the thread. `own`: the stored messages it was started for. */
+  begin(threadId: string, claimId: string, instanceId: string, own: string[]): void {
+    this.turns.set(threadId, { claimId, instanceId, dispatched: false, acted: false, stopped: false, carried: new Set(own) });
+  }
+
+  /** Earlier unread messages the turn's text holds as well. */
+  carry(threadId: string, claimId: string, ids: readonly string[]): void {
+    const turn = this.turns.get(threadId);
+    if (turn?.claimId === claimId) for (const id of ids) turn.carried.add(id);
+  }
+
+  dispatching(threadId: string, claimId: string): void {
+    const turn = this.turns.get(threadId);
+    if (turn?.claimId === claimId) turn.dispatched = true;
+  }
+
+  bindTurn(threadId: string, claimId: string, turnId: string | undefined): void {
+    const turn = this.turns.get(threadId);
+    if (turn?.claimId === claimId) turn.turnId ??= turnId;
+  }
+
+  /** The person pressed Stop: what they sent into this turn is withdrawn. */
+  stoppedByPerson(threadId: string): void {
+    const turn = this.turns.get(threadId);
+    if (turn) turn.stopped = true;
+    this.unread.delete(threadId);
+  }
+
+  /** The turn ended before dispatch completed. */
+  abandon(threadId: string, claimId: string): void {
+    if (this.turns.get(threadId)?.claimId === claimId) this.end(threadId);
+  }
+
+  forget(threadId: string): void {
+    this.turns.delete(threadId);
+    this.unread.delete(threadId);
+  }
+
+  /** A turn answered without its engine: see Handoffs.withhold. */
+  withhold(threadId: string): (turnId: string) => void {
+    const turn = this.turns.get(threadId);
+    this.turns.delete(threadId);
+    return (turnId) => {
+      if (!turn || this.turns.has(threadId)) return;
+      turn.turnId ??= turnId;
+      this.turns.set(threadId, turn);
+    };
+  }
+
+  /** `acted`: the event shows the engine working on the prompt. */
+  onEvent(event: RuntimeEvent, acted: boolean): void {
+    const turn = this.turns.get(event.threadId);
+    if (!turn?.dispatched || event.providerInstanceId !== turn.instanceId) return;
+    if (turn.turnId && event.turnId && event.turnId !== turn.turnId) return;
+    if (acted) turn.acted = true;
+    if (event.type === "turn.completed") this.end(event.threadId);
+  }
+
+  private end(threadId: string): void {
+    const turn = this.turns.get(threadId);
+    if (!turn) return;
+    this.turns.delete(threadId);
+    const unread = new Map(this.unread.get(threadId));
+    for (const id of turn.carried) {
+      if (turn.acted || turn.stopped) unread.delete(id);
+      else unread.set(id, turn.dispatched || unread.get(id) === true);
+    }
+    if (unread.size > 0) this.unread.set(threadId, unread);
+    else this.unread.delete(threadId);
+  }
+}

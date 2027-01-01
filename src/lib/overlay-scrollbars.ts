@@ -137,14 +137,18 @@ function overlayDisabled(doc: Document): boolean {
   return doc.documentElement?.dataset.skin === "retro98";
 }
 
-/** The ancestors of `el`, up to `host`, that cut off what leaves them. */
-function clippers(el: Element, position: string, host: Element, win: Window): Element[] {
-  const found: Element[] = [];
+/** The ancestors of `el`, up to `host`, that cut off what leaves them, and on
+ * which axis: the composer's frame clips in width only, and its menus open
+ * above it (#11362). */
+function clippers(el: Element, position: string, host: Element, win: Window): { node: Element; x: boolean; y: boolean }[] {
+  const found: { node: Element; x: boolean; y: boolean }[] = [];
+  const cuts = (overflow: string) => /auto|scroll|hidden|clip|overlay/.test(overflow);
   for (let node = el.parentElement; node && node !== win.document.body && position !== "fixed"; node = node.parentElement) {
     const style = win.getComputedStyle(node);
     // An absolute box is cut only from the ancestor that places it.
     if (position === "absolute" && style.position === "static" && (style.transform || "none") === "none") continue;
-    if (style.display !== "contents" && /auto|scroll|hidden|clip|overlay/.test(`${style.overflowX} ${style.overflowY}`)) found.push(node);
+    const [x, y] = [cuts(style.overflowX), cuts(style.overflowY)];
+    if (style.display !== "contents" && (x || y)) found.push({ node, x, y });
     if (node === host) break;
     position = style.position;
   }
@@ -240,17 +244,21 @@ export function installOverlayScrollbars(doc: Document = document): () => void {
     // A sibling can move the scroller without triggering ResizeObserver.
     const rect = el.getBoundingClientRect();
     // A fixed thumb escapes what clips its scroller. Keep it on the part that
-    // shows: inside the window, every clipping ancestor and, for a message
-    // table, between the header and the composer.
+    // shows: inside the window, every ancestor on the axis it clips and, for a
+    // message table, between the header and the composer.
     const pane = info.pane?.getBoundingClientRect();
     const shown = { left: Math.max(rect.left, 0), top: Math.max(rect.top, 0),
       right: Math.min(rect.right, win!.innerWidth), bottom: Math.min(rect.bottom, win!.innerHeight) };
     for (const clip of info.clips) {
-      const around = clip.getBoundingClientRect();
-      shown.left = Math.max(shown.left, around.left);
-      shown.top = Math.max(shown.top, around.top);
-      shown.right = Math.min(shown.right, around.right);
-      shown.bottom = Math.min(shown.bottom, around.bottom);
+      const around = clip.node.getBoundingClientRect();
+      if (clip.x) {
+        shown.left = Math.max(shown.left, around.left);
+        shown.right = Math.min(shown.right, around.right);
+      }
+      if (clip.y) {
+        shown.top = Math.max(shown.top, around.top);
+        shown.bottom = Math.min(shown.bottom, around.bottom);
+      }
     }
     const start = Math.max(rect.top + top, shown.top, pane ? pane.top + info.insetTop : shown.top);
     const end = Math.min(shown.bottom, pane ? pane.bottom - info.insetBottom : shown.bottom);

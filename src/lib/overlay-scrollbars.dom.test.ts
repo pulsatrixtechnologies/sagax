@@ -117,7 +117,7 @@ describe("installOverlayScrollbars", () => {
 
     it.each([["static", 200], ["fixed", 300]])("keeps both bars inside an ancestor that cuts it, %s scroller", (position, edge) => {
       const frame = document.body.appendChild(document.createElement("div"));
-      frame.style.overflowX = "hidden";
+      Object.assign(frame.style, { overflowX: "hidden", overflowY: "hidden" });
       frame.getBoundingClientRect = () => new DOMRect(0, 0, 200, 200);
       frame.append(scroller);
       scroller.style.position = position;
@@ -126,6 +126,35 @@ describe("installOverlayScrollbars", () => {
         // A fixed box is not cut by the ancestors it sits in.
         expect.soft(thumbBox("y").right).toBe(edge - 2);
         expect.soft(thumbBox("x").bottom).toBe(edge - 2);
+      } finally { frame.remove(); }
+    });
+
+    const overflows = ["visible", "clip", "hidden", "auto", "scroll"];
+    it.each(overflows.flatMap((x) => overflows.map((y) => [x, y])))("cuts each axis on its own: overflow-x %s, overflow-y %s", (overflowX, overflowY) => {
+      const frame = document.body.appendChild(document.createElement("div"));
+      Object.assign(frame.style, { overflowX, overflowY });
+      frame.getBoundingClientRect = () => new DOMRect(0, 0, 200, 200);
+      frame.append(scroller);
+      try {
+        show(new DOMRect(0, 0, 300, 300));
+        expect.soft(thumbBox("y").right).toBe((overflowX === "visible" ? 300 : 200) - 2);
+        expect.soft(thumbBox("x").bottom).toBe((overflowY === "visible" ? 300 : 200) - 2);
+      } finally { frame.remove(); }
+    });
+
+    it("keeps the bar of a menu that opens above a frame clipped in width only", () => {
+      // The composer's "/" and "@" menus: wholly above the frame that clips them.
+      const frame = document.body.appendChild(document.createElement("div"));
+      Object.assign(frame.style, { overflowX: "clip", position: "relative" });
+      frame.getBoundingClientRect = () => new DOMRect(0, 400, 250, 60);
+      frame.append(scroller);
+      Object.assign(scroller.style, { position: "absolute", bottom: "100%" });
+      try {
+        show(new DOMRect(0, 100, 300, 300));
+        const box = thumbBox("y");
+        expect.soft(box.right).toBe(248);
+        expect.soft(box.top).toBeGreaterThanOrEqual(102);
+        expect.soft(box.bottom).toBe(400 - 2 - 8);
       } finally { frame.remove(); }
     });
   });

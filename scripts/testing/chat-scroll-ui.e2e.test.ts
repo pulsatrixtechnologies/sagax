@@ -7,7 +7,8 @@
 //     done (#10845);
 //   - a click on the thumb keeps the thread following, a press held does not (#10866);
 //   - at every text size the thumb is drawn inside what it scrolls (#11362), and
-//     a table in full screen fits the window, its two bars within reach (#11527).
+//     a table in full screen fits the window, its two bars within reach (#11527);
+//   - the "/" and "@" menus of the message field keep their bar (#11362).
 //
 // Needs the built client (pnpm exec vite build) and a Chromium for Playwright
 // (its own, or SAGAX_CAPTURE_CHROME). Without them it is skipped with a
@@ -75,6 +76,8 @@ suite("the conversation under the reader's hand", () => {
     api = fixtureApi(url, { headers: { origin: url } });
     cli = (...args) => runControlOmb([...args, "--url", url]) as Promise<any>;
     await engine("history", { FAKE_CLAUDE_REPLY_STATE: join(fixture.info.dataDir, "replies.count"), FAKE_CLAUDE_REPLIES: JSON.stringify([wide, ...Array.from({ length: 6 }, () => words.repeat(6))]) });
+    // Enough names for the "@" menu to scroll. Ada comes last: the page opens on her.
+    for (const name of ["Bea", "Cleo", "Dina", "Elsa", "Fern", "Gaia", "Hana", "Iris"]) await cli("new-bot", "--name", name);
     botId = (await cli("new-bot", "--name", "Ada")).bot.id;
     const terms = await api("GET", "/api/me/terms");
     if (terms?.current) await api("POST", "/api/me/terms", { version: terms.current });
@@ -203,6 +206,48 @@ suite("the conversation under the reader's hand", () => {
         } finally { await page.close(); }
       }
     }, 90_000);
+  });
+
+  // They open above the message field, outside the frame that clips it in width.
+  describe.each([["/", "Composer commands"], ["@", "Tag a bot"]] as const)("the %s menu of the message field", (key, name) => {
+    it.each([...LAYOUTS.flatMap((layout) => [[layout, 1440, "default"], [layout, 1440, "xlarge"]] as const), ["sagax", 390, "default"]] as const)("keeps a bar that scrolls it: %s, %i px, %s", async (layout, width, size) => {
+      const page = await open(layout, width, { "sagax.a11y.textSize.v1": size });
+      try {
+        await page.locator("[data-composer-dock] textarea:visible").click();
+        await page.keyboard.type(key);
+        const menu = page.getByRole("listbox", { name });
+        await menu.waitFor();
+        await page.waitForTimeout(500);
+        const box = (await menu.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.wheel(0, 40);
+        const bar = page.locator('[data-overlay-scrollbar-part="y"][data-visible="true"]');
+        await bar.waitFor({ timeout: 2_000 });
+        // At its two ends the bar sits 2 px inside the menu's own edges, in the page's zoom.
+        const edge = 2 * (size === "xlarge" ? await page.evaluate(() => document.body.currentCSSZoom ?? 1) : 1);
+        const at = async (top: number) => {
+          await menu.evaluate((node, to) => { node.scrollTop = to; }, top);
+          await page.waitForTimeout(150);
+          return (await bar.boundingBox())!;
+        };
+        const last = await at(1e6);
+        const first = await at(0);
+        if (process.env.SAGAX_CHAT_SCROLL_LOG) console.log(JSON.stringify({ key, layout, width, size, box, first, last }));
+        expect.soft(first.x + first.width, "right").toBeCloseTo(box.x + box.width - edge, 0);
+        expect.soft(first.y, "top").toBeCloseTo(box.y + edge, 0);
+        expect.soft(last.y + last.height, "bottom").toBeCloseTo(box.y + box.height - edge, 0);
+        if (outDir) {
+          mkdirSync(outDir, { recursive: true });
+          await page.screenshot({ path: join(outDir, `menu-${key === "/" ? "slash" : "mention"}-${layout}-${width}-${size}.png`) });
+        }
+        const [x, y] = [first.x + first.width / 2, first.y + first.height / 2];
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x, y + 40, { steps: 4 });
+        await page.mouse.up();
+        expect(await menu.evaluate((node) => node.scrollTop), "scrolled by the bar").toBeGreaterThan(20);
+      } finally { await page.close(); }
+    }, 60_000);
   });
 
   describe.each(LAYOUTS)("in the %s layout", (layout) => {

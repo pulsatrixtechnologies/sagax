@@ -232,6 +232,9 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `settings.general.botAccent` | `appearanceChoices.botAccent` | `settings.accent.app` | no | yes | 0, 112, 616, 56 | 28 x 28 | 1440 x 900 |
 | `settings.general.interfacePresets` | `appearanceChoices.interfacePresets` | `settings.group.themeColors` | no | yes | 0, 168, 638, 280 | 28 x 28 | 1440 x 900 |
 | `settings.general.classicPalette` | `appearanceChoices.classicPalette` | `settings.presets.classic` | no | yes | 0, 448, 638, 56 | 28 x 28 | 1440 x 900 |
+| `settings.general.global` | `serverTurnLimits.global` | `settings.globalTurns` | no | yes | 0, 0, 640, 72 | 28 x 28 | 1440 x 900 |
+| `settings.general.room` | `serverTurnLimits.room` | `settings.roomTurns.title` | no | no | 0, 72, 640, 72 | 28 x 28 | 1440 x 900 |
+| `settings.general.mcp` | `serverTurnLimits.mcp` | `settings.mcpCalls.title` | no | no | 0, 144, 640, 72 | 28 x 28 | 1440 x 900 |
 | `settings.security.reviewMode` | `reviewChoices.reviewMode` | `approvalRules.mode.row` | no | yes | 0, 0, 640, 279 | 28 x 28 | 1440 x 900 |
 | `settings.security.exceptions` | `reviewChoices.exceptions` | `settings.permissions.exceptions` | no | yes | 0, 291, 640, 278 | 28 x 28 | 1440 x 900 |
 | `settings.usage.windows` | `planFigures.windows` | `composer.meter.planLimits` | no | yes | 14, 12, 280, 28 | 28 x 28 | 1440 x 900 |
@@ -538,6 +541,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 - `achievementCategories`: `achievements.categories`
 - `achievementFilters`: `routineCalendar.filters`
 - `usageBreakdown`: `settings.section.usage`
+- `serverTurnLimits`: `settings.developer.bots`
 - `reviewChoices`: `approvalRules.mode.title`
 - `tableTools`: `rich.table.region`
 - `codeTools`: `markdownEditor.code`

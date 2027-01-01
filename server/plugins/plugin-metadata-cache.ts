@@ -310,8 +310,8 @@ const parsed = new Map<string, { stamp: string; manifest: PluginMetaManifest }>(
 const PARSED_MAX = 256;
 
 function parseManifest(path: string): PluginMetaManifest | null {
-  const fileStat = lstatSync(path);
-  const stamp = `${fileStat.ino}:${fileStat.size}:${fileStat.mtimeMs}`;
+  const fileStat = lstatSync(path, { bigint: true });
+  const stamp = `${fileStat.ino}:${fileStat.size}:${fileStat.mtimeNs}`;
   const memo = parsed.get(path);
   if (memo?.stamp === stamp) return memo.manifest;
   const raw = JSON.parse(readFileSync(path, "utf8")) as PluginMetaManifest;

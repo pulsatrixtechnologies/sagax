@@ -42,11 +42,16 @@ jobs:
           brew install xcodegen
           cd ios
           xcodegen generate
+      # Node and the packages serve the parity fixture server alone.
       - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+        if: contains(inputs.tests, 'CallUITests') || contains(inputs.tests, 'ParityChatUITests')
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        if: contains(inputs.tests, 'CallUITests') || contains(inputs.tests, 'ParityChatUITests')
         with:
           node-version: 24
-      - run: pnpm install --frozen-lockfile
+      - name: Install the locked packages
+        if: contains(inputs.tests, 'CallUITests') || contains(inputs.tests, 'ParityChatUITests')
+        run: pnpm install --frozen-lockfile || pnpm install --frozen-lockfile
       - name: Verify thread navigation on disposable iPhone and iPad simulators
         env:
           IOS_UI_TESTS: ${{ inputs.tests }}

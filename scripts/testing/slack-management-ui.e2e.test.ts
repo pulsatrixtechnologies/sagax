@@ -51,7 +51,8 @@ describe("Slack management in agent settings", () => {
     const row = () => evaluate("Boolean(document.querySelector('[data-bot-profile-row=slack]'))");
     let currentName = "Pepper";
     const openProfile = async () => {
-      await evaluate(`[...document.querySelectorAll('button[aria-label]')].find(button => button.getAttribute('aria-label') === ${JSON.stringify(`Actions for ${currentName}`)}).click(); true`);
+      // On a busy machine the row is drawn a moment after the page has loaded.
+      await expect.poll(() => evaluate(`(button => { button?.click(); return Boolean(button); })([...document.querySelectorAll('button[aria-label]')].find(button => button.getAttribute('aria-label') === ${JSON.stringify(`Actions for ${currentName}`)}))`), { timeout: 10_000 }).toBe(true);
       await click("Edit bot");
       await expect.poll(() => evaluate("Boolean(document.querySelector('[data-bot-profile-page]'))")).toBe(true);
     };

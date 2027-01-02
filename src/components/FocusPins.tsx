@@ -50,10 +50,18 @@ export function FocusRail() {
   const railHost = useRef<HTMLDivElement | null>(null);
   const rail = focusPlacement(useUiLayout().zones.conversationHeader, "pinRail");
   useLayoutEffect(() => {
-    const row = railHost.current?.parentElement?.closest<HTMLElement>(".app-shell-row");
-    if (!row) return;
+    const host = railHost.current;
+    const row = host?.parentElement?.closest<HTMLElement>(".app-shell-row");
+    if (!host || !row) return;
+    // Only a focused header switch hands off to the rail. A saved layout
+    // or a change in Settings must leave the current field alone.
+    const opener = document.activeElement?.closest<HTMLButtonElement>("[data-chathead-controls] button[data-pin-toggle]");
     row.setAttribute("data-focus-mode", rail);
-    return () => row.removeAttribute("data-focus-mode");
+    if (opener) host.querySelector<HTMLButtonElement>("[data-pin-toggle]")?.focus({ preventScroll: true });
+    return () => {
+      row.removeAttribute("data-focus-mode");
+      if (host.contains(document.activeElement)) opener?.focus({ preventScroll: true });
+    };
   }, [rail]);
   const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();

@@ -35,13 +35,19 @@ it.skipIf(!existsSync(resolve(dist, "index.html")))("keeps the mounted conversat
       await field.fill("Add the gloves to the list.");
       const original = await field.elementHandle();
       const width = await page.locator("[data-sidebar]").first().evaluate(el => el.clientWidth);
-      for (const reducedMotion of ["reduce", "no-preference"] as const) {
+      for (const [reducedMotion, keyboard] of [["reduce", false], ["no-preference", false], ["reduce", true], ["no-preference", true]] as const) {
         await page.emulateMedia({ reducedMotion });
-        await toggle.first().click();
+        if (keyboard) await toggle.first().press("Enter");
+        else await toggle.first().click();
         await page.locator(`[data-focus-pin="${bot.threadId}"]`).waitFor();
         expect(await field.inputValue()).toBe("Add the gloves to the list.");
-        await page.locator("[data-focus-rail] [data-pin-toggle]").click();
+        const back = page.locator("[data-focus-rail] [data-pin-toggle]");
+        if (keyboard) {
+          expect.soft(await back.evaluate(el => el === document.activeElement)).toBe(true);
+          await back.press("Enter");
+        } else await back.click();
         await page.locator("[data-focus-rail]").waitFor({ state: "detached" });
+        if (keyboard) expect.soft(await toggle.first().evaluate(el => el === document.activeElement)).toBe(true);
         expect(await original.evaluate(el => el.isConnected)).toBe(true);
         expect(await field.inputValue()).toBe("Add the gloves to the list.");
         expect(await page.locator("[data-sidebar]").first().evaluate(el => el.clientWidth)).toBe(width);

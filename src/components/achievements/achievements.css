@@ -12,6 +12,9 @@
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
+/* The layout inspired by Grok Bot: just under the header, clear of the last
+   reply, the button to the latest message and the message box. */
+[data-interface-layout="grok"] .achievement-toaster { top: calc(84px + env(safe-area-inset-top, 0px)); }
 /* Over a modal window the banner takes the backdrop above it, and waits when
    there is no room there (use-banner-place.ts, #10013). */
 .achievement-toaster[data-placed] { transition: top var(--transition-duration-ui) var(--ease-emphasized); }

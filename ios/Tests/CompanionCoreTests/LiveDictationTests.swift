@@ -42,6 +42,19 @@ private final class FakeListenSocket: DictationListenSocket, @unchecked Sendable
 
 @MainActor
 final class LiveDictationTests: XCTestCase {
+    func testDevicePartialsKeepTheirUnfilteredPrefix() {
+        var device = DeviceTranscript()
+        let parts = ["Bon,", "Bon, euh", "Bon, euh, oui", "Bon, euh, oui merci."]
+        let results = parts.enumerated().map { index, text in
+            device.update(text, locale: Locale(identifier: "fr-CA"), settings: .default, open: index < 3)
+        }
+        XCTAssertEqual(results, ["Bon,", "Bon,", "Bon oui", "Bon oui merci."])
+        for (id, text, expected) in [("fr_CA", "Hum, oui", "Oui"), ("en_CA", "Um, hello", "Hello")] {
+            var fresh = DeviceTranscript()
+            XCTAssertEqual(fresh.update(text, locale: Locale(identifier: id), settings: .default, open: false), expected)
+        }
+    }
+
     func testDeviceUsesTheSameChoiceAndLanguageAsTheStream() {
         let keep = VoiceModeSettings.decode(#"{"removeFillers":false}"#)
         XCTAssertEqual(LiveDictation.deviceWords("Um, hello", language: "en", settings: keep, open: false), "Um, hello")

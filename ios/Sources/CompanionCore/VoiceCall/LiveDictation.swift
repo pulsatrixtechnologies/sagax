@@ -76,6 +76,19 @@ public struct DictationHeard: Equatable, Sendable {
     }
 }
 
+public struct DeviceTranscript {
+    private var heard = ""
+    public init() {}
+
+    @MainActor
+    public mutating func update(_ text: String, locale: Locale?, settings: VoiceModeSettings, open: Bool) -> String {
+        // Removing fillers can also remove commas that identify a growing partial.
+        heard = Dictation.updateTranscript(heard, new: text)
+        return LiveDictation.deviceWords(heard, language: locale?.identifier(.bcp47) ?? "",
+                                         settings: settings, open: open)
+    }
+}
+
 /// One composer dictation's ears on the server.
 @MainActor
 public final class LiveDictation {

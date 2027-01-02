@@ -79,6 +79,7 @@ final class SpeechDictation: ObservableObject {
     private(set) var base = ""
 
     private var dictationSettings = VoiceModeSettings.default
+    private var device = DeviceTranscript()
     private var recognizer: SFSpeechRecognizer?
     private var audioEngine: AVAudioEngine?
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -115,6 +116,7 @@ final class SpeechDictation: ObservableObject {
         keyNotice = nil
         self.base = base.trimmingCharacters(in: .whitespacesAndNewlines)
         transcript = ""
+        device = DeviceTranscript()
         dictationSettings = .decode(UserDefaults.standard.string(forKey: VoiceModeSettings.storageKey))
         isStarting = true
         generation += 1
@@ -411,9 +413,8 @@ final class SpeechDictation: ObservableObject {
         // new draft or stopping the new capture.
         guard gen == generation, !stopping, isListening else { return }
         if let result {
-            let words = LiveDictation.deviceWords(result.bestTranscription.formattedString,
-                language: recognizer?.locale.identifier ?? "", settings: dictationSettings, open: !result.isFinal)
-            transcript = Dictation.updateTranscript(transcript, new: words)
+            transcript = device.update(result.bestTranscription.formattedString,
+                locale: recognizer?.locale, settings: dictationSettings, open: !result.isFinal)
             // Composer dictation does not wait for isFinal — the last
             // partial is what you send. If the recognizer finalizes on
             // its own (rare without endAudio), just stop listening.

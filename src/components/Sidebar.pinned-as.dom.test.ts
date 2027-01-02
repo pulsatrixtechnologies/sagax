@@ -9,6 +9,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Action, AppState, Bot } from "@/state/store";
 
+vi.mock("./VirtualRow", async (original) => {
+  const actual = await original<typeof import("./VirtualRow")>();
+  return { ...actual, VirtualRow: vi.fn(actual.VirtualRow) };
+});
+
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
   useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false } }, ready: true }),
@@ -79,6 +84,28 @@ afterEach(async () => {
   interfaceLayoutChoice.set("sagax");
   setSidebarDensity("comfortable");
   vi.unstubAllGlobals();
+});
+
+it.each(["pinned", "primary", "unread", "claude"])("skips unchanged %s rows when another bot changes", async (kind) => {
+  const { VirtualRow } = await import("./VirtualRow");
+  const { primaryBotStyle } = await import("@/lib/primary-bot-style");
+  const id = kind === "primary" ? "nimbus" : "pixel";
+  const renders = () => vi.mocked(VirtualRow).mock.calls.filter(([props]) => props.rowKey?.endsWith(`:${id}`)).length;
+  interfaceLayoutChoice.set(kind === "claude" ? "claude" : "grok");
+  primaryBotStyle.set("row");
+  try {
+    state = { ...state, bots: state.bots.map(b => b.id === id ? { ...b, tasks: b.tasks?.map(task => ({ ...task, unread: true })) } : b) };
+    await draw();
+    if (kind === "unread") await act(async () => host.querySelector<HTMLButtonElement>("[data-sidebar-unread-filter]")!.click());
+    expect(host.querySelector(`[data-sidebar-bot-row="${id}"]`)).toBeTruthy();
+    const before = renders();
+    expect(before).toBeGreaterThan(0);
+    state = { ...state, bots: state.bots.map(b => b.id === "ada" ? { ...b, name: "Ada II" } : b) };
+    await draw();
+    expect(renders() - before).toBe(0);
+  } finally {
+    await act(async () => primaryBotStyle.set("tile"));
+  }
 });
 
 describe("pinned bots by the layout's pinnedAs", () => {

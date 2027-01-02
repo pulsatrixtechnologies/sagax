@@ -147,7 +147,7 @@ export function pinnedItemMessageId(item: PinnedItem, threadId: string): string 
 // controls wrap under it on a card too narrow for both
 const HEAD_ROW = "@container/pinrow group/pinrow mb-2 flex min-w-0 flex-wrap items-center gap-2";
 // On a narrow card the title shares its line with the 20px mark and an 8px gap.
-const HEAD_TITLE = "min-w-[7rem] flex-1 break-words text-[13px] leading-5 text-ink-secondary @max-[29rem]/pinrow:group-has-[[data-approval-stepper]]/pinrow:basis-[calc(100%-28px)]";
+const HEAD_TITLE = "min-w-[6rem] group-has-[[data-report-done]]/pinrow:min-w-[7rem] flex-1 break-words text-[13px] leading-5 text-ink-secondary @max-[29rem]/pinrow:group-has-[[data-approval-stepper]]/pinrow:basis-[calc(100%-28px)]";
 
 export function PinnedWaitingCard({
   pinned,

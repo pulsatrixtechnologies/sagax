@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   AVATAR_MAX,
@@ -1184,5 +1184,131 @@ describe("floating bots: a drag follows the pointer's path", () => {
     const at = bodyX();
     invoke("floating-bots:move-by", from, { dx: -10, dy: 0 });
     expect(bodyX()).toBe(at - 10);
+  });
+});
+
+describe("floating bots: main tells the eyes where the pointer is (#11701)", () => {
+  const told = (win) => win.webContents.sent.filter(([channel]) => channel === "floating-bot:pointer").map(([, value]) => value);
+  /** A mascot whose page watches, and a pointer the test moves. */
+  const watching = () => {
+    const made = setup();
+    const at = { x: 700, y: 400 };
+    const pointer = vi.fn(() => ({ ...at }));
+    made.fake.screen.getCursorScreenPoint = pointer;
+    const { win, from } = made.open("bot_a");
+    // the middle of the character, as the page reckons it
+    const bounds = win.getBounds();
+    const middle = { x: bounds.x + bounds.width / 2, y: bounds.y + Math.round(bounds.height * 0.6) };
+    Object.assign(at, { x: middle.x - 100, y: middle.y });
+    made.emit("floating-bots:watch-pointer", from, true);
+    const first = told(win).length;
+    vi.advanceTimersByTime(1000);
+    win.webContents.sent.length = 0;
+    pointer.mockClear();
+    /** The pointer moved by `step` every 10 ms for a second. */
+    const move = (step) => {
+      for (let i = 0; i < 100; i += 1) {
+        at.x += step;
+        vi.advanceTimersByTime(10);
+      }
+    };
+    return { ...made, win, from, at, middle, pointer, move, first };
+  };
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("says where it is at once, then nothing while it stays still", () => {
+    const { win, pointer, first } = watching();
+    expect(first).toBe(1);
+    vi.advanceTimersByTime(10_000);
+    expect(told(win)).toEqual([]);
+    // one slow timer, as the page's own was
+    expect(pointer.mock.calls.length).toBeLessThanOrEqual(50);
+  });
+
+  it("follows one that moves near the mascot every 50 ms, then slows down", () => {
+    const { win, move, pointer, at } = watching();
+    move(1);
+    expect(told(win).length).toBeGreaterThanOrEqual(16);
+    expect(told(win).at(-1).cursor.x).toBeGreaterThan(at.x - 6);
+    vi.advanceTimersByTime(600);
+    pointer.mockClear();
+    vi.advanceTimersByTime(1000);
+    expect(pointer.mock.calls.length).toBeLessThanOrEqual(5);
+  });
+
+  it("does not follow one that moves far away, and says only the side it went round to", () => {
+    const { win, move, at, middle } = watching();
+    Object.assign(at, { x: middle.x - 1500, y: middle.y });
+    vi.advanceTimersByTime(600);
+    win.webContents.sent.length = 0;
+    move(-5);
+    expect(told(win)).toEqual([]);
+    Object.assign(at, { x: middle.x + 1500, y: middle.y });
+    vi.advanceTimersByTime(600);
+    expect(told(win)).toHaveLength(1);
+  });
+
+  it("says once where a far pointer stopped, so the eyes do not keep an old height inside one direction", () => {
+    const { win, at, middle } = watching();
+    Object.assign(at, { x: middle.x - 1500, y: middle.y });
+    vi.advanceTimersByTime(1000);
+    win.webContents.sent.length = 0;
+    // the same direction out of sixteen, lower on the screen: nothing while it moves there...
+    for (let i = 0; i < 50; i += 1) {
+      at.y += 5;
+      vi.advanceTimersByTime(10);
+    }
+    expect(told(win)).toEqual([]);
+    // ...one message once it rests, with the place it rests at, then nothing more
+    vi.advanceTimersByTime(1000);
+    expect(told(win)).toHaveLength(1);
+    expect(told(win)[0].cursor).toEqual({ x: middle.x - 1500, y: middle.y + 250 });
+    vi.advanceTimersByTime(10_000);
+    expect(told(win)).toHaveLength(1);
+  });
+
+  it("tells a mascot that moved, or whose display changed, where it is now", () => {
+    const { win, invoke, from, fake } = watching();
+    invoke("floating-bots:move-by", from, { dx: -30, dy: 0 });
+    vi.advanceTimersByTime(250);
+    expect(told(win)).toHaveLength(1);
+    fake.screen.fire("display-metrics-changed");
+    vi.advanceTimersByTime(250);
+    expect(told(win)).toHaveLength(2);
+  });
+
+  it("keeps no timer once nobody watches: asked to stop, hidden for point and chat, or closed", () => {
+    for (const end of ["stop", "hide", "close"]) {
+      const { win, emit, from, controller, pointer, move } = watching();
+      if (end === "stop") emit("floating-bots:watch-pointer", from, false);
+      if (end === "hide") {
+        win.hide = vi.fn();
+        controller.hide("bot_a");
+      }
+      if (end === "close") controller.closeAll();
+      pointer.mockClear();
+      move(3);
+      expect(pointer, end).not.toHaveBeenCalled();
+      expect(told(win), end).toEqual([]);
+      if (end !== "hide") continue;
+      controller.show("bot_a");
+      expect(told(win)).toHaveLength(1);
+      controller.closeAll();
+    }
+  });
+
+  it("listens only to a mascot's own window, and reads once for several", () => {
+    const { emit, fromMain, open, pointer, win } = watching();
+    emit("floating-bots:watch-pointer", fromMain, true);
+    const other = open("bot_b");
+    emit("floating-bots:watch-pointer", other.from, "yes");
+    expect(told(other.win)).toEqual([]);
+    emit("floating-bots:watch-pointer", other.from, true);
+    vi.advanceTimersByTime(600);
+    pointer.mockClear();
+    vi.advanceTimersByTime(1000);
+    expect(pointer.mock.calls.length).toBeLessThanOrEqual(5);
+    expect(told(win)).toEqual([]);
   });
 });

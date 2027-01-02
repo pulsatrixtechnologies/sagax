@@ -3150,8 +3150,10 @@ Electron restart (no HMR); launch-test them before committing.
   mascot itself is never drawn see-through. It answers the pointer on a
   circle around it (`HIT_CIRCLE`, the reference's 80 px for 56) as well as on
   what is painted past it, a two-finger scroll carries it (`scrollMove`), and
-  its eyes read the pointer every 50 ms while that moves near it, every 200 ms
-  at rest (`gaze.ts`, #11701). Captures and frame times:
+  its eyes follow the pointer every 50 ms while that moves near it: main reads
+  it (`electron/floating-bot-pointer.mjs`, one 200 ms timer at rest for every
+  mascot, none while they sleep or are hidden) and sends a still or far
+  pointer's place only once (#11701). Captures and frame times:
   `scripts/capture/mascot-hover-field.mjs`. The card
   (`MascotTray`, events `tray` and `work`): the brain builds it from the bot
   panel's list (`loadBotActivity`, running only) and the approvals its

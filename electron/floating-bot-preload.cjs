@@ -14,6 +14,13 @@ contextBridge.exposeInMainWorld("floatingBotWindow", {
   moved: () => ipcRenderer.send("floating-bots:moved"),
   moveTo: (x, y) => ipcRenderer.invoke("floating-bots:move-to", { x: finite(x), y: finite(y) }),
   geometry: () => ipcRenderer.invoke("floating-bots:geometry"),
+  // where the pointer is, told as it moves near the mascot, from watchPointer(true) to watchPointer(false)
+  watchPointer: (on) => ipcRenderer.send("floating-bots:watch-pointer", on === true),
+  onPointer: (callback) => {
+    const handler = (_event, geometry) => callback(geometry);
+    ipcRenderer.on("floating-bot:pointer", handler);
+    return () => ipcRenderer.removeListener("floating-bot:pointer", handler);
+  },
   autopilot: (on) => ipcRenderer.send("floating-bots:autopilot", on === true),
   resize: (width, height, anchor) => ipcRenderer.invoke("floating-bots:resize", {
     width: finite(width),

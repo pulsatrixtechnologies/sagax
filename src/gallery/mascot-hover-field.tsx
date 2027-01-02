@@ -4,16 +4,19 @@
  * through window.__mascot. What crosses Electron main goes through its real
  * sanitizer. Invented names and requests only.
  * ?skin=<id> the app skin, &reduced=1 the reduced motion the app would send,
- * &edge=left|right|top a screen's edge, &quiet=1 a wait the bot's pose does not tell. */
+ * &edge=left|right|top a screen's edge, &quiet=1 a wait the bot's pose does not tell,
+ * &pointer=ask a desktop app that does not tell where the pointer is (it is asked). */
 import { createRoot } from "react-dom/client";
 import { applySkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { activeLocale, t } from "../lib/i18n";
 import { FloatingBotWindow } from "../components/floating-bots/FloatingBotWindow";
 import { buildTray, type TrayApproval } from "../components/floating-bots/tray";
 import { waitingOf } from "../components/floating-bots/waiting";
-import type { FloatingCall, FloatingEvent, FloatingSnapshot, FloatingWindowBridge } from "../components/floating-bots/protocol";
+import type { FloatingCall, FloatingEvent, FloatingGeometry, FloatingSnapshot, FloatingWindowBridge } from "../components/floating-bots/protocol";
 // @ts-expect-error plain JS module of Electron main, no types
 import { sanitizeFloatingEvent, sanitizeFloatingSnapshot } from "../../electron/floating-bot-window.mjs";
+// @ts-expect-error plain JS module of Electron main, no types
+import { createPointerWatch } from "../../electron/floating-bot-pointer.mjs";
 import "../styles.css";
 import "../components/floating-bots/floating-bots.css";
 
@@ -26,7 +29,7 @@ const ASKS = fr
   ? [["Envoyer un courriel", "À ada@nimbus.example : « Le rapport est prêt. »"], ["Modifier un fichier", "budget.xlsx, feuille « Janvier »"]]
   : [["Send an email", "To ada@nimbus.example: \"The report is ready.\""], ["Edit a file", "budget.xlsx, sheet \"January\""]];
 
-interface Driver { arrive(): void; reset(): void; play(clip: string): void; pointer: { x: number; y: number } | null; asked: number; resizes: number; interactive: boolean[]; moves: number }
+interface Driver { arrive(): void; reset(): void; play(clip: string): void; pointer: { x: number; y: number } | null; asked: number; told: number; read: number; resizes: number; interactive: boolean[]; moves: number }
 declare global {
   interface Window { __mascot?: Driver }
 }
@@ -69,7 +72,7 @@ function bridge(): FloatingWindowBridge {
     push();
   };
   const driver: Driver = {
-    resizes: 0, interactive: [], moves: 0, asked: 0, pointer: null,
+    resizes: 0, interactive: [], moves: 0, asked: 0, told: 0, read: 0, pointer: null,
     play(clip) { for (const listener of moves) listener(clip); },
     arrive() {
       const [title, detail] = ASKS[arrivals % ASKS.length]!;
@@ -85,13 +88,26 @@ function bridge(): FloatingWindowBridge {
   const size = { width: innerWidth, height: innerHeight };
   const workArea = { x: 0, y: 0, width: 1920, height: 1200 };
   const body = { x: edge === "left" ? 0 : edge === "right" ? workArea.width - 120 : 900, y: edge === "top" ? 0 : 735, width: 120, height: 120 };
+  const bounds = { x: body.x - 177, y: 200, ...size };
+  // Electron main's own reading of the pointer, with the driver's pointer
+  const followers = new Set<(value: FloatingGeometry | null) => void>();
+  const watch = createPointerWatch({
+    pointer: () => { driver.read += 1; return driver.pointer; },
+    bounds: () => bounds,
+    tell: () => { driver.told += 1; for (const listener of followers) listener({ bounds, workArea, cursor: driver.pointer, body }); },
+  });
+  const tells = params.get("pointer") === "ask" ? {} : {
+    watchPointer: (on: boolean) => watch.watch(driver, on),
+    onPointer: (listener: (value: FloatingGeometry | null) => void) => { followers.add(listener); return () => followers.delete(listener); },
+  };
   return {
+    ...tells,
     onState: (listener: (value: FloatingSnapshot) => void) => { listeners.add(listener); listener(snapshot()); return () => listeners.delete(listener); },
     ready: () => undefined, send: handle, setInteractive: (on: boolean) => { driver.interactive.push(on); }, setFocusable: () => undefined, setBody: () => undefined,
     moveBy: async () => { driver.moves += 1; return null; }, moved: () => undefined, moveTo: async () => null, autopilot: () => undefined,
     resize: async () => { driver.resizes += 1; return size; }, frame: async () => null,
     onMove: (listener: (clip: string) => void) => { moves.add(listener); return () => moves.delete(listener); },
-    geometry: async () => { driver.asked += 1; return { bounds: { x: body.x - 177, y: 200, ...size }, workArea, cursor: driver.pointer, body }; },
+    geometry: async () => { driver.asked += 1; return { bounds, workArea, cursor: driver.pointer, body }; },
   } as unknown as FloatingWindowBridge;
 }
 

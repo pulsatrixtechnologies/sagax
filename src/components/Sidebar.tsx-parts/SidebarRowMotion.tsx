@@ -6,7 +6,7 @@
 //
 // A class, for getSnapshotBeforeUpdate: it reads the rows as they show (mid
 // travel included) just before React changes them, and only when the order did.
-import { Component, createRef, type ReactNode } from "react";
+import { Component, createRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { EASE, MOTION_MS, prefersReducedMotion } from "@/lib/motion";
 
@@ -30,6 +30,8 @@ export function listTravels(before: readonly string[], after: readonly string[])
   const kept = after.filter((id) => was.has(id)).length;
   return kept > 0 && is.size - kept <= MOST_AT_ONCE && was.size - kept <= MOST_AT_ONCE;
 }
+
+const sameOrder = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id, index) => id === b[index]);
 
 const place = (node: Element): Place => {
   const box = node.getBoundingClientRect();
@@ -60,6 +62,13 @@ function pictureOf(row: HTMLElement): HTMLElement {
   return copy;
 }
 
+/** A release further than this from its press is a drag, not a click. */
+const CLICK_SLOP = 5;
+const CONTROLS = "button, a[href], [role=button]";
+/** After one of these a press is no click. A Mac's Control-click is a press of
+ * the main button, then a context menu. */
+const NO_CLICK = ["pointercancel", "dragstart", "contextmenu"] as const;
+
 interface Props {
   className?: string;
   /** Every row drawn, in order. Filled by the children of the same render. */
@@ -74,11 +83,20 @@ export class SidebarRowMotion extends Component<Props> {
   private root = createRef<HTMLDivElement>();
   private ghosts = createRef<HTMLDivElement>();
   private running: Animation[] = [];
+  /** What a press was meant for, until its click or its release. `moved`: the
+   * rows were moving, or the list changed, while it was held. */
+  private pressed: { control: Element; x: number; y: number; moved: boolean } | null = null;
+
+  override componentDidMount(): void {
+    window.addEventListener("pointerup", this.onPointerUp, true);
+    window.addEventListener("pointerdown", this.forget, true);
+    for (const type of NO_CLICK) window.addEventListener(type, this.forget, true);
+  }
 
   override getSnapshotBeforeUpdate(previous: Props): Snapshot | null {
     const root = this.root.current;
     const { order, scene } = this.props;
-    if (!root || order.length === previous.order.length && order.every((id, index) => id === previous.order[index])) return null;
+    if (!root || sameOrder(order, previous.order)) return null;
     const travels = previous.scene === scene && typeof root.animate === "function" && !prefersReducedMotion() && listTravels(previous.order, order);
     if (!travels) {
       this.stop();
@@ -95,7 +113,8 @@ export class SidebarRowMotion extends Component<Props> {
     return { rows: places(root, ROW_MOTION_ATTR), sections: places(root, SECTION_MOTION_ATTR), leaving, scroller: scrollerOf(root) };
   }
 
-  override componentDidUpdate(_props: Props, _state: unknown, before: Snapshot | null): void {
+  override componentDidUpdate(previous: Props, _state: unknown, before: Snapshot | null): void {
+    if (this.pressed && !sameOrder(this.props.order, previous.order)) this.pressed.moved = true;
     const root = this.root.current;
     if (!root || !before) return;
     this.stop();
@@ -119,7 +138,11 @@ export class SidebarRowMotion extends Component<Props> {
       const was = before.rows.get(id);
       const section = shift.get(node.closest(`[${SECTION_MOTION_ATTR}]`)!) ?? 0;
       if (!was) {
-        this.play(node, [{ clipPath: `inset(0 0 ${now.height}px 0)` }, { clipPath: "inset(0 0 0px 0)" }], timing);
+        // The length animates, not the clip: Chromium keeps an element out of
+        // hit testing for as long as its own clip-path animates (#11736).
+        node.style.clipPath = "inset(0 0 var(--row-fold) 0)";
+        const unfold = this.play(node, [{ "--row-fold": `${now.height}px` }, { "--row-fold": "0px" }] as Keyframe[], timing);
+        unfold.onfinish = unfold.oncancel = () => node.style.removeProperty("clip-path");
         this.play(node, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_MS.ui, easing: EASE.standard });
         continue;
       }
@@ -138,11 +161,17 @@ export class SidebarRowMotion extends Component<Props> {
   }
 
   override componentWillUnmount(): void {
+    window.removeEventListener("pointerup", this.onPointerUp, true);
+    window.removeEventListener("pointerdown", this.forget, true);
+    for (const type of NO_CLICK) window.removeEventListener(type, this.forget, true);
+    this.forget();
     this.stop();
   }
 
-  private play(node: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions): void {
-    this.running.push(node.animate(frames, timing));
+  private play(node: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions): Animation {
+    const animation = node.animate(frames, timing);
+    this.running.push(animation);
+    return animation;
   }
 
   private stop(): void {
@@ -150,9 +179,53 @@ export class SidebarRowMotion extends Component<Props> {
     this.running = [];
   }
 
+  private forget = (): void => {
+    this.pressed = null;
+  };
+
+  /** A press is for the control the browser pressed (#11736): where rows
+   * cross, the one on top. */
+  private onPointerDownCapture = (event: ReactPointerEvent): void => {
+    const control = event.button === 0 ? (event.target as Element).closest(CONTROLS) : null;
+    const moved = this.running.some(({ playState }) => playState === "running");
+    this.pressed = control ? { control, x: event.clientX, y: event.clientY, moved } : null;
+  };
+
+  /** What the press was for, if the rows moved under it and it is still there
+   * to open. Further than the slop, it was a drag. */
+  private meant(pressed: SidebarRowMotion["pressed"], { clientX, clientY }: { clientX: number; clientY: number }): Element | null {
+    if (!pressed?.moved || !pressed.control.isConnected) return null;
+    return Math.hypot(clientX - pressed.x, clientY - pressed.y) > CLICK_SLOP ? null : pressed.control;
+  }
+
+  /** The rows went on between the press and the release, so the browser gives
+   * the click to another row, or to none: hand it to what was pressed. */
+  private onClickCapture = (event: ReactMouseEvent): void => {
+    const control = this.meant(this.pressed, event);
+    this.forget();
+    if (!control || event.detail === 0 || control.contains(event.target as Node)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    control.dispatchEvent(new MouseEvent("click", event.nativeEvent));
+  };
+
+  /** A row React moved in the document while it was held gets no click at all.
+   * A mouse's click comes with its release: a press still here just after it
+   * had none. A finger's click can come later, and onClickCapture takes it. */
+  private onPointerUp = (event: PointerEvent): void => {
+    const pressed = this.pressed;
+    if (!pressed || event.pointerType !== "mouse") return;
+    setTimeout(() => {
+      if (this.pressed !== pressed) return;
+      this.forget();
+      const { clientX, clientY, ctrlKey, metaKey, shiftKey, altKey } = event;
+      this.meant(pressed, event)?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window, detail: 1, clientX, clientY, ctrlKey, metaKey, shiftKey, altKey }));
+    });
+  };
+
   override render(): ReactNode {
     return (
-      <div ref={this.root} className={cn("relative", this.props.className)}>
+      <div ref={this.root} className={cn("relative", this.props.className)} onPointerDownCapture={this.onPointerDownCapture} onClickCapture={this.onClickCapture}>
         {this.props.children}
         {/* the rows on their way out: pictures only, never React's own nodes */}
         <div ref={this.ghosts} inert aria-hidden="true" data-row-motion-leaving="" className="pointer-events-none absolute inset-0 empty:hidden" />

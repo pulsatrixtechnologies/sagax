@@ -7,6 +7,7 @@ import {
   shortcutGroupsFor,
   shouldOpenKeyboardShortcuts,
   shortcutKeysForPlatform,
+  titleWithKeys,
 } from "./keyboard-shortcuts";
 
 describe("keyboard-shortcuts", () => {
@@ -320,5 +321,22 @@ describe("focusComposer", () => {
     expect(input.setSelectionRange).toHaveBeenCalledWith(5, 5);
     vi.stubGlobal("document", { querySelector: () => null });
     expect(focusComposer()).toBe(false);
+  });
+});
+
+describe("a title that ends with its chord", () => {
+  it.each([
+    ["Search (⌘K)", "Search", ["⌘", "K"]],
+    ["Search (Ctrl+K)", "Search", ["Ctrl", "K"]],
+    ["Screen (⌘ ⇧ B)", "Screen", ["⌘", "⇧", "B"]],
+    ["Close settings (Esc)", "Close settings", ["Esc"]],
+    ["Zoom in (⌘+)", null, null],
+    ["Report (PDF)", null, null],
+    ["Inbox (3)", null, null],
+    ["Draft (copy)", null, null],
+    ["(⌘K)", null, null],
+    ["New", null, null],
+  ])("%s", (title, words, keys) => {
+    expect(titleWithKeys(title)).toEqual(words ? { words, keys } : null);
   });
 });

@@ -257,3 +257,21 @@ export function shortcutForAriaKeys(value: string | null, isMac: boolean = isMac
   const item = SHORTCUT_GROUPS.flatMap((group) => group.items).find((entry) => ariaKeys(shortcutKeysForPlatform(entry, isMac)) === value);
   return item ? shortcutKeysForPlatform(item, isMac).join(" ") : null;
 }
+
+const KEY = /⌘|⇧|⌥|⌃|Ctrl|Shift|Alt|Meta|Esc|Enter|Return|Tab|Space|F\d{1,2}|[↑↓←→]|[A-Z0-9/,.;'[\]\\=-]/y;
+const MODIFIER = /^(⌘|⇧|⌥|⌃|Ctrl|Shift|Alt|Meta)$/;
+
+/** A title that ends with its chord in parentheses, "Search (⌘K)", as its
+ * words and its keys; null when the parentheses hold anything else. */
+export function titleWithKeys(title: string): { words: string; keys: string[] } | null {
+  const [, words, chord] = /^(.*\S)\s*\(([^()]+)\)$/s.exec(title.trim()) ?? [];
+  if (!words || !chord) return null;
+  const keys: string[] = [];
+  const rest = chord.replace(/\s+/g, "").replace(/(?<=.)\+(?=.)/g, "");
+  for (KEY.lastIndex = 0; KEY.lastIndex < rest.length;) {
+    const key = KEY.exec(rest)?.[0];
+    if (!key) return null;
+    keys.push(key);
+  }
+  return keys.length === 1 ? (keys[0] === "Esc" ? { words, keys } : null) : keys.slice(0, -1).every((key) => MODIFIER.test(key)) ? { words, keys } : null;
+}

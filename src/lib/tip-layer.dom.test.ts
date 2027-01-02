@@ -4,6 +4,7 @@
 // an accessibility tree is scripts/testing/tip-layer-ui.e2e.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { interfaceLayoutChoice } from "./interface-layout";
 import { holdTitle } from "./tip-title";
 import { installTipLayer, TIP_DELAY_MS, TIP_WARM_MS } from "./tip-layer";
 
@@ -233,4 +234,26 @@ it("still recognizes a title assembled from visible words and alternative text",
   } finally {
     row.remove();
   }
+});
+
+describe("the chord in the tooltip", () => {
+  const caps = () => [...document.querySelectorAll("[data-app-tip] > kbd > kbd")].map((key) => key.textContent);
+  afterEach(() => interfaceLayoutChoice.set("sagax"));
+
+  it("is drawn as key caps in the layout that asks for them, and stays in the words elsewhere", async () => {
+    $("one").title = "Search (⌘K)";
+    over($("one"));
+    await wait(TIP_DELAY_MS);
+    expect([shown(), caps()]).toEqual(["Search (⌘K)", []]);
+    over($("else"));
+    await fade();
+    interfaceLayoutChoice.set("grok");
+    over($("one"));
+    await wait(TIP_DELAY_MS);
+    expect([shown(), caps()]).toEqual(["Search", ["⌘", "K"]]);
+    // a control without a chord shows none of the last one's
+    over($("two"));
+    await wait(TIP_DELAY_MS);
+    expect([shown(), caps()]).toEqual(["Record a note", []]);
+  });
 });

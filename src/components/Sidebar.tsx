@@ -72,7 +72,7 @@ import { SidebarBotRowAvatar } from "./Sidebar.tsx-parts/SidebarBotRowAvatar";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { openCommandPalette } from "@/lib/command-palette-open";
 import { APP_NAME } from "@/lib/app-links";
-import { isMacPlatform, SHORTCUT_GROUPS, shortcutKeysForPlatform } from "@/lib/keyboard-shortcuts";
+import { ariaKeyShortcuts, isMacPlatform, SHORTCUT_GROUPS, shortcutKeysForPlatform } from "@/lib/keyboard-shortcuts";
 import { RenameTitle } from "./RenameTitle";
 import { SIDEBAR_RAIL_WIDTH, type SidebarDensity } from "@/lib/sidebar-preferences";
 import { botListItemPointerIntent } from "@/lib/sidebar-selection";
@@ -868,6 +868,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
       onClick={() => onCompose?.()}
       aria-expanded={composeOpen}
       aria-label={t("sidebar.new")}
+      aria-keyshortcuts={ariaKeyShortcuts("new-bot")}
       title={t("sidebar.new")}
       data-sidebar-new
       className={SIDEBAR_HEAD_BUTTON}
@@ -881,6 +882,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
       onClick={() => onCompose?.()}
       aria-expanded={composeOpen}
       aria-label={t("sidebar.new")}
+      aria-keyshortcuts={ariaKeyShortcuts("new-bot")}
       title={t("sidebar.new")}
       data-sidebar-new
       data-sidebar-rail-bare=""

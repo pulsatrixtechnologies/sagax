@@ -33,4 +33,26 @@
   color: var(--color-popover-ink-secondary);
 }
 .app-tip > kbd[hidden] { display: none; }
+/* The larger tooltip, its chord as key caps (the layouts whose `tips` is `caps`). */
+.app-tip[data-caps] {
+  align-items: center;
+  padding: 5.5px 10px;
+  font-size: 13px;
+}
+.app-tip[data-caps] > kbd:not([hidden]) {
+  display: flex;
+  gap: 4px;
+}
+.app-tip > kbd > kbd {
+  box-sizing: border-box;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
 @media print { .app-tip { display: none !important; } }

@@ -227,6 +227,7 @@ export function useSettingsModal() {
 
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const fromSidebar = previousFocus?.closest("[data-focus-sidebar]");
     const dialog = dialogRef.current;
     const search = dialog?.querySelector<HTMLInputElement>("[data-settings-search]");
     if (search?.checkVisibility()) search.focus();
@@ -273,7 +274,10 @@ export function useSettingsModal() {
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      previousFocus?.focus();
+      // The sidebar can become a closed drawer while Settings is open.
+      const drawer = fromSidebar && document.querySelector<HTMLButtonElement>('[data-drawer-button][aria-expanded="false"]');
+      if (drawer?.checkVisibility()) drawer.focus();
+      else previousFocus?.focus();
     };
   }, [dispatch]);
 

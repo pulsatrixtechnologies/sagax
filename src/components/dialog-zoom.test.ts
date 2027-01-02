@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 it.each([
   "ViewerDialog.tsx", "SettingsModal.tsx", "SettingsPrimitives.tsx", "bot-profile/BotPageModal.tsx",
   "KeyboardShortcutsModal.tsx", "NewBotDialog.tsx", "TeamSettingsDialog.tsx", "AgentImport.tsx",
-  "BotZipImport.tsx", "category-modal.ts", "PageShare.tsx", "RoutineCalendarPage.tsx",
+  "DotsProfileCard.tsx", "BotZipImport.tsx", "category-modal.ts", "PageShare.tsx", "RoutineCalendarPage.tsx",
 ])("%s accounts for page zoom when sizing dialogs", (component) => {
   const source = readFileSync(new URL(`./${component}`, import.meta.url), "utf8");
   const dialog = component === "SettingsPrimitives.tsx" ? source.slice(source.indexOf("export const SETTINGS_WINDOW =")) : source;

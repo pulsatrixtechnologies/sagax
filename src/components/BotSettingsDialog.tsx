@@ -319,7 +319,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
         className={cn("app-docked-panel relative flex h-full min-w-0 shrink-0 flex-col border-l-[0.5px] border-pane-edge bg-[var(--bot-panel-bg)] outline-none", "max-lg:absolute max-lg:inset-0 max-lg:z-40 max-lg:w-auto!", reading && SIDE_READING_WIDTH_CLASS)}
         {...(reading ? { "data-side-reading": "" } : {})}
       >
-        <DockedPanelResizeHandle label="Resize settings" panel={dockedPanel} />
+        <DockedPanelResizeHandle label={t("computer.resizeAria")} panel={dockedPanel} />
         {(macInset || browser) && <div className={cn("content-topbar-strip", showCompact && "relative z-10 bg-[var(--bot-panel-bg)]")} />}
         {/* Sticky controls over the colour banner (M-20261130-140): gear
             (M-20261119-082) and close sit at the top right (#5985). Share

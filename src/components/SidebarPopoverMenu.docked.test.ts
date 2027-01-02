@@ -42,6 +42,19 @@ const row = (key: string) => host.querySelector<HTMLButtonElement>(`[data-menu-k
 const nameButton = () => host.querySelector<HTMLButtonElement>("button:not([role='menuitem'])")!;
 
 describe("a docked popover menu", () => {
+  it.each([true, false])("returns to the account button on Escape from a row (docked %s)", (docked) => {
+    if (!docked) {
+      flushSync(() => root.render(createElement(SidebarPopoverMenu, {
+        key: "popup", items, ariaLabel: "Account", renderTrigger: () => "Owner",
+      })));
+      flushSync(() => nameButton().click());
+    }
+    row("settings").focus();
+    flushSync(() => row("settings").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    expect(nameButton().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement === nameButton()).toBe(true);
+  });
+
   it("is open with no click, above the name, in the page's flow", () => {
     expect(menu()).not.toBeNull();
     expect(menu()!.className).not.toContain("absolute");

@@ -6,7 +6,7 @@
 // A layout whose two search chords are split (interface-layout.ts `search`,
 // #8696): ⌘⇧F opens it on the bots alone, and ⌘K's Messages end with a row
 // that goes on into older messages, page after page, as far as they go.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
@@ -36,6 +36,7 @@ import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useProjectsOn } from "@/lib/project-view";
+import { COMPOSER_INPUT_SELECTOR, focusComposerAutomatically } from "@/lib/composer-focus";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { isPaletteToggle } from "@/lib/layout-chords";
@@ -234,6 +235,29 @@ function rowDate(action: PaletteAction, artifacts: ReturnType<typeof useAllArtif
   return action.kind === "routines" ? action.at : undefined;
 }
 
+function usePaletteFocus(open: boolean) {
+  const searchOrigin = useRef<HTMLElement | null>(null);
+  const toConversation = useRef(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) return;
+    const active = document.activeElement;
+    if (toConversation.current) {
+      // Choosing the conversation already on screen opens nothing that takes focus.
+      const input = document.querySelector<HTMLTextAreaElement>(COMPOSER_INPUT_SELECTOR);
+      if (input && (active === document.body || active === searchOrigin.current)) focusComposerAutomatically(input, false);
+    } else if (active === document.body) searchOrigin.current?.focus();
+    searchOrigin.current = null;
+    toConversation.current = false;
+  }, [open]);
+  // The field takes focus before the modal effect runs. Keep the original
+  // control across scope changes, including a second shortcut in the palette.
+  const rememberOrigin = useCallback(() => {
+    if (!dialogRef.current && document.activeElement instanceof HTMLElement) searchOrigin.current = document.activeElement;
+  }, []);
+  return { dialogRef, rememberOrigin, toConversation };
+}
+
 export function CommandPalette({
   onOpenChange,
   onNewConversation,
@@ -267,8 +291,7 @@ export function CommandPalette({
   const [recents, setRecents] = useState<string[]>([]);
   const [cursor, setCursor] = useState(0);
   const selectedRef = useRef<HTMLButtonElement>(null);
-  const searchOrigin = useRef<HTMLElement | null>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const { dialogRef, rememberOrigin, toConversation } = usePaletteFocus(open);
   // the split search keeps Tab inside and hears Escape from anywhere in it;
   // the other layouts hand the hook nothing and keep their keyboard
   useModalDialog(open && layout.search !== "one" ? dialogRef : NO_DIALOG, () => setOpen(false));
@@ -279,6 +302,7 @@ export function CommandPalette({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isPaletteToggle(e)) {
+        rememberOrigin();
         e.preventDefault();
         // from a narrowed search, ⌘K shows everything instead of closing
         const narrowed = scopeNow.current !== "all";
@@ -289,7 +313,7 @@ export function CommandPalette({
     // the sidebar's search field asks for the palette without a chord;
     // ⌘⇧F asks for the bots alone where the layout splits the two chords
     const onRequest = (event: Event) => {
-      searchOrigin.current = document.activeElement?.closest<HTMLElement>('[data-places-list] [data-sidebar-place="search"]') ?? null;
+      rememberOrigin();
       setScope(requestedScope(event));
       setOpen(true);
     };
@@ -299,7 +323,7 @@ export function CommandPalette({
       window.removeEventListener("keydown", onKey);
       window.removeEventListener(OPEN_PALETTE_EVENT, onRequest);
     };
-  }, []);
+  }, [rememberOrigin]);
 
   // fresh palette every open; stale queries from last time would flash
   useEffect(() => {
@@ -318,10 +342,6 @@ export function CommandPalette({
   }, [open, scope]);
 
   useEffect(() => {
-    if (!open && searchOrigin.current) {
-      if (document.activeElement === document.body) searchOrigin.current.focus();
-      searchOrigin.current = null;
-    }
     onOpenChange?.(open);
   }, [onOpenChange, open]);
 
@@ -474,6 +494,7 @@ export function CommandPalette({
       return;
     }
     if (!/^(file|routine|thread|page|project):/.test(item.id)) setRecents(rememberPaletteRecent(item.id));
+    toConversation.current = ["message", "bot", "room", "conversation"].includes(item.action.kind);
     setOpen(false);
     void run(item.action);
   };

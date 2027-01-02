@@ -397,6 +397,44 @@ describe("keyboard focus stays in the search (grok layout, #10096)", () => {
     await type("hello");
   };
 
+  it("goes to the message box, not back to the search button, after choosing the conversation on screen", async () => {
+    await mount("grok");
+    const trigger = document.createElement("button");
+    const editor = document.createElement("div");
+    editor.dataset.tour = "composer";
+    editor.innerHTML = "<textarea></textarea>";
+    host.before(trigger, editor);
+    try {
+      trigger.focus();
+      await act(async () => openCommandPalette());
+      await settle();
+      const row = [...host.querySelectorAll<HTMLElement>("button")].find((button) => button.querySelector('[data-bot-avatar="bot-scout"]'));
+      await act(async () => row!.click());
+      await settle();
+      expect(dialog()).toBeNull();
+      expect(document.activeElement === editor.firstElementChild).toBe(true);
+    } finally { trigger.remove(); editor.remove(); }
+  });
+
+  it.each(["sidebar", "shortcut"])("returns to the %s origin after Escape from a filter", async (source) => {
+    await mount("grok");
+    const trigger = document.createElement(source === "sidebar" ? "button" : "textarea");
+    if (source === "sidebar") trigger.dataset.sidebarSearch = "";
+    host.before(trigger);
+    try {
+      trigger.focus();
+      await act(async () => {
+        if (source === "sidebar") openCommandPalette();
+        else trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "k", code: "KeyK", ctrlKey: true, bubbles: true }));
+      });
+      await settle();
+      await act(async () => { host.querySelector<HTMLElement>("[data-search-filter]")!.focus(); });
+      await press("Escape");
+      expect(dialog()).toBeNull();
+      expect(document.activeElement === trigger).toBe(true);
+    } finally { trigger.remove(); }
+  });
+
   it("wraps Tab and Shift+Tab inside the dialog", async () => {
     await open();
     expect(document.activeElement).toBe(field());

@@ -172,14 +172,14 @@ export function useModelPickerEffects(opts: {
       if (pressInsideModelMenu(target, [menuRef.current, triggerRef.current, anchorRef.current])) return;
       setMenu(false);
     };
-    const resize = () => setMenu(false);
+    const resize = () => closeMenu(Boolean(document.activeElement?.closest("[data-model-menu]")));
     document.addEventListener("mousedown", outside);
     window.addEventListener("resize", resize);
     return () => {
       document.removeEventListener("mousedown", outside);
       window.removeEventListener("resize", resize);
     };
-  }, [menu, menuRef, triggerRef, anchorRef, setMenu]);
+  }, [menu, menuRef, triggerRef, anchorRef, setMenu, closeMenu]);
 
   // the desktop mascot's model chip: the app comes forward and this chip's menu opens
   const toggleRef = useRef(toggleMenu);

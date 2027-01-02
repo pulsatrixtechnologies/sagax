@@ -311,7 +311,9 @@ export function ModelPicker({
     : "";
 
   const closeAll = () => {
-    closeMenu();
+    // The model list can be a portalled level beside the menu. Return to
+    // the trigger only if the closing picker still owns keyboard focus.
+    closeMenu(Boolean(globalThis.document?.activeElement?.closest("[data-model-menu]")));
     menuDone();
   };
 

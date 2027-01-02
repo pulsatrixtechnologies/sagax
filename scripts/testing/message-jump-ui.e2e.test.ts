@@ -16,9 +16,21 @@ suite("a jump lands on its message (#11475)", () => {
   let gallery: Awaited<ReturnType<typeof startGallery>> | undefined;
   let browser: Browser | undefined;
 
+  let layoutsUrl: string;
+
   beforeAll(async () => {
     gallery = await startGallery();
     browser = await chromium.launch({ headless: true, executablePath });
+    // startGallery probes a different entry. Compile this graph before timing
+    // the first reader, in a separate context with no shared page state.
+    layoutsUrl = gallery.base.replace("record-window.html", "interface-layouts.html");
+    const warm = await browser.newPage();
+    try {
+      await warm.goto(layoutsUrl, { timeout: 120_000 });
+      await warm.locator("[data-transcript-viewport]").first().waitFor({ state: "attached" });
+    } finally {
+      await warm.close();
+    }
   }, 240_000);
 
   afterAll(async () => {
@@ -30,7 +42,7 @@ suite("a jump lands on its message (#11475)", () => {
     const page = await browser!.newPage({ viewport: { width, height: 900 }, reducedMotion: motion });
     page.setDefaultTimeout(15_000);
     const query = new URLSearchParams({ layout, lang: "en", page: "closed", thread: "long", ...scene });
-    const url = `${gallery!.base.replace("record-window.html", "interface-layouts.html")}?${query}`;
+    const url = `${layoutsUrl}?${query}`;
     const last = scene.pin === "far" || scene.pin === "outside" ? "a159" : "a11";
     const ready = page.locator(`[data-mid="${last}"] [data-chat-bubble]`);
     await page.goto(url);

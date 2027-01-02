@@ -7,17 +7,22 @@ import { completionPatch } from "../../src/lib/onboarding.ts";
 import { fixtureApi } from "./preview-fixture.ts";
 
 const dist = resolve(process.env.SAGAX_FOCUS_DIST || "dist");
+
+async function preparePins(origin: string, language: "en" | "fr") {
+  const api = fixtureApi(origin, { headers: { origin } });
+  const terms = await api("GET", "/api/me/terms");
+  if (terms.current) await api("POST", "/api/me/terms", { version: terms.current });
+  await api("PUT", "/api/config", { language, ...completionPatch() });
+  return api;
+}
+
 it.skipIf(!existsSync(resolve(dist, "index.html")))("keeps the mounted conversation and draft across pin focus on an isolated server", async () => {
   const server = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, [], undefined, dist);
   try {
     const origin = server.info.url;
-    const request = async (method: string, path: string, body: object) => {
-      const response = await fetch(origin + path, { method, headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body) });
-      expect(response.ok, path).toBe(true);
-      return response.json();
-    };
-    const { bot } = await request("POST", "/api/bots", { name: "Atlas" }) as { bot: { id: string; threadId: string } };
-    await request("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { pinned: true });
+    const api = await preparePins(origin, "en");
+    const { bot } = await api("POST", "/api/bots", { name: "Atlas" }) as { bot: { id: string; threadId: string } };
+    await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { pinned: true });
     const browser = await chromium.launch({ channel: "chrome", headless: true });
     try {
       const page = await browser.newPage({ locale: "en-US", viewport: { width: 1440, height: 900 } });
@@ -26,11 +31,6 @@ it.skipIf(!existsSync(resolve(dist, "index.html")))("keeps the mounted conversat
       await page.locator("[data-sidebar]").first().waitFor();
       page.setDefaultTimeout(15_000);
       await toggle.first().waitFor();
-      const skip = page.getByText("Skip tour", { exact: true }).first();
-      await skip.click({ timeout: 3000 }).catch(() => undefined);
-      const terms = page.getByText("I agree", { exact: true }).first();
-      await terms.click({ timeout: 3000 }).catch(() => undefined);
-      await page.keyboard.press("Escape");
       const field = page.locator("[data-composer-dock] textarea:visible").first();
       await field.fill("Add the gloves to the list.");
       const original = await field.elementHandle();
@@ -63,10 +63,7 @@ it.skipIf(!existsSync(resolve(dist, "index.html")))("restores search focus and l
     const browser = await chromium.launch({ channel: "chrome", headless: true });
     try {
       const page = await browser.newPage({ locale: "fr-CA", viewport: { width: 1440, height: 844 }, reducedMotion: "reduce" });
-      const api = fixtureApi(origin, { headers: { origin } });
-      const terms = await api("GET", "/api/me/terms");
-      if (terms.current) await api("POST", "/api/me/terms", { version: terms.current });
-      await api("PUT", "/api/config", { language: "fr", ...completionPatch() });
+      const api = await preparePins(origin, "fr");
       const { bot } = await api("POST", "/api/bots", { name: "Nimbus" });
       await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { pinned: true });
       await page.goto(origin);

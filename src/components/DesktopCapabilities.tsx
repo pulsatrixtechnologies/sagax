@@ -3,6 +3,7 @@ import { cacheDesktopCapabilities, initialDesktopCapabilities, loadDesktopCapabi
 import { PanelLeft } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import { ariaKeyShortcuts } from "@/lib/keyboard-shortcuts";
 import { toggleSidebarCollapsed, useSidebarDensity, useSidebarViewport } from "@/lib/sidebar-preferences";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { sidebarHeadOrder } from "@/lib/ui-layout/sidebar-order";
@@ -72,7 +73,7 @@ function MacSidebarButton() {
   return (
     <div className="window-no-drag absolute left-20 top-[9px] z-30 flex items-center pr-2" style={{ marginLeft: offset }}>
       <UiMovable zoneId="sidebar" id="collapse" label={t("ui.customize.item.collapse")} list={order}>
-        <button type="button" data-mac-sidebar="" aria-expanded={expanded} aria-label={label} title={label}
+        <button type="button" data-mac-sidebar="" aria-expanded={expanded} aria-keyshortcuts={ariaKeyShortcuts("toggle-sidebar")} aria-label={label} title={label}
           className="flex size-7 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink focus-visible:-outline-offset-2!"
           onClick={() => toggleSidebarCollapsed()}>
           <PanelLeft size={18} strokeWidth={1.75} aria-hidden="true" />

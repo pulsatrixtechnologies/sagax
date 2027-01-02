@@ -39,8 +39,8 @@ export function createSendTurn(deps: SendTurnDeps) {
         const state: AcpTurn["state"] = { settled: false, promptSent: false, text: "", producedItem: false, repliedText: false, startupActivity: false, stopped: false, usagePeak: null, usageLast: null, usageCompacted: false };
         let acknowledge = () => {};
         let rejectStartup = (_error: TurnNotStartedError) => {};
-        const started = { turnId, ...(reused ? { reused: true } : {}) };
-        const startupAck = turn.startupRecovery ? new Promise<{ turnId: string; reused?: boolean }>((resolve, reject) => {
+        const started = { turnId, ...(reused ? { reused: true } : {}), promptUnsent: () => !state.promptSent };
+        const startupAck = turn.startupRecovery ? new Promise<typeof started>((resolve, reject) => {
           acknowledge = () => resolve(started);
           rejectStartup = reject;
         }) : null;

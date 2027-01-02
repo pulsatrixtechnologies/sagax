@@ -14,7 +14,8 @@ interface Turn {
   claimId: string;
   instanceId: string;
   turnId?: string;
-  /** sendTurn was called: the session may hold the words */
+  /** handed to the driver: the session may hold the words, unless the driver
+   * says at the end that the prompt never went out (#11653) */
   dispatched: boolean;
   acted: boolean;
   stopped: boolean;
@@ -86,9 +87,10 @@ export class UnreadWords {
     if (turn) turn.cut = true;
   }
 
-  /** The turn ended before dispatch completed. */
-  abandon(threadId: string, claimId: string): void {
-    if (this.turns.get(threadId)?.claimId === claimId) this.end(threadId);
+  /** The turn ended before dispatch completed. `unsent`: its prompt never
+   * went to the engine. */
+  abandon(threadId: string, claimId: string, unsent = false): void {
+    if (this.turns.get(threadId)?.claimId === claimId) this.end(threadId, unsent);
   }
 
   forget(threadId: string): void {
@@ -113,20 +115,21 @@ export class UnreadWords {
     if (!turn?.dispatched || event.providerInstanceId !== turn.instanceId) return;
     if (turn.turnId && event.turnId && event.turnId !== turn.turnId) return;
     if (acted) turn.acted = true;
-    if (event.type === "turn.completed") this.end(event.threadId);
+    if (event.type === "turn.completed") this.end(event.threadId, event.promptUnsent === true);
   }
 
-  private end(threadId: string): void {
+  private end(threadId: string, unsent: boolean): void {
     const turn = this.turns.get(threadId);
     if (!turn) return;
     this.turns.delete(threadId);
     const unread = new Map(this.unread.get(threadId));
-    // A dispatched turn that failed by itself is not offered again: the person
-    // saw the error, and the resumed session owns what it was sent (#11646).
-    const settled = turn.acted || turn.stopped || (turn.dispatched && !turn.cut);
+    const sent = turn.dispatched && !unsent;
+    // A sent turn that failed by itself is not offered again: the person saw
+    // the error, and the resumed session owns what it was sent (#11646).
+    const settled = turn.acted || turn.stopped || (sent && !turn.cut);
     for (const id of turn.carried) {
       if (settled) unread.delete(id);
-      else unread.set(id, turn.dispatched || unread.get(id) === true);
+      else unread.set(id, sent || unread.get(id) === true);
     }
     if (unread.size > 0) this.unread.set(threadId, unread);
     else this.unread.delete(threadId);

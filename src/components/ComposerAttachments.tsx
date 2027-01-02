@@ -195,7 +195,7 @@ export function ComposerAttachments({
       )}
 
       {items.length > 0 && (
-        <div className="mb-2 flex flex-wrap gap-2">
+        <div data-composer-attachments="" className="mb-2 flex flex-wrap gap-2">
           {items.map((a) =>
             a.kind === "citation" ? (
               <CitationBadge

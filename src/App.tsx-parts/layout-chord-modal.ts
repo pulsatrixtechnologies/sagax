@@ -7,3 +7,6 @@ export const MODAL = "dialog[open], [role=dialog], [role=alertdialog], [aria-mod
 export const SIDE_PANEL = [".app-docked-panel", "[data-dots-profile-card]"]
   .flatMap((panel) => [panel, `${panel} [data-panel-page]`, `${panel} [data-bot-task-detail]`])
   .join(", ");
+
+/** A window over the conversation; the bot panel and the profile card stand beside it. */
+export const windowOver = () => Array.from(document.querySelectorAll(MODAL)).some((element) => !element.matches(SIDE_PANEL));

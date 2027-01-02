@@ -8,6 +8,7 @@
 // The list beside it is the sidebar's own (Sidebar, DotsList.tsx).
 import { Ellipsis, House, PanelLeft } from "lucide-react";
 import { t } from "@/lib/i18n";
+import { ariaKeyShortcuts } from "@/lib/keyboard-shortcuts";
 import { openPlace, type Place, type PlaceView } from "@/lib/places";
 import { toggleSidebarCollapsed, useSidebarViewport } from "@/lib/sidebar-preferences";
 import { ownProfileShown } from "@/state/store/reduce-profile";
@@ -67,7 +68,7 @@ export function IconRail({ onCompose, listShown }: { onCompose: () => void; list
         </span>
         {viewport === "wide" && !sidebarInStrip && (
           <span className="window-no-drag">
-            <FootRoundButton bare data-icon-rail-toggle="" aria-expanded={listShown} aria-label={t(listShown ? "sidebar.collapse" : "sidebar.expand")} title={t(listShown ? "sidebar.collapse" : "sidebar.expand")} onClick={() => toggleSidebarCollapsed()}>
+            <FootRoundButton bare data-icon-rail-toggle="" aria-expanded={listShown} aria-keyshortcuts={ariaKeyShortcuts("toggle-sidebar")} aria-label={t(listShown ? "sidebar.collapse" : "sidebar.expand")} title={t(listShown ? "sidebar.collapse" : "sidebar.expand")} onClick={() => toggleSidebarCollapsed()}>
               <PanelLeft size={18} strokeWidth={1.75} aria-hidden="true" />
             </FootRoundButton>
           </span>

@@ -710,6 +710,8 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
   const anchor: AnchorProps = {
     ref: (node) => { anchorRef.current = node; },
     "aria-describedby": open && !pinned && !actionFocused ? id : undefined,
+    // the app's tooltip (src/lib/tip-layer.ts) leaves this control to its card
+    "data-own-card": byClick || disabled ? undefined : "",
     ...(pinnable ? { "aria-haspopup": "dialog" as const, "aria-expanded": pinned } : {}),
     onPointerEnter: (event) => {
       if (event.pointerType === "touch") return;
@@ -890,6 +892,7 @@ export function HoverCard({ card, kind, children, onIntent, pinnable = false, la
 export type AnchorProps = {
   ref: (node: HTMLElement | null) => void;
   "aria-describedby"?: string;
+  "data-own-card"?: "";
   "aria-haspopup"?: "dialog";
   "aria-expanded"?: boolean;
   onPointerEnter: (event: React.PointerEvent<HTMLElement>) => void;

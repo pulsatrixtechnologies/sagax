@@ -40,7 +40,7 @@ import { isHexColor } from "@/lib/mascot";
 import { cn } from "@/lib/cn";
 import { DEFAULT_ENGINE_LOOK, isBodyShape, type BodyShape, type EngineLook, type MascotShape, type ShapeSkin } from "../../shared/mascot-look";
 import type { MascotAvatarDef } from "../../shared/mascot-look";
-import { engineFrame, isMarkSlice, lookDefinition, moodFrame, paintShapes, pathsMarkup, roundMatrix, runtimeStill, shapesMarkup, stateStill, stillUrl, writeMarkup, type BakedStill, type EnginePose, type ShapeMood, type StillFrame, type StillPath } from "./shape-avatar";
+import { engineFrame, engineState, isMarkSlice, lookDefinition, moodFrame, paintShapes, pathsMarkup, roundMatrix, runtimeStill, shapesMarkup, stateStill, stillUrl, writeMarkup, type BakedStill, type EnginePose, type ShapeMood, type StillFrame, type StillPath } from "./shape-avatar";
 import { shapeLook } from "./shape-look";
 import { ShapeCanvas, ShapeMaterialStill, useShapeMaterial } from "./shape-material";
 import { ShapeStageContext } from "./shape-stage";
@@ -468,7 +468,7 @@ function useLiveShape(host: React.RefObject<HTMLSpanElement | null>, refs: DrawR
         // at work the pose is the app's own over the engine's idle (engineFrame): the engine eases between idle and happy only
         const { pose } = input;
         const { view, reduced } = input;
-        const step = animator.step({ now: now * 1000, state: pose.state, mood: pose.mood, target, hold: input.holdGaze, reducedMotion: reduced });
+        const step = animator.step({ now: now * 1000, state: engineState(pose.state), mood: pose.mood, target, hold: input.holdGaze, reducedMotion: reduced });
         // the move's body (the egg, the hexagon, the triangle) once it has turned more than half way
         const into = playing && input.move ? MOVE_BODY[input.move.clip] : undefined;
         const morphStill = into && playing && playing.morphed >= 0.5 ? morphStills.get(into) : undefined;
@@ -479,7 +479,7 @@ function useLiveShape(host: React.RefObject<HTMLSpanElement | null>, refs: DrawR
           // at rest, the app's own pose (engineFrame); in a state, the engine's own frame for it, its age counted by the animator
           const flat = pose.motion
             ? engineFrame(input.definition, pose.motion, { motionBlend: step.motionBlend, time, gaze: step.gaze, reducedMotion: reduced, depth: input.depth, view })
-            : liveStateFrame(input.definition, { state: pose.state, mood: pose.mood, stateAge: step.stateAge, motionBlend: step.motionBlend, time, gaze: step.gaze, reducedMotion: reduced, color: input.color, ...(input.depth === undefined ? {} : { depth: input.depth }), ...(view ? { view } : {}) });
+            : liveStateFrame(input.definition, { state: engineState(pose.state), mood: pose.mood, stateAge: step.stateAge, motionBlend: step.motionBlend, time, gaze: step.gaze, reducedMotion: reduced, color: input.color, ...(input.depth === undefined ? {} : { depth: input.depth }), ...(view ? { view } : {}) });
           frame = { paths: flat.paths.map((path): StillPath => [path.id, path.d, path.evenOdd, path.box.w * path.box.h]), root: flat.root, shapes: flat.shapes };
         }
         if (playing && moves) frame = withEyes(frame, moveEyeOpen(playing, moves.rest));
@@ -557,7 +557,7 @@ function preloadMoveBody(clip: ShapeMove) {
 function turnedFrame(definition: AvatarDefinition, pose: EnginePose, depth: number | undefined, view: { yaw: number; pitch: number }): StillFrame {
   const flat = pose.motion
     ? engineFrame(definition, pose.motion, { reducedMotion: true, depth, view })
-    : avatarFrame(definition, { state: pose.state, mood: pose.mood, reducedMotion: true, view, ...(depth === undefined ? {} : { depth }) });
+    : avatarFrame(definition, { state: engineState(pose.state), mood: pose.mood, reducedMotion: true, view, ...(depth === undefined ? {} : { depth }) });
   return { paths: flat.paths.map((path): StillPath => [path.id, path.d, path.evenOdd, path.box.w * path.box.h]), root: flat.root, shapes: flat.shapes.filter((shape) => shape.kind !== "ribbon") };
 }
 

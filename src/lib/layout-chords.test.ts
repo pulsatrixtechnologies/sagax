@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 // #8717: dots wears its own list too, so the others are the layouts on Sagax's own catalog (was: all but grok)
-const others = INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok" && id !== "dots");
+const others = INTERFACE_LAYOUT_IDS.filter((id) => id === "sagax");
 const row = (groups: readonly ShortcutGroup[], id: string) => groups.flatMap((group) => group.items).find((item) => item.id === id);
 const ids = (groups: readonly ShortcutGroup[], group: string) => groups.find((entry) => entry.id === group)!.items.map((item) => item.id);
 const press = (key: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "shiftKey" | "altKey", boolean>> = {}, code?: string) =>
@@ -27,7 +27,8 @@ describe("the chords slot", () => {
   it("is the reference app's published list in that layout only", () => {
     expect(INTERFACE_LAYOUTS.grok.chords).toBe("grok");
     expect(INTERFACE_LAYOUTS.dots.chords).toBe("dots");
-    expect(others).toEqual(["sagax", "claude"]);
+    expect(others).toEqual(["sagax"]);
+    expect(INTERFACE_LAYOUTS.claude.chords).toBe("claude");
     for (const id of others) expect(INTERFACE_LAYOUTS[id].chords, id).toBe("sagax");
   });
 
@@ -38,7 +39,7 @@ describe("the chords slot", () => {
     interfaceLayoutChoice.set("dots");
     expect(activeChords()).toBe("dots");
     interfaceLayoutChoice.set("claude");
-    expect(activeChords()).toBe("sagax");
+    expect(activeChords()).toBe("claude");
   });
 });
 

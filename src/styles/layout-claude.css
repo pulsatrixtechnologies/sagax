@@ -70,7 +70,7 @@
   & [data-sidebar-place="library"][aria-current="page"] + [data-places-organize] {
     opacity: 1;
   }
-  & button[aria-expanded="true"] > [data-places-more] {
+  & button[aria-expanded="true"]:not([data-hover-open]) > [data-places-more] {
     outline: 1px solid var(--places-unread);
     outline-offset: -1px;
   }
@@ -939,5 +939,43 @@
   & [data-library-make-kind="design"] {
     --make-ground: #33236e;
     --make-ink: #bcaef8;
+  }
+}
+
+:root[data-interface-layout="claude"] {
+  @media (pointer: fine) {
+    & [data-jump-pill] { width: 36px; height: 36px; }
+  }
+}
+
+:root[data-interface-layout="claude"]:not([data-reduced-motion="true"]) {
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    /* Leave the resting timestamp alone. Only a pointer waits. */
+    & [data-message-bar]:not([data-time-at-rest]),
+    & [data-message-bar][data-time-at-rest] > [data-hover-actions] {
+      transition: opacity var(--transition-duration-instant) var(--ease-exit);
+      .group:hover:not(:focus-within) & {
+        transition-duration: var(--transition-duration-micro);
+        transition-delay: calc(var(--transition-duration-ui) / 2);
+        transition-timing-function: var(--ease-standard);
+      }
+      &:focus-within { transition: none; }
+    }
+  }
+}
+
+/* Reveal within the final bounds so the composer stays anchored. */
+@keyframes attachment-reveal {
+  from { clip-path: inset(100% 0 0); }
+  to { clip-path: inset(0); }
+}
+
+:root[data-interface-layout="claude"]:not([data-reduced-motion="true"]) {
+  @media (prefers-reduced-motion: no-preference) {
+    & [data-composer-attachments] {
+      animation: attachment-reveal var(--transition-duration-ui) var(--ease-out-quint);
+      & > * { animation: msg-in var(--transition-duration-ui) var(--ease-out-quint); }
+      &:focus-within, & > :focus-within { animation: none; }
+    }
   }
 }

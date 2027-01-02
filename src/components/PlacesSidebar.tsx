@@ -17,9 +17,8 @@ import { libraryTab } from "./LibraryView";
 import { localChoice } from "@/lib/local-choice";
 import { t } from "@/lib/i18n";
 import { PINNED_SECTION_ID } from "@/lib/sidebar-layout";
-import { startNewTopic, type Bot, type Group } from "@/state/store";
-import { isViewersPrimaryBot } from "@/lib/primary-bot";
-import { useShowThreads } from "@/lib/thread-preferences";
+import { type Bot, type Group } from "@/state/store";
+import { isBlankConversation, useNewConversation } from "@/hooks/use-new-conversation";
 import { viewerActorId } from "@/lib/viewer";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { OwnerThreadRow, useRecentDays } from "./RecentThreads";
@@ -29,7 +28,6 @@ import { crossBotPinnedThreads, type AttentionThread } from "./SidebarBotActivit
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { SidebarProfileMenu } from "./SidebarProfileMenu";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
-import { threadTitleForDisplay } from "@/lib/untitled-thread-title";
 import { threadOwnerNames, threadRecency, useRelativeNow } from "./SidebarThreadRow";
 
 /** The sidebar's own fold state, the one its sections use. */
@@ -78,35 +76,6 @@ function PlacesColumn({ unreadFilter, filteredRows, rail, onNavigate, onCollapse
         renderThread={entry => <SectionThread entry={entry} />} />}
     </div>
   </>;
-}
-
-/** A conversation New opened that nothing was ever written in: New comes back
- * to it instead of leaving one behind at each click, and the lists skip it. */
-const isBlank = (task: AttentionThread["task"] | NonNullable<Bot["tasks"]>[number]) => task.updatedAt === task.createdAt && task.archivedAt === undefined && !task.busy && !task.unread
-  && !task.pinned && !task.projectId && !task.openedBy && !task.confidential && threadTitleForDisplay(task.title) === t("task.newShort");
-
-/** New, as Claude's: a new conversation with the bot on screen (else the
- * person's Primary Bot), whose home greets them and offers "To:" to choose
- * another bot (lot D3d, GreetingHome). Threads shown: a new thread; one
- * conversation: a fresh topic. No bot yet: the compose picker. */
-function useNewConversation(onCompose: () => void): () => void {
-  const dispatch = useStoreDispatch();
-  const showThreads = useShowThreads();
-  const bot = useStoreSelector((state) => {
-    const viewer = viewerActorId(state.config);
-    return state.bots.find((candidate) => candidate.id === state.selectedId && !candidate.hidden)
-      ?? state.bots.find((candidate) => !candidate.hidden && isViewersPrimaryBot(candidate, viewer));
-  });
-  return () => {
-    if (!bot) onCompose();
-    else if (showThreads) {
-      const blank = bot.tasks?.find(isBlank);
-      if (!blank) dispatch({ type: "newTask", botId: bot.id });
-      else if (blank.threadId === bot.threadId) dispatch({ type: "select", id: bot.id });
-      else dispatch({ type: "switchTask", botId: bot.id, threadId: blank.threadId });
-    }
-    else startNewTopic(dispatch, bot);
-  };
 }
 
 /** Pinned: the bots, the pages, the threads, under one heading that folds. */
@@ -176,7 +145,7 @@ function ConversationHistory({ showAll }: { showAll: () => void }) {
   const names = threadOwnerNames.use() === "on";
   const labels = { latest: t("sidebar.recents.title"), day: t("sidebar.places.day"), week: t("sidebar.places.week"), all: t("sidebar.places.all") };
   const { assigned, move } = useOrganizer();
-  const entries = useRecentDays().flatMap((day) => day.entries).filter(entry => !assigned(conversationKey(entry)) && !isBlank(entry.task));
+  const entries = useRecentDays().flatMap((day) => day.entries).filter(entry => !assigned(conversationKey(entry)) && !isBlankConversation(entry.task));
   const title = labels[range];
   const cutoff = now - (range === "week" ? 7 : 1) * DAY;
   const matches = range === "all" || range === "latest" ? entries

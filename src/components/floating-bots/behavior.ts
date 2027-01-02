@@ -294,6 +294,7 @@ function idleAction(state: MascotState, now: number, options: MascotOptions): St
     dog: options.dog,
     cat: options.cat,
     frog: options.frog,
+    waiting: state.task === "waiting",
     random: options.random,
   });
   const gap = idleGapMs({ liveliness: liveliness(options), mood: moodOf(options), reduced: options.reduced, random: options.random });

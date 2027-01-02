@@ -93,7 +93,7 @@ function ProjectDialog({ mode, onClose, onCreated }: {
         frameRef={dialogRef}
         titleId={titleId}
         title={title}
-        subtitle={mode.kind === "new" ? t("projects.new.subtitle") : existing?.name}
+        subtitle={mode.kind === "new" ? t("projects.new.subtitle") : <span className="wrap-anywhere">{mode.project.name}</span>}
         width="lg"
         closeLabel={t("common.close")}
         onClose={close}

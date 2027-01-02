@@ -272,6 +272,14 @@ describe("createGroupsHttpRoutes", () => {
     });
   });
 
+  it("identifies the refusal to delete the last room thread", async () => {
+    const result = await call(baseDeps({ store: storeStub({ deleteGroupTask: () => null }) }), {
+      method: "DELETE",
+      path: "/api/groups/g1/tasks/t-g1",
+    });
+    expect(result.sent).toMatchObject({ status: 400, body: { code: "last_room_thread" } });
+  });
+
   it("refuses delete without admin when owner rules do not apply", async () => {
     const result = await call(baseDeps({ groupOwnerRuleApplies: () => false }), {
       method: "DELETE",

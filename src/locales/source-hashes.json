@@ -17602,6 +17602,7 @@
       "serverError.notGroupOwner": "2a4915117c620cb77d1c9c098f400f180fd07748c2e575139b9a0f7674f5bd24",
       "serverError.soleMember": "fdc2bee31171f8c642514ed32bd5797b710e11c5c821bc1abae33b61755d1ac0",
       "serverError.notChannelEditor": "b7582941492b87ae95aaaddf4240fa6dd92f89d92a85721eea164c7a088520ce",
+      "serverError.lastRoomThread": "48c584c2e9920583ee680b546b9720503b72ff58f363081f59482e8c344731ae",
       "serverError.threadBusy": "c725fc9b3927d1e8324ea6f30b6928e254adc1fa33608ff0150698d9e1dc1ca7",
       "serverError.threadLimit": "fd8b79fbda61387fc3c8fc31064d17c35bc8d1934327700549056681f412da68",
       "serverError.tooManyDevices": "9ca6546e63ac3e90dd4f2d319541db6a827c5096bd0ee7664d88a5aa6fd4779a",

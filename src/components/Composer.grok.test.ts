@@ -462,8 +462,9 @@ describe("composer controls (the reference app's prompt bar)", () => {
     expect($("[data-composer-cta]")).toBeNull();
     flushSync(() => transcript?.({ text: "buy milk" }));
     expect(textarea().value).toBe("Note: buy milk");
-    // Escape on the pill discards what was dictated
-    flushSync(() => chip.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    // A click removes the microphone button. Escape must still reach Stop.
+    expect(document.activeElement).toBe(chip.querySelector("button"));
+    flushSync(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
     expect(textarea().value).toBe("Note:");
     expect($("[data-dictation-chip]")).toBeNull();
     expect(speechStop).toHaveBeenCalled();
@@ -482,8 +483,10 @@ describe("composer controls (the reference app's prompt bar)", () => {
       flushSync(() => textarea().dispatchEvent(event));
       return event;
     };
+    textarea().focus();
     expect(press().defaultPrevented).toBe(true);
     expect($('[data-dictation-chip="recording"]')).not.toBeNull();
+    expect(document.activeElement).toBe(textarea());
     press();
     expect($("[data-dictation-chip]")).toBeNull();
   });

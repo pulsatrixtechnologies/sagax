@@ -153,7 +153,7 @@ export function ConfirmDialogCard({
       <div className="flex items-start gap-2.5 px-5 pb-4 pt-5">
         {!equal && icon && <span aria-hidden="true" className={cn("mt-[3px] shrink-0", danger ? "text-danger" : "text-ink-secondary")}>{icon}</span>}
         <div className="min-w-0 flex-1">
-          <h2 id="confirm-dialog-title" className={DIALOG.title}>
+          <h2 id="confirm-dialog-title" className={cn(DIALOG.title, "wrap-anywhere")}>
             {title}
           </h2>
           {body ? (

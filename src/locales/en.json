@@ -13478,6 +13478,7 @@
   "serverError.notGroupOwner": "Only the group's owner can do this.",
   "serverError.soleMember": "You are the only person left in this group. Delete it instead of leaving.",
   "serverError.notChannelEditor": "Only an owner or an admin can change who is in a channel.",
+  "serverError.lastRoomThread": "A room needs at least one thread. Start another thread before deleting this one.",
   "serverError.threadBusy": "The bot is already working here. Interrupt it, or wait for it to finish.",
   "serverError.threadLimit": "This bot has reached its limit of parallel threads. Wait for one to finish.",
   "serverError.tooManyDevices": "You have 200 devices, the most your contacts accept. Remove one before you add another.",

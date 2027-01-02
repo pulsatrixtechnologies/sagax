@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import { t } from "@/lib/i18n";
 import { openPreferredMicrophone } from "@/lib/audio-input";
 import { setDictationLanguage } from "@/lib/composer-voice";
 import { writeVoiceModeSettings } from "@/lib/voice-mode/settings";
@@ -59,6 +60,29 @@ class ListenSocket extends EventTarget {
     this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(frame) }));
   }
 }
+
+it.each([
+  ["NotFoundError", "call.live.micMissing"],
+  ["NotAllowedError", "composer.dictation.permission"],
+] as const)("explains a microphone failure (%s)", async (reason, message) => {
+  vi.mocked(openPreferredMicrophone).mockRejectedValueOnce(new DOMException("", reason));
+  vi.stubGlobal("WebSocket", ListenSocket);
+  const root = createRoot(document.createElement("div"));
+  let mic!: ReturnType<typeof useComposerDictation>;
+  function Recorder() {
+    mic = useComposerDictation({ engine: "xai", botId: "b-1", text: "", editText: vi.fn() });
+    return null;
+  }
+  try {
+    flushSync(() => root.render(createElement(Recorder)));
+    await mic.start();
+    await vi.waitFor(() => expect(mic.error).toBe(t(message)));
+    expect(mic.phase).toBe("idle");
+  } finally {
+    root.unmount();
+    vi.unstubAllGlobals();
+  }
+});
 
 // #10569: the streamed words never pass the upload route, so the person's
 // choice is applied where they join the field.

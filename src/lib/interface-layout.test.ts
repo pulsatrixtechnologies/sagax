@@ -90,7 +90,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       ...SAGAX,
       id: "claude",
       chords: "claude",
-      jumpToLatest: "round",
+      jumpToLatest: "roundFade",
       runEnd: "hover",
       quickEntry: true,
       left: "places",

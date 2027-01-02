@@ -109,6 +109,22 @@ describe("JumpToLatestPill", () => {
     }
   });
 
+  it.each([["claude", 199], ["grok", 119], ["sagax", 119], ["dots", 119]] as const)("leaves in the %s layout only once its fade is over (#11804)", async (layout, ms) => {
+    vi.useFakeTimers();
+    interfaceLayoutChoice.set(layout);
+    try {
+      const { pill, onClick } = await mount(null);
+      await act(async () => root.render(createElement(JumpToLatestPill, { onClick, bottom: 70, scrollRef: { current: scroller }, shown: false })));
+      await act(async () => { vi.advanceTimersByTime(ms); });
+      expect(pill.isConnected).toBe(true);
+      await act(async () => { vi.advanceTimersByTime(1); });
+      expect(pill.isConnected).toBe(false);
+    } finally {
+      interfaceLayoutChoice.set("sagax");
+      vi.useRealTimers();
+    }
+  });
+
   describe.each(["grok", "claude"] as const)("in the %s layout", (layout) => {
     beforeEach(() => interfaceLayoutChoice.set(layout));
     afterEach(() => {

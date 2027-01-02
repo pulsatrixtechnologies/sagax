@@ -885,6 +885,22 @@ it("opens More on hover without taking focus and stays open across the portal", 
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
 });
 
+it("never opens More under a pointer that is dragging, and still opens it after (#11804)", async () => {
+  await draw();
+  vi.useRealTimers();
+  vi.useFakeTimers();
+  const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const trigger = q("[data-places-more]")!.closest("button")!;
+  const root = trigger.parentElement!;
+  root.dispatchEvent(new PointerEvent("pointerenter", { buttons: 1 }));
+  await wait(1000);
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  root.dispatchEvent(new PointerEvent("pointerleave", { buttons: 1 }));
+  root.dispatchEvent(new PointerEvent("pointerenter", { buttons: 0 }));
+  await wait(120);
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+});
+
 it("keeps More open while crossing slowly toward the bottom of the flyout", async () => {
   await draw();
   vi.useRealTimers();

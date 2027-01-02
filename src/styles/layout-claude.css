@@ -367,7 +367,13 @@
     border: 1px solid var(--composer-edge, color-mix(in srgb, var(--color-ink) 12%, transparent));
     border-radius: 14px;
     padding: 7px 7px;
-    box-shadow: none;
+    /* the reference's shade is black in light and in dark: a light ink would glow (#11804) */
+    box-shadow: 0 4px 20px rgb(0 0 0 / 0.035);
+    transition: border-color var(--transition-duration-ui) var(--ease-standard), box-shadow var(--transition-duration-ui) var(--ease-standard);
+  }
+  & [data-composer-box]:focus-within {
+    border-color: var(--composer-edge-focus, color-mix(in srgb, var(--color-ink) 20%, transparent));
+    box-shadow: 0 4px 20px rgb(0 0 0 / 0.075);
   }
   /* the box that would take a dragged file (styles.css), over this layout's own edge */
   & :is([data-drop-taking] ~ * [data-composer-box], [data-drop-taking] ~ [data-composer-box]) {
@@ -923,6 +929,7 @@
 
   --layout-user-bubble: #242424;
   --composer-edge: #3b3b3b;
+  --composer-edge-focus: #4f4f4f;
   --home-card: var(--color-composer);
   --home-card-foot: color-mix(in srgb, var(--color-app) 80%, var(--color-composer));
   --home-card-edge: #444444;
@@ -949,6 +956,16 @@
 :root[data-interface-layout="claude"] {
   @media (pointer: fine) {
     & [data-jump-pill] { width: 36px; height: 36px; }
+  }
+}
+
+/* Jump to latest fades where it stands, out as slowly as in (#11804). */
+:root[data-interface-layout="claude"]:not([data-reduced-motion="true"]) {
+  @media (prefers-reduced-motion: no-preference) {
+    & [data-jump-pill]:is(*, [inert]) {
+      transform: none;
+      transition: opacity var(--transition-duration-ui) var(--ease-standard);
+    }
   }
 }
 

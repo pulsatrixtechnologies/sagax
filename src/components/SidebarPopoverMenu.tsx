@@ -492,8 +492,8 @@ export function SidebarPopoverMenu({
   const clearTimers = hover.cancel;
   useEffect(() => {
     const root = rootRef.current;
-    return root ? bindHoverIntent(root, hover) : undefined;
-  }, [hover]);
+    return root ? bindHoverIntent(root, hover, placement === "beside") : undefined;
+  }, [hover, placement]);
 
   // A portaled flyout is outside the trigger. Crossing the gap must
   // cancel the pending close without moving focus out of the editor.

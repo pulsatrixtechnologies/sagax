@@ -120,14 +120,13 @@ function WaitingDot({ sizeClassName }: { sizeClassName?: string }) {
   return <StatusDot tone="warning" hollow label={t("botTasks.waiting")} className="absolute -bottom-0.5 -left-0.5" sizeClassName={sizeClassName} />;
 }
 
-function SidebarProjectRow({ cache, entry, bot, latest, waiting, current, onOpen, onList, roster, density }: ReturnType<typeof projectRow> & {
+function SidebarProjectRow({ cache, entry, bot, latest, waiting, current, onOpen, onDeleted, roster, density }: ReturnType<typeof projectRow> & {
   cache: PreviewCache;
   roster: ReturnType<typeof projectRosterPresentation>;
   density: string;
   current: boolean;
   onOpen: () => void;
-  /** Opens the list of projects: the open one was just deleted from its row. */
-  onList: () => void;
+  onDeleted: () => void;
 }) {
   const rail = density === "icons";
   const compact = density === "compact";
@@ -147,7 +146,7 @@ function SidebarProjectRow({ cache, entry, bot, latest, waiting, current, onOpen
   const second = nameDate ? waiting ? t("sidebar.preview.waiting") : null : message || facts;
   const button = useRef<HTMLButtonElement>(null);
   const focusRow = () => button.current?.focus();
-  const actions = useProjectActions(bot.id, entry.project, () => { if (current) onList(); }, () => button.current);
+  const actions = useProjectActions(bot.id, entry.project, onDeleted, () => button.current);
   const [point, setPoint] = useState<{ left: number; top: number } | null>(null);
   const close = () => setPoint(null);
   const menu = useCustomizeMenu(point && { ...point, target: { zoneId: "sidebar", id: "projects" } }, close, {
@@ -237,6 +236,21 @@ export function SidebarProjects({ density, fold, onNavigate }: {
   const viewer = viewerActorId(config);
   // Keep one successful read per project across folds, never across viewers.
   const cache = useMemo<PreviewCache>(() => new Map(), [viewer, on]);
+  const section = useRef<HTMLElement>(null);
+  const [deletedIndex, setDeletedIndex] = useState<number | null>(null);
+  // Wait for the updated roster to commit. The next row now occupies the
+  // deleted slot, unless the last row went away.
+  useEffect(() => {
+    if (deletedIndex === null) return;
+    const list = section.current;
+    if (!list) return;
+    const buttons = list.querySelectorAll<HTMLButtonElement>("[data-sidebar-project-row]");
+    // The empty icon rail normally has no Projects section. Keep its
+    // New project control mounted while it holds focus after deletion.
+    if (!rail || buttons.length) setDeletedIndex(null);
+    const target = buttons[Math.min(deletedIndex, buttons.length - 1)] ?? list.querySelector<HTMLButtonElement>("[data-sidebar-projects-new]");
+    target?.focus();
+  }, [deletedIndex, rail]);
   if (!on || (rail && !roster)) return null;
   const entries = projectList(bots, viewer);
   const open = (botId?: string, projectId?: string) => {
@@ -258,13 +272,13 @@ export function SidebarProjects({ density, fold, onNavigate }: {
   );
   const add = (
     <button type="button" data-sidebar-projects-new="" title={t("projects.new")} aria-label={t("projects.new")}
-      onClick={() => setCreating(true)} className={roster ? HEAD_BUTTON : LINK}>
+      onBlur={rail ? () => setDeletedIndex(null) : undefined} onClick={() => setCreating(true)} className={roster ? HEAD_BUTTON : LINK}>
       <Plus size={roster ? 15 : 14} aria-hidden="true" />{!roster && t("projects.new")}
     </button>
   );
-  if (rail && !rows.length) return null;
+  if (rail && !rows.length && deletedIndex === null && !creating) return null;
   return (
-    <section data-sidebar-projects="" aria-label={t("projects.title")} className={rail ? "flex flex-col items-center gap-1 py-1" : roster ? "flex flex-col pb-1 pt-2.5" : "mb-1 mt-2"}>
+    <section ref={section} data-sidebar-projects="" aria-label={t("projects.title")} className={rail ? "flex flex-col items-center gap-1 py-1" : roster ? "flex flex-col pb-1 pt-2.5" : "mb-1 mt-2"}>
       {!rail && (roster ? (
         // The two controls belong to the heading: they show with its chevron, on the
         // heading only, and the heading stays lit while the pointer is on them.
@@ -280,10 +294,10 @@ export function SidebarProjects({ density, fold, onNavigate }: {
       ) : <h2 className="flex h-[30px] items-center px-2 pb-1.5 pt-2 text-[13px] font-normal leading-[18px] text-sidebar-ink-secondary">{t("projects.title")}</h2>)}
       {(!roster || rail || !folded) && (
         <div className={cn("flex flex-col", roster ? density === "tight" ? "gap-0.5" : "gap-1" : "gap-px")}>
-          {shown.map(row => {
+          {shown.map((row, index) => {
             const { bot, entry } = row;
             const current = activeView === "projects" && projectsFocus?.botId === bot.id && projectsFocus.projectId === entry.project.id;
-            return <SidebarProjectRow key={JSON.stringify([viewer, bot.id, entry.project.id])} cache={cache} {...row} roster={roster} density={density} current={current} onOpen={() => open(bot.id, entry.project.id)} onList={() => open()} />;
+            return <SidebarProjectRow key={JSON.stringify([viewer, bot.id, entry.project.id])} cache={cache} {...row} roster={roster} density={density} current={current} onOpen={() => open(bot.id, entry.project.id)} onDeleted={() => current ? open() : setDeletedIndex(index)} />;
           })}
           {!roster && <>{add}{all}</>}
           {roster && rows.length > RECENT_PROJECTS && (rail ? all : (
@@ -292,7 +306,7 @@ export function SidebarProjects({ density, fold, onNavigate }: {
               {more ? t("fold.showLess") : t("sidebar.notices.remaining", { count: rows.length - shown.length })}
             </button>
           ))}
-          {roster && !rows.length && (
+          {roster && !rows.length && (rail ? add :
             <button type="button" className={cn(sizing.row, "text-[14px] text-sidebar-ink-secondary hover:bg-sidebar-hover")} onClick={() => setCreating(true)}>
               <span className={cn("flex items-center justify-center", sizing.slot)}><Plus size={20} aria-hidden="true" /></span>{t("projects.new")}
             </button>

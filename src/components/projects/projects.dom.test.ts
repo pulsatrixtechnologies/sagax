@@ -60,6 +60,7 @@ const othersBot = () => bot("b-alex", "Iris", { ownerUserId: "alex", projects: [
 const calls: Array<{ method: string; path: string; body: unknown }> = [];
 let instructions = "# Nimbus\n- Answer in French.";
 let deletable = false;
+let remaining: Bot["projects"];
 let holdSave: Promise<void> | null = null;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const answer = (method: string, path: string, body: unknown): Response => {
@@ -94,7 +95,7 @@ const answer = (method: string, path: string, body: unknown): Response => {
   if (path === "/api/bots/b-nimbus/tasks" && method === "POST") return json({ task: { threadId: "t-new" } }, 201);
   if (path === "/api/bots/b-nimbus/projects" && method === "POST") return json({ project: { id: "p-new", name: (body as { name: string }).name } }, 201);
   if (path === "/api/bots/b-nimbus/projects/p-new" && method === "PATCH") return json({ project: { id: "p-new", name: "Atlas plans", project: { updatedAt: 9 } } });
-  if (deletable && path === "/api/bots/b-nimbus/projects/p-nimbus" && method === "DELETE") return json({ bot: { ...nimbusBot(), projects: [{ ...NIMBUS, id: "p-left" }] } });
+  if (deletable && path === "/api/bots/b-nimbus/projects/p-nimbus" && method === "DELETE") return json({ bot: { ...nimbusBot(), projects: remaining ?? [{ ...NIMBUS, id: "p-left" }] } });
   return json({ error: "not in this fixture" }, 404);
 };
 
@@ -1096,6 +1097,39 @@ describe("the keyboard's place and the words being written on a project's page (
       expect(find("[data-projects-page]")).toBeTruthy();
       expect(document.activeElement).toBe(find('[data-projects-page] [data-project-card="p-left"]'));
     } finally {
+      deletable = false;
+    }
+  });
+
+  it.each(["mouse", "keyboard", "last", "last in rail"])("restores sidebar focus after deleting an inactive project (%s)", async how => {
+    const owner = nimbusBot();
+    const keep = { ...NIMBUS, id: "p-keep", name: "Keep" };
+    const last = how.startsWith("last");
+    const rail = how === "last in rail";
+    remaining = last ? [] : [keep];
+    owner.projects = [NIMBUS, ...remaining];
+    deletable = true;
+    try {
+      await render([owner], last ? undefined : dispatch => dispatch({ type: "showProjects", botId: owner.id, projectId: keep.id }), rail ? "icons" : "comfortable");
+      const row = find('[data-sidebar-project-row="p-nimbus"]')!;
+      const page = find("[data-project-page]");
+      if (!last) expect(page).toBeTruthy();
+      if (rail || how === "keyboard") {
+        row.focus();
+        await act(async () => { row.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true })); });
+        await settle();
+      } else await push("[data-sidebar-project-menu]");
+      await push("[data-project-delete]");
+      await push("[data-confirm-action]");
+      expect(row.isConnected).toBe(false);
+      expect(find("[data-project-page]")).toBe(page);
+      expect(document.activeElement?.matches(last ? "[data-sidebar-projects-new]" : '[data-sidebar-project-row="p-keep"]')).toBe(true);
+      if (rail) {
+        await push("[data-sidebar-projects-new]");
+        expect(find('[data-project-dialog="new"]')).toBeTruthy();
+      }
+    } finally {
+      remaining = undefined;
       deletable = false;
     }
   });

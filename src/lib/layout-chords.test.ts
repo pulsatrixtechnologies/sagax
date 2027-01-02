@@ -48,6 +48,7 @@ describe("the shortcuts catalog of the grok layout", () => {
 
   it("changes bot with Alt+Up and Alt+Down", () => {
     expect(row(grok, "switch-bot")).toMatchObject({ macKeys: ["⌥", "↑ / ↓"], winKeys: ["Alt", "↑ / ↓"] });
+    expect(row(grok, "switch-bot")!.alt).toEqual({ macKeys: ["⌥", "← / →"], winKeys: ["Alt", "← / →"] });
   });
 
   it("cycles bots with Control+Tab and Control+Shift+Tab, Control on macOS too", () => {

@@ -84,7 +84,7 @@ describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok"))("the shell's k
   // the brackets are back and forward (#9858): useShellNavigation.history.dom.test.ts
   it("gives Alt+Up/Down and Control+Tab no app-wide job", async () => {
     await mount(layout);
-    for (const [key, mods] of [["ArrowDown", { altKey: true }], ["ArrowUp", { altKey: true }], ["Tab", { ctrlKey: true }]] as const) {
+    for (const [key, mods] of [["ArrowDown", { altKey: true }], ["ArrowUp", { altKey: true }], ["ArrowLeft", { altKey: true }], ["ArrowRight", { altKey: true }], ["Tab", { ctrlKey: true }]] as const) {
       expect(await press(key, mods), key).toBe(false);
       expect(state.selectedId).toBe("atlas");
     }
@@ -135,6 +135,30 @@ describe("the shell's keys in the grok layout", () => {
     await press("ArrowUp", { altKey: true });
     await press("ArrowUp", { altKey: true });
     expect(state.selectedId).toBe("iris");
+  });
+
+  it("goes to the next and the previous bot with Alt+Right and Alt+Left, but leaves a field's words to its caret", async () => {
+    await mount("grok");
+    expect(await press("ArrowRight", { altKey: true })).toBe(true);
+    expect(state.selectedId).toBe("nova");
+    expect(await press("ArrowLeft", { altKey: true })).toBe(true);
+    expect(state.selectedId).toBe("atlas");
+    const field = document.body.appendChild(document.createElement("textarea"));
+    const inField = async () => {
+      const event = new KeyboardEvent("keydown", { key: "ArrowRight", altKey: true, bubbles: true, cancelable: true });
+      await act(async () => { field.dispatchEvent(event); });
+      return event.defaultPrevented;
+    };
+    try {
+      field.value = "two words";
+      expect(await inField()).toBe(false);
+      expect(state.selectedId).toBe("atlas");
+      field.value = "";
+      expect(await inField()).toBe(true);
+      expect(state.selectedId).toBe("nova");
+    } finally {
+      field.remove();
+    }
   });
 
   it("cycles with Control+Tab and Control+Shift+Tab, then walks back with Cmd+[", async () => {

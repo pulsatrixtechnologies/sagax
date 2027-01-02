@@ -101,10 +101,10 @@ function grokRows(item: ShortcutItem, sendKey: SendKey): ShortcutItem[] {
     // the history holds chats alone here, and says so
     case "visit-history":
       return [added(item.id, "shortcuts.item.visitHistory", { macKeys: item.macKeys, winKeys: item.winKeys }, { hint: "shortcuts.hint.visitHistory" })];
-    // Alt+Up and Alt+Down; then cycling with Control on every platform
+    // Alt+Up and Alt+Down, or Alt+Left and Alt+Right; then cycling with Control on every platform
     case "switch-bot":
       return [
-        { ...item, macKeys: ["⌥", "↑ / ↓"], winKeys: ["Alt", "↑ / ↓"] },
+        { ...item, macKeys: ["⌥", "↑ / ↓"], winKeys: ["Alt", "↑ / ↓"], alt: { macKeys: ["⌥", "← / →"], winKeys: ["Alt", "← / →"] } },
         added("cycle-bots", "shortcuts.item.cycleBots", { macKeys: ["⌃", "Tab"], winKeys: ["Ctrl", "Tab"] }, { alt: { macKeys: ["⌃", "⇧", "Tab"], winKeys: ["Ctrl", "Shift", "Tab"] } }),
       ];
     // the bot panel (a second chord on macOS) and Connections, with the other panels
@@ -178,7 +178,15 @@ export type LayoutChord =
   | "previous-bot" | "next-bot" | "history-back" | "history-forward"
   | "conversation-details" | "connect-apps" | "settings" | "send" | "search-bots";
 
-type ChordEvent = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "isComposing" | "defaultPrevented"> & { code?: string };
+type ChordEvent = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "isComposing" | "defaultPrevented"> & { code?: string; target?: EventTarget | null };
+
+/** A field with words in it keeps Alt+Left and Alt+Right: they move its
+ * caret by a word. An empty field has nowhere to move it. */
+function caretHasWords(target: EventTarget | null | undefined): boolean {
+  if (typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) return false;
+  if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) return target.value !== "";
+  return target.isContentEditable && Boolean(target.textContent);
+}
 
 /** The typed letter, or the physical key when a modifier or the layout
  * changed what it types (⌥B types another character on macOS). */
@@ -211,7 +219,10 @@ export function grokChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()
   if (event.defaultPrevented || event.isComposing) return null;
   const { key, code } = event;
   if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
-    return key === "ArrowUp" ? "previous-bot" : key === "ArrowDown" ? "next-bot" : null;
+    if (key === "ArrowUp") return "previous-bot";
+    if (key === "ArrowDown") return "next-bot";
+    if ((key !== "ArrowLeft" && key !== "ArrowRight") || caretHasWords(event.target)) return null;
+    return key === "ArrowLeft" ? "previous-bot" : "next-bot";
   }
   if (key === "Tab" && event.ctrlKey && !event.metaKey && !event.altKey) return event.shiftKey ? "previous-bot" : "next-bot";
   if (!(isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return null;

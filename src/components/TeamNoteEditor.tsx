@@ -7,7 +7,7 @@ import type { LocaleKey } from "@/locales";
 import { orderedOf } from "@/lib/ui-layout/ordered-of";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { TEAM_NOTE_ACTIONS, TEAM_NOTE_FIELDS, TEAM_NOTE_SECTIONS } from "@/lib/ui-layout/types";
-import { UiMovableBlock, useUiCustomize, useUiZoneProps } from "./ui-customize";
+import { UiMovable, useUiCustomize, useUiZoneProps } from "./ui-customize";
 import { DetailPanel } from "./DetailPanel";
 import { FIELD, FieldRow, PillSelect, PILL, PRIMARY_PILL, SettingsGroup } from "./SettingsPrimitives";
 
@@ -32,10 +32,10 @@ function NoteBlocks({ ids, children }: { ids: readonly string[]; children: Recor
   const saved = useUiLayout();
   const list = orderedOf((ui.active ? ui.draft : saved).zones.botPage, ids);
   return list.map(id => (
-    <UiMovableBlock key={id} id={id} list={list} zoneId="botPage" nestedControls={id === "note:draft"}
+    <UiMovable key={id} id={id} list={list} zoneId="botPage"
       label={t(`ui.customize.item.note.${id.slice("note:".length)}` as LocaleKey)}>
       {children[id]}
-    </UiMovableBlock>
+    </UiMovable>
   ));
 }
 

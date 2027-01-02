@@ -44,7 +44,7 @@ export function PinnedCardAction({ item, threadId, sole = false, onAnswered, onS
     <>
       {direct && (
         <span {...zone} className="contents">
-          <UiMovable zoneId="waitingActions" id="done" label={t("approvals.attention.handled")} inertContent>
+          <UiMovable zoneId="waitingActions" id="done" label={t("approvals.attention.handled")}>
             <button type="button" className="ui-button ui-button-sm shrink-0 whitespace-nowrap" data-report-done="" disabled={settling} onClick={() => void done()}
               aria-label={t("approvals.attention.handled")} title={t("approvals.attention.handled")}>
               {/* a narrow card (not window): the check alone */}

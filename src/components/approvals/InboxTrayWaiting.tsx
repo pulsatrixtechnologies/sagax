@@ -9,8 +9,9 @@ import { useState } from "react";
 import { bulkPlan, type InboxApproval, type InboxBulkRefusal } from "../../../shared/approvals-inbox";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { WaitingCardFold } from "../WaitingCardFold";
-import { UiMovableBlock, useUiCustomize, useUiZoneProps } from "../ui-customize";
-import { zoneComponent } from "@/lib/ui-layout/registry";
+import { UiMovable, useUiCustomize, useUiZoneProps } from "../ui-customize";
+import { defaultZoneOrder, zoneComponent } from "@/lib/ui-layout/registry";
+import { UiAllHidden } from "../ui-customize/UiAllHidden";
 import { DeliveryRow, isFileDelivery, RoomDelivery } from "./InboxDelivery";
 import { SkeletonInbox } from "../Skeleton";
 import { inboxTitle } from "@/lib/approvals-inbox";
@@ -156,6 +157,8 @@ function InboxRequest({ item, list, page }: { item: Extract<InboxStackItem, { ki
   );
 }
 
+const INBOX_IDS = defaultZoneOrder("inbox");
+
 /** `page`: the list of the full page (#11389). The open request stands beside
  * it, so every request here is a row. */
 export function InboxTrayWaiting({ list, page }: { list: InboxTrayList; page?: InboxPageRows }) {
@@ -201,14 +204,18 @@ export function InboxTrayWaiting({ list, page }: { list: InboxTrayList; page?: I
     </>,
     empty: empty && <EmptyCalm filtered={false} onClear={clear} onHistory={history} />,
   };
+  // Nothing at all in the tray: what is left to show has nothing in it (#11438).
+  const blank = !list.sections.some(id => content[id]) && !list.stack.some(item => item.kind === "notice")
+    && !list.held.shown.length && !list.error && !(list.filtered && list.shown.length === 0);
   return (
     <>
       <div {...zone} className="contents">
         {list.sections.map(id => {
           const spec = zoneComponent("inbox", id);
           if (!spec || (!content[id] && !customize.active)) return null;
-          return <UiMovableBlock key={id} zoneId="inbox" id={id} list={list.sections} label={t(spec.labelKey as Parameters<typeof t>[0])}>{content[id]}</UiMovableBlock>;
+          return <UiMovable key={id} zoneId="inbox" id={id} list={list.sections} label={t(spec.labelKey as Parameters<typeof t>[0])}>{content[id]}</UiMovable>;
         })}
+        {blank && <UiAllHidden zoneId="inbox" ids={INBOX_IDS} empty />}
       </div>
       {list.stack.map(item => item.kind === "notice" &&
         <InboxNoticeItem key={item.key} notice={item.notice} bot={item.notice.botId ? list.bots.get(item.notice.botId) : undefined} open={!page && list.selected === item.key} current={(page?.current ?? page?.cursor) === item.key} onOpen={() => (page ? page.open(item.key) : list.setSelected(item.key))} />)}

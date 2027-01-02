@@ -81,9 +81,9 @@ it("moves Print after Save and hides it through Customize", async () => {
   };
   await click("[data-ui-customize-menu-id=print] [role=menuitem]");
   await act(async () => {
-    dialog.querySelector("[data-ui-movable=print]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    printButton()!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
   });
-  expect([...dialog.querySelectorAll("[data-ui-zone=pdfTools]")].map(node => node.getAttribute("data-ui-movable"))).toEqual(["save", "print"]);
+  expect([...dialog.querySelectorAll("header [data-ui-zone=pdfTools]")].map(node => node.getAttribute("data-ui-movable"))).toEqual(["save", "print"]);
   await click("[data-ui-movable-hide=print]");
   expect(printButton()).toBeNull();
   await click("[data-ui-customize-restore=print]");

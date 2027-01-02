@@ -8,8 +8,8 @@ import { orderedSidebarSections } from "@/lib/ui-layout/sidebar-order";
 import { viewerActorId } from "@/lib/viewer";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { NewProjectDialog, projectBots } from "./projects/NewProjectDialog";
-import { SidebarPlaces, type SidebarPlace } from "./SidebarPlaces";
-import { UiMovableBlock, useUiCustomize } from "./ui-customize";
+import type { SidebarPlace } from "./SidebarPlaces";
+import { UiMovable, useUiCustomize } from "./ui-customize";
 
 /** What the person can start from the library's "+": a project, a document, a
  * presentation, a design, in the order they gave them, and the window that
@@ -60,11 +60,7 @@ export function useCreation(returnFocus = "[data-places-organize] button", onNav
   return { choices: ordered, ids, dialog };
 }
 
-/** In Customize the same choices stand in the column, so each moves and hides there. */
+/** In Customize each choice of the New menu is set from the trays: the column keeps its rows. */
 export function CreationRows({ choices, ids }: Pick<ReturnType<typeof useCreation>, "choices" | "ids">) {
-  if (!choices.length) return null;
-  return <div data-places-creation="" className="pl-6">
-    <SidebarPlaces divider={false} places={choices}
-      wrap={(place, row) => <UiMovableBlock zoneId="sidebar" id={"create-" + place.key} label={place.label} list={ids}>{row}</UiMovableBlock>} />
-  </div>;
+  return choices.map(choice => <UiMovable key={choice.key} zoneId="sidebar" id={"create-" + choice.key} label={choice.label} list={ids} />);
 }

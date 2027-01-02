@@ -50,12 +50,12 @@ export function GreetingHome({ bot }: { bot: Bot }) {
     greeting: <div data-greeting-home="" className="flex max-w-full flex-col items-center px-6 text-center">
       {/* #10229: a long name wraps inside the column instead of being cut on
           both sides by the truncate on a phone. */}
-      <UiMovable zoneId="home" id="greeting" label={t("ui.customize.item.greeting")} list={ids} inertContent className="pointer-events-auto"><div className="flex min-w-0 max-w-full items-center gap-2.5">
+      <UiMovable zoneId="home" id="greeting" label={t("ui.customize.item.greeting")} list={ids}><div className="pointer-events-auto flex min-w-0 max-w-full items-center gap-2.5">
         <BotAvatar bot={bot} size={34} />
         <span data-greeting-line="" className="min-w-0 break-words [font-family:var(--font-display,var(--font-sans))] text-[32px] font-[420] leading-tight tracking-[-0.02em] text-ink">{greetingLine(new Date().getHours(), name)}</span>
       </div></UiMovable>
     </div>,
-    pages: pages && <div className="flex w-full justify-center px-4"><UiMovable zoneId="home" id="pages" label={t("chat.home.pages")} list={ids} inertContent className="pointer-events-auto w-full max-w-[656px] rounded-2xl!"><HomePages /></UiMovable></div>,
+    pages: pages && <div className="flex w-full justify-center px-4"><div className="pointer-events-auto w-full max-w-[656px]"><UiMovable zoneId="home" id="pages" label={t("chat.home.pages")} list={ids}><HomePages /></UiMovable></div></div>,
   };
   const [above, under] = swapped ? ["pages", "greeting"] : ["greeting", "pages"];
   return <>

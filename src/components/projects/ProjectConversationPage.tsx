@@ -25,7 +25,8 @@ import { COMPOSER_PILL } from "../Composer.tsx-parts/ComposerEditor";
 import { ComposerSendButton } from "../ComposerControls";
 import { PageLookProvider, PageTopStrip } from "../content-page";
 import { DetailPanel } from "../DetailPanel";
-import { useUiCustomize } from "../ui-customize";
+import { defaultZoneOrder } from "@/lib/ui-layout/registry";
+import { UiAllHidden } from "../ui-customize/UiAllHidden";
 import { ProjectFilesCard, ProjectInstructionsCard } from "./ProjectContentCards";
 import { useProjectControls } from "./ProjectCreations";
 import { ProjectPlaceLine } from "./ProjectPlaceLine";
@@ -37,19 +38,10 @@ const CHIP = cn("inline-flex min-h-6 max-w-full items-center gap-1.5 rounded-ful
 const ACTION = cn("ui-button ui-button-md inline-flex items-center gap-1.5 touch:min-h-11", FOCUS);
 const QUIET_ACTION = cn(ACTION, "bg-transparent text-ink-secondary hover:bg-hover hover:text-ink");
 
-const CORNER_EYES = "@max-[600px]/chathead:[&_.ui-movable-hide]:absolute @max-[600px]/chathead:[&_.ui-movable-hide]:-right-1.5 @max-[600px]/chathead:[&_.ui-movable-hide]:-top-1.5 @max-[600px]/chathead:[&_.ui-movable-hide]:z-[1] @max-[600px]/chathead:[&_.ui-movable-hide]:m-0 @max-[600px]/chathead:[&_.ui-movable-hide]:border-[0.5px] @max-[600px]/chathead:[&_.ui-movable-hide]:border-circle-ring @max-[600px]/chathead:[&_.ui-movable-hide]:bg-elevated";
-
 /** The head of a page of this layout: the floating bar of its conversations over the page. */
 export function ProjectHead({ onBack, center, children }: { onBack?: ReactNode; center?: ReactNode; children?: ReactNode }) {
-  // On narrow headers let the bot shrink in the space between the actual controls, and set each eye on its control's
-  // corner instead of beside it: the bot's name gets that room, and the head keeps its one row, so the page stays still.
-  const customizing = useUiCustomize().active;
-  const reserve = customizing ? "188px" : "108px";
   return (
-    <ChatHeaderBar data-project-header="" start={onBack} center={center} className={customizing ? CORNER_EYES : undefined}
-      startClassName={customizing ? "shrink-0 max-w-none" : undefined}
-      centerClassName={customizing && center ? "min-w-0 [&>.ui-movable]:min-w-0 @max-[600px]/chathead:static @max-[600px]/chathead:max-w-none!" : undefined}
-      style={{ [HEADER_CONTROLS_RESERVE_VAR]: reserve } as CSSProperties}>
+    <ChatHeaderBar data-project-header="" start={onBack} center={center} style={{ [HEADER_CONTROLS_RESERVE_VAR]: "108px" } as CSSProperties}>
       {children}
     </ChatHeaderBar>
   );
@@ -62,6 +54,9 @@ export function ProjectBack({ onBack }: { onBack: () => void }) {
 type Section = "instructions" | "files";
 /** What opened the panel: a chip's section (none from the gear), and whether the person asked to write. */
 type PanelRequest = { section?: Section; write?: boolean };
+
+const PAGE_IDS = defaultZoneOrder("projectPage");
+const DETAIL_IDS = defaultZoneOrder("projectDetails");
 
 /** Where the head draws its controls: its left end, its centre, its right end. */
 const HEAD_SLOTS = [["back"], ["bot"], ["details", "more"]];
@@ -195,7 +190,7 @@ export function ProjectConversationPage({ bot, project, words, menu, content, fr
           </ProjectHead>
           <div {...page.props} className="flex min-h-0 flex-1 flex-col">
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 pb-6 pt-[72px]">
-              <div data-project-column="" className={cn(column, "shrink-0", fresh && "mt-auto")}>{flow}</div>
+              <div data-project-column="" className={cn(column, "shrink-0", fresh && "mt-auto")}>{flow}{!blocks.length && <UiAllHidden zoneId="projectPage" ids={PAGE_IDS} empty />}</div>
             </div>
             {docked && <ChatBottomEdge><div className={dock}><div className="pointer-events-auto">{docked}</div></div></ChatBottomEdge>}
           </div>
@@ -216,9 +211,8 @@ function ProjectDetails({ bot, project, at, returnFocus, onClose }: {
   onClose: () => void;
 }) {
   const sections = useProjectControls("projectDetails");
-  const customizing = useUiCustomize().active;
   // hidden from the panel, a section still opens from its own chip, as the bot's history does from the command palette
-  const asked = at.section && !customizing && !sections.list.includes(at.section) ? at.section : null;
+  const asked = at.section && !sections.list.includes(at.section) ? at.section : null;
   const card = (id: string) => id === "instructions"
     ? <ProjectInstructionsCard botId={bot.id} project={project} write={at.write ? at : undefined} onLoaded={onLoaded} />
     : <ProjectFilesCard botId={bot.id} project={project} onLoaded={onLoaded} />;
@@ -255,6 +249,7 @@ function ProjectDetails({ bot, project, at, returnFocus, onClose }: {
       <div ref={body} {...sections.props} className="flex flex-col gap-5 px-3 py-4">
         {asked && card(asked)}
         {sections.render(card)}
+        {!asked && <UiAllHidden zoneId="projectDetails" ids={DETAIL_IDS} />}
       </div>
     </DetailPanel>
   );

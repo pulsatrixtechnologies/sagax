@@ -7,7 +7,6 @@ import { useEffect, useRef, useState } from "react";
 import { t, activeLocale } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import type { RunStamp } from "@/lib/run-stamps";
-import { useUiCustomize } from "../ui-customize";
 import { formatTime, useStore, type Bot, type Group, type Message } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
@@ -51,13 +50,12 @@ function roomPin(group: Group, message: Message, dispatch: ReturnType<typeof use
   };
 }
 
-/** A room line's time: empty on a run's other lines, except in Customize. */
+/** A room line's time: empty on a run's other lines. */
 function RoomTime({ at, blank, atRest }: { at: number; blank: boolean; atRest: boolean }) {
-  const { active } = useUiCustomize();
   return (
     <span data-room-time="" className={cn("select-none whitespace-nowrap px-1 text-[11px] leading-4 tabular-nums text-ink-tertiary transition-opacity group-hover:opacity-100",
       atRest ? "opacity-100" : "opacity-0")}>
-      {blank && !active ? "\u00a0" : formatTime(at)}
+      {blank ? "\u00a0" : formatTime(at)}
     </span>
   );
 }
@@ -245,7 +243,7 @@ export function RoomTextMessage({
   const stamp = user ? undefined : runStamp;
   const timeAtRest = typeof stamp === "number" && atRest;
   const time = (
-    <MessageExtra id="time">
+    <MessageExtra id="time" blank={stamp === null}>
       <RoomTime at={stamp ?? m.at} blank={stamp === null} atRest={timeAtRest} />
     </MessageExtra>
   );

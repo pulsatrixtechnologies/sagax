@@ -71,7 +71,7 @@ export function ComposerContext({ bot, threadId }: { bot: Bot; threadId: string 
   const name = (id: string) => t(ZONE_REGISTRY.composerContext.components.find((item) => item.id === id)!.labelKey as LocaleKey);
   return (
     <span data-composer-context="" title={note} className="flex min-w-0 items-center gap-0.5">
-      {ids.map((id) => <UiMovable key={id} zoneId="composerContext" id={id} label={name(id)} list={ids} inertContent>{chips[id]}</UiMovable>)}
+      {ids.map((id) => <UiMovable key={id} zoneId="composerContext" id={id} label={name(id)} list={ids}>{chips[id]}</UiMovable>)}
     </span>
   );
 }

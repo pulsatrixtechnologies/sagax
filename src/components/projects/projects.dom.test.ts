@@ -11,6 +11,8 @@
 //   P10 a project's conversation (D-20261216-057 A, D-20261216-058 B): its
 //       header says "Nimbus ›", it opens on its own with one conversation,
 //       and the thread menu says "Move to a project".
+import { barButton, drag, key, press, touch } from "../ui-customize/customize-driver.fixture";
+import type { ZoneId } from "@/lib/ui-layout/types";
 import { act, createElement, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -103,7 +105,7 @@ const { StoreProvider, useStore } = await import("@/state/store");
 const { openBotThread } = await import("@/state/store/model");
 const { reduceViews } = await import("@/state/store/reduce-views");
 const { SidebarProjects } = await import("./SidebarProjects");
-const { UiCustomizeContextMenu, UiCustomizeProvider } = await import("../ui-customize");
+const { UiCustomizeChrome, UiCustomizeContextMenu, UiCustomizeProvider } = await import("../ui-customize");
 const { ConfirmProvider } = await import("../ConfirmProvider");
 const { loadCollapsedSections, saveCollapsedSections, toggleCollapsedSection } = await import("@/lib/sidebar-preferences");
 const { ProjectsView } = await import("./ProjectsPage");
@@ -156,7 +158,7 @@ const render = async (bots: Bot[] = [nimbusBot(), othersBot()], open?: (dispatch
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => { root.render(createElement(StoreProvider, null, createElement(ConfirmProvider, null, createElement(UiCustomizeProvider, null,
+  await act(async () => { root.render(createElement(StoreProvider, null, createElement(ConfirmProvider, null, createElement(UiCustomizeProvider, null, createElement(UiCustomizeChrome),
     createElement(Customize), createElement(Shell, { bots, open, density }), createElement(UiCustomizeContextMenu))))); });
   await settle();
 };
@@ -907,8 +909,8 @@ describe("the project pages drawn as conversations (#11368)", () => {
     expect(activity("p-old")).toBe("No conversation yet");
   });
 
-  const item = (zone: string, id: string) => page().querySelector<HTMLElement>(`[data-ui-zone="${zone}"][data-ui-movable="${id}"]`)!;
-  const handles = (zone: string) => [...page().querySelectorAll(`[data-ui-zone="${zone}"]`)].filter((node) => node.querySelector("[data-ui-movable-handle]")).map((node) => node.getAttribute("data-ui-movable"));
+  const handles = (zone: ZoneId) => [...page().querySelectorAll<HTMLElement>(`[data-ui-zone="${zone}"]`)].map((node) => node.dataset.uiMovable!)
+    .filter((id) => { touch(id, { zone }); return barButton("grip"); });
   const personalize = async () => { await act(async () => { customize!.begin(null); }); };
 
   it("gives a handle only to what can change place: Back, the bot and the list's title hide", async () => {
@@ -916,37 +918,32 @@ describe("the project pages drawn as conversations (#11368)", () => {
     await personalize();
     expect(handles("projectHead")).toEqual(["details", "more"]);
     for (const id of ["back", "bot"]) {
-      expect(item("projectHead", id).getAttribute("draggable"), id).toBeNull();
-      expect(item("projectHead", id).querySelector(`[data-ui-movable-hide="${id}"]`), id).toBeTruthy();
+      touch(id, { zone: "projectHead" });
+      expect(barButton("grip"), id).toBeNull();
+      expect(barButton("eye"), id).toBeTruthy();
     }
     await act(async () => { customize!.cancel(); send!({ type: "showProjects" }); });
     await personalize();
     expect(handles("projectList")).toEqual(["search", "sort", "new"]);
-    await click(item("projectList", "title").querySelector("[data-ui-movable-hide]"));
+    press("title", "eye", { zone: "projectList" });
     expect(page().querySelector("h1")).toBeNull();
   });
 
   it("steps and drops an element only among those of its place", async () => {
     await render([freshBot()], open);
     await personalize();
-    const press = async (zone: string, id: string, key: string) => { await act(async () => { item(zone, id).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); }); };
     const order = (zone: "projectHead" | "projectFacts" | "projectList") => customize!.draft.zones[zone].order.join();
-    await press("projectHead", "details", "ArrowLeft");
+    key("details", "ArrowLeft", { zone: "projectHead" });
     expect(order("projectHead")).toBe("back,bot,details,more");
-    await press("projectHead", "details", "ArrowRight");
+    key("details", "ArrowRight", { zone: "projectHead" });
     expect(order("projectHead")).toBe("back,bot,more,details");
-    await press("projectFacts", "instructions", "ArrowLeft");
+    key("instructions", "ArrowLeft", { zone: "projectFacts" });
     expect(order("projectFacts")).toBe("place,instructions,files,edit");
-    const drag = async (type: string, id: string) => {
-      const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer: { setData() {}, getData: () => "projectFacts:place" } });
-      await act(async () => { item("projectFacts", id).dispatchEvent(event); });
-    };
-    await drag("dragstart", "place");
-    await drag("drop", "files");
+    drag("place", "files", { zone: "projectFacts" });
     expect(order("projectFacts")).toBe("place,instructions,files,edit");
     await act(async () => { customize!.cancel(); send!({ type: "showProjects" }); });
     await personalize();
-    await press("projectList", "search", "ArrowLeft");
+    key("search", "ArrowLeft", { zone: "projectList" });
     expect(order("projectList")).toBe("title,search,sort,new");
   });
 

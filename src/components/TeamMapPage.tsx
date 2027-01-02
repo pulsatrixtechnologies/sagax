@@ -234,7 +234,7 @@ function TeamMapAdd({ canEditTeams, ownComputers, localVm, onCreate, onImport, o
     menu.current?.removeAttribute("open");
   };
   return (
-    <details ref={menu} data-team-map-add="" onToggle={event => { if (event.currentTarget.open) onOpen(); }} className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.removeAttribute("open"); }}
+    <details ref={menu} data-team-map-add="" onToggle={event => { if (event.currentTarget.open) onOpen(); }} className="relative" onBlur={(event) => { if (!customize.active && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.removeAttribute("open"); }}
       onKeyDown={(event) => {
         if (!event.currentTarget.open || event.defaultPrevented) return;
         const list = event.currentTarget.querySelector<HTMLElement>('[role="menu"]');
@@ -250,8 +250,8 @@ function TeamMapAdd({ canEditTeams, ownComputers, localVm, onCreate, onImport, o
           if (!action) return null;
           const label = t(zoneComponent("teamMenu", id)!.labelKey as LocaleKey);
           return (
-            <UiMovable key={id} zoneId="teamMenu" id={id} list={visible} className="w-full min-w-0" inertContent label={label}>
-              <button type="button" role="menuitem" className={cn(MENU_ROW, customize.active && "h-auto min-h-8 min-w-0 flex-1 py-1")} onClick={() => { close(); action.run(); }}
+            <UiMovable key={id} zoneId="teamMenu" id={id} list={visible} label={label}>
+              <button type="button" role="menuitem" className={MENU_ROW} onClick={() => { close(); action.run(); }}
                 data-team-map-import-plugin={id === "import" ? "" : undefined}
                 data-team-map-unattended={id === "computer" ? "" : undefined}>
                 <MenuGlyph><action.Icon size={16} /></MenuGlyph>{label}

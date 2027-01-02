@@ -22,7 +22,7 @@ import { MIN_QUERY } from "../SearchResults";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { GENERAL_BOT_ORDER_KEY, GENERAL_SECTION_ID, SECTION_DRAG_TYPE, isAutomaticSidebarSection, sectionLabel } from "./helpers";
 import type { MenuState, SectionListDrag, SelectionFor, TeamMapEntry } from "./types";
-import { UiMovableBlock, uiMovableTag } from "@/components/ui-customize";
+import { movableProps, UiMovable } from "@/components/ui-customize";
 import { useSidebarRoomDrag } from "../SidebarRoomDrag";
 import { ROW_MOTION_ATTR, SidebarRowMotion } from "./SidebarRowMotion";
 
@@ -168,24 +168,26 @@ export function SidebarSectionList({
   // and the sections move inside it: blocks then step among blocks only.
   const folded = sectionIds.includes("dots-roster") || Boolean(work);
   const blocks = folded ? sectionIds.filter(isBlock) : sectionIds;
-  const firstTeam = folded || customizeSections ? 0 : teams.length ? sectionIds.indexOf(teams[0]) : sectionIds.length;
+  const firstTeam = folded ? 0 : teams.length ? sectionIds.indexOf(teams[0]) : sectionIds.length;
   const [rosterOpen, setRosterOpen] = useState(false);
   const block = (id: string): ReactNode => (
-    <UiMovableBlock key={id} zoneId="sidebar" id={id} list={blocks} nestedControls={id === "dots-roster" || id === "dots-work"}
+    <UiMovable key={id} zoneId="sidebar" id={id} list={blocks}
       label={id === "unreadFilter" ? t("ui.customize.item.unreadFilter") : id === "dots-work" ? t("ui.customize.item.dotsWork") : id === "dots-roster" ? t("sidebar.dots.roster") : id === "projects" ? t("projects.title") : t("ui.customize.item.pinnedTiles")}>
       {id === "unreadFilter" ? unreadFilter : id === "dots-work" ? <div data-sidebar-section-id={id}>{work}</div> : id === "dots-roster" ? rosterFold() : id === "projects" ? projects : pinnedTiles}
-    </UiMovableBlock>
+    </UiMovable>
   );
   const rosterFold = () => {
     const bots = [...teamMap.flatMap((team) => [...team.chiefs, ...team.members]).filter((bot) => !inTopGrid(bot)), ...builtInBots];
     const rooms = [...botChats, ...peopleDms, ...sectionedRooms, ...unsectionedRooms];
-    const open = customizeSections || rosterOpen;
+    const open = rosterOpen;
     return (
       <div data-dots-roster="" className="mt-3 flex flex-col">
         <SidebarSectionHeader tight name={t("sidebar.dots.roster")} collapsed={!open} count={bots.length + rooms.length}
           attention={open ? undefined : sidebarSectionAttention(bots, rooms)}
           onToggle={() => setRosterOpen((value) => !value)} reorderable={false} dragging={false} />
         {open && <>{rosterLead}{sections()}</>}
+        {/* Folded, its sections are set from the Customize trays. */}
+        {!open && customizeSections && teams.map((id) => <UiMovable key={id} zoneId="sidebar" id={id} label={userSectionName(id) || sectionLabel(id)} list={teams} />)}
       </div>
     );
   };
@@ -242,28 +244,23 @@ export function SidebarSectionList({
           : undefined;
         const sectionBlock = (
           <div
-            key={customizeSections ? undefined : id}
+            key={id}
             data-sidebar-section-id={id}
-            // Outside the mode the section wears its own two ids, on the node it
-            // already has, so a right click on its gaps holds this section and
-            // not the whole sidebar (M-20261129-029). In the mode, UiMovable does.
-            {...(customizeSections ? {} : uiMovableTag("sidebar", id))}
+            // The section wears its own two ids, on the node it already has (M-20261129-029).
+            {...movableProps(customizeSections, { zoneId: "sidebar", id, label: sectionDisplayName, list: folded ? teams : sectionIds })}
             data-sub-team-of={team?.parent}
             style={depth ? { paddingLeft: depth * 12 } : undefined}
             onDragOver={(event) => {
-              if (customizeSections) return;
               if (!acceptItemDrag(event, id, visibleBotIds)) updateSectionDropTarget(event, id);
               else updateBotDropLine(event, id, visibleBotIds);
             }}
             onDragLeave={(event) => {
-              if (customizeSections) return;
               if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
                 if (itemDropId === id) setItemDropId(null);
                 if (botDropLine?.sectionId === id) updateBotDropLine(event, "", []);
               }
             }}
             onDrop={(event) => {
-              if (customizeSections) return;
               if (!dropItem(event, id, team?.key ?? "", visibleBotIds)) dropSection(event);
             }}
             data-item-drop={itemDropId === id ? "" : undefined}
@@ -378,18 +375,7 @@ export function SidebarSectionList({
             )}
           </div>
         );
-        if (!customizeSections) return sectionBlock;
-        return (
-          <UiMovableBlock
-            key={id}
-            zoneId="sidebar"
-            id={id}
-            label={sectionDisplayName}
-            list={folded ? teams : sectionIds}
-          >
-            {sectionBlock}
-          </UiMovableBlock>
-        );
+        return sectionBlock;
       })}
 
       {builtInBots.length > 0 && (() => {

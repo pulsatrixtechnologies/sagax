@@ -79,14 +79,14 @@ try {
       skin: shot.skin,
       lang: shot.lang,
       zone: shot.zone,
-      ...(shot.customize ? { customize: "1", jiggleFrame: "1", chrome: "1" } : { chrome: "0" }),
+      ...(shot.customize ? { customize: "1", chrome: "1" } : { chrome: "0" }),
       ...(shot.hidden ? { hidden: shot.hidden } : {}),
       ...shot.saved,
     });
     await page.goto(`${gallery}?${query}`, { waitUntil: "networkidle", timeout: 180_000 });
     await page.waitForSelector("[data-gallery-ui-customize]");
     if (shot.customize) {
-      await page.waitForSelector("[data-ui-customize-toolbar], [data-ui-movable], [data-composer-movable]", { timeout: 60_000 });
+      await page.waitForSelector("[data-ui-customize-toolbar], [data-ui-movable]", { timeout: 60_000 });
     }
     await page.waitForTimeout(400);
     if (shot.customize && shot.hidden) {
@@ -106,7 +106,7 @@ try {
       scheme: shot.scheme,
       toolbar: await page.locator("[data-ui-customize-toolbar]").count(),
       hiddenPanel: await page.locator("[data-ui-customize-hidden]").count(),
-      movables: await page.locator("[data-ui-movable], [data-composer-movable]").count(),
+      movables: await page.locator("[data-ui-movable]").count(),
     });
     await page.close();
   }

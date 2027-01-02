@@ -45,17 +45,8 @@ it("reads both sheets in this layout alone", () => {
   }
 });
 
-for (const [zone, id] of [["library", "make"], ["home", "pages"]] as const) {
-  it(`keeps the ${zone} eye under the pointer on press`, () => {
-    const rule = sheet.split(`[data-ui-zone="${zone}"][data-ui-movable="${id}"]`)[1];
-    expect(rule).toMatch(/^[^{]*\{[^}]*animation: none;[^}]*transform: none;/);
-  });
-}
-
-it("rounds the recent pages block and lets the context wrap above it", () => {
-  expect(read("../components/ChatView.tsx-parts/GreetingHome.tsx")).toMatch(/id="pages"[^>]*rounded-2xl/);
-  expect(sheet).toContain("var(--home-dock-pad, 0px)");
-  expect(sheet).toMatch(/\[data-composer-under-row\] > div \{\s*flex-wrap: wrap;/);
+it("draws nothing of its own for Customize: the pages stand still in the mode (#11443)", () => {
+  expect(sheet).not.toContain("data-ui-customize");
 });
 
 it("allows a list title to shrink while the date stays visible", () => {

@@ -57,6 +57,7 @@ const { SidebarInboxBell } = await import("../SidebarInboxBell");
 const { publishInboxNotices } = await import("@/lib/inbox-notices");
 const { closeInboxTray, inboxTrayOpen, openInboxPage, openInboxTray } = await import("@/lib/inbox-tray");
 const { loadLocale, setLocale } = await import("@/lib/i18n");
+const { defaultUiLayout, resetUiLayoutStoreForTests, setUiLayout } = await import("@/lib/ui-layout/preference");
 
 function permission(id: string, botId: string, botName: string, ageMin: number): InboxApproval {
   const at = Date.now() - ageMin * 60_000;
@@ -113,6 +114,16 @@ afterEach(() => {
 });
 
 describe("the Inbox page", () => {
+  it("says so and offers Customize when both panes are hidden (#11438)", async () => {
+    const layout = defaultUiLayout();
+    setUiLayout({ ...layout, zones: { ...layout.zones, inboxPanes: { ...layout.zones.inboxPanes, hidden: ["list", "detail"] } } });
+    try {
+      await mount();
+      expect(rows()).toEqual([]);
+      expect(q('[data-ui-all-hidden="inboxPanes"] button')).not.toBeNull();
+    } finally { resetUiLayoutStoreForTests(); }
+  });
+
   it("lists every request oldest first and opens the first beside the list; a row opens its own", async () => {
     await mount();
     expect(rows()).toEqual(["t-q:req-q", "t-a:req-a"]);

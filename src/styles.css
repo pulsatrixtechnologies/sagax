@@ -3096,10 +3096,9 @@
   flex: none;
   background: var(--color-sidebar);
 }
-/* A header on the light page ground keeps the page's inks: one on several
-   rows in Customize (#9989), and the Claude layout's, whose bar is light
-   (layout-claude.css) except on a page header (#11450). */
-[data-skin="pulsatrix-light"] .content-topbar:where([data-page-header], :not([data-title-second-row], [data-interface-layout="claude"] *)) {
+/* A header on the light page ground keeps the page's inks: the Claude layout's,
+   whose bar is light (layout-claude.css) except on a page header (#11450). */
+[data-skin="pulsatrix-light"] .content-topbar:where([data-page-header], :not([data-interface-layout="claude"] *)) {
   --color-ink: var(--color-sidebar-ink);
   --color-ink-secondary: var(--color-sidebar-ink-secondary);
   --color-ink-tertiary: var(--color-sidebar-ink-secondary);
@@ -4126,21 +4125,6 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   .overlay-scrollbar-thumb::before { background: CanvasText; }
 }
 
-/* Customize mode jiggle (D-20261126-014 message bar; D-20261127-004 whole-app;
-   softened to the iPhone home-screen edit pose, M-20261129-027).
-   Shared .ui-movable / .composer-movable path. Text field, Send, account menu
-   stay outside these classes so they never tremble.
-   The pose is small and organic: about one degree, a half-pixel lift, a cycle
-   under 0.3 s, never a hard shake. Each element runs its own phase and its own
-   period through --jiggle-phase (0 to 5): the negative delay starts it partway
-   through its cycle, the longer period makes neighbours slip out of step, so
-   the set never beats as one block. UiMovable sets the phase inline from the
-   item's place in its zone order; the table below covers the message-bar items,
-   whose phase follows the item and so survives a reorder. */
-@keyframes composer-movable-jiggle {
-  0%, 100% { transform: rotate(-1.1deg) translateY(-0.5px); }
-  50% { transform: rotate(1.1deg) translateY(0.5px); }
-}
 /* The trays float over the app. The two trays scroll and Save stays put. */
 [data-ui-customize-chrome] {
   --customize-budget: min(40dvh, max(12rem, 50dvh - 7rem));
@@ -4149,6 +4133,12 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 /* The open phone drawer owns the viewport. Closing it brings back the
    same trays, including Restore for any item just hidden in the drawer. */
 :root:has([data-drawer-scrim]) [data-ui-customize-chrome] { display: none; }
+/* The Inbox opens over a phone's drawer. The trays then stand at the top, clear of it: what it does not draw now is set from them (#11443). */
+:root:has([data-drawer-scrim]):has([data-inbox-tray]) [data-ui-customize-chrome] {
+  display: flex;
+  top: 0.75rem !important;
+  bottom: auto !important;
+}
 /* Keep the first Restore and the first open setting in view. At the
    12rem floor, leave 2.5rem for Save and .75rem for gaps and padding. */
 @media (min-height: 500px) {
@@ -4167,273 +4157,76 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
     padding-block: var(--row-padding);
   }
 }
-/* Empty targets float beside the editor. An occupied target keeps the
-   natural size of the row that was already there before Customize. */
-[data-composer-customize="1"] [data-composer-drop] {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-height: 0;
-  outline: 1px dashed var(--color-hairline);
+/* A short window with something hidden has room for one row of the open tray:
+   the first setting keeps it, and what the page does not draw follows. */
+@media (max-height: 650px) {
+  [data-ui-customize-chrome]:has([data-ui-customize-hidden]) [data-ui-customize-undrawn] { order: 1; }
 }
-[data-composer-customize="1"] [data-composer-drop]:has(> span:only-child) {
+/* The two free places of the plan float beside the editor while it is set. */
+[data-composer-drop] {
   position: absolute;
   inset-inline: 0;
+  z-index: 5;
+  display: flex;
   min-height: 1.75rem;
+  align-items: center;
+  justify-content: flex-end;
   padding-inline: 0.5rem;
+  border-radius: 0.75rem;
+  outline: 1px dashed var(--color-ink-tertiary);
   background: var(--color-app);
   &[data-composer-drop="above"] { bottom: calc(100% + 0.25rem); }
   &[data-composer-drop="below"] { top: calc(100% + 0.25rem); }
 }
-[data-composer-customize="1"] [data-composer-backdrop] {
-  bottom: 0;
+/* What can be set wears a discreet outline, and the element being set a solid
+   one (#11443). An outline is not a box: nothing moves. It is drawn on the
+   element's own edge, so a pane that clips it never cuts it. */
+@keyframes ui-target-in {
+  from { outline-color: transparent; }
 }
-[data-composer-customize="1"] .composer-movable,
-[data-ui-customize="1"] .ui-movable {
-  position: relative;
-  cursor: grab;
-  --jiggle-phase: 0;
-  /* The lift of the held element, reused by every pose below. */
-  --jiggle-hold-shadow:
-    0 1px 2px color-mix(in srgb, black 14%, transparent),
-    0 10px 24px -8px color-mix(in srgb, black 32%, transparent);
-  animation-name: composer-movable-jiggle;
-  /* 268 ms to 298 ms across the six phases: soft, and never in lockstep. */
-  animation-duration: calc(268ms + (var(--jiggle-phase) * 6ms));
-  animation-delay: calc(var(--jiggle-phase) * -47ms);
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-}
-[data-composer-customize="1"] .composer-movable:active,
-[data-composer-customize="1"] .composer-movable[aria-grabbed="true"],
-[data-ui-customize="1"] .ui-movable:active,
-[data-ui-customize="1"] .ui-movable[aria-grabbed="true"] {
-  cursor: grabbing;
-  animation: none;
-  opacity: 0.85;
-  /* The element in hand stops trembling and stops leaning: it only lifts,
-     bigger by a hair, on a soft shadow (M-20261129-027). */
-  transform: scale(1.04);
-  box-shadow: var(--jiggle-hold-shadow);
-  z-index: 2;
-}
-/* Hide holds still under the pointer. On a wide element the tremble or the
-   lift would carry the button away between the press and the release. */
-[data-ui-customize="1"] .ui-movable:has(.ui-movable-hide:is(:hover, :active)) {
-  animation: none;
-  transform: none;
-}
-[data-composer-customize="1"] .composer-movable[data-composer-movable="plus"],
-[data-ui-customize="1"] .ui-movable[data-ui-movable="plus"] { --jiggle-phase: 0; }
-[data-composer-customize="1"] .composer-movable[data-composer-movable="model"],
-[data-ui-customize="1"] .ui-movable[data-ui-movable="model"] { --jiggle-phase: 3; }
-[data-composer-customize="1"] .composer-movable[data-composer-movable="usage"],
-[data-ui-customize="1"] .ui-movable[data-ui-movable="usage"] { --jiggle-phase: 1; }
-[data-composer-customize="1"] .composer-movable[data-composer-movable="voice"],
-[data-ui-customize="1"] .ui-movable[data-ui-movable="voice"] { --jiggle-phase: 4; }
-/* A whole-width section of the bot panel (M-20261203-037) trembles by a third
-   of a degree: a full card turned by a whole degree would swing its far edge
-   by several pixels. */
-@keyframes ui-movable-block-jiggle {
-  0%, 100% { transform: rotate(-0.3deg); }
-  50% { transform: rotate(0.3deg); }
-}
-[data-ui-customize="1"] .ui-movable-block {
-  animation-name: ui-movable-block-jiggle;
-}
-/* Its name shows only while the section has nothing to draw. */
-.ui-movable-block [data-ui-movable-empty] { display: none; }
-.ui-movable-block [data-ui-movable-body]:empty + [data-ui-movable-empty] { display: block; }
-/* Headless capture freeze: mid-jiggle pose so a still PNG shows the tremble. */
-[data-composer-customize="1"][data-composer-jiggle-frame="1"] .composer-movable,
-[data-ui-customize="1"][data-ui-jiggle-frame="1"] .ui-movable,
-[data-ui-customize="1"][data-composer-jiggle-frame="1"] .ui-movable {
-  animation: none;
-  transform: rotate(1.1deg) translateY(0.5px);
-}
-[data-composer-customize="1"][data-composer-jiggle-frame="1"] .composer-movable[aria-grabbed="true"],
-[data-ui-customize="1"][data-ui-jiggle-frame="1"] .ui-movable[aria-grabbed="true"] {
-  transform: scale(1.04);
-}
-[data-ui-customize="1"][data-ui-jiggle-frame="1"] .ui-movable-block {
-  transform: rotate(0.3deg);
-}
-.composer-movable-handle,
-.ui-movable-handle {
-  pointer-events: none;
-  display: none;
-  color: var(--color-ink-tertiary);
-}
-[data-composer-customize="1"] .composer-movable-handle,
-[data-ui-customize="1"] .ui-movable-handle {
-  display: inline-flex;
-  align-items: center;
-  margin-inline-end: 2px;
-}
-[data-composer-customize="1"] .composer-movable:hover .composer-movable-handle,
-[data-composer-customize="1"] .composer-movable:focus-visible .composer-movable-handle,
-[data-ui-customize="1"] .ui-movable:hover .ui-movable-handle,
-[data-ui-customize="1"] .ui-movable:focus-visible .ui-movable-handle {
-  color: var(--color-ink-secondary);
-}
-[data-ui-customize="1"] .ui-movable-hide {
-  pointer-events: auto;
-}
-/* Reduced motion (system or Apparence > Mouvement Réduit): no tremble,
-   dashed outline so the movable set still reads as rearrangeable. */
-@media (prefers-reduced-motion: reduce) {
-  [data-composer-customize="1"] .composer-movable,
-  [data-ui-customize="1"] .ui-movable {
-    animation: none;
-    outline: 1.5px dashed color-mix(in oklab, var(--color-ink-secondary) 55%, transparent);
-    outline-offset: 2px;
+:root[data-ui-customize="1"] [data-ui-target] {
+  /* The ink of the ground it stands on: a wrapper's own colour can be another one. */
+  --target-ink: var(--color-ink);
+  :is([data-sidebar], [data-icon-rail], [data-sidebar-foot]) & { --target-ink: var(--color-sidebar-ink); }
+  &[data-mac-sidebar] { --target-ink: currentColor; }
+  outline: 1px dashed color-mix(in oklab, var(--target-ink) 50%, transparent) !important;
+  outline-offset: -1px !important;
+  /* Words with no room around them keep the line off their letters. */
+  &[data-ui-target-tight] { outline-offset: 2px !important; }
+  /* The fill of a chosen tab lies under the line, not over it. */
+  &:has(> [data-tab-indicator]) { isolation: isolate; }
+  & > [data-tab-indicator] { z-index: -1; }
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: ui-target-in var(--transition-duration-micro) var(--ease-standard);
+  &:not([class*="rounded"]) { border-radius: 8px; }
+  @media (hover: hover) {
+    &:hover { outline-color: var(--target-ink) !important; }
   }
-  [data-composer-customize="1"] .composer-movable[aria-grabbed="true"],
-  [data-ui-customize="1"] .ui-movable[aria-grabbed="true"] {
-    transform: scale(1.04);
+  &:focus-visible, &[data-ui-target="selected"], &[data-ui-target="dragging"] {
+    outline: 2px solid var(--target-ink) !important;
   }
-  [data-composer-customize="1"][data-composer-jiggle-frame="1"] .composer-movable,
-  [data-ui-customize="1"][data-ui-jiggle-frame="1"] .ui-movable {
-    transform: none;
-  }
+  &[data-ui-target="dragging"] { opacity: 0.5; }
 }
-:root[data-reduced-motion="true"] [data-composer-customize="1"] .composer-movable,
-:root[data-reduced-motion="true"][data-ui-customize="1"] .ui-movable,
-:root[data-reduced-motion="true"] [data-ui-customize="1"] .ui-movable {
-  animation: none;
-  outline: 1.5px dashed color-mix(in oklab, var(--color-ink-secondary) 55%, transparent);
-  outline-offset: 2px;
-}
-:root[data-reduced-motion="true"] [data-composer-customize="1"] .composer-movable[aria-grabbed="true"],
-:root[data-reduced-motion="true"][data-ui-customize="1"] .ui-movable[aria-grabbed="true"],
-:root[data-reduced-motion="true"] [data-ui-customize="1"] .ui-movable[aria-grabbed="true"] {
-  transform: scale(1.04);
-}
-:root[data-reduced-motion="true"] [data-composer-customize="1"][data-composer-jiggle-frame="1"] .composer-movable,
-:root[data-reduced-motion="true"][data-ui-customize="1"][data-ui-jiggle-frame="1"] .ui-movable,
-:root[data-reduced-motion="true"] [data-ui-customize="1"][data-ui-jiggle-frame="1"] .ui-movable {
-  transform: none;
-}
-/* The element the gesture pointed at (M-20261129-029): it holds the selection
-   with a solid accent edge while the rest of its zone keeps the soft tremble.
-   Written after the reduced-motion rules so it wins there too: a person who
-   turned motion off still sees which element they clicked. */
-[data-composer-customize="1"] .composer-movable[data-ui-selected=""],
-[data-ui-customize="1"] .ui-movable[data-ui-selected=""] {
-  animation: none;
-  transform: none;
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
+/* A frame inside an element, or a control that is off, lets the press reach the mode. */
+:root[data-ui-customize="1"] [data-ui-edit] :is(iframe, :disabled) { pointer-events: none; }
+:root[data-ui-dragging] * { cursor: grabbing !important; }
+/* The trays let a drag reach what they stand over. */
+:root[data-ui-dragging] [data-ui-customize-chrome] {
+  opacity: 0.25;
+  & * { pointer-events: none !important; }
 }
 /* The gesture landed on a zone's own surface, not on one of its elements: the
    zone takes the same edge, drawn inside so a full-page zone never overflows. */
 [data-ui-customize="1"] [data-ui-customize-zone][data-ui-zone-selected=""] {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-ink);
   outline-offset: -2px;
 }
 
-/* #9989: in Customize mode, a conversation header with no readable room for
-   its title beside the controls gives the title a row of its own. A header
-   whose title is hidden wraps its controls the same way. The extra rows
-   float over the thread, on the bar's ground (ChatViewHeader measures). */
-:root[data-ui-customize="1"] .content-topbar[data-chat-header-bar]:is([data-title-second-row], :not(:has([data-ui-movable="title"]))) {
-  flex-wrap: wrap;
-  /* Each row's outline stands 3px outside its box. 4px let the two edges
-     cross; 10px leaves a few pixels between them. */
-  row-gap: 10px;
-  height: auto;
-}
-/* The ground is opaque, so no bubble shows through. A layout's own ground
-   wins over it, and so does a skin's own band when the title is hidden. */
-[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row],
-[data-chat-header-bar]:where([data-ui-customize="1"] :not(:has([data-ui-movable="title"]))) {
-  background: var(--color-app);
-}
-/* Reduced motion gives every property a brief transition: the bar's rows and
-   the margin that takes them back must change in the same frame. */
-.content-topbar[data-chat-header-bar] {
-  transition-property: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-ui-customize="1"] [data-chat-header-bar] * { transition-property: none; }
-}
-[data-ui-customize="1"] [data-transcript-viewport] > [role="log"] {
-  min-height: calc(100% + var(--header-extra-rows, 0px));
-  border-top: var(--header-extra-rows, 0px) solid transparent;
-  transition-property: none;
-}
-/* The Dots mascot is drawn 8px above its title, so the shared gap still
-   lands it on the controls' outline. */
-[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row]:has([data-dots-thread-head]) {
-  row-gap: 16px;
-}
-[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chat-header-center] {
-  position: static;
-  order: 1;
-  flex-basis: 100%;
-  min-width: 0;
-  margin: 0;
-  max-width: 100% !important;
-  justify-content: center;
-}
-[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chat-header-align="start"] {
-  justify-content: flex-start;
-}
-[data-ui-customize="1"] [data-chat-header-bar]:is([data-title-second-row], :not(:has([data-ui-movable="title"]))) > [data-chathead-controls] {
-  margin-left: auto;
-  min-width: 0;
-  flex-shrink: 1;
-  &, & > [data-dots-bar] {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-}
-/* A long name ends in dots before its Hide button. */
-[data-ui-customize="1"] [data-dots-thread-head] {
-  max-width: 100%;
-  & [data-ui-movable="dotsName"] { min-width: 0; }
-}
-/* The column has no room for three grips: each takes the button's own
-   empty edge, so the last button stays inside the column. */
-[data-ui-customize="1"] [data-sidebar-head-row] > span > .ui-movable > .ui-movable-handle {
-  position: absolute;
-  left: -2px;
-}
-/* In the mode the crumb's thread title gives way first, then the name. */
-[data-ui-customize="1"] [data-chat-breadcrumb] > [data-crumb-name] {
-  flex-shrink: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-[data-ui-customize="1"] [data-chat-breadcrumb] > [data-crumb-title] {
-  flex-shrink: 1000;
-  min-width: 3em;
-}
+/* "Everything here is hidden" leaves as soon as one section of the bot panel draws something (#11438). */
+[data-bot-panel-sections]:has(> [data-ui-movable] > :not([hidden], :empty)) > [data-ui-all-hidden] { display: none; }
 
-/* A narrow row folds the model's name away: its icon says what Hide acts on. */
-@container composer (width < 35rem) {
-  [data-composer-customize="1"] [data-composer-actions] { gap: 4px; }
-  [data-composer-customize="1"] [data-composer-row] [data-composer-movable="model"] {
-    & [data-composer-model-chip] { display: contents; }
-    & [data-composer-model-icon] { display: block; }
-    & :is([data-composer-model-chevron], button > .truncate) { display: none; }
-  }
-}
-/* On the narrowest phones the row's grips and Hide buttons need its last pixels. */
-@container composer (width < 21rem) {
-  [data-composer-customize="1"] [data-composer-actions] {
-    gap: 1px;
-    & .ui-movable { outline-offset: 0; }
-    & .ui-movable-handle { margin-inline-end: 0; }
-  }
-}
-
-/* Drop zones above/below while rearranging the usage pill. */
-[data-composer-drop] {
-  transition: border-color var(--transition-duration-micro) var(--ease-standard), background-color var(--transition-duration-micro) var(--ease-standard);
-}
 [data-composer-drop][data-composer-drop-active="1"] {
   border-color: color-mix(in oklab, var(--color-accent) 70%, var(--color-hairline));
   background: color-mix(in oklab, var(--color-accent) 12%, transparent);
@@ -7544,12 +7337,10 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 [data-transcript-viewport] [data-chat-bubble] {
   min-width: 0;
 }
-/* While customizing, the actions of every message show, under it when they
-   no longer fit beside it. */
-[data-ui-customize="1"] [data-transcript-viewport] {
-  & :is(.justify-start, .justify-end):has(> [data-chat-bubble]) { flex-wrap: wrap; }
-  & [data-testid="message-actions"], & [data-message-bar] > [data-hover-actions], & [data-room-time] { opacity: 1; pointer-events: auto; }
-  & [data-hover-actions], & [data-message-bar] { max-width: 100%; flex-wrap: wrap; }
+/* While customizing, the actions of every message show, in the room they always hold. */
+[data-ui-customize="1"] [data-transcript-viewport] :is([data-testid="message-actions"], [data-message-bar] > [data-hover-actions], [data-room-time]) {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 /* The composer's controls share the voice preview's touch target. */
@@ -7597,22 +7388,8 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   &:is([data-layout-left="rail"], [data-layout-left="places"]):not([data-shell-sidebar]) {
     &[data-layout-left="rail"] { --mac-header-inset: 52px; }
     &[data-layout-left="places"] { --mac-header-inset: 128px; }
-    /* Customize widens the window's sidebar button. */
-    [data-ui-customize="1"] &[data-layout-left="places"] { --mac-header-inset: 152px; }
     & .app-content-frame :is(.content-topbar, [data-page-header], [data-code-run] > [data-code-run-head], [data-window-drag]:not([data-window-drag-strip])) {
       padding-left: var(--mac-header-inset, 44px);
-    }
-  }
-}
-/* The editable button row needs the full sidebar width below the lights. */
-[data-ui-customize="1"] [data-desktop-strip="mac-inset"] ~ .app-shell-row[data-layout-left="bots"] {
-  & [data-sidebar-title-row] {
-    margin-top: 36px;
-  }
-  & [data-sidebar-head] > div:has([data-ui-movable="collapse"]) {
-    padding-inline: 6px;
-    & > .window-no-drag {
-      gap: 4px;
     }
   }
 }
@@ -7738,8 +7515,8 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 .rich-table [data-block-sort] { scroll-margin-top: calc(-1 * var(--table-focus-inset)); }
 
 /* The tools a layout reveals. A mouse opens them over the content from a
-   button where there is no text, with no band kept above the block; touch and
-   Customize keep them in their own row (#10175). */
+   button where there is no text, with no band kept above the block; touch
+   keeps them in their own row (#10175). */
 [data-reveal-tools] {
   --block-tools-top: 0px;
   & > [data-block-tools] {
@@ -7748,10 +7525,6 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     flex-wrap: nowrap;
     white-space: nowrap;
     background: var(--color-inset);
-  }
-  &:has(.ui-movable) > [data-block-tools] {
-    overflow-x: auto;
-    & [data-code-copy] { position: static; }
   }
   & > [data-block-reveal] { display: none; }
   /* The card clips what leaves it, so the focus ring stays inside. */
@@ -7774,7 +7547,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     --block-tools-reach: calc(var(--block-tools-top) + 38px);
     /* As tall as what it draws, then taken back: it adds no height and still
        gives a short block its width. */
-    &:not(:has(.ui-movable)) > [data-block-tools] {
+    & > [data-block-tools] {
       height: var(--block-tools-reach);
       margin-bottom: calc(-1 * var(--block-tools-reach));
       padding: calc(var(--block-tools-top) + 3px) 4px 0;
@@ -7784,8 +7557,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
       border: 0;
       background: transparent;
       pointer-events: none;
-      /* Outside Customize the movable wrappers draw no box, so a chip is
-         the part itself. Side by side they read as one strip. */
+      /* The movable wrappers draw no box, so a chip is the part itself. Side by side they read as one strip. */
       & > [data-block-part],
       & > [data-ui-movable] > [data-block-part],
       & > [data-code-actions] {
@@ -7820,7 +7592,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
       & [data-code-copy] { top: 3px; }
     }
     /* The strip covers what is under it, so only this button opens it. */
-    &:not(:has(.ui-movable)) {
+    & {
       position: relative;
       & > [data-block-reveal] {
         display: flex;
@@ -7836,9 +7608,8 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
       }
     }
     &:not(:hover) > [data-block-reveal] > svg { opacity: 0; }
-    /* When tools stay open for filtering or focus, keep the rows clickable.
-       In Customize the tools have their own row and need no room here. */
-    &:not(:has(.ui-movable)):is([data-tools-pinned], [data-filtered]) {
+    /* When tools stay open for filtering or focus, keep the rows clickable. */
+    &:is([data-tools-pinned], [data-filtered]) {
       & [data-block-head]::after {
         content: "";
         display: table-row;
@@ -7862,7 +7633,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
          buttons, or focusing one scrolls the table up to "reveal" it. */
       & [data-block-sort] { scroll-margin-top: calc(-1 * (var(--block-tools-top) + 38px)); }
     }
-    &:not(:has(.ui-movable)):not([data-filtered]):not([data-tools-pinned]):not(:has([data-block-reveal]:hover, [data-block-tools] [data-block-part]:hover, [data-code-actions]:hover, [data-block-tools] :focus-visible, [data-block-tools] [aria-expanded="true"])) > [data-block-tools] {
+    &:not([data-filtered]):not([data-tools-pinned]):not(:has([data-block-reveal]:hover, [data-block-tools] [data-block-part]:hover, [data-code-actions]:hover, [data-block-tools] [data-ui-target]:not([data-ui-target=""]), [data-block-tools] :focus-visible, [data-block-tools] [aria-expanded="true"])) > [data-block-tools] {
       /* Copy stays available in the corner of the code. */
       & > [data-block-part],
       & [data-ui-movable] > [data-block-part] {
@@ -7899,7 +7670,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   & tr { height: 41px; }
   /* The tools button has a column of its own, at the end of the title row. */
   @media (hover: hover) and (pointer: fine) {
-    &:not(:has(.ui-movable)) {
+    & {
       & [data-table-scroll] { margin-inline-end: 28px; }
       & [data-table-more="right"] { right: 28px; }
       & > [data-block-reveal] {
@@ -7932,19 +7703,19 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   /* Copy and the tools button stand beside the code, never on it. */
   @media (hover: hover) and (pointer: fine) {
     & .code-fence { margin-right: 36px; }
-    &:not(:has(.ui-movable)) {
+    & {
       & > [data-block-reveal] { top: 3px; width: 32px; height: 32px; }
       & > [data-block-tools] > [data-code-actions] { padding-right: 36px; }
     }
     &:has([data-code-copy]) .code-fence { margin-right: 68px; }
-    &:not(:has(.ui-movable)):has([data-code-copy]) {
+    &:has([data-code-copy]) {
       & > [data-block-reveal] { right: 36px; }
       & > [data-block-tools] > [data-code-actions] { padding-right: 68px; }
     }
     /* Copy moved to the start leaves the right corner to the button. */
     &:has([data-ui-movable="copy"]:first-child:not(:only-child)) {
       & .code-fence { margin-right: 36px; }
-      &:not(:has(.ui-movable)) > [data-block-reveal] { right: 4px; }
+      & > [data-block-reveal] { right: 4px; }
     }
   }
   & .code-gutter { opacity: 1; }

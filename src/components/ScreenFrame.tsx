@@ -35,7 +35,7 @@ export function ScreenFrame({ threadId, message }: { threadId: string; message: 
   // drawn inside, and the Customize frame gets a margin of its own.
   if (message.finalCapture) {
     return (
-      <MessageExtra id="finalCapture" className="m-1.5 self-start rounded-xl">
+      <MessageExtra id="finalCapture">
         <div className="flex justify-start" data-final-capture="">
           <button
             type="button"

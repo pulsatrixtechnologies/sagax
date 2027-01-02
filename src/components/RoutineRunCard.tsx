@@ -187,7 +187,7 @@ function MissedNotice({ routineId, count }: { routineId: string; count: number }
   return (
     <div {...zone} className={cn(RUN_INDENT, "flex flex-wrap items-center gap-x-2 text-[12px] leading-4 text-ink-secondary motion-safe:animate-msg-in")}>
       {visible.map(id => (
-        <UiMovable key={id} zoneId="routineNotice" id={id} list={visible} inertContent label={id === "count" ? t("routines.status.missed") : label}>
+        <UiMovable key={id} zoneId="routineNotice" id={id} list={visible} label={id === "count" ? t("routines.status.missed") : label}>
           {id === "count" ? <span>{t("routines.status.missed")}: {count}</span> : available && (
             <PillSelect<RoutineRunOn> ariaLabel={label} triggerClass={cn(RUN_CHIP_ACTION, "text-accent-text motion-reduce:transition-none motion-safe:[&>svg]:transition-transform motion-safe:[&>svg]:duration-micro motion-safe:aria-expanded:[&>svg]:rotate-180")}
               value={routine.runOn} options={routineDestinationOptions(true, false).map(option => ({ ...option, triggerLabel: label }))}

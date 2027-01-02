@@ -1,6 +1,7 @@
 // The summary and the expanded navigation share the same category rows.
 // Only the disclosure changes the visibility of filters and subcategories.
 import { SettingsChoiceBlocks } from "../../settings/SettingsChoiceBlocks";
+import { UiAllHidden } from "../../ui-customize/UiAllHidden";
 import { useUiCustomize, useUiZoneProps } from "../../ui-customize/UiCustomizeMode";
 import { progressPercent } from "./present";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -87,8 +88,9 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
 }) {
   const filters = useUiZoneProps("achievementFilters");
   const zone = useUiZoneProps("achievementCategories");
-  const { active: customizing } = useUiCustomize();
-  const { achievementJournal, achievementFilters, achievementCategories } = useUiLayout().zones;
+  const { active, draft } = useUiCustomize();
+  const saved = useUiLayout();
+  const { achievementJournal, achievementFilters, achievementCategories } = (active ? draft : saved).zones;
   const order = achievementJournal.order;
   // Customize can hide any of these: one way back to the recent unlocks always stays.
   const filtersShown = order.includes("filters");
@@ -274,10 +276,10 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
   // They stay under the controls when Customize puts those last.
   const resultsFirst = filtering && !split;
   const categoriesAt = order.indexOf("categories");
-  const beside = !customizing && categoriesAt >= 0 && order.indexOf("filters") < categoriesAt;
+  const beside = categoriesAt >= 0 && order.indexOf("filters") < categoriesAt;
   const list = results ? (
     <div className="flex min-w-0 flex-col gap-2" data-achievement-results="">
-      {!resetShown && !summaryShown && !customizing && (
+      {!resetShown && !summaryShown && (
         <button type="button" data-achievement-way-back="" onClick={(event) => { pick(event.currentTarget, true); onClear(); }} className={PAGE_FILTER_RESET}>{t("routines.scope.reset")}</button>
       )}
       {results}
@@ -298,6 +300,7 @@ export function JournalRail({ recent, results, overview, onRail, open, place, su
         ) : null,
       }} />
       {!beside && list}
+      <UiAllHidden zoneId="achievementJournal" ids={["filters", "recent", "categories"]} />
     </>
   );
 }

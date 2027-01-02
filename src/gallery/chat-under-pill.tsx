@@ -11,7 +11,7 @@ import { StoreProvider, useStore, type Bot } from "../state/store";
 import { DesktopCapabilitiesProvider } from "../components/DesktopCapabilities";
 import { GroupView } from "../components/GroupView";
 import { ChatView } from "../components/ChatView";
-import { UiCustomizeProvider, useUiCustomize } from "../components/ui-customize/UiCustomizeMode";
+import { UiCustomizeChrome, UiCustomizeProvider, useUiCustomize } from "../components/ui-customize";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -109,6 +109,6 @@ function Room() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <StoreProvider><DesktopCapabilitiesProvider><UiCustomizeProvider><CustomizeBegin /><Room /></UiCustomizeProvider></DesktopCapabilitiesProvider></StoreProvider>
+    <StoreProvider><DesktopCapabilitiesProvider><UiCustomizeProvider><CustomizeBegin /><Room /><UiCustomizeChrome /></UiCustomizeProvider></DesktopCapabilitiesProvider></StoreProvider>
   </StrictMode>,
 );

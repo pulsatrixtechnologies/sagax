@@ -80,8 +80,6 @@ function cap(element: HTMLElement, value: number | "icon" | "ring"): void {
 /** Reads the drawn row and applies the fit, before the frame is painted. */
 export function applyOneRow(row: HTMLElement): void {
   reset(row);
-  // The Customize mode lays its handles out on as many rows as they need.
-  if (row.querySelector("[data-composer-movable]")) return;
   const available = width(row);
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   // the row is as wide as the box's content, which the container query reads

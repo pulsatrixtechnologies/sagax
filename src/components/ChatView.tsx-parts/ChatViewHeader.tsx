@@ -24,18 +24,17 @@ import { setCallBarColumnPx, useCallBarFitsHeader } from "@/lib/voice-mode/call-
 import { useCallSettings } from "@/lib/voice-mode/call-settings";
 import { WatchScreenButton, watchScreenPlace } from "../WatchScreenButton";
 import { useConversationHeader } from "@/lib/conversation-header";
-import { moveReadingPlace, readingTop } from "@/lib/reading-place";
 import { useSidebarViewport } from "@/lib/sidebar-preferences";
 import { useStoreSelector } from "@/state/store-selector";
 import { openBotThread, startNewTopic, type Action, type Bot, type ConfigStatus, type Message } from "@/state/store";
 import type { SideChat } from "./sideChat";
-import { CHAT_HEADER_BAR_PX, ChatHeaderBar, HEADER_CONTROLS_RESERVE_PAD_PX, HEADER_CONTROLS_RESERVE_VAR } from "@/components/ChatHeaderBar";
+import { ChatHeaderBar, HEADER_CONTROLS_RESERVE_PAD_PX, HEADER_CONTROLS_RESERVE_VAR } from "@/components/ChatHeaderBar";
 import { ProjectConversationTitle } from "@/components/projects/ProjectConversationTitle";
 import { ChatSharePill, chatShareOffered, chatShareState } from "@/components/bot-profile/ShareBotButton";
 import { ChatPinnedPages } from "@/components/ChatPinnedPages";
 import { DOTS_BAR_BUTTON, DotsBarActions, DotsProfileButton, DotsThreadHead, useDotsThreadHead } from "../DotsThread";
 import { useWebPanels } from "@/lib/web-panel-preferences";
-import { UiMovable, uiMovableTag, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
+import { movableProps, UiMovable, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import {
   conversationHeaderControlOrder,
@@ -44,11 +43,6 @@ import {
 } from "@/lib/ui-layout/conversation-header-order";
 import type { EffectivePlace } from "@/lib/place";
 import { openScreenPanel, useScreenPanelOpen } from "@/lib/screen-panel";
-
-/** #9989: the room the Customize mode's title needs to stay readable (grip,
- * avatar, a dozen letters and Hide). With less than this between the start
- * slot and the controls, the title takes a second row. */
-const TITLE_MIN_PX = 240;
 
 /** The header's zone as the window shows it: the Customize mode's draft
  * while it is open, else the saved layout (D-20261127-004). The header and
@@ -60,6 +54,9 @@ export function useConversationHeaderZone() {
   return uiCustomize.active ? uiCustomize.draft.zones.conversationHeader : storedLayout.zones.conversationHeader;
 }
 
+/** Under this, a centred title takes the free interval beside the controls (#11523). */
+const TITLE_MIN_PX = 240;
+
 function clearTitleInsets(center: HTMLElement) {
   if (!center.style.left) return;
   center.style.removeProperty("left");
@@ -67,15 +64,14 @@ function clearTitleInsets(center: HTMLElement) {
   center.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
   center.style.removeProperty("--header-title-inset");
 }
-/** #9989: the header's measuring effect, kept out of ChatViewHeader to
- * hold the function-size guard: publishes the call-bar column width, the
- * controls' reserve, and the title's second row and insets as the bar
- * resizes. The second row floats: the bar keeps its normal slot. */
+
+/** The header's measuring effect, kept out of ChatViewHeader to hold the
+ * function-size guard: publishes the call-bar column width, the controls'
+ * reserve and the title's insets as the bar resizes. */
 function useChatHeaderFit({
   headerRef,
   controlsRef,
   hideName,
-  customizeActive,
   titleVisible,
   breadcrumb,
   side,
@@ -83,32 +79,14 @@ function useChatHeaderFit({
   headerRef: { current: HTMLDivElement | null };
   controlsRef: { current: HTMLDivElement | null };
   hideName: boolean;
-  customizeActive: boolean;
   titleVisible: boolean;
   breadcrumb: boolean;
   side: SideChat | undefined;
 }) {
-  const normalHeight = useRef(CHAT_HEADER_BAR_PX);
   useLayoutEffect(() => {
     const element = headerRef.current;
     if (!element) return;
     const start = element.querySelector<HTMLElement>("[data-chat-header-start]");
-    // The rows the bar gains float over the thread. A bar in the flow takes
-    // them back with a margin; the thread gets as much room above its first
-    // message, already scrolled past, so nothing moves and the messages
-    // under the rows can still be reached by scrolling.
-    const float = (extra = customizeActive ? element.offsetHeight - normalHeight.current : 0) => {
-      const thread = element.parentElement?.querySelector("[data-transcript-viewport]");
-      const before = parseFloat(element.style.marginBottom || "0");
-      if (before === -extra) return;
-      // The bar loses its rows before its margin follows: the pane is then
-      // taller for a moment, and the browser pulls a thread near its end up.
-      // Start from the last place read, or those rows would count twice.
-      const top = thread ? readingTop(thread) + Math.max(0, extra) - Math.max(0, -before) : 0;
-      element.style.marginBottom = extra ? `${-extra}px` : "";
-      element.parentElement?.style.setProperty("--header-extra-rows", `${Math.max(0, extra)}px`);
-      if (thread) moveReadingPlace(thread, top);
-    };
     const publish = () => {
       const width = element.clientWidth;
       // #8498: at narrow widths the centered pill covered the right controls
@@ -128,50 +106,23 @@ function useChatHeaderFit({
       if (element.style.getPropertyValue(HEADER_CONTROLS_RESERVE_VAR) !== value) {
         element.style.setProperty(HEADER_CONTROLS_RESERVE_VAR, value);
       }
-      // #9989: in Customize mode the title and the controls each wear a grip
-      // and a Hide button. The title keeps a readable room beside them, or
-      // takes a second row of the bar when there is none.
-      const centerEl = element.querySelector<HTMLElement>("[data-chat-header-center]");
-      if (!customizeActive) normalHeight.current = element.offsetHeight;
-      if (!centerEl) return;
-      let secondRow = false;
-      let insets: { left: number; right: number } | null = null;
-      if (customizeActive && width > 0 && !hideName && centerEl.querySelector('[data-ui-movable="title"]')) {
-        const style = getComputedStyle(element);
-        const startWidth = Math.ceil((start?.getBoundingClientRect().width ?? 0) / zoom);
-        // The row's real interval: what the padding, the start slot, the
-        // controls and the 8px gaps around the title leave.
-        const room = width - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0)
-          - startWidth - (reserve - HEADER_CONTROLS_RESERVE_PAD_PX) - 16;
-        secondRow = room < TITLE_MIN_PX;
-        // A centered pill has only twice the wider side's reserve taken off;
-        // when that is too little but the interval is not, it takes the
-        // interval. Below 30rem the pill is in flow and has it already.
-        if (!secondRow && centerEl.getAttribute("data-chat-header-align") === "center"
-          && width >= 480 && width - 2 * Math.max(left, reserve) < TITLE_MIN_PX) {
-          const barLeft = element.getBoundingClientRect().left;
-          insets = { left: Math.ceil(((start?.getBoundingClientRect().right ?? barLeft) - barLeft) / zoom) + HEADER_CONTROLS_RESERVE_PAD_PX, right: reserve };
-        }
-      }
       // Use the free interval when a symmetric reserve would squeeze the
       // name. A pill already in the flex row shares that space naturally.
-      if (!customizeActive && !hideName && width - 2 * Math.max(left, reserve) < TITLE_MIN_PX
+      const centerEl = element.querySelector<HTMLElement>("[data-chat-header-center]");
+      if (!centerEl) return;
+      if (width > 0 && !hideName && width - 2 * Math.max(left, reserve) < TITLE_MIN_PX
         && centerEl.querySelector("[data-bot-header-pill]") && getComputedStyle(centerEl).position === "absolute") {
         const edge = element.getBoundingClientRect().left;
-        insets = { left: start ? Math.ceil((start.getBoundingClientRect().right - edge) / zoom) + 8 : left, right: reserve };
-      }
-      element.toggleAttribute("data-title-second-row", secondRow);
-      if (insets) {
-        centerEl.style.left = `${insets.left}px`;
-        centerEl.style.right = `${insets.right}px`;
+        const from = start ? Math.ceil((start.getBoundingClientRect().right - edge) / zoom) + 8 : left;
+        centerEl.style.left = `${from}px`;
+        centerEl.style.right = `${reserve}px`;
         // The symmetric reserve term would go negative here; the insets
         // carry the real room, so the centered cap reads a zero reserve.
         centerEl.style.setProperty(HEADER_CONTROLS_RESERVE_VAR, "0px");
-        centerEl.style.setProperty("--header-title-inset", `${insets.left + insets.right}px`);
+        centerEl.style.setProperty("--header-title-inset", `${from + reserve}px`);
       } else {
         clearTitleInsets(centerEl);
       }
-      float();
     };
     publish();
     if (typeof ResizeObserver === "undefined") return;
@@ -179,14 +130,9 @@ function useChatHeaderFit({
     // observer delivery so the resize cannot feed back into the same frame.
     let frame = 0;
     const observer = new ResizeObserver(() => {
-      float(); // before this frame paints: it changes no observed size
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(publish);
     });
-    // The mode's styles arrive with this attribute. Measure at once: a pane
-    // seen lower for even one frame scrolls its thread (lib/bottom-follow.ts).
-    const mode = new MutationObserver(publish);
-    if (customizeActive) mode.observe(document.documentElement, { attributeFilter: ["data-ui-customize"] });
     observer.observe(element);
     if (start) observer.observe(start);
     const controls = controlsRef.current;
@@ -194,17 +140,12 @@ function useChatHeaderFit({
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
-      mode.disconnect();
       element.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
-      element.removeAttribute("data-title-second-row");
-      float(0);
-      const centerEl = element.querySelector<HTMLElement>("[data-chat-header-center]");
-      if (centerEl) clearTitleInsets(centerEl);
+      const center = element.querySelector<HTMLElement>("[data-chat-header-center]");
+      if (center) clearTitleInsets(center);
     };
-    // customizeActive: entering or leaving the mode changes the controls'
-    // width (each wears a grip), which is what #9989 measures here; a title
-    // hidden or restored, or another layout, may not resize anything.
-  }, [side, hideName, customizeActive, titleVisible, breadcrumb]);
+    // A title hidden or restored, or another layout, may not resize anything.
+  }, [side, hideName, titleVisible, breadcrumb]);
 }
 
 /** Call overlay strip and the floating bot-pill header (or a side header). */
@@ -275,7 +216,6 @@ export function ChatViewHeader({
   // second LiveCall. Folded, the shortcuts stay here.
   const barInHeader = hideName && fitsHeader;
   const callHostHere = onThisCall && (callFolded || fitsHeader);
-  // Read before the measuring effect below, which watches this mode (#9989).
   const uiCustomize = useUiCustomize();
   const headerRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
@@ -284,7 +224,7 @@ export function ChatViewHeader({
   const headerZone = useConversationHeaderZone();
   const titleVisible = conversationHeaderTitleVisible(headerZone);
   const [sharing, setSharing] = useState(false);
-  useChatHeaderFit({ headerRef, controlsRef, hideName, customizeActive: uiCustomize.active, titleVisible, breadcrumb, side });
+  useChatHeaderFit({ headerRef, controlsRef, hideName, titleVisible, breadcrumb, side });
   const conversationHeader = useConversationHeader();
   // Dots (lot D5b, DotsThread.tsx): the dot at the head of its thread, its bar's own buttons
   const threadHead = useDotsThreadHead();
@@ -302,23 +242,15 @@ export function ChatViewHeader({
   const splitShown = useSplitPaneShown();
 
   const headerZoneProps = useUiZoneProps("conversationHeader");
-  const wrapControl = (id: string, node: ReactNode, narrowOnly = false): ReactNode => {
-    if (!node && (uiCustomize.active || id !== "liveCall")) return null;
-    // Outside the mode, the span this row always drew, so its gaps stay put
-    // (a control that draws nothing still holds its place); it only wears
-    // the two ids the right click reads (M-20261129-029).
-    if (!uiCustomize.active) return <span key={id} {...uiMovableTag("conversationHeader", id)}>{node}</span>;
-    return (
-      <UiMovable
-        key={id}
-        zoneId="conversationHeader"
-        id={id}
-        label={t(`ui.customize.item.${id}` as LocaleKey)}
-        className={narrowOnly ? "md:hidden" : undefined}
-      >
-        {node}
-      </UiMovable>
-    );
+  const picker = useThreadsMode() === "header" && controlOrder.includes("tasks");
+  const wrapControl = (id: string, node: ReactNode): ReactNode => {
+    const spec = { zoneId: "conversationHeader", id, label: t(`ui.customize.item.${id}` as LocaleKey) } as const;
+    // What the header does not draw now, Customize lists in its trays.
+    if (!node && id !== "liveCall") return uiCustomize.active && (id !== "tasks" || picker) ? <UiMovable key={id} {...spec} /> : null;
+    // The span this row always drew, so its gaps stay put (a control that
+    // draws nothing still holds its place). It wears the two ids the right
+    // click reads (M-20261129-029).
+    return <span key={id} {...movableProps(uiCustomize.active && Boolean(node) && (id !== "tasks" || picker), spec)}>{node}</span>;
   };
 
   // The layout's panel icon (lot D6, #8351): the grok layout's gear, as the
@@ -376,7 +308,6 @@ export function ChatViewHeader({
   );
   const grouped = desktop || hideName;
   const groupedMenu = grouped && controlOrder.includes("exportMenu");
-  const picker = useThreadsMode() === "header" && controlOrder.includes("tasks");
   // The "…" that also holds what the header has no room for: a desktop call or
   // strip, and a narrow window (#10022). Claude's crumb draws its own, and
   // takes the Watch row there too.
@@ -385,9 +316,9 @@ export function ChatViewHeader({
   const watchRow = watchPlace ? { watch: { label: t("chat.watchScreen"), onOpen: () => openScreenPanel(watchPlace) } } : {};
   const access = chatShareState(bot);
   // On a phone the existing menu owns Share so the pin pill leaves room for the title.
-  const phonePins = sidebarViewport === "phone" && !uiCustomize.active && controlOrder.includes("focusPins");
+  const phonePins = sidebarViewport === "phone" && controlOrder.includes("focusPins");
   const callShare = ((hideName && groupedMenu) || (phonePins && foldingMenu)) && chatShareOffered(bot, state.config);
-  const dotsPins = threadHead && !uiCustomize.active && controlOrder.includes("focusPins") && controlOrder.includes("exportMenu");
+  const dotsPins = threadHead && controlOrder.includes("focusPins") && controlOrder.includes("exportMenu");
   const exportMenu = foldingMenu || dotsPins ? conversationMenu({
     ...(callShare ? { share: { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } } : {}),
     ...watchRow,
@@ -409,14 +340,14 @@ export function ChatViewHeader({
   // floats next to the header pill on every width (#5982).
   const liveCall = (
     <HeaderCallChips key="liveCall" currentBotId={bot.id} onOpen={openLiveCall}
-      wrap={(chips, narrowOnly) => wrapControl("liveCall", chips, narrowOnly)} />
+      wrap={(chips) => wrapControl("liveCall", chips)} />
   );
 
   const watchScreen = (desktop || !narrowHeader) && !side ? (
     <WatchScreenButton messages={messages} liveTools={liveTools} place={place} />
   ) : null;
 
-  const tasks = narrowHeader || breadcrumb || (uiCustomize.active && !picker) ? null : <TaskPicker bot={bot} />;
+  const tasks = narrowHeader || breadcrumb ? null : <TaskPicker bot={bot} />;
 
   const controlById: Record<string, ReactNode> = grouped ? {
     botPanel: (!threadHead || hideName || !titleVisible) && !panelInPane ? botPanelButton : null,
@@ -427,12 +358,6 @@ export function ChatViewHeader({
     ? { botPanel: <DotsProfileButton panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} />, exportMenu }
     // the open page's pane holds it (Claude's layout, lot D3c)
     : { botPanel: panelInPane ? null : botPanelButton, exportMenu, tasks };
-  // The rail and reader cover this header at runtime. Their controls share
-  // the same order in Customize, with the pin switch as the dividing point.
-  if (uiCustomize.active) {
-    controlById.pinRail = <span className="whitespace-nowrap text-xs text-ink">{t("ui.customize.item.pinRail")}</span>;
-    controlById.threadReturn = <span className="whitespace-nowrap text-xs text-ink">{t("ui.customize.item.threadReturn")}</span>;
-  }
   if (!dotsPins) controlById.focusPins = <FocusToggle />;
   const orderedControls = controlOrder.map((id) => id === "liveCall" ? liveCall : wrapControl(id, controlById[id] ?? null));
 
@@ -448,10 +373,7 @@ export function ChatViewHeader({
           zoneId="conversationHeader"
           id="title"
           label={t("ui.customize.item.title")}
-          // #9989: in Customize mode the pill must give way at narrow widths:
-          // min-w-0 lets the title truncate inside the room the controls
-          // leave, instead of drawing over them.
-          className="min-w-0"
+          list={["title"]}
         >
           {callHostHere ? <LiveCall bot={bot} /> : null}
           {hideName ? null : breadcrumb ? <BreadcrumbTitle bot={bot} config={state.config} menu={crumbMenu ? (share) => conversationMenu({ share, ...watchRow, className: BREADCRUMB_MENU }) : undefined} panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} remoteClient={remoteClient} /> : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} passive={desktop && !controlOrder.includes("botPanel")} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}
@@ -540,8 +462,8 @@ export function ChatViewHeader({
 }
 
 /** The back/forward pair at the head of the header (#9513). It keeps its own
- * flex row so the gap between the two buttons holds whether the wrapControl
- * span is a plain span, a display: contents box or a Customize-mode pill. */
+ * flex row so the gap between the two buttons holds whatever box
+ * wrapControl draws around it. */
 function ConversationHistory() {
   const [available, setAvailable] = useState({ back: false, forward: false });
   useLayoutEffect(() => {

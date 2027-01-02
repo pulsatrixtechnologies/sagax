@@ -19,6 +19,7 @@ import { focusFirstMenuItem, moveMenuFocus } from "@/lib/menu-keys";
 import { LONG_PRESS_MS, LONG_PRESS_SLOP_PX } from "@/lib/long-press";
 import { ZONE_IDS, type ZoneId } from "@/lib/ui-layout/types";
 import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE, MenuDivider, useMenuInWindow } from "../menu-look";
+import { pointAt } from "./movable-elements";
 import { useUiCustomize, type UiSelection } from "./UiCustomizeMode";
 
 /** A touch device that fires its own contextmenu right after a long press is
@@ -127,6 +128,7 @@ export function UiCustomizeContextMenu() {
     const openAt = (left: number, top: number, node: Element | null, opener?: HTMLElement): boolean => {
       const target = targetFor(node);
       if (!target) return false;
+      pointAt(node?.closest<HTMLElement>("[data-ui-movable][data-ui-zone]") ?? null);
       // The keyboard event points into the command. Keep its text readable
       // beneath the open disclosure by starting the popup below the row.
       if (opener?.closest("details[open]")) top = opener.getBoundingClientRect().bottom + 4;
@@ -371,6 +373,8 @@ export function useCustomizeMenu(
       id={labelId}
       aria-label={label ?? t("ui.customize.menu.aria")}
       data-ui-customize-menu=""
+      // Not a press outside the panel it was opened in (the Inbox): that one stays open.
+      onPointerDown={(event) => event.stopPropagation()}
       data-ui-customize-menu-zone={menu.target.zoneId}
       data-ui-customize-menu-id={menu.target.id ?? undefined}
       style={{ left: menu.left, top: menu.top }}

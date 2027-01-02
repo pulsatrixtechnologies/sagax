@@ -1,13 +1,10 @@
 // @vitest-environment happy-dom
-// #9989: in Customize mode the header's title pill (grip handle + Hide) drew
-// over the controls at narrow widths: the pill refused to shrink below its
-// full text, so the centered title covered the share chip and the panel
-// button at 390 px and 900 px. The title's movable wrapper now takes min-w-0
-// so the title truncates inside the room the controls leave. happy-dom has no
-// layout; this covers the class the fix reads, like the reserve test does.
+// The header in the Customize mode: the title and the controls are drawn as in
+// the chat (#9989, #11443), and set from the one bar beside what is touched.
+import { barButton, press, touch } from "../ui-customize/customize-driver.fixture";
 import { act, createElement, type Dispatch } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { BotEditorStore, initialState, type Action, type Bot } from "@/state/store";
 
@@ -19,6 +16,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
 const { ChatViewHeader } = await import("./ChatViewHeader");
 const { ConfirmProvider } = await import("../ConfirmProvider");
 const { UiCustomizeProvider, useUiCustomize } = await import("../ui-customize/UiCustomizeMode");
+const { UiCustomizeChrome } = await import("../ui-customize/UiCustomizeChrome");
 type UiCustomizeApi = import("../ui-customize/UiCustomizeMode").UiCustomizeApi;
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -45,7 +43,7 @@ async function renderCustomizing() {
   root ??= createRoot(host);
   await act(async () => {
     root!.render(createElement(ConfirmProvider, null,
-      createElement(UiCustomizeProvider, null,
+      createElement(UiCustomizeProvider, null, createElement(UiCustomizeChrome),
         createElement(Probe),
         createElement(BotEditorStore, {
           value: store as never,
@@ -73,33 +71,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("the customize-mode title keeps its own room (#9989)", () => {
-  it("lets the title pill shrink so its label truncates beside the controls", async () => {
-    setLocale("en");
-    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
-    await renderCustomizing();
-    const pill = titlePill();
-    expect(pill).toBeTruthy();
-    expect(pill.classList.contains("min-w-0")).toBe(true);
-  });
-
-  it("keeps the Hide control at its size when the pill is squeezed", async () => {
-    setLocale("en");
-    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
-    await renderCustomizing();
-    // A squeezed pill compressed the Hide button below its 20px box, so the
-    // title's words drew under it; the control keeps its size and the words
-    // give way instead.
-    const hide = titlePill().querySelector<HTMLElement>("[data-ui-movable-hide]");
-    expect(hide).toBeTruthy();
-    expect(hide!.classList.contains("shrink-0")).toBe(true);
-  });
+it("sets the title from the bar beside it: it hides, and has no move to offer", async () => {
+  setLocale("en");
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  await renderCustomizing();
+  touch("title");
+  expect(barButton("grip")).toBeNull();
+  press("title", "eye");
+  expect(titlePill()).toBeNull();
 });
 
-it("omits the live call handle and eye when there is no call", async () => {
+it("offers no live call when there is no call", async () => {
   await renderCustomizing();
   expect(titlePill()).toBeTruthy();
-  expect(host!.querySelector('[data-ui-movable="liveCall"]')).toBeNull();
+  expect(host!.querySelector('[data-ui-movable="liveCall"][data-ui-edit]')).toBeNull();
 });
 
 it("only offers task controls when the header picker is drawn", async () => {
@@ -109,10 +94,11 @@ it("only offers task controls when the header picker is drawn", async () => {
   const mode = vi.spyOn(threads, "useThreadsMode").mockReturnValue("sidebar");
   await renderCustomizing();
   const tasks = () => host!.querySelector('[data-ui-movable="tasks"]');
-  expect.soft(tasks()).toBeNull();
+  expect.soft(tasks()?.hasAttribute("data-ui-edit") ?? false).toBe(false);
   mode.mockReturnValue("header");
   await renderCustomizing();
   expect(tasks()?.querySelector("button[aria-expanded]")).toBeTruthy();
-  expect(tasks()?.querySelector("[data-ui-movable-handle]")).toBeTruthy();
-  expect(tasks()?.querySelector("[data-ui-movable-hide]")).toBeTruthy();
+  touch("tasks");
+  expect(barButton("grip")).toBeTruthy();
+  expect(barButton("eye")).toBeTruthy();
 });

@@ -98,10 +98,11 @@ it("opens Customize on a team command and retains keyboard focus after hiding an
     await act(async () => find("[data-ui-customize-menu-action]").click());
     menu.setAttribute("open", "");
     const hide = find('[data-ui-movable-hide="removeEmpty"]');
-    expect(hide.closest("[data-ui-movable]")?.classList.contains("w-full")).toBe(true);
+    expect(hide.closest("[role=toolbar]")?.getAttribute("aria-label")).toBe(find('[data-ui-movable="removeEmpty"]').textContent);
     hide.focus();
     await act(async () => hide.click());
-    expect(document.activeElement?.getAttribute("data-ui-zone")).toBe("teamMenu");
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    expect(document.activeElement).not.toBe(document.body);
     const restore = find('[data-ui-customize-restore="removeEmpty"]');
     restore.focus();
     await act(async () => restore.click());

@@ -3,6 +3,7 @@
 // component of the conversationHeader zone. Visible by default; hidden leaves
 // no arrows and no empty slot; Customize mode wears the same eye as its
 // neighbours and hiding it in the draft empties the header at once.
+import { press } from "../ui-customize/customize-driver.fixture";
 import { act, createElement, type Dispatch, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -24,6 +25,7 @@ vi.mock("../DesktopCapabilities", async (importOriginal) => ({
 const { ChatViewHeader } = await import("./ChatViewHeader");
 const { ConfirmProvider } = await import("../ConfirmProvider");
 const { UiCustomizeProvider, useUiCustomize } = await import("../ui-customize/UiCustomizeMode");
+const { UiCustomizeChrome } = await import("../ui-customize/UiCustomizeChrome");
 type UiCustomizeApi = import("../ui-customize/UiCustomizeMode").UiCustomizeApi;
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -53,7 +55,7 @@ async function render() {
     root!.render(createElement(BotEditorStore, {
       value: store as never,
       children: createElement(ConfirmProvider, null,
-        createElement(UiCustomizeProvider, null,
+        createElement(UiCustomizeProvider, null, createElement(UiCustomizeChrome),
           createElement(Probe, null),
           createElement(ChatViewHeader, {
             bot, state: { config: null, inspectorOpen: false }, dispatch, botPill: title, chatHeader: title,
@@ -69,7 +71,6 @@ async function render() {
 const back = () => host!.querySelector("[data-history-back]");
 const forward = () => host!.querySelector("[data-history-forward]");
 const pair = () => host!.querySelector('[data-ui-movable="historyArrows"]');
-const eye = () => host!.querySelector<HTMLButtonElement>('[data-ui-movable-hide="historyArrows"]');
 
 afterEach(() => {
   act(() => { root?.unmount(); });
@@ -91,7 +92,6 @@ describe("the header's back/forward pair (#9513)", () => {
     expect(back()).not.toBeNull();
     expect(forward()).not.toBeNull();
     expect(pair()).not.toBeNull();
-    expect(eye()).toBeNull();
   });
 
   it("a saved layout that hides the pair draws no arrows and no empty slot", async () => {
@@ -107,14 +107,13 @@ describe("the header's back/forward pair (#9513)", () => {
     expect(pair()).toBeNull();
   });
 
-  it("Customize mode wears the eye on the pair; hiding it empties the header", async () => {
+  it("Customize hides the pair, which empties the header", async () => {
     setLocale("en");
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     interfaceLayoutChoice.set("grok");
     await render();
     await act(async () => { api!.begin(null); });
-    expect(eye()).not.toBeNull();
-    await act(async () => { eye()!.click(); });
+    press("historyArrows", "eye");
     expect(back()).toBeNull();
     expect(forward()).toBeNull();
   });

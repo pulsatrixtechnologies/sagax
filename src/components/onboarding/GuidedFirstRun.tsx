@@ -121,6 +121,14 @@ export function GuidedFirstRun({
 
   const goTo = useCallback((target: FirstRunStep) => setStep(target), []);
 
+  // Changing steps removes the pressed button. Keep Escape inside the guide
+  // without taking focus from a surviving control or the terms dialog.
+  useEffect(() => {
+    if (document.activeElement === document.body) {
+      cardRef.current?.querySelector<HTMLElement>("[data-primary]")?.focus({ preventScroll: true });
+    }
+  }, [step]);
+
   const createFirstBot = useCallback(async () => {
     if (creating) return;
     setCreating(true);
@@ -186,15 +194,16 @@ export function GuidedFirstRun({
         className="welcome-card relative flex max-h-full w-full flex-col overflow-y-auto rounded-2xl border border-hairline/40 bg-panel p-5 sm:p-8 shadow-[0_30px_80px_-28px_rgba(0,0,0,0.45),0_8px_24px_-12px_rgba(0,0,0,0.25)] outline-none"
         style={{ maxWidth: width }}
       >
-        <QuietButton onClick={() => void finish("skipped")} className="absolute right-4 top-4">
-          {t("onboarding.skipTour")}
-        </QuietButton>
-
-        <div className="flex shrink-0 items-center gap-3">
-          <span className="flex shrink-0">
-            <PulsatrixMark size={40} ground="app" />
-          </span>
-          <h1 className="font-semibold text-ink text-[18px]">{stepTitle(step)}</h1>
+        <div className="flex shrink-0 flex-row-reverse flex-wrap items-start gap-2">
+          <QuietButton onClick={() => void finish("skipped")} className="shrink-0">
+            {t("onboarding.skipTour")}
+          </QuietButton>
+          <div className="flex min-w-0 grow items-center gap-3">
+            <span className="flex shrink-0">
+              <PulsatrixMark size={40} ground="app" />
+            </span>
+            <h1 className="font-semibold text-ink text-[18px]">{stepTitle(step)}</h1>
+          </div>
         </div>
         <WelcomeLanguage />
 

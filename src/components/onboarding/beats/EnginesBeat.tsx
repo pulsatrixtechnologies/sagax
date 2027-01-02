@@ -216,18 +216,25 @@ export function EnginesBeat({
           : [...ready, ...setup].map((instance, i) => {
               const ok = engineReady(instance);
               const v = version(instance);
+              const summaryRow = (
+                <>
+                  <span className="flex size-[18px] shrink-0 items-center justify-center">
+                    <InstanceProviderMark instance={instance} size={18} />
+                  </span>
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                    <div className="flex min-w-0 grow flex-wrap items-baseline gap-x-2 [overflow-wrap:anywhere]">
+                      <span className="text-[13.5px] font-medium text-ink">{instance.displayName}</span>
+                      {v && <span className="text-[11.5px] tabular-nums text-ink-secondary">{v}</span>}
+                    </div>
+                    <StatusPill ready={ok} />
+                  </div>
+                </>
+              );
               return (
                 <div key={instance.instanceId} className="animate-rise" style={staggerIndex(i)}>
                   {ok ? (
                     <div className="flex items-center gap-3 px-3.5 py-3">
-                      <span className="flex size-[18px] shrink-0 items-center justify-center">
-                        <InstanceProviderMark instance={instance} size={18} />
-                      </span>
-                      <div className="flex min-w-0 flex-1 items-baseline gap-2">
-                        <span className="truncate text-[13.5px] font-medium text-ink">{instance.displayName}</span>
-                        {v && <span className="shrink-0 text-[11.5px] tabular-nums text-ink-secondary">{v}</span>}
-                      </div>
-                      <StatusPill ready />
+                      {summaryRow}
                     </div>
                   ) : (
                     <button
@@ -236,14 +243,7 @@ export function EnginesBeat({
                       aria-expanded={expanded === instance.instanceId}
                       className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-raised/40"
                     >
-                      <span className="flex size-[18px] shrink-0 items-center justify-center">
-                        <InstanceProviderMark instance={instance} size={18} />
-                      </span>
-                      <div className="flex min-w-0 flex-1 items-baseline gap-2">
-                        <span className="truncate text-[13.5px] font-medium text-ink">{instance.displayName}</span>
-                        {v && <span className="shrink-0 text-[11.5px] tabular-nums text-ink-secondary">{v}</span>}
-                      </div>
-                      <StatusPill ready={false} />
+                      {summaryRow}
                       <ChevronDown
                         size={14}
                         className={cn("shrink-0 text-ink-secondary transition-transform duration-ui", expanded === instance.instanceId && "rotate-180")}

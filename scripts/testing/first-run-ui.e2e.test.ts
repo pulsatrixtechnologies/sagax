@@ -1,0 +1,54 @@
+// Exercise the real card with the built stylesheet. A static render cannot
+// detect overlapping text or tell where the browser sends the next Escape.
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { expect, it } from "vitest";
+import { launchVerificationServer } from "../control-omb.ts";
+import { launchHeadlessBrowser } from "./headless-browser.ts";
+
+const dist = fileURLToPath(new URL("../../dist/", import.meta.url));
+const built = existsSync(`${dist}index.html`);
+
+it.skipIf(!built && process.env.SAGAX_UI_E2E !== "1")("keeps the first-run title clear and Escape working across steps", async () => {
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, [], undefined, dist);
+  try {
+    const browser = await launchHeadlessBrowser();
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 840 }, locale: "fr" });
+      await page.addInitScript(() => localStorage.setItem("omb-language", "fr"));
+      await page.goto(fixture.info.url);
+      await page.getByRole("button", { name: "J'accepte" }).click();
+      const card = page.locator(".welcome-card");
+      const back = card.getByRole("button", { name: "Retour", exact: true });
+      await card.waitFor();
+      // A ready provider and the seeded bot can take us straight to the last step.
+      for (let i = 0; i < 2 && await back.isVisible(); i++) await back.click();
+      await page.evaluate(async () => {
+        document.documentElement.dataset.textSize = "xlarge";
+        await document.fonts.ready;
+      });
+      const skip = await card.getByRole("button", { name: "Passer la visite" }).boundingBox();
+      const title = await card.getByRole("heading", { level: 1 }).boundingBox();
+      if (!skip || !title) throw new Error("Missing first-run heading or skip control");
+      expect.soft(skip.y + skip.height <= title.y || title.x + title.width <= skip.x, "Skip overlaps the heading").toBe(true);
+
+      // Both the ready row and the expandable choices need their full name.
+      const names = card.getByText(/^(Verification fixture|ChatGPT plan|GitHub Copilot)$/);
+      await expect.poll(() => names.count()).toBe(3);
+      const clipped = await names.evaluateAll((labels) =>
+        labels.filter((label) => label.scrollWidth > label.clientWidth).map((label) => label.textContent),
+      );
+      expect.soft(clipped).toEqual([]);
+
+      await card.getByRole("button", { name: "Continuer", exact: true }).click();
+      await back.waitFor();
+      expect.soft(await card.locator("[data-primary]:focus").count()).toBe(1);
+      await page.keyboard.press("Escape");
+      await expect.poll(() => card.count()).toBe(0);
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    await fixture.close();
+  }
+}, 120_000);

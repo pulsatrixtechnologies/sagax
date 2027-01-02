@@ -3865,7 +3865,6 @@
   "connectApps.detail.enabled": "Turned on",
   "connectApps.detail.loadTools": "List the tools",
   "connectApps.detail.noAccountNeeded": "No account needed",
-  "connectApps.detail.signedIn": "Signed in",
   "connectApps.detail.githubAccount": "Your GitHub account",
   "connectApps.detail.githubConnected": "It uses your GitHub account, connected on the GitHub plugin's page.",
   "connectApps.detail.githubMissing": "It uses your GitHub account, which is not connected yet. Connect it on the GitHub plugin's page.",

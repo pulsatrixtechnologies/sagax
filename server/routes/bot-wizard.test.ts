@@ -58,6 +58,16 @@ async function serve(options: { generate?: (prompt: string) => Promise<string>; 
 }
 
 describe("/api/bot-wizard", () => {
+  it("keeps the selected role for the recap even without a dedicated suggestion kit", async () => {
+    const { call } = await serve();
+    const path = "/api/bot-wizard/bot-1";
+    const start = await call("PUT", path, { origin: "new", mode: "guided", roleId: "prompt-writer" });
+    expect.soft(start.body.draft.roleId).toBe("prompt-writer");
+    await call("PATCH", path, { roleId: "social-video" });
+    const resumed = await call("GET", path);
+    expect(resumed.body.draft.roleId).toBe("social-video");
+  });
+
   it("starts, resumes, patches and finishes a draft kept on disk", async () => {
     const { call, folder } = await serve();
     const started = await call("PUT", "/api/bot-wizard/bot-1", { origin: "new", mode: "manual", roleId: "inbox" });

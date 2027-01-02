@@ -32,7 +32,7 @@ vi.mock("@/state/store", async importOriginal => {
   const store = await importOriginal<typeof import("@/state/store")>();
   return { ...store, api: fixture.api, BotEditorStore: () => null, useStore: () => ({ state: { ...store.initialState, ...fixture.state }, dispatch: fixture.dispatch }) };
 });
-import { setLocale } from "@/lib/i18n";
+import { loadLocale, setLocale } from "@/lib/i18n";
 import { BotEditorContext } from "./bot-settings/BotEditorContext";
 import { BotCreationDraft, EMPTY_BOT_DEFAULTS } from "@/lib/bot-creation-draft";
 import { LocalNewBotDialog as NewBotDialog, DraftPage, BotsReadOnlyDialog, CompanionNewBotDialog, DefaultBotSettings, NewBotDialog as RoutedNewBotDialog, newBotStartMode, newBotUsesServerModel, startOptions } from "./NewBotDialog";
@@ -57,6 +57,13 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("bot draft dialog", () => {
+  it("offers the same French titles as the wizard in Start from", async () => {
+    await loadLocale("fr");
+    try {
+      expect(startOptions([], false, false)).toContainEqual(expect.objectContaining({ value: "research", label: "Recherche" }));
+    } finally { setLocale("en"); }
+  });
+
   it("steps aside while App settings, opened from inside it, is on top", () => {
     expect(render().html).not.toMatch(/^<div[^>]* hidden/);
     fixture.state = { appSettingsOpen: true };

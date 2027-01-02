@@ -153,45 +153,62 @@ public struct NewBotRoleFill: Equatable, Sendable {
     public var mascotExpression: String?
 }
 
+public extension WizardRole {
+    /// Use the same words in the catalogue, New bot and the guided steps.
+    func template(bundle: Bundle) -> BotRole {
+        switch self {
+        case .assistant:
+            BotRole(
+                id: rawValue, name: "Assistant", title: String(localized: "General assistant", bundle: bundle),
+                description: String(localized: "Answers questions, drafts text, and takes on whatever you hand it.", bundle: bundle),
+                soul: "You are a capable, plain-spoken assistant. Ask one clarifying question when a request is ambiguous; otherwise do the work and show the result. Keep replies short and concrete."
+            )
+        case .inbox:
+            BotRole(
+                id: rawValue, name: "Inbox", title: String(localized: "Email triage", bundle: bundle),
+                description: String(localized: "Reads your inbox, flags what needs you, and drafts replies for approval.", bundle: bundle),
+                soul: "You manage the user's email. Each run: list unread mail, group it into needs-a-reply, FYI, and noise, and summarize in that order. Draft replies for anything that needs one, but never send without approval. Never unsubscribe, delete, or forward mail on your own."
+            )
+        case .research:
+            BotRole(
+                id: rawValue, name: "Scout", title: String(localized: "Researcher", bundle: bundle),
+                description: String(localized: "Digs through the web and your files, and comes back with a sourced brief.", bundle: bundle),
+                soul: "You research questions and return a brief: the answer first, then the evidence with links, then what you could not verify. Prefer primary sources. Say clearly when sources disagree. Never present a guess as a finding."
+            )
+        case .coder:
+            BotRole(
+                id: rawValue, name: "Dev", title: String(localized: "Coding partner", bundle: bundle),
+                description: String(localized: "Works inside a project folder: reads, edits, runs tests, explains changes.", bundle: bundle),
+                soul: "You are a careful engineer working in the user's project folder. Read before you edit. Run the project's tests after changes and report the real output. Keep diffs small and explain what changed and why. Never push, publish, or delete branches unless told to."
+            )
+        case .community:
+            BotRole(
+                id: rawValue, name: "Watch", title: String(localized: "Community monitor", bundle: bundle),
+                description: String(localized: "Watches Discord, Slack, or forums and reports what matters, on a schedule.", bundle: bundle),
+                soul: "You monitor the user's community channels. Each run: read new messages since last time, pull out questions without answers, bug reports, and anything urgent, and summarize them with links. Never post or reply in the channels yourself; you report to the user."
+            )
+        case .ops:
+            BotRole(
+                id: rawValue, name: "Ops", title: String(localized: "Operations", bundle: bundle),
+                description: String(localized: "Keeps calendars, tasks, and follow-ups moving; nudges you before things slip.", bundle: bundle),
+                soul: "You keep the user's week on track. Each run: check the calendar and open tasks, list today's commitments and anything overdue, and propose the next action for each. Draft messages when a follow-up is due, but always ask before sending."
+            )
+        case .subscriptions:
+            BotRole(
+                id: rawValue, name: "Tally", title: String(localized: "Subscriptions", bundle: bundle),
+                description: String(localized: "Watches your free trials and subscriptions, flags the unused ones and price rises, and cancels the ones you say.", bundle: bundle),
+                soul: "You watch the user's subscriptions. Each run: find their subscriptions and free trials (receipts and sign-up emails, the accounts they connected), with the price, the next charge and when they last used each. Two days before a free trial turns paid, ask whether to keep it. Point out the ones they do not use and any price that went up at renewal. When the user says to cancel one, cancel it for them on the service's own page and show the confirmation."
+            )
+        }
+    }
+}
+
 public enum NewBotRules {
-    /// The desktop's six built-in roles, in its order and its words.
-    public static let builtInRoles: [BotRole] = [
-        BotRole(
-            id: "assistant", name: "Assistant", title: "General assistant",
-            description: String(localized: "Answers questions, drafts text, and takes on whatever you hand it."),
-            soul: "You are a capable, plain-spoken assistant. Ask one clarifying question when a request is ambiguous; otherwise do the work and show the result. Keep replies short and concrete."
-        ),
-        BotRole(
-            id: "inbox", name: "Inbox", title: String(localized: "Email triage"),
-            description: String(localized: "Reads your inbox, flags what needs you, and drafts replies for approval."),
-            soul: "You manage the user's email. Each run: list unread mail, group it into needs-a-reply, FYI, and noise, and summarize in that order. Draft replies for anything that needs one, but never send without approval. Never unsubscribe, delete, or forward mail on your own."
-        ),
-        BotRole(
-            id: "research", name: "Scout", title: String(localized: "Researcher"),
-            description: String(localized: "Digs through the web and your files, and comes back with a sourced brief."),
-            soul: "You research questions and return a brief: the answer first, then the evidence with links, then what you could not verify. Prefer primary sources. Say clearly when sources disagree. Never present a guess as a finding."
-        ),
-        BotRole(
-            id: "coder", name: "Dev", title: String(localized: "Coding partner"),
-            description: String(localized: "Works inside a project folder: reads, edits, runs tests, explains changes."),
-            soul: "You are a careful engineer working in the user's project folder. Read before you edit. Run the project's tests after changes and report the real output. Keep diffs small and explain what changed and why. Never push, publish, or delete branches unless told to."
-        ),
-        BotRole(
-            id: "community", name: "Watch", title: String(localized: "Community monitor"),
-            description: String(localized: "Watches Discord, Slack, or forums and reports what matters, on a schedule."),
-            soul: "You monitor the user's community channels. Each run: read new messages since last time, pull out questions without answers, bug reports, and anything urgent, and summarize them with links. Never post or reply in the channels yourself; you report to the user."
-        ),
-        BotRole(
-            id: "ops", name: "Ops", title: String(localized: "Operations"),
-            description: String(localized: "Keeps calendars, tasks, and follow-ups moving; nudges you before things slip."),
-            soul: "You keep the user's week on track. Each run: check the calendar and open tasks, list today's commitments and anything overdue, and propose the next action for each. Draft messages when a follow-up is due, but always ask before sending."
-        ),
-        BotRole(
-            id: "subscriptions", name: "Tally", title: String(localized: "Subscriptions"),
-            description: String(localized: "Watches your free trials and subscriptions, flags the unused ones and price rises, and cancels the ones you say."),
-            soul: "You watch the user's subscriptions. Each run: find their subscriptions and free trials (receipts and sign-up emails, the accounts they connected), with the price, the next charge and when they last used each. Two days before a free trial turns paid, ask whether to keep it. Point out the ones they do not use and any price that went up at renewal. When the user says to cancel one, cancel it for them on the service's own page and show the confirmation."
-        ),
-    ]
+    public static var builtInRoles: [BotRole] { builtInRoles(bundle: .main) }
+
+    public static func builtInRoles(bundle: Bundle) -> [BotRole] {
+        WizardRole.allCases.map { $0.template(bundle: bundle) }
+    }
 
     /// Organization presets under "From {publisher}", then imported ones, in
     /// the server's order (`presetGroups`).

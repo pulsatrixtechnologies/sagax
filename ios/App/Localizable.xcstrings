@@ -22432,7 +22432,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Partenaire de code"
+            "value": "Aide à la programmation"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajuda com programação"
           }
         }
       }
@@ -23196,7 +23202,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Veille de communauté"
+            "value": "Suivi des discussions"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monitoramento de comunidades"
           }
         }
       }
@@ -32299,6 +32311,12 @@
             "state": "translated",
             "value": "Tri du courriel"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Triagem de e-mails"
+          }
         }
       }
     },
@@ -37390,6 +37408,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Assistant général"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assistente geral"
           }
         }
       }
@@ -62027,6 +62051,12 @@
             "state": "translated",
             "value": "Opérations"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operações"
+          }
         }
       }
     },
@@ -71970,6 +72000,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recherche"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pesquisa"
           }
         }
       }
@@ -84912,6 +84948,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abonnements"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assinaturas"
           }
         }
       }
@@ -132172,7 +132214,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Répond aux questions, rédige des textes et s'occupe de tout ce que tu lui confies."
+            "value": "Répond à tes questions, rédige des textes et s’occupe des tâches que tu lui confies."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Responde a perguntas, redige textos e cuida das tarefas que você pedir."
           }
         }
       }
@@ -132182,7 +132230,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lit ta boîte de réception, signale ce qui a besoin de toi et rédige des réponses à approuver."
+            "value": "Trie tes courriels, te signale les messages importants et prépare des réponses que tu peux approuver."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analisa seus e-mails, destaca o que precisa de atenção e prepara respostas para sua aprovação."
           }
         }
       }
@@ -132192,7 +132246,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fouille le Web et tes fichiers, et revient avec un rapport sourcé."
+            "value": "Cherche sur le Web et dans tes fichiers, résume ce qu’il trouve et cite ses sources."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pesquisa na internet e nos seus arquivos e apresenta um resumo com as fontes."
           }
         }
       }
@@ -132202,7 +132262,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Travaille dans un dossier de projet : lit, modifie, roule les tests, explique les changements."
+            "value": "Lit et modifie le code de ton projet, lance les tests et t’explique les changements."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lê e edita o código do projeto, executa testes e explica as alterações."
           }
         }
       }
@@ -132212,7 +132278,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Surveille Discord, Slack ou des forums et rapporte ce qui compte, selon un horaire."
+            "value": "Suit les discussions sur Discord, Slack ou les forums et te résume l’essentiel à l’heure prévue."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acompanha o Discord, o Slack ou fóruns e resume o que importa nos horários definidos."
           }
         }
       }
@@ -132222,7 +132294,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fait avancer calendriers, tâches et suivis ; te relance avant que les choses glissent."
+            "value": "Gère ton calendrier, tes tâches et tes suivis et te rappelle les échéances à venir."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organiza sua agenda, suas tarefas e pendências e lembra você dos prazos."
           }
         }
       }
@@ -132232,7 +132310,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Surveille tes essais gratuits et tes abonnements, signale les inutilisés et les hausses de prix, et annule ceux que tu indiques."
+            "value": "Suit tes essais gratuits et tes abonnements. Signale ceux que tu délaisses et les hausses de prix. Annule ceux que tu choisis."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acompanha testes grátis e assinaturas, avisa sobre falta de uso e aumentos de preço e cancela o que você escolher."
           }
         }
       }

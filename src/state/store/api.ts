@@ -21,7 +21,9 @@ export async function createBotWithRole(role?: BotRole, request: typeof api = ap
   // The chosen name rides the create itself: the server writes the greeting
   // with the bot's name at creation, before any follow-up patch (#2802).
   const chosenName = typeof settings?.name === "string" && settings.name.trim() ? settings.name.trim() : undefined;
-  const fields = { ...(role ? { name: role.name, title: role.title, description: role.description } : {}),
+  // Both requests use the language at creation, even if it changes during the POST.
+  const profile = role && roleProfilePatch(role);
+  const fields = { ...(profile ? { name: profile.name, title: profile.title, description: profile.description } : {}),
     ...(chosenName ? { name: chosenName } : {}), ...restricted,
     ...(section !== undefined ? { section } : {}),
     // The greeting and intro card speak the app's language (#2803); English
@@ -36,7 +38,7 @@ export async function createBotWithRole(role?: BotRole, request: typeof api = ap
   try {
     // Settings the person's permissions open (#1076) ride the follow-up patch.
     const { bot: patched } = await request(`/api/bots/${bot.id}`, {
-      method: "PATCH", body: JSON.stringify({ ...(role ? roleProfilePatch(role) : {}), ...chosen }),
+      method: "PATCH", body: JSON.stringify({ ...profile, ...chosen }),
     });
     return { bot: { ...bot, ...patched, messages: bot.messages } };
   } catch (error) {

@@ -1,3 +1,4 @@
+import { loadLocale, setLocale } from "@/lib/i18n";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
@@ -96,6 +97,32 @@ describe("Share team", () => {
 });
 
 describe("importing a shared team", () => {
+  it("uses the existing French labels for chat counts and older package details", async () => {
+    await loadLocale("fr");
+    try {
+      const pending = { ...teamImportPreview(fixture()), version: 1 };
+      const words = text(renderToStaticMarkup(createElement(TeamImportDetails, {
+        pending, importedNames: pending.members.map(member => member.name),
+      })));
+      expect(words).toContain("1 conversation de groupe");
+      expect(words).toContain("Routines : 2 · en pause");
+      expect(words).toContain("Connexions :");
+      expect(words).toContain("Compétences incluses");
+      expect(words).toContain("Examine chaque compétence");
+    } finally { setLocale("en"); }
+  });
+
+  it("uses the built-in assistant title for an untitled member in French", async () => {
+    await loadLocale("fr");
+    try {
+      const pending = teamImportPreview(fixture());
+      const members = pending.members.map(member => ({ ...member, title: "" }));
+      expect(text(renderToStaticMarkup(createElement(TeamImportDetails, {
+        pending: { ...pending, members }, importedNames: members.map(member => member.name),
+      })))).toContain("Assistant général");
+    } finally { setLocale("en"); }
+  });
+
   it("previews every part before anything is added", () => {
     const pending = teamImportPreview(fixture());
     const words = text(renderToStaticMarkup(createElement(TeamImportDetails, { pending, importedNames: ["Morgan", "Scout", "Quill"] })));

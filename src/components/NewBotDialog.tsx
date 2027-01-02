@@ -554,6 +554,7 @@ export function StartingRole({ draft, defaultsMode, onImported }: { draft: BotCr
   const [zipOpen, setZipOpen] = useState(false);
   const [agentOpen, setAgentOpen] = useState(false);
   const [presets, setPresets] = useState<BotPreset[]>([]);
+  const [roleId, setRoleId] = useState("");
   const [loads, setLoads] = useState(0);
   const [error, setError] = useState("");
   // The draft's picture came from a preset (so the next preset may replace it).
@@ -575,9 +576,11 @@ export function StartingRole({ draft, defaultsMode, onImported }: { draft: BotCr
     if (!preset) {
       draft.choosePreset(undefined);
       const role = BOT_ROLES.find(role => role.id === value);
+      setRoleId(role?.id ?? "");
       if (role) draft.patch(roleProfilePatch(role));
       return;
     }
+    setRoleId("");
     draft.patch(presetDraftPatch(preset));
     draft.choosePreset(chosenPreset(preset));
     const picture = presetPictureFile(preset);
@@ -619,7 +622,7 @@ export function StartingRole({ draft, defaultsMode, onImported }: { draft: BotCr
     <div data-new-bot-start>
       <CompactRow label={t("newBot.startingRole")}>
         <PillSelect
-          value={draft.preset ? `preset:${draft.preset.id}` : ""}
+          value={draft.preset ? `preset:${draft.preset.id}` : roleId}
           ariaLabel={t("newBot.startingRole")}
           options={startOptions(presets, defaultsMode, canImport)}
           onChange={onPick}

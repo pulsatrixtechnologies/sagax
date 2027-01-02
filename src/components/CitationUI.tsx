@@ -12,14 +12,17 @@ import {
 import { captureCitationSelection, citationTabShortcut } from "@/lib/citations-dom";
 import { imeComposing, sendsMessage, useSendKey } from "@/lib/send-key";
 import { appShortcutFor } from "@/lib/keyboard-shortcuts";
+import { pageZoom } from "@/lib/popover-placement";
 import { activeChords } from "@/lib/layout-chords";
 
 type Point = { left: number; top: number };
 
 function place(element: HTMLElement, point: Point): void {
+  // Clamp in client coordinates, then convert to fixed CSS offsets.
+  const zoom = pageZoom(element);
   const rect = element.getBoundingClientRect();
-  element.style.left = `${Math.max(8, Math.min(point.left, window.innerWidth - rect.width - 8))}px`;
-  element.style.top = `${Math.max(8, Math.min(point.top, window.innerHeight - rect.height - 8))}px`;
+  element.style.left = `${Math.max(8, Math.min(point.left, window.innerWidth - rect.width - 8)) / zoom}px`;
+  element.style.top = `${Math.max(8, Math.min(point.top, window.innerHeight - rect.height - 8)) / zoom}px`;
 }
 
 function focusComposer(): void {
@@ -50,9 +53,10 @@ function CitationEditor({
       if (!editor) return;
       const input = point ? null : document.querySelector<HTMLTextAreaElement>('[data-tour="composer"] textarea');
       const rect = input?.getBoundingClientRect();
+      const box = editor.getBoundingClientRect();
       place(editor, point ?? {
-        left: rect ? rect.left + (rect.width - editor.offsetWidth) / 2 : 8,
-        top: rect ? rect.top - editor.offsetHeight - 8 : 8,
+        left: rect ? rect.left + (rect.width - box.width) / 2 : 8,
+        top: rect ? rect.top - box.height - 8 : 8,
       });
     };
     update();
@@ -65,7 +69,7 @@ function CitationEditor({
       ref={ref}
       role="dialog"
       aria-label={t("citation.commentDialog")}
-      className="fixed z-50 w-[min(28rem,calc(100vw-1rem))] rounded-xl border border-hairline/50 popover-surface bg-panel p-3 text-ink shadow-2xl"
+      className="fixed z-50 w-[min(28rem,calc(var(--dialog-width)-1rem))] rounded-xl border border-hairline/50 popover-surface bg-panel p-3 text-ink shadow-2xl"
       style={point}
       onKeyDown={(event) => {
         event.stopPropagation();
@@ -294,7 +298,7 @@ export function CitationBadge({
         <div
           role="dialog"
           aria-label={t("citation.details")}
-          className="fixed z-50 w-[min(30rem,calc(100vw-1rem))] rounded-xl border border-hairline/50 popover-surface bg-panel p-3 text-left text-ink shadow-2xl"
+          className="fixed z-50 w-[min(30rem,calc(var(--dialog-width)-1rem))] rounded-xl border border-hairline/50 popover-surface bg-panel p-3 text-left text-ink shadow-2xl"
           style={point}
           ref={(element) => {
             detailsRef.current = element;

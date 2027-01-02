@@ -9,13 +9,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { navigateThreadMenu } from "./BotProjects";
-import {
-  copyTranscriptToClipboard,
-  downloadMarkdownTranscript,
-  formatTranscriptMarkdown,
-  slugifyTranscriptFilename,
-} from "@/lib/export-transcript";
-import { transcriptHistory, type TranscriptSource } from "@/lib/transcript-history";
+import { useTranscriptExport } from "@/lib/use-transcript-export";
+import type { TranscriptSource } from "@/lib/transcript-history";
 import type { Bot, Message } from "@/state/store";
 import { MENU_ROW, MENU_ROW_ACTIVE, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider, MENU_FIT_ROW, SUBMENU_SIDE_OFFSET, useMenuInWindow } from "./menu-look";
 
@@ -111,8 +106,6 @@ export function ExportTranscriptMenu({
   // the place it opened.
   const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
   const motion = useHeldMenuMotion(open ? anchor : null);
-  const [copied, setCopied] = useState(false);
-  const [copyFailed, setCopyFailed] = useState(false);
   const [sub, setSub] = useState(false);
   // The submenu portals to the body too, placed like the panel: the panel
   // scrolls a tall menu (overflow-y computes overflow-x to auto), so a side
@@ -125,11 +118,9 @@ export function ExportTranscriptMenu({
   const subRef = useRef<HTMLDivElement>(null);
   useMenuInWindow(panelRef, motion.value && { left: motion.value.x, top: motion.value.y, right: true });
   useMenuInWindow(subRef, subAnchor && { left: subAnchor.x, top: subAnchor.y, right: true });
-  const resetTimer = useRef<number | null>(null);
   const hoverTimer = useRef<number | null>(null);
 
   useEffect(() => () => {
-    if (resetTimer.current !== null) window.clearTimeout(resetTimer.current);
     if (hoverTimer.current !== null) window.clearTimeout(hoverTimer.current);
   }, []);
   useEffect(() => { if (!open) setSub(false); }, [open]);
@@ -172,46 +163,16 @@ export function ExportTranscriptMenu({
   );
   const hasMessages = messages && messages.length > 0;
 
-  const [historyStatus, setHistoryStatus] = useState<"loading" | "failed" | null>(null);
-  const exportMarkdown = async (download: boolean) => {
-    if (!hasMessages || historyStatus === "loading") return;
-    setCopied(false);
-    setCopyFailed(false);
-    setSub(false);
-    let rows = messages;
-    if (source?.hasMore) {
-      setHistoryStatus("loading");
-      try {
-        rows = await transcriptHistory(source);
-      } catch {
-        setHistoryStatus("failed");
-        return;
-      }
-    }
-    setHistoryStatus(null);
-    const markdown = formatTranscriptMarkdown({
-      title, messages: rows, botName, isGroup,
-      ...(confidential ? { confidentialMark: t("confidential.mark") } : {}),
-    });
-    if (download) {
-      downloadMarkdownTranscript(slugifyTranscriptFilename(title), markdown);
-      setOpen(false);
-      return;
-    }
-    const success = await copyTranscriptToClipboard(markdown);
-    setCopyFailed(!success);
-    if (success) {
-      setCopied(true);
-      if (resetTimer.current !== null) window.clearTimeout(resetTimer.current);
-      resetTimer.current = window.setTimeout(() => setCopied(false), 2_000);
-    }
-  };
+  const { copied, notice, exportMarkdown } = useTranscriptExport(source, {
+    title, messages, botName, isGroup,
+    ...(confidential ? { confidentialMark: t("confidential.mark") } : {}),
+  }, () => setOpen(false));
 
   // The reference design's sections, Cursor's rule (2026-10-16): Copy, then the
   // exports (a submenu once there are two), then the tools. Nothing here
   // deletes, so the only red last section is Leave group (#1480).
   const exports: Array<{ key: string; label: string; icon: ReactNode; onSelect: () => void; attr?: Record<string, string> }> = [];
-  if (hasMessages) exports.push({ key: "download", label: t("chat.export.download"), icon: <Download size={16} />, onSelect: () => void exportMarkdown(true) });
+  if (hasMessages) exports.push({ key: "download", label: t("chat.export.download"), icon: <Download size={16} />, onSelect: () => { setSub(false); void exportMarkdown(true); } });
   if (onExportBot) exports.push({ key: "bot-zip", label: t("chat.export.botZip"), icon: <Package size={16} />, onSelect: () => { setOpen(false); onExportBot(); }, attr: { "data-export-bot-zip": "" } });
   const tools = Boolean(onToggleInspector || data || watch || followUp || history);
 
@@ -314,7 +275,7 @@ export function ExportTranscriptMenu({
               <button
                 type="button"
                 role="menuitem"
-                onClick={() => void exportMarkdown(false)}
+                onClick={() => { setSub(false); void exportMarkdown(false); }}
                 onPointerOver={() => hoverSub(false)}
                 className={ROW}
               >
@@ -328,9 +289,9 @@ export function ExportTranscriptMenu({
                 </span>
               </button>
 
-              {(copyFailed || historyStatus) && (
+              {notice && (
                 <div role="status" className="px-2 py-1.5 text-[12px] text-ink-secondary">
-                  {historyStatus === "loading" ? t("botPanel.loading") : historyStatus === "failed" ? t("sideThread.loadFailed") : t("chat.export.copyFailed")}
+                  {notice}
                 </div>
               )}
             </>

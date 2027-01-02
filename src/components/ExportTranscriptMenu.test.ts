@@ -246,6 +246,56 @@ describe("Markdown from a paged conversation", () => {
     expect(historyPage.mock.calls.map(([url]) => new URL(url, "https://example.org").searchParams.get("before"))).toEqual(["tail", "other"]);
   });
 
+  it.each(["loading", "failed"])("leaves %s with the previous thread", async status => {
+    historyPage.mockReset().mockImplementationOnce(() => status === "loading" ? new Promise(() => {}) : Promise.reject(new Error("offline")));
+    save.mockClear();
+    select(true);
+    await vi.waitFor(() => expect(document.querySelector('[role="status"]')?.textContent).toBe(en[status === "loading" ? "botPanel.loading" : "sideThread.loadFailed"]));
+    const messages = [line("next")];
+    const source = { messages, threadId: "other", hasMore: false, activeLeafId: "next" };
+    flushSync(() => root!.render(createElement(ExportTranscriptMenu, { title: "Next", messages, source })));
+    expect(document.querySelector('[role="status"]')).toBeNull();
+    flushSync(() => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent === en["chat.export.download"])!.click());
+    expect(save.mock.calls[0]?.[1]).toContain("next");
+  });
+
+  it("shares a read with another view without closing a different thread on completion", async () => {
+    let finish!: (value: unknown) => void;
+    historyPage.mockReset().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    save.mockClear();
+    const messages = [line("tail")];
+    const menu = (key: string, threadId: string) => createElement(ExportTranscriptMenu, {
+      key, title: threadId, messages, source: { threadId, messages, activeLeafId: "tail", hasMore: true },
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    const show = (thread: string) => flushSync(() => root!.render([menu("first", thread), menu("second", "shared")]));
+    show("shared");
+    for (const button of host.querySelectorAll<HTMLButtonElement>("[data-conversation-menu]")) flushSync(() => button.click());
+    const downloads = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].filter(button => button.textContent === en["chat.export.download"]);
+    for (const button of downloads) flushSync(() => button.click());
+    expect(historyPage).toHaveBeenCalledTimes(1);
+    expect(document.querySelectorAll('[role="status"]')).toHaveLength(2);
+    show("another");
+    finish({ messages: [line("older")], hasMore: false });
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(host.querySelector("[data-conversation-menu]")?.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("starts the WebKit clipboard write during the press and supplies the complete text later", async () => {
+    const write = vi.fn(async (_items: { data: Record<string, Promise<Blob>> }[]) => {});
+    vi.stubGlobal("navigator", { userAgent: "AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15", clipboard: { write } });
+    vi.stubGlobal("ClipboardItem", class { constructor(public data: Record<string, Promise<Blob>>) {} });
+    try {
+      historyPage.mockReset().mockResolvedValueOnce({ messages: [line("middle")], hasMore: false });
+      select(false);
+      expect(write).toHaveBeenCalledTimes(1);
+      const blob = await write.mock.calls[0]![0][0]!.data["text/plain"]!;
+      expect(await blob.text()).toMatch(/middle[\s\S]*tail/);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("keeps a failed page visible and never downloads a partial file", async () => {
     historyPage.mockReset().mockRejectedValueOnce(new Error("offline"));
     save.mockClear();

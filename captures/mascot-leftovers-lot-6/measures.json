@@ -1,0 +1,88 @@
+{
+  "before": {
+    "still near": {
+      "timersPerS": 5,
+      "roundTripsPerS": 5,
+      "sentPerS": 0
+    },
+    "moving near": {
+      "timersPerS": 17.3,
+      "roundTripsPerS": 17.3,
+      "sentPerS": 0
+    },
+    "moving far": {
+      "timersPerS": 5,
+      "roundTripsPerS": 5,
+      "sentPerS": 0
+    },
+    "hidden": {
+      "timersPerS": 4.7,
+      "roundTripsPerS": 0,
+      "sentPerS": 0
+    }
+  },
+  "after": {
+    "still near": {
+      "timersPerS": 4.8,
+      "roundTripsPerS": 0,
+      "sentPerS": 0
+    },
+    "moving near": {
+      "timersPerS": 18.7,
+      "roundTripsPerS": 0,
+      "sentPerS": 18.7
+    },
+    "moving far": {
+      "timersPerS": 5,
+      "roundTripsPerS": 0,
+      "sentPerS": 0
+    },
+    "hidden": {
+      "timersPerS": 0,
+      "roundTripsPerS": 0,
+      "sentPerS": 0
+    }
+  },
+  "stage": {
+    "x": 127,
+    "y": 472,
+    "w": 219,
+    "h": 240
+  },
+  "grid": {
+    "points": 483,
+    "answer": 42,
+    "centre": [
+      238,
+      608
+    ],
+    "farthest": 44,
+    "rows": [
+      ".....................",
+      ".....................",
+      ".....................",
+      ".....................",
+      ".....................",
+      ".....................",
+      ".....................",
+      ".....................",
+      ".....................",
+      ".....................",
+      ".....................",
+      "..........####.......",
+      ".........######......",
+      "........#######......",
+      "........########.....",
+      "........#######......",
+      ".........######......",
+      "..........####.......",
+      ".....................",
+      ".....................",
+      ".....................",
+      ".....................",
+      "....................."
+    ]
+  },
+  "scrollOver": 6,
+  "scrollOutside": 0
+}

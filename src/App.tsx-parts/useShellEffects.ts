@@ -7,7 +7,9 @@ import { shallowEqual, useStoreSelector } from "@/state/store-selector";
 import { useOrgMemoryAuto } from "@/lib/org-memory";
 import { reportAchievement } from "@/lib/achievements";
 import { normalizeInboxDeepLink, parseInboxViewParam } from "@/lib/inbox-deep-link";
+import { clearInboxAddress, rememberInboxOrigin } from "@/lib/inbox-page";
 import { openInboxTray } from "@/lib/inbox-tray";
+import { placeKey } from "@/lib/place-history";
 import { openThreadVisible, pageOpenThreadTarget, type OpenThreadTarget } from "@/lib/open-thread-hash";
 import { clearLeftViewHash, watchViewHash } from "@/lib/view-hash";
 import { requestAbout } from "@/lib/about-ui";
@@ -91,7 +93,11 @@ export function useShellEffects(shell: ShellNavigation) {
     const from = viewHashFrom.current;
     viewHashFrom.current = state.activeView;
     if (from !== state.activeView && from === "code") clearLeftViewHash(state.activeView);
+    if (from !== state.activeView && from === "inbox") clearInboxAddress();
   }, [state.activeView]);
+  // where the Inbox page's Back goes: the place it was opened over (#11389)
+  const beforeInbox = useStoreSelector((current) => (current.activeView === "inbox" ? null : placeKey(current, showThreads)));
+  useEffect(() => { if (beforeInbox !== null) rememberInboxOrigin(beforeInbox); }, [beforeInbox]);
   // Back from a sign-in a Settings page asked for (Settings > Security: the
   // first key needs a fresh one): that page opens again.
   useEffect(() => {

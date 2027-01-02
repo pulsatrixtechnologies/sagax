@@ -1300,7 +1300,7 @@ export interface AppState {
   /** The person's sidebar hidden keys (src/lib/sidebar-hidden.ts): a
    * restored or fallback selection never lands on one of them. */
   sidebarHiddenKeys: ReadonlySet<string>;
-  activeView: "chat" | "team-map" | "routines" | "code" | "remote-sessions" | "achievements" | "pages" | "apps" | "memory" | "profile" | "browse-bots" | "projects";
+  activeView: "chat" | "team-map" | "routines" | "code" | "remote-sessions" | "achievements" | "pages" | "apps" | "memory" | "profile" | "browse-bots" | "projects" | "inbox";
   projectsFocus: { botId: string; projectId: string } | null; // the project page open in activeView "projects" (src/components/projects/ProjectsPage.tsx)
   /** My profile's view (#6129, #6476, src/lib/profile-views.ts): kept by every Tools page action, drawn in the profile's frame. */
   profileView: ProfileViewState;
@@ -1639,7 +1639,7 @@ export type Action =
   | ProfileAction
   /** The Code section: the list, or one run when `runId` is set. */
   | { type: "showCode"; runId?: string }
-  | { type: "showRemoteSessions" | "showPublishedPages" }
+  | { type: "showRemoteSessions" | "showPublishedPages" | "showInbox" }
   | { type: "showProjects"; botId?: string; projectId?: string } // the Projects page, or one project's page
   /** The Achievements page, on `category` when a link names one. */
   | { type: "showAchievements"; category?: AchievementsCategory; achievementId?: string }

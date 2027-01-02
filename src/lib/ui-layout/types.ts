@@ -38,6 +38,8 @@ export const ZONE_IDS = [
   "projectTabs", "creationTools", "creationFilters", "creationRow",
   // the project pages of the Grok Bot layout (#11368)
   "projectHead", "projectPage", "projectFacts", "projectDetails", "projectList",
+  // the Inbox as a full page, and Expand on its tray (#11389)
+  "inboxPage", "inboxPanes",
   "achievementJournal", "achievementFilters", "achievementCategories",
   "emailApproval", "planFigures", "botLimits", "accountEmail", "usageBreakdown", "appAccess", "applicationGrant",
   "permissionRow",

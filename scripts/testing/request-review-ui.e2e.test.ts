@@ -94,8 +94,8 @@ suite("a request read over the composer", () => {
     if (cacheDir) await removeTempDir(cacheDir);
   });
 
-  const open = async (layout: string, width: number, height: number, steps: "short" | "long" | number = "long", textSize?: string, where = CARD) => {
-    const page = await browser!.newPage({ viewport: { width, height } });
+  const open = async (layout: string, width: number, height: number, steps: "short" | "long" | number = "long", textSize?: string, where = CARD, hasTouch = false) => {
+    const page = await browser!.newPage({ viewport: { width, height }, hasTouch });
     await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=routine&routine=${steps}&reply=long`, { timeout: 120_000 });
     await page.locator(WAITING).first().waitFor({ timeout: 90_000 });
     await page.evaluate(() => document.fonts.ready);
@@ -440,6 +440,32 @@ suite("a request read over the composer", () => {
       }
     }
   }, 240_000);
+
+  it("sheet touch: Skip differs from Close and a moving burst never confirms", async () => {
+    const page = await open("grok", 390, 600, "long", undefined, SHEET, true);
+    try {
+      const skip = page.locator(`${SHEET} [data-card-skip]`);
+      const target = await skip.boundingBox();
+      expect.soft(target?.width).toBeGreaterThanOrEqual(44);
+      expect.soft(target?.height).toBeGreaterThanOrEqual(44);
+      expect.soft(await skip.getAttribute("aria-label")).toBe("Skip this without answering");
+      expect.soft(await skip.locator(".lucide-skip-forward").count()).toBe(1);
+      const press = async (decision: string, offset: number) => {
+        const button = page.locator(`${SHEET} [data-decision=${decision}]`);
+        const box = (await button.boundingBox())!;
+        await page.touchscreen.tap(box.x + box.width / 2 + offset, box.y + box.height / 2);
+      };
+      const moves = await readThrough(page, () => press("review", -12), 30, SHEET);
+      expect(moves).toBeGreaterThan(0);
+      await press("allow", 12);
+      await page.waitForTimeout(600);
+      expect(await answers(page)).toHaveLength(0);
+      await press("allow", 0);
+      await expect.poll(async () => (await answers(page)).length).toBe(1);
+    } finally {
+      await page.close();
+    }
+  }, 120_000);
 
   it("grok in a pane that leaves two lines to a request: the row's sheet takes it, and it is read in a few presses", async () => {
     const page = await open("grok", 600, 455, 24, "xlarge", SHEET);

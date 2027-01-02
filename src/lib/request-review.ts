@@ -751,13 +751,13 @@ export interface RequestReview extends Review {
 
 /** The review of one card, or undefined when it needs none. */
 export function useRequestReview(print: string | undefined): RequestReview | undefined {
-  const last = useRef<{ print: string; x: number; y: number; at: number } | null>(null);
+  const last = useRef<{ print: string; at: number } | null>(null);
   const read = useCallback(() => (print ? reviews.get(print) ?? CLOSED : CLOSED), [print]);
   const state = useSyncExternalStore(subscribe, read, read);
   return useMemo(() => {
     if (!print) return undefined;
     const remember = (event?: MouseEvent) => {
-      last.current = event?.detail ? { print, x: event.clientX, y: event.clientY, at: event.timeStamp } : null;
+      last.current = event?.detail ? { print, at: event.timeStamp } : null;
     };
     const setOpen = (open: boolean) => set(print, { open, seen: (reviews.get(print) ?? CLOSED).seen });
     return {
@@ -770,8 +770,7 @@ export function useRequestReview(print: string | undefined): RequestReview | und
       },
       confirm(event: MouseEvent) {
         const previous = last.current;
-        if (!previous || previous.print !== print || !event.detail || event.timeStamp - previous.at > 500
-          || Math.hypot(event.clientX - previous.x, event.clientY - previous.y) > 8) return true;
+        if (!previous || previous.print !== print || !event.detail || event.timeStamp - previous.at > 500) return true;
         remember(event);
         return false;
       },

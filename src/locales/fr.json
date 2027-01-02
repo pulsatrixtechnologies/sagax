@@ -965,6 +965,7 @@
   "myProfile.showcase.achievement": "Succès vedette",
   "myProfile.showcase.achievementPoints": "Succès vedette · +{points}",
   "myProfile.showcase.streak": "Série en cours",
+  "myProfile.showcase.streakDay": "{days} jour",
   "myProfile.showcase.streakDays": "{days} jours",
   "myProfile.showcase.bot": "Bot vedette",
   "myProfile.showcase.botTitle": "Bot vedette · {title}",

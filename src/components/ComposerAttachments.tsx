@@ -79,6 +79,8 @@ export function ComposerAttachments({
   onRetry?: (id: string) => void;
 }) {
   const [dragging, setDragging] = useState(false);
+  // the message box under the pointer: a drop here would land in it
+  const [taking, setTaking] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const imageQueue = composerImagePreviews(items);
   const preview = imageQueue.find((entry) => entry.id === previewId) ?? null;
@@ -107,7 +109,9 @@ export function ComposerAttachments({
     // without preventDefault the window navigates to the dropped file and
     // the app is simply gone
     const onOver = (e: DragEvent) => {
-      if (carriesFiles(e)) e.preventDefault();
+      if (!carriesFiles(e)) return;
+      e.preventDefault();
+      setTaking(dropComposer(e) === anchor.current);
     };
     const onDrop = async (e: DragEvent) => {
       if (!carriesFiles(e)) return;
@@ -166,9 +170,9 @@ export function ComposerAttachments({
 
   return (
     <>
-      <span hidden ref={anchor} data-drop-composer="" />
+      <span hidden ref={anchor} data-drop-composer="" data-drop-taking={dragging && taking ? "" : undefined} />
       {dragging && (
-        <div data-drop-veil="" className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-10">
+        <div data-drop-veil="" className="animate-card-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-10">
           <div className="rounded-2xl border-2 border-dashed border-accent/70 bg-panel/90 px-8 py-6 text-[14px] font-medium text-ink shadow-2xl">
             {t("composer.dropToAttach")}
           </div>
@@ -238,16 +242,10 @@ export function ComposerAttachments({
                   }}
                   disabled={!attachmentImageUrl(a.path) && !a.previewUrl}
                   aria-busy={a.uploading || undefined}
-                  className="relative flex h-[76px] w-full items-center justify-center overflow-hidden rounded-lg bg-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-default"
+                  className="group/image relative flex h-[76px] w-full items-center justify-center overflow-hidden rounded-lg bg-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-default"
                   aria-label={t("attach.previewAria", { name: a.name })}
                 >
-                  <img
-                    src={attachmentImageUrl(a.path) ?? a.previewUrl}
-                    alt={a.name}
-                    loading="eager"
-                    fetchPriority="high"
-                    className="max-h-[76px] max-w-full object-contain"
-                  />
+                  <ChipImage src={attachmentImageUrl(a.path) ?? a.previewUrl} alt={a.name} />
                   {a.uploading && (
                     <span className="absolute bottom-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-black/65 text-white shadow-sm">
                       <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
@@ -296,6 +294,31 @@ export function ComposerAttachments({
           onClose={() => setPreviewId(null)}
         />
       )}
+    </>
+  );
+}
+
+/** An attached image: a still ground until its first pixels, which fade in
+ * once, then a light wash over it under the pointer. The uploaded copy that
+ * replaces the local one does not fade again. */
+function ChipImage({ src, alt }: { src: string | undefined; alt: string }) {
+  const [drawn, setDrawn] = useState(false);
+  const show = () => setDrawn(true);
+  return (
+    <>
+      <img
+        // an image already decoded says so before React listens
+        ref={(node) => { if (node?.complete && node.naturalWidth > 0) show(); }}
+        src={src}
+        alt={alt}
+        loading="eager"
+        fetchPriority="high"
+        onLoad={show}
+        onError={show}
+        data-chip-image={drawn ? "drawn" : "loading"}
+        className={cn("max-h-[76px] max-w-full object-contain transition-opacity duration-ui ease-out-quint", !drawn && "opacity-0")}
+      />
+      <span aria-hidden="true" data-chip-image-wash="" className="pointer-events-none absolute inset-0 bg-white opacity-0 transition-opacity duration-micro ease-out-quint group-hover/image:opacity-[0.04]" />
     </>
   );
 }
@@ -353,7 +376,7 @@ function Chip({
       <button
         onClick={onRemove}
         aria-label={t(label === "pasted" ? "composer.chip.removePaste" : "composer.chip.removeFile")}
-        className="absolute -right-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full border border-hairline/60 bg-panel text-ink-secondary opacity-0 transition-opacity hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 touch:opacity-100"
+        className="absolute -right-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full border border-hairline/60 bg-panel text-ink-secondary opacity-0 ui-press hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 touch:opacity-100"
       >
         <X size={11} />
       </button>

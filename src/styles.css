@@ -3840,6 +3840,12 @@ body {
   outline-offset: 2px;
 }
 
+/* A sidebar row runs to the edges of the list, which cuts what is drawn
+   outside it: the one ring is drawn 2px inside, never cut (#11692). */
+[data-sidebar] :is([data-sidebar-bot-row], [data-sidebar-group-row], [data-sidebar-thread-row], [data-sidebar-folder-label], [data-sidebar-section-header]):focus-visible:not([data-pointer-focus]) {
+  outline-offset: -2px;
+}
+
 /* The bot profile page takes focus as a whole when it opens (so Escape and
    Tab start inside it); a ring around the entire main panel says nothing,
    its controls keep their own rings (#2136). The keyboard shortcuts sheet's
@@ -4604,6 +4610,21 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
     animation: tab-row-edges linear both !important;
     animation-timeline: scroll(self inline) !important;
   }
+}
+/* The actions beside a message fade in under the pointer and leave quicker.
+   The keyboard gets them at once. The Claude layout adds its own wait
+   (layout-claude.css). */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :where(:root:not([data-reduced-motion="true"])) :where([data-message-bar]:not([data-time-at-rest]), [data-message-bar][data-time-at-rest] > [data-hover-actions], [data-room-message-bar] > [data-testid="message-actions"]) {
+    transition: opacity var(--transition-duration-instant) var(--ease-exit);
+    .group:hover & { transition: opacity var(--transition-duration-micro) var(--ease-out-quint); }
+    .group:focus-within & { transition: none; }
+  }
+}
+/* A file dragged over the window: the message box that would take it wears the
+   accent on its edge, seen through the veil, on the box's own colour ease. */
+[data-drop-taking] ~ * [data-composer-box], [data-drop-taking] ~ [data-composer-box] {
+  border-color: var(--color-accent);
 }
 /* A hover preview fades in over `micro` (120ms) with a 4px rise and a scale
    from 0.98, and out over `instant` (50ms). A card that opens right after

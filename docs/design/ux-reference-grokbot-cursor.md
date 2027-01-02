@@ -1991,7 +1991,9 @@ quelles dans les habillages Pulsatrix, Studio et Atelier.
   durée ou une courbe brute ; les mascottes, le film d'accueil et une célébration
   gardent leur propre rythme.
 - Ce qui bouge : chevron qui tourne, panneau qui glisse, pastille qui apparaît en fondu,
-  scintillement d'une étape en cours, mascottes vivantes. Seulement `transform` et
+  scintillement d'une étape en cours, mascottes vivantes. Les actions d'un message
+  apparaissent en fondu sous le pointeur (`micro`, sortie `instant`) et tout de suite au
+  clavier ; une image jointe apparaît en fondu une seule fois (`ui`) (#11692). Seulement `transform` et
   `opacity` pour une surface qui arrive ou repart.
 - `prefers-reduced-motion` (ou le réglage de l'app) : rien ne bouge ; une surface qui
   glissait ou grandissait (menu, popover, carte, panneau, fenêtre, réponse) apparaît en
@@ -2002,7 +2004,8 @@ quelles dans les habillages Pulsatrix, Studio et Atelier.
 - Survol : un fond `hover` à peine visible sur la rangée entière ; les actions de rangée
   apparaissent. Pressé : un ton de plus (iPhone : légère réduction d'échelle et retour
   haptique). Focus clavier : anneau de 2 px au jeton `focus`, toujours visible au
-  clavier. Choisi : pilule ou carte remplie, jamais seulement une couleur de texte.
+  clavier, un seul à la fois ; sur une rangée de la barre latérale il est dessiné 2 px
+  à l'intérieur, pour que la liste ne le coupe pas (#11692). Choisi : pilule ou carte remplie, jamais seulement une couleur de texte.
 - Désactivé : opacité réduite et une info-bulle qui dit pourquoi.
 - Barres de défilement en superposition, sans gouttière (section 8.7 « Overlay
   scrollbars »).

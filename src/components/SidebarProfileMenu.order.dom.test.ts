@@ -130,6 +130,15 @@ describe("the account menu as drawn, and its keyboard order", () => {
     resetUiLayoutStoreForTests();
   });
 
+  it("hands Settings a stable return target when its menu row goes away", () => {
+    const panel = render([]);
+    const trigger = container.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+    const settings = panel.querySelector<HTMLButtonElement>('[data-menu-key="settings"]')!;
+    act(() => { settings.focus(); settings.click(); });
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings" });
+    expect(document.activeElement === trigger).toBe(true);
+  });
+
   it("draws Usage alone, then My profile and My apps, then Settings, Help and Archived bots, and no Inbox row", () => {
     const panel = render([archived]);
     expect(drawn(panel)).toEqual(["usage", HR, "my-profile", "pages", HR, "settings", "sidebar-view", "help", "archived"]);

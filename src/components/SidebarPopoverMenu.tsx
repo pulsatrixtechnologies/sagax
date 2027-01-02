@@ -17,7 +17,7 @@ import { bindHoverIntent, createHoverIntent, trackFlyoutCrossing } from "./sideb
 import { useMenuMotion } from "./MenuMotion";
 import { useAnchoredPopover } from "@/hooks/use-anchored-popover";
 import { focusFirstMenuItem, moveMenuFocus } from "@/lib/menu-keys";
-import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
+import { popoverClosesOnKey, usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { trackInputModality } from "@/lib/input-modality";
 import { GLASS_POPUP_CHROME_TOP } from "@/lib/glass-popup";
 import { MENU_FIT_ROW, MENU_SURFACE, MenuDivider, MenuGlyph, menuRow, SUBMENU_SIDE_OFFSET } from "./menu-look";
@@ -535,10 +535,10 @@ export function SidebarPopoverMenu({
   const panel = (docked ? open : motion.shown) && (
     <div
       ref={panelRef}
-      onKeyDown={floating ? (event) => {
-        if (event.key === "Escape") rootRef.current?.querySelector("button")?.focus();
-        if (moveMenuFocus(event.currentTarget, event.key, document.activeElement)) event.preventDefault();
-      } : undefined}
+      onKeyDown={(event) => {
+        if (popoverClosesOnKey(event.nativeEvent)) rootRef.current?.querySelector<HTMLButtonElement>(":scope > button")?.focus();
+        if (floating && moveMenuFocus(event.currentTarget, event.key, document.activeElement)) event.preventDefault();
+      }}
       id={menuId}
       role="menu"
       aria-label={ariaLabel}

@@ -265,6 +265,9 @@ export function ChartPlot({ spec, colors, title }: { spec: ChartSpec; colors: re
     return () => observer.disconnect();
   }, []);
   const plot = useMemo(() => plotFrame(spec, size), [spec, size]);
+  // where the tooltip stands, in hundredths of the chart: the same share of its
+  // own width goes to the left of that point, so it never leaves the chart (#11817)
+  const at = pie || active === null ? 50 : ((plot.left + (plot.width / count) * (active + 0.5)) / size.width) * 100;
 
   const move = (key: string) => {
     if (!count) return false;
@@ -296,23 +299,20 @@ export function ChartPlot({ spec, colors, title }: { spec: ChartSpec; colors: re
       {active !== null && spec.labels[active] !== undefined && (
         <div
           role="status"
-          className="pointer-events-none absolute top-2 z-[2] min-w-32 max-w-60 rounded-lg border border-hairline/50 popover-surface bg-menu px-2.5 py-1.5 text-[11.5px] shadow-lg"
-          style={pie ? { left: "50%", transform: "translateX(-50%)" } : {
-            left: `${Math.min(78, Math.max(4, ((plot.left + (plot.width / count) * (active + 0.5)) / size.width) * 100))}%`,
-            transform: "translateX(-50%)",
-          }}
+          className="pointer-events-none absolute top-2 z-[2] w-max min-w-32 max-w-[min(15rem,100%)] rounded-lg border border-hairline/50 popover-surface bg-menu px-2.5 py-1.5 text-[11.5px] shadow-lg"
+          style={{ left: `${at}%`, transform: `translateX(-${at}%)` }}
         >
           <div className="mb-0.5 font-medium text-ink">{spec.labels[active]}</div>
           {pie ? (
             <div className="flex items-center gap-1.5 text-ink-secondary">
               <span className="size-2 shrink-0 rounded-sm" style={{ background: colors[active % colors.length] }} />
-              <span className="ms-auto tabular-nums text-ink">{formatValue(spec.series[0]!.values[active] ?? null)}</span>
+              <span className="ms-auto shrink-0 whitespace-nowrap tabular-nums text-ink">{formatValue(spec.series[0]!.values[active] ?? null)}</span>
             </div>
           ) : spec.series.map((series, index) => (
             <div key={index} className="flex items-center gap-1.5 text-ink-secondary">
               <span className="size-2 shrink-0 rounded-sm" style={{ background: colors[index % colors.length] }} />
               <span className="min-w-0 truncate">{series.name}</span>
-              <span className="ms-auto ps-2 tabular-nums text-ink">{formatValue(series.values[active] ?? null)}</span>
+              <span className="ms-auto shrink-0 whitespace-nowrap ps-2 tabular-nums text-ink">{formatValue(series.values[active] ?? null)}</span>
             </div>
           ))}
         </div>

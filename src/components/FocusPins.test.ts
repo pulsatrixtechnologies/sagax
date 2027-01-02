@@ -16,7 +16,8 @@ it("keeps an unread pin separate from hidden and archived threads, then clears i
 
 it("orders and hides the focus control independently of the panel", () => {
   const order = ["focusPins", "botPanel"];
-  expect(conversationHeaderControlOrder({ order, hidden: [] })[0]).toBe("focusPins");
+  const shown = conversationHeaderControlOrder({ order, hidden: [] });
+  expect(shown.indexOf("focusPins")).toBeLessThan(shown.indexOf("botPanel"));
   expect(conversationHeaderControlOrder({ order, hidden: ["focusPins"] })).not.toContain("focusPins");
 });
 

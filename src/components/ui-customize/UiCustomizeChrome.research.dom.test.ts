@@ -71,7 +71,7 @@ describe("a saved Research in the Customize mode", () => {
   });
 });
 
-it("offers every movable piece in the split layout, suggestions and calendar entries in the others, and saves positions on Save", async () => {
+it("offers every movable piece in the split layout, suggestions, calendar entries and the way back to the latest message in the others, and saves positions on Save", async () => {
   desktop();
   interfaceLayoutChoice.set("grok");
   mount();
@@ -85,7 +85,7 @@ it("offers every movable piece in the split layout, suggestions and calendar ent
   flushSync(() => api.begin());
   expect(positions()[0]?.value).toBe("end");
   flushSync(() => interfaceLayoutChoice.set("dots"));
-  expect([...positions()].map(select => select.dataset.piecePosition)).toEqual(["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions", "bannerDeny", "triggerFolders", "tooltips"]);
+  expect([...positions()].map(select => select.dataset.piecePosition)).toEqual(["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions", "bannerDeny", "triggerFolders", "tooltips", "jumpLatest"]);
   expect([...positions()[6]!.options].map(option => option.value)).toEqual(["start", "end", "hidden"]);
   for (const control of [...positions()].slice(1, 6)) {
     expect([...control.options].map(option => option.value)).toEqual(["start", "hidden"]);
@@ -96,14 +96,14 @@ it("offers every movable piece in the split layout, suggestions and calendar ent
   flushSync(() => api.position("bannerDeny", "hidden"));
   flushSync(() => api.save());
   flushSync(() => api.begin());
-  expect([...positions()].slice(1).map(control => control.value)).toEqual(["start", "hidden", "start", "hidden", "hidden", "start", "start"]);
+  expect([...positions()].slice(1).map(control => control.value)).toEqual(["start", "hidden", "start", "hidden", "hidden", "start", "start", "center"]);
   flushSync(() => api.position("routineCalendarView", "hidden"));
   flushSync(() => api.position("calendarWaits", "start"));
   flushSync(() => api.position("bannerDeny", "start"));
   flushSync(() => api.save());
 });
 
-it.each([["grok", 14], ["dots", 7]] as const)("offers Deny from the notification only with the desktop bridge, and keeps the stored choice in a browser: %s (#11263)", async (layout, count) => {
+it.each([["grok", 14], ["dots", 8]] as const)("offers Deny from the notification only with the desktop bridge, and keeps the stored choice in a browser: %s (#11263)", async (layout, count) => {
   interfaceLayoutChoice.set(layout);
   bannerDeny.set("off");
   mount();

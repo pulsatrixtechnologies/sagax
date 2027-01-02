@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUTS, interfaceLayoutChoice } from "./interface-layout";
 import { SHORTCUT_GROUPS, shortcutGroupsFor, type ShortcutGroup } from "./keyboard-shortcuts";
-import { activeChords, dotsChordFor, dotsFindStep, dotsSecondChordFor, grokChordFor, isOwnSwitchBotChord, shortcutGroupsForChords } from "./layout-chords";
+import { activeChords, claudeControlAriaKeys, dotsChordFor, dotsFindStep, dotsSecondChordFor, grokChordFor, isOwnSwitchBotChord, shortcutGroupsForChords, tipChordFor } from "./layout-chords";
 import { SEND_KEYS } from "./send-key";
 
 afterEach(() => {
@@ -386,5 +386,25 @@ describe("dotsChordFor", () => {
     expect(dotsFindStep(press("g", { ctrlKey: true }), false)).toBe(1);
     expect(dotsFindStep(press("g"), true)).toBeNull();
     expect(dotsFindStep(press("g", { metaKey: true, altKey: true }), true)).toBeNull();
+  });
+});
+
+// #11827: the chords the Claude layout's own tooltips show
+describe("the claude layout's own chords", () => {
+  it("gives a tooltip its control's chord in that layout only", () => {
+    const shown = (["history-back", "history-forward", "open-inbox"] as const).map((control) => {
+      const aria = claudeControlAriaKeys(control, "claude", true)!;
+      interfaceLayoutChoice.set("claude");
+      const claude = tipChordFor(aria, true);
+      interfaceLayoutChoice.set("sagax");
+      return [aria, claude, tipChordFor(aria, true)];
+    });
+    expect(shown).toEqual([
+      ["Meta+[", "⌘ [", null], ["Meta+]", "⌘ ]", null],
+      // a row of the shared catalog already had its chord everywhere
+      ["Meta+Shift+E", "⌘ ⇧ E", "⌘ ⇧ E"],
+    ]);
+    expect(claudeControlAriaKeys("history-back", "claude", false)).toBe("Control+[");
+    for (const chords of ["sagax", "grok", "dots"] as const) expect(claudeControlAriaKeys("open-inbox", chords), chords).toBeUndefined();
   });
 });

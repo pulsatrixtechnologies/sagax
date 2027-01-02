@@ -67,10 +67,10 @@ export function JumpToLatestPill({ shown = true, ...props }: JumpToLatestProps &
 
 function Pill({ onClick, bottom, scrollRef, room = false, motion }: JumpToLatestProps & { motion: MenuMotion }) {
   const ref = useRef<HTMLButtonElement>(null);
-  // Grok Bot (#9901), Claude: a neutral round button, where Customize put it
+  // Grok Bot (#9901), Claude: a neutral round button
   const round = useInterfaceLayout().jumpToLatest !== undefined;
-  const chosen = usePiecePosition("jumpLatest");
-  const home = round ? chosen : "center";
+  // where Customize put it, or hid it, in every layout (#11815)
+  const home = usePiecePosition("jumpLatest");
   const [place, setPlace] = useState<JumpPillPlace>({ mode: "center" });
   const [floor, setFloor] = useState(0);
 

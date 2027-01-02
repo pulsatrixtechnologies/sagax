@@ -242,7 +242,8 @@ export function shortcutKeysForPlatform(
 }
 
 const ARIA_KEYS: Record<string, string> = { "⌘": "Meta", "⇧": "Shift", "⌥": "Alt", "⌃": "Control", Ctrl: "Control", Esc: "Escape", Return: "Enter" };
-const ariaKeys = (keys: readonly string[]) => keys.map((key) => ARIA_KEYS[key] ?? key).join("+");
+/** Keys as `aria-keyshortcuts` writes them. */
+export const ariaKeys = (keys: readonly string[]) => keys.map((key) => ARIA_KEYS[key] ?? key).join("+");
 
 /** A catalog row's keys as `aria-keyshortcuts` writes them ("Meta+B"). */
 export function ariaKeyShortcuts(id: string, isMac: boolean = isMacPlatform()): string | undefined {

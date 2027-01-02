@@ -8,6 +8,8 @@ import { ChevronLeft, ChevronRight, Code2, Ellipsis, MessagesSquare, PanelLeft }
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { ariaKeyShortcuts } from "@/lib/keyboard-shortcuts";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { claudeControlAriaKeys } from "@/lib/layout-chords";
 import { layOutPlaces, openPlace, type Place } from "@/lib/places";
 import { useProjectsOn } from "@/lib/project-view";
 import { isRoutineProblemRun } from "@/lib/routines";
@@ -36,10 +38,11 @@ function HistoryArrows() {
     window.dispatchEvent(new Event("conversation-history-request"));
     return () => window.removeEventListener("conversation-history", update);
   }, []);
+  const { chords } = useInterfaceLayout();
   return <>
-    <button type="button" data-history-back="" disabled={!available.back} title={t("browser.nav.back")} aria-label={t("browser.nav.back")} className={BAR_BUTTON}
+    <button type="button" data-history-back="" aria-keyshortcuts={claudeControlAriaKeys("history-back", chords)} disabled={!available.back} title={t("browser.nav.back")} aria-label={t("browser.nav.back")} className={BAR_BUTTON}
       onClick={() => window.dispatchEvent(new Event("conversation-back"))}><ChevronLeft size={19} strokeWidth={1.6} aria-hidden="true" /></button>
-    <button type="button" data-history-forward="" disabled={!available.forward} title={t("browser.nav.forward")} aria-label={t("browser.nav.forward")} className={BAR_BUTTON}
+    <button type="button" data-history-forward="" aria-keyshortcuts={claudeControlAriaKeys("history-forward", chords)} disabled={!available.forward} title={t("browser.nav.forward")} aria-label={t("browser.nav.forward")} className={BAR_BUTTON}
       onClick={() => window.dispatchEvent(new Event("conversation-forward"))}><ChevronRight size={19} strokeWidth={1.6} aria-hidden="true" /></button>
   </>;
 }

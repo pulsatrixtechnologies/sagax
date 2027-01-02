@@ -25,6 +25,8 @@ under `docs/` and `.github/FUNDING.yml` as documentation changes.
   job through `known-failures`, but its result does not change the gate; a red
   one opens a `regression` issue. Risk: while no macOS runner comes, the gate
   is delayed as long as the job waits for one.
+- The nightly run has its own concurrency group: its macOS shards can wait
+  hours for a machine, and a push to main no longer waits behind them.
 - A manual dispatch and the nightly schedule run every platform. A push
   with an empty or unreadable diff runs the Linux runtime jobs.
 
@@ -243,7 +245,8 @@ How a run decides (`scripts/testing/known-failures.mjs`):
    the commit before the push and turns the run red if an entry was added,
    or gained a runner, by hand.
 4. On main (pushes and the nightly run), a failure not in the list is
-   remembered from run to run (the `known-failures-sightings` artifact). The
+   remembered from run to run (the `known-failures-sightings` artifact of the
+   last push or nightly run to finish). The
    second run that sees it opens one issue per test with the label
    `regression`, unless an open issue already carries that test's marker
    (the step prints `Tracked by open issue #<n>` for it). A sighting whose

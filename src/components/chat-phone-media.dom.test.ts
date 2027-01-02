@@ -84,6 +84,23 @@ describe("a chart follows the skin (#10173)", () => {
     checkPlot("0 0 600 263", 1);
   });
 
+  it("keeps its tooltip over the chart, and each number on one line (#11817)", async () => {
+    await show(bars);
+    const plot = host.querySelector<SVGSVGElement>('svg[role="img"]')!;
+    for (const key of ["Home", "End"]) {
+      await act(async () => { plot.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); });
+      const tip = host.querySelector<HTMLElement>('.chat-chart [role="status"]')!;
+      // its own share to the left of the point it stands at: 0 to 100 % never leaves the chart
+      const at = Number.parseFloat(tip.style.left);
+      expect(at).toBeGreaterThan(0);
+      expect(at).toBeLessThan(100);
+      expect(tip.style.transform).toBe(`translateX(-${tip.style.left})`);
+      const numbers = [...tip.querySelectorAll(".tabular-nums")];
+      expect(numbers).toHaveLength(2);
+      for (const number of numbers) expect([...number.classList]).toEqual(expect.arrayContaining(["shrink-0", "whitespace-nowrap"]));
+    }
+  });
+
   it("draws its first series in the skin's own colour, and again when the skin changes", async () => {
     wear(CLAY);
     await show(bars);

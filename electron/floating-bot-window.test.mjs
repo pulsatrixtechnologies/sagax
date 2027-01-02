@@ -1298,6 +1298,21 @@ describe("floating bots: main tells the eyes where the pointer is (#11701)", () 
     expect(told(win)).toHaveLength(1);
   });
 
+  it("says nothing while a far pointer trembles across the line directly to the left, then once where it stops (#11701)", () => {
+    const { win, at, middle } = watching();
+    Object.assign(at, { x: middle.x - 1500, y: middle.y + 2 });
+    vi.advanceTimersByTime(1000);
+    win.webContents.sent.length = 0;
+    for (let i = 0; i < 25; i += 1) {
+      at.y = middle.y + (i % 2 ? 2 : -2);
+      vi.advanceTimersByTime(200);
+    }
+    expect(told(win)).toEqual([]);
+    vi.advanceTimersByTime(2000);
+    expect(told(win)).toHaveLength(1);
+    expect(told(win)[0].cursor).toEqual({ x: middle.x - 1500, y: middle.y - 2 });
+  });
+
   it("tells a mascot that moved, or whose display changed, where it is now", () => {
     const { win, invoke, from, fake } = watching();
     invoke("floating-bots:move-by", from, { dx: -30, dy: 0 });

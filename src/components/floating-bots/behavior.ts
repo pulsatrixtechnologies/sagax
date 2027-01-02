@@ -470,14 +470,17 @@ function runFrame(run: RunLike, context: MascotMotionContext): MascotFrame {
   const { now, pose, reduced, gaze } = context;
   const calm = reduced ? 0.35 : 1;
   const breath = Math.sin((now / 1000) * TAU * 0.28);
+  // the pointer's side is the screen's, the frame's the character's own: facing
+  // the other way the drawing is mirrored, its eyes and head with it (#11701)
+  const side = gaze ? gaze.x * run.facing : 0;
   const base: MascotFrame = {
     ...REST,
     y: 0.02 * breath * calm,
     squash: 1 + 0.015 * breath * calm,
-    headYaw: gaze ? gaze.x * 0.7 : 0,
+    headYaw: side * 0.7,
     headPitch: gaze ? -gaze.y * 0.3 : 0,
     lid: blinkAt(now),
-    pupilX: gaze ? gaze.x : 0,
+    pupilX: side,
     pupilY: gaze ? -gaze.y : 0,
     tufts: ((context.mood ?? 0.6) - 0.5) * 1.2,
     face: run.facing,

@@ -2,12 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { activeLocale, loadLocale, t } from "@/lib/i18n";
 import { mascotHex } from "@/lib/mascot";
 import { applyFloatingTheme } from "../floating-bots/theme";
-import { BotAvatar } from "../Avatar";
+import { gazeToOffset } from "@/lib/owl/owl-art";
+import { BotAvatar, type MausAvatarHandle } from "../Avatar";
+import { useReducedMotion } from "../skin-fx/skin-fx";
 import { VoiceAlert } from "./VoiceAlert";
 import { CompactBar } from "./CompactBar";
 import { PickNote } from "./PickChips";
-import { NAME_HOLD_MS, SEND_FADE_MS, SEND_FLIGHT_MS, SEND_WAIT_MS, flightTo, overBar,
-  pointState, roleKey, sendSeen, tagPlace, type SendSeen } from "./pointOverlay";
+import { NAME_HOLD_MS, SEND_FADE_MS, SEND_FLIGHT_MS, MASCOT_LEAN, SEND_WAIT_MS, flightTo, overBar,
+  pointState, pointerHeading, roleKey, sendSeen, tagPlace, type SendSeen } from "./pointOverlay";
 import { barPlaceholder } from "./placeholder";
 import type { PickFrame, QuickView } from "./protocol";
 import "./point-overlay.css";
@@ -28,6 +30,11 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   // no render follows it, and nothing runs while it rests. React draws it only as it comes and goes.
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const cursorRef = useRef<HTMLDivElement>(null);
+  // The mascot beside it looks where the pointer goes: written on the node too, and only as the heading turns.
+  const mascotRef = useRef<HTMLSpanElement>(null);
+  const avatarRef = useRef<MausAvatarHandle>(null);
+  const heading = useRef<{ from: { x: number; y: number }; held: { x: number; y: number } | null } | null>(null);
+  const still = useReducedMotion();
   const [held, setHeld] = useState(false);
   const [named, setNamed] = useState(true);
   // The name pill shows only if it came in while the name was held: a late first pointer never flashes it.
@@ -153,6 +160,17 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
     if (aside !== cursor.hasAttribute("data-over-bar")) cursor.toggleAttribute("data-over-bar", aside);
   };
   useLayoutEffect(() => { if (at) stepAside(at); });
+  const lookAhead = (to: { x: number; y: number }) => {
+    const node = mascotRef.current;
+    if (!node || still) return;
+    heading.current ??= { from: to, held: null };
+    const next = pointerHeading(heading.current.from, to, heading.current.held);
+    if (!next) return;
+    heading.current = { from: to, held: next.turned ? next : heading.current.held };
+    if (!next.turned) return;
+    node.style.rotate = `${Math.round(next.x * MASCOT_LEAN)}deg`;
+    avatarRef.current?.setPointerGaze(gazeToOffset(next));
+  };
   const place = view.picking?.bar;
   return (
     <div data-pick-overlay data-state={state} className="fixed inset-0 overflow-hidden font-sans text-ink select-none"
@@ -162,10 +180,12 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
         if (cursorRef.current) {
           cursorRef.current.style.transform = moved(pointer.current);
           stepAside(pointer.current);
+          lookAhead(pointer.current);
         } else refresh(n => n + 1);
       }}
       onMouseLeave={() => {
         pointer.current = null;
+        heading.current = null;
         refresh(n => n + 1);
       }}
       onMouseDown={event => {
@@ -202,7 +222,9 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
             </g>}
           </g>
         </svg>
-        {mascot && kept("mascot") && <span data-point-mascot className="point-mascot"><BotAvatar bot={bot} size={32} state="idle" animated={false} /></span>}
+        {mascot && kept("mascot") && <span ref={mascotRef} data-point-mascot className="point-mascot">
+          <BotAvatar bot={bot} size={32} state="idle" animated={false} sidebarAlive={!still} mascotRef={avatarRef} />
+        </span>}
         {nameSeen.current && <span className="point-name" data-out={named ? undefined : ""}>{bot.name}</span>}
       </div>}
       {/* Where the Quick bar's window is inside this layer: the same frame, so the bar stays put. */}

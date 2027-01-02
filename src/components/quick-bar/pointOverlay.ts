@@ -63,6 +63,25 @@ const MASCOT_SIZE = 32;
 /** ...and where its name starts past it, with the name's own height. */
 const NAME_AT = 56;
 
+/** The pointer goes this far before the mascot turns to where it is going, px: a trembling hand turns nothing. */
+const HEADING_TRAVEL = 12;
+/** ...and a new heading this close to the one it holds is the same one. */
+const HEADING_SAME = 0.25;
+/** How far the mascot leans toward where it goes, degrees. */
+export const MASCOT_LEAN = 10;
+
+/** Where the pointer is heading (-1..1 per axis), from where it last was read: null while it has not gone far
+ * enough, and `turned` false when it keeps the heading the mascot already holds (nothing to draw). */
+export function pointerHeading(from: { x: number; y: number }, to: { x: number; y: number }, held: { x: number; y: number } | null): { x: number; y: number; turned: boolean } | null {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const far = Math.hypot(dx, dy);
+  if (far < HEADING_TRAVEL) return null;
+  const x = dx / far;
+  const y = dy / far;
+  return { x, y, turned: !held || Math.hypot(x - held.x, y - held.y) > HEADING_SAME };
+}
+
 /** Whether the mascot beside the pointer, with its name when that shows, would be drawn over the bar: it steps aside, the bar's buttons are under it. */
 export function overBar(at: { x: number; y: number }, bar: { left: number; top: number; right: number; bottom: number }, nameWidth = 0): boolean {
   const right = at.x + (nameWidth > 0 ? NAME_AT + nameWidth : MASCOT_AT + MASCOT_SIZE);

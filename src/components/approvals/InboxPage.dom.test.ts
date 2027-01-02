@@ -121,6 +121,9 @@ describe("the Inbox page", () => {
     await click(q('[data-key="t-a:req-a"] button'));
     expect(detail()).toBe("t-a:req-a");
     expect(q('[data-key="t-a:req-a"] button')?.getAttribute("aria-current")).toBe("true");
+    // the History's and the Journal's own fill: an inset one is the page's ground in several skins
+    expect(q('[data-key="t-a:req-a"] button')?.classList.contains("bg-ink/[0.07]")).toBe(true);
+    expect(q('[data-key="t-q:req-q"] button')?.classList.contains("bg-ink/[0.07]")).toBe(false);
     expect(rows()).toHaveLength(2);
     expect(location.hash).toBe("#inbox/page?open=t-a%3Areq-a");
   });

@@ -29,7 +29,13 @@ describe("desktop window state", () => {
         { bounds: { x: 7000, y: 7000, width: 4000, height: 200 }, maximized: false },
         [primary, left],
       ),
-    ).toEqual({ bounds: { x: 0, y: 230, width: 1920, height: 620 }, maximized: false });
+    ).toEqual({ bounds: { x: 0, y: 280, width: 1920, height: 520 }, maximized: false });
+  });
+
+  it("keeps a low window as the person left it, down to 480 by 520", () => {
+    const at = (height) => resolveWindowState({ bounds: { x: 40, y: 40, width: 900, height }, maximized: false }, [primary]).bounds.height;
+    expect(at(540)).toBe(540);
+    expect(at(400)).toBe(520);
   });
 
   it("uses safe default dimensions when there is no saved state", () => {

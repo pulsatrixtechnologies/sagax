@@ -20,5 +20,5 @@ it("reads the plan again while the same conversation stays open", () => {
 it("applies the link range during paste without changing selection during combination", () => {
   const paste = chat("ComposerLinkPaste");
   expect(paste).not.toContain("input.selectedTextRange =");
-  expect(paste).toMatch(/performPasteOf[\s\S]*input\.replace\(target, withText: edit.text\)/);
+  expect(paste).toMatch(/performPasteOf[\s\S]*replace\(target, with: edit\.text, in: input\)[\s\S]*textWillChange\(input\)\s*input\.replace\(range, withText: text\)\s*input\.inputDelegate\?\.textDidChange\(input\)/);
 });

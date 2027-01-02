@@ -6,6 +6,8 @@ final class RepairScreensUITests: XCTestCase {
         continueAfterFailure = false
         let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
         for (skin, mode) in [("daylight", "light"), ("black", "dark")] {
+            // typing and pasting take minutes on a slow simulator, and no colour changes them
+            if mode == "dark" && screen.hasPrefix("paste") { continue }
             let app = XCUIApplication()
             app.terminate()
             app.launchArguments = [

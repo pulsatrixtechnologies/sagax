@@ -19,6 +19,7 @@ import {
   parseDelimited,
   parseEmailBlock,
   parseNumeric,
+  keepsReadingWidth,
   prefersWideBubble,
   richFenceKind,
   clipMarkdownPreservingFences,
@@ -376,6 +377,14 @@ describe("markdown extras", () => {
     expect(prefersWideBubble("```cw\n{}\n```")).toBe(true);
     expect(prefersWideBubble('<antArtifact type="text/html"><p>x</p></antArtifact>')).toBe(true);
     expect(prefersWideBubble("```js\nx\n```\nplain prose")).toBe(false);
+  });
+
+  it("keeps the reading width for a table or a chart, from the chart's first line (#10845)", () => {
+    expect(keepsReadingWidth("| a | b |\n| --- | --- |\n| 1 | 2 |")).toBe(true);
+    expect(keepsReadingWidth("Here.\n\n```chart\n")).toBe(true);
+    expect(keepsReadingWidth("~~~ chart\na,b")).toBe(true);
+    expect(keepsReadingWidth("```mermaid\nflowchart LR\n```")).toBe(false);
+    expect(keepsReadingWidth("A chart of the week.")).toBe(false);
   });
 
   it("accepts raster data URLs only", () => {

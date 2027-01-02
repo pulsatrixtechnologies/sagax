@@ -788,10 +788,14 @@ export function prefersWideBubble(text: string): boolean {
   return WIDE_FENCE.test(text) || TABLE_RULE.test(text) || ANT_ARTIFACT.test(text);
 }
 
-/** Whether a reply holds a table. All its other blocks then keep the prose
- * width (.chat-wide in styles.css), while it is written as once it is done. */
-export function holdsTable(source: string): boolean {
-  return TABLE_RULE.test(source);
+const CHART_FENCE = /(^|\n) {0,3}(?:`{3,}|~{3,})[ \t]*chart\b/i;
+
+/** Whether a reply holds a table or a chart. All its blocks but a wider table
+ * then keep the reading width (.chat-wide in styles.css), from the first one
+ * drawn: a table that comes after a chart narrows nothing, and the reply is the
+ * same while it is written and once it is done (#10845). */
+export function keepsReadingWidth(source: string): boolean {
+  return TABLE_RULE.test(source) || CHART_FENCE.test(source);
 }
 
 /** Raster data: URLs are safe to show inline (no network, no script); SVG

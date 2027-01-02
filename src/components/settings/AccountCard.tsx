@@ -21,7 +21,7 @@
 // Sign out is the desktop's server mode bridge (src/lib/launch.ts): it asks
 // natively, signs out and returns to the launch screen, unchanged. About me
 // is not here: the person's bots keep it (sagax_settings account.aboutMe).
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { SettingsChoiceBlocks } from "./SettingsChoiceBlocks";
 import { Check, Copy, X } from "lucide-react";
 import { openExternalLink } from "@/lib/app-links";
@@ -286,26 +286,26 @@ function OperatorIdentity({ action, details, serverHost }: { action: React.React
   const state = useStoreFields("config");
   const dispatch = useStoreDispatch();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState(state.config?.profile?.name ?? "");
-  const [email, setEmail] = useState(state.config?.profile?.email ?? "");
-  const [avatarUrl, setAvatarUrl] = useState(state.config?.profile?.avatarUrl ?? "");
+  // A profile update from another window must not replace a field still being edited.
+  const [draftName, setName] = useState<string>();
+  const [draftEmail, setEmail] = useState<string>();
+  const name = draftName ?? state.config?.profile?.name ?? "";
+  const email = draftEmail ?? state.config?.profile?.email ?? "";
+  const avatarUrl = state.config?.profile?.avatarUrl ?? "";
   const [menuOpen, setMenuOpen] = useState(false);
   const avatarRootRef = useRef<HTMLDivElement>(null);
   const avatarButtonRef = useRef<HTMLButtonElement>(null);
   const avatarMenuRef = useRef<HTMLElement | null>(null);
   usePopoverDismiss(menuOpen, useAnchoredDismissRoot(avatarRootRef, avatarMenuRef), () => setMenuOpen(false));
-  useEffect(() => {
-    setName(state.config?.profile?.name ?? "");
-    setEmail(state.config?.profile?.email ?? "");
-    setAvatarUrl(state.config?.profile?.avatarUrl ?? "");
-  }, [state.config?.profile?.name, state.config?.profile?.email, state.config?.profile?.avatarUrl]);
 
-  const save = (next: { name?: string; email?: string; avatarUrl?: string } = {}) => {
+  const save = (next: { avatarUrl?: string } = {}) => {
+    if (draftName === undefined && draftEmail === undefined && next.avatarUrl === undefined) return;
     const profile = {
-      name: (next.name ?? name).trim(),
-      email: (next.email ?? email).trim().toLowerCase(),
-      avatarUrl: next.avatarUrl ?? avatarUrl,
+      ...(draftName !== undefined && { name: name.trim() }),
+      ...(draftEmail !== undefined && { email: email.trim().toLowerCase() }),
+      ...next,
     };
+    if (next.avatarUrl !== undefined) setOwnAvatarNotice({ kind: "busy" });
     void fetch("/api/config", {
       method: "PUT",
       headers: { "content-type": "application/json" },
@@ -313,17 +313,22 @@ function OperatorIdentity({ action, details, serverHost }: { action: React.React
     })
       .then((r) => { if (!r.ok) throw new Error(t("settings.profile.photoSaveError")); return r.json(); })
       .then((config: ConfigStatus) => {
-        if (config.profile) dispatch({ type: "profileSaved", profile: config.profile });
+        if (!config.profile) throw new Error(t("settings.profile.photoSaveError"));
+        if (next.avatarUrl === "") clearAnimatedAvatar();
+        dispatch({ type: "profileSaved", profile: config.profile });
+        setName((current) => current === draftName ? undefined : current);
+        setEmail((current) => current === draftEmail ? undefined : current);
+        setOwnAvatarNotice({ kind: "idle" });
       })
-      .catch(() => {});
+      .catch(() => setOwnAvatarNotice({ kind: "error", text: t("settings.profile.photoSaveError") }));
   };
 
   const choosePhoto = (file: File | undefined) => {
     if (!file) return;
-    void profilePhoto(file).then((url) => {
-      setAvatarUrl(url);
-      save({ avatarUrl: url });
-    }).catch(() => {});
+    void profilePhoto(file).then(
+      (url) => save({ avatarUrl: url }),
+      () => setOwnAvatarNotice({ kind: "error", text: t("settings.profile.photoReadError") }),
+    );
   };
 
   return (
@@ -342,12 +347,15 @@ function OperatorIdentity({ action, details, serverHost }: { action: React.React
         {menuOpen && (
           <AnchoredPopover anchorRef={avatarButtonRef} popoverRef={avatarMenuRef} role="menu" aria-label={t("settings.profile.changeAvatar")} gap={8} className={cn(MENU_SURFACE, MENU_FIT_ROW)}>
             <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); fileRef.current?.click(); }} className={MENU_ROW}>{t("settings.profile.uploadPhoto")}</button>
-            {avatarUrl && <button type="button" role="menuitem" onClick={() => { setAvatarUrl(""); setMenuOpen(false); save({ avatarUrl: "" }); clearAnimatedAvatar(); }} className={MENU_ROW_DANGER}>{t("settings.profile.removePhoto")}</button>}
+            {avatarUrl && <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); save({ avatarUrl: "" }); }} className={MENU_ROW_DANGER}>{t("settings.profile.removePhoto")}</button>}
           </AnchoredPopover>
         )}
         <input ref={fileRef} type="file" accept="image/*" className="hidden" aria-label={t("settings.profile.uploadAvatar")} onChange={(event) => { choosePhoto(event.target.files?.[0]); event.target.value = ""; }} />
       </div>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1" onKeyDown={(event) => {
+        // Escape closes Settings before the browser can send the field's blur.
+        if (event.key === "Escape" && !event.nativeEvent.isComposing && event.target instanceof HTMLInputElement) event.target.blur();
+      }}>
         <input aria-label={t("settings.profile.name")} title={details || undefined} data-account-server={serverHost} value={name} onChange={(e) => setName(e.target.value)} onBlur={() => save()} placeholder={t("settings.profile.name")} className="w-full bg-transparent text-[13px] font-medium leading-[18px] text-ink placeholder:text-ink-secondary focus:outline-none" />
         <div className={EMAIL_ROW}>
           <SettingsChoiceBlocks zoneId="accountEmail" items={{

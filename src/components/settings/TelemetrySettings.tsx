@@ -5,8 +5,11 @@
 // back: a saved header shows its name and "saved" only (server/routes/telemetry.ts).
 import { useCallback, useEffect, useState } from "react";
 
+import { discardConfirmRequest, useConfirm } from "../ConfirmProvider";
+import { registerSettingsLeaveGuard } from "@/lib/settings-leave-guard";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { plainErrorLine } from "@/lib/plain-error";
 import { readableErrorMessage } from "@/lib/readable-error";
 import { loadTelemetry, removeTelemetry, saveTelemetry, testTelemetry, type TelemetryAnswer } from "@/lib/telemetry";
 import { api } from "@/state/store";
@@ -47,6 +50,12 @@ export function TelemetrySettings() {
   const changed = endpoint.trim() !== (view?.endpoint ?? "")
     || serviceName.trim() !== (view?.serviceName ?? "")
     || dirtyHeaders;
+  const confirm = useConfirm();
+  useEffect(() => {
+    if (!changed) return;
+    return registerSettingsLeaveGuard(() => confirm(discardConfirmRequest()));
+  }, [changed, confirm]);
+
   const canSave = Boolean(view) && endpoint.trim() !== "" && changed;
   const canTest = Boolean(view) && (endpoint.trim() !== "" || Boolean(view?.enabled));
   const editHeader = (id: number, patch: Partial<HeaderRow>) => {
@@ -59,7 +68,8 @@ export function TelemetrySettings() {
     try {
       await work();
     } catch (failure) {
-      setNote({ text: readableErrorMessage(failure, t("telemetry.actionError")), error: true });
+      const message = readableErrorMessage(failure, t("telemetry.actionError"));
+      setNote({ text: plainErrorLine(message) ?? message, error: true });
     } finally {
       setBusy(false);
     }

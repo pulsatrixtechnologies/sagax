@@ -235,7 +235,7 @@ export function SettingRow({
 }
 
 /** A command the user is meant to run, with one-click copy. */
-export function CommandLine({ command, copyLabel = "Copy command" }: { command: string; copyLabel?: string }) {
+export function CommandLine({ command, copyLabel = t("engineSetup.copyCommand") }: { command: string; copyLabel?: string }) {
   // The command stays select-all when clipboard permission is denied.
   const { state, copy } = useCopyFeedback(command);
 

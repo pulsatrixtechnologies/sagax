@@ -251,6 +251,10 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
     expect(row.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const models = host.querySelector<HTMLElement>('[data-settings-card="providers.list"] [data-models-page-open]')!;
     expect(models.textContent).toContain("Advanced");
+    // On a phone the summary is the only explanation of what Advanced opens.
+    const summary = models.querySelector(".text-ink-secondary:not([aria-hidden])");
+    expect(summary?.textContent).toContain("Fast");
+    expect(summary?.classList.contains("truncate")).toBe(false);
     expect(add.compareDocumentPosition(models) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // the old Model servers for pi card is gone from the page: each server is a row
     expect(host.querySelector('[data-settings-card="providers.modelServers"]')).toBeNull();

@@ -22,8 +22,8 @@ function LiveCallsState() {
   return <StatusText tone={on ? "success" : "neutral"}>{t(on ? "settings.card.on" : "settings.card.off")}</StatusText>;
 }
 
-/** The row that opens the bots' models, in the accounts card and in its rows' form (a tile, a name, one grey
- * line, a chevron), M-20261208-065. */
+/** The row that opens the bots' models, in the accounts card and in its rows' form (a tile, a name, a grey
+ * summary, a chevron), M-20261208-065. */
 export function ModelsPageRow() {
   const scope = useSettingsPage();
   if (!scope.allowed("engines")) return null;
@@ -36,7 +36,7 @@ export function ModelsPageRow() {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-medium leading-[18px] text-ink">{t("settings.sub.botModels")}</span>
-          <span className="block truncate text-[13px] leading-[18px] text-ink-secondary">{t("settings.sub.botModels.summary")}</span>
+          <span className="block wrap-anywhere text-[13px] leading-[18px] text-ink-secondary">{t("settings.sub.botModels.summary")}</span>
         </span>
         <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-ink-tertiary transition-colors group-hover/add:text-ink motion-reduce:transition-none" />
       </button>

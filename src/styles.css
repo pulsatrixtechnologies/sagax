@@ -7718,10 +7718,12 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     line-height: 22px;
   }
   & tr { height: 41px; }
-  /* The tools button has a column of its own, at the end of the title row. */
+  /* The tools button has its place at the end of the title row: the titles
+     leave it room, the rows and their rules reach the table's edge. */
   @media (hover: hover) and (pointer: fine) {
     & {
-      & [data-table-scroll] { margin-inline-end: 28px; }
+      & table:not([dir="rtl"]) th:last-child,
+      & table[dir="rtl"] th:first-child { padding-right: 28px; }
       & [data-table-more="right"] { right: 28px; }
       & > [data-block-reveal] {
         right: 0;

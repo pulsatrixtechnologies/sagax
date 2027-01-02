@@ -15,10 +15,9 @@ final class CallWithoutMicrophoneUITests: XCTestCase {
         app.launch()
         defer { app.terminate() }
         openDemoCall(app)
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        shot.name = "call"
-        shot.lifetime = .keepAlways
-        add(shot)
+        // RepairScreensUITests keeps the picture of this screen: taken here, as the first one of
+        // a cold simulator, it waited for minutes and brought the simulator down.
+        XCTAssertEqual(app.state, .runningForeground)
     }
 }
 

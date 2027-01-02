@@ -11,6 +11,7 @@ async function stopParallelTask(botId: string, threadId: string) {
   if (!pending || pending.bot.id !== botId) return "not_pending";
   host.parallelStops.add(threadId);
   if (host.threadBusy(botId, threadId)) {
+    host.handoffs.stoppedByPerson(threadId);
     await host.interruptDirectThread(botId, threadId);
     return "stopped";
   }

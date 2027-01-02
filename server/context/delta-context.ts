@@ -449,9 +449,10 @@ export class Handoffs {
     this.unread.cutByServer(threadId);
   }
 
-  /** The turn ended before dispatch completed. */
-  abandon(threadId: string, claimId: string): void {
-    this.unread.abandon(threadId, claimId);
+  /** The turn ended before dispatch completed. `unsent`: its prompt never
+   * went to the engine. */
+  abandon(threadId: string, claimId: string, unsent = false): void {
+    this.unread.abandon(threadId, claimId, unsent);
     const pending = this.pending.get(threadId);
     if (pending?.claimId !== claimId) return;
     this.pending.delete(threadId);

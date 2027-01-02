@@ -48,6 +48,35 @@ describe("UnreadWords", () => {
     expect(unread(words)).toEqual({});
   });
 
+  it("offers the words of a turn that ended before its prompt went out, as never seen (#11653)", () => {
+    const words = new UnreadWords();
+    const opening = (claim: string, id: string) => {
+      words.begin("t", claim, "grok", [id]);
+      words.dispatching("t", claim);
+      words.bindTurn("t", claim, `turn-${claim}`);
+    };
+    const unsent = { ok: false, stopReason: "rpc_error", promptUnsent: true };
+    opening("c1", "a");
+    words.onEvent(event("turn.completed", "turn-c1", unsent), false);
+    expect(unread(words)).toEqual({ a: false });
+    // cut by the server while the engine opened its session: same
+    opening("c2", "b");
+    words.cutByServer("t");
+    words.onEvent(event("turn.completed", "turn-c2", unsent), false);
+    expect(unread(words)).toEqual({ a: false, b: false });
+    // the person's own Stop still withdraws them
+    opening("c3", "c");
+    words.stoppedByPerson("t");
+    words.onEvent(event("turn.completed", "turn-c3", unsent), false);
+    expect(unread(words)).toEqual({});
+    // sendTurn refused: the one who knows says whether the prompt went out
+    opening("c4", "d");
+    words.abandon("t", "c4", true);
+    opening("c5", "e");
+    words.abandon("t", "c5");
+    expect(unread(words)).toEqual({ d: false });
+  });
+
   it("withdraws everything unread when the person stops, even before the turn carries it", () => {
     const words = new UnreadWords();
     words.begin("t", "c1", "grok", ["a"]);

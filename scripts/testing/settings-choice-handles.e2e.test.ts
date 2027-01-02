@@ -1,6 +1,6 @@
-// In Customize, the bar of a movable Settings block (handle, Move up, Move
-// down, eye) stands in a row of its own: it covers no label and no choice.
-// Only a real browser can tell, so the boxes are measured in headless Chrome.
+// Settings in Customize: opening the mode moves no label and no choice, and the
+// one bar opens beside the block being set (#11443). Only a real browser can
+// tell, so the boxes are measured in headless Chrome.
 import { existsSync, realpathSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
@@ -56,34 +56,32 @@ suite("movable Settings blocks in Customize", () => {
     return customize;
   }
 
-  it.each([1440, 500, 390])("keeps every bar off the labels and choices at %ipx", async (width) => {
+  it.each([1440, 500, 390])("moves no label and no choice at %ipx, and keeps the bar off the block it sets", async (width) => {
     const page = await browser!.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
     try {
       const customize = await open(page);
+      const places = () => page.evaluate(() => [...document.querySelectorAll("[data-settings-window] *")].map((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return [node.tagName, x, y, width, height].join();
+      }));
+      const before = await places();
       await customize.click();
-      await page.locator("[data-ui-movable-bar]").nth(4).waitFor();
-      const measured = await page.evaluate(() => {
-        const content = [...document.querySelectorAll("[data-ui-movable-body] *")].filter((node) =>
-          node.matches("button, label, input, select, [role='radio']")
-          || [...node.childNodes].some((child) => child.nodeType === 3 && child.textContent!.trim()));
-        const boxes = content.map((node) => ({ node, box: node.getBoundingClientRect() }))
-          // the screen-reader copies are one pixel wide and draw nothing
-          .filter(({ box }) => box.width > 1 && box.height > 1);
-        const covered: string[] = [];
-        for (const bar of document.querySelectorAll("[data-ui-movable-bar]")) {
-          const a = bar.getBoundingClientRect();
-          for (const { node, box: b } of boxes) {
-            if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5
-              && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5) {
-              covered.push(`${bar.parentElement!.getAttribute("data-ui-movable")}: ${node.textContent!.trim() || node.tagName}`);
-            }
-          }
-        }
-        return { bars: document.querySelectorAll("[data-ui-movable-bar]").length, content: boxes.length, covered };
-      });
-      expect(measured.bars).toBe(5);
-      expect(measured.content).toBeGreaterThan(10);
-      expect(measured.covered).toEqual([]);
+      const blocks = page.locator("[data-ui-edit]:not([data-ui-customize-chrome] *)");
+      await blocks.nth(4).waitFor({ state: "attached" });
+      expect(await places()).toEqual(before);
+      expect(await blocks.count()).toBe(5);
+      for (let at = 0; at < 5; at += 1) {
+        const target = blocks.nth(at).locator("[data-ui-target]").first();
+        const id = await blocks.nth(at).getAttribute("data-ui-movable");
+        await target.scrollIntoViewIfNeeded();
+        await target.click({ position: { x: 12, y: 8 } });
+        const bar = page.locator(`[data-ui-customize-bar="${id}"]`);
+        await bar.waitFor();
+        await page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); }));
+        const [a, b] = [(await bar.boundingBox())!, (await target.boundingBox())!];
+        const apart = a.x + a.width <= b.x || a.x >= b.x + b.width || a.y + a.height <= b.y || a.y >= b.y + b.height;
+        expect(apart || b.height > 600, `${id}`).toBe(true);
+      }
     } finally {
       await page.close();
     }

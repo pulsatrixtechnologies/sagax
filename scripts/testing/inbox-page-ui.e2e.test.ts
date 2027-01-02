@@ -7,9 +7,9 @@ import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlOmb } from "../control-omb.ts";
+import { serveFiles, type PageFiles } from "./browser-page.ts";
 import { launchHeadlessBrowser } from "./headless-browser.ts";
 import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
-import { serveFiles, type PageFile } from "./serve-files.ts";
 
 const PAGE = "[data-inbox-page]";
 const LIST = "[data-inbox-page-list]";
@@ -39,7 +39,7 @@ describe("the Inbox page in a browser", () => {
   let ui: MountedPreview;
   let browser: Browser;
   let botId = "";
-  const files = new Map<string, Promise<PageFile>>();
+  const files: PageFiles = new Map();
 
   beforeAll(async () => {
     fixture = await launchVerificationServer();

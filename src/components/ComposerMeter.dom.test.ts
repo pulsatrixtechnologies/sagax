@@ -995,11 +995,11 @@ describe("Settings > Appearance and the Customize mode: each of the two shows, h
     expect(action("release")).not.toBeNull();
   });
 
-  it("while customizing, both rings show, even with nothing to say, and no panel opens", async () => {
+  it("while customizing, the rings stand as in the chat, and no panel opens", async () => {
     fixture.plan = [];
     engineLimits([]);
     await mount({ bot: bot({ tasks: [{ threadId: "t-1" }] }), places: { ...BOTH, customizing: true } });
-    expect([drawn("context"), drawn("usage")]).toEqual(["0", "0"]);
+    expect([drawn("context"), drawn("usage")]).toEqual(["0", undefined]);
     await click(half("context"));
     expect(panel()).toBeNull();
   });

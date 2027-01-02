@@ -134,8 +134,7 @@ export function AccountCard({ lockedServer }: { lockedServer: LockedServer | nul
 }
 
 /** The email with its copy button. */
-// In Customize each frame needs room for its own move and hide controls.
-const EMAIL_ROW = "flex min-w-0 touch:min-h-11 items-center gap-1 has-[[data-ui-movable-block]]:flex-wrap [&>[data-ui-movable-block]]:min-w-0 [&>[data-ui-movable-block]]:basis-full";
+const EMAIL_ROW = "flex min-w-0 touch:min-h-11 items-center gap-1";
 
 function EmailLine({ email }: { email: string }) {
   const { state, copy } = useCopyFeedback(email);

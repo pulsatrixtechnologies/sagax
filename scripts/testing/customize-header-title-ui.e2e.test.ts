@@ -1,6 +1,6 @@
 // #9989: the conversation header in Customize mode, laid out by a real
-// browser. happy-dom has no layout, so it cannot see a title squeezed to one
-// letter, a Hide button under its neighbour or a name cut short.
+// browser: the title is drawn as in the chat and hides from the bar beside it.
+// happy-dom has no layout, so it cannot see a name squeezed or cut short.
 import { existsSync } from "node:fs";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -30,7 +30,6 @@ suite("conversation header title in Customize mode (#9989)", () => {
   });
 
   async function open(width: number, layout: string, name: "short" | "long", customize: boolean, skin?: string): Promise<Page> {
-    // Reduced motion stills the mode's tremble, so a click finds a stable button.
     const page = await browser!.newPage({ viewport: { width, height: 700 }, reducedMotion: "reduce" });
     const query = new URLSearchParams({ layout, name, lang: "en", page: "closed", ...(customize ? { customize: "1" } : {}), ...(skin ? { skin } : {}) });
     const url = `${gallery!.base.replace("record-window.html", "interface-layouts.html")}?${query}`;
@@ -90,65 +89,59 @@ suite("conversation header title in Customize mode (#9989)", () => {
   }
 
   for (const layout of ["sagax", "grok", "claude", "dots"]) {
-    for (const width of [390, 768, 900]) {
+    for (const width of [390, 768, 900, 1024]) {
       for (const name of ["short", "long"] as const) {
-        it(`keeps the title readable and its Hide clickable: ${layout}, ${width}px, ${name} name`, async () => {
+        it(`keeps the title readable, as in the chat, and hides it: ${layout}, ${width}px, ${name} name`, async () => {
           const page = await open(width, layout, name, true);
           try {
-            const shown = await page.evaluate((title) => {
+            const read = (of: Page) => of.evaluate((title) => {
               const pill = document.querySelector<HTMLElement>(title)!;
               const bar = pill.closest<HTMLElement>("[data-chat-header-bar]")!;
               const label = pill.querySelector<HTMLElement>("[data-bot-header-name],[data-crumb-name],[data-dots-thread-head]")!;
-              const a = pill.getBoundingClientRect();
-              const b = bar.querySelector("[data-chathead-controls]")!.getBoundingClientRect();
+              const boxes = [...bar.querySelectorAll(":not(svg *)")].map((node) => {
+                const { x, y, width, height } = node.getBoundingClientRect();
+                return [node.tagName, x, y, width, height].join();
+              }).filter((box) => !box.endsWith(",0,0"));
               const thread = document.querySelector("[data-transcript-viewport]")!;
-              // The extra rows float. Scrolled to its top, the thread still clears them.
+              // Scrolled to its top, the thread clears the header.
               thread.scrollTop = 0;
               const log = getComputedStyle(thread.firstElementChild!);
               const firstLine = thread.getBoundingClientRect().top + parseFloat(log.borderTopWidth) + parseFloat(log.paddingTop);
+              const a = pill.closest("[data-chat-header-center]")!.getBoundingClientRect();
+              const b = bar.querySelector("[data-chathead-controls]")!.getBoundingClientRect();
+              const frame = pill.querySelector<HTMLElement>("[data-ui-target], [data-bot-header-pill]") ?? pill;
               return {
                 labelWidth: label.clientWidth,
                 labelFull: label.scrollWidth,
                 overControls: a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom,
-                spill: pill.scrollWidth - pill.clientWidth,
+                spill: frame.scrollWidth - frame.clientWidth,
                 chevron: pill.querySelector("[data-dots-open-profile] > svg")?.getBoundingClientRect().width ?? 13,
-                underBar: firstLine - bar.getBoundingClientRect().bottom,
+                boxes, underBar: firstLine - bar.getBoundingClientRect().bottom,
               };
             }, TITLE);
-            expect(shown.labelWidth, "px of the name shown").toBeGreaterThanOrEqual(Math.min(shown.labelFull, 100));
-            expect(shown.overControls).toBe(false);
-            expect(shown.spill).toBeLessThanOrEqual(1);
-            // #11414: a long name gives way, not the arrow after it
-            expect(shown.chevron, "px of the name's arrow").toBeGreaterThanOrEqual(12.5);
-            // The dashed outlines sit 3px outside each row. A 4px row gap lets
-            // them cross, and the Dots mascot (pulled up by its own margin)
-            // sits on the controls' outline. The painted edges must clear.
-            const clearance = await page.evaluate((title) => {
-              const outline = (el: Element) => {
-                const style = getComputedStyle(el);
-                return (parseFloat(style.outlineWidth) || 0) + (parseFloat(style.outlineOffset) || 0);
-              };
-              const pill = document.querySelector<HTMLElement>(title)!;
-              const bar = pill.closest<HTMLElement>("[data-chat-header-bar]")!;
-              if (!bar.hasAttribute("data-title-second-row")) return null;
-              const controls = [...bar.querySelectorAll<HTMLElement>("[data-chathead-controls] .ui-movable")];
-              const controlBottom = Math.max(...controls.map((el) => el.getBoundingClientRect().bottom + outline(el)));
-              const head = bar.querySelector<HTMLElement>("[data-dots-thread-head]");
-              return {
-                outlineGap: pill.getBoundingClientRect().top - outline(pill) - controlBottom,
-                mascotGap: head ? head.getBoundingClientRect().top - controlBottom : null,
-              };
-            }, TITLE);
-            if (clearance) {
-              expect(clearance.outlineGap, "px between the title outline and the controls' outlines").toBeGreaterThanOrEqual(2);
-              if (clearance.mascotGap != null) {
-                expect(clearance.mascotGap, "px between the mascot and the controls' outlines").toBeGreaterThanOrEqual(2);
-              }
+            const chat = await open(width, layout, name, false);
+            const usual = await read(chat).finally(() => chat.close());
+            const shown = await read(page);
+            // In the chat (#11523) and in the mode (#9989).
+            for (const [where, title] of [["chat", usual], ["mode", shown]] as const) {
+              expect(title.labelWidth, `px of the name shown, ${where}`).toBeGreaterThanOrEqual(Math.min(title.labelFull, 100));
+              expect(title.overControls, where).toBe(false);
+              expect(title.spill, where).toBeLessThanOrEqual(1);
+              // #11414: a long name gives way, not the arrow after it
+              expect(title.chevron, `px of the name's arrow, ${where}`).toBeGreaterThanOrEqual(12.5);
             }
+            // The header is the chat's own, to the pixel: the mode takes no room from the name.
+            expect(shown.labelWidth, "px of the name shown").toBe(usual.labelWidth);
+            expect(shown.boxes).toEqual(usual.boxes);
             // -4: a 60px bar over the thread's 56px of top padding, as outside the mode.
             expect(shown.underBar, "the thread can scroll clear of the header").toBeGreaterThanOrEqual(-4);
             // A real mouse click: fails when another element covers the button.
-            await page.locator(`${TITLE} > [data-ui-movable-hide]`).click({ timeout: 5_000 });
+            const eye = page.locator('[data-ui-customize-bar="title"] [data-ui-movable-hide]');
+            const target = page.locator(`${TITLE} [data-ui-target]`).first();
+            await target.click({ timeout: 5_000 });
+            // The name can be an element of its own in the title: a second touch selects the title.
+            await eye.waitFor({ timeout: 500 }).catch(() => target.click({ timeout: 5_000 }));
+            await eye.click({ timeout: 5_000 });
             await page.locator(TITLE).waitFor({ state: "detached", timeout: 5_000 });
             expect(await page.locator("html[data-ui-customize]").count()).toBe(1);
           } finally {
@@ -204,9 +197,9 @@ suite("conversation header title in Customize mode (#9989)", () => {
             for (const part of parts) {
               expect.soft(contrastRatio(toHex(part.ink), toHex(part.ground)), part.what).toBeGreaterThanOrEqual(4.5);
             }
-            // the other layouts keep the navy bar; in Customize a bar on several rows is on the page's ground
+            // the other layouts keep the navy bar, in Customize too
             if (layout === "claude") expect(ground.r).toBeGreaterThan(200);
-            else if (!customize) expect(ground.r).toBeLessThan(60);
+            else expect(ground.r).toBeLessThan(60);
           } finally {
             await page.close();
           }

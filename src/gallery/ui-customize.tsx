@@ -1,11 +1,11 @@
 /** Gallery for whole-app customize mode (D-20261127-004, #5443).
  * PR1: composer + sidebar. PR2: conversation header + bot page.
  * ?skin=&lang=&zone=composerBar|sidebar|conversationHeader|botPage&customize=1
- * &hidden=usage|search|title|card:settings&jiggleFrame=1&chrome=1
+ * &hidden=usage|search|title|card:settings&chrome=1
  * &order=model,usage,voice,plus&left=0 seeds a saved message bar (the
  * order and how many controls sit left of the text).
  */
-import { StrictMode, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { StrictMode, useEffect, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowUp,
@@ -25,10 +25,9 @@ import { MODE_GLYPHS } from "../components/ModeMenu";
 import { ComposerVoiceButton } from "../components/ComposerVoiceButton";
 import type { LocaleKey } from "../locales";
 import {
-  ComposerCustomizeChrome,
+  ComposerPlanPlaces,
   ComposerMovable,
   useComposerCustomizeLayout,
-  type ComposerCustomizeApi,
 } from "../components/Composer.tsx-parts/ComposerCustomize";
 import { UiCustomizeChrome } from "../components/ui-customize/UiCustomizeChrome";
 import { UiCustomizeContextMenu } from "../components/ui-customize/UiCustomizeMenu";
@@ -71,7 +70,6 @@ const zoneParam = params.get("zone") ?? "composerBar";
 const zone: ZoneId = (ZONE_IDS as readonly string[]).includes(zoneParam) ? zoneParam as ZoneId : "composerBar";
 const customize = params.get("customize") === "1";
 const showChrome = params.get("chrome") !== "0";
-const jiggleFrame = params.get("jiggleFrame") === "1" || customize;
 const hiddenParam = (params.get("hidden") ?? "").split(",").filter(Boolean);
 const place = parseUsagePillPlacement(params.get("place"));
 
@@ -143,36 +141,11 @@ function RealVoiceButton() {
   );
 }
 
-function buildApi(dragging: ComposerBarItem | null): ComposerCustomizeApi {
-  return {
-    customizing: true,
-    dragging,
-    begin: () => undefined,
-    end: () => undefined,
-    reset: () => undefined,
-    onItemKeyDown: () => undefined,
-    dragProps: () => ({
-      draggable: true,
-      onDragStart: () => undefined,
-      onDragOver: () => undefined,
-      onDrop: () => undefined,
-      onDragEnd: () => undefined,
-    }),
-    dropZoneProps: (placement) => ({
-      onDragOver: () => undefined,
-      onDrop: () => undefined,
-      "data-composer-drop": placement,
-    }),
-    hideItem: () => undefined,
-  };
-}
-
-function ComposerZone({ customizing }: { customizing: boolean }) {
+function ComposerZone() {
   // The message box's own reading: the saved layout while the mode is closed
   // (the chat), the draft once it is open (the editor).
   const { layout, placement } = useComposerCustomizeLayout();
   const slots = composerBarSlots(layout, placement);
-  const api = useMemo(() => buildApi(null), []);
   const meter = <Meter />;
   const render = (id: ComposerBarItem): ReactNode => {
     const node =
@@ -186,17 +159,12 @@ function ComposerZone({ customizing }: { customizing: boolean }) {
       : <RealVoiceButton />;
     if (!node) return null;
     return (
-      <ComposerMovable key={id} id={id} customizing={customizing} api={api}>{node}</ComposerMovable>
+      <ComposerMovable key={id} id={id}>{node}</ComposerMovable>
     );
   };
   return (
     <div data-gallery-zone="composerBar" className="w-[720px]" {...useUiZoneProps("composerBar")}>
-      <ComposerCustomizeChrome
-        customizing={customizing}
-        jiggleFrame={jiggleFrame}
-        globalChrome
-        api={api}
-      >
+      <ComposerPlanPlaces>
         <div className={COMPOSER_PILL}>
           <div data-composer-row className="flex items-end gap-1">
             <div className="composer-band flex items-center gap-2">{slots.left.map(render)}</div>
@@ -209,7 +177,7 @@ function ComposerZone({ customizing }: { customizing: boolean }) {
             </div>
           </div>
         </div>
-      </ComposerCustomizeChrome>
+      </ComposerPlanPlaces>
     </div>
   );
 }
@@ -402,11 +370,11 @@ function Gallery() {
   const customizing = ui.active || customize;
   return (
     <div className="flex flex-col gap-6" data-gallery-ui-customize="" data-gallery-zone={zone}>
-      {zone === "composerBar" ? <ComposerZone customizing={customizing} />
+      {zone === "composerBar" ? <ComposerZone />
         : zone === "sidebar" ? <SidebarZone customizing={customizing} />
           : zone === "conversationHeader" ? <HeaderZone customizing={customizing} />
             : <BotPageZone customizing={customizing} />}
-      {showChrome && customizing ? <UiCustomizeChrome jiggleFrame={jiggleFrame} /> : null}
+      {showChrome && customizing ? <UiCustomizeChrome /> : null}
       <UiCustomizeContextMenu />
     </div>
   );

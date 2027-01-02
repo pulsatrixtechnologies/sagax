@@ -128,7 +128,6 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     // move the highlight to what they pointed at (M-20261129-029).
     if (selected !== undefined) setSelected(selected);
     if (!active) {
-      holdReadingPlaces();
       setChanges({});
       const from = cloneLayout(getUiLayout());
       setOrigin(from);
@@ -203,8 +202,15 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
       // ConfirmDialog handles its own Escape; skip when a dialog is open.
       // A dialog, and the context menu that opened the mode, answer Escape first.
       if (document.querySelector("[data-confirm-dialog], [role='alertdialog'], [data-ui-customize-menu]")) return;
+      // So does a drag in hand, and the bar of the element being set.
+      if (dragging || document.activeElement?.closest("[data-ui-customize-bar]")) return;
       event.preventDefault();
       event.stopPropagation();
+      // A click leaves the focus on the element: its open bar still closes first.
+      if (document.querySelector("[data-ui-customize-bar]")) {
+        setSelected(null);
+        return;
+      }
       setDraft(cloneLayout(getUiLayout()));
       setDragging(null);
       setSelected(null);
@@ -212,7 +218,7 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [active, leave]);
+  }, [active, dragging, leave]);
 
   /** One change of a zone; the message bar's goes through its one rule. */
   const edit = useCallback((zoneId: ZoneId, id: string, change: (layout: UiLayoutV1) => UiLayoutV1) => {

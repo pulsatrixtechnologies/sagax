@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { drag, key, press } from "./ui-customize/customize-driver.fixture";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -57,7 +58,7 @@ function dispatch(action: Action) {
   actions.push(action);
   try { state = reducer(state, action); } catch { /* an action the test store does not hold */ }
 }
-const { UiCustomizeProvider, useUiCustomize } = await import("./ui-customize");
+const { UiCustomizeChrome, UiCustomizeProvider, useUiCustomize } = await import("./ui-customize");
 let customize: ReturnType<typeof useUiCustomize>;
 function Probe() {
   customize = useUiCustomize();
@@ -66,7 +67,7 @@ function Probe() {
 async function draw(layout: import("@/lib/interface-layout").InterfaceLayoutId = "claude", palette = false, drawer?: (open: boolean) => void) {
   await act(async () => { interfaceLayoutChoice.set(layout); });
   const sidebar = createElement(AppSidebar, { drawerOpen: Boolean(drawer), onDrawerOpenChange: drawer ?? (() => {}), composeOpen: false, onCompose: () => {} });
-  await act(async () => { root.render(createElement(BotEditorStore, { value: { state, dispatch, ...commands } as never, children: palette ? createElement("div", null, sidebar, createElement(CommandPalette)) : createElement(UiCustomizeProvider, null, sidebar, createElement(Probe)) })); });
+  await act(async () => { root.render(createElement(BotEditorStore, { value: { state, dispatch, ...commands } as never, children: palette ? createElement("div", null, sidebar, createElement(CommandPalette)) : createElement(UiCustomizeProvider, null, sidebar, createElement(Probe), createElement(UiCustomizeChrome)) })); });
 }
 
 async function drawDrawer() {
@@ -269,9 +270,9 @@ describe("the Claude layout's left column", () => {
     const bell = q('[data-ui-movable="placesInbox"]')!;
     expect(bell).not.toBeNull();
     expect(bell.parentElement!.classList.contains("bottom-4")).toBe(true);
-    act(() => { bell.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
+    key("placesInbox", "ArrowUp");
     expect(q('[data-ui-movable="placesInbox"]')!.parentElement!.classList.contains("top-3")).toBe(true);
-    act(() => q('[data-ui-movable-hide="placesInbox"]')!.click());
+    press("placesInbox", "eye");
     expect(q("[data-sidebar-inbox-bell]")).toBeNull();
     expect(q("[data-places-expand]")).not.toBeNull();
   });
@@ -296,18 +297,19 @@ describe("the Claude layout's left column", () => {
     setSidebarDensity("icons");
     await draw();
     const clearance = shellHeader();
-    // the expand button ends 41px from the edge, the bell 48px, and its Customize controls 84px
+    // the expand button ends 41px from the edge, the bell 48px
     expect(clearance()).toBeGreaterThanOrEqual(48);
     act(() => customize.begin());
-    act(() => { q('[data-ui-movable="placesInbox"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
-    expect(clearance()).toBeGreaterThanOrEqual(92);
+    key("placesInbox", "ArrowUp");
+    // the same room in the mode as after it: entering and leaving move nothing
+    const inMode = clearance();
+    expect(inMode).toBeGreaterThanOrEqual(56);
     await act(async () => customize.save());
-    expect(clearance()).toBeGreaterThanOrEqual(56);
-    expect(clearance()).toBeLessThan(92);
+    expect(clearance()).toBe(inMode);
   });
 
-  // The Mac window draws its own sidebar button at left-20: 28px wide, 64px
-  // with its Customize controls. The bell must start past it.
+  // The Mac window draws its own sidebar button at left-20: 28px wide.
+  // The bell must start past it.
   it("places the top Inbox past the Mac window's sidebar button", async () => {
     fixture.strip = true;
     setSidebarDensity("icons");
@@ -315,10 +317,10 @@ describe("the Claude layout's left column", () => {
     const clearance = shellHeader();
     const bellStart = () => Number(/(?:^| )left-(\d+)(?: |$)/.exec(q('[data-ui-movable="placesInbox"]')!.parentElement!.className)![1]) * 4;
     act(() => customize.begin());
-    act(() => { q('[data-ui-movable="placesInbox"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
-    expect(bellStart()).toBeGreaterThanOrEqual(80 + 64);
-    expect(clearance()).toBeGreaterThanOrEqual(bellStart() + 72);
+    key("placesInbox", "ArrowUp");
+    const inMode = [bellStart(), clearance()];
     await act(async () => customize.save());
+    expect([bellStart(), clearance()]).toEqual(inMode);
     expect(bellStart()).toBeGreaterThanOrEqual(80 + 28);
     expect(clearance()).toBeGreaterThanOrEqual(bellStart() + 36);
   });
@@ -381,49 +383,44 @@ describe("the Claude layout's left column", () => {
     act(() => customize.begin());
     const more = q('[data-places-list] [data-ui-movable="more"]');
     expect(more).not.toBeNull();
-    act(() => { more!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
+    key("more", "ArrowUp");
     expect(all("[data-places-list] [data-ui-zone=places]").map(el => el.dataset.uiMovable).slice(-2)).toEqual(["more", "capabilities"]);
-    act(() => q('[data-places-list] [data-ui-movable-hide="more"]')!.click());
+    press("more", "eye");
     expect(q("[data-places-more]")).toBeNull();
   });
 
   it("moves Recents above Pinned and hides either section independently", async () => {
     await draw();
     act(() => customize.begin());
-    const up = q('[data-ui-movable="placesRecents"] > [data-ui-movable-bar] > [data-ui-movable-step="up"]');
-    expect(up).not.toBeNull();
-    act(() => up!.click());
+    press("placesRecents", "up");
     expect(all("[data-places-pinned], [data-recent-threads]")[0]).toBe(q("[data-recent-threads]"));
-    act(() => q('[data-ui-movable-hide="placesPinned"]')!.click());
+    press("placesPinned", "eye");
     expect(q("[data-places-pinned]")).toBeNull();
     expect(q("[data-recent-threads]")).not.toBeNull();
-    act(() => q('[data-ui-movable-hide="placesRecents"]')!.click());
+    press("placesRecents", "eye");
     expect(q("[data-recent-threads]")).toBeNull();
   });
+
+  const history = () => customize.draft.zones.sidebar.order.filter(id => id === "placesMore" || id === "placesAll");
 
   it("drags a history action without dragging its parent section", async () => {
     await draw();
     act(() => customize.begin());
-    const dataTransfer = new DataTransfer();
-    const drag = (id: string, type: string) => act(() => {
-      q(`[data-ui-movable="${id}"]`)!.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { dataTransfer }));
-    });
-    drag("placesAll", "dragstart");
-    expect(dataTransfer.getData("text/sagax-ui-item")).toBe("sidebar:placesAll");
-    drag("placesMore", "drop");
-    expect(all("[data-show-more], [data-show-library]")[0]).toBe(q("[data-show-library]"));
+    drag("placesAll", "placesMore");
+    expect(history()).toEqual(["placesAll", "placesMore"]);
     expect(all("[data-places-pinned], [data-recent-threads]")[0]).toBe(q("[data-places-pinned]"));
   });
 
   it("orders and hides the history actions in Customize even with a short history", async () => {
     await draw();
     act(() => customize.begin());
-    const actions = () => all("[data-show-more], [data-show-library]");
-    expect(actions()).toHaveLength(2);
-    act(() => q('[data-ui-movable="placesAll"] [data-ui-movable-step="up"]')!.click());
-    expect(actions()[0]).toBe(q("[data-show-library]"));
-    act(() => q('[data-ui-movable-hide="placesMore"]')!.click());
-    expect(q("[data-show-more]")).toBeNull();
+    // A short history draws neither: Customize still sets both, from its trays.
+    expect(all("[data-show-more], [data-show-library]")).toHaveLength(0);
+    expect(history()).toEqual(["placesMore", "placesAll"]);
+    press("placesAll", "up");
+    expect(history()).toEqual(["placesAll", "placesMore"]);
+    press("placesMore", "eye");
+    expect(history()).toEqual(["placesAll"]);
     expect(q("[data-recent-threads]")).not.toBeNull();
   });
 
@@ -615,10 +612,8 @@ describe("the Claude layout's left column", () => {
     projectsSwitch.set("on");
     await draw();
     act(() => customize.begin());
-    act(() => q('[data-ui-movable-hide="create-markdown"]')!.click());
-    expect(q("[data-sidebar-place='markdown']")).toBeNull();
-    expect(q("[data-sidebar-place='design']")).not.toBeNull();
-    expect(q("[data-sidebar-place='project']")).not.toBeNull();
+    press("create-markdown", "eye");
+    expect(customize.draft.zones.sidebar.hidden.filter(id => id.startsWith("create-"))).toEqual(["create-markdown"]);
   });
 
   it("moves a conversation into a named section and restores it after reload", async () => {

@@ -139,7 +139,6 @@ export function ChatViewShell(m: Record<string, any>) {
       <div
         ref={exchangeColumnRef}
         data-chat-column=""
-        style={greetingHost ? { "--home-dock-pad": composerDock.pad } as React.CSSProperties : undefined}
         inert={pageCover ? true : undefined}
         className={cn(
           // Exchange sheet portals here (absolute inset-0), never over the page.

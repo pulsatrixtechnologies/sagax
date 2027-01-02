@@ -28,7 +28,6 @@ import { SidebarUpdatePill } from "./SidebarUpdatePill";
 import { UiMovable } from "./ui-customize";
 
 /** A movable place of the rail: its handle above and its Hide below, the rail being one icon wide. */
-const RAIL_MOVABLE = "flex w-full flex-col justify-center rounded-lg";
 
 /** In a low window the places stand closer, then scroll: what is at the foot stays whole (#11778). */
 const RAIL_LOW = "[@media(max-height:540px)]:-mx-3 [@media(max-height:540px)]:min-h-0 [@media(max-height:540px)]:w-[calc(100%+24px)] [@media(max-height:540px)]:gap-0.5 [@media(max-height:540px)]:overflow-y-auto [@media(max-height:540px)]:px-3";
@@ -61,7 +60,7 @@ export function IconRail({ onCompose, listShown }: { onCompose: () => void; list
   const rows = [home, ...drawn.map((place): SidebarPlace => ({
     key: place.id, label: t(place.label), icon: place.icon, active: place.active?.(view) ?? false, onSelect: open(place),
   }))];
-  const movable = movablePlace(drawn.map((place) => place.id), RAIL_MOVABLE);
+  const movable = movablePlace(drawn.map((place) => place.id));
   return (
     <div data-icon-rail="" style={{ width: ICON_RAIL_WIDTH }}
       className={`relative flex h-full shrink-0 flex-col items-center bg-sidebar px-3 pb-3 pt-(--app-topbar-height) ${listShown ? "" : "border-r border-sidebar-pane-edge"}`}>
@@ -89,7 +88,7 @@ export function IconRail({ onCompose, listShown }: { onCompose: () => void; list
         )}
         {capabilities && <>
           <span aria-hidden="true" className="my-1 h-px w-7 bg-sidebar-hairline" />
-          <UiMovable zoneId="places" id={capabilities.id} label={t(capabilities.label)} list={[capabilities.id]} className={RAIL_MOVABLE}>
+          <UiMovable zoneId="places" id={capabilities.id} label={t(capabilities.label)} list={[capabilities.id]}>
             <FootConnectApps apps={apps} onOpen={open(capabilities)} bare />
           </UiMovable>
         </>}

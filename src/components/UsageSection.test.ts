@@ -443,7 +443,6 @@ describe("the reference's Usage page (#4095)", () => {
     expect.soft(segments).toContain("max-w-full");
     expect.soft(segments).not.toContain("[&amp;&gt;div]:flex-wrap");
     expect.soft(segments).toContain("min-w-0");
-    expect.soft(html).toContain("[&amp;&gt;[data-ui-movable-block]]:basis-full");
     // #10776: a narrow card cannot fit two indented turn counts and shares.
     expect.soft(html.match(/data-usage-list="provider" class="([^"]*)"/)?.[1]).toContain("grid-cols-1 @[280px]:grid-cols-2 gap-x-3");
     expect.soft(segments).not.toContain("touch:[&amp;_button]:h-11");

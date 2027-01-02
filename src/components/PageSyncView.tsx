@@ -8,7 +8,7 @@ import type { PublishedPageSummary as Page } from "../../shared/published-pages"
 import { PAGE_ACTION_BUTTON, PAGE_PRIMARY_BUTTON, PAGE_ROW, PageBody, PageEmpty, PageMenuItem, PageMenuSeparator, PageMenuSwitch } from "./content-page";
 import { PLAIN_CARD, PLAIN_FIELD } from "./SettingsPrimitives";
 import { useLibraryZone } from "./library-tabs";
-import { UiMovable, useUiCustomize } from "./ui-customize";
+import { UiMovable } from "./ui-customize";
 import { PageSyncConflict } from "./PageSyncConflict";
 import { failure, type Sync } from "./usePageSync";
 import { MyGithubConnection, useMyConnections } from "./settings/MyConnectionsSettings";
@@ -17,13 +17,6 @@ const card = PLAIN_CARD + " min-w-0 gap-3 border border-hairline p-4! sm:p-5!";
 const button = PAGE_ACTION_BUTTON + " justify-center";
 const heading = "text-[18px] font-semibold";
 const hint = "text-[13px] text-ink-secondary";
-// In Customize each part keeps its width and a card's corners: the handle and
-// the eye stand on its edges.
-const PART = "ui-movable-block flex w-full rounded-2xl! [&>.ui-movable-handle]:absolute [&>.ui-movable-handle]:-left-3 [&>.ui-movable-hide]:absolute [&>.ui-movable-hide]:-right-3 [&>.ui-movable-hide]:z-1 [&>.ui-movable-hide]:bg-app";
-/** Parts that hold other parts: those stay in reach in Customize, and their
- * eye stands at the top, clear of the eyes inside. */
-const GROUPS = ["syncList", "syncOptions"];
-
 /** Keyboard focus after a change: the page's name over its comparison, never
  * the whole card. */
 export function focusSyncDetail(within: ParentNode | null | undefined = document) {
@@ -34,7 +27,7 @@ export function focusSyncDetail(within: ParentNode | null | undefined = document
 
 function Parts({ items }: { items: Record<string, [string, ReactNode]> }) {
   const list = orderedOf(useLibraryZone(), Object.keys(items));
-  return list.map(id => id === "make" ? <div key={id}>{items[id][1]}</div> : <UiMovable key={id} zoneId="library" id={id} label={items[id][0]} list={list} inertContent={!GROUPS.includes(id)} className={id === "syncEntry" ? undefined : GROUPS.includes(id) ? PART + " [&>.ui-movable-hide]:top-0" : PART}>
+  return list.map(id => id === "make" ? <div key={id}>{items[id][1]}</div> : <UiMovable key={id} zoneId="library" id={id} label={items[id][0]} list={list}>
     <div className="min-w-0 flex-1">{items[id][1]}</div>
   </UiMovable>);
 }
@@ -213,7 +206,6 @@ export function PageSyncView(props: Props) {
   const { sync, selected, menu, back, home, open, bar } = props;
   const { status } = sync;
   const root = useRef<HTMLDivElement>(null);
-  const customizing = useUiCustomize().active;
   const pages = props.pages.filter(page => status && Object.hasOwn(status.states, page.id));
   const current = pages.find(page => page.id === selected)
     ?? pages.find(page => status?.states[page.id].state === "conflict") ?? pages[0];
@@ -240,7 +232,7 @@ export function PageSyncView(props: Props) {
           <Repository sync={sync} />
         </div>],
         syncList: [t("pageSync.mine"), <div className="grid min-w-0 items-start gap-4 @min-[680px]/sync:grid-cols-[minmax(220px,31%)_1fr]">
-          <div inert={customizing} className="min-w-0 @max-[680px]/sync:order-last"><PageList {...props} pages={pages} /></div>
+          <div className="min-w-0 @max-[680px]/sync:order-last"><PageList {...props} pages={pages} /></div>
           {current && <Detail page={current} sync={sync} menu={menu} open={open} />}
         </div>],
       }} />}

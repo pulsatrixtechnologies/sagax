@@ -13,7 +13,7 @@ import { ASK_CARD_SURFACE, ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON, ASK_QUIE
 import { TrayTick } from "./approvals/TrayTick";
 import { BlockActions } from "./BlockActions";
 import { FileGlyph } from "./bot-settings/LibraryGlyph";
-import { UiMovableBlock, useUiCustomize } from "./ui-customize";
+import { UiMovable, useUiCustomize } from "./ui-customize";
 import { ViewerDialog } from "./ViewerDialog";
 import { KeptPreview } from "./KeptPreview";
 
@@ -27,8 +27,8 @@ function Parts({ zone, parts }: { zone: "keptParts" | "keptRow"; parts: Record<s
   const specs = ZONE_REGISTRY[zone].components;
   const list = orderedOf(ui.draft.zones[zone], specs.map(s => s.id));
   return list.map(id => (parts[id] || ui.active) && (
-    <UiMovableBlock key={id} zoneId={zone} id={id} list={list} nestedControls={zone === "keptParts"}
-      label={t(specs.find(s => s.id === id)!.labelKey as LocaleKey)}>{parts[id]}</UiMovableBlock>
+    <UiMovable key={id} zoneId={zone} id={id} list={list}
+      label={t(specs.find(s => s.id === id)!.labelKey as LocaleKey)}>{parts[id]}</UiMovable>
   ));
 }
 
@@ -112,7 +112,7 @@ export function KeptFiles({ thread, bot }: { thread: string; bot: string }) {
     } catch { setError(true); }
     finally { setPending(false); setRefresh(n => n + 1); }
   };
-  const { draft, active: customizing } = useUiCustomize();
+  const { draft } = useUiCustomize();
   const bulkOrder = orderedOf(draft.zones.keptBulk, ["choose", "download", "resend"]);
   if (!rows.length) return settled ? <div data-kept-empty=""><AskSettledLine ariaLabel={t("kept.keptParts")}>{t("kept.empty")}</AskSettledLine></div> : null;
   const current = rows.find(f => f.id === reading);
@@ -137,7 +137,7 @@ export function KeptFiles({ thread, bot }: { thread: string; bot: string }) {
     const go = chosen.filter(sendable);
     const many = files.length > 1;
     const choose = (waiting.length > 1 || picking) && <button key="choose" type="button" className={cn(ASK_QUIET_BUTTON, "-me-2 my-0 -mt-0.5")} onClick={() => { pick(picking ? undefined : id); select([]); }}>{t(picking ? "kept.cancel" : "kept.choose")}</button>;
-    const chooseFirst = bulkOrder[0] === "choose" && !customizing;
+    const chooseFirst = bulkOrder[0] === "choose";
     const count = go.length;
     return <div key={id} data-kept-card="" role="group" aria-label={t("kept.keptParts")} className={cn(ASK_CARD_SURFACE, "animate-msg-in min-w-0")}>
       <Parts zone="keptParts" parts={{
@@ -164,7 +164,7 @@ export function KeptFiles({ thread, bot }: { thread: string; bot: string }) {
             </div>}
           </div>
         ))}</div>,
-        all: (customizing || picking || waiting.length > 1 || (asleep && count > 0)) && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-hairline-weak pt-3">
+        all: (picking || waiting.length > 1 || (asleep && count > 0)) && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-hairline-weak pt-3">
           {picking && <span className="me-auto text-[12.5px] text-ink-secondary">{t("kept.chosen", { count: chosen.length })}</span>}
           <BlockActions zone="keptBulk">
             {!chooseFirst && choose}

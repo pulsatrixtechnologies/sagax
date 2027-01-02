@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb } from "../control-omb.ts";
 import { launchHeadlessBrowser } from "./headless-browser.ts";
 import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
-import { serveFiles, type PageFile } from "./serve-files.ts";
+import { serveFiles, type PageFiles } from "./browser-page.ts";
 
 const { MIN_BOUNDS } = createRequire(import.meta.url)("../../electron/window-state.cjs") as { MIN_BOUNDS: { width: number; height: number } };
 
@@ -17,7 +17,7 @@ describe("the smallest desktop window", () => {
   let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
   let ui: MountedPreview;
   let browser: Browser;
-  const files = new Map<string, Promise<PageFile>>();
+  const files: PageFiles = new Map();
 
   beforeAll(async () => {
     fixture = await launchVerificationServer();

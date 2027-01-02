@@ -13,7 +13,7 @@ import type { LocaleKey } from "@/locales";
 import type { Bot } from "@/state/store";
 import { ComposerUnderRow } from "./ComposerUnderRow";
 import { useGreetingHome } from "@/lib/greeting-home";
-import { ComposerMovable, type ComposerCustomizeApi } from "./ComposerCustomize";
+import { ComposerMovable } from "./ComposerCustomize";
 
 /** The box on one line: +, the field, the mic and send. Set on the box, so
  * the row and the field keep their own classes (#8107): the field leaves its
@@ -34,12 +34,12 @@ export const ONE_ROW_BOX = cn(
   // property a short transition, which would measure the row's old layout.
   "[&_[data-composer-row]]:transition-none",
   "[&_[data-composer-row]>*]:transition-none",
-  "@min-[35rem]/composer:[&_[data-composer-row]:not(:has([data-composer-movable]))]:flex-nowrap",
+  "@min-[35rem]/composer:[&_[data-composer-row]]:flex-nowrap",
   // the controls never give way to the field's 12rem: the field narrows instead
-  "@min-[35rem]/composer:[&_[data-composer-row]:not(:has([data-composer-movable]))>.composer-band]:flex-nowrap",
-  "@min-[35rem]/composer:[&_[data-composer-row]:not(:has([data-composer-movable]))>.composer-band]:shrink-0",
-  "@min-[35rem]/composer:[&_[data-composer-row]:not(:has([data-composer-movable]))>.order-first]:basis-[12rem]",
-  "@min-[35rem]/composer:[&_[data-composer-row]:not(:has([data-composer-movable]))>.order-first]:min-w-[3rem]",
+  "@min-[35rem]/composer:[&_[data-composer-row]>.composer-band]:flex-nowrap",
+  "@min-[35rem]/composer:[&_[data-composer-row]>.composer-band]:shrink-0",
+  "@min-[35rem]/composer:[&_[data-composer-row]>.order-first]:basis-[12rem]",
+  "@min-[35rem]/composer:[&_[data-composer-row]>.order-first]:min-w-[3rem]",
 );
 
 /** The one-line box of a layout whose long draft takes the full width, its
@@ -81,9 +81,9 @@ export function barSlotsFor<T extends { left: readonly ComposerBarItem[]; right:
  * still a draft of the Customize mode (D-20261127-004): hidden there, it is
  * drawn under the box no more than in the bar; shown, it wears the zone's
  * ids, so the mode moves and hides it there as it does in the bar. */
-export function underModel(layout: ComposerBarLayout, customize: ComposerCustomizeApi, picker: ReactNode): ReactNode {
+export function underModel(layout: ComposerBarLayout, picker: ReactNode): ReactNode {
   if (!layout.order.includes("model")) return null;
-  return <ComposerMovable id="model" customizing={customize.customizing} api={customize}>{picker}</ComposerMovable>;
+  return <ComposerMovable id="model">{picker}</ComposerMovable>;
 }
 
 /** Where the context's ring and the plan's are drawn (#10385): in the bar,

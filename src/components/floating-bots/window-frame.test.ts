@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FLOAT_BODY, FLOAT_HOME } from "../../../electron/floating-bot-window.mjs";
 import { mascotStage } from "./fit";
-import { balloonReserve, chatHomeSize, createMoveCoalescer, dockedWindowSize, GROW_AHEAD, homeBody, nextWindowSize, ROOT_PAD } from "./window-frame";
+import { balloonReserve, chatHomeSize, createMoveCoalescer, dockedWindowSize, FIELD_WIDE, GROW_AHEAD, homeBody, nextWindowSize, ROOT_PAD } from "./window-frame";
 import { PILL, pillTop } from "./placement";
 import { FIELD_LINE, FIELD_LINES } from "./ReplyBubble";
 
@@ -57,6 +57,8 @@ describe("the mascot window's size", () => {
     const stage = mascotStage(120);
     const tallest = pillTop("below", { left: stage.left, top: stage.top, size: 120 }) + PILL.height + (FIELD_LINES - 1) * FIELD_LINE;
     expect(stage.height + ROOT_PAD.bottom - tallest).toBeGreaterThanOrEqual(20);
+    // and at its widest, on whichever side the chat opens
+    expect(FLOAT_HOME.width - ROOT_PAD.left - ROOT_PAD.right).toBeGreaterThanOrEqual(FIELD_WIDE);
   });
 
   it("knows where the character stands in the home window, for each side the chat opens on", () => {

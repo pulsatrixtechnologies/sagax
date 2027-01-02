@@ -38,7 +38,7 @@ export const FLOATING_QUERY = "omb-floating-bot=1";
  * at the bottom-right corner, so opening the chat does not resize the window.
  * Kept equal by the window-frame test.
  */
-export const FLOAT_HOME = Object.freeze({ width: 352, height: 796 });
+export const FLOAT_HOME = Object.freeze({ width: 376, height: 796 });
 /**
  * The character's own box in the FLOAT_HOME window (window coordinates): what
  * must stay on screen. The rest of the window is transparent room (for the
@@ -47,7 +47,7 @@ export const FLOAT_HOME = Object.freeze({ width: 352, height: 796 });
  * (`floating-bots:body`); this is the box until it does. Kept equal to
  * `homeBody` in window-frame.ts by the window-frame test.
  */
-export const FLOAT_BODY = Object.freeze({ x: 177, y: 535, width: 120, height: 120 });
+export const FLOAT_BODY = Object.freeze({ x: 201, y: 535, width: 120, height: 120 });
 export const FLOAT_MIN = Object.freeze({ width: 60, height: 60 });
 /** Room for the mascot and a resized, moved balloon (the balloon itself caps at about 60 % of the work area). */
 export const FLOAT_MAX = Object.freeze({ width: 1100, height: 1100 });

@@ -20,7 +20,7 @@ import { HIT_CIRCLE, OWL_BOX, OWL_SIZE, STAGE } from "./stage-size";
 
 const DRAG_SLOP = CLICK_SLOP;
 /** The field under the pointer, px wide (floating-bots.css .fb-reply-call). */
-const FIELD_WIDTH = Math.min(240, STAGE.width);
+const FIELD_WIDTH = 300;
 /** A press held this long opens the menu where there is no right click (touch). */
 const LONG_PRESS_MS = 550;
 const now = () => (typeof performance === "undefined" ? Date.now() : performance.now());

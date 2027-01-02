@@ -13,7 +13,7 @@ import { effectSide, pillSide, placeChat, sideWithin, type CardPlace, type Windo
 import { homeBody } from "./window-frame";
 
 /** The home window's size (electron/floating-bot-window.mjs FLOAT_HOME), when main did not say. */
-const FLOAT_HOME_SIZE = { width: 352, height: 796 };
+const FLOAT_HOME_SIZE = { width: 376, height: 796 };
 import { createWindowPilot } from "./pilot";
 import type { BalloonSide } from "./Balloon";
 import { isFloatingSnapshot, mascotFields, type FloatingEvent, type FloatingSnapshot, type FloatingWindowBridge } from "./protocol";

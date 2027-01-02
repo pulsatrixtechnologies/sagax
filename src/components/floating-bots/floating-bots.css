@@ -1642,8 +1642,13 @@ html[data-floating-bot] #root {
   background: var(--fb-owl, var(--color-accent));
   color: #fff;
 }
+/* flush with the stage on the side away from the chat, as the reply's bubble: it takes its width on the side the
+   window holds room on */
 .fb-root .fb-reply-call {
-  width: min(240px, 100%);
+  right: 0;
+  left: auto;
+  width: min(300px, 100vw - 16px);
+  transform: none;
   translate: var(--fb-pill-x, 0) 0;
 }
 .fb-root .fb-reply-call[data-pill-side="above"] {
@@ -1652,20 +1657,20 @@ html[data-floating-bot] #root {
   flex-direction: column;
   justify-content: flex-end;
 }
-/* pinned it holds two buttons more: the field keeps its room to write, and takes
-   it on the side the window holds room on */
-.fb-root .fb-reply-call:not([data-peek]) {
-  right: 0;
-  left: auto;
-  width: calc(100% + 60px);
-  transform: none;
-}
-.fb-root.fb-left .fb-reply-call:not([data-peek]) {
+.fb-root.fb-left .fb-reply-call {
   right: auto;
   left: 0;
 }
+/* pinned it holds two buttons more: the field keeps its room to write */
+.fb-root .fb-reply-call:not([data-peek]) {
+  width: min(300px + 60px, 100vw - 16px);
+}
+/* in the app's own page the chat opens toward the wider half: never past its edge on a phone */
+.fb-root.fb-overlay .fb-reply-call {
+  max-width: calc(50vw + 100px);
+}
 /* a window that fits what is drawn (Linux) has no such room */
-.fb-root.fb-fitted .fb-reply-call:not([data-peek]) {
+.fb-root.fb-fitted .fb-reply-call {
   width: 100%;
 }
 /* out under the pointer (#11704): from under the mascot, and back */

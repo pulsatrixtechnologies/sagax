@@ -88,7 +88,7 @@ function bridge(): FloatingWindowBridge {
   const size = { width: innerWidth, height: innerHeight };
   const workArea = { x: 0, y: 0, width: 1920, height: 1200 };
   const body = { x: edge === "left" ? 0 : edge === "right" ? workArea.width - 120 : 900, y: edge === "top" ? 0 : edge === "bottom" ? workArea.height - 120 : 735, width: 120, height: 120 };
-  const bounds = { x: body.x - 177, y: 200, ...size };
+  const bounds = { x: body.x - 201, y: 200, ...size };
   // Electron main's own reading of the pointer, with the driver's pointer
   const followers = new Set<(value: FloatingGeometry | null) => void>();
   const watch = createPointerWatch({

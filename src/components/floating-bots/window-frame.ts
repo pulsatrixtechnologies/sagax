@@ -27,6 +27,9 @@ export const GROW_AHEAD = 120;
  */
 export const CHAT_BALLOON = { w: 288, h: 360 } as const;
 
+/** The prompt field at its widest, px: 300 to write in under the pointer, and the two buttons a pinned one gains (floating-bots.css .fb-reply-call). */
+export const FIELD_WIDE = 360;
+
 /**
  * The room the desktop window holds while the mascot is home, so the quick
  * chat opens in place. Slack past the drawn balloon keeps a subpixel from
@@ -39,7 +42,7 @@ export function chatHomeSize(stage: Size): Size {
     place: { w: CHAT_BALLOON.w, h: CHAT_BALLOON.h + 48 },
     maxWidth: CHAT_BALLOON.w,
   });
-  return { width: held.width + 48, height: held.height + 48 };
+  return { width: Math.max(held.width + 48, FIELD_WIDE + ROOT_PAD.left + ROOT_PAD.right + 4), height: held.height + 48 };
 }
 
 /**

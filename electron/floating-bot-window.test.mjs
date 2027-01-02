@@ -607,7 +607,7 @@ describe("floating bots: positions and screens", () => {
   });
 
   it("holds the prompt field at its five lines under the feet, and lifts the mascot when a taskbar leaves it no room", () => {
-    const tall = { x: FLOAT_BODY.x - 110, y: FLOAT_BODY.y + FLOAT_BODY.height + 2, width: 279, height: 116 };
+    const tall = { x: FLOAT_BODY.x - 191, y: FLOAT_BODY.y + FLOAT_BODY.height + 2, width: 360, height: 116 };
     expect(tall.y + tall.height).toBeLessThan(FLOAT_HOME.height);
     const start = floatingDefaultBounds(PRIMARY.workArea, 0);
     // where a new mascot stands the field grows in place

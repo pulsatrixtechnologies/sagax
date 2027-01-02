@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { REPLY_FADE_MAX, REPLY_FADE_MIN, ReplyBubble, ReplyPill, replyFadeDelay, usesReplyBubble } from "./ReplyBubble";
 import type { FloatingBalloon } from "./protocol";
+import { FIELD_WIDE } from "./window-frame";
 
 const reply = (over: Partial<FloatingBalloon> = {}): FloatingBalloon => ({
   kind: "chat",
@@ -69,7 +70,9 @@ describe("the mascot's reply, drawn like voice mode", () => {
     const buttons = (peek: boolean) => renderToStaticMarkup(createElement(ReplyPill, { balloon: reply(), onEvent: noop, hover: noop, callLabel: "Appeler", peek })).match(/<button/g)!.length;
     const css = readFileSync(new URL("./floating-bots.css", import.meta.url), "utf8");
     const size = (rule: string, property: string) => Number(new RegExp(`\\.fb-root ${rule} \\{[^}]*?\\b${property}: (\\d+)px`).exec(css)![1]);
-    const wider = Number(/\.fb-reply-call:not\(\[data-peek\]\) \{[^}]*?width: calc\([^;]*?\+ (\d+)px\)/.exec(css)![1]);
+    const wider = Number(/\.fb-reply-call:not\(\[data-peek\]\) \{[^}]*?width: min\(300px \+ (\d+)px,/.exec(css)![1]);
+    expect(300 + wider).toBe(FIELD_WIDE);
+    expect(css).toMatch(/\.fb-root \.fb-reply-call \{[^}]*width: min\(300px, /);
     expect(wider).toBe((buttons(false) - buttons(true)) * (size("\\.fb-reply-btn", "width") + size("\\.fb-reply-pill", "gap")));
   });
 });

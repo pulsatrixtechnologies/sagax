@@ -128,6 +128,12 @@ export function previousStepFor(draft: Pick<WizardDraft, "step" | "tools">): Wiz
   return null;
 }
 
+// The picker also offers roles that use the default suggestions. Keep their
+// identity for the next step and the recap without inventing a new kit.
+function isWizardRole(id: string): boolean {
+  return id === "prompt-writer" || id === "social-video" || Boolean(wizardKit(id));
+}
+
 /** A fresh draft. `prefill` (a redo) starts from the bot's own role. */
 export function newWizardDraft(input: { botId: string; owner: string; origin: WizardDraft["origin"]; mode: WizardMode; roleId?: string; now: number }): WizardDraft {
   return {
@@ -138,7 +144,7 @@ export function newWizardDraft(input: { botId: string; owner: string; origin: Wi
     step: "identity",
     visited: ["identity"],
     skipped: [],
-    roleId: input.roleId && wizardKit(input.roleId) ? input.roleId : "",
+    roleId: input.roleId && isWizardRole(input.roleId) ? input.roleId : "",
     answers: { ...EMPTY_ANSWERS },
     rules: {},
     routines: [],
@@ -156,7 +162,7 @@ export function applyWizardPatch(draft: WizardDraft, patch: WizardPatch, now: nu
   const next: WizardDraft = { ...draft, answers: { ...draft.answers }, rules: { ...draft.rules }, visited: [...draft.visited], skipped: [...draft.skipped], routines: [...draft.routines] };
   if (patch.mode && isWizardMode(patch.mode)) next.mode = patch.mode;
   if (patch.tools && (WIZARD_TOOLS_CHOICES as readonly string[]).includes(patch.tools)) next.tools = patch.tools;
-  if (patch.roleId !== undefined) next.roleId = patch.roleId === "" || wizardKit(patch.roleId) ? patch.roleId : next.roleId;
+  if (patch.roleId !== undefined) next.roleId = patch.roleId === "" || isWizardRole(patch.roleId) ? patch.roleId : next.roleId;
   if (patch.answers) {
     for (const key of WIZARD_ANSWER_KEYS) {
       const value = patch.answers[key];

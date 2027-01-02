@@ -46,16 +46,7 @@ private struct WizardCard<Content: View>: View {
 }
 
 private func roleTitle(_ role: WizardRole?) -> String {
-    switch role {
-    case .assistant?: String(localized: "General assistant")
-    case .inbox?: String(localized: "Email triage")
-    case .research?: String(localized: "Researcher")
-    case .coder?: String(localized: "Coding partner")
-    case .community?: String(localized: "Community monitor")
-    case .ops?: String(localized: "Operations")
-    case .subscriptions?: String(localized: "Subscriptions")
-    case nil: String(localized: "Custom")
-    }
+    role?.template(bundle: AppStrings.bundle).title ?? String(localized: "Custom", bundle: AppStrings.bundle)
 }
 
 // MARK: 1 Identity
@@ -175,19 +166,21 @@ struct WizardIdentityStep: View {
     private func choose(_ role: WizardRole?) {
         let previous = WizardRole(rawValue: draft.roleId)
         guard role != previous else { return }
+        let selected = role?.template(bundle: AppStrings.bundle)
+        let prior = previous?.template(bundle: AppStrings.bundle)
         Task {
             await patch(WizardPatch(roleId: role?.rawValue ?? ""))
-            guard let role else { return }
+            guard let selected else { return }
             // the role fills what is still empty or still the previous
             // role's; the person's own words stay
             func replaceable(_ value: String, _ before: String?) -> Bool {
                 value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || value == before
             }
             var change = BotProfilePatch()
-            if replaceable(bot.title, previous?.defaults.title) { change.title = role.defaults.title }
-            if replaceable(description, previous?.defaults.description) {
-                description = role.defaults.description
-                change.description = role.defaults.description
+            if replaceable(bot.title, prior?.title) { change.title = selected.title }
+            if replaceable(description, prior?.description) {
+                description = selected.description
+                change.description = selected.description
             }
             if change.title != nil || change.description != nil { _ = await session.updateProfile(change, for: bot) }
         }

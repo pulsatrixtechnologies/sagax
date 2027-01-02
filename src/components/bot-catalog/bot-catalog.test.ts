@@ -25,11 +25,11 @@ import {
   type CatalogActionContext,
   type CatalogItem,
 } from "@/lib/bot-catalog";
-import { setLocale } from "@/lib/i18n";
+import { loadLocale, setLocale } from "@/lib/i18n";
 import { plainTimeZone } from "../../../shared/plain-time-zone";
 import { BOT_ROLES } from "@/lib/bot-roles";
 import { orgSectionMenuItems } from "../OrgSectionMenu";
-import { BotCatalogView, SECTION_PREVIEW, type BotCatalogViewProps } from "./BotCatalogView";
+import { CatalogRow, BotCatalogView, SECTION_PREVIEW, type BotCatalogViewProps } from "./BotCatalogView";
 import { BotCatalogDetailView, templateDetail } from "./BotCatalogDetailView";
 import { BotCatalogModal, teamImportedText } from "./BotCatalogModal";
 import { CATEGORY_MODAL } from "../category-modal";
@@ -60,6 +60,42 @@ const filter = { category: "all", query: "", showArchived: false };
 const ids = (items: CatalogItem[]) => items.map((item) => item.kind === "bot" ? item.entry.id : item.template.id);
 
 describe("catalogue sections", () => {
+  it("shows the role title under its name alongside the translated description", async () => {
+    await loadLocale("fr");
+    try {
+      const template = catalogTemplates([]).find(entry => entry.id === "role:research")!;
+      const item: CatalogItem = { kind: "template", key: template.id, template };
+      const row = renderToStaticMarkup(createElement(CatalogRow, { item, onOpen: vi.fn() }));
+      expect(row).toContain("Recherche");
+      expect(row).toContain("cite ses sources");
+    } finally { setLocale("en"); }
+  });
+
+  it("refreshes the open list and search when the language changes", async () => {
+    const { useBotCatalogSources } = await import("./use-bot-catalog-sources");
+    const root = createRoot(document.createElement("div"));
+    let items: CatalogItem[] = [];
+    function Catalog() {
+      const sources = useBotCatalogSources({ enabled: false, remoteClient: false });
+      items = catalogSections({ organization: false, entries: [] }, sources.templates, filter)
+        .flatMap(section => section.items);
+      return null;
+    }
+    try {
+      act(() => root.render(createElement(Catalog)));
+      expect(ids(items.filter(item => matchesCatalogQuery(item, "sourced brief")))).toEqual(["role:research"]);
+      await loadLocale("fr");
+      act(() => root.render(createElement(Catalog)));
+      for (const query of ["Scout", "recherche", "cite ses sources"]) {
+        expect(ids(items.filter(item => matchesCatalogQuery(item, query)))).toContain("role:research");
+      }
+      expect(items.some(item => matchesCatalogQuery(item, "sourced brief"))).toBe(false);
+    } finally {
+      act(() => root.unmount());
+      setLocale("en");
+    }
+  });
+
   it("are Featured, Shared with me, My Bots, Organization and Templates on an organization server", () => {
     const sections = catalogSections({ organization: true, entries }, templates, filter);
     expect(sections.map((section) => section.id)).toEqual(["featured", "shared", "mine", "organization", "templates", "xai"]);
@@ -163,6 +199,15 @@ describe("the xAI Bot Marketplace source", () => {
     url: "https://x.ai/bot/marketplace/bots/sample-desk",
   }];
   const withXai = catalogTemplates([], undefined, { xai });
+
+  it("uses the French catalog wording for marketplace details and failures", async () => {
+    await loadLocale("fr");
+    try {
+      const template = catalogTemplates([], undefined, { xai }).find(entry => entry.source === "xai");
+      expect(template?.notes.join(" ")).toContain("compétences désactivées");
+      expect(xaiErrorText("xai_blocked")).toContain("catalogue");
+    } finally { setLocale("en"); }
+  });
 
   it("lists its bots in a section of their own, as templates with the page's look, creator and category", () => {
     const sections = catalogSections({ organization: false, entries: [] }, withXai, filter);

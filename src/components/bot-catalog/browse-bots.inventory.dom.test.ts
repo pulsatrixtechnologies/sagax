@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { catalogSections, catalogTemplates, type BotCatalogEntry } from "@/lib/bot-catalog";
+import { loadLocale, setLocale } from "@/lib/i18n";
 import { PageLookProvider } from "../content-page";
 import { BotCatalogProfileView } from "./BotCatalogProfileView";
 
@@ -136,4 +137,14 @@ describe("Browse Bots in My profile", () => {
     expect(host?.querySelector("[role=alert]")?.textContent).toContain("The catalog could not be loaded.");
     expect(host?.textContent).not.toContain("Nothing here yet.");
   });
+});
+
+it("shows the French title and description together on built-in profile cards", async () => {
+  await loadLocale("fr");
+  try {
+    mount({ expanded: "templates" });
+    const card = host?.querySelector('[data-catalog-card="role:research"]');
+    expect(card?.textContent).toContain("Recherche");
+    expect(card?.textContent).toContain("cite ses sources");
+  } finally { setLocale("en"); }
 });

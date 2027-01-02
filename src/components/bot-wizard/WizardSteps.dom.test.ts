@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { newWizardDraft } from "../../../shared/bot-wizard";
 import { wizardSuggestions } from "@/lib/bot-wizard";
+import { loadLocale, setLocale } from "@/lib/i18n";
 import { BOT_ROLES } from "@/lib/bot-roles";
 
 const fixture = vi.hoisted(() => ({ patchBot: vi.fn(), dispatch: vi.fn(), api: vi.fn(), writeSoul: vi.fn() }));
@@ -49,6 +50,20 @@ const props = (roleId: string, extra: Record<string, unknown> = {}) => {
 };
 
 describe("wizard steps", () => {
+  it("fills the French title and description behind the selected role", async () => {
+    await loadLocale("fr");
+    try {
+      const { value } = props("");
+      act(() => root.render(createElement(StepBody, { ...value, language: "fr", step: "identity" })));
+      await act(async () => { container.querySelector<HTMLButtonElement>("[data-wizard-role-select] [data-pill-select]")!.click(); });
+      const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+      await act(async () => { options.find(option => option.textContent?.trim() === "Recherche")!.click(); });
+      expect(fixture.patchBot).toHaveBeenCalledWith(expect.objectContaining({
+        title: "Recherche", description: expect.stringContaining("cite ses sources"), soul: expect.stringContaining("You research"),
+      }));
+    } finally { setLocale("en"); }
+  });
+
   it("Identity: a role fills the bot's empty title, description and soul, and the draft's role", async () => {
     const { patch, value } = props("");
     act(() => root.render(createElement(StepBody, { ...value, step: "identity" })));

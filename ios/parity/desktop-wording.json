@@ -1922,5 +1922,19 @@
   "%@ answered in %@ ms.": "decider.source.testOk",
   "%@ did not give an answer Sagax could use. Check that its server is running.": "decider.source.testFailed",
   "%@ is no longer announced. The usual rules decide until it is back.": "decider.source.gone",
-  "This decision model is not announced right now. Pick another source.": "decider.source.notAnnounced"
+  "This decision model is not announced right now. Pick another source.": "decider.source.notAnnounced",
+  "General assistant": "botWizard.role.assistant",
+  "Answers questions, drafts text, and takes on whatever you hand it.": "botRole.description.assistant",
+  "Email triage": "botWizard.role.inbox",
+  "Reads your inbox, flags what needs you, and drafts replies for approval.": "botRole.description.inbox",
+  "Researcher": "botWizard.role.research",
+  "Digs through the web and your files, and comes back with a sourced brief.": "botRole.description.research",
+  "Coding partner": "botWizard.role.coder",
+  "Works inside a project folder: reads, edits, runs tests, explains changes.": "botRole.description.coder",
+  "Community monitor": "botWizard.role.community",
+  "Watches Discord, Slack, or forums and reports what matters, on a schedule.": "botRole.description.community",
+  "Operations": "botWizard.role.ops",
+  "Keeps calendars, tasks, and follow-ups moving; nudges you before things slip.": "botRole.description.ops",
+  "Subscriptions": "botWizard.role.subscriptions",
+  "Watches your free trials and subscriptions, flags the unused ones and price rises, and cancels the ones you say.": "botRole.description.subscriptions"
 }

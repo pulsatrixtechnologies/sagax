@@ -16,6 +16,7 @@ import {
   itemCreator,
   itemDescription,
   itemName,
+  itemTitle,
   SECTION_LABEL,
   type CatalogItem,
   type CatalogSection,
@@ -103,6 +104,9 @@ export function CatalogRow({ item, creatorAvatar, onOpen, action }: CatalogCardP
             <span className="shrink-0 truncate text-ink-tertiary">{t("botCatalog.by", { name: itemCreator(item) })}</span>
             <CatalogBadges item={item} />
           </span>
+          {item.kind === "template" && item.template.role && (
+            <span className="block break-words text-[12px] leading-[18px] text-ink-secondary">{itemTitle(item)}</span>
+          )}
           <span className="block truncate text-[12px] leading-[18px] text-ink-secondary" title={itemDescription(item)}>{itemDescription(item)}</span>
           {item.kind === "template" && item.template.apps.length > 0 && <span className="mt-0.5 block"><TemplateAppChips apps={item.template.apps} /></span>}
         </span>

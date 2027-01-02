@@ -2819,8 +2819,9 @@
   --identity-cream: #827653;
 }
 
-/* Charts keep their full measure when a later table arrives. Only prose narrows. */
-.chat-wide .chat-md > :not(.chat-table, .chat-chart) {
+/* A reply with a table or a chart: every block keeps the reading width from the
+   start, so none narrows when a table comes later. Only a table may be wider (#10845). */
+.chat-wide .chat-md > :not(.chat-table) {
   max-width: var(--chat-prose-max);
 }
 

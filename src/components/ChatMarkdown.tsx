@@ -74,7 +74,7 @@ import { ThreadLink, ThreadRefsContext, threadLinkFromProps, type ThreadRefsValu
 import { t } from "../lib/i18n";
 import {
   headingSlug,
-  holdsTable,
+  keepsReadingWidth,
   isInlineRasterDataUrl,
   liftClaudeChatBlocks,
   parseArtifactPage,
@@ -1525,9 +1525,9 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
   }, [needsMath]);
   const mathPlugin = needsMath && katexReady ? katexPlugin : null;
   const readingWords = useReadingWords();
-  const wideTable = holdsTable(source);
+  const readingWidth = keepsReadingWidth(source);
   return (
-    <div className={wideTable ? "chat-wide min-w-0" : "min-w-0"}>
+    <div className={readingWidth ? "chat-wide min-w-0" : "min-w-0"}>
     <div className="chat-md wrap-anywhere min-w-0 [&>:where(:not(:first-child))]:mt-2">
       <Markdown
         remarkPlugins={[remarkGfm, remarkMath, remarkWindowsPathDestinations,

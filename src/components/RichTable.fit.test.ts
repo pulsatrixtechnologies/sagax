@@ -191,14 +191,14 @@ describe("a table in a reply", () => {
 
   it("keeps prose beside a chat table at reading width", () => {
     const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
-    expect(css).toMatch(/\.chat-wide \.chat-md > :not\(\.chat-table, \.chat-chart\) \{\s*max-width: var\(--chat-prose-max\);/);
+    expect(css).toMatch(/\.chat-wide \.chat-md > :not\(\.chat-table\) \{\s*max-width: var\(--chat-prose-max\);/);
   });
 });
 
-it("keeps the chart outside the prose cap before and after a table arrives", () => {
+it("holds a chart to the reading width before and after a table arrives (#10845)", () => {
   const chart = "```chart\nTeam,Closed\nNorth,3\n```";
   for (const text of [chart, chart + "\n\n" + markdown, markdown + "\n\n" + chart]) {
     const doc = parse(renderToStaticMarkup(createElement(ChatMarkdown, { text })));
-    expect(doc.querySelector(".chat-md > .chat-chart")).not.toBeNull();
+    expect(doc.querySelector(".chat-wide > .chat-md > .chat-chart")).not.toBeNull();
   }
 });

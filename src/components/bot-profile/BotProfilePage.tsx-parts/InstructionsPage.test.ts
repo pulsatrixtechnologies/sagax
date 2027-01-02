@@ -273,6 +273,14 @@ describe("Instructions pills page [D-20261128-026]", () => {
     expect(q("[data-rules-save]")).not.toBeNull();
   });
 
+  it("shows the load policy only once when Docs has no file size to show", async () => {
+    fixture.fetchWorkspace.mockResolvedValue({ ...listing, entries: [] });
+    render({ initialPill: "docs" });
+    await flush();
+    const header = q("[data-instructions-file-header]")!;
+    expect(header.textContent).toBe("docs/On demand");
+  });
+
   it("Docs pill keeps New and Upload for documents", async () => {
     render({ initialPill: "docs" });
     await flush();

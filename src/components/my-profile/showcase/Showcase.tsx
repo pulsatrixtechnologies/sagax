@@ -97,7 +97,7 @@ function ShowcaseTileView({ tile }: { tile: ShowcaseTile }) {
 
 function tileView(tile: ShowcaseTile): { id: string; title: string; caption: string; icon: typeof Flame; iconClass?: string } {
   if (tile.kind === "streak") {
-    return { id: "streak", title: t("myProfile.showcase.streakDays", { days: tile.days }), caption: t("myProfile.showcase.streak"), icon: Flame, iconClass: "text-warning" };
+    return { id: "streak", title: t(tile.days === 1 ? "myProfile.showcase.streakDay" : "myProfile.showcase.streakDays", { days: tile.days }), caption: t("myProfile.showcase.streak"), icon: Flame, iconClass: "text-warning" };
   }
   if (tile.kind === "bot") {
     const caption = tile.title ? t("myProfile.showcase.botTitle", { title: tile.title }) : t("myProfile.showcase.bot");

@@ -29,7 +29,7 @@ export function ComposerNotices({
         </ComposerNoticeBand>
       )}
       {failedSends.map((failed) => (
-        <ComposerNoticeBand key={failed.id}>
+        <ComposerNoticeBand key={failed.id} className="pointer-events-auto">
         <div
           className="flex items-center gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-[12.5px] text-danger"
         >

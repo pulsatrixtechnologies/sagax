@@ -27,6 +27,21 @@ afterEach(() => {
   document.documentElement.removeAttribute("data-skin");
 });
 
+it("lets each inline Add rule button wrap below its explanation in narrow settings", async () => {
+  vi.mocked(api).mockImplementation(async (path) => path.endsWith("/default") ? { mode: null } : { rules: [] });
+  const root = mount();
+  try {
+    await act(async () => root.render(createElement(ApprovalRulesSections)));
+    const headers = host.querySelectorAll("[data-exception-head]");
+    expect(headers).toHaveLength(3);
+    for (const header of headers) {
+      expect(header.querySelector("[data-add-rule]")).not.toBeNull();
+      expect(header.classList.contains("flex-wrap")).toBe(true);
+      expect(header.querySelector("h4")?.parentElement?.classList.contains("basis-[240px]")).toBe(true);
+    }
+  } finally { act(() => root.unmount()); }
+});
+
 it("shows an unset review mode and saves a checked choice", async () => {
   vi.mocked(api).mockImplementation(async (path, init) => path.endsWith("/default")
     ? { mode: init?.method === "PUT" ? "auto" : null } : { rules: [] });

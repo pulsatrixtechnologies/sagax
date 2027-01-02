@@ -419,6 +419,9 @@ export function MarkdownEditor({
 
   const words = useMemo(() => (countVisible ? countWords(value) : 0), [value, countVisible]);
   const characters = useMemo(() => (countVisible ? countCharacters(value) : 0), [value, countVisible]);
+  const countKey = words === 1
+    ? characters === 1 ? "markdownEditor.oneWordOneCharacter" : "markdownEditor.oneWord"
+    : characters === 1 ? "markdownEditor.oneCharacter" : "markdownEditor.count";
   const shellStyle = {
     "--md-font-size": "13px",
     ...(full
@@ -665,7 +668,7 @@ export function MarkdownEditor({
           <span className="min-w-0 flex-1">{footer}</span>
           {countVisible && (
             <span className={cn("shrink-0 tabular-nums", maxLength && value.length >= maxLength && (plain ? "text-danger" : "font-medium text-danger"))} data-markdown-count="">
-              {t("markdownEditor.count", { words: words.toLocaleString(), characters: characters.toLocaleString() })}
+              {t(countKey, { words: words.toLocaleString(), characters: characters.toLocaleString() })}
               {maxLength ? ` · ${value.length.toLocaleString()} / ${maxLength.toLocaleString()}` : ""}
             </span>
           )}

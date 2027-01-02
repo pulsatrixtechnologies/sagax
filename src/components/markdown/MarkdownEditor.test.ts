@@ -57,6 +57,16 @@ describe("MarkdownEditor", () => {
     expect(host.querySelector("[data-markdown-count]")?.textContent).toContain("3 words");
   });
 
+  it.each([
+    ["note", "1 word · 4 characters"],
+    ["a", "1 word · 1 character"],
+    ["!", "0 words · 1 character"],
+  ])("uses singular units independently for %s", async (value, count) => {
+    render({ value, onChange: vi.fn() });
+    await mountedEditor(host);
+    expect(host.querySelector("[data-markdown-count]")?.textContent).toBe(count);
+  });
+
   it("reports a toolbar edit through onChange", async () => {
     const onChange = vi.fn();
     render({ value: "item", onChange });

@@ -50,6 +50,11 @@ describe("showcase on General", () => {
     expect(page.asked).not.toContain("/api/pages");
   });
 
+  it("uses the singular on the first day of a streak", async () => {
+    page = await mountProfile(MyProfileHost, "profile", { snapshot: { ...profileSnapshot("full"), streak: 1 } });
+    expect(page.container.querySelector("[data-my-profile-showcase-tile='streak'] strong")?.textContent).toBe("1 day");
+  });
+
   it("shows the streak tile while a streak runs", async () => {
     page = await mountProfile(MyProfileHost, "profile", { data: "full" });
     const tile = page.container.querySelector("[data-my-profile-showcase-tile='streak']");

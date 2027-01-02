@@ -2,10 +2,19 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { Card, SettingRow, SettingsGroup, SettingsSurfaceProvider, Switch, SwitchRow } from "./SettingsPrimitives";
+import { Card, DescribedRow, SettingRow, SettingsGroup, SettingsSurfaceProvider, Switch, SwitchRow } from "./SettingsPrimitives";
 import { SettingsSubPageRow } from "./SettingsSubPage";
 
 describe("settings primitives", () => {
+  it("bounds the controls of a wrapped row even when the selected bot has a long name", () => {
+    const html = renderToStaticMarkup(createElement(DescribedRow, {
+      label: "For this bot",
+      children: createElement("button", null, "Atlas coordination and development planning"),
+    }));
+    const controls = html.match(/<div class="([^"]*)"><button>Atlas/)?.[1];
+    expect(controls?.split(" ")).toContain("max-w-full");
+  });
+
   it("clips navigation highlights to the rounded group on both settings surfaces", () => {
     for (const surface of ["plain", "bordered"] as const) {
       const html = renderToStaticMarkup(createElement(SettingsSurfaceProvider, {

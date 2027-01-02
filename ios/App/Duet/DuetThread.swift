@@ -96,6 +96,7 @@ struct DuetNewLine: View {
 /// mark, and a short verb.
 struct DuetWorkingPill: View {
     @Environment(\.themePalette) private var palette
+    var paused = false
     let words: Text
     /// A tool is running: its mark stands where the dots turn.
     var symbol: String?
@@ -105,7 +106,7 @@ struct DuetWorkingPill: View {
             if let symbol {
                 Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(palette.textSecondary.color).frame(width: 16)
             } else {
-                DuetTurningDots()
+                DuetTurningDots(paused: paused)
             }
             words.font(Theme.font(14.5)).foregroundStyle(palette.textSecondary.color).lineLimit(1).truncationMode(.middle)
         }
@@ -135,13 +136,14 @@ struct DuetWorkingPill: View {
 
 /// Two dots that turn around each other; still under Reduce Motion.
 private struct DuetTurningDots: View {
+    let paused: Bool
     @Environment(\.themePalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { time in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: paused || reduceMotion)) { time in
             let turn = (time.date.timeIntervalSinceReferenceDate / 1.3).truncatingRemainder(dividingBy: 1)
-            let angle = ((reduceMotion ? 0.35 : turn) - 0.35) * 2 * .pi
+            let angle = ((paused || reduceMotion ? 0.35 : turn) - 0.35) * 2 * .pi
             ZStack {
                 Circle().frame(width: 6.5, height: 6.5).offset(x: 4 * cos(angle), y: 2.2 * sin(angle))
                 Circle().frame(width: 6.5, height: 6.5).offset(x: -4 * cos(angle), y: -2.2 * sin(angle))

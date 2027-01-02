@@ -52,7 +52,7 @@ final class CallAudioIO: @unchecked Sendable {
             let count = Int(buffer.frameLength)
             for i in 0..<count { sum += data[i] * data[i] }
             let level = count > 0 ? (sum / Float(count)).squareRoot() : 0
-            self.lock.withLock { self._outputLevel = level }
+            self.updateLevels(bot: level)
         }
     }
     private(set) var running = false
@@ -60,12 +60,30 @@ final class CallAudioIO: @unchecked Sendable {
     /// 32 ms frames of 16 kHz audio, on the main actor.
     var onFrame: (@MainActor ([Float]) -> Void)?
 
+    /// Enqueue only transitions, in tap order. Never publish a stream of
+    /// audio buffers to the chat, or call into SwiftUI under the audio lock.
+    var onSound: (@MainActor (Bool) -> Void)?
+    private var audible = false
+
+    private func updateLevels(mic: Float? = nil, bot: Float? = nil, open: Bool? = nil) {
+        lock.withLock {
+            if let open { _micOpen = open }
+            if let mic { _micLevel = mic }
+            if !_micOpen { _micLevel = 0 }
+            if let bot { _outputLevel = bot }
+            let next = CallMotion.audible(mic: _micLevel, bot: _outputLevel)
+            guard next != audible else { return }
+            audible = next
+            DispatchQueue.main.async { [weak self] in self?.onSound?(next) }
+        }
+    }
+
     var outputLevel: Float { lock.withLock { _outputLevel } }
     var micLevel: Float { lock.withLock { _micLevel } }
     var micOpen: Bool {
         get { lock.withLock { _micOpen } }
         set {
-            lock.withLock { _micOpen = newValue }
+            updateLevels(open: newValue)
             if capturing { engine.inputNode.isVoiceProcessingInputMuted = !newValue }
         }
     }
@@ -121,7 +139,7 @@ final class CallAudioIO: @unchecked Sendable {
             let count = Int(buffer.frameLength)
             for i in 0..<count { sum += data[i] * data[i] }
             let level = count > 0 ? (sum / Float(count)).squareRoot() : 0
-            self.lock.withLock { self._outputLevel = level }
+            self.updateLevels(bot: level)
         }
         engine.prepare()
         try engine.start()
@@ -133,6 +151,7 @@ final class CallAudioIO: @unchecked Sendable {
     @MainActor func stop() {
         guard running else { return }
         running = false
+        defer { updateLevels(mic: 0, bot: 0) }
         offlineClock?.invalidate()
         offlineClock = nil
         stopVoice()
@@ -147,7 +166,6 @@ final class CallAudioIO: @unchecked Sendable {
             capturing = false
         }
         engine.stop()
-        lock.withLock { _outputLevel = 0; _micLevel = 0 }
     }
 
     /// Restart after a route or configuration change (AirPods in or out).
@@ -206,7 +224,7 @@ final class CallAudioIO: @unchecked Sendable {
         }
         guard !frames.isEmpty, micOpen else { return }
         let level = CallAudio.rms(frames[frames.count - 1])
-        lock.withLock { _micLevel = level }
+        updateLevels(mic: level)
         let deliver = onFrame
         // FIFO: frames reach the turn detector in the order they were heard
         DispatchQueue.main.async {

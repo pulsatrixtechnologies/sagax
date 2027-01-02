@@ -650,6 +650,9 @@ struct ChatView: View {
     var screenLifecycle: some View {
         AnyView(arrival)
         .onAppear {
+            #if DEBUG
+            call.previewCall(current)
+            #endif
             if case let .bot(bot) = current { session.noteBackAtBot(bot.id) }
             if attachments.isEmpty { attachments = session.pendingAttachmentDraft(threadId: threadId) }
             if draft.isEmpty, !attachments.isEmpty { draft = session.pendingAttachmentDraftText(threadId: threadId) ?? "" }
@@ -1843,7 +1846,7 @@ struct ChatLiveTail: View {
     /// Duet: the pill; the bot itself stands at the top, its line running.
     private var duetWorkingWords: some View {
         let label = step.flatMap { WorkingStepText.label($0.step) }
-        return DuetWorkingPill(words: label.map { Text(verbatim: $0) } ?? Text("Thinking…"), symbol: label == nil ? nil : DuetWorkingPill.symbol(step?.step))
+        return DuetWorkingPill(paused: onCall, words: label.map { Text(verbatim: $0) } ?? Text("Thinking…"), symbol: label == nil ? nil : DuetWorkingPill.symbol(step?.step))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(name) is working")
             .accessibilityValue(label ?? "")
@@ -1854,7 +1857,8 @@ struct ChatLiveTail: View {
         Group {
             if let chat, chat.isBot {
                 HStack(spacing: 10) {
-                    ChatAvatarView(chat: chat, size: 28, state: .thinking, animated: true)
+                    ChatAvatarView(chat: chat, size: 28, state: .thinking, animated: !onCall)
+                        .environment(\.pauseAvatarPictures, onCall)
                     if let step, let label = WorkingStepText.label(step.step) {
                         // the step, and how long it has been quiet
                         TimelineView(.periodic(from: .now, by: 15)) { context in
@@ -1874,7 +1878,7 @@ struct ChatLiveTail: View {
                 .padding(.leading, 4)
                 .accessibilityElement(children: .ignore)
             } else {
-                TypingIndicatorView(tintColor: MausPalette.color(color))
+                TypingIndicatorView(tintColor: MausPalette.color(color), paused: onCall)
             }
         }
         .accessibilityLabel("\(name) is working")

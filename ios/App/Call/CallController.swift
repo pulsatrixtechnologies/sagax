@@ -117,7 +117,14 @@ final class CallController: ObservableObject {
     /// The audio session is up: the devices start as soon as they exist.
     private var devicesWanted = false
     private var readingVoiceSettings = false
-    private var io: CallAudioIO?
+    let meter = CallMeter()
+    private var io: CallAudioIO? {
+        didSet {
+            oldValue?.onSound = nil
+            meter.sound = false
+            io?.onSound = { [weak self] sound in self?.meter.sound = sound }
+        }
+    }
     private var player: CallSpeechPlayer?
     private var realtimePlayConverter: AVAudioConverter?
     private var recognizer: CallRecognizer?
@@ -180,7 +187,38 @@ final class CallController: ObservableObject {
 
     func isOnCall(_ chat: Chat) -> Bool { target?.id == chat.id }
 
-    var levels: (mic: Float, bot: Float) { (io?.micLevel ?? 0, io?.outputLevel ?? 0) }
+    var levels: (mic: Float, bot: Float) {
+        #if DEBUG
+        if let previewLevel { return (0, previewLevel) }
+        #endif
+        return (io?.micLevel ?? 0, io?.outputLevel ?? 0)
+    }
+
+    var audioRunning: Bool {
+        #if DEBUG
+        if previewLevel != nil { return true }
+        #endif
+        return io?.running == true
+    }
+
+    #if DEBUG
+    private var previewLevel: Float?
+
+    /// The store fixture has no audio devices or server. Draw the real
+    /// call surfaces from the same meter edge as the audio taps.
+    func previewCall(_ chat: Chat) {
+        let args = ProcessInfo.processInfo.arguments
+        guard !active, chat.id == "preview-scout", args.contains("-store-preview"),
+              let flag = args.firstIndex(of: "-call-preview"), args.indices.contains(flag + 1) else { return }
+        let speaking = args[flag + 1] == "speaking"
+        let level: Float = speaking ? 0.1 : 0
+        previewLevel = level
+        meter.sound = CallMotion.audible(mic: 0, bot: level)
+        startedAt = Date()
+        state = CallState(phase: speaking ? .speaking : .listening)
+        target = chat
+    }
+    #endif
 
     private var injecting: Bool {
         #if DEBUG
@@ -832,6 +870,9 @@ final class CallController: ObservableObject {
         player = nil
         recognizer = nil
         source = nil
+        #if DEBUG
+        previewLevel = nil
+        #endif
         self.io = nil
         target = nil
         state = CallState(phase: .ended)

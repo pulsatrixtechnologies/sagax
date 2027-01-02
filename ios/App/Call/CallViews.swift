@@ -141,6 +141,7 @@ enum CallBarSubject {
 /// fold the card the way a click outside does on the desktop.
 struct CallBar: View {
     let subject: CallBarSubject
+    let mode: CallMotion
     @ObservedObject var call: CallController
     @Binding var panel: CallBarPanel?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -196,13 +197,12 @@ struct CallBar: View {
             }
         )
         .onPreferenceChange(CallBarWidth.self) { width = $0 }
-        .background(CallTheme.elevated, in: CallBarShape(top: CallBarMetrics.radius * scale, bottom: (expanded ? CallBarMetrics.cardRadius : CallBarMetrics.radius) * scale))
-        .clipShape(CallBarShape(top: CallBarMetrics.radius * scale, bottom: (expanded ? CallBarMetrics.cardRadius : CallBarMetrics.radius) * scale))
-        .overlay(
-            CallBarShape(top: CallBarMetrics.radius * scale, bottom: (expanded ? CallBarMetrics.cardRadius : CallBarMetrics.radius) * scale)
-                .strokeBorderCompat(CallTheme.hairline.opacity(0.5), lineWidth: 0.5)
-        )
-        .shadow(color: .black.opacity(0.28), radius: 14, y: 8)
+        .clipShape(outline)
+        .background {
+            outline.fill(CallTheme.elevated)
+                .shadow(color: .black.opacity(0.28), radius: 14, y: 8)
+        }
+        .overlay(outline.strokeBorderCompat(CallTheme.hairline.opacity(0.5), lineWidth: 0.5))
         .frame(maxWidth: CallBarMetrics.maxWidth)
         .animation(motion, value: expanded)
         .animation(motion, value: cardHeight)
@@ -234,13 +234,18 @@ struct CallBar: View {
         }
     }
 
+    private var outline: CallBarShape {
+        CallBarShape(top: CallBarMetrics.radius * scale,
+                     bottom: (expanded ? CallBarMetrics.cardRadius : CallBarMetrics.radius) * scale)
+    }
+
     // MARK: The row
 
     private var row: some View {
         HStack(spacing: CallBarMetrics.gap * scale) {
             avatar
             if width >= CallBarMetrics.waveformMinWidth {
-                CallWaveform(call: call)
+                CallWaveform(call: call, mode: mode)
                     .frame(height: 32)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 4)
@@ -270,31 +275,32 @@ struct CallBar: View {
         }
     }
 
-    private var avatar: some View {
-        TimelineView(.periodic(from: call.startedAt, by: 1)) { context in
-            let time = formatCallTime(context.date.timeIntervalSince(call.startedAt))
-            switch subject {
-            case let .bot(bot):
-                Button {
-                    if call.state.botAudible { call.interrupt() }
-                } label: {
-                    BotMascotView(bot: bot, size: CallBarMetrics.control * scale, state: call.state.mascot, animated: true)
-                        .frame(width: CallBarMetrics.control * scale, height: CallBarMetrics.control * scale)
-                        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(call.state.botAudible ? Text(String(localized: "Interrupt")) : Text(verbatim: subject.name))
-                // the desktop's tooltip: name · time · state
-                .accessibilityValue(Text(verbatim: "\(time) · \(status)"))
-                .accessibilityIdentifier("call-avatar")
-            case let .room(room, members):
-                // each face stays its own element (the member's name), so
-                // the faces are not one button: a tap interrupts the voice
-                CallRoomFaces(room: room, members: members, call: call, side: CallBarMetrics.control * scale)
-                    .onTapGesture { if call.state.botAudible { call.interrupt() } }
-                    .accessibilityAction(named: Text(String(localized: "Interrupt"))) { if call.state.botAudible { call.interrupt() } }
-                    .accessibilityValue(Text(verbatim: "\(time) · \(status)"))
+    @ViewBuilder private var avatar: some View {
+        let value = Text(call.startedAt, style: .timer) + Text(verbatim: " · \(status)")
+        switch subject {
+        case let .bot(bot):
+            Button {
+                if call.state.botAudible { call.interrupt() }
+            } label: {
+                BotMascotView(bot: bot, size: CallBarMetrics.control * scale, state: call.state.mascot, animated: mode == .live)
+                    // A breathing HD still starts repeatForever on appear.
+                    // Retire that view on silence, keeping photo loads intact.
+                    .id(bot.avatarUrl == nil && bot.resolvedMascotLook.character == .shiba && mode == .live)
+                    .frame(width: CallBarMetrics.control * scale, height: CallBarMetrics.control * scale)
+                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(call.state.botAudible ? Text(String(localized: "Interrupt")) : Text(verbatim: subject.name))
+            // the desktop's tooltip: name · time · state
+            .accessibilityValue(value)
+            .accessibilityIdentifier("call-avatar")
+        case let .room(room, members):
+            // each face stays its own element (the member's name), so
+            // the faces are not one button: a tap interrupts the voice
+            CallRoomFaces(room: room, members: members, call: call, animated: mode == .live, side: CallBarMetrics.control * scale)
+                .onTapGesture { if call.state.botAudible { call.interrupt() } }
+                .accessibilityAction(named: Text(String(localized: "Interrupt"))) { if call.state.botAudible { call.interrupt() } }
+                .accessibilityValue(value)
         }
     }
 
@@ -511,95 +517,135 @@ private extension Shape {
 
 // MARK: - The waveform
 
-/// Both sides of the call as a row of dots: each column grows taller and
-/// brighter with the loudest side at that point (the bot's voice in the
-/// accent, the person's in ink); a quiet line is one dim dot per column.
-struct CallWaveform: View {
-    @ObservedObject var call: CallController
-    @State private var history = WaveHistory()
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
+/// Uploaded animated pictures use UIKit independently of the mascot clock.
+private struct PauseAvatarPictures: EnvironmentKey {
+    static let defaultValue = false
+}
 
-    /// The desktop's dots: 7 between columns, 6 between rows, 4 wide.
+extension EnvironmentValues {
+    var pauseAvatarPictures: Bool {
+        get { self[PauseAvatarPictures.self] }
+        set { self[PauseAvatarPictures.self] = newValue }
+    }
+}
+
+/// The chat observes the call, only the call drawings observe audio edges.
+final class CallMeter: ObservableObject {
+    @Published var sound = false
+}
+
+struct CallDrawing<Content: View>: View {
+    @ObservedObject var call: CallController
+    @ObservedObject var meter: CallMeter
+    let covered: Bool
+    @ViewBuilder let content: (CallMotion) -> Content
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+
+    var body: some View {
+        let mode = CallMotion.mode(call.state, sound: meter.sound,
+                                   visible: appeared && !covered && scenePhase == .active,
+                                   reduceMotion: reduceMotion, running: call.audioRunning)
+        content(mode)
+            .environment(\.pauseAvatarPictures, mode != .live)
+            .onAppear { appeared = true }
+            .onDisappear { appeared = false }
+    }
+}
+
+struct CallWaveform: View {
+    let call: CallController
+    let mode: CallMotion
+    @State private var history = WaveHistory()
+    @State private var hasHistory = false
+
     private static let column: CGFloat = 7
     private static let row: CGFloat = 6
     private static let radius: CGFloat = 2
-    private static let rows = 5
 
     var body: some View {
-        let quiet = call.state.phase == .held || call.state.phase == .connecting
-        let muted = call.state.muted
-        // Any frame rate: the columns advance with the clock (WaveHistory),
-        // not once per drawn frame, so 120 Hz draws smoother, not faster.
-        // Reduce Motion keeps the levels, ten times a second, without the
-        // shimmer; nothing is drawn while the app is in the background.
-        let schedule: AnimationTimelineSchedule = reduceMotion
-            ? .animation(minimumInterval: 0.1, paused: scenePhase != .active)
-            : .animation(minimumInterval: nil, paused: scenePhase != .active)
-        TimelineView(schedule) { timeline in
-            Canvas { context, size in
-                let columns = max(1, Int(size.width / Self.column))
-                let levels = call.levels
-                let time = timeline.date.timeIntervalSinceReferenceDate
-                history.advance(to: time, mic: quiet || muted ? 0 : levels.mic, bot: quiet ? 0 : levels.bot, columns: columns)
-                let middle = size.height / 2
-                let offset = (size.width - CGFloat(columns - 1) * Self.column) / 2
-                for i in 0..<columns {
-                    let theirs = history.bot[i]
-                    let mine = history.mic[i]
-                    let shimmer = quiet || reduceMotion ? 0 : 0.08 * abs(sin(time * 1000 / 600 + Double(i) * 0.45))
-                    let level = Double(max(theirs, mine))
-                    let reach = Int((level * Double(Self.rows - 1) / 2).rounded())
-                    let color = theirs >= mine && level > 0.05 ? CallTheme.accent : CallTheme.ink
-                    for row in -reach...reach {
-                        let alpha = min(1, 0.22 + shimmer + level * 0.75 - Double(abs(row)) * 0.08)
-                        let center = CGPoint(x: offset + CGFloat(i) * Self.column, y: middle + CGFloat(row) * Self.row)
-                        context.fill(Path(ellipseIn: CGRect(x: center.x - Self.radius, y: center.y - Self.radius, width: Self.radius * 2, height: Self.radius * 2)), with: .color(color.opacity(alpha)))
+        GeometryReader { proxy in
+            let columns = max(1, Int(proxy.size.width / Self.column))
+            Group {
+                if mode.drawsWave(hasHistory: hasHistory) {
+                    TimelineView(.animation) { timeline in
+                        let time = timeline.date.timeIntervalSinceReferenceDate
+                        let levels = call.levels
+                        Canvas { context, size in
+                            history.advance(to: time, mic: mode == .live ? levels.mic : 0,
+                                            bot: mode == .live ? levels.bot : 0, columns: columns)
+                            draw(&context, size, columns, time: time)
+                        }
                     }
+                } else {
+                    Canvas { context, size in draw(&context, size, columns, time: nil) }
                 }
+            }
+            .task(id: mode) {
+                if mode == .live {
+                    hasHistory = true
+                    return
+                }
+                if mode == .drain && hasHistory {
+                    // A resumed voice cancels this single sleep. At most
+                    // one screen of zeros is needed to clear both histories.
+                    try? await Task.sleep(nanoseconds: UInt64(Double(columns) * WaveHistory.step * 1e9))
+                    guard !Task.isCancelled else { return }
+                }
+                history.reset()
+                hasHistory = false
             }
         }
         .accessibilityHidden(true)
     }
-}
 
-/// The levels of the last columns, newest on the right.
-final class WaveHistory {
-    private(set) var mic: [Float] = []
-    private(set) var bot: [Float] = []
-
-    /// One column per 1/30 s of clock time, whatever the frame rate.
-    static let step: TimeInterval = 1.0 / 30
-    private var clock: TimeInterval?
-
-    /// Add the columns that `time` has moved past since the last call, all
-    /// at the current levels; none when it has not moved a whole column.
-    func advance(to time: TimeInterval, mic level: Float, bot output: Float, columns: Int) {
-        guard let last = clock else {
-            clock = time
-            push(mic: level, bot: output, columns: columns)
+    /// One path for both colours. A pair of stops per column puts colour
+    /// transitions entirely in the gaps, keeping each dot uniformly tinted.
+    private func draw(_ context: inout GraphicsContext, _ size: CGSize, _ columns: Int, time: Double?) {
+        let middle = size.height / 2
+        let offset = (size.width - CGFloat(columns - 1) * Self.column) / 2
+        var dots = Path()
+        var bands = [[Gradient.Stop]](repeating: [], count: 3)
+        for i in 0..<columns {
+            let x = offset + CGFloat(i) * Self.column
+            var reach = 0
+            if let time {
+                let theirs = history.bot[i], mine = history.mic[i]
+                let level = Double(max(theirs, mine))
+                reach = Int((level * 2).rounded())
+                let shimmer = 0.08 * abs(sin(time * 1000 / 600 + Double(i) * 0.45))
+                let ink = theirs >= mine && level > 0.05 ? CallTheme.accent : CallTheme.ink
+                for band in 0...reach {
+                    let alpha = min(1, 0.22 + shimmer + level * 0.75 - Double(band) * 0.08)
+                    let color = ink.opacity(alpha)
+                    bands[band].append(.init(color: color, location: (CGFloat(i) + 0.15) / CGFloat(columns)))
+                    bands[band].append(.init(color: color, location: (CGFloat(i) + 0.85) / CGFloat(columns)))
+                }
+            }
+            for row in -reach...reach {
+                let y = middle + CGFloat(row) * Self.row
+                dots.addEllipse(in: CGRect(x: x - Self.radius, y: y - Self.radius,
+                                           width: Self.radius * 2, height: Self.radius * 2))
+            }
+        }
+        guard time != nil else {
+            context.fill(dots, with: .color(CallTheme.ink.opacity(0.22)))
             return
         }
-        let steps = Int((time - last) / Self.step)
-        if steps <= 0 {
-            // a new width still resets the columns at once
-            if mic.count != columns { push(mic: level, bot: output, columns: columns) }
-            return
+        // Clip once to all dots. Each opacity band paints both mirrored
+        // rows together, at most three fills regardless of the bar width.
+        context.clip(to: dots)
+        let start = offset - Self.column / 2
+        for (band, stops) in bands.enumerated() where !stops.isEmpty {
+            var strips = Path()
+            for row in band == 0 ? [0] : [-band, band] {
+                let y = middle + (CGFloat(row) - 0.5) * Self.row
+                strips.addRect(CGRect(x: 0, y: y, width: size.width, height: Self.row))
+            }
+            context.fill(strips, with: .linearGradient(Gradient(stops: stops),
+                startPoint: CGPoint(x: start, y: 0), endPoint: CGPoint(x: start + CGFloat(columns) * Self.column, y: 0)))
         }
-        // after a pause, at most one screen of new columns
-        for _ in 0..<min(steps, columns) { push(mic: level, bot: output, columns: columns) }
-        clock = last + Double(steps) * Self.step
-    }
-
-    func push(mic level: Float, bot output: Float, columns: Int) {
-        if mic.count != columns {
-            mic = Array(repeating: 0, count: columns)
-            bot = Array(repeating: 0, count: columns)
-        }
-        mic.removeFirst()
-        bot.removeFirst()
-        mic.append(min(1, level * 9))
-        bot.append(min(1, output * 9))
     }
 }
 
@@ -973,11 +1019,9 @@ struct CallTranscriptPanel: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(verbatim: name).lineLimit(1)
                 Spacer()
-                TimelineView(.periodic(from: call.startedAt, by: 1)) { context in
-                    Text(verbatim: "\(formatCallTime(context.date.timeIntervalSince(call.startedAt))) · \(status)")
-                        .monospacedDigit()
-                        .accessibilityIdentifier("call-timer")
-                }
+                (Text(call.startedAt, style: .timer) + Text(verbatim: " · \(status)"))
+                    .monospacedDigit()
+                    .accessibilityIdentifier("call-timer")
             }
             .font(.system(size: 11.5 * scale))
             .foregroundStyle(CallTheme.inkTertiary)
@@ -1076,6 +1120,7 @@ struct CallRoomFaces: View {
     let room: Room
     let members: [Bot]
     @ObservedObject var call: CallController
+    let animated: Bool
     let side: CGFloat
 
     static let shown = 3
@@ -1102,7 +1147,8 @@ struct CallRoomFaces: View {
         ZStack(alignment: .leading) {
             ForEach(Array(faces.enumerated()), id: \.element.id) { index, member in
                 let focused = member.id == focusId
-                BotMascotView(bot: member, size: side, state: state(of: member), animated: true)
+                BotMascotView(bot: member, size: side, state: state(of: member), animated: animated)
+                    .id(member.avatarUrl == nil && member.resolvedMascotLook.character == .shiba && animated)
                     .frame(width: side, height: side)
                     .background(CallTheme.elevated, in: Circle())
                     .overlay(Circle().stroke(focused ? CallTheme.accent : CallTheme.elevated, lineWidth: focused ? 2 : 1.5))
@@ -1127,7 +1173,7 @@ struct CallRoomFaces: View {
             }
         }
         .frame(width: width, height: side, alignment: .leading)
-        .animation(.easeOut(duration: 0.2), value: focusId)
+        .animation(animated ? .easeOut(duration: 0.2) : nil, value: focusId)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("call-room-faces")

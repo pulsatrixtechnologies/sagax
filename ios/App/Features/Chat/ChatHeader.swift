@@ -49,7 +49,8 @@ extension ChatView {
                 }
                 if sidebarPrefs.uiLayout.grokShows("chatMenu") { chatMoreButton }
             }
-            ChatNameCapsule(chat: current, state: mascotState) { openProfile() }
+            ChatNameCapsule(chat: current, state: mascotState, animated: !callPillShown) { openProfile() }
+                .environment(\.pauseAvatarPictures, callPillShown)
                 // narrower beside the dev pods or threads button, so they never meet
                 .frame(maxWidth: devPodsAvailable || headerThreadCount != nil ? 170 : 230)
                 // a menu of one action is none: a plain tap already does it
@@ -356,6 +357,15 @@ extension ChatView {
         Task { await call.start(chat, session: session) }
     }
 
+    /// A page can hide the conversation without removing it from SwiftUI.
+    var callCovered: Bool {
+        openPage != nil || showingPanel || showingComputer || showingCamera || filePreview != nil
+            || showingEngineSettings || showingPhotoPicker || showingFileImporter || showingScanner
+            || showingRoomInfo || showingTasks || showingModelMenu || duetHome?.covered() == true
+            || recordSheet != nil || shareFile != nil || sharingTemplate != nil || besideThread != nil
+            || (desktopChat == nil && (showingPlus || showingDevPods))
+    }
+
     var callPillShown: Bool {
         call.isOnCall(current)
     }
@@ -374,11 +384,13 @@ extension ChatView {
     @ViewBuilder
     var callBar: some View {
         if callPillShown {
-            CallBar(subject: callSubject, call: call, panel: $callPanel)
-                .padding(.horizontal, CallBarMetrics.gutter)
-                .padding(.top, barHeight + confidentialBandInset + (pinnedPreview == nil ? 0 : Self.pinnedBannerHeight) + CallBarMetrics.top)
-                .frame(maxWidth: .infinity)
-                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+            CallDrawing(call: call, meter: call.meter, covered: callCovered) { mode in
+                CallBar(subject: callSubject, mode: mode, call: call, panel: $callPanel)
+            }
+            .padding(.horizontal, CallBarMetrics.gutter)
+            .padding(.top, barHeight + confidentialBandInset + (pinnedPreview == nil ? 0 : Self.pinnedBannerHeight) + CallBarMetrics.top)
+            .frame(maxWidth: .infinity)
+            .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
         }
     }
 

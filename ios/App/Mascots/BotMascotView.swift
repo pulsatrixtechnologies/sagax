@@ -125,6 +125,7 @@ struct BotMascotView: View {
 /// scaled by the zoom about that same point (`AvatarFraming.imageRect`),
 /// masked to a circle, 22 % corners or a square.
 struct FramedPicture: View {
+    @Environment(\.pauseAvatarPictures) private var paused
     @Environment(\.themePalette) var themePalette
     let image: UIImage
     let size: CGFloat
@@ -139,8 +140,8 @@ struct FramedPicture: View {
             Theme.parity(Color(uiColor: .secondarySystemBackground), Theme.card)
             Group {
                 // SwiftUI's `Image` draws only a still; an animated attachment plays in UIKit
-                if image.images == nil {
-                    Image(uiImage: image).resizable()
+                if image.images == nil || paused {
+                    Image(uiImage: image.images?.first ?? image).resizable()
                 } else {
                     AnimatedAttachmentView(image: image)
                 }

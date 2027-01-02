@@ -11,14 +11,17 @@ public struct TypingIndicatorView: View {
     public let tintColor: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(tintColor: Color = .purple) {
+    private let paused: Bool
+
+    public init(tintColor: Color = .purple, paused: Bool = false) {
         self.tintColor = tintColor
+        self.paused = paused
     }
 
     public var body: some View {
         HStack(spacing: 5) {
             ForEach(0..<3) { index in
-                TypingDot(color: tintColor.opacity(0.85), delay: Double(index) * 0.16, animated: !reduceMotion)
+                TypingDot(color: tintColor.opacity(0.85), delay: Double(index) * 0.16, animated: !paused && !reduceMotion)
             }
         }
         .padding(.horizontal, 12)

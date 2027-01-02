@@ -21,6 +21,7 @@ export function HelpTip({ label, children }: { label: string; children: ReactNod
         // Open, it takes Escape for itself: the page of Settings, then Settings, would close first.
         if (!open || !popoverClosesOnKey(event.nativeEvent)) return;
         event.preventDefault();
+        anchor.current?.focus({ preventScroll: true });
         if (disclosure.current) disclosure.current.open = false;
       }}>
       <summary
@@ -35,6 +36,8 @@ export function HelpTip({ label, children }: { label: string; children: ReactNod
       {open ? (
         <AnchoredPopover
           id={id}
+          tabIndex={-1}
+          data-keeps-escape=""
           popoverRef={panel}
           anchorRef={anchor}
           bounds={(trigger) => trigger.closest("[data-settings-pane]")?.getBoundingClientRect() ?? enclosingWindowBounds(trigger)}

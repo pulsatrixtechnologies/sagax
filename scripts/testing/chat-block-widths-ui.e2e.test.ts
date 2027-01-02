@@ -38,7 +38,9 @@ const words = "The queue moved since this morning and the first answer time hold
 const table = "| Team | Open | Closed |\n| --- | --- | --- |\n| North | 12 | 30 |\n| South | 8 | 21 |\n| East | 5 | 17 |";
 const chart = "```chart\n" + JSON.stringify({
   type: "bar", title: "Tickets per team", xLabel: "Team", yLabel: "Tickets", labels: ["North", "South", "East", "West", "Night shift"],
-  series: [{ name: "Closed", values: [30, 21, 17, 26, 9] }, { name: "Open", values: [12, 8, 5, 11, 3] }],
+  // three names: the legend's row is held from the second one, well before the chart ends, so a slow
+  // frame that brings the last name together with the end of the chart adds no row at drawing
+  series: [{ name: "Closed", values: [30, 21, 17, 26, 9] }, { name: "Open", values: [12, 8, 5, 11, 3] }, { name: "New", values: [4, 6, 2, 7, 1] }],
 }, null, 1) + "\n```";
 const prose = words.repeat(3);
 const longNames = "```chart\n" + JSON.stringify({
@@ -60,7 +62,7 @@ const REPLIES = {
 };
 type Reply = keyof typeof REPLIES;
 
-interface Box { kind: string; drawn: boolean; top: number; width: number; height: number; notes: number }
+interface Box { kind: string; drawn: boolean; top: number; width: number; height: number }
 interface Frame { live: boolean; width: number; height: number; blocks: Box[] }
 
 suite("the widths of a reply's blocks", () => {
@@ -134,7 +136,7 @@ suite("the widths of a reply's blocks", () => {
               // the table's own surface: the block around it is as wide as the bubble
               const surface = block.querySelector(":scope > .rich-table");
               const box = (surface ?? block).getBoundingClientRect();
-              return { kind: surface ? "table" : block.matches(".chat-chart") ? (block.matches(".chat-md > *") ? "chart" : "chart-inside") : block.matches("blockquote") ? "quote" : "text", drawn: Boolean(block.querySelector("svg[role=img]")), notes: block.querySelectorAll("ul li").length, top: box.top - around.top, width: box.width, height: box.height };
+              return { kind: surface ? "table" : block.matches(".chat-chart") ? (block.matches(".chat-md > *") ? "chart" : "chart-inside") : block.matches("blockquote") ? "quote" : "text", drawn: Boolean(block.querySelector("svg[role=img]")), top: box.top - around.top, width: box.width, height: box.height };
             }),
           });
         }
@@ -173,13 +175,9 @@ suite("the widths of a reply's blocks", () => {
         return now ? [now.top - block.top, now.width - block.width, now.height - block.height] : [Infinity];
       })]).map(Math.abs)]);
     // a chart's height from the last frame it was still being written: its legend's
-    // room grows with the names as they come, like any text, and not when it is drawn.
-    // That last written frame counts only when it already held every name of the legend:
-    // on a slow machine the last name and the end of the chart can land in one frame,
-    // and the row that name adds is then growth by new text, not a jump at drawing.
+    // room grows with the names as they come, like any text, and not when it is drawn
     const drawnAt = rich.findIndex((frame) => frame.blocks.some((block) => block.drawn));
-    const names = drawnAt < 0 ? 0 : Math.max(...rich[drawnAt].blocks.filter((block) => block.kind.startsWith("chart")).map((block) => block.notes));
-    const charts = drawnAt < 0 ? [] : rich.slice(Math.max(0, drawnAt - 1)).flatMap((frame) => frame.blocks.filter((block) => block.kind.startsWith("chart") && (block.drawn || block.notes === names)).map((block) => block.height));
+    const charts = drawnAt < 0 ? [] : rich.slice(Math.max(0, drawnAt - 1)).flatMap((frame) => frame.blocks.filter((block) => block.kind.startsWith("chart")).map((block) => block.height));
     return { frames: frames.length, widths, settle, chartHeight: charts.length ? spread(charts) : 0,
       last: last.blocks.map((block) => `${block.kind} ${block.width.toFixed(1)}x${block.height.toFixed(1)}`), bubble: last.width };
   };

@@ -3884,6 +3884,11 @@ body {
   outline-offset: -2px;
   border-radius: 8px;
 }
+/* Restoring the clicked search trigger on Escape can draw Chromium's
+   own outline even while the pointer mark suppresses the keyboard ring. */
+[data-sidebar-search][data-pointer-focus] {
+  outline: none;
+}
 /* after a click, no ring at all: the browser's own thin one was cut too */
 [data-inbox-page-list] ol [data-inbox-page-row][data-pointer-focus] {
   outline: none;

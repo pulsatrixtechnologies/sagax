@@ -56,7 +56,7 @@ it.skipIf(!existsSync(resolve(dist, "index.html")))("keeps the mounted conversat
   } finally { await server.close(); }
 }, 180_000);
 
-it.skipIf(!existsSync(resolve(dist, "index.html")))("leaves the Claude bot name usable beside My pins at large text sizes", async () => {
+it.skipIf(!existsSync(resolve(dist, "index.html")))("restores search focus and leaves the Claude bot name usable beside My pins", async () => {
   const server = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, [], undefined, dist);
   try {
     const origin = server.info.url;
@@ -67,7 +67,24 @@ it.skipIf(!existsSync(resolve(dist, "index.html")))("leaves the Claude bot name 
       const terms = await api("GET", "/api/me/terms");
       if (terms.current) await api("POST", "/api/me/terms", { version: terms.current });
       await api("PUT", "/api/config", { language: "fr", ...completionPatch() });
-      await api("POST", "/api/bots", { name: "Atlas" });
+      const { bot } = await api("POST", "/api/bots", { name: "Nimbus" });
+      await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { pinned: true });
+      await page.goto(origin);
+      for (const layout of ["grok", "sagax"]) {
+        await page.evaluate(value => localStorage.setItem("sagax.interfaceLayout.v1", value), layout);
+        await page.reload();
+        // The sidebar mounts before the conversation and the palette listener.
+        await page.locator(`html[data-interface-layout="${layout}"] [data-tour="composer"] textarea:focus`).waitFor();
+        const search = page.locator("[data-sidebar-search]:visible").first();
+        await search.click();
+        await page.locator("[data-command-palette]").waitFor();
+        await page.keyboard.press("Escape");
+        await expect.poll(() => search.evaluate(el => el === document.activeElement)).toBe(true);
+        expect.soft(await search.evaluate(el => getComputedStyle(el).outlineStyle), layout).toBe("none");
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Shift+Tab");
+        expect.soft(await search.evaluate(el => getComputedStyle(el).outlineWidth), layout).toBe("2px");
+      }
       await page.addInitScript(() => {
         localStorage.setItem("sagax.interfaceMode.v1", "advanced");
         localStorage.setItem("sagax.interfaceLayout.v1", "claude");
@@ -78,12 +95,14 @@ it.skipIf(!existsSync(resolve(dist, "index.html")))("leaves the Claude bot name 
         await page.reload();
         const name = page.locator("button[data-crumb-name]");
         await name.waitFor({ state: "attached" });
-        expect(await name.textContent()).toBe("Atlas");
+        expect(await name.textContent()).toBe("Nimbus");
         expect(await page.locator("[data-pin-toggle]").first().innerText()).toContain("Mes épingles");
         await page.evaluate(() => document.fonts.ready);
         for (const width of [704, 768, 820, 390, 1024]) {
           await page.setViewportSize({ width, height: 844 });
           await page.waitForTimeout(150);
+          const pins = page.locator("[data-pin-toggle]").first();
+          expect.soft(await pins.getAttribute("title")).toBe("Mes épingles");
           expect.soft(await name.evaluate(el => el.clientWidth >= el.scrollWidth), size + " " + width).toBe(true);
         }
       }

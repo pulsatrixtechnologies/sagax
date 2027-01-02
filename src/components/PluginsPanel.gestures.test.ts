@@ -43,6 +43,7 @@ const API: Record<string, unknown> = {
     { name: "triage", description: "", source: "example-ops", enabled: true },
   ] },
   "/api/plugins/search": { featured: [
+    { id: "stripe", name: "Stripe", description: "Look up customers, payments and subscriptions, and use the Stripe docs.", url: "https://mcp.stripe.com", domain: "mcp.stripe.com", auth: "oauth", category: "finance" },
     { id: "notion", name: "Notion", description: "Pages", url: "https://mcp.notion.com/mcp", domain: "mcp.notion.com", site: "notion.so", auth: "oauth", category: "productivity" },
   ], results: [], nextCursor: null, registryAvailable: true },
   "/api/bots/bot-a/plugins": {
@@ -414,6 +415,13 @@ describe("Plugins, driven like the owner does", () => {
     // See the detail opens the plugin's page
     await click(document.querySelector('[data-entry-action="detail"]'));
     expect($("[data-plugins-subpage]")).not.toBeNull();
+  });
+
+  it("shows the reviewed catalog description in French in search results", async () => {
+    setLocale("fr");
+    await open(true);
+    await type("Stripe");
+    expect($("[data-plugins-results]")?.textContent).toContain("tes abonnements et la documentation de Stripe");
   });
 
   // [M-20261211-003, D-20261206-088] was "[M-20261207-078]: one list, catalog from + Add...": the window

@@ -4,13 +4,15 @@
 // what it drew before.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { avatarFrame } from "open-bot-avatar";
+import { avatarFrame, type FrameShape } from "open-bot-avatar";
+import type { CanvasMaterial } from "open-bot-avatar/dom";
 import { beforeAll, describe, expect, it } from "vitest";
 import { MASCOT_SHAPES } from "../../shared/mascot-look";
-import { AGENT_STATES, MAUS_COLORS } from "@/lib/mascot";
+import { AGENT_STATES, agentStateForBot, MAUS_COLORS } from "@/lib/mascot";
 import { BotAvatar, type BotAvatarProps } from "./Avatar";
-import { enginePose, moodFrame, mountPose, runtimeStill, shapeDefinition, shapesMarkup, stateStill, stillUrl } from "./shape-avatar";
+import { engineFrame, enginePose, moodFrame, mountPose, runtimeStill, shapeDefinition, shapesMarkup, stateStill, stillUrl } from "./shape-avatar";
 import { shapeSkinPaint } from "./shape-look";
+import { canvasOptions } from "./shape-material";
 import { bakedStill, loadAllBakedStills } from "./shape-stills";
 import { ShapeMascot, skinFace } from "./ShapeMascot";
 
@@ -104,6 +106,42 @@ describe("the mascot takes the engine's state from the bot's activity", () => {
     const engine = avatarFrame(def, { state: "waiting", mood: "neutral", reducedMotion: true });
     expect(still.shapes.length).toBe(engine.shapes.length);
     expect(still.root).toEqual(engine.root);
+  });
+
+  // [M-20261230-097] the engine draws a waiting bot with its eyes flattened to slits for as long as the card is open: it
+  // read as asleep, and neither opening its conversation nor writing to it changed that (#11390)
+  describe("a bot that waits for the person looks awake (#11390)", () => {
+    const eyesOf = (shapes: readonly FrameShape[]) => shapes.flatMap((part) => (part.kind === "eye" ? [part.mark] : []));
+    /** Both eyes as the resting bot's open pills. */
+    const expectOpen = (shapes: readonly FrameShape[]) => {
+      const rest = eyesOf(engineFrame(shapeDefinition("hexagon"), "idle", { reducedMotion: true }).shapes);
+      const eyes = eyesOf(shapes);
+      expect(eyes.map((eye) => eye.shape)).toEqual(["pill", "pill"]);
+      eyes.forEach((eye, i) => expect(eye.shape === "pill" && eye.height).toBeCloseTo((rest[i] as { height: number }).height, 3));
+    };
+    const def = shapeDefinition("hexagon");
+    const asked = { id: "q", role: "bot", kind: "options" };
+    const wrote = { id: "u", role: "user", kind: "text", text: "Are you there?" };
+
+    it.each([
+      ["before its conversation is opened", { unread: true, messages: [asked] }],
+      ["once its conversation is opened", { unread: false, messages: [asked] }],
+      ["after the person writes to it", { unread: false, messages: [asked, wrote] }],
+    ])("%s", (_when, extra) => {
+      const state = agentStateForBot({ activity: "waiting-on-you", busy: true, ...extra });
+      expect(state).toBe("waiting");
+      const pose = enginePose("idle", state);
+      expectOpen(stateStill(def, pose.state, pose.mood).shapes);
+    });
+
+    it("and it keeps the lean that says it waits", () => {
+      expect(stateStill(def, "waiting", "neutral").root).not.toEqual(stateStill(def, "idle", "neutral").root);
+    });
+
+    it("in a material the engine paints too", () => {
+      const { state } = canvasOptions({ definition: def, material: {} as CanvasMaterial, color: "#ffffff", ink: INK, depth: undefined, pose: enginePose("idle", "waiting"), followPointer: true, live: true, reduced: false });
+      expectOpen(avatarFrame(def, { state, reducedMotion: true }).shapes);
+    });
   });
 
   it("maps the app's mood, the bot's state and the person's mood onto one engine pose", () => {

@@ -13,7 +13,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { agentStateForBot, type AgentState, type MascotLiveBot, type MausColor, type MausMotion, type MausState } from "@/lib/mascot";
+import { agentStateForBot, ASLEEP_STATES, waitsForPerson, type AgentState, type MascotLiveBot, type MausColor, type MausMotion, type MausState } from "@/lib/mascot";
 import { t } from "@/lib/i18n";
 import { OWL_BEAT_MS, owlBeatForMotion, owlStateForMaus } from "@/lib/owl/owl-state";
 import { OwlAvatar, type OwlAvatarHandle } from "./OwlAvatar";
@@ -245,7 +245,7 @@ export function shapeMoodFor(state: MausState | undefined): ShapeMood {
   if (["writing", "sending", "receiving", "dictating"].includes(state)) return "streaming";
   if (["working", "progress", "orbit", "radar", "uploading", "humming"].includes(state)) return "working";
   if (["happy", "celebrate", "proud", "laughing", "excited", "playful", "notifying"].includes(state)) return "happy";
-  if (["sleeping", "drowsy", "powering-down"].includes(state)) return "sleeping";
+  if (ASLEEP_STATES.has(state)) return "sleeping";
   return "idle";
 }
 
@@ -528,14 +528,17 @@ function BotAvatarImage({
   const sidebarGaze = Boolean(sidebarAlive && !mascotProps.animated);
   // the size the drawing is laid out at: its box, or the one size rule's size for it
   const drawn = drawSize ?? size;
+  const doing = agentState ?? agentStateForBot(bot);
+  // a bot that waits for the person is never drawn asleep, a chosen sleeping face included (#11390)
+  const state = (doing === "waiting" || waitsForPerson(bot)) && mascotProps.state && ASLEEP_STATES.has(mascotProps.state) ? "idle" : mascotProps.state;
   if (outcome !== "flatImage" && look.character !== "owl") {
     return (
       <CharacterAvatar
         look={look}
         color={bodyColor}
         size={size}
-        state={mascotProps.state}
-        agentState={agentState ?? agentStateForBot(bot)}
+        state={state}
+        agentState={doing}
         animated={mascotProps.animated}
         label={label ?? bot.name}
         move={characterMove}
@@ -551,6 +554,7 @@ function BotAvatarImage({
         skin={bot.mascotSkin}
         move={characterMove}
         {...mascotProps}
+        {...(state ? { state } : {})}
         sidebarGaze={sidebarGaze}
         showMouth={false}
         color={bodyColor}

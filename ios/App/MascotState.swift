@@ -21,7 +21,10 @@ extension MausState {
     }
 
     static func forBot(_ bot: Bot, last: Message?, showStepFailure: Bool = true) -> MausState {
-        if let pinned = normalize(bot.mascotExpression), showStepFailure || pinned != .alerting { return pinned }
+        // a bot that waits for the person is never drawn asleep, a chosen sleeping face included (#11390)
+        let waiting = bot.waitsForPerson(last: last)
+        if let pinned = normalize(bot.mascotExpression), showStepFailure || pinned != .alerting,
+           !(waiting && pinned.isAsleep) { return pinned }
 
         // a teammate's work that did not complete alerts only until it is read (lastVisibleStepFailed)
         if showStepFailure, last?.kind == .activity, last?.tool?.ok == false, last?.tool?.outcome == nil || bot.unread { return .alerting }
@@ -38,7 +41,7 @@ extension MausState {
         if matches(["code", "coding", "developer", "development", "engineer", "engineering", "build", "debug", "program", "software"]) { return .working }
         if matches(["research", "researcher", "search", "investigate", "strategy", "strategist", "study", "learn", "knowledge"]) { return .searching }
         if matches(["marketing", "growth", "launch", "campaign", "social", "sales", "outreach", "brand"]) { return .excited }
-        if matches(["overnight", "night", "background", "async", "queue", "batch", "long-running"]) { return .drowsy }
+        if matches(["overnight", "night", "background", "async", "queue", "batch", "long-running"]) { return waiting ? .idle : .drowsy }
         if matches(["monitor", "monitoring", "incident", "alert", "watch", "status", "uptime"]) { return .radar }
         if matches(["review", "reviewer", "audit", "critic", "critique", "quality", "qa", "test", "legal"]) { return .suspicious }
         if matches(["security", "secure", "compliance", "risk", "privacy", "finance", "financial"]) { return .scared }
@@ -46,6 +49,9 @@ extension MausState {
         if matches(["support", "help", "success", "onboarding", "coach", "teacher", "guide", "welcome"]) { return .happy }
         return .idle
     }
+
+    /// The states drawn asleep (the desktop's `ASLEEP_STATES`).
+    var isAsleep: Bool { self == .sleeping || self == .drowsy || self == .poweringDown }
 
     /// The face for a chat as a whole: a bot's own, a room's is "happy" —
     /// which is what the desktop draws for room avatars.

@@ -4,6 +4,7 @@
 // an accessibility tree is scripts/testing/tip-layer-ui.e2e.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { holdTitle } from "./tip-title";
 import { installTipLayer, TIP_DELAY_MS, TIP_WARM_MS } from "./tip-layer";
 
 let uninstall = () => {};
@@ -203,5 +204,33 @@ it("suppresses both visual tooltips but preserves the name while hidden", async 
     expect($("one").getAttribute("aria-label")).toBe("Attach a file");
   } finally {
     localStorage.removeItem("sagax.tooltips.v1");
+  }
+});
+
+it("stops checking the contents of a long message once its title cannot match", () => {
+  const bubble = document.createElement("div");
+  bubble.title = "10:30";
+  bubble.innerHTML = "<section><p>Report</p><table><tbody><tr><td>14</td></tr></tbody></table></section>";
+  const check = vi.fn(() => true);
+  Object.defineProperty(bubble.querySelector("table")!, "checkVisibility", { value: check });
+  document.body.append(bubble);
+  try {
+    expect(holdTitle(bubble).standIn).toBe("aria-description");
+    expect(bubble.getAttribute("aria-description")).toBe("10:30");
+    expect(check).not.toHaveBeenCalled();
+  } finally {
+    bubble.remove();
+  }
+});
+
+it("still recognizes a title assembled from visible words and alternative text", () => {
+  const row = document.createElement("div");
+  row.title = "Report 14";
+  row.innerHTML = '<span>Report</span><span aria-hidden="true">extra</span><img alt="14">';
+  document.body.append(row);
+  try {
+    expect(holdTitle(row).standIn).toBeNull();
+  } finally {
+    row.remove();
   }
 });

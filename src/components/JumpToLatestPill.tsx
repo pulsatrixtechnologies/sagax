@@ -74,6 +74,17 @@ function Pill({ onClick, bottom, scrollRef, room = false, motion }: JumpToLatest
 
   useLayoutEffect(() => {
     let frame = 0;
+    // Scroll changes the rectangles, not which controls the pill avoids.
+    // Only reuse a scan while the observer covers the same transcript.
+    const observed = scrollRef.current;
+    let obstacleNodes: NodeListOf<HTMLElement> | undefined;
+    const mutations = typeof MutationObserver === "function" && observed ? new MutationObserver((records) => {
+      if (records.some((record) => record.type === "childList" ||
+        (record.type === "attributes" && record.attributeName !== "style"))) {
+        obstacleNodes = undefined;
+      }
+      schedule();
+    }) : null;
     const measure = () => {
       frame = 0;
       const pill = ref.current;
@@ -88,7 +99,9 @@ function Pill({ onClick, bottom, scrollRef, room = false, motion }: JumpToLatest
         setPlace((current) => current.mode === "hidden" ? current : { mode: "hidden" });
         return;
       }
-      const chips = scroller.querySelectorAll<HTMLElement>(AVOID);
+      const chips = mutations && scroller === observed
+        ? obstacleNodes ??= scroller.querySelectorAll<HTMLElement>(AVOID)
+        : scroller.querySelectorAll<HTMLElement>(AVOID);
       if (!chips.length) {
         setPlace((current) => current.mode === "center" ? current : { mode: "center" });
         return;
@@ -119,21 +132,25 @@ function Pill({ onClick, bottom, scrollRef, room = false, motion }: JumpToLatest
       if (!frame) frame = window.requestAnimationFrame(measure);
     };
     measure();
-    const scroller = scrollRef.current;
-    scroller?.addEventListener("scroll", schedule, { passive: true });
+    observed?.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     // the first measure read the pill a few pixels under its place
     const pill = ref.current;
     pill?.addEventListener("transitionend", schedule);
-    const mutations = typeof MutationObserver === "function" && scroller ? new MutationObserver(schedule) : null;
     // the pane, not the transcript alone: the dock's floating cards are
     // beside it, and grow by an inline style
-    if (mutations && scroller) {
-      mutations.observe(ref.current?.offsetParent ?? scroller, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["style"] });
+    if (mutations && observed) {
+      const root = ref.current?.offsetParent ?? observed;
+      const options = {
+        childList: true, characterData: true, subtree: true, attributes: true,
+        attributeFilter: ["style", "data-jump-pill-avoid", "data-inline-approval", "data-ask-card", "data-proposal-card"],
+      };
+      mutations.observe(root, options);
+      if (!root.contains(observed)) mutations.observe(observed, options);
     }
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
-      scroller?.removeEventListener("scroll", schedule);
+      observed?.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
       pill?.removeEventListener("transitionend", schedule);
       mutations?.disconnect();

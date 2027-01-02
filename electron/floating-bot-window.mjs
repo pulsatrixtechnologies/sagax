@@ -39,6 +39,8 @@ export const FLOATING_QUERY = "omb-floating-bot=1";
  * Kept equal by the window-frame test.
  */
 export const FLOAT_HOME = Object.freeze({ width: 376, height: 796 });
+/** The same without the prompt field's room under the feet: where the window fits what is drawn (Linux), and how tall every window was when the oldest spots were saved. */
+export const FLOAT_HOME_FITTED = Object.freeze({ width: 376, height: 716 });
 /**
  * The character's own box in the FLOAT_HOME window (window coordinates): what
  * must stay on screen. The rest of the window is transparent room (for the
@@ -96,8 +98,8 @@ export function floatingDefaultBounds(primaryWorkArea, index = 0, size = FLOAT_H
   const row = Math.floor(index / perRow) % 4;
   return {
     x: primaryWorkArea.x + primaryWorkArea.width - size.width - 24 - column * step,
-    // no margin here: the window's own room under the feet (the prompt field at its tallest) is one
-    y: primaryWorkArea.y + primaryWorkArea.height - size.height - row * (size.height + 8),
+    // the window's own room under the feet (the prompt field at its tallest) is the margin, where it has one
+    y: primaryWorkArea.y + primaryWorkArea.height - size.height - (size === FLOAT_HOME_FITTED ? 24 : 0) - row * (size.height + 8),
     width: size.width,
     height: size.height,
   };
@@ -719,6 +721,7 @@ export function createFloatingBotWindows(deps) {
   // Linux cannot forward pointer moves through an ignoring window, so there
   // the small window simply stays clickable rather than becoming unreachable.
   const clickThrough = (deps.platform ?? process.platform) !== "linux";
+  const home = clickThrough ? FLOAT_HOME : FLOAT_HOME_FITTED;
   const seams = (deps.platform ?? process.platform) === "darwin";
   const log = deps.log ?? (() => {});
   /** botId -> { win, snapshot, onTop, autopilot } */
@@ -816,7 +819,7 @@ export function createFloatingBotWindows(deps) {
   const bodyOf = (entry) => {
     if (entry.body) return entry.body;
     const { width, height } = entry.win.getBounds();
-    return width === FLOAT_HOME.width && height === FLOAT_HOME.height ? FLOAT_BODY : null;
+    return width === home.width && height === home.height ? FLOAT_BODY : null;
   };
   /** A window spot, moved so the character and its pill are fully on a screen (the whole window when its box is not known yet). */
   const clampFor = (entry, bounds) => {
@@ -907,9 +910,9 @@ export function createFloatingBotWindows(deps) {
     // (a setup with none of its displays starts from the default spot)
     const bounds = saved
       ? saved.v === 2
-        ? { x: saved.x - FLOAT_BODY.x - FLOAT_BODY.width, y: saved.y - FLOAT_BODY.y - FLOAT_BODY.height, ...FLOAT_HOME }
-        : { x: saved.x - FLOAT_HOME.width, y: saved.y - FLOAT_HOME.height, ...FLOAT_HOME }
-      : floatingDefaultBounds(screen.getPrimaryDisplay().workArea, floats.size);
+        ? { x: saved.x - FLOAT_BODY.x - FLOAT_BODY.width, y: saved.y - FLOAT_BODY.y - FLOAT_BODY.height, ...home }
+        : { x: saved.x - FLOAT_HOME_FITTED.width, y: saved.y - FLOAT_HOME_FITTED.height, ...home }
+      : floatingDefaultBounds(screen.getPrimaryDisplay().workArea, floats.size, home);
     return clampBodyToDisplays(bounds, FLOAT_BODY, workAreas());
   };
 

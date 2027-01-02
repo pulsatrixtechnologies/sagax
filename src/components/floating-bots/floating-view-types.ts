@@ -46,6 +46,8 @@ export interface FloatingBotViewProps {
   layout?: MascotLayout | null;
   /** The prompt field took or gave back a line, px past its first: it is kept on screen with the character. */
   onFieldGrow?: (growth: number) => void;
+  /** The most lines the prompt field takes before it scrolls (ReplyBubble.tsx FIELD_LINES when not said). */
+  fieldLines?: number;
   /** Where the activity card opens; placement.ts CARD_PLACE when absent (a test shows the other). */
   cardPlace?: CardPlace;
 }

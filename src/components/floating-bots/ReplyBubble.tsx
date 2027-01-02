@@ -131,12 +131,14 @@ export interface ReplyPillProps extends Pick<ReplyBubbleProps, "onEvent" | "hove
   end?: ReactNode;
   /** What is typed and not sent: it outlives this field, which goes while an approval or a call is there (#11704). */
   words?: MutableRefObject<string>;
+  /** The most lines the field takes before it scrolls. */
+  maxLines?: number;
   /** How much taller than one line the field is now, px. */
   onGrow?: (growth: number) => void;
 }
 
 /** The floating input pill under the character's feet: field, "Open in Sagax", Send or voice, close. */
-export function ReplyPill({ balloon, onEvent, hover, wantsKeyboard, callLabel, onFocusChange, peek = false, onBusy, onPutAway, end, words, onGrow }: ReplyPillProps) {
+export function ReplyPill({ balloon, onEvent, hover, wantsKeyboard, callLabel, onFocusChange, peek = false, onBusy, onPutAway, end, words, maxLines = FIELD_LINES, onGrow }: ReplyPillProps) {
   const [draft, setText] = useState(() => words?.current ?? "");
   const setDraft = (text: string) => {
     if (words) words.current = text;
@@ -172,7 +174,7 @@ export function ReplyPill({ balloon, onEvent, hover, wantsKeyboard, callLabel, o
     return () => clearTimeout(later);
   }, [Boolean(input), peek, wantsKeyboard]);
   useEffect(() => onFocusChange?.(Boolean(draft.trim())), [draft, onFocusChange]);
-  // as tall as what is typed, up to FIELD_LINES; its frame (the pill) follows in CSS
+  // as tall as what is typed, up to maxLines; its frame (the pill) follows in CSS
   const [lines, setLines] = useState(1);
   useLayoutEffect(() => {
     const node = field.current;
@@ -182,8 +184,8 @@ export function ReplyPill({ balloon, onEvent, hover, wantsKeyboard, callLabel, o
     const need = Math.round(node.scrollHeight / FIELD_LINE);
     node.style.height = "";
     node.scrollTop = at;
-    setLines(draft ? Math.min(FIELD_LINES, Math.max(1, need)) : 1);
-  }, [draft, peek, Boolean(input)]);
+    setLines(draft ? Math.min(maxLines, Math.max(1, need)) : 1);
+  }, [draft, peek, Boolean(input), maxLines]);
   const growth = (lines - 1) * FIELD_LINE;
   useLayoutEffect(() => onGrow?.(growth), [growth, onGrow]);
   useLayoutEffect(() => () => onGrow?.(0), [onGrow]);

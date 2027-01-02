@@ -45,6 +45,10 @@ html[data-floating-bot] #root {
   /* under the feet, the prompt field at its tallest (window-frame.ts ROOT_PAD) */
   padding: 8px 6px 84px;
 }
+/* a window that fits what is drawn (Linux) takes every click over it: no empty strip under the feet (window-frame.ts FITTED_PAD_BOTTOM) */
+.fb-root.fb-window.fb-fitted {
+  padding-bottom: 4px;
+}
 .fb-root.fb-window .fb-balloon,
 .fb-root.fb-window .fb-call-card {
   max-width: none;

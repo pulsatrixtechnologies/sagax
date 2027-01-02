@@ -74,6 +74,7 @@ export interface FloatingBotStageProps {
   hover: (on: boolean) => void;
   /** How much taller than one line the prompt field is, px: under the feet it grows down, over the head up. */
   fieldGrowth: number;
+  fieldLines?: number;
   setFieldGrowth: (growth: number) => void;
   /** What is typed to the mascot and not sent (FloatingBotView). */
   words: MutableRefObject<string>;
@@ -147,6 +148,7 @@ export function FloatingBotStage({
   openMenu,
   hover,
   fieldGrowth,
+  fieldLines,
   setFieldGrowth,
   words,
   owlColor,
@@ -492,6 +494,7 @@ export function FloatingBotStage({
                 onFocusChange={setReplyBusy}
                 onBusy={onFieldBusy}
                 onPutAway={putFieldAway}
+                maxLines={fieldLines}
                 onGrow={setFieldGrowth}
                 words={words}
                 end={<ActivityBell count={pinned || waiting?.hidden ? waiting?.count ?? 0 : 0} open={trayOpen} onEvent={onEvent} />}

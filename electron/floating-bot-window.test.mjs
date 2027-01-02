@@ -9,6 +9,7 @@ import {
   clampClusterToDisplays,
   FLOAT_BODY,
   FLOAT_HOME,
+  FLOAT_HOME_FITTED,
   keepOffNeighbours,
   MENU_MAX,
   SEAM_SHARE,
@@ -528,10 +529,27 @@ describe("floating bots: positions and screens", () => {
     expect(windowLimits({ x: 300, y: 300, width: 120, height: 120 }, size, [PRIMARY.bounds, below])).toEqual({ bottom: 900 + Math.floor(716 * SEAM_SHARE) });
   });
 
-  it("reads an older save (the window's corner) as before", () => {
+  it.each(["darwin", "win32", "linux"])("reads an older save (the window's corner, 61 px under the character) as before on %s", (platform) => {
     const key = displaySignature([PRIMARY]);
-    const { open } = setup({ positions: { [key]: { bot_a: { x: 900, y: 800 } } } });
-    expect(open("bot_a").win.getBounds()).toMatchObject({ x: 900 - FLOAT_HOME.width, y: 800 - FLOAT_HOME.height });
+    const { open } = setup({ platform, positions: { [key]: { bot_a: { x: 900, y: 800 } } } });
+    const at = open("bot_a").win.getBounds();
+    expect({ x: at.x + FLOAT_BODY.x + FLOAT_BODY.width, y: at.y + FLOAT_BODY.y + FLOAT_BODY.height }).toEqual({ x: 900 - 55, y: 800 - 61 });
+  });
+
+  it("on Linux the window opens without the field's room, and fitting it to the mascot keeps the character in place", () => {
+    const key = displaySignature([PRIMARY]);
+    for (const positions of [{ [key]: { bot_a: { x: 900, y: 700, v: 2 } } }, undefined]) {
+      const { open, invoke } = setup({ platform: "linux", positions });
+      const { win, from } = open("bot_a");
+      const before = win.getBounds();
+      expect(before).toMatchObject(FLOAT_HOME_FITTED);
+      const foot = before.y + FLOAT_BODY.y + FLOAT_BODY.height;
+      if (positions) expect(foot).toBe(700);
+      invoke("floating-bots:resize", from, { width: 231, height: 252, anchorX: "right", anchorY: "bottom" });
+      const after = win.getBounds();
+      // 61 px under the character in the fitted page (4 of them under its stage)
+      expect(after.y + after.height - 61).toBe(foot);
+    }
   });
 
   it("keeps on screen the box the page reports, and a new layout keeps the character where it stands", () => {

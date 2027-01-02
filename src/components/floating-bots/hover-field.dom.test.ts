@@ -46,7 +46,8 @@ function brain(event: FloatingEvent) {
   else return;
   draw();
 }
-const draw = () => root.render(createElement(FloatingBotView, { snapshot: now, onEvent: brain, mover, interactive, wantsKeyboard }));
+let fieldLines: number | undefined;
+const draw = () => root.render(createElement(FloatingBotView, { snapshot: now, onEvent: brain, mover, interactive, wantsKeyboard, fieldLines }));
 const show = (change: Partial<FloatingSnapshot>) => act(async () => { now = { ...now, ...change }; draw(); });
 async function pointer(target: Element, type: string, more: PointerEventInit = {}) {
   await act(async () => {
@@ -74,6 +75,7 @@ beforeEach(async () => {
   root = createRoot(host);
   events = [];
   now = rest;
+  fieldLines = undefined;
   await act(async () => draw());
 });
 afterEach(() => {
@@ -210,6 +212,20 @@ describe("the prompt field under the pointer", () => {
       // sent: back to one line
       await key(input(), "Enter");
       expect(pill().style.height).toBe("36px");
+    } finally {
+      delete (HTMLTextAreaElement.prototype as { scrollHeight?: number }).scrollHeight;
+    }
+  });
+
+  it("keeps to one line and scrolls where the window holds no room for more (Linux)", async () => {
+    Object.defineProperty(HTMLTextAreaElement.prototype, "scrollHeight", { configurable: true, get() { return (this as HTMLTextAreaElement).value.split("\n").length * FIELD_LINE; } });
+    try {
+      fieldLines = 1;
+      await show({});
+      await enter();
+      await type("one\ntwo\nthree");
+      expect([pill().style.height, one(".fb-reply-call")!.style.height, one(".fb-reply-call")!.hasAttribute("data-tall")]).toEqual(["36px", "36px", false]);
+      expect(input().value).toBe("one\ntwo\nthree");
     } finally {
       delete (HTMLTextAreaElement.prototype as { scrollHeight?: number }).scrollHeight;
     }

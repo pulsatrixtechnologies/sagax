@@ -423,6 +423,8 @@ export function FloatingBotWindow({ bridge = typeof window === "undefined" ? und
       menuAt={menuAt}
       onMove={onMove}
       onFieldGrow={reportBody}
+      // no room is held under the feet of a fitted window: its field stays one line and scrolls
+      fieldLines={RESERVES_ROOM ? undefined : 1}
     />
     </Fallback>
   );

@@ -116,6 +116,9 @@ export interface OwlBox {
  */
 export const ROOT_PAD = { top: 8, right: 6, bottom: 84, left: 6 } as const;
 
+/** The same under the feet of a window that fits what is drawn (Linux, `.fb-fitted`): its field keeps to one line. */
+export const FITTED_PAD_BOTTOM = 4;
+
 /**
  * The character's box in the home window (window coordinates), for the side
  * the chat opens on: the character stands in the opposite corner.

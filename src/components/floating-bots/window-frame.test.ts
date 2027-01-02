@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { FLOAT_BODY, FLOAT_HOME } from "../../../electron/floating-bot-window.mjs";
+import { FLOAT_BODY, FLOAT_HOME, FLOAT_HOME_FITTED } from "../../../electron/floating-bot-window.mjs";
 import { mascotStage } from "./fit";
-import { balloonReserve, chatHomeSize, createMoveCoalescer, dockedWindowSize, FIELD_WIDE, GROW_AHEAD, homeBody, nextWindowSize, ROOT_PAD } from "./window-frame";
+import { balloonReserve, chatHomeSize, createMoveCoalescer, dockedWindowSize, FIELD_WIDE, FITTED_PAD_BOTTOM, GROW_AHEAD, homeBody, nextWindowSize, ROOT_PAD } from "./window-frame";
 import { PILL, pillTop } from "./placement";
 import { FIELD_LINE, FIELD_LINES } from "./ReplyBubble";
 
@@ -59,6 +61,15 @@ describe("the mascot window's size", () => {
     expect(stage.height + ROOT_PAD.bottom - tallest).toBeGreaterThanOrEqual(20);
     // and at its widest, on whichever side the chat opens
     expect(FLOAT_HOME.width - ROOT_PAD.left - ROOT_PAD.right).toBeGreaterThanOrEqual(FIELD_WIDE);
+  });
+
+  it("leaves no empty strip under the feet of a window that fits what is drawn: it takes every click over it", () => {
+    const css = readFileSync(join(process.cwd(), "src/components/floating-bots/floating-bots.css"), "utf8");
+    expect(css.match(/\.fb-root\.fb-window\.fb-fitted \{\s*padding-bottom: (\d+)px;/)?.[1]).toBe(String(FITTED_PAD_BOTTOM));
+    expect(FITTED_PAD_BOTTOM).toBe(4);
+    // it opens with the character where the page draws it, so the first fit does not move it
+    expect(FLOAT_HOME.height - FLOAT_HOME_FITTED.height).toBe(ROOT_PAD.bottom - FITTED_PAD_BOTTOM);
+    expect(FLOAT_HOME_FITTED.width).toBe(FLOAT_HOME.width);
   });
 
   it("knows where the character stands in the home window, for each side the chat opens on", () => {

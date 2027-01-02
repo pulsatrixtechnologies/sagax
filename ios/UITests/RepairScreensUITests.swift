@@ -75,21 +75,24 @@ final class RepairScreensUITests: XCTestCase {
         }
     }
 
+    /// Selects with a finger, then chooses Paste in the menu, as a person does. The simulated
+    /// hardware keyboard drops its shortcuts on a slow simulator and hides the one on screen.
+    /// The clipboard is written, never read: reading what the app put there asks a permission,
+    /// and holds this process until somebody answers.
     @MainActor
-    private func select(_ words: String, in app: XCUIApplication, with keys: () -> Void) {
-        // Copy shows that the words are selected, without changing the draft or the undo
-        // history. The clipboard is counted, never read: reading what the app put there
-        // asks a permission, and holds this process until somebody answers. A slow
-        // simulator can drop a key: the whole selection is then made again.
+    private func paste(_ address: String, in app: XCUIApplication, over select: () -> Void) {
+        UIPasteboard.general.string = address
+        let choice = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label IN %@", ["Coller", "Paste"])
+        ).firstMatch
         for _ in 0..<4 {
-            keys()
-            let before = UIPasteboard.general.changeCount
-            app.typeKey("c", modifierFlags: .command)
-            let copied = XCTNSPredicateExpectation(
-                predicate: NSPredicate { _, _ in UIPasteboard.general.changeCount != before }, object: nil)
-            if XCTWaiter.wait(for: [copied], timeout: 8) == .completed { return }
+            select()
+            if choice.waitForExistence(timeout: 10) {
+                choice.tap()
+                return
+            }
         }
-        XCTFail("nothing selected in \(words)")
+        XCTFail("no Paste in the menu of the selection")
     }
 
     @MainActor
@@ -113,17 +116,16 @@ final class RepairScreensUITests: XCTestCase {
             field.typeText(original)
             let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", original), object: field)
             XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 10), .completed)
-            select(words, in: app) {
-                app.typeKey("a", modifierFlags: .command)
-                guard existing else { return }
-                // Collapse to the start, skip the bracket, then select only the label.
-                app.typeKey(.leftArrow, modifierFlags: [])
-                app.typeKey(.rightArrow, modifierFlags: [])
-                for _ in words { app.typeKey(.rightArrow, modifierFlags: .shift) }
-            }
             let address = "https://example.org/guide"
-            UIPasteboard.general.string = address
-            app.typeKey("v", modifierFlags: .command)
+            paste(address, in: app) {
+                if existing {
+                    // the label alone, right after its bracket
+                    field.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+                        .withOffset(CGVector(dx: 20, dy: 0)).doubleTap()
+                } else {
+                    field.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+                }
+            }
             let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons.matching(
                 NSPredicate(format: "label IN %@", ["Allow Paste", "Autoriser le collage"])
             ).firstMatch
@@ -137,7 +139,7 @@ final class RepairScreensUITests: XCTestCase {
             app.typeKey("z", modifierFlags: .command)
             expectDraft(original)
             capture(name + "-undo")
-            app.typeKey("a", modifierFlags: .command)
+            field.tap(withNumberOfTaps: 3, numberOfTouches: 1)
             field.typeText(XCUIKeyboardKey.delete.rawValue)
         }
     }

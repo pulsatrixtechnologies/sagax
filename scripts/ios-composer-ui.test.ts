@@ -7,9 +7,10 @@ it("names the actual message field even when its visual prompt wraps", () => {
   expect(chat("ChatComposer")).toMatch(/\.accessibilityLabel\(Text\(verbatim: prompt\)\)\s*\.accessibilityIdentifier\("message-input"\)/);
 });
 
-it("waits for the selected words before sending paste", () => {
+it("pastes over a selection made with a finger, and never reads the clipboard", () => {
   const tests = readFileSync("ios/UITests/RepairScreensUITests.swift", "utf8");
-  expect(tests).toMatch(/select\(words, in: app\)[\s\S]*?UIPasteboard\.general\.string = address\s*app\.typeKey\("v", modifierFlags: \.command\)/);
+  expect(tests).toMatch(/UIPasteboard\.general\.string = address[\s\S]*?select\(\)[\s\S]*?choice\.tap\(\)/);
+  expect(tests).not.toMatch(/UIPasteboard\.general\.string(?! = )/);
 });
 
 it("reads the plan again while the same conversation stays open", () => {

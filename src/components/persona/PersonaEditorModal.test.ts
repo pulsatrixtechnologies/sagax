@@ -216,6 +216,8 @@ describe("bot profile page shell", () => {
     expect(tabsOf(html).length).toBeLessThanOrEqual(5);
     // ONE line "Name · Label" (the owner 2026-11-17, as the reference): the name, a separator, the label, secondary
     const title = html.slice(at(html, 'data-bot-profile-title=""'), at(html, 'data-bot-profile-label=""'));
+    // The name must leave an editable label on the same line even when it fills the column.
+    expect(title).toContain("sm:max-w-[calc(100%-6rem)]");
     expect(title).toContain(">Pepper<");
     expect(title).toContain("data-bot-profile-separator");
     expect(title).not.toContain("Research");

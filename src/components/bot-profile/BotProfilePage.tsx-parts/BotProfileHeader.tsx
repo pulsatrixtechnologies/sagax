@@ -66,7 +66,7 @@ export function useBotProfileHero({ bot, derived, onOpenAppearance }: {
     // the line may wrap. Both are edited in place.
     <h2 id="bot-profile-title" data-bot-profile-title="" className="-ml-1.5 flex min-w-0 max-w-[calc(100%+0.375rem)] flex-wrap items-baseline justify-start text-left text-[26px] font-medium leading-8 tracking-[-0.015em] text-ink sm:flex-nowrap">
       {/* the separator travels with the name: when the label wraps (a phone) the dot ends the first line */}
-      <span className="flex min-w-0 shrink-0 items-baseline max-sm:shrink">
+      <span className={cn("flex min-w-0 max-w-full shrink-0 items-baseline max-sm:shrink", (shown.title || canLabel) && "sm:max-w-[calc(100%-6rem)]")}>
         <InlineEditableText
           value={shown.name}
           required

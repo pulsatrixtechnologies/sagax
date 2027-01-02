@@ -17,10 +17,16 @@ it.skipIf(!built && process.env.SAGAX_UI_E2E !== "1")("keeps the first-run title
       const page = await browser.newPage({ viewport: { width: 390, height: 840 }, locale: "fr" });
       await page.addInitScript(() => localStorage.setItem("omb-language", "fr"));
       await page.goto(fixture.info.url);
-      await page.getByRole("button", { name: "J'accepte" }).click();
+      const accept = page.locator("[data-terms-accept]");
+      await accept.waitFor();
+      await expect.poll(() => accept.evaluate(el => el === document.activeElement)).toBe(true);
+      await page.keyboard.press("Enter");
+      await accept.waitFor({ state: "detached" });
       const card = page.locator(".welcome-card");
       const back = card.getByRole("button", { name: "Retour", exact: true });
       await card.waitFor();
+      const inside = () => card.evaluate(el => el.contains(document.activeElement));
+      expect.soft(await inside(), "after terms").toBe(true);
       // A ready provider and the seeded bot can take us straight to the last step.
       for (let i = 0; i < 2 && await back.isVisible(); i++) await back.click();
       await page.evaluate(async () => {

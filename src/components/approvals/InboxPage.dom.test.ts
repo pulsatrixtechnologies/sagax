@@ -230,6 +230,22 @@ describe("the page's filters", () => {
     expect(items().filter((item) => item.matches("[data-chip=bot], [data-bot], [data-chip=permission], [data-chip=question]"))).toEqual([]);
   });
 
+  it.each(["pending", "journal"] as const)("gives the keyboard to the Filters menu as it opens, and takes it back on Escape: %s", async (tab) => {
+    openInboxPage(() => {}, { filters: { tab } });
+    await mount();
+    const button = q("[data-inbox-page] [data-inbox-filters]")!;
+    button.focus();
+    await click(button);
+    expect(document.activeElement).toBe(items()[0]);
+    await press("ArrowDown");
+    expect(document.activeElement).toBe(items()[1]);
+    await press("End");
+    expect(document.activeElement).toBe(items().at(-1));
+    await press("Escape");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(button);
+  });
+
   it("names the Journal's results as results, and leaves the period to its menu", async () => {
     openInboxPage(() => {}, { filters: { tab: "journal" } });
     await mount();

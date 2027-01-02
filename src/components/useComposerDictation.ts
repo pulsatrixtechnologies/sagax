@@ -245,9 +245,10 @@ export function useComposerDictation({
       mic.current = opened;
       setError(null);
       setPhase("recording");
-    } catch {
+    } catch (error) {
       if (ears.current !== transcriber) return;
-      setError(t("composer.dictation.permission"));
+      const missing = error instanceof DOMException && error.name === "NotFoundError";
+      setError(t(missing ? "call.live.micMissing" : "composer.dictation.permission"));
       running.current = null;
       transcriber.close();
       if (ears.current === transcriber) ears.current = null;

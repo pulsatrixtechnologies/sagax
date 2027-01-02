@@ -476,6 +476,13 @@ export function DictationChip({ seconds, levels, processing, onStop, onCancel, o
   onSend: () => void;
   sendTone?: BotCtaColors | null;
 }) {
+  const stopRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    // The mic disappears on press. Keep Escape available without moving
+    // focus out of the editor when dictation started with its shortcut.
+    const stop = stopRef.current;
+    if (stop && stop.ownerDocument.activeElement === stop.ownerDocument.body) stop.focus({ preventScroll: true });
+  }, [processing]);
   const time = formatDictationTime(seconds);
   if (processing) {
     return (
@@ -487,6 +494,7 @@ export function DictationChip({ seconds, levels, processing, onStop, onCancel, o
   return (
     <span className="flex shrink-0 items-center gap-2" data-dictation-chip="recording">
       <button
+        ref={stopRef}
         type="button"
         onClick={onStop}
         onKeyDown={(event) => {

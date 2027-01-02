@@ -14,7 +14,6 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { createPortal } from "react-dom";
 import { Archive, Bug, Check, Copy, Database, Download, Link2, MoreHorizontal, Pencil, PictureInPicture2, RotateCcw, Star, UserRoundPen } from "lucide-react";
 
-import { transcriptHistory } from "@/lib/transcript-history";
 import { visibleMessages, type Bot } from "@/state/store";
 import { useStoreDispatch, useStoreGetter, useStoreSelector } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
@@ -28,12 +27,7 @@ import { archiveBlockReason, primaryBotOffer, requestBotHidden, requestPrimaryBo
 import { viewerOwnsBot } from "@/lib/primary-bot";
 import { viewerActorId } from "@/lib/viewer";
 import { isBotFloating, subscribeFloatingBots, toggleFloatingBot } from "@/lib/floating-bots";
-import {
-  copyTranscriptToClipboard,
-  downloadMarkdownTranscript,
-  formatTranscriptMarkdown,
-  slugifyTranscriptFilename,
-} from "@/lib/export-transcript";
+import { useTranscriptExport } from "@/lib/use-transcript-export";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useHeldMenuMotion } from "../MenuMotion";
 import { navigateThreadMenu } from "../BotProjects";
@@ -73,8 +67,6 @@ export function BotActionsMenu({ bot, anchor, onAnchor, onRename, data, trigger 
   const motion = useHeldMenuMotion(anchor);
   const shown = motion.value;
   const floating = useSyncExternalStore(subscribeFloatingBots, () => isBotFloating(bot.id), () => false);
-  const [copied, setCopied] = useState(false);
-  const [copyFailed, setCopyFailed] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
@@ -95,8 +87,6 @@ export function BotActionsMenu({ bot, anchor, onAnchor, onRename, data, trigger 
 
   useEffect(() => {
     if (!anchor) return;
-    setCopied(false);
-    setCopyFailed(false);
     setLinkCopied(false);
     menuRef.current?.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
     const onDown = (event: MouseEvent) => {
@@ -121,16 +111,9 @@ export function BotActionsMenu({ bot, anchor, onAnchor, onRename, data, trigger 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchor]);
 
-  const exportMarkdown = async (download: boolean) => {
-    setCopied(false);
-    setCopyFailed(false);
-    const rows = bot.hasMore ? await transcriptHistory(bot) : messages;
-    const markdown = formatTranscriptMarkdown({ title: bot.name, messages: rows, botName: bot.name, isGroup: false });
-    if (download) return downloadMarkdownTranscript(slugifyTranscriptFilename(bot.name), markdown);
-    const success = await copyTranscriptToClipboard(markdown);
-    setCopyFailed(!success);
-    setCopied(success);
-  };
+  const { copied, notice, exportMarkdown } = useTranscriptExport(bot, {
+    title: bot.name, messages, botName: bot.name, isGroup: false,
+  }, close);
   const makePrimary = () => {
     if (!primary.allowed || busy) return;
     setBusy(true);
@@ -223,8 +206,8 @@ export function BotActionsMenu({ bot, anchor, onAnchor, onRename, data, trigger 
       ? [<div key="export-empty" className="px-2 py-1.5 text-[12px] text-ink-secondary">{t("chat.export.empty")}</div>]
       : [
         item("copy-markdown", copied ? <Check className="text-success" /> : <Copy />, copied ? t("chat.export.copied") : t("chat.export.copy"), () => void exportMarkdown(false).catch(fail), { keepOpen: true }),
-        copyFailed && <div key="copy-failed" role="status" className="px-2 py-1.5 text-[12px] text-ink-secondary">{t("chat.export.copyFailed")}</div>,
-        item("download-markdown", <Download />, t("chat.export.download"), () => void exportMarkdown(true).catch(fail)),
+        notice && <div key="export-status" role="status" className="px-2 py-1.5 text-[12px] text-ink-secondary">{notice}</div>,
+        item("download-markdown", <Download />, t("chat.export.download"), () => void exportMarkdown(true).catch(fail), { keepOpen: true }),
       ]),
     (archiveAllowed || advanced || data) && divider("more"),
     archiveAllowed && item("archive", <Archive />, `${t("sidebar.bot.archive")}…`, () => setArchiveOpen(true), {

@@ -26,7 +26,7 @@ import { DESKTOP_APPEARANCE_KEYS } from "./desktop-appearance.ts";
 import type { SettingClass } from "./settings-actions-policy.ts";
 import { PROVIDER_KEY_FIELDS, PROVIDER_KEYS, savedKeys } from "./settings-provider-keys.ts";
 import { engineRow, type EngineRow } from "./settings-engine-row.ts";
-import { DOCK_QUESTIONS_KEY, FOLLOW_UP_SUGGESTIONS_KEY, USER_PREFERENCE_KEYS } from "./user-preferences.ts";
+import { DOCK_QUESTIONS_KEY, FOLLOW_UP_SUGGESTIONS_KEY, TOOLTIPS_KEY, USER_PREFERENCE_KEYS } from "./user-preferences.ts";
 import { pageProactiveChoices } from "./proactive-choices-page.ts";
 import { contextUsagePercent } from "./context-usage.ts";
 import { vaultListing } from "./settings-vault-listing.ts";
@@ -814,6 +814,7 @@ pref("appearance.primaryBotStyle", "appearance", "sagax.primaryBotStyle.v1", "en
 pref("appearance.routinesBadge", "appearance", "sagax-show-routines-badge", "boolean", "Routines badge", "Settings > General > Appearance");
 pref("appearance.sidebarDensity", "appearance", "openmausbot.sidebarDensity", "string", "Sidebar density", "Settings > General > Appearance");
 pref("appearance.dockQuestions", "appearance", DOCK_QUESTIONS_KEY, "enum:on|off", "Show waiting questions in the conversation by default (off) or dock them above the message bar (on)", "Settings > General > Appearance > More appearance > Conversation");
+pref("appearance.tooltips", "appearance", TOOLTIPS_KEY, "enum:on|off", "Show tooltips on hover and keyboard focus (on by default)", "Customize interface > Conversation");
 pref("appearance.followUpSuggestions", "appearance", FOLLOW_UP_SUGGESTIONS_KEY, "enum:on|off", "Show follow-up suggestions after bot replies (on by default)", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.keepAvatarOnFailure", "appearance", "sagax.keepAvatarOnFailure.v1", "enum:on|off", "Keep the avatar when a step fails", "Settings > General > Appearance > More appearance > Sidebar");
 pref("appearance.freshTopicAfter", "appearance", "sagax.freshTopicAfter.v1", "string", "Fresh topic after", "Settings > General > Appearance");

@@ -92,7 +92,7 @@ export function mcpDetail(item: PluginItem, { scopeBotId, mcp, mcpAccountDraft, 
     accountAction = <button type="button" className="ui-button text-[12px]" data-mcp-open-github onClick={openGithub}>{t("connectApps.detail.openGithub")}</button>;
   } else if (remote && server.auth === "connected") {
     account = {
-      id: "oauth", label: others.length ? t("mcp.accounts.first", { issuer }) : issuer, detail: t("connectApps.detail.signedIn"), status: "connected",
+      id: "oauth", label: others.length ? t("mcp.accounts.first", { issuer }) : issuer, status: "connected",
       onRemove: () => void mcp.signOut(server), removeLabel: t("mcp.oauth.disconnectAria", { name }),
     };
     accountAction = canAddAccount && mcpAccountDraft?.server !== name
@@ -128,7 +128,7 @@ export function mcpDetail(item: PluginItem, { scopeBotId, mcp, mcpAccountDraft, 
       return {
         id: other.id,
         label,
-        detail: other.auth === "connected" ? t("connectApps.detail.signedIn") : other.authError ?? t("mcp.accounts.notSignedIn"),
+        detail: other.auth === "connected" ? undefined : other.authError ?? t("mcp.accounts.notSignedIn"),
         status: other.auth === "connected" ? "connected" : other.authPending ? "pending" : "needs_auth",
         action: other.auth === "connected" ? undefined : (
           <button type="button" disabled={mcp.busy !== null} onClick={() => void mcp.signIn(server, { id: other.id })} className="ui-button whitespace-nowrap text-[12px] disabled:opacity-40">

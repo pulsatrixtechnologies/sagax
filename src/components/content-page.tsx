@@ -221,7 +221,8 @@ export function PageHeader({ name, icon: Icon, title, count, subtitle, section, 
 
 /** My profile's toolbar (the mock-up's): 18px under the title row, 12px above the content, 8px between its controls.
  * The search and the "⋯" sit at its right end: the first of them takes the free room on its left. */
-const PROFILE_TOOLBAR = "mb-3 mt-[18px] flex min-w-0 flex-wrap items-center gap-2 [&>[data-page-search]+[data-page-menu]]:ml-0";
+// Reserve the menu button and the gap together so it cannot wrap alone against the left edge.
+const PROFILE_TOOLBAR = "mb-3 mt-[18px] flex min-w-0 flex-wrap items-center gap-2 [&>[data-page-search]:has(+[data-page-menu])]:mr-[44px] [&>[data-page-search]+[data-page-menu]]:-ml-[44px]";
 
 /**
  * PageHeader inside My profile's frame (M-20261201-013, the mock-up version 12): no icon, no count and no band; the
@@ -240,12 +241,12 @@ function ProfileTitleRow({ name, title, subtitle, primary, actions, below, title
 } & Omit<HTMLAttributes<HTMLElement>, "title"> & DataAttributes) {
   return (
     <header {...rest} {...{ [`data-${name}-header`]: "" }} data-page-header="" data-page-look="profile" className={cn("shrink-0 pt-6", className)}>
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex items-start justify-between gap-4 @max-[320px]/profile:flex-col">
         <div {...titleProps} data-page-title="" className="min-w-0">
           <h1 className="text-[24px] font-medium leading-[1.45] tracking-[-0.01em] text-ink [overflow-wrap:anywhere] @max-[560px]/profile:text-[22px]">{title}</h1>
           {subtitle && <p data-page-subtitle="" className="mt-0.5 text-[14px] leading-5 text-ink-secondary">{subtitle}</p>}
         </div>
-        {actions && <div {...{ [`data-${name}-actions`]: "" }} data-page-actions="" className="flex shrink-0 items-center gap-2">{actions}</div>}
+        {actions && <div {...{ [`data-${name}-actions`]: "" }} data-page-actions="" className="flex shrink-0 items-center gap-2 @max-[320px]/profile:relative @max-[320px]/profile:w-full @max-[320px]/profile:[&_details]:static @max-[320px]/profile:[&_details>[role=menu]]:max-w-full">{actions}</div>}
       </div>
       {primary && <div {...{ [`data-${name}-primary`]: "" }} data-page-toolbar="" className={PROFILE_TOOLBAR}>{primary}</div>}
       {below}
@@ -402,7 +403,7 @@ export function PageMenu({ name, menuRef, label, title, badge, children }: {
         {framed ? <MoreHorizontal {...CIRCLE_ICON} aria-hidden="true" /> : <Menu size={16} />}
         {badge ? <span aria-hidden="true" className="absolute -right-1 -top-1 min-w-[16px] rounded-full border border-app bg-raised px-1 text-center text-[11px] leading-[14px] text-ink-secondary">{badge}</span> : null}
       </summary>
-      <div role="menu" className={framed ? PAGE_MENU_IN_PAGE : cn(PAGE_MENU, MENU_FIT_ROW)}>
+      <div role="menu" className={framed ? cn(PAGE_MENU_IN_PAGE, "max-w-[min(400px,100cqw,calc(var(--dialog-width)-32px))]") : cn(PAGE_MENU, MENU_FIT_ROW)}>
         {children}
       </div>
     </details>

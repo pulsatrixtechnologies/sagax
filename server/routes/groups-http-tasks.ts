@@ -264,7 +264,7 @@ export async function deleteGroupTask(deps: GroupsHttpDeps, ctx: RouteContext, _
   clearLastReply(m[2]);
   cancelTeamSetupResumesForThread(m[2]);
   const updated = store.deleteGroupTask(group.id, m[2]);
-  if (!updated) return json(res, 400, { error: "a channel keeps at least one task" });
+  if (!updated) return json(res, 400, { error: "a channel keeps at least one task", code: "last_room_thread" });
   clearTurnDigestState(m[2]);
   revokeInternalCapabilitiesForThread(m[2]);
   rejectDeletedThreadSkillStages(stagedSkillCleanups);

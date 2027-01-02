@@ -192,3 +192,16 @@ it("tracks an added and restored title under a resting pointer", async () => {
     expect(shown()).toBeNull();
   }
 });
+
+it("suppresses both visual tooltips but preserves the name while hidden", async () => {
+  localStorage.setItem("sagax.tooltips.v1", "off");
+  try {
+    over($("one"));
+    await wait(TIP_DELAY_MS);
+    expect(shown()).toBeNull();
+    expect($("one").getAttribute("title")).toBe("");
+    expect($("one").getAttribute("aria-label")).toBe("Attach a file");
+  } finally {
+    localStorage.removeItem("sagax.tooltips.v1");
+  }
+});

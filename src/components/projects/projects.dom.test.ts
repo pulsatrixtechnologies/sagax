@@ -538,6 +538,18 @@ describe("the menu of a project's row", () => {
     expect(labels()).toEqual(ROWS);
   });
 
+  it.each(["Edit project", "Change where it lives"])("%s lets an unbroken project name wrap in the subtitle", async label => {
+    const name = "NorthernLightsObservationScheduleForTheWinterSolstice";
+    const owner = nimbusBot();
+    owner.projects = [{ ...NIMBUS, name }];
+    await render([owner]);
+    await rightClick();
+    await click(item(label));
+    const subtitle = document.querySelector("[data-project-dialog] p");
+    expect(subtitle?.textContent).toBe(name);
+    expect(subtitle?.querySelector(".wrap-anywhere")?.textContent).toBe(name);
+  });
+
   it("Edit and Change place open the project page's own windows", async () => {
     localStorage.setItem("sagax.interfaceLayout.v1", "grok");
     await render();
@@ -549,6 +561,18 @@ describe("the menu of a project's row", () => {
     await rightClick();
     await click(item("Change where it lives"));
     expect(document.querySelector('[data-project-dialog="place"]')).toBeTruthy();
+  });
+
+  it("wraps an unbroken name in the project deletion question", async () => {
+    const owner = nimbusBot();
+    const name = "NorthernLightsObservationScheduleForTheWinterSolstice";
+    owner.projects = [{ ...NIMBUS, name }];
+    await render([owner]);
+    await rightClick();
+    await click(item("Delete project"));
+    const title = document.querySelector("#confirm-dialog-title")!;
+    expect(title.textContent).toContain(name);
+    expect(title.classList.contains("wrap-anywhere")).toBe(true);
   });
 
   it("Delete asks first with the existing words, and a refusal sends nothing", async () => {

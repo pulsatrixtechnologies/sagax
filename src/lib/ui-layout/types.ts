@@ -201,6 +201,8 @@ export type RingPins = {
 };
 
 export type ZoneLayout = {
+  /** The sidebar was saved after Unread moved above Projects. */
+  sidebarOrderV2?: true;
   /** Visible components in left-to-right / top-to-bottom order. */
   order: string[];
   /** Hidden component ids for this zone. */

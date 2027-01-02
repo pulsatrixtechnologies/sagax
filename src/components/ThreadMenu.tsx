@@ -13,6 +13,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { personalizeEntry } from "@/lib/personalize-preferences";
+import { POPOVER_LAYER } from "./AnchoredPopover";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { FolderIcon, navigateThreadMenu } from "./BotProjects";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -89,8 +90,8 @@ function Item({ icon, label, onClick, id, danger, disabled, title, busy, trailin
 }) {
   return (
     <button type="button" role="menuitem" data-thread-menu-item={id} disabled={disabled ?? false} aria-busy={busy || undefined} title={title} onClick={onClick}
-      className={menuRow(danger ? "danger" : "idle")}>
-      <MenuGlyph danger={danger}>{icon}</MenuGlyph><span className="min-w-0 flex-1 truncate">{label}</span>{trailing}
+      className={cn(menuRow(danger ? "danger" : "idle"), "h-auto min-h-8 py-1.5")}>
+      <MenuGlyph danger={danger}>{icon}</MenuGlyph><span className="min-w-0 flex-1 wrap-anywhere">{label}</span>{trailing}
     </button>
   );
 }
@@ -283,10 +284,13 @@ export function ThreadMenu({ task, actions, folders, position, onClose, anchorRe
     // keeps it open so the person can rename by hand.
     actions.onRegenerateTitle((ok) => { setRegenerating(false); if (ok) onClose(); });
   };
+  // Both portals sit on body. The row menu opens after the picker, so it
+  // paints above it on the same layer. Sidebar menus stay below popovers.
+  const layer = tone === "popover" ? POPOVER_LAYER : "z-50";
   return <>{confirmConfidential}{createPortal(
     <div ref={menuRef} data-thread-overlay data-thread-menu={page} role="menu" aria-label={t("task.actions", { title: task.title })}
       style={{ left: motion.value.left, top: motion.value.top }}
-      className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-50 max-h-[calc(100vh-16px)] overflow-y-auto overscroll-contain", motion.className)} {...motion.exitProps}
+      className={cn(MENU_SURFACE, MENU_FIT_ROW, layer, "fixed max-w-[min(400px,calc(var(--dialog-width)-16px))] max-h-[calc(var(--dialog-height)-16px)] overflow-y-auto overscroll-contain", motion.className)} {...motion.exitProps}
       onMouseDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         if (event.key === "Escape") {

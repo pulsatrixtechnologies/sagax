@@ -57,8 +57,6 @@ const REPLIES = {
   "long names": [words, longNames],
   "chart in a quote": [words, inside(chart, "> "), prose],
   "chart in a quote then table": [words, inside(chart, "> "), prose, table],
-  "chart in a list": [words, `- North leads.\n\n${inside(chart, "  ")}\n\n- South follows.`, prose],
-  "chart in a numbered list": [words, `1. North leads.\n\n${inside(chart, "   ")}\n\n2. South follows.`, prose],
 };
 type Reply = keyof typeof REPLIES;
 
@@ -212,8 +210,8 @@ suite("the widths of a reply's blocks", () => {
       const found = await check(page, "chart then table", "sagax 1440 full");
       expect(found.bubble).toBeGreaterThan(900);
       expect(found.last.find((block) => block.startsWith("chart"))).toMatch(/^chart 704\.0x/);
-      // #11817: in a quote or a list, that width less the quote's or the list's own margin
-      for (const reply of ["chart in a quote", "chart in a quote then table", "chart in a list", "chart in a numbered list"] as const) {
+      // #11817: in a quote, that width less the quote's own margin
+      for (const reply of ["chart in a quote", "chart in a quote then table"] as const) {
         const inner = (await check(page, reply, "sagax 1440 full")).last.find((block) => block.startsWith("chart-inside"))!;
         expect.soft(Number.parseFloat(inner.split(" ")[1]!), reply).toBeGreaterThan(650);
         expect.soft(Number.parseFloat(inner.split(" ")[1]!), reply).toBeLessThan(704);

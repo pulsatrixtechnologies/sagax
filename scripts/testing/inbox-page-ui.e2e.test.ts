@@ -102,6 +102,8 @@ describe("the Inbox page in a browser", () => {
   }
   const close = (page: Page) => page.context().close();
   const row = (page: Page, index = 0) => page.locator(`${LIST} [data-inbox-page-row]`).nth(index);
+  /** The open request's words without its age, which moves on by itself. */
+  const requestWords = async (page: Page) => (await page.locator(DETAIL).innerText()).replace(/ · \d+ min$/m, "");
   const chat = (page: Page) => page.waitForSelector(PAGE, { state: "detached" });
   const goTab = async (page: Page, tab: Tab) => {
     await page.click(`${PAGE} [data-page-tab="${tab}"]`);
@@ -173,21 +175,21 @@ describe("the Inbox page in a browser", () => {
         await goTab(page, tab);
         await row(page, 1).click();
         await page.waitForSelector(DETAIL);
-        const words = await page.locator(DETAIL).innerText();
+        const words = await requestWords(page);
         const link = await page.evaluate(() => location.hash);
         await page.reload();
         await page.waitForSelector(DETAIL, { timeout: 90_000 });
         await page.waitForTimeout(300);
-        expect(await page.locator(DETAIL).innerText()).toBe(words);
+        expect(await requestWords(page)).toBe(words);
         await page.goBack();
         await atList(page, tab);
         await page.goForward();
         await page.waitForSelector(DETAIL);
-        expect(await page.locator(DETAIL).innerText()).toBe(words);
+        expect(await requestWords(page)).toBe(words);
         const other = await open({ hash: link });
         try {
           await other.waitForSelector(DETAIL);
-          expect(await other.locator(DETAIL).innerText()).toBe(words);
+          expect(await requestWords(other)).toBe(words);
           await other.goBack();
           await atList(other, tab);
         } finally { await close(other); }

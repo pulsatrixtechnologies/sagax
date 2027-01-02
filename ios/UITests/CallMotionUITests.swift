@@ -3,7 +3,8 @@ import XCTest
 /// Run on both phone and tablet. The tablet's desktop conversation keeps
 /// the pill even in Duet. Capture only the call, after the chat has opened.
 final class CallMotionUITests: XCTestCase {
-    /// The first question to a cold simulator can wait past its limit: open the app once, ask nothing.
+    /// The first questions to a cold simulator can wait past their limit, which is a failure by
+    /// itself: open the app once, and ask it something whose failure counts for nothing.
     @MainActor private static var warm = false
 
     @MainActor
@@ -26,6 +27,13 @@ final class CallMotionUITests: XCTestCase {
             app.launchArguments = ["-store-preview"]
             app.launch()
             sleep(40)
+            let options = XCTExpectedFailure.Options()
+            options.isStrict = false
+            continueAfterFailure = true
+            XCTExpectFailure("a cold simulator", options: options) {
+                for _ in 0..<3 { _ = app.buttons.firstMatch.waitForExistence(timeout: 20) }
+            }
+            continueAfterFailure = false
             app.terminate()
         }
         for sample in ["rest", "speaking"] {
@@ -55,7 +63,9 @@ final class CallMotionUITests: XCTestCase {
             let expectsPage = skin.hasPrefix("duet") && (device == "iphone" || app.frame.width < 768)
             XCTAssertEqual(pill.exists, !expectsPage)
             let surface = expectsPage ? avatar : pill
-            XCTAssertTrue(end.isHittable)
+            // the page is still coming in on a slow simulator
+            let reachable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in end.isHittable }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [reachable], timeout: 30), .completed, "End cannot be pressed on \(skin)")
             XCTAssertFalse(surface.frame.isEmpty)
             let status = sample == "speaking" ? "Speaking" : "Listening"
             XCTAssertTrue((avatar.value as? String)?.contains(status) == true, "Expected \(status) on \(skin)")

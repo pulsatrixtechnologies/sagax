@@ -13,7 +13,16 @@ function ApprovalSheet({ id, title, close, children }: { id: string; title: stri
   return createPortal(
     <div data-approval-sheet="" className="fixed inset-0 z-[100] flex items-end justify-center bg-black/40 sm:items-center sm:p-4"
       onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) close(); }}>
-      <div ref={ref} id={id} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
+      <div ref={ref} id={id}
+        onClickCapture={(event) => {
+          if (event.detail !== 0 || !(event.target instanceof Element)) return;
+          const toggle = event.target.closest<HTMLElement>("[data-expandable-toggle]");
+          if (!toggle) return;
+          requestAnimationFrame(() => {
+            if (document.activeElement === toggle) toggle.scrollIntoView({ block: "nearest" });
+          });
+        }}
+        role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
         className="max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl bg-composer p-4 text-start text-ink shadow-xl outline-none sm:rounded-3xl">
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-medium">{title}</span>

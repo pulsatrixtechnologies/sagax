@@ -2043,5 +2043,21 @@
   "botAccess.permission.delete": "Alle Löschvorgänge, auch Zurücksetzen und Kontoschließungen",
   "botAccess.permission.step": "Alle Arbeitsschritte, auch Speichern, Genehmigen und Erstellen",
   "botAccess.permission.unknown": "Unbekannte Berechtigung",
-  "botAccess.permission.fullKey": "Vollständiger Schlüssel"
+  "botAccess.permission.fullKey": "Vollständiger Schlüssel",
+  "sidebar.account.usage": "Nutzung",
+  "usageDetail.week": "Woche",
+  "usage.limits.session": "Sitzung über {hours} Stunden",
+  "usageDetail.resets": "Zurücksetzung {time}",
+  "usage.limits.figure": "{percent}%",
+  "sidebar.account.usageTooltip": "Nutzung · {account} · {percent}%",
+  "providers.do.signInAgain": "Erneut anmelden",
+  "planUsage.reason.forbidden": "Zugriff verweigert (403)",
+  "planUsage.couldNotReach": "{name} nicht erreichbar: {reason}",
+  "planUsage.reason.signin": "Anmeldung ungültig",
+  "planUsage.reason.permission": "Berechtigung fehlt",
+  "planUsage.reason.throttled": "zu viele Anfragen",
+  "planUsage.reason.service": "Dienst nicht verfügbar",
+  "planUsage.reason.request": "Anfrage abgelehnt",
+  "usage.favorite.add": "Bei gleicher Nutzung {name} bevorzugen",
+  "usage.favorite.remove": "Bei gleicher Nutzung {name} nicht mehr bevorzugen"
 }

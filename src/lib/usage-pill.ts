@@ -407,10 +407,34 @@ export function accountWords(account: UsageAccount): { alert: string | null; non
   return { alert: said ?? (account.blocked ? t(account.held ? "usageDetail.limiting" : "usageDetail.limitReached") : null), none };
 }
 
-/** Every signed-in account together, for a place that names no bot: the
- * account menu's Usage, and the menu bar's icon (#5410). */
-export function accountsUsage(rows: readonly PlanRow[], limits: readonly EngineLimit[] = [], now = Date.now()): UsagePillValues {
-  return usagePill({ accounts: allAccounts(rows, limits, now), now });
+/** Global surfaces show one account's actual readings. A pool's remaining
+ * capacity and failover verdict belong to the conversation only. */
+export function accountsUsage(rows: readonly PlanRow[], limits: readonly EngineLimit[] = [], now = Date.now(), favorite: string | null = null) {
+  // Only the global summary substitutes a live block for an older reading.
+  // Leave the account breakdown and the conversation's capacity untouched.
+  const accounts = allAccounts(rows, limits, now).map(account => {
+    if (!account.blocked || !account.row) return account;
+    const ids = idsOf(account.row);
+    const limit = limits.find(item => item.blocked && ids.includes(item.engine) && item.resetsAt === account.backAt);
+    if (limit?.window === "weekly") return { ...account, weekly: 100, weeklyResetsAt: account.backAt ?? undefined };
+    if (limit?.window === "5-hour") return { ...account, fiveHour: 100, fiveHourResetsAt: account.backAt ?? undefined };
+    return { ...account, otherWindow: true };
+  }).filter(account => account.blocked || hasFigure(account));
+  const rank = (entry: UsageAccount) => entry.blocked ? 100 : Math.round(fuller(entry));
+  const account = accounts.reduce<UsageAccount | null>((best, next) =>
+    !best || rank(next) > rank(best) || (rank(next) === rank(best) && next.id === favorite) ? next : best, null);
+  const percentOf = (used: number | null) => used === null ? null : shown({ used, live: true });
+  const week = percentOf(account?.weekly ?? null);
+  const fiveHour = percentOf(account?.fiveHour ?? null);
+  const weekly = (account?.weekly ?? -1) >= (account?.fiveHour ?? -1);
+  const percent = account?.blocked ? 100 : weekly ? week : fiveHour;
+  const hours = account?.hours ?? 5;
+  const window: UsageWindowName = weekly ? "weekly" : "five-hour";
+  const named = percent === null ? null : { window, percent, hours };
+  const reset = account?.blocked ? account.backAt : weekly ? account?.weeklyResetsAt : account?.fiveHourResetsAt;
+  const period = account?.otherWindow ? t("usageDetail.limitReached") : weekly ? t("usageDetail.week") : t("usage.limits.session", { hours });
+  const detail = account ? [account.name, period, reset && t("usageDetail.resets", { time: resetClock(reset, now) })].filter(Boolean).join(" · ") : "";
+  return { week, fiveHour, named, account, detail };
 }
 
 export interface UsageProviderGroup {

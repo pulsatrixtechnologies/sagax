@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { ChevronDown, ChevronUp, Timer } from "lucide-react";
+import { ChevronDown, ChevronUp, SkipForward, Timer } from "lucide-react";
 import { approvalSurfaceKey, currentRequest, followRequest, reserveApproval, reopenApproval, settleApproval, setMessageExpanded, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
@@ -270,9 +270,9 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   const skipRequest = () => dispatch({ type: "skipCard", threadId: askedIn, requestId, tool: true });
   const skip = seconds !== 0 && !message.card?.adminApproval && (
     <div inert={!canAnswer} className={cn("flex shrink-0", !canAnswer && "invisible")}>
-      {conversationLine
-        ? <button type="button" className="rounded-lg px-2 text-xs text-ink-secondary hover:bg-raised-hover" onClick={skipRequest}>{t("waitingCard.skipAria")}</button>
-        : <CardCloseButton label={t("waitingCard.skipAria")} onClick={skipRequest} />}
+      <CardCloseButton label={t("waitingCard.skipAria")} onClick={skipRequest}
+        className={conversationLine ? "size-11" : undefined}
+        icon={conversationLine ? <SkipForward size={18} aria-hidden="true" /> : undefined} />
     </div>
   );
   const controls = fold ? <>

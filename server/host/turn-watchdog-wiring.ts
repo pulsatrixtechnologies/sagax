@@ -179,7 +179,8 @@ export function createTurnWatchdogWiring(getHost: () => Host): any {
       watchdog.settle(threadId);
       // A freed setup may unwind only after another generation starts.
       // Retire its Stop before draining sends while we still own the thread.
-      host().clearThreadStopping(threadId);
+      // A call keeps it: a second line said after the cut waits for its turn.
+      if (!host().voiceCalls.active(threadId)) host().clearThreadStopping(threadId);
       host().settleDirectFollowup(host().directTurnGenerationByThread.get(threadId));
       host().stopScreenPoller(botId, threadId);
       host().directTurnBots.delete(threadId);

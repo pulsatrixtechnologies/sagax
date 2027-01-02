@@ -3784,5 +3784,21 @@
   "botAccess.permission.delete": "リセット、アカウント閉鎖を含むすべての削除操作",
   "botAccess.permission.step": "保存、承認、作成を含むすべての作業手順",
   "botAccess.permission.unknown": "不明な権限",
-  "botAccess.permission.fullKey": "完全なキー"
+  "botAccess.permission.fullKey": "完全なキー",
+  "sidebar.account.usage": "使用量",
+  "usageDetail.week": "週間",
+  "usage.limits.session": "{hours} 時間のセッション",
+  "usageDetail.resets": "リセット {time}",
+  "usage.limits.figure": "{percent}%",
+  "sidebar.account.usageTooltip": "使用量 · {account} · {percent}%",
+  "providers.do.signInAgain": "再度サインイン",
+  "planUsage.reason.forbidden": "アクセス拒否 (403)",
+  "planUsage.couldNotReach": "{name} に接続できませんでした: {reason}",
+  "planUsage.reason.signin": "サインインが無効です",
+  "planUsage.reason.permission": "権限がありません",
+  "planUsage.reason.throttled": "リクエストが多すぎます",
+  "planUsage.reason.service": "サービスを利用できません",
+  "planUsage.reason.request": "リクエストが拒否されました",
+  "usage.favorite.add": "使用率が同じ場合は{name}を優先",
+  "usage.favorite.remove": "使用率が同じ場合の{name}の優先を解除"
 }

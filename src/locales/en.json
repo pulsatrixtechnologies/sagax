@@ -10168,8 +10168,8 @@
   "settings.connectWizard.computerHint": "Use this app as a client of another computer, with its 6-digit code.",
   "settings.threadsView.title": "Conversation threads",
   "settings.threadsView.hidden": "Hidden",
-  "usage.favorite.add": "Show {name} in the Usage menu",
-  "usage.favorite.remove": "Stop showing {name} in the Usage menu",
+  "usage.favorite.add": "Prefer {name} when usage is tied",
+  "usage.favorite.remove": "Stop preferring {name} when usage is tied",
   "usage.plan.windowMonth": "Month",
   "usage.plan.windowWeek": "Week",
   "usage.plan.unavailable": "Plan unavailable for this account.",
@@ -18761,5 +18761,10 @@
   "botAccess.permission.delete": "All removal actions, including resets and closing accounts",
   "botAccess.permission.step": "All workflow steps, including saving, approving and creating",
   "botAccess.permission.unknown": "Unknown permission",
-  "botAccess.permission.fullKey": "Full key"
+  "botAccess.permission.fullKey": "Full key",
+  "planUsage.reason.signin": "sign-in no longer valid",
+  "planUsage.reason.permission": "missing permission",
+  "planUsage.reason.throttled": "too many requests",
+  "planUsage.reason.service": "service unavailable",
+  "planUsage.reason.request": "request rejected"
 }

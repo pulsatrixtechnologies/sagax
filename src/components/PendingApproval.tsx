@@ -855,14 +855,15 @@ export function PendingApprovalActions({
         </button>
         {widening}
         {review && unread ? (
-          <button type="button" data-decision="review" onClick={review.advance} className={ASK_PRIMARY_BUTTON}>
+          <button type="button" data-decision="review" onKeyDown={review?.keyDown} onClick={review.advance} className={ASK_PRIMARY_BUTTON}>
             {t(review.open ? "approval.review.continue" : "approval.review.open")}
           </button>
         ) : (
           <button
             type="button"
             data-decision="allow"
-            onClick={() => decide("allow")}
+            onKeyDown={review?.keyDown}
+            onClick={(event) => { if (!review || review.confirm(event)) decide("allow"); }}
             disabled={isSkillRequest && !reviewedSha256}
             className={ASK_PRIMARY_BUTTON}
           >

@@ -76,15 +76,20 @@ final class RepairScreensUITests: XCTestCase {
     }
 
     @MainActor
-    private func waitForSelection(_ words: String, in app: XCUIApplication) {
+    private func select(_ words: String, in app: XCUIApplication, with keys: () -> Void) {
         // Copy shows that the words are selected, without changing the draft or the undo
         // history. The clipboard is counted, never read: reading what the app put there
-        // asks a permission, and holds this process until somebody answers.
-        let before = UIPasteboard.general.changeCount
-        app.typeKey("c", modifierFlags: .command)
-        let copied = XCTNSPredicateExpectation(
-            predicate: NSPredicate { _, _ in UIPasteboard.general.changeCount > before }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [copied], timeout: 10), .completed, "nothing selected in \(words)")
+        // asks a permission, and holds this process until somebody answers. A slow
+        // simulator can drop a key: the whole selection is then made again.
+        for _ in 0..<4 {
+            keys()
+            let before = UIPasteboard.general.changeCount
+            app.typeKey("c", modifierFlags: .command)
+            let copied = XCTNSPredicateExpectation(
+                predicate: NSPredicate { _, _ in UIPasteboard.general.changeCount != before }, object: nil)
+            if XCTWaiter.wait(for: [copied], timeout: 8) == .completed { return }
+        }
+        XCTFail("nothing selected in \(words)")
     }
 
     @MainActor
@@ -108,15 +113,15 @@ final class RepairScreensUITests: XCTestCase {
             field.typeText(original)
             let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", original), object: field)
             XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 10), .completed)
-            app.typeKey("a", modifierFlags: .command)
-            if existing {
+            select(words, in: app) {
+                app.typeKey("a", modifierFlags: .command)
+                guard existing else { return }
                 // Collapse to the start, skip the bracket, then select only the label.
                 app.typeKey(.leftArrow, modifierFlags: [])
                 app.typeKey(.rightArrow, modifierFlags: [])
                 for _ in words { app.typeKey(.rightArrow, modifierFlags: .shift) }
             }
             let address = "https://example.org/guide"
-            waitForSelection(words, in: app)
             UIPasteboard.general.string = address
             app.typeKey("v", modifierFlags: .command)
             let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons.matching(

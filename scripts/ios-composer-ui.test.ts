@@ -9,7 +9,7 @@ it("names the actual message field even when its visual prompt wraps", () => {
 
 it("waits for the selected words before sending paste", () => {
   const tests = readFileSync("ios/UITests/RepairScreensUITests.swift", "utf8");
-  expect(tests).toMatch(/waitForSelection\(words, in: app\)\s*UIPasteboard.general.string = address/);
+  expect(tests).toMatch(/select\(words, in: app\)[\s\S]*?UIPasteboard\.general\.string = address\s*app\.typeKey\("v", modifierFlags: \.command\)/);
 });
 
 it("reads the plan again while the same conversation stays open", () => {

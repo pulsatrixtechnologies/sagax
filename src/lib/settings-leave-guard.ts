@@ -1,26 +1,30 @@
-// One Settings leave guard: an editor inside Settings that holds an unsaved
-// draft registers it. The paths that leave that editor (close, another
-// section, sub-page back, search) ask it before dropping the draft.
+// Advanced can hold both a daily log and export settings. Each editor
+// removes only its own registration. One discard prompt covers the page.
 type LeaveGuard = () => Promise<boolean>;
+const guards = new Set<LeaveGuard>();
 
-let guard: LeaveGuard | null = null;
+export function registerSettingsLeaveGuard(guard: LeaveGuard): () => void {
+  guards.add(guard);
+  return () => { guards.delete(guard); };
+}
 
-export function setSettingsLeaveGuard(next: LeaveGuard | null): void {
-  guard = next;
+export function hasSettingsDraft(): boolean {
+  return guards.size > 0;
 }
 
 /** True when leaving is allowed (nothing holds a draft, or the person agreed). */
 export function settingsLeaveAllowed(): Promise<boolean> {
+  const guard = guards.values().next().value;
   return guard ? guard() : Promise.resolve(true);
 }
 
 /** Runs `leave` immediately when no draft is held, otherwise after the person agrees. */
 export function runAfterSettingsLeave(leave: () => void): void {
-  if (!guard) {
+  if (!hasSettingsDraft()) {
     leave();
     return;
   }
-  void guard().then((ok) => {
+  void settingsLeaveAllowed().then((ok) => {
     if (ok) leave();
   });
 }

@@ -216,6 +216,10 @@ describe("bot profile page shell", () => {
     expect(tabsOf(html).length).toBeLessThanOrEqual(5);
     // ONE line "Name · Label" (the owner 2026-11-17, as the reference): the name, a separator, the label, secondary
     const title = html.slice(at(html, 'data-bot-profile-title=""'), at(html, 'data-bot-profile-label=""'));
+    // The label gives way first, down to a width one can still press; then the name does.
+    // A limit taken from the line's own width would cut a short name beside a short label.
+    expect(html).toMatch(/data-bot-profile-label="" class="[^"]*sm:min-w-12 sm:shrink-\[9999\]/);
+    expect(title).not.toContain("100%-6rem");
     expect(title).toContain(">Pepper<");
     expect(title).toContain("data-bot-profile-separator");
     expect(title).not.toContain("Research");

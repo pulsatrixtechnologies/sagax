@@ -272,6 +272,13 @@ describe("bot profile page V6: rows, sub-pages and plain cards", () => {
     }
   });
 
+  it("lets the advanced row wrap its explanation and value on narrow screens", async () => {
+    await mount("fr");
+    const row = (await home("general")).querySelector('[data-bot-profile-subpage-open="advanced"]')!;
+    expect(row.querySelector("[data-bot-profile-state]")?.classList.contains("truncate")).toBe(false);
+    expect(row.querySelector("[data-bot-profile-value]")?.classList.contains("truncate")).toBe(false);
+  });
+
   it("regression #4470: each row opens its sub-page as a modal over the page (title, intro), Escape closes it and the focus returns to the row", async () => {
     await mount("en");
     for (const tab of BOT_PROFILE_TABS) {
@@ -1225,6 +1232,7 @@ describe("bot profile page: Access card (#3399, #4075)", () => {
     const card = await accounts();
     const empty = card.querySelector<HTMLElement>("[data-bot-profile-accounts-empty]");
     expect(empty, "the empty row").not.toBeNull();
+    expect(empty!.querySelector(".truncate"), "the empty explanation stays readable beside Add").toBeNull();
     expect(empty!.textContent).toContain(t("botProfile.accounts.emptyTitle"));
     expect(empty!.textContent).toContain(t("botProfile.accounts.emptyLine"));
     expect(empty!.querySelector("[data-bot-profile-add]"), "Add in the row").not.toBeNull();

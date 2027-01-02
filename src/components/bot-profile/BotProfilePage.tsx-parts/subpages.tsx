@@ -81,14 +81,14 @@ export function ModalRow({ icon, title, desc, value, onOpen, hit = false, ...dat
       aria-haspopup="dialog"
       data-settings-search-hit={hit ? "" : undefined}
       onClick={onOpen}
-      className="flex min-h-[56px] w-full items-center gap-3 rounded-2xl px-4 py-2.5 text-left transition-colors hover:bg-hover"
+      className="flex min-h-[56px] w-full items-center gap-3 max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:gap-y-1 rounded-2xl px-4 py-2.5 text-left transition-colors hover:bg-hover"
     >
       <span className="flex size-5 shrink-0 items-center justify-center text-ink-secondary [&>svg]:size-5 [&>svg]:stroke-[1.5]" aria-hidden="true">{icon}</span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[14px] leading-5 text-ink">{title}</span>
-        <span data-bot-profile-state="" className="truncate text-[12px] leading-4 text-ink-secondary">{desc}</span>
+        <span className="wrap-anywhere text-[14px] leading-5 text-ink sm:truncate">{title}</span>
+        <span data-bot-profile-state="" className="wrap-anywhere text-[12px] leading-4 text-ink-secondary sm:truncate">{desc}</span>
       </span>
-      {value ? <span data-bot-profile-value="" className="max-w-[40%] shrink-0 truncate text-[13px] leading-5 text-ink-secondary">{value}</span> : null}
+      {value ? <span data-bot-profile-value="" className="shrink-0 wrap-anywhere text-[13px] leading-5 text-ink-secondary max-sm:col-start-2 max-sm:row-start-2 sm:max-w-[40%] sm:truncate">{value}</span> : null}
       <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-ink-tertiary" />
     </button>
   );

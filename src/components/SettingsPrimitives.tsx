@@ -1,12 +1,15 @@
 import { createContext, Fragment, useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, ChevronRight, CircleHelp, Copy, ExternalLink, Search, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, Search, X } from "lucide-react";
 import { activeLocale, t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { SWITCH_OFF, SWITCH_ON, SWITCH_THUMB_OFF, SWITCH_THUMB_ON } from "@/lib/status-tones";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
+import { HelpTip } from "./HelpTip";
 import { AnchoredPopover, enclosingWindowBounds, useAnchoredDismissRoot } from "./AnchoredPopover";
+
+export { HelpTip };
 
 export function Switch({
   checked,
@@ -193,25 +196,6 @@ function CollapsibleCard({ title, subtitle, children, cardId, defaultOpen = true
         {children}
       </div>
     </div>
-  );
-}
-
-/** The longer explanation behind a short setting line, on demand: a
- * keyboard-reachable disclosure rather than a hover-only title. */
-export function HelpTip({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <details className="relative inline-block align-middle">
-      <summary
-        aria-label={label}
-        title={label}
-        className="flex size-5 cursor-pointer list-none items-center justify-center rounded-md text-ink-secondary hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 [&::-webkit-details-marker]:hidden"
-      >
-        <CircleHelp size={13} aria-hidden="true" />
-      </summary>
-      <div className="absolute left-0 z-30 mt-1 w-64 rounded-xl border border-hairline popover-surface bg-panel p-3 text-[12px] leading-[17px] text-ink-secondary shadow-xl">
-        {children}
-      </div>
-    </details>
   );
 }
 
@@ -856,7 +840,7 @@ export function DescribedRow({
             {description && <div className="mt-0.5 text-[12px] leading-4 text-ink-secondary">{description}</div>}
           </div>
         </div>
-        {children && <div className="ml-auto flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2">{children}</div>}
+        {children && <div className="ml-auto flex min-w-0 max-w-full shrink-0 flex-wrap items-center justify-end gap-2">{children}</div>}
       </div>
       {below && <div data-settings-below="">{below}</div>}
     </div>

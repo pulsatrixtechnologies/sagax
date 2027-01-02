@@ -439,7 +439,7 @@ export function AccountsCard({ bot, derived, vault }: {
           <ShowMoreFold items={rows} shown={ACCESS_ROWS_SHOWN} render={(row) => row} toggleAttr="data-bot-profile-accounts-fold" />
           {empty && (
             <div data-bot-profile-accounts-empty="">
-              <CardRow rowId="accounts-empty" icon={<Plug />} label={t("botProfile.accounts.emptyTitle")} state={t("botProfile.accounts.emptyLine")} action={add} />
+              <CardRow rowId="accounts-empty" icon={<Plug />} label={<span className="wrap-anywhere text-[14px] leading-5 text-ink">{t("botProfile.accounts.emptyTitle")}</span>} state={t("botProfile.accounts.emptyLine")} action={add} />
             </div>
           )}
           {adding && (

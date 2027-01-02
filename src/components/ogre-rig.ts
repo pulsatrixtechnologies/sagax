@@ -79,6 +79,8 @@ export interface OgreFrame {
   bulge: number;
   /** Eyelids: 0 open, 1 shut (a blink squeezes the eyes about their middle). */
   blink: number;
+  /** The eyes' size (1 rest): a bot that waits opens them wide, the brows out of their way. */
+  eyes: number;
   /** The mouth's height (1 rest; talking opens and closes it). */
   mouthOpen: number;
   /** The ground's shake now, box units (the desktop shakes the window by it). */
@@ -110,6 +112,7 @@ export function restFrame(stance: OgreStance = "rest", expression: OgreExpressio
     feet: { l: limbs.footL, r: limbs.footR },
     bulge: 0,
     blink: 0,
+    eyes: 1,
     mouthOpen: 1,
     shake: 0,
     props: [],
@@ -248,6 +251,15 @@ export function ogreFrameLayers(frame: OgreFrame, options: { size: number; marks
   const ow = ogreOutline(options.size);
   const expression = frame.expression;
   const parts = { ...cachedParts(expression, frame.mouth, stance, options.size, options.marks ?? null) };
+  // opened wide: the whole eye drawn larger, its lid up, its line as thick as the rest of the drawing's
+  if (frame.eyes !== 1) {
+    const wide = (side: -1 | 1) => {
+      const eye = OGRE_FACES[expression].eyes[side < 0 ? 0 : 1];
+      return eyeOps(eye.kind === "open" ? { ...eye, lid: 0, scale: eye.scale * frame.eyes, pupil: eye.pupil * (1 + (frame.eyes - 1) / 2) } : eye, side, ow);
+    };
+    parts.eyeL = wide(-1);
+    parts.eyeR = wide(1);
+  }
   // nearly shut: the closed curve; on the way, the open eyes squeeze about their middle
   if (frame.blink > 0.8 && OGRE_FACES[expression].eyes.every((eye) => eye.kind === "open")) {
     parts.eyeL = eyeOps({ kind: "closed" }, -1, ow);
@@ -307,7 +319,7 @@ export function ogreFrameLayers(frame: OgreFrame, options: { size: number; marks
               transform: lookX || lookY ? `translate(${f2(lookX)} ${f2(lookY)})` : "",
               ops: [],
               children: [
-                { key: "brows", transform: "", ops: parts.brows },
+                { key: "brows", transform: frame.eyes !== 1 ? `translate(0 ${f2(-3.6 * (frame.eyes - 1))})` : "", ops: parts.brows },
                 { key: "eyeL", transform: squeeze !== 1 ? about(OGRE_PIVOTS.eyeL, 0, 1, squeeze) : "", ops: parts.eyeL },
                 { key: "eyeR", transform: squeeze !== 1 ? about(OGRE_PIVOTS.eyeR, 0, 1, squeeze) : "", ops: parts.eyeR },
                 { key: "nose", transform: "", ops: parts.nose },

@@ -314,6 +314,7 @@ function crossArmsFrame(t: number): OgreFrame {
   return {
     ...base,
     mouth: "flat",
+    eyes: 1 + 0.6 * easeOut(on),
     bodyY: 0.3 * tap,
     head: { x: 0, y: 0, rot: tilt * on, scale: 1 },
     look: 0.2,
@@ -946,7 +947,7 @@ export function reducedFace(move: OgreMove): Pick<OgreFrame, "stance" | "express
   return { stance: frame.stance, expression: frame.expression, mouth: frame.mouth };
 }
 
-const NUMERIC = ["x", "y", "rot", "sx", "sy", "bodyY", "bodyRot", "look", "lookY", "bulge", "blink", "mouthOpen", "shake"] as const;
+const NUMERIC = ["x", "y", "rot", "sx", "sy", "bodyY", "bodyRot", "look", "lookY", "bulge", "blink", "eyes", "mouthOpen", "shake"] as const;
 
 /** A frame with another laid over it at weight `w` (0..1): numbers and points blend; the stance, the face, the hands' state and the props switch at half way. */
 export function blendFrame(base: OgreFrame, over: OgreFrame, w: number): OgreFrame {

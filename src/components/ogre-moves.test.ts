@@ -202,6 +202,27 @@ describe("Ogre's own moves", () => {
   });
 });
 
+// Drawn at rest size, its open eyes were 4 px wide on the desktop: nothing said they were open (#11701).
+it("opens its eyes wide while its bot waits, and only then", () => {
+  const eyeBox = (frame: OgreFrame) => {
+    const find = (layers: ReturnType<typeof ogreFrameLayers>): string | undefined => {
+      for (const layer of layers) {
+        const d = layer.key === "eyeL" ? layer.ops[0]!.d : layer.children && find(layer.children);
+        if (d) return d;
+      }
+    };
+    const numbers = find(ogreFrameLayers(frame, { size: 120 }))!.match(/-?[\d.]+/g)!.map(Number);
+    const [xs, ys] = [0, 1].map((axis) => numbers.filter((_, at) => at % 2 === axis)) as [number[], number[]];
+    return { w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  };
+  const rest = eyeBox(restFrame("stand", "attentive"));
+  const waiting = eyeBox(ogreMoveFrame("crossArms", 1));
+  expect(waiting.w).toBeGreaterThan(rest.w * 1.5);
+  expect(waiting.h).toBeGreaterThan(rest.h * 1.5);
+  for (const move of ["walk", "work", "talk", "think"] as const) expect(ogreMoveFrame(move, 1).eyes, move).toBe(1);
+  expect(blendFrame(restFrame("stand"), ogreMoveFrame("crossArms", 1), 0.5).eyes).toBeCloseTo(1.3, 6);
+});
+
 describe("the rig", () => {
   it("blends a move in and out over a fraction of a second", () => {
     expect(ogreMoveWeight("roar", 0)).toBe(0);

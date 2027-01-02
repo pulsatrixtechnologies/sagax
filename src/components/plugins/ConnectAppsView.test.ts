@@ -59,6 +59,14 @@ describe("Plugins tabs", () => {
     installed: createElement(InstalledView, props()), discover: "D", bots: "B", pages: "G", sources: "S",
   }));
 
+  it("lets the controls wrap before the catalog title is squeezed to a few letters", () => {
+    const html = shell("discover");
+    const header = html.match(/<header [^>]*data-plugins-title-row[^>]*>/)?.[0];
+    const title = html.match(/<h2 [^>]*id="plugins-title"[^>]*>/)?.[0];
+    expect(header).toContain("flex-wrap");
+    expect(title).toContain("flex-auto");
+  });
+
   // [M-20261211-003, D-20261206-088] was "[M-20261207-078]: title + N connected toggle...": the window
   // opens on the reference's catalog; "N connected ›" opens the manage page instead of filtering the list.
   it("[M-20261211-003]: the catalog: title, N connected ›, \"...\"; the search row with Bot templates and Add; no kind tabs, no Yours/Discover, no scope", () => {

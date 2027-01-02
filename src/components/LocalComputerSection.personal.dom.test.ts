@@ -16,7 +16,7 @@ vi.mock("./settings/ComputerCareSettings", () => ({ ComputerCareSettings: () => 
 vi.mock("./settings/ComputerBrowserSettings", () => ({ ComputerBrowserSettings: () => null }));
 vi.mock("./settings/OrgComputerSettings", () => ({ OrgComputerSettings: () => createElement("div", { "data-org-computer": "" }) }));
 
-import { t } from "@/lib/i18n";
+import { activeLocale, setLocale, t } from "@/lib/i18n";
 import { LocalComputerSection } from "./LocalComputerSection";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -29,7 +29,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function mount(mode: "shared" | "per-bot", bridge: unknown, over: object = {}, part: "main" | "advanced" = "advanced"): Promise<HTMLElement> {
+async function mount(mode: "shared" | "per-bot", bridge: unknown, over: object = {}, part: "main" | "advanced" = "advanced", inventory: object = {}): Promise<HTMLElement> {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const path = String(input);
     if (path === "/api/me/desktop-bridge") return new Response(JSON.stringify(bridge), { status: 200 });
@@ -41,7 +41,7 @@ async function mount(mode: "shared" | "per-bot", bridge: unknown, over: object =
     }
     return new Response(JSON.stringify({
       instances: path === "/api/local-computer/instances" ? [{ botId: "b1", name: "Ada", destination: "vm", container: "stopped", managed: true, ready: false, problem: null, inUse: false, sharedFolder: null }] : [],
-      maxInstances: 2, available: true, problem: null,
+      maxInstances: 2, available: true, problem: null, ...inventory,
     }), { status: 200 });
   }));
   const host = document.createElement("div");
@@ -53,6 +53,39 @@ async function mount(mode: "shared" | "per-bot", bridge: unknown, over: object =
 }
 
 describe("the Local VM settings of a personal server", () => {
+  it("names the missing runtime and copy button in French", async () => {
+    const previous = activeLocale();
+    setLocale("fr");
+    try {
+      const host = await mount("shared", { offered: true }, {
+        runtime: null, daemonUp: false, container: "unknown", image: false, managed: false,
+        problem: "Install a supported container runtime first", commands: { install: "install example" },
+      });
+      expect.soft(host.querySelector('[data-settings-row="localVm"]')?.textContent).toContain(t("vm.auto.problem.no_runtime"));
+      expect.soft(host.querySelector("code + button")?.getAttribute("aria-label")).toBe("Copier la commande");
+    } finally {
+      setLocale(previous);
+    }
+  });
+
+  it.each([true, false])("localizes the matching missing runtime in both inventory messages (same reason: %s)", async (same) => {
+    const previous = activeLocale();
+    setLocale("fr");
+    try {
+      const problem = "Install a supported container runtime first";
+      const reason = same ? problem : "Inventory service unavailable";
+      const host = await mount("per-bot", null, {
+        runtime: null, daemonUp: false, image: false, problem,
+      }, "advanced", { available: false, instances: [], problem: reason });
+      const expected = same ? t("vm.auto.problem.no_runtime") : reason;
+      const announcement = t("vm.perBot.unavailable", { reason: expected });
+      expect.soft([...host.querySelectorAll('[role="status"]')].some((node) => node.textContent === announcement)).toBe(true);
+      expect.soft(host.querySelector('[aria-busy="false"] > div')?.textContent).toContain(expected);
+    } finally {
+      setLocale(previous);
+    }
+  });
+
   it.each(["shared", "per-bot"] as const)("draw the shared folder control in %s mode with the server's own probe answer", async (mode) => {
     const host = await mount(mode, { offered: true });
     expect(host.querySelector('[data-settings-row="localVm"]')).not.toBeNull();

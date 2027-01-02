@@ -212,6 +212,7 @@ describe("the Claude layout's conversation", () => {
     const header = q("[data-chat-header-bar]")!;
     const name = header.querySelector<HTMLButtonElement>("[data-crumb-name]")!;
     expect(name.tagName).toBe("BUTTON");
+    expect(name.classList.contains("ui-press")).toBe(true);
     expect(name.textContent).toBe(long);
     expect(name.className).toContain("truncate");
     expect(name.getAttribute("aria-expanded")).toBe("false");

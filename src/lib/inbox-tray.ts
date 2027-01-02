@@ -1,5 +1,5 @@
 // [D-20261212-052] The Inbox is a tray that opens above the sidebar's bell,
-// over the conversation, never a screen of its own. This is its open state,
+// over the conversation; Expand opens the same list as a full page (#11389). This is its open state,
 // outside the store because it changes no view: the bell toggles it, and every
 // other entry to the Inbox (the address `#approvals…`, a widget's "open the
 // approvals" button, the avatar's waiting dot, the `?view=inbox` link) asks
@@ -64,6 +64,23 @@ function subscribe(listener: () => void): () => void {
 /** What the tray was last asked to show, or null while it is closed. */
 export function useInboxTrayOpen(): InboxTrayOpen | null {
   return useSyncExternalStore(subscribe, inboxTrayOpen, inboxTrayOpen);
+}
+
+// The full page (#11389) is asked the same way: what it was last asked to show,
+// kept so that coming back to it finds the same filters.
+let page: InboxTrayOpen = { nonce: 0, filters: DEFAULT_INBOX_FILTERS, key: null };
+
+/** Opens the Inbox as a full page, or moves an open page to what this entry asks for. */
+export function openInboxPage(dispatch: (action: { type: "showInbox" }) => void, request: InboxTrayRequest = {}): void {
+  page = { nonce: ++nonce, filters: { ...DEFAULT_INBOX_FILTERS, ...request.filters }, key: request.key ?? null };
+  for (const listener of listeners) listener();
+  dispatch({ type: "showInbox" });
+}
+
+const readPage = () => page;
+
+export function useInboxPageRequest(): InboxTrayOpen {
+  return useSyncExternalStore(subscribe, readPage, readPage);
 }
 
 // One count, said once: while the tray is open and has read its list, the

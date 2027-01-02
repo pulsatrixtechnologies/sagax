@@ -70,6 +70,8 @@ export function defaultUiLayout(): LoadedLayout {
       projectFacts: { order: defaultZoneOrder("projectFacts"), hidden: [] },
       projectDetails: { order: defaultZoneOrder("projectDetails"), hidden: [] },
       projectList: { order: defaultZoneOrder("projectList"), hidden: [] },
+      inboxPage: { order: defaultZoneOrder("inboxPage"), hidden: [] },
+      inboxPanes: { order: defaultZoneOrder("inboxPanes"), hidden: [] },
       emailApproval: { order: defaultZoneOrder("emailApproval"), hidden: [] },
       applicationGrant: { order: defaultZoneOrder("applicationGrant"), hidden: [] },
       appAccess: { order: defaultZoneOrder("appAccess"), hidden: [] },

@@ -93,6 +93,19 @@ export function reduceViews(state: AppState, action: Action, _reduce: ReduceFn):
         triggersOpen: false,
         memoryManagerOpen: false,
       };
+    // The Inbox as a full page (#11389, src/components/approvals/InboxPage.tsx);
+    // its filters and its open request are its own (src/lib/inbox-tray.ts).
+    case "showInbox":
+      return {
+        ...state,
+        activeView: "inbox",
+        ...closedRightPanels,
+        personaEditor: null,
+        appSettingsOpen: false,
+        pluginsOpen: false,
+        triggersOpen: false,
+        memoryManagerOpen: false,
+      };
     case "showAchievements":
       return {
         ...state,

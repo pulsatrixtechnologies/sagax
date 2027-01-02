@@ -11,7 +11,7 @@ import { build, preview, type PreviewServer } from "vite";
 import { afterAll, beforeAll, expect, it, describe } from "vitest";
 
 import { removeTempDir } from "../../server/testing/cleanup.ts";
-import { atRest, serveFiles, type PageFiles } from "./customize-page.ts";
+import { atRest, serveFiles, type PageFiles } from "./browser-page.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const out = process.env.SAGAX_CUSTOMIZE_OUT;

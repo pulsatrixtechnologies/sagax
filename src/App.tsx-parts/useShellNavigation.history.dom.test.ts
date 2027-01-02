@@ -95,7 +95,7 @@ const at = () => state.personaEditor ? `profile of ${state.personaEditor.botId}`
   : state.activeView === "chat" ? state.selectedId
     : state.activeView === "apps" ? `apps ${state.pluginsPage ?? "catalog"}`
       : state.activeView === "projects" ? `projects ${state.projectsFocus?.projectId ?? "all"}`
-        : ["code", "pages"].includes(state.activeView) ? state.activeView
+        : ["code", "pages", "inbox"].includes(state.activeView) ? state.activeView
           : `view ${state.profileView.view}`;
 const thread = () => {
   const shown = state.bots.find((entry) => entry.id === state.selectedId)!;
@@ -192,6 +192,7 @@ describe.each(others)("back and forward in the %s layout", (layout) => {
     ["Projects", { type: "showProjects" }, "projects all"],
     ["one project", { type: "showProjects", botId: "nova", projectId: "p1" }, "projects p1"],
     ["Code", { type: "showCode" }, "code"],
+    ["the Inbox page", { type: "showInbox" }, "inbox"],
     ["a bot's profile page", { type: "openPersonaEditor", botId: "atlas" }, "profile of atlas"],
   ])("comes back to %s and leaves it again", async (_name, open, name) => {
     await mount(layout);

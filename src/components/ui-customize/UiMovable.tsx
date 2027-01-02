@@ -13,7 +13,7 @@ import { editProps, type MovableSpec } from "./movable-elements";
 import { useUiCustomize } from "./UiCustomizeMode";
 
 /** Repeated controls carry their page id in every row. */
-const PAGE_TOOL_ZONES: ReadonlySet<ZoneId> = new Set(["teamMenu", "achievementFilters", "achievementCategories", "achievementJournal", "tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "keptTools", "keptBulk", "keptParts", "keptRow", "diagramTools", "pdfTools", "composerContext", "home", "library", "projectTabs", "creationTools", "creationFilters", "creationRow", "projectHead", "projectPage", "projectFacts", "projectDetails", "projectList"]);
+const PAGE_TOOL_ZONES: ReadonlySet<ZoneId> = new Set(["teamMenu", "achievementFilters", "achievementCategories", "achievementJournal", "tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "keptTools", "keptBulk", "keptParts", "keptRow", "diagramTools", "pdfTools", "composerContext", "home", "library", "projectTabs", "creationTools", "creationFilters", "creationRow", "projectHead", "projectPage", "projectFacts", "projectDetails", "projectList", "inboxPage", "inboxPanes"]);
 
 /** The two ids an element of a zone wears, in the mode and outside it. Spread
  * on a node the element already has, so tagging it adds no box. */

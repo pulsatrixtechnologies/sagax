@@ -1,4 +1,4 @@
-// What the Customize browser suites share: a page whose files cannot be lost
+// What browser suites share: a page whose files cannot be lost
 // to a network change, and a page at rest before anything is measured.
 import { Agent, get } from "node:http";
 

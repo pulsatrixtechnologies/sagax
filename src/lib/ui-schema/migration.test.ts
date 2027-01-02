@@ -16,6 +16,8 @@ const prefixes = {
   projectFacts: "work.projectFacts",
   projectDetails: "work.projectDetails",
   projectList: "work.projectList",
+  inboxPage: "work.inboxPage",
+  inboxPanes: "work.inboxPanes",
   emailApproval: "chat.waitingActions",
   applicationGrant: "settings.applicationGrant",
   appAccess: "settings.apps",

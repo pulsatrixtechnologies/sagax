@@ -15,7 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb, type VerificationServer } from "../control-omb.ts";
 import { INTERFACE_LAYOUT_KEY } from "../../src/lib/interface-layout.ts";
 import { completionPatch } from "../../src/lib/onboarding.ts";
-import { serveFiles, type PageFiles } from "./customize-page.ts";
+import { atRest, serveFiles, type PageFiles } from "./browser-page.ts";
 import { fixtureApi } from "./preview-fixture.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -127,6 +127,24 @@ suite("Customize in the whole app", () => {
         expect(await boxes()).toEqual(before);
       }
       await shot("touched");
+    }), 60_000);
+  }
+
+  for (const width of [1440, 390]) {
+    it(`moves nothing on the Inbox page: ${width}`, () => inApp({ width }, async (page, shot) => {
+      const home = "[data-inbox-page]";
+      await page.evaluate(() => { location.hash = "#inbox/page"; });
+      await page.locator(`${home} [data-ui-movable="tabs"] button`).first().waitFor();
+      const boxes = () => page.locator(`${home} *:not([data-ui-movable])`).evaluateAll((nodes) => nodes.filter((node) => !node.closest("[data-ui-customize-chrome]")).map((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return [node.tagName, x, y, width, height].join();
+      }));
+      await atRest(page, () => [...document.querySelectorAll("[data-inbox-page] *")].map((node) => node.getBoundingClientRect().toJSON()));
+      const before = await boxes();
+      await shot("inbox-page-before");
+      await enter(page, home);
+      expect(await boxes()).toEqual(before);
+      await shot("inbox-page-mode");
     }), 60_000);
   }
 

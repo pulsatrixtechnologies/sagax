@@ -10,9 +10,10 @@ import { Bell } from "lucide-react";
 import { useInboxCount } from "@/lib/approvals-inbox";
 import { waitingOnPersonCount } from "@/lib/bot-unread";
 import { inboxBadgeText, inboxWaitingTotal, useInboxNotices } from "@/lib/inbox-notices";
-import { toggleInboxTray, useInboxTrayCount, useInboxTrayOpen } from "@/lib/inbox-tray";
+import { openInboxPage, toggleInboxTray, useInboxTrayCount, useInboxTrayOpen } from "@/lib/inbox-tray";
 import { t } from "@/lib/i18n";
-import { useStoreSelector } from "@/state/store-selector";
+import { isMacPlatform } from "@/lib/is-mac-platform";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { RollingNumber } from "./RollingNumber";
 import { FootRoundButton } from "./SidebarFootButton";
 
@@ -32,7 +33,11 @@ export function InboxBadge({ count }: { count: number }) {
 }
 
 export function SidebarInboxBell({ bare = false, pendingOnly = false }: { bare?: boolean; pendingOnly?: boolean }) {
-  const open = useInboxTrayOpen() !== null;
+  const tray = useInboxTrayOpen() !== null;
+  // the full page is the same list (#11389): the bell holds its open look there too
+  const page = useStoreSelector((current) => current.activeView === "inbox");
+  const open = tray || page;
+  const dispatch = useStoreDispatch();
   const person = useStoreSelector((current) => current.config?.viewer?.principalId);
   const waitingSignal = useStoreSelector((current) => waitingOnPersonCount(current.bots));
   const waiting = useInboxCount(person, waitingSignal);
@@ -51,8 +56,9 @@ export function SidebarInboxBell({ bare = false, pendingOnly = false }: { bare?:
       aria-label={label}
       aria-haspopup="true"
       aria-expanded={open}
-      title={label}
-      onClick={() => toggleInboxTray()}
+      title={`${label}\n${t("sidebar.inbox.fullPage", { key: isMacPlatform() ? "⌘" : "Ctrl" })}`}
+      // Cmd or Ctrl and a click opens the page, as it opens any link wide
+      onClick={(event) => { if (event.metaKey || event.ctrlKey) openInboxPage(dispatch); else toggleInboxTray(); }}
     >
       <Bell size={18} strokeWidth={2} aria-hidden="true" />
       <InboxBadge count={count} />

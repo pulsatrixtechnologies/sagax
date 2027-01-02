@@ -5,6 +5,7 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 
 const entries = {
   seats: `
+    import { markContext } from "./shared/ui-layout";
     import { seatedZone, editMessageBar, meterSeats } from "./src/lib/composer-meter-seats";
     const layout = composerBar => ({ version: 1, zones: { composerBar } });
     export function read(saved, meter) {
@@ -13,7 +14,8 @@ const entries = {
       return { ...bar, paired: meter === "one" && meterSeats(sides, bar.ringPins).paired };
     }
     export function edit(saved, meter, id, next) {
-      return editMessageBar(layout(saved), meter, id, () => layout(next)).zones.composerBar;
+      const previous = layout(saved);
+      return markContext(editMessageBar(previous, meter, id, () => layout(next)), previous).zones.composerBar;
     }`,
   paste: `
     import { pasteLinkEdit } from "./src/lib/paste-link";

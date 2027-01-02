@@ -3,6 +3,27 @@ import XCTest
 @testable import CompanionCore
 
 final class UILayoutTests: XCTestCase {
+    func testContextMarkerSurvivesTheNativeBridge() throws {
+        func bar(_ layout: UILayout) throws -> [String: Any] {
+            let data = Data(try XCTUnwrap(layout.encoded).utf8)
+            let root = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            let zones = root?["zones"] as? [String: Any]
+            return try XCTUnwrap(zones?["composerBar"] as? [String: Any])
+        }
+        var layout = UILayout()
+        layout.move(.composerBar, "context", beside: "field")
+        XCTAssertEqual(try bar(layout)["contextKept"] as? Bool, true)
+        layout.toggle(.composerBar, "context")
+        XCTAssertEqual(try bar(layout)["contextKept"] as? Bool, true)
+
+        var desktop = UILayout(#"""
+        {"version":1,"zones":{"composerBar":{"hidden":[],"left":1,"order":["plus","model","context","voice","usage"],
+        "ringPins":{"contextByModel":true},"contextKept":true}}}
+        """#)
+        desktop.move(.composerBar, "usage", beside: "voice")
+        XCTAssertTrue(try bar(desktop)["contextKept"] is NSNull)
+    }
+
     func testContextHasItsOwnSeatAndCanMoveAcrossTheField() throws {
         var layout = UILayout()
         XCTAssertTrue(UILayout.Zone.composerBar.items.contains("context"))

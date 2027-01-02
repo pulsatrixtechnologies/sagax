@@ -18,6 +18,7 @@ import { type Bot } from "@/state/store";
 import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { activeLocale, t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { keepTabInDialog } from "@/lib/dialog-tab";
 import { isBackShortcut } from "@/lib/back-shortcut";
 import { engineSummary, organisationSignIn } from "@/lib/onboarding";
 import { openModelKeysSettings } from "@/lib/settings-link";
@@ -290,6 +291,7 @@ export function BotWizard() {
     const target = event.target as HTMLElement;
     // Nested menus/dialogs own the key; this window's own role=dialog does not.
     if (target.closest("[role=menu], [role=listbox], [role=dialog]:not([data-bot-wizard]), [role=alertdialog]")) return;
+    if (event.key === "Tab") return keepTabInDialog(event);
     if (event.key === "Escape" && (phase === "template" || phase === "import-zip" || phase === "import-agent")) {
       if (target.closest("textarea, input")) return;
       event.preventDefault();

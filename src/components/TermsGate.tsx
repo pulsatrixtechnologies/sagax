@@ -40,7 +40,12 @@ export function TermsGate() {
     return () => { alive = false; };
   }, [who, admin]);
   const open = Boolean(terms && !terms.accepted);
-  useEffect(() => { if (open) agree.current?.focus(); }, [open]);
+  useEffect(() => {
+    if (open) agree.current?.focus();
+    else if (terms?.accepted && document.activeElement === document.body) {
+      document.querySelector<HTMLElement>("[data-first-run-guide]")?.focus({ preventScroll: true });
+    }
+  }, [open, terms?.accepted]);
   if (!open || !terms) return null;
   const accept = async () => {
     setPending(true);

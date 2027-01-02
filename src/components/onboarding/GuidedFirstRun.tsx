@@ -26,6 +26,7 @@ import { engineReady } from "@/components/EngineLibrary";
 import { MausAvatar } from "@/components/Avatar";
 import { setEmailGateDone, track } from "@/lib/analytics";
 import { cn } from "@/lib/cn";
+import { keepTabInDialog } from "@/lib/dialog-tab";
 import { focusComposer } from "@/lib/composer-focus";
 import { createAutoFirstBot } from "@/lib/first-bot";
 import { FIRST_RUN_STEPS, conversationHistoryExists, firstRunAlreadyDone, firstRunInitialStep, firstRunStepIndex, type FirstRunStep } from "@/lib/first-run";
@@ -67,7 +68,7 @@ export function GuidedFirstRun({
   /** The engines step's server row opens the launch screen's server mode. */
   onOpenServer?: () => void;
 }) {
-  const state = useStoreFields("instances", "bots", "config", "selectedId");
+  const state = useStoreFields("instances", "bots", "config", "selectedId", "botWizard");
   const dispatch = useStoreDispatch();
   const organisation = organisationSignIn(window.ogb, { hosted: false });
   const summary = engineSummary(state.instances ?? [], engineReady, { company: Boolean(organisation) });
@@ -84,6 +85,7 @@ export function GuidedFirstRun({
   const [createdBotId, setCreatedBotId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const canImport = showBotZipImport(state.config);
+  const wizardOpener = useRef<HTMLButtonElement | null>(null);
   const finishing = useRef(false);
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -125,8 +127,21 @@ export function GuidedFirstRun({
   // keyboard, for Escape and Tab: its next button would be pressed by a held or
   // doubled Enter. A surviving control or the terms dialog keeps it.
   useEffect(() => {
-    if (document.activeElement === document.body) cardRef.current?.focus({ preventScroll: true });
-  }, [step]);
+    const card = cardRef.current;
+    if (!card || state.botWizard) return;
+    if (wizardOpener.current?.isConnected && document.activeElement === document.body) {
+      wizardOpener.current.focus({ preventScroll: true });
+    }
+    wizardOpener.current = null;
+    const keepFocus = () => {
+      const active = document.activeElement;
+      if (card.contains(active) || active?.closest("[data-terms-gate], [data-agent-import-dialog], [data-bot-wizard]")) return;
+      card.focus({ preventScroll: true });
+    };
+    keepFocus();
+    document.addEventListener("focusin", keepFocus);
+    return () => document.removeEventListener("focusin", keepFocus);
+  }, [step, state.botWizard]);
 
   const createFirstBot = useCallback(async () => {
     if (creating) return;
@@ -157,22 +172,7 @@ export function GuidedFirstRun({
       void finish("skipped");
       return;
     }
-    if (event.key !== "Tab" || !cardRef.current) return;
-    const focusable = Array.from(
-      cardRef.current.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      ),
-    ).filter((el) => el.getClientRects().length > 0);
-    if (!focusable.length) return;
-    const first = focusable[0]!;
-    const last = focusable[focusable.length - 1]!;
-    if (event.shiftKey && (document.activeElement === first || document.activeElement === cardRef.current)) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
+    keepTabInDialog(event);
   };
 
   if (alreadyDone) return null;
@@ -251,7 +251,10 @@ export function GuidedFirstRun({
                   <PrimaryButton onClick={() => void createFirstBot()} disabled={creating} className="mt-5">
                     {creating ? t("onboarding.firstRun.bot.creating") : t("onboarding.firstRun.bot.create")}
                   </PrimaryButton>
-                  <QuietButton onClick={() => dispatch({ type: "toggleNewBot", open: true })} className="mt-3 self-center">
+                  <QuietButton onClick={(event) => {
+                    wizardOpener.current = event.currentTarget;
+                    dispatch({ type: "toggleNewBot", open: true });
+                  }} className="mt-3 self-center">
                     {t("onboarding.firstRun.bot.advanced")}
                   </QuietButton>
                 </>

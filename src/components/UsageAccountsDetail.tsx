@@ -73,17 +73,15 @@ function NoFigure({ label }: { label: string | null }) {
 
 /** What is wrong with an account is a small mark beside its name; the sentence
  * is the mark's accessible text and its tooltip, never a red paragraph in the
- * row (owner's rule, 2027-01-02). */
+ * row (owner's rule, 2027-01-02). The tooltip is the app's own layer, drawn
+ * from the title over everything: a bubble inside the list was cut by the
+ * list's edges and made it scroll sideways. */
 function AlertMark({ text }: { text: string }) {
-  const tipId = useId();
   return (
-    <TipHost className="inline-flex shrink-0">
-      <span data-usage-col="back" role="img" aria-label={text} aria-describedby={tipId} tabIndex={0}
-        className="inline-flex size-4 items-center justify-center rounded-sm text-danger focus-visible:outline-2 focus-visible:outline-accent">
-        <TriangleAlert size={13} aria-hidden="true" />
-        <TipBubble id={tipId} wide className="right-auto left-0 font-normal">{text}</TipBubble>
-      </span>
-    </TipHost>
+    <span data-usage-col="back" role="img" aria-label={text} title={text} tabIndex={0}
+      className="inline-flex size-4 shrink-0 items-center justify-center rounded-sm text-danger focus-visible:outline-2 focus-visible:outline-accent">
+      <TriangleAlert size={13} aria-hidden="true" />
+    </span>
   );
 }
 

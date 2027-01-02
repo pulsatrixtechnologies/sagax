@@ -3,6 +3,50 @@ import XCTest
 @testable import CompanionCore
 
 final class UILayoutTests: XCTestCase {
+    func testContextMarkerSurvivesTheNativeBridge() throws {
+        func bar(_ layout: UILayout) throws -> [String: Any] {
+            let data = Data(try XCTUnwrap(layout.encoded).utf8)
+            let root = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            let zones = root?["zones"] as? [String: Any]
+            return try XCTUnwrap(zones?["composerBar"] as? [String: Any])
+        }
+        var layout = UILayout()
+        layout.move(.composerBar, "context", beside: "field")
+        XCTAssertEqual(try bar(layout)["contextKept"] as? Bool, true)
+        layout.toggle(.composerBar, "context")
+        XCTAssertEqual(try bar(layout)["contextKept"] as? Bool, true)
+
+        var desktop = UILayout(#"""
+        {"version":1,"zones":{"composerBar":{"hidden":[],"left":1,"order":["plus","model","context","voice","usage"],
+        "ringPins":{"contextByModel":true},"contextKept":true}}}
+        """#)
+        desktop.move(.composerBar, "usage", beside: "voice")
+        XCTAssertTrue(try bar(desktop)["contextKept"] is NSNull)
+    }
+
+    func testContextHasItsOwnSeatAndCanMoveAcrossTheField() throws {
+        var layout = UILayout()
+        XCTAssertTrue(UILayout.Zone.composerBar.items.contains("context"))
+        layout.move(.composerBar, "context", beside: "field")
+        let moved = UILayout(try XCTUnwrap(layout.encoded))
+        XCTAssertEqual(moved.composerItems(beforeField: true).last, "context")
+        layout.toggle(.composerBar, "context")
+        XCTAssertEqual(UILayout(layout.encoded).hidden(.composerBar), ["context"])
+        XCTAssertTrue(layout.visible(.composerBar).contains("usage"))
+    }
+
+    func testTheTwoMeterLayoutsSharePinsButKeepTheirOwnDefaults() throws {
+        var layout = UILayout()
+        XCTAssertEqual(layout.seatedItems(beforeField: false, in: .composerBar, two: false, editing: true), ["model", "context", "usage", "voice"])
+        XCTAssertEqual(layout.seatedItems(beforeField: true, in: .composerBar, two: true), ["plus", "usage"])
+        XCTAssertTrue(layout.pairedMeters(two: false))
+        layout.move(.composerBar, "usage", beside: "field", two: true)
+        let saved = try XCTUnwrap(layout.encoded)
+        XCTAssertEqual(UILayout(saved).seatedItems(beforeField: false, in: .composerBar, two: true), ["usage", "model", "context", "voice"])
+        layout.reset(.composerBar)
+        XCTAssertEqual(layout.seatedItems(beforeField: true, in: .composerBar, two: true), ["plus", "usage"])
+    }
+
     func testLayoutEditsKeepPageBarAndUnknownFields() throws {
         let raw = #"{"version":1,"pageBar":{"person":"ada","shown":["pin"],"order":["pin"]},"future":[null,{"flag":true}],"zones":{"composerBar":{"extra":42},"botPanelButtons":{"left":4},"other":{"data":"keep"}}}"#
         var preferences = SidebarPrefs().receiving([UILayout.key: raw], pending: [])
@@ -147,7 +191,8 @@ final class UILayoutTests: XCTestCase {
         XCTAssertEqual(hidden.composerItems(beforeField: true), ["plus"])
         XCTAssertEqual(hidden.composerItems(beforeField: false), ["voice"])
         hidden.toggle(.composerBar, "usage")
-        XCTAssertEqual(hidden.hidden(.composerBar), ["model"])
+        // Showing only the plan does not also show the previously hidden context.
+        XCTAssertEqual(hidden.hidden(.composerBar), ["model", "context"])
         XCTAssertEqual(hidden.composerItems(beforeField: false), ["voice", "usage"])
         XCTAssertFalse(hidden.encoded!.contains("\"stop\""), "and the Stop does not come back")
     }

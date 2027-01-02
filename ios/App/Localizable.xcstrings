@@ -2,6 +2,94 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "Account deleted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account deleted"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compte supprimé"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conta excluída"
+          }
+        }
+      }
+    },
+    "Perspicax did not delete the account; nothing was deleted here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perspicax did not delete the account; nothing was deleted here."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perspicax n’a pas supprimé le compte. Rien n’a été supprimé ici."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Perspicax não excluiu a conta. Nada foi excluído aqui."
+          }
+        }
+      }
+    },
+    "Perspicax did not confirm the deletion. If it went through, your data here is deleted automatically within a few minutes; otherwise try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perspicax did not confirm the deletion. If it went through, your data here is deleted automatically within a few minutes; otherwise try again."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perspicax n’a pas confirmé la suppression. Si le compte a été supprimé, tes données ici le seront automatiquement dans quelques minutes. Sinon, réessaie."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Perspicax não confirmou a exclusão. Se a conta foi excluída, seus dados aqui serão excluídos automaticamente em alguns minutos. Caso contrário, tente de novo."
+          }
+        }
+      }
+    },
+    "Your account is deleted in Perspicax. Deleting your data here did not finish; it finishes automatically within a few minutes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your account is deleted in Perspicax. Deleting your data here did not finish; it finishes automatically within a few minutes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton compte a été supprimé dans Perspicax. La suppression de tes données ici se terminera automatiquement dans quelques minutes."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sua conta foi excluída no Perspicax. A exclusão dos seus dados aqui terminará automaticamente em alguns minutos."
+          }
+        }
+      }
+    },
     "Change this bot's rules?": {
       "localizations": {
         "en": {

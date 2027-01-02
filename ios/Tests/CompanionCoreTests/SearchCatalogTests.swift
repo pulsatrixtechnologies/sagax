@@ -32,6 +32,24 @@ final class SearchCatalogTests: XCTestCase {
         OrgDirectoryPerson(principalId: "pr_ali", name: "Alice Martin", login: "alice", email: "alice@x.test", role: "admin"),
     ]
 
+    func testTypedSnippetsKeepTheServerMarksAndHighlight() throws {
+        struct Vector: Decodable { let snippet, needle, marked: String }
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("server/messages/typed-search.vectors.json"))
+        for row in try JSONDecoder().decode([Vector].self, from: data) {
+            var result = hit(row.snippet, start: 0, length: 0)
+            let reply = result.plainSnippet
+            result.role = .user
+            let shown = result.plainSnippet
+            XCTAssertEqual(shown, row.snippet)
+            let range = try XCTUnwrap(SearchCatalog.highlightRange(in: result, shown: shown, query: row.needle))
+            XCTAssertEqual(String(shown[range]), row.marked)
+            result.role = .bot
+            XCTAssertEqual(result.plainSnippet, reply)
+        }
+    }
+
     private func hit(_ snippet: String, start: Int, length: Int) -> SearchHit {
         SearchHit(threadId: "t-a", messageId: "m1", at: 5, role: .bot, kind: .text, snippet: snippet,
                   matchStart: start, matchLength: length, botId: "a", groupId: nil, name: "Aurora", task: nil, onActivePath: true)

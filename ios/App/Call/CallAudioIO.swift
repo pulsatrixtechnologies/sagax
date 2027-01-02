@@ -97,6 +97,8 @@ final class CallAudioIO: @unchecked Sendable {
         try? session.setPreferredIOBufferDuration(0.02)
     }
 
+    private static func usable(_ format: AVAudioFormat) -> Bool { format.channelCount > 0 && format.sampleRate > 0 }
+
     /// Start the engine. `capture` false (an injected recording in tests):
     /// the speaker only. `offline` (tests): the engine renders on its own
     /// clock (manual rendering) instead of through the audio hardware, so a
@@ -113,9 +115,14 @@ final class CallAudioIO: @unchecked Sendable {
         engine.connect(tones, to: engine.mainMixerNode, format: playFormat)
         if capture {
             let input = engine.inputNode
+            // Voice processing joins the input to the output, and AVFAudio raises an Objective-C exception, which
+            // `try` cannot catch, when either has no hardware format: no microphone, or one the system took.
+            guard AVAudioSession.sharedInstance().isInputAvailable,
+                  Self.usable(input.inputFormat(forBus: 0)),
+                  Self.usable(engine.outputNode.outputFormat(forBus: 0)) else { throw Failure.noInput }
             try? input.setVoiceProcessingEnabled(true)
             let format = input.outputFormat(forBus: 0)
-            guard format.channelCount > 0, format.sampleRate > 0 else { throw Failure.noInput }
+            guard Self.usable(format) else { throw Failure.noInput }
             guard let converter = AVAudioConverter(from: format, to: frameFormat) else { throw Failure.converter }
             captureConverter = converter
             input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in

@@ -4511,7 +4511,14 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   from { transform: none; opacity: 1; }
   to { transform: scale(0.98); opacity: 0; }
 }
-/* A recall reverses the transition at its current opacity and height. */
+/* A recall reverses the transition at its current opacity and height.
+   Reduced motion keeps only the short fade. */
+.jump-pill-motion {
+  transition-property: opacity;
+  transition-timing-function: linear;
+  @starting-style { opacity: 0; }
+  &[inert] { opacity: 0; }
+}
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduced-motion="true"]) .jump-pill-motion {
     transition-property: opacity, transform;
@@ -4624,7 +4631,7 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   :is(.animate-pop-out, .animate-panel-out, .animate-card-fade-out, .hover-card-out) {
     animation: motion-fade-out var(--transition-duration-fade) linear forwards !important;
   }
-  :is([data-dialog-layer], [data-dialog-layer] [role="dialog"], [data-dialog-layer] [role="alertdialog"]) {
+  :is(.jump-pill-motion, [data-dialog-layer], [data-dialog-layer] [role="dialog"], [data-dialog-layer] [role="alertdialog"]) {
     transition-property: opacity !important;
     transition-duration: var(--transition-duration-fade) !important;
   }
@@ -5193,7 +5200,7 @@ html[data-animations-paused] *::after {
 :root[data-reduced-motion="true"] :is(.animate-pop-out, .animate-panel-out, .animate-card-fade-out, .hover-card-out) {
   animation: motion-fade-out var(--transition-duration-fade) linear forwards !important;
 }
-:root[data-reduced-motion="true"] :is([data-dialog-layer], [data-dialog-layer] [role="dialog"], [data-dialog-layer] [role="alertdialog"]) {
+:root[data-reduced-motion="true"] :is(.jump-pill-motion, [data-dialog-layer], [data-dialog-layer] [role="dialog"], [data-dialog-layer] [role="alertdialog"]) {
   transition-property: opacity !important;
   transition-duration: var(--transition-duration-fade) !important;
 }

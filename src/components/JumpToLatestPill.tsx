@@ -59,7 +59,7 @@ type JumpToLatestProps = {
 /** The pill rises a few pixels as it appears and sinks back as it leaves
  * (#11695). `shown` off keeps it drawn, inert, until it has left. */
 export function JumpToLatestPill({ shown = true, ...props }: JumpToLatestProps & { shown?: boolean }) {
-  const motion = useMenuMotion(shown, MOTION_MS.micro, 0);
+  const motion = useMenuMotion(shown, MOTION_MS.micro);
   return motion.shown ? <Pill {...props} motion={motion} /> : null;
 }
 

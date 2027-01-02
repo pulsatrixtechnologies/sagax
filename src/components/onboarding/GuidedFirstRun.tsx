@@ -189,6 +189,7 @@ export function GuidedFirstRun({
         aria-modal="true"
         aria-label={t("onboarding.firstRun.dialog")}
         tabIndex={-1}
+        data-first-run-guide=""
         onKeyDown={onKeyDown}
         className="welcome-card relative flex max-h-full w-full flex-col overflow-y-auto rounded-2xl border border-hairline/40 bg-panel p-5 sm:p-8 shadow-[0_30px_80px_-28px_rgba(0,0,0,0.45),0_8px_24px_-12px_rgba(0,0,0,0.25)] outline-none"
         style={{ maxWidth: width }}

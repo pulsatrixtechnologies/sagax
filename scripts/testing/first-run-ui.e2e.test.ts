@@ -48,6 +48,14 @@ it.skipIf(!built && process.env.SAGAX_UI_E2E !== "1")("keeps the first-run title
       await page.waitForTimeout(300);
       expect.soft(await card.getByRole("button", { name: "Continuer", exact: true }).count()).toBe(1);
       expect.soft(await card.evaluate(el => el === document.activeElement)).toBe(true);
+      const ring = () => card.evaluate(el => getComputedStyle(el).outlineStyle);
+      expect.soft(await ring()).toBe("none");
+      // a start without touching anything draws no ring around the guide either
+      await page.reload();
+      await card.waitFor();
+      await page.waitForTimeout(500);
+      expect.soft(await ring()).toBe("none");
+      await card.evaluate(el => (el as HTMLElement).focus());
       await page.keyboard.press("Escape");
       await expect.poll(() => card.count()).toBe(0);
     } finally {

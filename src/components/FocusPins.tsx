@@ -29,7 +29,8 @@ function Face({ bot, unread }: { bot?: Bot; unread?: boolean }) {
   </span>;
 }
 
-const pill = "window-no-drag inline-flex shrink-0 items-center gap-1 rounded-full border-[0.5px] border-circle-ring bg-circle px-3 py-1 text-xs font-semibold text-ink ui-press hover:bg-circle-hover";
+// the same chip as its neighbours in the conversation's head (the sharing chip): one height, one weight, one surface
+const pill = "window-no-drag inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-raised px-3 text-[14px] leading-5 text-ink shadow-[inset_0_0_0_1px_var(--circle-ring)] ui-press hover:bg-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 transition-colors duration-ui ease-out-quint motion-reduce:transition-none";
 
 export function FocusToggle({ closeMenu }: { closeMenu?: () => void } = {}) {
   const focused = useFocusPins();

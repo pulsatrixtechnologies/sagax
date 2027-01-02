@@ -33,6 +33,7 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
       if (!run.overlay.isDestroyed()) run.overlay.moveTop();
       const press = run.press;
       run.press = null;
+      run.missed = false;
       // The same element taken again with the add key adds nothing: no second chip for it.
       const twice = press?.more && press.frame && run.picked.some(done => ["x", "y", "width", "height"].every(key => done[key] === press.frame[key]));
       if (twice) return draw(run);
@@ -49,6 +50,17 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     },
   });
   if (!picker) return;
+
+  // A press that found nothing to read: the words in the layer's field stay, and so do the picks already taken when
+  // it was on something (an outline was there); the layer says it could not read this one. A press on nothing with
+  // no word typed is a press elsewhere, and ends the mode.
+  function keepsLayer(run) {
+    if (active !== run || !(run.typing || (run.press?.frame && run.picked.length))) return false;
+    run.press = null;
+    run.missed = true;
+    draw(run);
+    return true;
+  }
 
   // Without a mascot the bar always comes back, as before. With one the mode is over with its layer, so the bar
   // comes back only for what it alone can show: the answer to a send, a live call, the words just dictated, the
@@ -67,7 +79,7 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     active = null;
     clearInterval(run.timer);
     if (!run.overlay.isDestroyed()) run.overlay.destroy();
-    const ended = run.sent ? "sent" : reason;
+    const ended = run.sent ? "sent" : run.broken ? "layer" : reason;
     const bar = keepsBar(run, ended);
     tell(run.source, { kind: "pickEnd", reason: ended });
     if (run.mascot) mascots.show(run.mascot);
@@ -115,6 +127,7 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     const picking = run.frame ? { frame, role: run.role, ...tag, picked: run.picked.map(inside), pointer, bar }
       : { frame, picked: run.picked.map(inside), pointer, bar };
     if (run.mascot) picking.mascot = true;
+    if (run.missed) picking.missed = true;
     run.overlay.webContents.send("quick:view", { bots, selected, locale, app, theme, voice, answer, ...(pointParts ? { pointParts } : {}), picking });
   }
   // The pointer's place comes from the system, never from a page. A pointer
@@ -143,6 +156,8 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
       ? { x: box.x, y: box.y, width: box.width, height: box.height } : null;
     if (JSON.stringify(next) === JSON.stringify(run.frame ?? null)) return;
     run.frame = next;
+    // The pointer is on something else: what could not be read before is no longer said.
+    run.missed = false;
     run.role = typeof found?.role === "string" ? found.role : undefined;
     run.about = null;
     draw(run);
@@ -178,7 +193,8 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
         // first is read is not taken (the session reads one pick at a time), so it leaves that outline alone.
         active.press ??= { frame: active.frame, more: action.more === true };
         // The layer stays after every pick, as it does in the reference design: never closed by the click.
-        void active.session.element(screen.getCursorScreenPoint(), true);
+        const run = active;
+        void run.session.element(screen.getCursorScreenPoint(), true, () => keepsLayer(run));
       }
       if (action?.kind === "close") active.session.cancel();
       if (action?.kind === "typing" && active) active.typing = action.on === true;
@@ -233,7 +249,13 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     overlay.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     overlay.webContents.on("will-navigate", event => event.preventDefault());
-    overlay.webContents.on("render-process-gone", () => picking.cancel());
+    // The layer's page did not load, or died: the bar comes back and says so, never a mode that closes without a word.
+    const broken = () => {
+      if (active !== run) return;
+      run.broken = true;
+      run.session.cancel();
+    };
+    overlay.webContents.on("render-process-gone", broken);
     overlay.once("closed", () => picking.cancel());
     overlay.once("ready-to-show", () => {
       if (active !== run) return;
@@ -245,7 +267,7 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     overlay.webContents.on("did-finish-load", () => draw(run));
     panel.hide();
     run.timer = setInterval(() => void track(run), every);
-    void overlay.loadURL(url()).catch(() => picking.cancel());
+    void overlay.loadURL(url()).catch(broken);
   }
   // Whether the selector is on screen now.
   start.active = () => Boolean(active);

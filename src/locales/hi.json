@@ -1921,6 +1921,8 @@
   "remote.client.companion.code": "कंपैनियन कोड",
   "quickBar.pick.tag": "{kind}, {title}",
   "quickBar.pick.asking": "{name} से पूछ रहे हैं…",
+  "settings.mascotPoint.window": "आपने जो चुना उस पर विंडो का शीर्षक",
+  "quickBar.pick.layer": "स्क्रीन पर इंगित करना शुरू नहीं हो सका। फिर से कोशिश करें।",
   "quickBar.pick.role.button": "बटन",
   "quickBar.pick.role.link": "लिंक",
   "quickBar.pick.role.text": "टेक्स्ट",

@@ -3103,10 +3103,15 @@ Electron restart (no HMR); launch-test them before committing.
   waits (`waiting.ts`: every open approval, kept while the card is closed) is
   said in words for `ANNOUNCE_MS`, then folds into a count on the shoulder
   (`MascotBadge`); the field's bell carries it while the field is pinned.
-  Both, and Activity in the menu, open the activity card, which covers the
-  mascot's place (`CARD_PLACE` in `placement.ts`; `head` puts it over its
-  head). The field and the count hide in Customize (zone `mascotHover`). The
-  mascot itself is never drawn see-through. Captures and frame times:
+  Both, and Activity in the menu, open the activity card, which stands
+  above the mascot's head, the mascot in sight under it (`CARD_PLACE` in
+  `placement.ts`); with no room above it opens under the feet, and against a
+  screen's side it slides in. The field and the count hide in Customize (zone `mascotHover`). The
+  mascot itself is never drawn see-through. It answers the pointer on a
+  circle around it (`HIT_CIRCLE`, the reference's 80 px for 56) as well as on
+  what is painted past it, a two-finger scroll carries it (`scrollMove`), and
+  its eyes read the pointer every 50 ms while that moves near it, every 200 ms
+  at rest (`gaze.ts`, #11701). Captures and frame times:
   `scripts/capture/mascot-hover-field.mjs`. The card
   (`MascotTray`, events `tray` and `work`): the brain builds it from the bot
   panel's list (`loadBotActivity`, running only) and the approvals its

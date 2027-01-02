@@ -7,7 +7,7 @@
 // (FloatingBots.tsx) decides everything else. The same view runs in a
 // desktop window (FloatingBotWindow.tsx) and in the in-app overlay.
 import "./floating-bots.css";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useChatAccentStyle } from "@/lib/chat-accent";
 import { cn } from "@/lib/cn";
 import { MAUS_COLORS } from "@/lib/mascot";
@@ -17,9 +17,10 @@ import { MOTION_MS } from "@/lib/motion";
 import { ReplyBubble, usesReplyBubble } from "./ReplyBubble";
 import { MascotCallCardView, type MascotCallCard } from "./MascotCall";
 import { MascotTray } from "./MascotControls";
-import { mascotFields, type FloatingSnapshot } from "./protocol";
+import { mascotFields, type FloatingEvent, type FloatingSnapshot } from "./protocol";
 import { dockedWindowSize } from "./window-frame";
-import { CARD_PLACE, cardPlacement, effectSide, pillTop, type EffectSide, type PillSide } from "./placement";
+import { CARD_PLACE, cardListRoom, cardPlacement, effectSide, pillTop, type EffectSide, type PillSide } from "./placement";
+import { waitsOnPerson } from "./awake";
 import { mascotAsleep } from "./sleep";
 import { FloatingBotStage, type FieldHover } from "./FloatingBotStage";
 import { useMascotLife, type DragState } from "./use-mascot-life";
@@ -46,10 +47,17 @@ const CARD_GAP = 6;
 /** A bot colour name or hex, as CSS (the parked badge wears it). */
 const owlHex = (color: string) => (MAUS_COLORS as Record<string, string>)[color] ?? (/^#[0-9a-fA-F]{3,8}$/.test(color) ? color : MAUS_COLORS.green);
 
-export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, wantsKeyboard, rootRef, className, style, below, pilot = null, onSide, onReserve, onLevels, menuAt, onMove, layout = null, cardPlace = CARD_PLACE }: FloatingBotViewProps) {
+export function FloatingBotView({ snapshot: given, onEvent: report, mover, interactive, wantsKeyboard, rootRef, className, style, below, pilot = null, onSide, onReserve, onLevels, menuAt, onMove, layout = null, cardPlace = CARD_PLACE }: FloatingBotViewProps) {
   // an older brain may not send the mascot's fields yet
   const snapshot: FloatingSnapshot = given.hints ? given : { ...given, ...mascotFields(given) };
   const accent = useChatAccentStyle(owlHex(snapshot.color));
+  // What the person typed to the mascot and has not sent, whichever field holds it: the one under the pointer, the
+  // pinned one, Trombi's balloon. Only sending it or closing that field drops it (#11704).
+  const words = useRef("");
+  const onEvent = useCallback((event: FloatingEvent) => {
+    if (event.type === "dismiss") words.current = "";
+    report(event);
+  }, [report]);
   const [menuOpen, setMenuOpen] = useState(false);
   const drag = useRef<DragState | null>(null);
   const hovering = useRef(false);
@@ -81,7 +89,7 @@ export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, 
   const room = desk?.chat ? chatRoomFor(desk.chat) : ownRoom;
   const shift = desk?.chat?.shift ?? 0;
   const balloonOpen = Boolean(balloon);
-  const asleep = !away && mascotAsleep(activity, snapshot.pose);
+  const asleep = !away && !waitsOnPerson(snapshot) && mascotAsleep(activity, snapshot.pose);
   // the pill under the feet, or over the head near the Dock: the card above then sits over the pill
   const pillSideNow: PillSide = desk?.pill ?? "below";
   const pillShown = Boolean(call) || Boolean(balloon && usesReplyBubble(balloon, retro));
@@ -95,12 +103,14 @@ export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, 
     if (!call) setCallCard(null);
   }, [call]);
   const callCardShown = Boolean(call && (callCard || call.note || call.notice));
-  // the activity card (the mascot's count, the field's bell) opens in place of the mascot, and plays its way out
+  // the activity card (the mascot's count, the field's bell) opens above the mascot's head, and plays its way out
   const tray = away ? null : snapshot.tray ?? null;
   const trayMotion = useMenuMotion(Boolean(tray), MOTION_MS.micro, 0);
   const lastTray = useRef(tray);
   if (tray) lastTray.current = tray;
   const drawnTray = away || !trayMotion.shown ? null : tray ?? lastTray.current;
+  // with no room above it opens under the feet, past the call's pill when that is there
+  const cardUnder = pillShown && !pillAbove ? 0 : STAGE.height - STAGE.top - OWL_SIZE - CARD_GAP;
   const panelOpen = balloonOpen || callCardShown || Boolean(tray);
   chattingRef.current = balloonOpen || Boolean(call);
   useLayoutEffect(() => {
@@ -230,6 +240,7 @@ export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, 
           wantsKeyboard={wantsKeyboard}
           pinLabel={snapshot.hints.pin ?? ""}
           callLabel={!call ? snapshot.hints.call : undefined}
+          words={words}
         />
       )}
       {call && callCardShown && (
@@ -243,7 +254,8 @@ export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, 
           onEvent={onEvent}
           hover={hover}
           closing={trayMotion.closing}
-          style={cardPlacement({ place: cardPlace, side: { below: side.below, right: desk ? side.right : style?.left !== undefined }, stage: STAGE, owl: OWL_BOX, overlap: cardOverlap })}
+          room={cardPlace === "head" ? cardListRoom(room.h, side.below ? cardUnder : cardOverlap) : undefined}
+          style={cardPlacement({ place: cardPlace, side: { below: side.below, right: desk ? side.right : style?.left !== undefined }, stage: STAGE, owl: OWL_BOX, overlap: cardOverlap, under: cardUnder, shift })}
         />
       )}
       {menuOpen && (
@@ -310,6 +322,7 @@ export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, 
         setReplyBusy={setReplyBusy}
         openMenu={openMenu}
         hover={hover}
+        words={words}
         owlColor={owlHex(snapshot.color)}
       />
     </div>

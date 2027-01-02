@@ -8,6 +8,8 @@ import { moodLevel } from "./mood";
 import type { Liveliness } from "./behavior";
 import type { FloatingContext } from "./gauge";
 import type { MascotLook } from "../../../shared/mascot-look";
+import { pendingApprovals } from "@/components/pending-approvals";
+import { lastNonReceipt } from "@/lib/receipts";
 
 /** What the balloon keeps of a long reply; the rest is one click away in the app. */
 export const BALLOON_REPLY_CHARS = 3000;
@@ -234,13 +236,25 @@ export function floatingMenu(labels: FloatingLabels, session: FloatingSession, a
 }
 
 /**
+ * A card or a question on screen still waits for the person, whether or not
+ * the bot's activity says so (#11747): an approval not decided yet, or a
+ * question that is the last thing said. An answered or closed card waits for
+ * nobody.
+ */
+export function openQuestion(messages: readonly Message[]): boolean {
+  const last = lastNonReceipt(messages);
+  const card = last?.kind === "options" ? last.card : undefined;
+  return Boolean(card && !card.answered && !card.dismissed && !card.expired) || pendingApprovals([...messages]).length > 0;
+}
+
+/**
  * What the mascot should do about the bot's work: fly off while any of its
  * threads runs, come back for an approval, look sad after a failed send.
  */
 export function floatingTask(bot: FloatingBot, session: FloatingSession, status: FloatingStatus): MascotTask {
   if (session.error) return "error";
   const tasks = bot.tasks ?? [];
-  if (status.waiting || bot.activity === "waiting-on-you" || tasks.some((task) => task.activity === "waiting-on-you")) return "waiting";
+  if (status.waiting || bot.activity === "waiting-on-you" || tasks.some((task) => task.activity === "waiting-on-you") || openQuestion(bot.messages)) return "waiting";
   if (status.busy || bot.busy || tasks.some((task) => task.busy)) return "working";
   return "idle";
 }
@@ -337,7 +351,7 @@ export function buildFloatingSnapshot(input: FloatingInput): FloatingSnapshot {
     locale: input.locale,
     menu: floatingMenu(labels, session, input.alwaysOnTop, flyAway, input.menu, bot.id),
     balloon,
-    task: floatingTask(bot, session, status),
+    task: floatingTask(bot, session, { ...status, waiting: status.waiting || Boolean(input.waiting?.count) }),
     mood,
     flyAway,
     hints: {

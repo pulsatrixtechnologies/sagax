@@ -204,3 +204,24 @@ describe("floating bot brain: the mascot", () => {
     expect(mascotFields({ task: "working", mood: -3, flyAway: false })).toMatchObject({ task: "working", mood: 0, flyAway: false });
   });
 });
+
+describe("floating bot brain: an open question is a wait (#11747)", () => {
+  const question = (card: object = {}) => msg({ kind: "options", card: { title: "Which one?", subtitle: "", options: ["A", "B"], ...card } as Message["card"] });
+  const taskOf = (messages: Message[], more: Partial<FloatingBot> = {}) => snapshot(bot({ messages, ...more })).task;
+
+  it("waits on a question the bot's activity does not tell, until it is answered", () => {
+    expect(taskOf([msg({ text: "Here." }), question()])).toBe("waiting");
+    for (const settled of [{ answered: "A" }, { dismissed: true }, { expired: true }]) expect(taskOf([question(settled)]), JSON.stringify(settled)).toBe("idle");
+    // the conversation went on without it
+    expect(taskOf([question(), msg({ role: "user", text: "never mind" })])).toBe("idle");
+    expect(taskOf([msg({ text: "Here." })])).toBe("idle");
+  });
+
+  it("waits on an approval further up, and on a request of another conversation", () => {
+    expect(taskOf([question({ requestId: "r1", tool: "mail" }), msg({ text: "meanwhile" })], { busy: true })).toBe("waiting");
+    const b = bot();
+    const session = newFloatingSession();
+    const built = buildFloatingSnapshot({ bot: b, session, status: floatingStatus(b, session, undefined), labels, avatar: null, retro: false, reduced: false, locale: "fr", alwaysOnTop: true, waiting: { count: 1, latest: "Send an email", at: 1 } });
+    expect(built.task).toBe("waiting");
+  });
+});

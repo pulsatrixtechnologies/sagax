@@ -172,8 +172,8 @@ export type BotPanelSectionId = (typeof PANEL_SECTIONS)[number];
  * hidden flag. */
 export const BOT_PANEL_OWN_SWITCH_SECTIONS = ["suggestions", "permissions"] as const;
 
-/** Point and chat's own pieces: its row in the mascot's menu, the mascot beside the pointer, the app and window label. */
-export const MASCOT_POINT_IDS = ["menu", "mascot", "label"] as const;
+/** Point and chat's own pieces: its row in the mascot's menu, the mascot beside the pointer, the app and window label, the window's title on a pick's chip. */
+export const MASCOT_POINT_IDS = ["menu", "mascot", "label", "window"] as const;
 export type MascotPointId = (typeof MASCOT_POINT_IDS)[number];
 /** What the floating mascot brings out: the prompt field under the pointer, the count of what waits. */
 export const MASCOT_HOVER_IDS = ["field", "badge"] as const;

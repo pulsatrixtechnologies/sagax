@@ -89,8 +89,23 @@ export function installTipLayer(doc: Document = document): () => void {
   // ---- the title, taken and given back ----
 
   const observer = new win.MutationObserver((records) => changed(records));
+  // A title can arrive after pointerover. Watch just the resting target
+  // and its ancestors, including a control whose title was removed.
+  const awaitTitle = (current: Hovered) => {
+    const element = titled(current.target);
+    if (element?.getAttribute("title")?.trim()) {
+      current.element = element;
+      arm(element, "pointer");
+    }
+    watch();
+  };
   const watch = () => {
     observer.disconnect();
+    if (hovered && !hovered.held && !hovered.dismissed) {
+      for (let node: Element | null = hovered.target; node; node = node.parentElement) {
+        observer.observe(node, { attributes: true, attributeFilter: ["title"] });
+      }
+    }
     for (const element of new Set([hovered?.held ? hovered.element : null, shown?.element])) {
       if (element) observer.observe(element, { attributes: true, attributeFilter: TITLE_ATTRIBUTES });
     }
@@ -104,7 +119,7 @@ export function installTipLayer(doc: Document = document): () => void {
   };
   const take = () => {
     const current = hovered;
-    if (!current || current.held) return;
+    if (!current || current.held || !current.element.getAttribute("title")) return;
     write(() => { current.held = holdTitle(current.element); });
     watch();
   };
@@ -127,7 +142,10 @@ export function installTipLayer(doc: Document = document): () => void {
       releaseTitle(current.element, held, title);
       current.held = title ? holdTitle(current.element, title) : null;
       observer.takeRecords();
-      if (!title) { hovered = null; }
+      if (!title && !current.dismissed) awaitTitle(current);
+    } else if (current && !held && !current.dismissed && records.some((record) => record.attributeName === "title")) {
+      drop("pointer");
+      awaitTitle(current);
     }
     if (shown && records.some((record) => record.target === shown?.element)) {
       const title = titleOf(shown.element);
@@ -147,6 +165,11 @@ export function installTipLayer(doc: Document = document): () => void {
     })
     : null;
 
+  const tallText = (element: Element) => element.textContent?.trim() && element.getBoundingClientRect().height > TALL_CONTROL;
+  const resized = typeof win.ResizeObserver === "function" ? new win.ResizeObserver(() => {
+    if (shown?.source === "pointer" && tallText(shown.element)) hide();
+  }) : null;
+
   const close = () => {
     motion?.cancel();
     motion = null;
@@ -158,6 +181,7 @@ export function installTipLayer(doc: Document = document): () => void {
     shown = null;
     hiddenAt = now();
     gone?.disconnect();
+    resized?.disconnect();
     watch();
     motion?.cancel();
     motion = null;
@@ -172,6 +196,12 @@ export function installTipLayer(doc: Document = document): () => void {
     const at = source === "pointer" ? hovered : null;
     const boxes = [...element.getClientRects()];
     const box = boxes.find((line) => at && at.x >= line.left && at.x <= line.right && at.y >= line.top && at.y <= line.bottom) ?? boxes[0] ?? element.getBoundingClientRect();
+    const composer = element.closest("[data-composer-box]");
+    if (composer) {
+      const outer = composer.getBoundingClientRect();
+      return new win.DOMRect(box.left, outer.top, box.width, outer.height);
+    }
+    if (element.querySelector("img")) return box;
     // a long text is cut short beside its control before it ever covers it
     const needs = Math.min(height, LEAST_ROOM) + GAP + EDGE;
     const cramped = box.top < needs && win.innerHeight - box.bottom < needs;
@@ -204,6 +234,13 @@ export function installTipLayer(doc: Document = document): () => void {
       spot = hung;
       if (size.height > hung.maxHeight) node.style.maxHeight = `${Math.floor(hung.maxHeight / zoom)}px`;
     }
+    // A date must not cover the adjacent reply in a coding conversation.
+    const pane = element.matches("[data-chat-bubble]") && element.closest("[data-coding-pane]");
+    if (pane && [...pane.querySelectorAll("[data-chat-bubble]")].some((other) => {
+      if (other === element) return false;
+      const rect = other.getBoundingClientRect();
+      return rect.left < spot.left + size.width && rect.right > spot.left && rect.top < spot.top + size.height && rect.bottom > spot.top;
+    })) return null;
     const over = [...doc.querySelectorAll(MENUS)].some((menu) => {
       if (menu === list || menu.contains(element) || menu.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) === false) return false;
       const box = menu.getBoundingClientRect();
@@ -236,12 +273,15 @@ export function installTipLayer(doc: Document = document): () => void {
     if (!side) {
       shown = null;
       gone?.disconnect();
+      resized?.disconnect();
       close();
       return;
     }
     if (shown?.element !== element) {
       gone?.disconnect();
+      resized?.disconnect();
       gone?.observe(element);
+      resized?.observe(element);
     }
     shown = { element, source, since: shown?.element === element ? shown.since : now() };
     if (!arriving || prefersReducedMotion() || typeof node.animate !== "function") return;
@@ -274,11 +314,11 @@ export function installTipLayer(doc: Document = document): () => void {
     pending = null;
     const target = source === "pointer" ? hovered!.target : element;
     // a tall block of words (a message): whatever is drawn by the pointer lands on what is being read
-    if (source === "pointer" && element.textContent?.trim() && element.getBoundingClientRect().height > TALL_CONTROL) { hide(); return; }
+    if (source === "pointer" && tallText(element)) { hide(); return; }
     const silent = answersItself(element, target);
     if (source === "pointer") take();
     const words = silent ? null : wordsFor(element, source);
-    if (!words) { hide(); return; }
+    if (!words || (source === "pointer" && words.element !== element && tallText(words.element))) { hide(); return; }
     draw(words.element, words.title, source);
     watch();
   };
@@ -317,7 +357,7 @@ export function installTipLayer(doc: Document = document): () => void {
   // ---- what the person does ----
 
   const onOver = (event: PointerEvent) => {
-    if (event.pointerType === "touch" || !isElement(event.target)) { leave(); return; }
+    if (event.pointerType === "touch" || event.pointerType === "pen" || !isElement(event.target)) { leave(); return; }
     const element = titled(event.target);
     // from a row onto a link with a card inside it: the card is next
     if (shown && event.target.closest("[data-own-card]")) hide();
@@ -326,9 +366,8 @@ export function installTipLayer(doc: Document = document): () => void {
       return;
     }
     leave();
-    if (!element || !element.getAttribute("title")) return;
-    hovered = { element, target: event.target, x: event.clientX, y: event.clientY, held: null, dismissed: event.buttons !== 0 };
-    if (!hovered.dismissed) arm(element, "pointer");
+    hovered = { element: element ?? event.target, target: event.target, x: event.clientX, y: event.clientY, held: null, dismissed: event.buttons !== 0 };
+    if (!hovered.dismissed) awaitTitle(hovered);
   };
   /** Where the pointer rests, for a control too large to hang from: no layout read here. */
   const onMove = (event: PointerEvent) => {
@@ -393,6 +432,7 @@ export function installTipLayer(doc: Document = document): () => void {
     shown = null;
     observer.disconnect();
     gone?.disconnect();
+    resized?.disconnect();
     close();
     tip.node.remove();
   };

@@ -136,6 +136,43 @@ suite("the app's tooltip", () => {
     await page.context().close();
   }, 120_000);
 
+  for (const [label, html] of [
+    ["multiline draft", '<div data-composer-box><textarea style="display:block;height:120px;width:300px">First\nSecond\nThird</textarea><button title="Attach">+</button></div>'],
+    ["coding reply", '<div data-coding-pane><div data-chat-bubble title="Monday">Hello</div><div data-chat-bubble>Next line</div></div>'],
+    ["chart preview", '<button title="Preview chart"><img alt="Chart" width="320" height="300"></button>'],
+    ["tall parent", '<div title="Monday" style="height:200px;overflow:auto"><span title="Report">Report</span></div>'],
+    ["growing message", '<div data-chat-bubble title="Monday">Hello</div>'],
+  ] as const) {
+    it(`keeps the tooltip off the ${label} (#11741)`, async () => {
+      const page = await open();
+      try {
+        await page.evaluate((markup) => {
+          const box = document.createElement("div");
+          box.style.cssText = "position:fixed;left:350px;bottom:80px;width:340px;background:white;z-index:100";
+          if (markup.includes("textarea")) box.style.bottom = "12px";
+          box.innerHTML = markup;
+          box.id = "sample";
+          document.body.append(box);
+        }, html);
+        await page.locator("#sample [title]").last().hover();
+        await settled(page);
+        if (label === "growing message") {
+          expect(await shownText(page)).toBe("Monday");
+          await page.locator("#sample [data-chat-bubble]").evaluate((node) => { node.style.height = "220px"; });
+          await settled(page);
+        }
+        if (label === "tall parent" || label === "growing message") expect(await shownText(page)).toBeNull();
+        else {
+          const tip = await page.locator(TIP).isVisible() ? await page.locator(TIP).boundingBox() : null;
+          const target = await page.locator("#sample textarea, #sample img, #sample [data-chat-bubble]:last-child").boundingBox();
+          expect(target).not.toBeNull();
+          if (label !== "coding reply") expect(tip).not.toBeNull();
+          if (tip && target) expect(tip.y + tip.height <= target.y || tip.y >= target.y + target.height).toBe(true);
+        }
+      } finally { await page.context().close(); }
+    }, 60_000);
+  }
+
   it("says nothing the control already shows, and the whole text of a cut one", async () => {
     const page = await open();
     const cases: [string, string | null][] = [

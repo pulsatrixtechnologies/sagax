@@ -230,9 +230,9 @@ describe("Frog on the desktop", () => {
     expect(frogHeldFor({ activity: "idle", pose: "idle" })).toBeNull();
   });
 
-  it("plays a cue when the state changes: side-eye on an approval, shiver on a refusal, smug nod on success, stretch after a nap", () => {
+  it("plays a cue when the state changes: a look with open eyes on an approval (#11747), shiver on a refusal, smug nod on success, stretch after a nap", () => {
     const idle = { activity: "idle", pose: "idle" as const, task: "idle" as const };
-    expect(frogCueFor(idle, { ...idle, pose: "alert", task: "waiting" })).toBe("sideEye");
+    expect(frogCueFor(idle, { ...idle, pose: "alert", task: "waiting" })).toBe("look");
     expect(frogCueFor({ ...idle, pose: "alert", task: "waiting" }, { ...idle, pose: "alert", task: "waiting" })).toBeNull();
     expect(frogCueFor(idle, { ...idle, pose: "alert", task: "error" })).toBe("shiver");
     expect(frogCueFor(idle, { ...idle, pose: "celebrate" })).toBe("smugNod");

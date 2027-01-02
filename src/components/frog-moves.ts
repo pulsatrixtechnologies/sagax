@@ -400,15 +400,15 @@ export const FROG_TRACKS: Readonly<Record<FrogMove, FrogTrack>> = {
       { at: 1, ease: "inOut" },
     ],
   },
-  // waiting: sunk in the pond up to the lower third, the eyes above the water, bobbing
+  // waiting: sunk in the pond up to the lower third, the eyes above the water and open (#11747), bobbing
   sink: {
     duration: 3.2,
     loop: true,
     reduced: "face",
     bob: { hz: 0.45, y: 0.7, rot: 0.8 },
     keys: [
-      { at: 0, water: 67, y: 4, face: "bored" },
-      { at: 0.5, ease: "inOut", water: 67, y: 4.6, blinkL: 0.2, blinkR: 0.2 },
+      { at: 0, water: 67, y: 4, face: "attentive" },
+      { at: 0.5, ease: "inOut", water: 67, y: 4.6 },
       { at: 1, ease: "inOut", water: 67, y: 4 },
     ],
   },
@@ -467,7 +467,7 @@ export const FROG_TRACKS: Readonly<Record<FrogMove, FrogTrack>> = {
       { at: 1, ease: "inOut", face: "sad" },
     ],
   },
-  // an approval request: the slow side-eye toward the chat, held, and back
+  // the slow side-eye toward the chat, held, and back
   sideEye: {
     duration: 2.4,
     loop: false,
@@ -840,13 +840,13 @@ export function frogHeldFor(state: FrogDesktopState): FrogMove | null {
 }
 
 /**
- * The one-shot a change of the desktop's state plays on top: the side-eye
- * when an approval request arrives (then it sinks), the shiver when a request
+ * The one-shot a change of the desktop's state plays on top: a look to each
+ * side, eyes open, when an approval request arrives (then it sinks), the shiver when a request
  * is refused or fails, the smug nod when a task goes well, the leg stretch
  * after a nap.
  */
 export function frogCueFor(prev: FrogDesktopState | null, next: FrogDesktopState): FrogMove | null {
-  if (waitingIn(next) && !waitingIn(prev)) return "sideEye";
+  if (waitingIn(next)) return waitingIn(prev) ? null : "look";
   if (next.task === "error" && prev?.task !== "error") return "shiver";
   if (next.pose === "celebrate" && prev?.pose !== "celebrate") return "smugNod";
   if (asleepIn(prev) && !asleepIn(next)) return "legStretch";

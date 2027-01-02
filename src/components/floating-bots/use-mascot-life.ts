@@ -11,6 +11,8 @@ import {
   type MascotInput,
   type MascotState,
 } from "./behavior";
+import { awakePose, waitsOnPerson } from "./awake";
+import { GAZE_MS, GAZE_REST_MS, gazeDelay } from "./gaze";
 import { newStroke, type StrokeState } from "./gestures";
 import { cueClipFor } from "./mascots";
 import { characterMoves, isMoveClip } from "./moves";
@@ -24,7 +26,6 @@ const FLIGHT_MS = 1400;
 /** The window follows what is drawn a moment later; flights wait for that. */
 const RESIZE_SETTLE_MS = 220;
 const TICK_MS = 250;
-const GAZE_MS = 200;
 
 const now = () => (typeof performance === "undefined" ? Date.now() : performance.now());
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -107,8 +108,10 @@ export function useMascotLife({
   options.current = mascotOptions();
   const moodRef = useRef(snapshot.mood);
   moodRef.current = snapshot.mood;
-  const poseRef = useRef(snapshot.pose);
-  poseRef.current = snapshot.pose;
+  const waits = waitsOnPerson(snapshot);
+  const pose = waits ? awakePose(snapshot.pose, snapshot.mascot?.character ?? "owl") : snapshot.pose;
+  const poseRef = useRef({ pose, waits });
+  poseRef.current = { pose, waits };
   const pilotRef = useRef(pilot);
   pilotRef.current = pilot;
 
@@ -229,32 +232,59 @@ export function useMascotLife({
     }
     // the pointer: where the eyes look, and how near and fast it is (startle, greeting)
     let previous: { x: number; y: number; at: number } | null = null;
-    const notice = (offset: { x: number; y: number } | null) => {
+    const notice = (offset: { x: number; y: number } | null): boolean => {
       const at = now();
       gaze.current = offset ? { x: clamp(offset.x / 420, -1, 1), y: clamp(offset.y / 320, -1, 1) } : null;
+      // the eyes follow every reading; how near and fast it is keeps its own, slower pace
+      if (previous && at - previous.at < GAZE_REST_MS - GAZE_MS / 2) return false;
       const speed = offset && previous ? Math.hypot(offset.x - previous.x, offset.y - previous.y) / Math.max(0.016, (at - previous.at) / 1000) : 0;
       previous = offset ? { ...offset, at } : null;
       dispatchRef.current({ type: "cursor", now: at, distance: offset ? Math.hypot(offset.x, offset.y) : null, speed });
+      return true;
     };
     if (pilot) {
       let alive = true;
-      const timer = setInterval(() => {
-        if (document.hidden || mascotRef.current.away || mascotRef.current.activity === "sleep") return;
-        void pilot.sense().then(({ cursor, room }) => {
+      let delay = GAZE_REST_MS;
+      let movedAt = -Infinity;
+      let asking = false;
+      let seen: { x: number; y: number } | null = null;
+      const ask = async () => {
+        let distance: number | null = null;
+        if (!document.hidden && !mascotRef.current.away && mascotRef.current.activity !== "sleep") {
+          asking = true;
+          const { cursor, room, geometry } = await pilot.sense();
+          asking = false;
           if (!alive) return;
-          notice(cursor);
-          if (room) dispatchRef.current({ type: "room", now: now(), left: room.left, right: room.right });
-        });
-      }, GAZE_MS);
+          // where it is on the screen: the mascot walking past a still pointer is no move of the pointer
+          const here = geometry?.cursor ?? cursor;
+          if (here && seen && (here.x !== seen.x || here.y !== seen.y)) movedAt = now();
+          seen = here;
+          distance = cursor ? Math.hypot(cursor.x, cursor.y) : null;
+          if (notice(cursor) && room) dispatchRef.current({ type: "room", now: now(), left: room.left, right: room.right });
+        }
+        delay = gazeDelay({ now: now(), movedAt, distance });
+        timer = setTimeout(ask, delay);
+      };
+      let timer = setTimeout(ask, delay);
+      // a move the window hears itself: no need to wait for the slow pace's next turn
+      const wake = () => {
+        if (asking || delay === GAZE_MS) return;
+        delay = GAZE_MS;
+        movedAt = now();
+        clearTimeout(timer);
+        timer = setTimeout(ask, 0);
+      };
+      window.addEventListener("pointermove", wake);
       return () => {
         alive = false;
-        clearInterval(timer);
+        clearTimeout(timer);
+        window.removeEventListener("pointermove", wake);
       };
     }
     let lastNotice = 0;
     const onPointer = (event: PointerEvent) => {
       const rect = stageRef.current?.getBoundingClientRect();
-      if (!rect || now() - lastNotice < GAZE_MS / 2) return;
+      if (!rect || now() - lastNotice < GAZE_MS) return;
       lastNotice = now();
       notice({ x: event.clientX - (rect.left + rect.width / 2), y: event.clientY - (rect.top + rect.height * 0.4) });
     };
@@ -266,7 +296,7 @@ export function useMascotLife({
   // frame it draws repaints the whole (larger) transparent window
   const chattingRef = useRef(false);
   const mascot = useRef({
-    frame: (at: number) => mascotMotion(mascotRef.current, { now: at, pose: poseRef.current, reduced: options.current.reduced, gaze: gaze.current, mood: moodRef.current }),
+    frame: (at: number) => mascotMotion(mascotRef.current, { now: at, pose: poseRef.current.pose, waiting: poseRef.current.waits, reduced: options.current.reduced, gaze: gaze.current, mood: moodRef.current }),
     fps: () => chatFrameRate(mascotFrameRate(mascotRef.current.activity, owlHoverRef.current, options.current.reduced), chattingRef.current && !drag.current?.moved),
     onHitTest: (test: ((x: number, y: number) => boolean) | null) => {
       hitTest.current = test;

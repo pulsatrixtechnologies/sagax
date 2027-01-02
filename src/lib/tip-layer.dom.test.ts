@@ -172,3 +172,23 @@ describe("the one tooltip", () => {
     expect([document.querySelector("[data-app-tip]"), $("one").getAttribute("title"), $("one").hasAttribute("aria-label")]).toEqual([null, "Attach a file", false]);
   });
 });
+
+it("ignores a hovering pen", async () => {
+  over($("one"), { pointerType: "pen" });
+  await wait(TIP_DELAY_MS);
+  expect(shown()).toBeNull();
+});
+
+it("tracks an added and restored title under a resting pointer", async () => {
+  const target = $("in-row");
+  $("row").removeAttribute("title");
+  over(target);
+  for (const title of ["Open thread", "Open file"]) {
+    $("row").title = title;
+    await wait(TIP_DELAY_MS + 10);
+    expect(shown()).toBe(title);
+    $("row").removeAttribute("title");
+    await fade();
+    expect(shown()).toBeNull();
+  }
+});

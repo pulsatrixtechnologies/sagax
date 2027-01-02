@@ -11,6 +11,8 @@ import type { FloatingWaiting } from "./protocol";
 import type { TrayApproval } from "./tray";
 
 const REFRESH_MS = 4000;
+/** ...and this many of them at a time: the longest unread first, so each has its turn and none is left out of the count. */
+const READ_AT_ONCE = 4;
 /** A request's words on the mascot are cut to this length. */
 const WORDS_MAX = 60;
 
@@ -51,7 +53,12 @@ export function useWaitingApprovals(bots: readonly WaitingBot[]): Record<string,
   const asked = bots.flatMap(threadsToAsk);
   const askedRef = useRef(asked);
   askedRef.current = asked;
-  const key = bots.flatMap((bot) => threadsToAsk(bot).map((threadId) => `${threadId}:${bot.tasks?.find((task) => task.threadId === threadId)?.updatedAt ?? 0}`)).join("|");
+  const versions = bots.flatMap((bot) => threadsToAsk(bot).map((threadId) => `${threadId}:${bot.tasks?.find((task) => task.threadId === threadId)?.updatedAt ?? 0}`));
+  const key = versions.join("|");
+  const versionsRef = useRef(versions);
+  versionsRef.current = versions;
+  // when each was last read, by conversation and by its last change: one that changed counts as unread
+  const readAt = useRef(new Map<string, number>());
   useEffect(() => {
     if (!key) {
       setPages((current) => (Object.keys(current).length ? {} : current));
@@ -59,7 +66,13 @@ export function useWaitingApprovals(bots: readonly WaitingBot[]): Record<string,
     }
     let alive = true;
     const load = async () => {
-      const read = await Promise.all(askedRef.current.map((threadId) => api<{ messages?: Parameters<typeof pendingApprovals>[0] }>(`/api/threads/${encodeURIComponent(threadId)}/messages?limit=60`).then(
+      const turn = versionsRef.current
+        .map((version, index) => ({ version, threadId: askedRef.current[index]!, at: readAt.current.get(version) ?? 0 }))
+        .sort((a, b) => a.at - b.at)
+        .slice(0, READ_AT_ONCE);
+      readAt.current = new Map(versionsRef.current.map((version) => [version, readAt.current.get(version) ?? 0]));
+      for (const { version } of turn) readAt.current.set(version, Date.now());
+      const read = await Promise.all(turn.map(({ threadId }) => api<{ messages?: Parameters<typeof pendingApprovals>[0] }>(`/api/threads/${encodeURIComponent(threadId)}/messages?limit=60`).then(
         (page) => [threadId, pendingApprovals(page.messages ?? []).map((pending) => trayApproval(threadId, pending))] as const,
         () => null,
       )));

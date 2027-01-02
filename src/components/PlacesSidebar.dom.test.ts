@@ -142,6 +142,7 @@ describe("the Claude layout's left column", () => {
 
   it("holds collapse, back, forward and the two modes in the title bar (#10941)", async () => {
     await draw();
+    expect(all("[data-places-titlebar] button.ui-press")).toHaveLength(5);
     expect(q("[data-sidebar-window-dots]")).toBeNull();
     expect([...q("[data-places-titlebar]")!.querySelectorAll("button")].map((button) => button.getAttribute("aria-label")))
       .toEqual(["Collapse sidebar", "Back", "Forward", "Chat", "Code"]);

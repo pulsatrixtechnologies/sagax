@@ -6,7 +6,7 @@
 // remembered per bot on this device. Enter sends, Shift+Enter starts a new
 // line, the field grows to four lines, Escape closes. Trombi talks in the
 // Hibou 98 look (a 98 title bar to drag, a 98 grip).
-import { memo, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type MutableRefObject } from "react";
 import { ArrowUp, AudioLines, ChevronDown, Paperclip } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { BalloonMarkdown } from "./BalloonMarkdown";
@@ -172,6 +172,8 @@ export interface BalloonProps {
   shift?: number;
   /** Playing its close (the snapshot already dropped it): a picture, inert. */
   closing?: boolean;
+  /** What is typed and not sent, shared with the field under the pointer: a press that opens this balloon brings the words along (#11704). */
+  words?: MutableRefObject<string>;
 }
 
 /**
@@ -204,8 +206,12 @@ const Earlier = memo(function Earlier({ asked, text }: { asked: string; text: st
   );
 });
 
-export function Balloon({ botId, name, balloon, retro, side, room, onEvent, hover, wantsKeyboard, pinLabel, callLabel, stage, owl, onReserve, shift = 0, closing = false }: BalloonProps) {
-  const [draft, setDraft] = useState("");
+export function Balloon({ botId, name, balloon, retro, side, room, onEvent, hover, wantsKeyboard, pinLabel, callLabel, stage, owl, onReserve, shift = 0, closing = false, words }: BalloonProps) {
+  const [draft, setText] = useState(() => words?.current ?? "");
+  const setDraft = (text: string) => {
+    if (words) words.current = text;
+    setText(text);
+  };
   const [place, setPlace] = useState<BalloonPlace>(() => readBalloonPlace(botId));
   const box = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);

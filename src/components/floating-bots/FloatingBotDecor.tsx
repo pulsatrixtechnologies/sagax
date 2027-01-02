@@ -5,6 +5,7 @@ import type { MascotActivity, MascotTask } from "./behavior";
 import { mascotMotion } from "./behavior";
 import { completeMascotLook, type MascotLook } from "../../../shared/mascot-look";
 import { desktopMascotFit } from "../../../shared/mascot-ink";
+import { awakeActivity, awakePose } from "./awake";
 import { mascotFor } from "./mascots";
 import type { FloatingPose, FloatingSnapshot } from "./protocol";
 import type { EffectSide } from "./placement";
@@ -91,6 +92,8 @@ interface CharacterProps {
   activity: MascotActivity;
   prowling?: boolean;
   task?: MascotTask;
+  /** Its bot waits for the person: it is drawn with its eyes open (awake.ts). */
+  waits?: boolean;
   mascot: {
     frame: (at: number) => ReturnType<typeof mascotMotion>;
     fps: () => number;
@@ -102,10 +105,13 @@ interface CharacterProps {
  * The character redraws only when its own looks change: a streaming reply
  * sends a new snapshot many times a second, and none of them concern it.
  */
-export const Character = memo(function Character({ color, skin, avatarSrc, avatarX, avatarY, look: lookJson, pose, activity, prowling = false, task, mascot }: CharacterProps) {
+export const Character = memo(function Character({ color, skin, avatarSrc, avatarX, avatarY, look: lookJson, pose: given, activity: clip, prowling = false, task: work, waits = false, mascot }: CharacterProps) {
   const look = useMemo(() => (lookJson ? (JSON.parse(lookJson) as MascotLook) : undefined), [lookJson]);
   const complete = useMemo(() => completeMascotLook(look), [look]);
   const entry = mascotFor(look);
+  const pose = waits ? awakePose(given, entry.id) : given;
+  const activity = waits ? awakeActivity(clip, entry.id) : clip;
+  const task = waits ? "waiting" : work;
   // the one size rule (M-20261129-041): every type's silhouette is the shape's,
   // on the shape's point; the companion is laid out at that size, never scaled
   const fit = desktopMascotFit(entry.id, OWL_SIZE);

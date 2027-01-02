@@ -47,24 +47,6 @@ const readCanvas = (selector: string) => {
   return { shown, laidOut: canvas.offsetWidth, pixels: canvas.width, needed: shown * window.devicePixelRatio, ratio: canvas.width / (shown * window.devicePixelRatio) };
 };
 
-/** Hash the live canvas or the decoded picture used under reduced motion. */
-const pixels = (selector: string) => {
-  const root = document.querySelector(`${selector} .shape-mascot`);
-  const image = root?.querySelector<HTMLImageElement>("[data-shape-material-still] img");
-  let canvas = root?.querySelector("canvas");
-  if (image) {
-    canvas = document.createElement("canvas");
-    canvas.width = image.naturalWidth;
-    canvas.height = image.naturalHeight;
-    canvas.getContext("2d")!.drawImage(image, 0, 0);
-  }
-  const data = canvas?.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data;
-  if (!data?.length) throw new Error(`No painted mascot for ${selector}`);
-  let hash = 0;
-  for (let i = 0; i < data.length; i += 5) hash = (hash * 31 + data[i]!) | 0;
-  return hash;
-};
-
 suite("the sidebar's shape mascots are sharp and alive", () => {
   const cacheDir = mkdtempSync(join(tmpdir(), "sidebar-mascot-e2e-"));
   let gallery: ViteDevServer | undefined;
@@ -155,15 +137,41 @@ suite("the sidebar's shape mascots are sharp and alive", () => {
    * look differs. A still is painted once, and again when its row is drawn
    * again: one drawing, two at most.
    */
-  async function drawings(page: Page, selector: string): Promise<number> {
-    const start = Date.now();
-    const seen = new Set<number>();
-    for (let look = 0; look < 10; look += 1) {
-      seen.add(await page.evaluate(pixels, selector));
-      await page.waitForTimeout(200);
-    }
-    console.info("Fluffy drawings", selector, seen.size, Date.now() - start, "ms");
-    return seen.size;
+  async function drawings(page: Page) {
+    // Sample both faces on the same frames. A round trip per face per
+    // sample can spend the whole test waiting for a busy renderer.
+    const result = await page.evaluate(async ([tile, row]) => {
+      /** Hash the live canvas or the decoded picture used under reduced motion. */
+      const pixels = (selector: string) => {
+        const root = document.querySelector(`${selector} .shape-mascot`);
+        const image = root?.querySelector<HTMLImageElement>("[data-shape-material-still] img");
+        let canvas = root?.querySelector("canvas");
+        if (image) {
+          canvas = document.createElement("canvas");
+          canvas.width = image.naturalWidth;
+          canvas.height = image.naturalHeight;
+          canvas.getContext("2d")!.drawImage(image, 0, 0);
+        }
+        const data = canvas?.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data;
+        if (!data?.length) throw new Error(`No painted mascot for ${selector}`);
+        let hash = 0;
+        for (let i = 0; i < data.length; i += 5) hash = (hash * 31 + data[i]!) | 0;
+        return hash;
+      };
+      const tiles = new Set<number>();
+      const rows = new Set<number>();
+      const start = performance.now();
+      const sampleMs: number[] = [];
+      for (let look = 0; look < 10; look += 1) {
+        sampleMs.push(Math.round(performance.now() - start));
+        tiles.add(pixels(tile));
+        rows.add(pixels(row));
+        await new Promise<void>((resolve) => setTimeout(resolve, 200));
+      }
+      return { tile: tiles.size, row: rows.size, sampleMs };
+    }, [TILE, ROW] as const);
+    console.info("Fluffy drawings", result);
+    return result;
   }
 
   beforeAll(async () => {
@@ -227,16 +235,18 @@ suite("the sidebar's shape mascots are sharp and alive", () => {
     if (!webgl2) return;
     const alive = await open();
     try {
-      expect(await drawings(alive.page, TILE), "the tile's mascot").toBeGreaterThanOrEqual(5);
-      expect(await drawings(alive.page, ROW), "a row's mascot").toBeGreaterThanOrEqual(5);
+      const seen = await drawings(alive.page);
+      expect(seen.tile, "the tile's mascot").toBeGreaterThanOrEqual(5);
+      expect(seen.row, "a row's mascot").toBeGreaterThanOrEqual(5);
       expect(await alive.page.locator(`${TILE} .shape-mascot[data-shape-alive]`).count()).toBe(1);
     } finally {
       await alive.context.close();
     }
     const reduced = await open({ reducedMotion: "reduce" });
     try {
-      expect(await drawings(reduced.page, TILE), "the tile's mascot, reduced motion").toBeLessThanOrEqual(2);
-      expect(await drawings(reduced.page, ROW), "a row's mascot, reduced motion").toBeLessThanOrEqual(2);
+      const seen = await drawings(reduced.page);
+      expect(seen.tile, "the tile's mascot, reduced motion").toBeLessThanOrEqual(2);
+      expect(seen.row, "a row's mascot, reduced motion").toBeLessThanOrEqual(2);
       expect(await reduced.page.locator(".shape-mascot[data-shape-alive]").count()).toBe(0);
     } finally {
       await reduced.context.close();

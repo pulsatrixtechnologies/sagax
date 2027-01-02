@@ -6,6 +6,9 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const page = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/transcript-history", () => ({ transcriptHistory: page }));
+
 const fixture = vi.hoisted(() => ({ advanced: true, dispatch: vi.fn(), state: {} as Record<string, unknown> }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: () => {} }));
 vi.mock("@/state/store", async (importOriginal) => {
@@ -61,6 +64,18 @@ describe("bot actions menu", () => {
   it("offers copy and download once the conversation has messages", () => {
     open({ bot: { ...bot, messages: [{ id: "m1", role: "user", text: "hi", ts: 1 }] } as unknown as Bot });
     expect(items()).toEqual(expect.arrayContaining(["copy-markdown", "download-markdown"]));
+  });
+
+  it("keeps the bot menu open and shows one pending read for repeated presses", () => {
+    page.mockReturnValue(new Promise(() => {}));
+    const onAnchor = vi.fn();
+    open({ onAnchor, bot: { ...bot, threadId: "long", hasMore: true, messages: [{ id: "m1", role: "user", text: "hi", at: 1 }] } as Bot });
+    const download = document.querySelector<HTMLButtonElement>('[data-menu-item="download-markdown"]')!;
+    act(() => download.click());
+    expect(document.querySelector('[data-bot-actions-menu] [role="status"]')?.textContent).toBeTruthy();
+    expect(onAnchor).not.toHaveBeenCalled();
+    act(() => download.click());
+    expect(page).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the Inspector for Advanced mode", () => {

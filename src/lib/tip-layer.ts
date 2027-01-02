@@ -12,6 +12,7 @@
 //   for a title that repeats words shown in full, nothing under a finger.
 // - It sits in the top layer, so over any dialog, menu or popover, takes no
 //   pointer and is hidden from screen readers, which hear the control itself.
+import { tooltips } from "./tooltip-preference";
 import { shortcutForAriaKeys } from "./keyboard-shortcuts";
 import { EASE, MOTION_MS, prefersReducedMotion } from "./motion";
 import { placeAnchored } from "./anchored-placement";
@@ -196,10 +197,12 @@ export function installTipLayer(doc: Document = document): () => void {
     const at = source === "pointer" ? hovered : null;
     const boxes = [...element.getClientRects()];
     const box = boxes.find((line) => at && at.x >= line.left && at.x <= line.right && at.y >= line.top && at.y <= line.bottom) ?? boxes[0] ?? element.getBoundingClientRect();
-    const composer = element.closest("[data-composer-box]");
+    // The note and model below the draft also need to clear its text.
+    const composer = element.closest("[data-composer-box]")
+      ?? element.closest("[data-composer-under-row]")?.closest("[data-composer-dock]")?.querySelector("[data-composer-box]");
     if (composer) {
       const outer = composer.getBoundingClientRect();
-      return new win.DOMRect(box.left, outer.top, box.width, outer.height);
+      return new win.DOMRect(box.left, outer.top, box.width, Math.max(outer.bottom, box.bottom) - outer.top);
     }
     if (element.querySelector("img")) return box;
     // a long text is cut short beside its control before it ever covers it
@@ -220,6 +223,8 @@ export function installTipLayer(doc: Document = document): () => void {
     // rounded up, so a fraction of a pixel never wraps the last word
     const size = { width: Math.ceil(node.getBoundingClientRect().width), height: Math.ceil(node.getBoundingClientRect().height) };
     const anchor = anchorOf(element, source, size.height);
+    // A popover over a native view hides the entire live picture.
+    const live = [...doc.querySelectorAll("[data-native-view-host]")].map(host => host.getBoundingClientRect());
     const list = element.closest(MENUS);
     const column = list ?? (element.closest(COLUMN_ROWS) ? element.closest(COLUMNS) : null);
     let spot: { left: number; top: number; side: "top" | "bottom" | "beside" } | null = null;
@@ -230,7 +235,7 @@ export function installTipLayer(doc: Document = document): () => void {
       if (beside) spot = { ...beside, side: "beside" };
     }
     if (!spot) {
-      const hung = placeAnchored({ anchor, size, viewport: view, align: "center", side: "bottom", gap: GAP, margin: EDGE });
+      const hung = placeAnchored({ anchor, size, viewport: view, align: "center", side: live.length ? "top" : "bottom", gap: GAP, margin: EDGE });
       spot = hung;
       if (size.height > hung.maxHeight) node.style.maxHeight = `${Math.floor(hung.maxHeight / zoom)}px`;
     }
@@ -246,7 +251,8 @@ export function installTipLayer(doc: Document = document): () => void {
       const box = menu.getBoundingClientRect();
       return box.width > 0 && box.left < spot.left + size.width && box.right > spot.left && box.top < spot.top + size.height && box.bottom > spot.top;
     });
-    if (over) return null;
+    if (over || live.some(rect => rect.width && rect.height && rect.left < spot.left + size.width
+      && rect.right > spot.left && rect.top < spot.top + size.height && rect.bottom > spot.top)) return null;
     node.style.left = `${Math.round(spot.left) / zoom}px`;
     node.style.top = `${Math.round(spot.top) / zoom}px`;
     return spot.side;
@@ -315,7 +321,7 @@ export function installTipLayer(doc: Document = document): () => void {
     const target = source === "pointer" ? hovered!.target : element;
     // a tall block of words (a message): whatever is drawn by the pointer lands on what is being read
     if (source === "pointer" && tallText(element)) { hide(); return; }
-    const silent = answersItself(element, target);
+    const silent = tooltips.get() === "off" || answersItself(element, target);
     if (source === "pointer") take();
     const words = silent ? null : wordsFor(element, source);
     if (!words || (source === "pointer" && words.element !== element && tallText(words.element))) { hide(); return; }
@@ -405,7 +411,7 @@ export function installTipLayer(doc: Document = document): () => void {
   const onHidden = () => { leave(); onBlur(); };
 
   const passive = { capture: true, passive: true };
-  const ends: (() => void)[] = [];
+  const ends: (() => void)[] = [tooltips.subscribe(dismiss)];
   const on = (target: EventTarget, type: string, run: (event: never) => void) => {
     target.addEventListener(type, run as EventListener, passive);
     ends.push(() => target.removeEventListener(type, run as EventListener, passive));

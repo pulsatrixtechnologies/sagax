@@ -33,6 +33,7 @@ function labelFor(zoneId: ZoneId, id: string): string {
 
 // Whole keys: a key built from its family alone hides every unread key of that family from the scan.
 const PIECE_LABELS: Record<Piece, LocaleKey> = {
+  tooltips: "ui.customize.tooltips",
   searchFilters: "settings.searchFilters",
   searchTiles: "settings.searchTiles",
   searchDates: "settings.searchDates",

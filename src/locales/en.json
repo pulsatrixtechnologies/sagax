@@ -18187,6 +18187,7 @@
   "ui.customize.resetConfirm.title": "Reset the whole interface?",
   "ui.customize.resetConfirm.body": "Every zone goes back to its default layout. You can still Cancel without saving.",
   "ui.customize.resetConfirm.confirm": "Reset",
+  "ui.customize.tooltips": "Tooltips",
   "ui.customize.hidden": "Hidden",
   "ui.customize.restore": "Restore",
   "ui.customize.zone.composerBar": "Message bar",

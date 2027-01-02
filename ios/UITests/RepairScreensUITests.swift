@@ -110,12 +110,15 @@ final class RepairScreensUITests: XCTestCase {
         play(existing ? "paste-existing" : "paste") { app, name in
             openOfflineChat("demo-scout", in: app)
             let field = app.descendants(matching: .any)["message-input"].firstMatch
+            // a slow simulator still shows the conversation before this one
+            let arrived = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "Scout"), object: field)
+            XCTAssertEqual(XCTWaiter.wait(for: [arrived], timeout: 60), .completed, "the conversation did not open")
             field.tap()
             let words = existing ? "docs" : "voir la page"
             let original = existing ? "[docs](https://a.example)" : words
             field.typeText(original)
             let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", original), object: field)
-            XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 10), .completed)
+            XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 60), .completed)
             let address = "https://example.org/guide"
             paste(address, in: app) {
                 if existing {
@@ -132,7 +135,7 @@ final class RepairScreensUITests: XCTestCase {
             if allow.waitForExistence(timeout: 5) { allow.tap() }
             func expectDraft(_ text: String) {
                 let match = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
-                XCTAssertEqual(XCTWaiter.wait(for: [match], timeout: 20), .completed)
+                XCTAssertEqual(XCTWaiter.wait(for: [match], timeout: 60), .completed)
             }
             expectDraft("[\(words)](\(address))")
             capture(name + "-linked")

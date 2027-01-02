@@ -17,6 +17,7 @@ type Place =
   | { at: "view"; view: ProfileViewName; tab?: ProfileTab; person?: string; note?: string }
   | { at: "apps"; page?: PluginsPage; bot?: string; surface?: AppState["pluginsSurface"] }
   | { at: "projects"; bot?: string; project?: string }
+  | { at: "inbox" }
   | { at: "code" }
   | { at: "pages" };
 
@@ -57,7 +58,7 @@ function placeOf(state: AppState, threads: boolean): Place | null {
     };
   }
   if (page === "projects") return { at: "projects", bot: state.projectsFocus?.botId, project: state.projectsFocus?.projectId };
-  if (page === "code" || page === "pages") return { at: page };
+  if (page === "code" || page === "pages" || page === "inbox") return { at: page };
   return null;
 }
 
@@ -112,6 +113,9 @@ export function openPlace(dispatch: (action: Action) => void, state: AppState, k
       return;
     case "projects":
       dispatch({ type: "showProjects", botId: place.bot, projectId: place.project });
+      return;
+    case "inbox":
+      dispatch({ type: "showInbox" });
       return;
     case "code":
       dispatch({ type: "showCode" });

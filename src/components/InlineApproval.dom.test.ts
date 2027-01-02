@@ -155,6 +155,27 @@ it("gives an email its answers back once a change of sender gave it a new reques
   expect(answers()).toBe(false);
   draw(email("second"));
   expect(answers()).toBe(false);
+  // The page stays open across a server downgrade. The older writer
+  // changes the sender without recording a revision.
+  const newer = email("revision");
+  Object.assign(newer, { at: 12 });
+  Object.assign(newer.card!.emailSendRequest!, { senderRevision: 1, at: 10 });
+  draw(newer);
+  answer(newer);
+  // An unseen original created before the message arrived cannot be
+  // a sender change, even when the clock went back at revision one.
+  const original = email("original");
+  Object.assign(original, { at: 12 });
+  Object.assign(original.card!.emailSendRequest!, { at: 12 });
+  draw(original);
+  expect(answers()).toBe(false);
+  const legacy = email("legacy");
+  Object.assign(legacy, { at: 12 });
+  Object.assign(legacy.card!.emailSendRequest!, { at: 13 });
+  draw(legacy);
+  expect(answers()).toBe(true);
+  draw(newer);
+  expect(answers()).toBe(false);
   // one relayed request is drawn under two ids: the second is not a new one
   draw(email("relay-1", "origin-request"));
   answer(email("relay-1", "origin-request"));

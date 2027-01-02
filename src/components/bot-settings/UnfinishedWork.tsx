@@ -9,7 +9,6 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { api, openBotThread, type Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import type { UnfinishedRun, WorkStep } from "../../../shared/unfinished-work";
-import { EmptyArt } from "../EmptyState";
 import { listPath } from "./BotTaskSection";
 
 export function BotWorkSection({ bot }: { bot: Bot }) {
@@ -23,68 +22,61 @@ const actionClass = "flex min-h-11 items-center justify-center gap-1 rounded-ful
 
 export function UnfinishedWork({ botId, onOpen }: { botId: string; onOpen: (threadId: string) => void }) {
   const { items, selected, select, pending, failed, send } = useUnfinishedWork(botId);
-  if (!items) return null;
+  // nothing stopped part way: no section, like every other section with nothing to show (#11355)
+  if (!items?.length) return null;
   const active = selected === null ? null : items.find((item) => item.id === selected) ?? items[0];
   return (
     <section data-bot-settings-section="unfinished-work" className="flex flex-col gap-2 text-[13px] leading-[18px]">
       <h3 className={cn(PANEL_LABEL, "flex items-center gap-2")}>
         {t("botWork.title")}
-        {items.length > 0 && <span className="ml-auto">{items.length}</span>}
+        <span className="ml-auto">{items.length}</span>
       </h3>
-      {items.length === 0 ? (
-        <div className={cn(GROUPED_CARD, "items-center py-4 text-center")}>
-          <EmptyArt kind="inbox" />
-          <p className="mt-2 font-medium">{t("botWork.current")}</p>
-          <p className="text-ink-secondary">{t("botWork.empty")}</p>
-        </div>
-      ) : (
-        <ul className={GROUPED_CARD}>
-          {items.map((item) => {
-            const expanded = active?.id === item.id;
-            const Status = item.paused ? CirclePause : CircleAlert;
-            const when = relativeTime(item.failedAt);
-            return (
-              <li key={item.id} className={cn(GROUPED_ROW, "break-words")}>
-                <button type="button" aria-expanded={expanded} className="block w-full rounded text-left focus-visible:ring-2 focus-visible:ring-accent"
-                  onClick={() => select(expanded ? null : item.id)}>
-                  <span className="flex items-center gap-2 text-[12px] text-ink-secondary">
-                    <Status size={15} aria-hidden="true" className={item.paused ? "" : "text-danger"} />
-                    <span className={item.paused ? "" : "text-danger"}>{t(item.paused ? "botPanel.access.paused" : "botWork.failed")}</span>
-                    <span className="ml-auto">{when.charAt(0).toLocaleUpperCase() + when.slice(1)}</span>
-                  </span>
-                  <span className="mt-2 flex min-h-8 items-center gap-2 font-medium">
-                    <span className="min-w-0 flex-1">{item.title}</span>
-                    <ChevronRight size={16} aria-hidden="true" className={cn("shrink-0 motion-safe:transition-transform", expanded && "rotate-90")} />
-                  </span>
-                </button>
-                {expanded && (
-                  <div className="mt-3 motion-safe:animate-rise">
-                    <ol className="flex flex-col gap-2 rounded-lg bg-panel p-3">
-                      {item.steps.map((step) => (
-                        <li key={step.step} className="flex items-start gap-2">
-                          {step.status === "done" ? <Check size={15} className="mt-0.5 shrink-0" aria-label={t("botTasks.done")} /> :
-                            <Status size={15} className={cn("mt-0.5 shrink-0", !item.paused && "text-danger")} aria-label={t(item.paused ? "botPanel.access.paused" : "botWork.failed")} />}
-                          <span className="min-w-0">{labelOf(step)}</span>
-                        </li>
-                      ))}
-                    </ol>
-                    {item.note && <p className="mt-2 text-ink-secondary">{item.note}</p>}
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-1">
-                      <button type="button" data-work-action="open" className={actionClass} onClick={() => onOpen(item.threadId)}>{t("botTasks.open")}</button>
-                      <button type="button" data-work-action="restart" disabled={pending} className={cn(actionClass, "text-ink-secondary")} onClick={() => send(item, "restart")}>
-                        <RotateCcw size={14} />{t("botWork.restart")}
-                      </button>
-                      <button type="button" data-work-action="resume" disabled={pending} className={cn(actionClass, "bg-accent px-3 text-accent-ink hover:bg-accent hover:brightness-110")} onClick={() => send(item, "resume")}>
-                        <Play size={14} />{t("botPanel.routines.resume")}
-                      </button>
-                    </div>
+      <ul className={GROUPED_CARD}>
+        {items.map((item) => {
+          const expanded = active?.id === item.id;
+          const Status = item.paused ? CirclePause : CircleAlert;
+          const when = relativeTime(item.failedAt);
+          return (
+            <li key={item.id} className={cn(GROUPED_ROW, "break-words")}>
+              <button type="button" aria-expanded={expanded} className="block w-full rounded text-left focus-visible:ring-2 focus-visible:ring-accent"
+                onClick={() => select(expanded ? null : item.id)}>
+                <span className="flex items-center gap-2 text-[12px] text-ink-secondary">
+                  <Status size={15} aria-hidden="true" className={item.paused ? "" : "text-danger"} />
+                  <span className={item.paused ? "" : "text-danger"}>{t(item.paused ? "botPanel.access.paused" : "botWork.failed")}</span>
+                  <span className="ml-auto">{when.charAt(0).toLocaleUpperCase() + when.slice(1)}</span>
+                </span>
+                <span className="mt-2 flex min-h-8 items-center gap-2 font-medium">
+                  <span className="min-w-0 flex-1">{item.title}</span>
+                  <ChevronRight size={16} aria-hidden="true" className={cn("shrink-0 motion-safe:transition-transform", expanded && "rotate-90")} />
+                </span>
+              </button>
+              {expanded && (
+                <div className="mt-3 motion-safe:animate-rise">
+                  <ol className="flex flex-col gap-2 rounded-lg bg-panel p-3">
+                    {item.steps.map((step) => (
+                      <li key={step.step} className="flex items-start gap-2">
+                        {step.status === "done" ? <Check size={15} className="mt-0.5 shrink-0" aria-label={t("botTasks.done")} /> :
+                          <Status size={15} className={cn("mt-0.5 shrink-0", !item.paused && "text-danger")} aria-label={t(item.paused ? "botPanel.access.paused" : "botWork.failed")} />}
+                        <span className="min-w-0">{labelOf(step)}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  {item.note && <p className="mt-2 text-ink-secondary">{item.note}</p>}
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-1">
+                    <button type="button" data-work-action="open" className={actionClass} onClick={() => onOpen(item.threadId)}>{t("botTasks.open")}</button>
+                    <button type="button" data-work-action="restart" disabled={pending} className={cn(actionClass, "text-ink-secondary")} onClick={() => send(item, "restart")}>
+                      <RotateCcw size={14} />{t("botWork.restart")}
+                    </button>
+                    <button type="button" data-work-action="resume" disabled={pending} className={cn(actionClass, "bg-accent px-3 text-accent-ink hover:bg-accent hover:brightness-110")} onClick={() => send(item, "resume")}>
+                      <Play size={14} />{t("botPanel.routines.resume")}
+                    </button>
                   </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
       {failed && <p role="alert" className="text-danger">{t("botTasks.startFailed")}</p>}
     </section>
   );

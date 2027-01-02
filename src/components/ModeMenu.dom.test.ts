@@ -271,3 +271,17 @@ describe("the mode menu", () => {
     expect(onEffort).toHaveBeenCalledTimes(1);
   });
 });
+
+it("shows Auto when Home moves focus from Custom after a pointer opening", () => {
+  render(base({ current: null }));
+  expect(document.activeElement).toBe(row("all"));
+  fire(row("all"), "keydown", { key: "Home" });
+  act(() => row("auto").focus());
+  expect(tooltip()?.dataset.modeTooltip).toBe("auto");
+});
+
+it("places a tooltip without transitioning through its row", () => {
+  render(base());
+  hover(row("fast"));
+  expect(tooltip()?.style.transitionProperty).toBe("none");
+});

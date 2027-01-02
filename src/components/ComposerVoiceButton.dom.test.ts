@@ -51,6 +51,7 @@ describe("the chat bar's voice button", () => {
   it("is one button: the mic for dictation by default, never the two side by side", () => {
     mount();
     const button = $("[data-composer-voice-button]")!;
+    expect($("[data-composer-voice-menu-toggle]")!.classList.contains("ui-press")).toBe(true);
     expect(button.dataset.mode).toBe("dictation");
     expect(button.querySelector("[data-composer-mic]")).not.toBeNull();
     expect(button.querySelector("[data-composer-voice]")).toBeNull();

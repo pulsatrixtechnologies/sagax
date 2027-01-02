@@ -189,8 +189,8 @@ describe("KeyboardShortcutsModal", () => {
         try {
           const html = render();
           expect(html).toContain("New conversation");
-          expect(html).toContain("Go to conversation");
-          expect(html).toContain("Previous / next conversation");
+          expect(html).toContain("Go to chat");
+          expect(html).toContain("Previous / next chat");
           expect(keys(html, "cycle-conversations")).toEqual(["Ctrl", "Tab", "Ctrl", "Shift", "Tab"]);
           expect(keys(html, "visit-history")).toEqual(keys(own, "visit-history"));
         } finally {

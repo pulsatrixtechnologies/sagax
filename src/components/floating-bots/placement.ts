@@ -140,9 +140,9 @@ export function sideWithin({ side, body, homeBody: home, size, limits }: {
   return force;
 }
 
-/** Where the activity card opens: covering the mascot's place, or right above its head. One constant decides it. */
+/** Where the activity card opens: right above the mascot's head, or covering its place. One constant decides it (#11704: above the head). */
 export type CardPlace = "over" | "head";
-export const CARD_PLACE: CardPlace = "over";
+export const CARD_PLACE: CardPlace = "head";
 /** The middle of the count on the character's shoulder, from its box's top and from the box's side it stands on, px (floating-bots.css .fb-badge). */
 export const BADGE_AT = { top: 39, side: 33 } as const;
 /** The gap the root keeps between the card and the stage, px (floating-bots.css .fb-root). */
@@ -150,21 +150,38 @@ const ROOT_GAP = 8;
 
 /**
  * The card's margin that puts it in its place, and the point it grows from
- * (the count on the mascot's shoulder). Covering the mascot, its edge lines
- * up with the character's box: the feet when it opens above, the head when it
- * opens below. `overlap` is how far a card over the head comes into the
- * stage's empty room.
+ * (the count on the mascot's shoulder). Above the head it leaves the whole
+ * mascot in sight; with no room above it opens under the feet. Covering the
+ * mascot, its edge lines up with the character's box: the feet when it opens
+ * above, the head when it opens below. `overlap` is how far a card above the
+ * head comes into the stage's empty room, `under` how far one below the feet
+ * does. `shift` slides it sideways onto its display when the stage hangs off
+ * an edge (placeChat).
  */
-export function cardPlacement({ place, side, stage, owl, overlap }: { place: CardPlace; side: BalloonSide; stage: Size; owl: OwlBox; overlap: number }): { marginTop?: number; marginBottom?: number; transformOrigin: string } {
+export function cardPlacement({ place, side, stage, owl, overlap, under = 0, shift = 0 }: { place: CardPlace; side: BalloonSide; stage: Size; owl: OwlBox; overlap: number; under?: number; shift?: number }): { marginTop?: number; marginBottom?: number; translate?: string; transformOrigin: string } {
   const badgeY = owl.top + BADGE_AT.top;
-  const x = side.right ? `${owl.left + BADGE_AT.side}px` : `calc(100% - ${stage.width - owl.left - owl.size + BADGE_AT.side}px)`;
+  // the count stays where it is while the card slides
+  const x = side.right ? `${owl.left + BADGE_AT.side - shift}px` : `calc(100% - ${stage.width - owl.left - owl.size + BADGE_AT.side + shift}px)`;
+  const slide = shift ? { translate: `${shift}px 0` } : {};
   if (side.below) {
-    const marginTop = place === "over" ? owl.top - stage.height - ROOT_GAP : 0;
-    return { marginTop, transformOrigin: `${x} ${badgeY - (stage.height + ROOT_GAP + marginTop)}px` };
+    const marginTop = place === "over" ? owl.top - stage.height - ROOT_GAP : 0 - under;
+    return { marginTop, ...slide, transformOrigin: `${x} ${badgeY - (stage.height + ROOT_GAP + marginTop)}px` };
   }
   const down = place === "over" ? owl.top + owl.size + ROOT_GAP : overlap;
-  return { marginBottom: -down, transformOrigin: `${x} calc(100% + ${badgeY - (down - ROOT_GAP)}px)` };
+  return { marginBottom: -down, ...slide, transformOrigin: `${x} calc(100% + ${badgeY - (down - ROOT_GAP)}px)` };
 }
+
+/** What the card's header and paddings take of its height, px (MascotControls.tsx MascotTray). */
+const CARD_HEAD = 46;
+/** The card's list is never lower than this, px: one request and its buttons. */
+const CARD_LIST_MIN = 96;
+
+/**
+ * The tallest the card's list may be on this display, px (it scrolls past
+ * it): what the chat's side leaves, and what the card takes of the stage's
+ * empty room, so a screen's edge never cuts the card.
+ */
+export const cardListRoom = (room: number, intoStage: number): number => Math.max(CARD_LIST_MIN, Math.floor(room + intoStage - CARD_HEAD));
 
 /**
  * How far the field under the pointer slides sideways so it stays on its

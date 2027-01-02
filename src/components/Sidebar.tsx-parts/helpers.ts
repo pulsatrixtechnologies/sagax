@@ -46,6 +46,7 @@ export const COMPOSE_DISMISS = new Set([
   "showAchievements",
   "showPublishedPages",
   "showProjects",
+  "showInbox",
   "showProfile",
   "switchTask",
   "switchGroupTask",

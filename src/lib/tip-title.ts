@@ -73,7 +73,7 @@ function standInFor(element: Element, title: string): StandIn | null {
   if (!filled(title)) return null;
   const name = nameWithoutTitle(element);
   if (name === null) return "aria-label";
-  if ((name || contentName(element)) === title.trim() && !filled(element.getAttribute("aria-label"))) return null;
+  if (!(element instanceof HTMLImageElement) && (name || contentName(element)) === title.trim() && !filled(element.getAttribute("aria-label"))) return null;
   return filled(element.getAttribute("aria-description")) || referenced(element, "aria-describedby") ? null : "aria-description";
 }
 

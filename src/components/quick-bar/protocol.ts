@@ -49,7 +49,7 @@ export type PickContent =
   | { kind: "element"; app: string; window?: string; icon?: string; title: string; text: string }
   | { kind: "selection"; app: string; window?: string; icon?: string; text: string };
 /** A chip of the bar: the app it came from and what was taken there, quoted when it is the person's highlighted text. */
-export type PickChip = { id: string; app: string; icon?: string; label: string; quoted: boolean };
+export type PickChip = { id: string; app: string; /** The title of its window, sent with the message. */ window?: string; icon?: string; label: string; quoted: boolean };
 export type PickNote = keyof typeof import("./pick-messages").pickMessages;
 /** The conversation a pick would go to (pickTarget.ts): the viewer's own bot, on the thread the bar shows. */
 export type PickTarget = { kind: "privateBot"; account: string; viewer: string; botId: string; threadId: string; revision: number };
@@ -70,6 +70,8 @@ export type QuickView = {
     window?: string;
     /** Point and chat (#11705): the bot's mascot left the desktop and follows the pointer here. */
     mascot?: boolean;
+    /** The last press found nothing it could read; the words and the earlier picks are still there. */
+    missed?: boolean;
     /** Where the system's pointer was when the main process last drew the layer, so the arrow shows before any move. */
     pointer?: { x: number; y: number };
     /** Where the Quick bar's window is inside the layer (D-20261217-017): the layer draws the bar in that frame. */

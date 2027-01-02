@@ -225,7 +225,7 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
             tip.style.maxWidth = `${Math.min(TIP_WIDTH, window.innerWidth / zoom - 16)}px`;
             tip.style.top = `${Math.max(8, row.getBoundingClientRect().top / zoom - tip.offsetHeight - TIP_GAP)}px`;
           }}
-          style={{ ...(tipAt.side === "right" ? { left: tipAt.x } : { right: tipAt.x }), top: tipAt.top, maxWidth: TIP_WIDTH }}
+          style={{ ...(tipAt.side === "right" ? { left: tipAt.x } : { right: tipAt.x }), top: tipAt.top, maxWidth: TIP_WIDTH, transitionProperty: "none" }}
           className={cn("pointer-events-none fixed w-max px-3 py-1.5 text-[13px] leading-5 text-ink", POPOVER_LAYER, MENU_BOX, "popover-surface")}>
           {resolutions?.[tipFor]?.held
             ? <span data-mode-held-reason="">{t(accountHoldReasonKey(resolutions[tipFor].held.kind))}</span>

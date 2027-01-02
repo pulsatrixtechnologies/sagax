@@ -148,10 +148,12 @@ export function PageTopStrip() {
  * sets the data attributes the page's tests and tours find it by
  * (`data-<name>-header`, `-primary`, `-actions`, `-section`).
  */
-export function PageHeader({ name, icon: Icon, title, count, subtitle, section, onRoot, onBack, backLabel, primary, actions, below, topbar = false, inset = false, primaryStyle, actionsStyle, titleProps, ...rest }: {
+export function PageHeader({ name, icon: Icon, title, count, subtitle, section, onRoot, onBack, backLabel, primary, actions, below, topbar = false, inset = false, primaryStyle, actionsStyle, titleProps, heading, ...rest }: {
   name: string;
   icon: LucideIcon;
   title: string;
+  /** The title row drawn by the page itself, when each of its parts hides and moves in the Customize mode (the Inbox, #11389). */
+  heading?: ReactNode;
   /** The small grey count after the title ("9 bots"). */
   count?: ReactNode;
   /** The one grey line under the title. */
@@ -196,7 +198,7 @@ export function PageHeader({ name, icon: Icon, title, count, subtitle, section, 
       <div>
       <div className="flex items-start justify-between gap-3">
         <div {...titleProps} data-page-title="" className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2.5">
+          {heading ?? <><div className="flex min-w-0 items-center gap-2.5">
             {onBack
               ? <button type="button" data-page-back="" aria-label={backLabel} title={backLabel} onClick={onBack} className="-ml-1.5 flex size-7 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"><ArrowLeft size={18} aria-hidden="true" /></button>
               : <Icon size={18} className="shrink-0 text-ink-secondary" aria-hidden="true" />}
@@ -206,7 +208,7 @@ export function PageHeader({ name, icon: Icon, title, count, subtitle, section, 
             {section && <span {...{ [`data-${name}-section`]: "" }} aria-current="page" className="flex min-w-0 items-center gap-1 text-[17px] font-semibold leading-6 text-ink"><ChevronRight size={14} className="text-ink-secondary" aria-hidden="true" /><span className="truncate">{section}</span></span>}
             {count != null && count !== false && <span data-page-count="" className={"ml-1 shrink-0 text-[11px] tabular-nums text-ink-secondary max-[24rem]:hidden"}>{count}</span>}
           </div>
-          {subtitle && <p data-page-subtitle="" className="mt-1 text-[12px] text-ink-secondary">{subtitle}</p>}
+          {subtitle && <p data-page-subtitle="" className="mt-1 text-[12px] text-ink-secondary">{subtitle}</p>}</>}
         </div>
         <div {...{ [`data-${name}-actions`]: "" }} data-page-actions="" className={"ml-auto flex shrink-0 items-center gap-2 max-sm:absolute max-sm:right-4 max-sm:top-2"} style={actionsStyle}>{actions}</div>
       </div>

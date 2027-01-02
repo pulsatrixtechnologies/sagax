@@ -43,6 +43,8 @@ export interface TeamSetupRequest {
   operations: TeamSetupOperation[];
   newTeams: string[];
   departments?: DepartmentPlan;
+  /** Only the turn that proposed these department edits may work through them. */
+  proposingTurnHash?: string;
   deletion?: { botId: string; name: string; expectedRevision: string };
   /** #2669: import a marketplace plugin as a new team (import_plugin_team).
    * `bots` is the preview the card shows: each agent and its model. */

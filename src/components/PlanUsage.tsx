@@ -17,6 +17,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, RotateCw, Star } from "lucide-react";
 import { usePlanUsageReader } from "./usePlanUsageReader";
+import { useStoreDispatch } from "@/state/store-selector";
+import { openModelKeysSettings } from "@/lib/settings-link";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { useAccountIdentity } from "@/lib/use-account-identity";
@@ -337,6 +339,7 @@ export function AccountLimits({ provider, name, favorite, loading, onRefresh }: 
   const reasonText = line ? (
     <>
       <span className="break-words">{line}</span>
+      {provider.reconnect && <PlanReconnect />}
       {asOf && <span className="whitespace-nowrap"> · {asOf}</span>}
     </>
   ) : null;
@@ -435,6 +438,11 @@ function CombinedMeter({ provider, meters, now }: { provider: PlanRow; meters: P
 
 /** An account on the Settings page: its name and plan, then its limits side by side in the reference's form.
  * An account with no figure to draw keeps the slim row, which says why. */
+function PlanReconnect() {
+  const dispatch = useStoreDispatch();
+  return <button type="button" className="ml-1 text-accent underline" onClick={() => openModelKeysSettings(dispatch)}>{t("providers.do.signInAgain")}</button>;
+}
+
 function AccountLimitsBlock({ provider, favorite, now }: { provider: PlanRow; now: number } & Partial<Pick<PlanUsageViewProps, "favorite">>) {
   const meters = provider.state === "error" ? [] : planMeters(provider);
   const credits = provider.creditBalance == null ? null : (
@@ -454,6 +462,7 @@ function AccountLimitsBlock({ provider, favorite, now }: { provider: PlanRow; no
       {provider.note && (
         <p data-plan-state="stale" data-plan-reason="" className="mt-1 break-words text-[12px] leading-4 text-ink-tertiary">
           {provider.note}
+          {provider.reconnect && <PlanReconnect />}
           {asOf && <span className="whitespace-nowrap"> · {asOf}</span>}
         </p>
       )}

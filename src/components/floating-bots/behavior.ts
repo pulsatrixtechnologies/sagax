@@ -409,7 +409,8 @@ export function stepMascot(state: MascotState, input: MascotInput, options: Masc
         const next = options.canMove ? tripStep(state, now, options) : null;
         if (next) return next;
         if (state.after) return same(become(state, state.after, now, options));
-        if (state.activity === "yawn") return same(become(state, "sleep", now, options));
+        // a yawn the person picked while its bot waits does not go on into sleep (#11747)
+        if (state.activity === "yawn" && state.task !== "waiting") return same(become(state, "sleep", now, options));
         return same(rest(state, now, options));
       }
       if (state.activity !== "idle") return same(state);
@@ -447,6 +448,8 @@ export interface MascotMotionContext {
   gaze: { x: number; y: number } | null;
   /** 0..1: the ear tufts perk up when happy, droop when low. */
   mood?: number;
+  /** Its bot waits for the person: no clip lowers the lids, it only blinks (#11747). */
+  waiting?: boolean;
 }
 
 const TAU = Math.PI * 2;
@@ -490,7 +493,7 @@ function runFrame(run: RunLike, context: MascotMotionContext): MascotFrame {
   for (const [key, value] of Object.entries(clip)) {
     if (typeof value !== "number") continue;
     if (key === "y") frame.y = base.y + value;
-    else if (key === "lid") frame.lid = Math.max(base.lid, value);
+    else if (key === "lid") frame.lid = context.waiting ? base.lid : Math.max(base.lid, value);
     else frame[key] = value;
   }
   return frame as unknown as MascotFrame;

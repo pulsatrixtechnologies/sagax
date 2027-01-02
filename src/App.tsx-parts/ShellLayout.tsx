@@ -14,7 +14,7 @@ import { useScreenPanelOpen } from "@/lib/screen-panel";
 import { ScreenPanelWindowHost } from "@/components/ScreenPanelWindowHost";
 import { ComposeToPicker } from "@/components/ComposeToPicker";
 import {
-  ArtifactsHost, BotCatalogModal, BotSettingsDialog, BotWizard, CodePage, CommandPalette, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
+  ArtifactsHost, BotCatalogModal, BotSettingsDialog, BotWizard, CodePage, CommandPalette, InboxPage, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
   MyProfileHost, OrgImportDialog, PersonaEditorModal, PersonPanel, MemoryRecordPanel, PluginsPanel, PublishedPagesPage, RemoteAgentSettingsPanel, RemoteDesktopPanel, ScreenPanel, SettingsModal, StagedOrgImport,
 } from "@/components/lazy-screens";
 import { ArchivedBotsPanel } from "@/components/Sidebar";
@@ -70,6 +70,8 @@ export function ShellLayout(shell: ShellNavigation) {
   const showThreads = useShowThreads();
   // The Projects page or a project's page (M-20261216-012), a full page like Published pages
   const mainIsProjects = shell.state.activeView === "projects";
+  // The Inbox opened wide, from its tray or its own address (#11389)
+  const mainIsInbox = shell.state.activeView === "inbox";
   // the left column of the layout the person wears (src/lib/interface-layout.ts)
   const { left } = useInterfaceLayout();
   const {
@@ -166,7 +168,7 @@ export function ShellLayout(shell: ShellNavigation) {
       <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">
       {/* nothing answers this person on an organization server: say so above
           the conversation, with the way back to the first-run step */}
-      {org && (group || bot) && !profileFillsMain && !myProfileFillsMain && !mainIsCode && !mainIsPages && !mainIsProjects && !mainIsApps && <OrgEngineNotice />}
+      {org && (group || bot) && !profileFillsMain && !myProfileFillsMain && !mainIsCode && !mainIsPages && !mainIsProjects && !mainIsInbox && !mainIsApps && <OrgEngineNotice />}
       {/* The split view (#1504): the main view below is one section; others
           show more conversations beside it (src/lib/split-view.ts). */}
       {/* The layout's frame (LayoutFrame.tsx): the Dots layout's work review
@@ -186,6 +188,8 @@ export function ShellLayout(shell: ShellNavigation) {
         <PublishedPagesPage />
       ) : mainIsProjects && !mainIsApps ? (
         <ProjectsView />
+      ) : mainIsInbox && !mainIsApps ? (
+        <InboxPage key={uiLocale} />
       ) : mainIsApps ? (
         /* Capabilities centred modal (decided exception like Settings).
            Over the wizard when Tools opens it: botWizard stays set. */

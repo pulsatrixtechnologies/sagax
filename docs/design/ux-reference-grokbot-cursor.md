@@ -329,13 +329,13 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
   l'en-tête aligné à gauche de #5985. Un choix de la personne, pour tous ses
   bots, qui la suit d'un appareil à l'autre (`src/lib/bot-panel-head-align.ts`,
   `sagax.botPanelHeadAlign.v1`) ; l'app native lit la même clé.
-- **Travail à reprendre (#9821)** suit Tâches par défaut. Une seule fiche dépliée
+- **Travaux interrompus (#9821, #11355, D-20270101-054)** suit Tâches par défaut. Une seule fiche dépliée
   montre les étapes réussies, celle qui s’est arrêtée et le motif. Ouvrir mène à
   la conversation. Recommencer repart du début. Reprendre poursuit à l’étape
-  arrêtée. Sans fiche, le panneau affiche « Tout est à jour ».
+  arrêtée. Sans travail interrompu, la section ne prend aucune place.
 - **Sections et boutons à soi (M-20261203-037, #6268)** : la personne cache et
   déplace les sections de l'onglet Activité (À venir, Suggestions, Ordinateur,
-  Clavardage vocal, Tâches, Travail à reprendre, Tâche, Sessions à distance, Permissions, provenance du
+  Clavardage vocal, Tâches, Travaux interrompus, Tâche, Sessions à distance, Permissions, provenance du
   paquet) et les boutons ronds du haut (engrenage, partager, fermer). La barre de
   message n'a plus de bouton Arrêter (D-20261204-015) : la ligne d'activité au-dessus
   le porte. Une seule préférence, la disposition de toute
@@ -2853,8 +2853,9 @@ are sidebar cards, so the bell does not count them. Tests:
 
 #### Inbox tray (D-20261212-052, D-20261212-005, M-20261212-001)
 
-The Inbox is a tray that opens above the bell, over the conversation, never
-a screen of its own (`approvals/InboxTray.tsx`, mounted once in the shell by
+The Inbox is a tray that opens above the bell, over the conversation; its
+Expand opens the same list as a full page (#11389, below)
+(`approvals/InboxTray.tsx`, mounted once in the shell by
 `InboxTrayHost.tsx`; its open state is `src/lib/inbox-tray.ts`). It is the
 app's menu surface (`popover-surface menu-surface`), placed by
 `AnchoredPopover` over the foot row (over the bell on the rail, at the
@@ -2866,7 +2867,7 @@ windows (Settings, a confirmation). A closing tray is inert.
 - Head: no title and no sentence. Three text tabs (`PillTabs`: Waiting with
   its count as a grey figure, History, Journal), then three quiet icon
   buttons (`ui-icon-button`): Filters (a dot when a filter is on; absent on History, which
-  only searches), More options, Close.
+  only searches), More options, Close; Expand comes before them.
 - Waiting: the requests stacked oldest first, one open at a time. The open
   one is a 14px card in the surface's inset fill: a row naming the bot,
   where and since when, with "See in the conversation" (an arrow), Ignore
@@ -2898,6 +2899,40 @@ Tests: `approvals/InboxTray.dom.test.ts`, `approvals/InboxTray.keys.dom.test.ts`
 `src/lib/inbox-tray.test.ts`, `src/lib/view-hash.dom.test.ts`. Gallery:
 `app-shell-sidebar.html?tray=three|one|none|closed|history|journal|ignored`
 (the tray in the real shell) and `approvals-page.html` (the tray alone).
+
+#### Inbox page (#11389, M-20261230-086, M-20261230-087, D-20270101-052 to 054)
+
+The tray's own list on a page of the content frame (`approvals/InboxPage.tsx`,
+activeView `inbox`): same data, rows, cards, menus and keys, never a second
+store. Reached from the tray's Expand, from the bell with Cmd or Ctrl held (its
+tooltip says so), and
+at `#inbox/page?tab=…&bot=…&kind=…&open=…` (`src/lib/inbox-page.ts`), an address
+that stays while the page is shown: reload, link, browser Back and Forward.
+
+- Head: Back, the title at 23px, one grey line (what the tab holds, the bot,
+  the kind), the three tabs with a line under them, then Filters, Bot, Type and
+  More options. Bot and Type are picked there only; the Filters menu holds the
+  rest (whose requests, Ignored, Risky only; the Journal's period). On the
+  Journal the second select picks a result, "All results". The two selects keep
+  one width, and the list's column is held while it loads: nothing moves when
+  the requests arrive.
+- From 736px of page, the list (36%, 310 to 460px) and the open request side by
+  side, every bot together, oldest first. Under it, or with the request's pane
+  hidden in Customize, two steps: a row opens the request in the list's place
+  under one arrow, List, and an answer returns to the list.
+- The browser's history, the same for the three tabs: the page is one step, a
+  request in the list's place one more over its list. Back, List, Escape, an
+  answer or another tab take that step back and land on the list of the tab on
+  screen; one Back more leaves the page.
+- A row: who and what kind, where in 15px, what it asks, its age, and the blue
+  dot of a conversation not read yet.
+- Reading: the request on screen, in the tray or on the page, reads its
+  conversation (`useReadNotification.ts`), so its dot leaves the sidebar. The
+  bell's red number counts what still waits for an answer.
+- Every element is in the Customize zones `inboxPage` and `inboxPanes`.
+
+Tests: `approvals/InboxPage.dom.test.ts`, `src/lib/inbox-page.test.ts`,
+`scripts/testing/inbox-page-ui.e2e.test.ts` (a real browser).
 
 ### 8.3 Mascottes, formes et bots flottants
 
@@ -3103,10 +3138,15 @@ Electron restart (no HMR); launch-test them before committing.
   waits (`waiting.ts`: every open approval, kept while the card is closed) is
   said in words for `ANNOUNCE_MS`, then folds into a count on the shoulder
   (`MascotBadge`); the field's bell carries it while the field is pinned.
-  Both, and Activity in the menu, open the activity card, which covers the
-  mascot's place (`CARD_PLACE` in `placement.ts`; `head` puts it over its
-  head). The field and the count hide in Customize (zone `mascotHover`). The
-  mascot itself is never drawn see-through. Captures and frame times:
+  Both, and Activity in the menu, open the activity card, which stands
+  above the mascot's head, the mascot in sight under it (`CARD_PLACE` in
+  `placement.ts`); with no room above it opens under the feet, and against a
+  screen's side it slides in. The field and the count hide in Customize (zone `mascotHover`). The
+  mascot itself is never drawn see-through. It answers the pointer on a
+  circle around it (`HIT_CIRCLE`, the reference's 80 px for 56) as well as on
+  what is painted past it, a two-finger scroll carries it (`scrollMove`), and
+  its eyes read the pointer every 50 ms while that moves near it, every 200 ms
+  at rest (`gaze.ts`, #11701). Captures and frame times:
   `scripts/capture/mascot-hover-field.mjs`. The card
   (`MascotTray`, events `tray` and `work`): the brain builds it from the bot
   panel's list (`loadBotActivity`, running only) and the approvals its
@@ -5182,7 +5222,7 @@ ce sont des sections de Mon profil.
 
 ### Today inbox
 
-The Inbox is the tray at the sidebar's bell (section 8.2, "Inbox tray"). Keep
+The Inbox is the tray at the sidebar's bell and its full page (section 8.2). Keep
 Waiting, History and Journal as its three text tabs. Waiting lists the
 requests the person can answer; the Organization, Team and bot filters and
 the Ignored view are in its Filters menu. Ignore is the eye-off control of

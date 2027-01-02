@@ -25,7 +25,7 @@ import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { UiMovable, useUiCustomize } from "./ui-customize";
 import { ShortcutHint } from "./ShortcutHint";
 
-const BAR_BUTTON = "window-no-drag flex size-7 items-center justify-center rounded-md text-sidebar-ink outline-none hover:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-focus disabled:text-sidebar-ink-secondary disabled:opacity-60 disabled:hover:bg-transparent";
+const BAR_BUTTON = "ui-press window-no-drag flex size-7 items-center justify-center rounded-md text-sidebar-ink outline-none hover:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-focus disabled:text-sidebar-ink-secondary disabled:opacity-60 disabled:hover:bg-transparent";
 
 /** Back and forward among the places seen (src/App.tsx-parts/usePlaceHistory.ts). */
 function HistoryArrows() {
@@ -69,7 +69,7 @@ export function PlacesTitleBar({ onCollapse, onNavigate }: { onNavigate?: () => 
         {MODES.map(({ id, label, icon: Icon, action }) => {
           const on = (id === "code") === code;
           return <button key={id} type="button" data-places-mode={id} aria-pressed={on} aria-label={label()} title={label()} onClick={() => { onNavigate?.(); dispatch(action); }}
-            className={cn("flex h-7 w-[35px] items-center justify-center rounded-lg text-sidebar-ink outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus", on ? "bg-sidebar-selected" : "hover:bg-sidebar-hover")}>
+            className={cn("ui-press flex h-7 w-[35px] items-center justify-center rounded-lg text-sidebar-ink outline-none focus-visible:ring-2 focus-visible:ring-focus", on ? "bg-sidebar-selected" : "hover:bg-sidebar-hover")}>
             <Icon size={16} strokeWidth={1.6} aria-hidden="true" />
           </button>;
         })}

@@ -136,7 +136,7 @@ export function ComposerVoiceButton({ record, dictation, conversation: offered, 
       aria-label={t("composer.voice.menu")}
       title={t("composer.voice.menu")}
       onClick={() => setOpen((value) => !value)}
-      className="flex h-7 w-5 shrink-0 items-center justify-center rounded-r-full pr-1 text-[var(--composer-control-ink)] outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus"
+      className="ui-press flex h-7 w-5 shrink-0 items-center justify-center rounded-r-full pr-1 text-[var(--composer-control-ink)] outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus"
     >
       <ChevronDown size={12} strokeWidth={2.25} aria-hidden="true" />
     </button>

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { EventEmitter } from "node:events";
 import zlib from "node:zlib";
 
 import { createUsageTray, drawUsageIcon, normalizeUsageValues, usageIconShapes, usageTraySupported } from "./usage-tray.mjs";
@@ -55,6 +56,7 @@ function fakes(platform = "darwin", scale = { value: 1 }) {
     setToolTip(text) { this.tooltips.push(text); }
     setIgnoreDoubleClickEvents() {}
     on(event, handler) { this.handlers.set(event, handler); }
+    isDestroyed() { return this.destroyed; }
     destroy() { this.destroyed = true; }
   }
   const art = (alpha) => ({
@@ -360,4 +362,73 @@ test("the default face keeps the work mark and passes the live figure to the men
   tray.update(null);
   item.handlers.get("click")();
   assert.equal(clicks.at(-1), "click");
+});
+
+test("macOS retries a failed login without a window and rejects an empty template", () => {
+  const logs = [];
+  let attempts = 0;
+  const tray = createUsageTray({
+    platform: "darwin",
+    menuBarMark: () => ({ isEmpty: () => attempts === 0, setTemplateImage() {} }),
+    Tray: class {
+      constructor() { if (attempts === 1) throw new Error("status item unavailable"); }
+      on() {}
+      setTitle() {}
+      setToolTip() {}
+      destroy() {}
+    },
+    log: line => logs.push(line),
+  });
+  tray.setEnabled(true);
+  assert.equal(tray.isShown(), false);
+  assert.match(logs[0], /empty/i);
+  attempts++;
+  tray.refresh();
+  assert.match(logs[1], /status item unavailable/);
+  attempts++;
+  tray.refresh();
+  assert.equal(tray.isShown(), true);
+  tray.dispose();
+  tray.refresh();
+  assert.equal(tray.isShown(), false);
+});
+
+test("macOS refresh restores a destroyed item once and retains both click handlers", () => {
+  const { tray, trays, clicks } = fakes();
+  tray.setEnabled(true);
+  trays[0].destroy();
+  assert.equal(tray.isShown(), false);
+  tray.refresh();
+  tray.refresh();
+  assert.equal(trays.length, 2);
+  trays[1].handlers.get("click")();
+  trays[1].handlers.get("right-click")();
+  assert.equal(clicks.length, 2);
+  tray.setEnabled(false);
+  tray.refresh();
+  assert.equal(trays.length, 2);
+});
+
+test("macOS installs the item before startup awaits and refreshes it on display changes", () => {
+  const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
+  const ready = main.slice(main.indexOf("app.whenReady().then(async () => {"));
+  const early = ready.slice(0, ready.indexOf("await "));
+  assert.ok(early.includes("applyUsageTray();"));
+  assert.ok(early.includes("usageTray.watchDisplays(screen)"));
+  const screen = new EventEmitter();
+  const { tray, trays } = fakes();
+  tray.watchDisplays(screen);
+  tray.setEnabled(true);
+  for (const event of ["display-added", "display-removed", "display-metrics-changed"]) {
+    const count = trays.length;
+    trays.at(-1).destroy();
+    screen.emit(event);
+    screen.emit(event);
+    assert.equal(trays.length, count + 1);
+    assert.equal(tray.isShown(), true);
+  }
+  tray.dispose();
+  assert.deepEqual(screen.eventNames(), []);
+  assert.ok(ready.indexOf("usageTray.refresh();") > ready.indexOf("createWindow();"));
+  assert.equal(main.slice(0, main.indexOf('app.on("before-quit"')).includes("usageTray.dispose()"), false);
 });

@@ -45,7 +45,7 @@ export function BreadcrumbTitle({ bot, config, menu, panelOpen = false, onToggle
           aria-label={t(panelOpen ? "chat.closePanelAria" : "chat.openPanelAria", { name: bot.name })}
           title={t(panelOpen ? "chat.closePanel" : "chat.openPanel")}
           onClick={onTogglePanel}
-          className={CRUMB_NAME}>{bot.name}</button>
+          className={`ui-press ${CRUMB_NAME}`}>{bot.name}</button>
       ) : (
         <span data-crumb-name="" className={CRUMB_NAME}>{bot.name}</span>
       )}

@@ -21,7 +21,7 @@ import type { InboxTrayList } from "./useInboxTrayList";
 
 export type InboxTrayMenu = "filters" | "options" | "keys";
 
-const JOURNAL_OUTCOMES: readonly JournalOutcome[] = ["allowed", "asked", "denied", "failed", "expired"];
+export const JOURNAL_OUTCOMES: readonly JournalOutcome[] = ["allowed", "asked", "denied", "failed", "expired"];
 
 /** A menu under a head button of the tray. */
 export function TrayMenu({ anchor, menuRef, motion, label, name, children }: {
@@ -70,8 +70,9 @@ function botCounts(entries: readonly InboxApproval[]): Array<[string, { name: st
   return [...out.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name));
 }
 
-/** The Waiting tab's filters, combined; a choice keeps the menu open. */
-export function InboxFilterMenu({ list }: { list: InboxTrayList }) {
+/** The Waiting tab's filters, combined; a choice keeps the menu open. `page`:
+ * the full page picks the bot and the kind in its head (#11389), so its menu holds the rest. */
+export function InboxFilterMenu({ list, page = false }: { list: InboxTrayList; page?: boolean }) {
   const { filters, patch, scopes, all } = list;
   const counts = useMemo(() => botCounts(all), [all]);
   // A filter that is on stays in the menu after Ignore removes the last request that offered it.
@@ -86,6 +87,7 @@ export function InboxFilterMenu({ list }: { list: InboxTrayList }) {
       {team && <Row data-chip="team" checked={filters.scope === "team"} onPick={() => patch({ scope: filters.scope === "team" ? "all" : "team" })}>{t("approvals.filter.team")}</Row>}
       <Row data-chip="ignored" checked={list.viewingIgnored} trailing={list.ignored.length || undefined} onPick={() => patch({ scope: list.viewingIgnored ? "all" : "ignored", bot: "" })}>{t("approvals.filter.ignored")}</Row>
       <MenuDivider />
+      {!page && <>
       <Row data-chip="bot" checked={!filters.bot} onPick={() => patch({ bot: "" })}>{t("approvals.filter.allBots")}</Row>
       {counts.map(([id, row]) => (
         <Row key={id} data-bot={id} checked={filters.bot === id} trailing={row.n} onPick={() => patch({ bot: filters.bot === id ? "" : id })}>
@@ -96,6 +98,7 @@ export function InboxFilterMenu({ list }: { list: InboxTrayList }) {
       <MenuDivider />
       <Row data-chip="permission" role="menuitemcheckbox" checked={filters.kind === "permission"} onPick={() => patch({ kind: filters.kind === "permission" ? "" : "permission" })}>{t("approvals.filter.permissions")}</Row>
       <Row data-chip="question" role="menuitemcheckbox" checked={filters.kind === "question"} onPick={() => patch({ kind: filters.kind === "question" ? "" : "question" })}>{t("approvals.filter.questions")}</Row>
+      </>}
       <Row data-chip="risky" role="menuitemcheckbox" checked={filters.risky} onPick={() => patch({ risky: !filters.risky })}>
         <MenuGlyph><ShieldAlert size={16} /></MenuGlyph>{t("approvals.filter.risky")}
       </Row>
@@ -110,6 +113,17 @@ export function InboxFilterMenu({ list }: { list: InboxTrayList }) {
 }
 
 export interface JournalFilter { outcome: JournalOutcomeFilter; bot: string }
+
+/** The Journal's period: the whole menu on the full page, whose head picks the result and the bot. */
+export function JournalPeriodMenu({ days, onDays }: { days: number; onDays: (days: number) => void }) {
+  return (
+    <div role="group" aria-label={t("approvals.journal.window")} className="contents">
+      {JOURNAL_DAYS.map((value) => (
+        <Row key={value} data-journal-days={String(value)} checked={days === value} onPick={() => onDays(value)}>{t("approvals.journal.days", { n: value })}</Row>
+      ))}
+    </div>
+  );
+}
 
 /** The Journal's filters: what happened, whose bot, how far back. */
 export function JournalFilterMenu({ entries, filter, onFilter, days, onDays }: {
@@ -145,11 +159,7 @@ export function JournalFilterMenu({ entries, filter, onFilter, days, onDays }: {
         </>
       )}
       <MenuDivider />
-      <div role="group" aria-label={t("approvals.journal.window")} className="contents">
-        {JOURNAL_DAYS.map((value) => (
-          <Row key={value} data-journal-days={String(value)} checked={days === value} onPick={() => onDays(value)}>{t("approvals.journal.days", { n: value })}</Row>
-        ))}
-      </div>
+      <JournalPeriodMenu days={days} onDays={onDays} />
     </div>
   );
 }

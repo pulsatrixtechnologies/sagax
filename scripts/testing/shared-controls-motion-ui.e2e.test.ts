@@ -13,6 +13,7 @@ import { MENU_ROW } from "../../src/components/menu-look";
 import { ModeMenu } from "../../src/components/ModeMenu";
 import { COMPOSER_PILL } from "../../src/components/Composer.tsx-parts/ComposerEditor";
 import { MessageActions } from "../../src/components/MessageActions";
+import { StatusDot } from "../../src/components/StatusDot";
 import { MessageBar } from "../../src/components/MessageBar";
 import { CTA_CIRCLE } from "../../src/lib/voice-cta";
 import { MOTION_MS } from "../../src/lib/motion";
@@ -198,6 +199,36 @@ suite("shared control transitions", () => {
     }, [layout, skin, COMPOSER_PILL]);
     expect(rest).not.toBe(accent);
     expect(marked).toBe(accent);
+  });
+
+  it("rings a sidebar avatar's status dot in the fill of the row under the pointer", async () => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(base);
+    // what the eye sees: the pixels of the ring and of the hole, against the row's own
+    const html = [false, true].map((hollow) => renderToStaticMarkup(createElement(StatusDot, { tone: "warning", hollow, sizeClassName: "size-10" }))).join("");
+    await page.evaluate((dots) => {
+      document.body.innerHTML = `<div style="background:var(--color-sidebar);position:fixed;inset:0"><button id="row" class="hover:bg-sidebar-hover hover:[--avatar-wash:var(--color-sidebar-hover)]" style="display:flex;gap:20px;padding:20px;border:0;width:200px">${dots}</button></div>`;
+    }, html);
+    const pixels = async () => {
+      const image = (await page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 80 } })).toString("base64");
+      return page.evaluate(async (data) => {
+        const picture = new Image();
+        picture.src = `data:image/png;base64,${data}`;
+        await picture.decode();
+        const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height }).getContext("2d")!;
+        canvas.drawImage(picture, 0, 0);
+        const at = (x: number, y: number) => canvas.getImageData(x, y, 1, 1).data.slice(0, 3).join();
+        // the row, the first dot's ring (its left edge), the second's ring, its hole
+        return [at(8, 40), at(21, 40), at(81, 40), at(100, 40)];
+      }, image);
+    };
+    await page.mouse.move(190, 200);
+    const [rest, ...restDots] = await pixels();
+    expect(restDots).toEqual([rest, rest, rest]);
+    await page.locator("#row").hover();
+    const [hover, ...hoverDots] = await pixels();
+    expect(hover).not.toBe(rest);
+    expect(hoverDots).toEqual([hover, hover, hover]);
   });
 
   it("draws the keyboard ring of a sidebar row inside it, where the list cannot cut it", async () => {

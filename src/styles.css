@@ -3657,6 +3657,25 @@ body {
     box-shadow: 0 0 0 var(--cutout-width, 2px) var(--avatar-wash, transparent), 0 0 0 var(--cutout-width, 2px) var(--tw-ring-color);
     transition: box-shadow var(--transition-duration-micro) var(--ease-out-quint);
   }
+  /* A status dot on a sidebar avatar: the same wash, laid over its ring and
+     over the hole of a hollow one. */
+  .status-dot-cutout {
+    position: relative;
+  }
+  .status-dot-cutout::before {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+  }
+  .status-dot-cutout::before,
+  .status-dot-cutout > [data-dot-hole] {
+    box-shadow: inset 0 0 0 var(--dot-wash-width, 2px) var(--avatar-wash, transparent);
+    transition: box-shadow var(--transition-duration-micro) var(--ease-out-quint);
+  }
+  .status-dot-cutout > [data-dot-hole] {
+    --dot-wash-width: 1em;
+  }
   .ui-switch {
     transition: background-color var(--transition-duration-ui) var(--ease-out-quint);
   }
@@ -3675,8 +3694,16 @@ body {
     :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-menu-row, .ui-press, .avatar-cutout, .ui-switch, .ui-switch-thumb) {
       transition: none;
     }
+    .status-dot-cutout::before,
+    .status-dot-cutout > [data-dot-hole] {
+      transition: none;
+    }
   }
   :where(:root[data-reduced-motion="true"]) :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-menu-row, .ui-press, .avatar-cutout, .ui-switch, .ui-switch-thumb) {
+    transition: none;
+  }
+  :where(:root[data-reduced-motion="true"]) .status-dot-cutout::before,
+  :where(:root[data-reduced-motion="true"]) .status-dot-cutout > [data-dot-hole] {
     transition: none;
   }
 }

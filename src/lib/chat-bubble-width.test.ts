@@ -62,7 +62,8 @@ describe("chat width mapping (#2004)", () => {
       expect(chatComposerShellClass(width)).toContain("pb-[var(--composer-bottom-space,48px)]");
       expect(chatComposerShellClass(width)).not.toMatch(/\bpb-4\b/);
     }
-    expect(composerBottomSpacePx(composerBottomSpaceChoice.get())).toBe(48);
+    // a person who never chose gets the small space, as in the reference app
+    expect(composerBottomSpacePx(composerBottomSpaceChoice.get())).toBe(16);
 
     const reading = chatBubbleWidthClasses("reading");
     const wide = chatBubbleWidthClasses("wide");

@@ -1,8 +1,9 @@
 // Settings > Appearance > Conversation > "Space under the composer": how
 // much room the composer keeps between the field and the bottom edge of the
-// window. "standard" (48px, the default) is the fixed margin of #5158, which
-// keeps a click in the field clear of an auto-hidden Dock or taskbar;
-// "small" (16px) gives the transcript the room back, "large" (80px) lifts the
+// window. "small" (16px) is the default: the field sits at the bottom of the
+// window, as in the reference app, and the transcript has the room.
+// "standard" (48px) is the fixed margin of #5158, which keeps a click in the
+// field clear of an auto-hidden Dock or taskbar; "large" (80px) lifts the
 // field higher. A preference of the person, for every conversation: kept
 // like the other appearance choices (localStorage, and per person on an
 // organization server through shared/user-preferences.ts), changed by a bot
@@ -18,14 +19,17 @@ export type ComposerBottomSpace = (typeof COMPOSER_BOTTOM_SPACES)[number];
 
 /** The CSS variable the composer's dock pads its bottom with. */
 export const COMPOSER_BOTTOM_SPACE_VAR = "--composer-bottom-space";
-/** The margin of #5158, and what the dock keeps when the variable is unset. */
+/** The "standard" margin of #5158, and what the dock keeps when the variable is unset. */
 export const COMPOSER_BOTTOM_SPACE_DEFAULT_PX = 48;
 
-export const composerBottomSpaceChoice = localChoice<ComposerBottomSpace>(COMPOSER_BOTTOM_SPACE_KEY, COMPOSER_BOTTOM_SPACES, "standard");
+/** What a person who never chose gets. */
+export const COMPOSER_BOTTOM_SPACE_DEFAULT: ComposerBottomSpace = "small";
+
+export const composerBottomSpaceChoice = localChoice<ComposerBottomSpace>(COMPOSER_BOTTOM_SPACE_KEY, COMPOSER_BOTTOM_SPACES, COMPOSER_BOTTOM_SPACE_DEFAULT);
 
 export function parseComposerBottomSpace(value: string | null | undefined): ComposerBottomSpace {
   if (value === "small" || value === "standard" || value === "large") return value;
-  return "standard";
+  return COMPOSER_BOTTOM_SPACE_DEFAULT;
 }
 
 export function composerBottomSpacePx(space: ComposerBottomSpace): number {

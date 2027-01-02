@@ -2515,5 +2515,6 @@
   "planUsage.reason.service": "сервіс недоступний",
   "planUsage.reason.request": "запит відхилено",
   "usage.favorite.add": "За однакового використання віддавати перевагу {name}",
-  "usage.favorite.remove": "За однакового використання більше не віддавати перевагу {name}"
+  "usage.favorite.remove": "За однакового використання більше не віддавати перевагу {name}",
+  "shortcuts.item.switchBot": "Попередній / наступний бот"
 }

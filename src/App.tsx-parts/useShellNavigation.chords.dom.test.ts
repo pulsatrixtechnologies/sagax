@@ -84,7 +84,7 @@ describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok"))("the shell's k
   // the brackets are back and forward (#9858): useShellNavigation.history.dom.test.ts
   it("gives Alt+Up/Down and Control+Tab no app-wide job", async () => {
     await mount(layout);
-    for (const [key, mods] of [["ArrowDown", { altKey: true }], ["ArrowUp", { altKey: true }], ["Tab", { ctrlKey: true }]] as const) {
+    for (const [key, mods] of [["ArrowDown", { altKey: true }], ["ArrowUp", { altKey: true }], ["ArrowLeft", { altKey: true }], ["ArrowRight", { altKey: true }], ["Tab", { ctrlKey: true }]] as const) {
       expect(await press(key, mods), key).toBe(false);
       expect(state.selectedId).toBe("atlas");
     }
@@ -135,6 +135,60 @@ describe("the shell's keys in the grok layout", () => {
     await press("ArrowUp", { altKey: true });
     await press("ArrowUp", { altKey: true });
     expect(state.selectedId).toBe("iris");
+  });
+
+  it("goes to the next and the previous bot with Alt+Right and Alt+Left", async () => {
+    await mount("grok");
+    expect(await press("ArrowRight", { altKey: true })).toBe(true);
+    expect(state.selectedId).toBe("nova");
+    await press("ArrowLeft", { altKey: true });
+    await press("ArrowLeft", { altKey: true });
+    expect(state.selectedId).toBe("iris");
+  });
+
+  // on a Mac the two keys move a caret by a word: a field keeps them, empty or not
+  it.each([
+    ["the message box, empty", '<textarea data-at=""></textarea>'],
+    ["the message box, with words", '<textarea data-at="">two words</textarea>'],
+    ["a search field, empty", '<input data-at="">'],
+    ["a rename field just emptied", '<input data-at="" value="">'],
+    ["a list of choices", '<select data-at=""><option>One</option></select>'],
+    ["a rich text field", '<div contenteditable="true"><b data-at="">word</b></div>'],
+  ])("leaves Alt+Left and Alt+Right to %s", async (_name, html) => {
+    await mount("grok");
+    const host = document.body.appendChild(document.createElement("div"));
+    host.innerHTML = html;
+    try {
+      for (const key of ["ArrowLeft", "ArrowRight"]) {
+        const event = new KeyboardEvent("keydown", { key, altKey: true, bubbles: true, cancelable: true });
+        await act(async () => { host.querySelector("[data-at]")!.dispatchEvent(event); });
+        expect(event.defaultPrevented, key).toBe(false);
+        expect(state.selectedId, key).toBe("atlas");
+      }
+    } finally { host.remove(); }
+  });
+
+  it.each([
+    ["Settings or another dialog", '<div role="dialog" aria-modal="true"></div>', false],
+    ["the bot search", "<dialog open></dialog>", false],
+    ["a confirmation", '<div role="alertdialog"></div>', false],
+    ["a menu", '<div role="menu"></div>', false],
+    ["a list of choices", '<ul role="listbox"></ul>', false],
+    ["a popover", '<div data-anchored-popover=""></div>', false],
+    ["the model menu", '<div class="popover-surface" role="group"></div>', false],
+    ["the New picker", '<div data-compose-to=""></div>', false],
+    ["a tooltip, which holds no keyboard", '<div class="popover-surface" role="tooltip"></div>', true],
+    ["the bot panel, which stands beside the page", '<aside class="app-docked-panel" role="dialog"></aside>', true],
+  ])("with %s open, Alt+Left and Alt+Right change bot or wait", async (_name, html, changes) => {
+    await mount("grok");
+    const host = document.body.appendChild(document.createElement("div"));
+    host.innerHTML = html;
+    try {
+      expect(await press("ArrowRight", { altKey: true })).toBe(changes);
+      expect(state.selectedId).toBe(changes ? "nova" : "atlas");
+      await press("ArrowLeft", { altKey: true });
+      expect(state.selectedId).toBe("atlas");
+    } finally { host.remove(); }
   });
 
   it("cycles with Control+Tab and Control+Shift+Tab, then walks back with Cmd+[", async () => {

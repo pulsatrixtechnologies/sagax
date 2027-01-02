@@ -3685,5 +3685,6 @@
   "planUsage.reason.service": "服務無法使用",
   "planUsage.reason.request": "請求遭拒",
   "usage.favorite.add": "用量相同時優先顯示{name}",
-  "usage.favorite.remove": "用量相同時不再優先顯示{name}"
+  "usage.favorite.remove": "用量相同時不再優先顯示{name}",
+  "shortcuts.item.switchBot": "上一個 / 下一個機器人"
 }

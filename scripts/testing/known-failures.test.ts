@@ -367,6 +367,20 @@ describe("openRegressionIssues", () => {
     testResults: [{ name: join(process.cwd(), "settings.test.ts"), assertionResults: [{ title: "opens settings", status }] }],
   });
 
+  it("keeps the nightly browser checklist open across green push smokes and closes it on a green night", async () => {
+    const red = fakeGitHub([]);
+    await reportRendererSmoke(smokeReport("failed"), "failure", { ...renderer, nightly: true, fetch: red.fetch });
+    const issue = red.calls.find(call => call.path.endsWith("/issues"))!.body!;
+    expect(issue.labels).toEqual(["regression"]);
+    expect(issue.title).toContain("nightly browser");
+    const open = [{ number: 77, body: String(issue.body) }];
+    const green = fakeGitHub(open);
+    await reportRendererSmoke(smokeReport("passed"), "success", { ...renderer, fetch: green.fetch });
+    expect(green.calls.slice(1)).toEqual([]);
+    await reportRendererSmoke(smokeReport("passed"), "success", { ...renderer, nightly: true, fetch: green.fetch });
+    expect(green.calls.at(-1)?.body).toMatchObject({ state: "closed" });
+  });
+
   it("opens a renderer smoke checklist on the first red main run and updates it on another failure", async () => {
     const github = fakeGitHub([]);
     await reportRendererSmoke(smokeReport("failed"), "failure", { ...renderer, fetch: github.fetch });

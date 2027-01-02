@@ -83,14 +83,31 @@ export function useComposerGrowth(boxRef: RefObject<HTMLElement | null>, rowRef:
       const height = box.getBoundingClientRect().height;
       return { height, field: { left: at.left + shift, right: at.right + shift - cut.right * left, height: at.height - Math.min(cut.bottom, Math.max(0, (last?.height ?? height) - height)) } };
     };
+    // A change that lands mid-travel would resize the dock inside the very
+    // notification that reports it, which the browser refuses with an error
+    // (#11742): the dock keeps its size until the next frame.
+    let hold: Animation | null = null;
+    let release = 0;
+    const letGo = () => {
+      cancelAnimationFrame(release);
+      hold?.cancel();
+      hold = null;
+    };
     const stop = () => {
+      letGo();
       for (const animation of running) animation.cancel();
       running = [];
+    };
+    /** The height the dock gives the box: its own and its margins. */
+    const outer = () => {
+      const { marginTop, marginBottom } = getComputedStyle(box);
+      return box.getBoundingClientRect().height + (parseFloat(marginTop) || 0) + (parseFloat(marginBottom) || 0);
     };
     const change = () => {
       // where the eye left it: mid-travel, the box and the field as they show
       const moving = running.some(({ playState }) => playState === "running" || playState === "paused");
       const shown = moving && last ? showing(last.field) : last;
+      const dock = moving ? outer() : 0;
       stop();
       const bounds = box.getBoundingClientRect();
       const next = { height: bounds.height, width: bounds.width, top: bounds.top, field: place() };
@@ -115,6 +132,12 @@ export function useComposerGrowth(boxRef: RefObject<HTMLElement | null>, rowRef:
         if (child instanceof HTMLInputElement) continue;
         running.push(child.animate(child === field() ? frames.field : frames.controls, timing));
       }
+      const extra = dock - outer();
+      if (!moving || Math.abs(extra) < 0.01) return;
+      const side = "marginBottom" in frames.box[0]! ? "marginBottom" : "marginTop";
+      const held = { [side]: `${(parseFloat(getComputedStyle(box)[side]) || 0) + extra}px` };
+      hold = box.animate([held, held], { duration: 1000 });
+      release = requestAnimationFrame(letGo);
     };
     const observer = new ResizeObserver(change);
     observer.observe(row);

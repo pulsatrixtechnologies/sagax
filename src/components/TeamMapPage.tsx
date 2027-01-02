@@ -455,7 +455,7 @@ export function TeamMapPage() {
         <button aria-label={t("common.close")} className="rounded p-1 hover:bg-menu-hover" onClick={() => { setError(null); setRefreshError(null); cleanup.dismiss(); }}><X size={14} /></button>
       </div>}
       <div data-team-map="" className={profile ? "relative flex min-w-0 flex-col" : "relative flex min-h-0 flex-1"}>
-      <TeamMapOrgChart sections={sections} pairs={pairs} leadId={leadId} canManage={canEditTeams} onMove={requestMove}
+      <TeamMapOrgChart editingSection={teamEditor?.section} sections={sections} pairs={pairs} leadId={leadId} canManage={canEditTeams} onMove={requestMove}
         onComputer={(bot) => dispatch({ type: "toggleSettings", botId: bot.id, section: "access", open: true })}
         teamComputers={Object.fromEntries(hostAnswer.hosts.filter((host) => host.state === "enrolled" && host.section !== null).map((host) => [host.section!, { name: unattendedHostLabel(host), state: host.online ? t("myDevices.onlineNow") : undefined }]))}
         onTeamComputer={() => dispatch({ type: "showRemoteSessions" })}

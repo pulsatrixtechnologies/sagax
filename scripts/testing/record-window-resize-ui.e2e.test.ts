@@ -119,11 +119,14 @@ suite("the record window opened from a chip in the chat resizes (M-20261129-030)
       expect(940 - before.bottom, "the window's room to the app's bottom").toBeGreaterThanOrEqual(MARGIN);
 
       // the whole border answers with a resize cursor, and the corner with its own
+      // Six pixels lands on the curved border of the 20px frame. Drag
+      // the same point whose grip and cursor we verify below.
+      const corner = { x: before.right - 8, y: before.bottom - 8 };
       const sides = await Promise.all([
         at(before.x + 4, before.y + before.h / 2),
         at(before.right - 4, before.y + before.h / 2),
         at(before.x + before.w / 2, before.bottom - 4),
-        at(before.right - 8, before.bottom - 8),
+        at(corner.x, corner.y),
         at(before.x + 8, before.bottom - 8),
         at(before.right - 8, before.y + 8),
         at(before.x + 8, before.y + 8),
@@ -143,7 +146,7 @@ suite("the record window opened from a chip in the chat resizes (M-20261129-030)
       expect(grip!.image).toContain("repeating-linear-gradient");
 
       await shot(`before-${label}`);
-      await pull({ x: before.right - 6, y: before.bottom - 6 }, PULL.dx, PULL.dy);
+      await pull(corner, PULL.dx, PULL.dy);
       const after = await box();
       await shot(`after-${label}`);
       expect(Math.abs(after.w - (before.w + PULL.dx)), `width ${before.w} -> ${after.w}`).toBeLessThanOrEqual(SLACK);

@@ -12,6 +12,7 @@ export interface TeamMapOrgChartProps {
   onMove: (bot: Bot, destination: string) => Promise<boolean | void>;
   onInstructions: (key: string, label: string) => void;
   onMemory?: (key: string, label: string) => void;
+  editingSection?: string;
   onEditTeam: (section: string, rename?: boolean) => void;
   onDeleteTeam: (section: string) => void;
   onComputer?: (bot: Bot) => void;

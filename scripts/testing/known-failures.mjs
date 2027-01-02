@@ -488,6 +488,7 @@ export async function listOpenRegressionIssues({ repo, token, fetch: fetchImpl =
 export const GROUP_ABOVE = 5;
 
 /** The hidden line of an issue that lists a run's failing tests. */
+const NIGHTLY_MARKER = "<!-- nightly-browser -->";
 const RENDERER_MARKER = "<!-- renderer-smoke -->";
 export const RUN_MARKER = "<!-- known-failures-run -->";
 
@@ -563,7 +564,7 @@ const inline = (text) => String(text ?? "").replace(/`/g, "'").replace(/\n/g, " 
  * GitHub's body limit keeps one line with its count; its tests stay tied to
  * this issue by the sightings, and the issue closes only once they pass too
  * (planRegressionUpdates, #4052). */
-export function runIssueText(entries, { runUrl, results = [], bisectOnce = () => null, renderer = false }) {
+export function runIssueText(entries, { runUrl, results = [], bisectOnce = () => null, renderer = false, nightly = false }) {
   const files = [...Map.groupBy(entries, (entry) => entry.file)].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
   const firstMessage = new Map();
   for (const result of results) {
@@ -573,7 +574,7 @@ export function runIssueText(entries, { runUrl, results = [], bisectOnce = () =>
   const found = bisectOnce(files[0][1][0]);
   const culprit = found?.verdict === "found" && found.pullRequest ? ` (broken by #${found.pullRequest})` : "";
   const head = renderer ? [
-    "Renderer smoke failed on main. This advisory suite does not block merges.",
+    nightly ? "Nightly browser tests failed on main." : "Renderer smoke failed on main. This advisory suite does not block merges.",
     "",
     `Commit: ${sha}`,
     `Run: ${runUrl}`,
@@ -589,10 +590,12 @@ export function runIssueText(entries, { runUrl, results = [], bisectOnce = () =>
   ];
   const tail = [
     "",
+    nightly ? "A green nightly browser run on main closes this issue." :
     renderer ? "The checklist tracks the latest failures. A green renderer smoke run on main closes this issue." :
     "Later runs on main tick a test that passes again and untick one that fails again; the issue closes once every test of the run passes again, listed here or not. Fix the tests or the change that broke them. This issue does not block a merge.",
     "",
     ...(renderer ? [RENDERER_MARKER] : []),
+    ...(nightly ? [NIGHTLY_MARKER] : []),
     RUN_MARKER,
   ];
   const blocks = [];
@@ -629,7 +632,7 @@ export function runIssueText(entries, { runUrl, results = [], bisectOnce = () =>
   if (rest) more.push(`- ${rest} more failing tests in other files, not listed; see the run.`);
   if (more.length) more.push("");
   return {
-    title: renderer ? `Regression: renderer smoke failed on main at ${String(sha).slice(0, 7)}` : `Regression: ${entries.length} tests failing on main at ${String(sha).slice(0, 7)}${culprit}`,
+    title: renderer ? `Regression: ${nightly ? "nightly browser tests" : "renderer smoke"} failed on main at ${String(sha).slice(0, 7)}` : `Regression: ${entries.length} tests failing on main at ${String(sha).slice(0, 7)}${culprit}`,
     body: [...head, ...blocks, ...more, ...tail].join("\n"),
   };
 }
@@ -811,17 +814,17 @@ const ensureRegressionLabel = (fetchImpl, apiUrl, token, repo) =>
   github(fetchImpl, apiUrl, token, "POST", `/repos/${repo}/labels`, { name: REGRESSION_LABEL, color: "b60205", description: "A test that passed on main fails after a merge" });
 
 /** Track the advisory suite from its first red run, independently of the matrix. */
-export async function reportRendererSmoke(report, outcome, { repo, token, fetch: fetchImpl = fetch, apiUrl = "https://api.github.com", sha, runUrl }) {
+export async function reportRendererSmoke(report, outcome, { nightly = false, repo, token, fetch: fetchImpl = fetch, apiUrl = "https://api.github.com", sha, runUrl }) {
   if (outcome !== "success" && outcome !== "failure") return;
   const results = extractResults(report, process.cwd(), outcome === "success" ? 0 : 1);
   const failures = results.filter((result) => result.state === "fail");
   const client = { repo, token, fetch: fetchImpl, apiUrl };
-  const open = (await listOpenRegressionIssues(client)).filter((issue) => !issue.pull_request && issue.body?.includes(RENDERER_MARKER));
+  const open = (await listOpenRegressionIssues(client)).filter((issue) => !issue.pull_request && issue.body?.includes(RENDERER_MARKER) && issue.body.includes(NIGHTLY_MARKER) === nightly);
   if (!failures.length) {
     return updateRegressionIssues(open, { ...client, results, rendererGreen: true, sha, runUrl });
   }
   const entries = failures.map((result) => ({ ...result, lastSha: sha }));
-  const issue = runIssueText(entries, { results, runUrl, renderer: true });
+  const issue = runIssueText(entries, { results, runUrl, renderer: true, nightly });
   const existing = open[0];
   if (!existing) await ensureRegressionLabel(fetchImpl, apiUrl, token, repo);
   const { status } = existing
@@ -1124,6 +1127,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const [command, ...rest] = process.argv.slice(2);
   const options = flags(rest);
   const rendererSmoke = () => reportRendererSmoke(readJson(options.report, null), options.outcome, {
+    nightly: options.nightly === true,
     repo: process.env.GITHUB_REPOSITORY, token: process.env.GH_TOKEN, apiUrl: process.env.GITHUB_API_URL,
     sha: options.sha, runUrl: options["run-url"],
   });

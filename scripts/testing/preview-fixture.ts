@@ -3,10 +3,14 @@
 // server. vite.config.ts is inherited on purpose (react, tailwind, the @ alias)
 // so the page renders exactly what the app renders; only the host, the port
 // and the /api target are pinned here.
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
-import { LEGACY_ENVIRONMENT_PATH } from "../../src/lib/environment-descriptor.ts";
+import { removeTempDir } from "../../server/testing/cleanup.ts";
+import { ENVIRONMENT_PATH, LEGACY_ENVIRONMENT_PATH } from "../../src/lib/environment-descriptor.ts";
 
 export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -53,6 +57,7 @@ export function fixtureProxy(target: string): Record<string, { target: string }>
   return {
     "/api": { target },
     "/pages": { target },
+    [ENVIRONMENT_PATH]: { target },
     [LEGACY_ENVIRONMENT_PATH]: { target },
   };
 }
@@ -64,8 +69,12 @@ export async function mountPreview(
 ): Promise<MountedPreview> {
   const { entry, route, title, extraRoutes = [], viewport = "width=device-width, initial-scale=1", logLevel } = options;
   const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="${escapeHtml(viewport)}"><title>${escapeHtml(title)}</title></head><body><div id="root"></div><script>window.__sagaxUiHarness = true</script><script type="module" src="${escapeHtml(entry)}"></script></body></html>`;
+  // A second preview can re-optimize the shared dependency cache while
+  // Chrome is still importing its chunks, leaving a blank page (HTTP 504).
+  const cacheDir = await mkdtemp(join(tmpdir(), "sagax-preview-"));
   const ui = await createServer({
     root: REPO_ROOT,
+    cacheDir,
     ...(logLevel ? { logLevel } : {}),
     server: { host: "127.0.0.1", port: 0, proxy: fixtureProxy(fixture.info.url) },
     plugins: [{
@@ -89,17 +98,22 @@ export async function mountPreview(
         });
       },
     }],
+  }).catch(async error => {
+    await removeTempDir(cacheDir);
+    throw error;
   });
-  await ui.listen();
-  const base = ui.resolvedUrls?.local[0];
-  if (!base) {
-    await ui.close();
-    throw new Error("the preview server did not report a local URL");
-  }
-  return {
-    previewUrl: new URL(route, base).href,
-    close: () => ui.close(),
+  const close = async () => {
+    try { await ui.close(); } finally { await removeTempDir(cacheDir); }
   };
+  try {
+    await ui.listen();
+    const base = ui.resolvedUrls?.local[0];
+    if (!base) throw new Error("the preview server did not report a local URL");
+    return { previewUrl: new URL(route, base).href, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
 }
 
 /** Resolve on the first SIGINT or SIGTERM: the "print the URL and wait" ending. */

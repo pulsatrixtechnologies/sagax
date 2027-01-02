@@ -106,7 +106,7 @@ const PRESENT = labels("pages.present");
 const OPEN_WINDOW = labels("pages.openWindow");
 const SKIP_TOUR = [...labels("onboarding.tour.skip"), ...labels("onboarding.skipTour")];
 const ACCEPT_TERMS = labels("moderation.terms.accept");
-const OPEN_ARTIFACT = labels("artifacts.openAria").map((label) => label.replace("{title}", ARTIFACT_TITLE));
+const OPEN_ARTIFACT = labels("artifacts.openWindow");
 
 // ── modules of the app under test ──
 const bundledUiModule = require(path.join(ELECTRON_DIR, "bundled-ui.cjs"));
@@ -436,11 +436,11 @@ async function runMode(mode, modules) {
       await main.executeJavaScript(clickJs(`[data-page-panel="${PAGE}"] button[data-page-more]`), true);
       await waitFor(main, `Boolean(document.querySelector("[role=menu] [role=menuitem]"))`, "the page's menu");
       if (!await main.executeJavaScript(clickByTextJs(PRESENT, "[role=menu]"), true)) fail(`no ${PRESENT.join(" / ")} in the menu`);
-      await waitFor(main, `document.querySelector("[data-page-fullscreen]")?.getAttribute("aria-pressed") === "true" ? "pressed" : ""`, "Full screen pressed", 5_000);
+      await waitFor(main, `document.querySelector('[data-page-mode="present"] [data-page-mode-name]')?.getAttribute("aria-pressed") === "true"`, "Present pressed", 5_000);
       if (!HiddenWindow.fullscreenCalls.some((call) => call.on === true)) fail("the window never entered OS full screen");
-      // leave so later Escape closes the panel, not only full screen
-      await main.executeJavaScript(clickJs(`[data-page-panel="${PAGE}"] [data-page-fullscreen]`), true);
-      await waitFor(main, `document.querySelector("[data-page-fullscreen]")?.getAttribute("aria-pressed") === "false" ? "off" : ""`, "Full screen left", 5_000);
+      await main.executeJavaScript(clickJs('[data-page-mode="present"] [data-page-mode-done]'), true);
+      await waitGone(main, `Boolean(document.querySelector("[data-page-mode]"))`, "Present after Done");
+      if (mainWindow.isFullScreen()) fail("Done did not leave OS full screen");
       return "os-fullscreen";
     });
 
@@ -490,7 +490,8 @@ async function runMode(mode, modules) {
       const win = await openOwnWindow();
       await sleep(800);
       await capture(win, `${mode}-own-window`);
-      await win.webContents.executeJavaScript(clickJs("[data-page-close]"), true);
+      // Standalone pages use the native window close control.
+      win.close();
       await Promise.race([closed(win), sleep(STEP_MS).then(() => fail("× did not close the page's window"))]);
       // the main page is told, and the panel it was opened from stays usable
       await main.executeJavaScript(clickJs(`[data-page-panel="${PAGE}"] [data-page-close]`), true);
@@ -516,7 +517,9 @@ async function runMode(mode, modules) {
       opened.length = 0;
       const before = HiddenWindow.created.length;
       await openPanel();
-      await main.executeJavaScript(clickJs(`[data-page-panel="${PAGE}"] [data-page-share]`), true);
+      await main.executeJavaScript(clickJs(`[data-page-panel="${PAGE}"] button[data-page-more]`), true);
+      await waitFor(main, `Boolean(document.querySelector("[role=menu] [data-page-share]"))`, "Share in page options");
+      await main.executeJavaScript(clickJs("[role=menu] [data-page-share]"), true);
       await waitFor(main, `Boolean(document.querySelector("[data-page-open-browser]"))`, "the Share popover");
       await main.executeJavaScript(clickJs("[data-page-open-browser]"), true);
       const link = await (async () => {
@@ -537,12 +540,14 @@ async function runMode(mode, modules) {
     await check("artifact-window", async () => {
       await openLibrary();
       const row = `[data-artifact-row="${ARTIFACT}"]`;
-      await waitFor(main, `Boolean(document.querySelector(${q(row)}))`, "the artifact in the Library");
-      if (!await main.executeJavaScript(clickByTextJs(OPEN_ARTIFACT, row), true)) fail(`no ${OPEN_ARTIFACT.join(" / ")} on the artifact's row`);
-      const win = await waitWindow(artifactWindows, ARTIFACT, "the artifact's own window");
+      await waitFor(main, `document.querySelector(${q(row)})?.textContent.includes(${q(ARTIFACT_TITLE)})`, "the named artifact in the Library");
+      await main.executeJavaScript(clickJs(`${row} button[aria-haspopup="menu"]`), true);
+      await waitFor(main, `Boolean(document.querySelector("[role=menu] [role=menuitem]"))`, "the artifact menu");
+      if (!await main.executeJavaScript(clickByTextJs(OPEN_ARTIFACT, "[role=menu]"), true)) fail(`no ${OPEN_ARTIFACT.join(" / ")} on the artifact's row`);
+      const win = await waitWindow(artifactWindows, `page:${ARTIFACT}`, "the artifact's own window");
       const contents = win.webContents;
-      await waitFor(contents, `Boolean(document.querySelector(${q(`[data-artifact-window="${ARTIFACT}"] iframe`)}))`, "the artifact's frame", 30_000);
-      // the widget's own document (a srcdoc frame) carries the bot's words
+      await waitFor(contents, `Boolean(document.querySelector(${q(`[data-page-standalone="${ARTIFACT}"] [data-page-viewer-frame]`)}))`, "the artifact's frame", 30_000);
+      // Read the actual document inside the widget host.
       const deadline = Date.now() + STEP_MS;
       let texts = [];
       for (;;) {
@@ -557,19 +562,17 @@ async function runMode(mode, modules) {
       }
       await sleep(800);
       await capture(win, `${mode}-artifact-window`);
-      const inChrome = await contents.executeJavaScript(`(() => {
-        const button = document.querySelector("[data-artifact-fullscreen]");
-        const chrome = document.querySelector("[data-artifact-window-chrome]");
-        return Boolean(button && chrome && chrome.contains(button));
-      })()`, true);
-      if (!inChrome) fail("Full screen is not in the window chrome");
+      // A detached artifact now uses the same page header as a published page.
       HiddenWindow.fullscreenCalls = [];
-      await contents.executeJavaScript(clickJs("[data-artifact-fullscreen]"), true);
-      await waitFor(contents, `document.querySelector("[data-artifact-fullscreen]")?.getAttribute("aria-pressed") === "true" ? "pressed" : ""`, "Full screen pressed", 5_000);
-      if (!HiddenWindow.fullscreenCalls.some((call) => call.on === true)) fail("the artifact window never entered OS full screen");
-      await contents.executeJavaScript(clickJs("[data-artifact-fullscreen]"), true);
-      await waitFor(contents, `document.querySelector("[data-artifact-fullscreen]")?.getAttribute("aria-pressed") === "false" ? "off" : ""`, "Full screen left", 5_000);
-      await contents.executeJavaScript(clickJs("[data-artifact-close-window]"), true);
+      await contents.executeJavaScript(clickJs("[data-page-header] [data-page-more]"), true);
+      await waitFor(contents, `Boolean(document.querySelector("[role=menu] [data-page-fullscreen]"))`, "Full screen in the window menu");
+      await contents.executeJavaScript(clickJs("[role=menu] [data-page-fullscreen]"), true);
+      await waitFor(contents, `document.querySelector('[data-page-mode="fullscreen"] [data-page-mode-name]')?.getAttribute("aria-pressed") === "true"`, "Full screen pressed", 5_000);
+      if (!HiddenWindow.fullscreenCalls.some((call) => call.on === true && call.id === win.id)) fail("the artifact window never entered OS full screen");
+      await contents.executeJavaScript(clickJs("[data-page-mode-done]"), true);
+      await waitGone(contents, `Boolean(document.querySelector("[data-page-mode]"))`, "Full screen after Done");
+      if (win.isFullScreen()) fail("Done did not leave OS full screen");
+      win.close();
       await Promise.race([closed(win), sleep(STEP_MS).then(() => fail("× did not close the artifact's window"))]);
       return "os-fullscreen from chrome";
     });

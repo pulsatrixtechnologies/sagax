@@ -94,7 +94,7 @@ for kind in ${IOS_UI_DEVICES:-iphone ipad}; do
       -resultBundlePath "${RUNNER_TEMP}/omb-ios-threads-${kind}-${try}.xcresult" \
       -parallel-testing-enabled NO "${only[@]}" test-without-building 2>&1 | tee "$log" || result=1
     # Only a runner that never started is played again, never a failed test.
-    grep -q "test runner failed to initialize for UI testing" "$log" || break
+    grep -qE "test runner failed to initialize for UI testing|before establishing connection" "$log" || break
   done
   (( result == 0 )) || status=1
   xcrun simctl shutdown "$simulator_id" || true

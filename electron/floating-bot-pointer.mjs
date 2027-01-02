@@ -12,7 +12,7 @@ export const POINTER_REST_MS = 200;
 export const POINTER_REACH = 640;
 /** A pointer that stops is read quickly this much longer, so a slow hand does not switch the pace back and forth, ms. */
 export const POINTER_SETTLE_MS = 300;
-/** A far pointer is told again when it has gone this far around the mascot (sixteen directions). */
+/** A far pointer is told again when it has gone this far around the mascot (sixteen directions), and once where it stops. */
 const FAR_STEP = Math.PI / 8;
 
 /** The pointer from the middle of the character, as the page reckons it (src/components/floating-bots/pilot.ts). */
@@ -58,10 +58,15 @@ export function createPointerWatch({ pointer, bounds, tell }) {
       const from = point ? offsetFrom(at, point) : null;
       const close = from !== null && Math.hypot(from.x, from.y) <= POINTER_REACH;
       near ||= close;
+      const far = from !== null && !close;
       const sees = !from ? "none" : close ? `${point.x},${point.y}` : `far ${Math.round(Math.atan2(from.y, from.x) / FAR_STEP)}`;
       const next = `${sees} ${at.x},${at.y},${at.width},${at.height}`;
-      if (next === told) continue;
-      watched.set(entry, next);
+      // A far pointer that has come to rest is told once more, exactly: inside one direction the eyes
+      // would otherwise keep the height of the place where it entered that direction.
+      const place = far ? `${point.x},${point.y}` : null;
+      const rested = far && now - movedAt >= POINTER_SETTLE_MS;
+      if (told && told.sees === next && (!rested || told.place === place)) continue;
+      watched.set(entry, { sees: next, place });
       tell(entry);
     }
     if (watched.size) timer = setTimeout(read, near && now - movedAt < POINTER_SETTLE_MS ? POINTER_MS : POINTER_REST_MS);

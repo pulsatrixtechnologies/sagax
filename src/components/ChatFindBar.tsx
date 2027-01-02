@@ -117,14 +117,21 @@ export function ChatFindBar({ threadId, threadIds, onClose }: { threadId: string
 
   // `data-chat-find`: the bar's own field, which Cmd/Ctrl+L answers from anywhere (#8717)
   return (
-    <div data-chat-find="" className="w-full px-5 pb-2">
-      <div className="flex items-center gap-1.5 rounded-xl border border-hairline/50 bg-panel px-2 py-1.5 shadow-sm focus-within:border-focus">
+    <div data-chat-find="" className="@container w-full px-5 pb-2">
+      <div className="flex items-center gap-1.5 @max-[24rem]:grid @max-[24rem]:grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] rounded-xl border border-hairline/50 bg-panel px-2 py-1.5 shadow-sm focus-within:border-focus">
         <Search size={15} className="shrink-0 text-ink-secondary" />
         <input
           ref={inputRef}
           dir="auto"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            const focus = getState().focusMessage;
+            if (focus?.matchText && (focus.threadId === threadId || threadIds?.includes(focus.threadId))) {
+              dispatch({ type: "focusMessageConsumed", nonce: focus.nonce, clearMatch: true });
+            }
+            setHits([]);
+            setQuery(event.target.value);
+          }}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.preventDefault();
@@ -136,9 +143,9 @@ export function ChatFindBar({ threadId, threadIds, onClose }: { threadId: string
           }}
           placeholder={t("sidebar.search")}
           aria-label={t("chat.find.placeholder")}
-          className="min-w-0 flex-1 bg-transparent px-1 text-[13px] text-ink outline-none placeholder:text-ink-tertiary"
+          className="min-w-0 flex-1 @max-[24rem]:col-span-4 bg-transparent px-1 text-[13px] text-ink outline-none placeholder:text-ink-tertiary"
         />
-        <span className="min-w-[58px] text-right text-[11.5px] tabular-nums text-ink-secondary">
+        <span className="min-w-[58px] text-right @max-[24rem]:col-span-2 @max-[24rem]:text-start text-[11.5px] tabular-nums text-ink-secondary">
           {loading
             ? t("chat.find.searching")
             : query.trim()

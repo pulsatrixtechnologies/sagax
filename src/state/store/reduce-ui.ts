@@ -270,7 +270,7 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
       };
     case "focusMessageConsumed":
       if (!state.focusMessage || state.focusMessage.nonce !== action.nonce) return state;
-      return { ...state, focusMessage: { ...state.focusMessage, consumed: true } };
+      return { ...state, focusMessage: { ...state.focusMessage, consumed: true, ...(action.clearMatch ? { matchText: undefined } : {}) } };
     case "unreadDividerDone":
       return state.unreadDivider?.threadId === action.threadId ? { ...state, unreadDivider: null } : state;
     case "toggleComputer": {

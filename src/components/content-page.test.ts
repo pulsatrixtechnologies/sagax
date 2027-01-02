@@ -54,7 +54,10 @@ describe("the shared blocks inside My profile's frame", () => {
   });
 
   it("puts actions below the title when the profile column cannot fit both", () => {
-    expect(profile(header())).toContain("@max-[320px]/profile:flex-col");
+    const narrow = profile(header());
+    expect(narrow).toContain("@max-[320px]/profile:flex-col");
+    // its menu then opens from the page's left edge, inside the window
+    expect(narrow).toContain("@max-[320px]/profile:[&amp;_details]:static");
   });
 
   it("the title row: a 24px title (22px under 560px of column), its grey subtitle, the one action, then one toolbar", () => {
@@ -99,7 +102,7 @@ describe("the shared blocks inside My profile's frame", () => {
   });
 
   it("keeps search and its 36px menu on the same row when the column narrows", () => {
-    expect(profile(header())).toContain("[data-page-search]:has(+[data-page-menu])]:basis-[calc(100%-44px)]");
+    expect(profile(header())).toContain("[data-page-search]:has(+[data-page-menu])]:mr-[44px]");
   });
 
   it("the search: 36px, at most 260px at the toolbar's right end, the whole row under 560px", () => {

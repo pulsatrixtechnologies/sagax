@@ -131,7 +131,7 @@ function Stepper({ step }: { step: Step }) {
               done ? "bg-accent text-accent-ink" : current ? "bg-accent text-accent-ink" : "border-[0.5px] border-border bg-raised text-ink-secondary")}>
               {done ? <Check size={11} strokeWidth={3} /> : i + 1}
             </span>
-            <span className={cn("min-w-0 text-center text-[12px] [overflow-wrap:anywhere]", current ? "font-semibold text-ink" : "text-ink-secondary")}>{t(`addComputer.steps.${each}`)}</span>
+            <span className={cn("min-w-0 text-center text-[12px] [overflow-wrap:anywhere] @max-[20rem]/steps:-mx-0.5", current ? "font-semibold text-ink" : "text-ink-secondary")}>{t(`addComputer.steps.${each}`)}</span>
           </li>
         );
       })}

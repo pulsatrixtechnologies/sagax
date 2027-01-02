@@ -222,7 +222,7 @@ export function PageHeader({ name, icon: Icon, title, count, subtitle, section, 
 /** My profile's toolbar (the mock-up's): 18px under the title row, 12px above the content, 8px between its controls.
  * The search and the "⋯" sit at its right end: the first of them takes the free room on its left. */
 // Reserve the menu button and the gap together so it cannot wrap alone against the left edge.
-const PROFILE_TOOLBAR = "mb-3 mt-[18px] flex min-w-0 flex-wrap items-center gap-2 [&>[data-page-search]+[data-page-menu]]:ml-0 @max-[560px]/profile:[&>[data-page-search]:has(+[data-page-menu])]:basis-[calc(100%-44px)]";
+const PROFILE_TOOLBAR = "mb-3 mt-[18px] flex min-w-0 flex-wrap items-center gap-2 [&>[data-page-search]:has(+[data-page-menu])]:mr-[44px] [&>[data-page-search]+[data-page-menu]]:-ml-[44px]";
 
 /**
  * PageHeader inside My profile's frame (M-20261201-013, the mock-up version 12): no icon, no count and no band; the
@@ -246,7 +246,7 @@ function ProfileTitleRow({ name, title, subtitle, primary, actions, below, title
           <h1 className="text-[24px] font-medium leading-[1.45] tracking-[-0.01em] text-ink [overflow-wrap:anywhere] @max-[560px]/profile:text-[22px]">{title}</h1>
           {subtitle && <p data-page-subtitle="" className="mt-0.5 text-[14px] leading-5 text-ink-secondary">{subtitle}</p>}
         </div>
-        {actions && <div {...{ [`data-${name}-actions`]: "" }} data-page-actions="" className="flex shrink-0 items-center gap-2">{actions}</div>}
+        {actions && <div {...{ [`data-${name}-actions`]: "" }} data-page-actions="" className="flex shrink-0 items-center gap-2 @max-[320px]/profile:relative @max-[320px]/profile:w-full @max-[320px]/profile:[&_details]:static @max-[320px]/profile:[&_details>[role=menu]]:max-w-full">{actions}</div>}
       </div>
       {primary && <div {...{ [`data-${name}-primary`]: "" }} data-page-toolbar="" className={PROFILE_TOOLBAR}>{primary}</div>}
       {below}

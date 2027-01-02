@@ -7,8 +7,7 @@
 //
 // One rule for the whole app (#4156): an element that takes focus while the
 // last input was a pointer carries `data-pointer-focus` until it loses focus
-// or the keyboard moves (Tab or an arrow key; Home and End when they move the
-// focus). styles.css draws no focus ring
+// or the keyboard moves (Tab, Home, End or an arrow key). styles.css draws no focus ring
 // under the mark: the global `:focus-visible` outline and every
 // `focus-visible:` utility (the variant is redefined there) skip it, so a
 // button that opens a menu or a popover shows its soft pressed fill only,
@@ -51,10 +50,9 @@ export function trackInputModality(): void {
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Tab" && event.key !== "Home" && event.key !== "End" && !event.key.startsWith("Arrow")) return;
     lastInput = "keyboard";
-    // Home and End either move the focus, and the control they reach takes its
-    // ring from focusin, or scroll the box that was clicked: no ring there.
-    if (event.key === "Home" || event.key === "End") return;
     const focused = document.activeElement;
+    // Home and End only scroll a table that was clicked: no ring comes with them.
+    if ((event.key === "Home" || event.key === "End") && isElement(focused) && focused.matches("[data-table-scroll]")) return;
     if (isElement(focused)) delete focused.dataset[MARK];
   }, true);
   document.addEventListener("focusin", (event) => {

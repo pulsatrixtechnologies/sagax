@@ -53,7 +53,7 @@ final class BrowseBotsModel: ObservableObject {
     }
 
     private func rebuildTemplates() {
-        templates = BotCatalogRules.templates(presets: presets, community: community, roles: NewBotRules.builtInRoles, xai: xai)
+        templates = BotCatalogRules.templates(presets: presets, community: community, roles: NewBotRules.builtInRoles(bundle: AppStrings.bundle), xai: xai)
     }
 
     /// The xAI Bot Marketplace (kept a few hours on the server; `refresh` reads x.ai again).

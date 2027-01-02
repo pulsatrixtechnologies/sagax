@@ -19,7 +19,8 @@ export function cronLocale(): "fr" | "en" {
  * card (2026-11-02). Same output as toLocaleTimeString with those options. */
 const formatters = new Map<string, Intl.DateTimeFormat>();
 export function cachedDateFormat(options: Intl.DateTimeFormatOptions, locale = activeLocale()): Intl.DateTimeFormat {
-  const key = `${locale}|${JSON.stringify(options)}`;
+  // A format keeps the time zone it was made in: a person who travels gets a new one.
+  const key = `${locale}|${new Date().getTimezoneOffset()}|${JSON.stringify(options)}`;
   let format = formatters.get(key);
   if (!format) {
     format = new Intl.DateTimeFormat(locale, options);

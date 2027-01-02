@@ -202,6 +202,7 @@ describe("the Inbox tray", () => {
     });
     try {
       await open();
+      expect(callbacks).toHaveLength(1);
       const panel = tray()!;
       panel.dataset.side = "top";
       host.querySelector<HTMLElement>("[data-sidebar-account-row]")!.getBoundingClientRect = () => new DOMRect(10, 610, 40, 30);

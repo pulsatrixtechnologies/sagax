@@ -139,7 +139,7 @@ public struct WizardSuggestions: Codable, Hashable, Sendable {
     public static let empty = WizardSuggestions(answers: nil, rules: [], routines: [], tools: ["apps", "mcp", "computer", "browser"], apps: [])
 }
 
-/// The six roles the wizard starts from (src/lib/bot-roles.ts ids; the
+/// The roles the wizard starts from (src/lib/bot-roles.ts ids; the
 /// server's kits carry their suggestions).
 public enum WizardRole: String, CaseIterable, Hashable, Sendable {
     case assistant, inbox, research, coder, community, ops, subscriptions
@@ -147,15 +147,8 @@ public enum WizardRole: String, CaseIterable, Hashable, Sendable {
     /// The role's title and one sentence (BOT_ROLES), sent to the bot when
     /// it is still empty.
     public var defaults: (title: String, description: String) {
-        switch self {
-        case .assistant: ("General assistant", "Answers questions, drafts text, and takes on whatever you hand it.")
-        case .inbox: ("Email triage", "Reads your inbox, flags what needs you, and drafts replies for approval.")
-        case .research: ("Researcher", "Digs through the web and your files, and comes back with a sourced brief.")
-        case .coder: ("Coding partner", "Works inside a project folder: reads, edits, runs tests, explains changes.")
-        case .community: ("Community monitor", "Watches Discord, Slack, or forums and reports what matters, on a schedule.")
-        case .ops: ("Operations", "Keeps calendars, tasks, and follow-ups moving; nudges you before things slip.")
-        case .subscriptions: ("Subscriptions", "Watches your free trials and subscriptions, flags the unused ones and price rises, and cancels the ones you say.")
-        }
+        let role = template(bundle: .main)
+        return (role.title, role.description)
     }
 }
 

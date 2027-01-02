@@ -495,6 +495,23 @@ describe("Plugins, driven like the owner does", () => {
     expect(input.value).toBe("review");
   });
 
+  it("gives the catalog menu the first Escape without also closing Connections", async () => {
+    await open();
+    await go("discover");
+    const more = $("[data-plugins-more-button]")!;
+    await click(more);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    dispatch.mockClear();
+    const escape = () => act(async () => {
+      more.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    await escape();
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "togglePlugins", open: false }));
+    await escape();
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "togglePlugins", open: false }));
+  });
+
   it("[M-20261211-003]: Escape steps back to the catalog from the manage page, then closes", async () => {
     await open();
     expect(selected()).toBe("installed");

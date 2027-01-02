@@ -1,3 +1,4 @@
+import { loadLocale, setLocale } from "@/lib/i18n";
 import { catalogTemplates } from "@/lib/bot-catalog";
 import { createElement, type Dispatch } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -27,6 +28,23 @@ afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals()
 
 describe("bot presets", () => {
   const bot = { id: "created", name: "Scout", messages: [] };
+
+  it("keeps the creation language through the patch and later language changes", async () => {
+    await loadLocale("fr");
+    try {
+      const role = botRole("research")!;
+      const request = vi.fn().mockImplementationOnce(() => {
+        setLocale("en");
+        return { bot };
+      }).mockImplementationOnce((_, init) => ({ bot: JSON.parse(init.body) }));
+      const created = await createBotWithRole(role, request);
+      const expected = { name: "Scout", title: "Recherche", description: expect.stringContaining("cite ses sources") };
+      expect(JSON.parse(request.mock.calls[0]![1].body)).toMatchObject(expected);
+      expect(created.bot).toMatchObject({ ...expected, soul: role.soul });
+      expect(role.title).toBe("Researcher");
+    } finally { setLocale("en"); }
+  });
+
 
   it("creates a social video planner with distinct directions for both platforms", async () => {
     const template = catalogTemplates([]).find(entry => entry.id === "role:social-video");

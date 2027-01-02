@@ -10,20 +10,19 @@ const places = new WeakMap<Element, number>();
 const end = (scroller: Element) => scroller.scrollHeight - scroller.clientHeight;
 
 /** The place read: the current one, or the one the browser just pulled the scroller from. */
-export function readingTop(scroller: Element): number {
-  const now = scroller.scrollTop;
-  return end(scroller) - now < 1 ? Math.max(now, places.get(scroller) ?? now) : now;
+export function readingTop(scroller: Element, now = scroller.scrollTop, remaining = end(scroller) - now): number {
+  return remaining < 1 ? Math.max(now, places.get(scroller) ?? now) : now;
 }
 
 /** Whether the browser, not the reader, brought the scroller to its end. */
-export function pulledToEnd(scroller: Element): boolean {
-  return readingTop(scroller) - scroller.scrollTop >= 1;
+export function pulledToEnd(scroller: Element, top = scroller.scrollTop, remaining?: number): boolean {
+  return readingTop(scroller, top, remaining) - top >= 1;
 }
 
 /** The scroller rests where it is now. */
-export function settleReadingPlace(scroller: Element): void {
+export function settleReadingPlace(scroller: Element, top = scroller.scrollTop): void {
   heldPlace(scroller);
-  places.set(scroller, scroller.scrollTop);
+  places.set(scroller, top);
 }
 
 /** Move the scroller with a change of the layout around the reader: the only

@@ -1,8 +1,8 @@
 import { cn } from "@/lib/cn";
-import { activeLocale, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import type { PaletteItem, PaletteSection } from "@/lib/palette-commands";
 import { plainPreviewText } from "@/lib/plain-preview";
-import { scheduleLabelCompact } from "@/lib/schedule-label";
+import { cachedDateFormat, scheduleLabelCompact } from "@/lib/schedule-label";
 import type { Routine } from "@/lib/routines";
 import type { SearchHit } from "@/lib/search-hit";
 import type { Bot, Group } from "@/state/store";
@@ -90,7 +90,7 @@ export function SearchDate({ at }: { at?: number }) {
   if (!at) return null;
   const date = new Date(at);
   return <time className="shrink-0 text-[12px] text-ink-secondary" dateTime={date.toISOString()}>
-    {date.toLocaleDateString(activeLocale(), { month: "short", day: "numeric", year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric" })}
+    {cachedDateFormat({ month: "short", day: "numeric", year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }).format(date)}
   </time>;
 }
 

@@ -16,6 +16,7 @@ vi.mock("./BotProfileAvatarCard", () => ({ BotProfileAvatarCard: () => null }));
 
 import { BotZipImportPanel } from "./BotZipImport";
 import { BotZipExportCard } from "./settings/DeveloperBotCard";
+import { BotCreationDraft, EMPTY_BOT_DEFAULTS } from "@/lib/bot-creation-draft";
 import { StartingRole, startOptions } from "./NewBotDialog";
 import { botZipExportUrl, botZipLineText } from "@/lib/bot-zip";
 import type { Bot } from "@/state/store";
@@ -95,6 +96,18 @@ describe("import from zip", () => {
     expect(container.querySelector("[data-bot-zip-error]")?.textContent).toContain("neither a bot zip");
     expect(container.querySelector("[data-bot-zip-preview]")).toBeNull();
     expect(fixture.dispatch).not.toHaveBeenCalled();
+  });
+
+  it("keeps the selected role visible beside the words it filled", async () => {
+    fixture.api.mockResolvedValue({ presets: [] });
+    const draft = new BotCreationDraft(EMPTY_BOT_DEFAULTS, () => {});
+    act(() => root.render(createElement(StartingRole, { draft, defaultsMode: false })));
+    await flush();
+    click("[data-new-bot-start] [data-pill-select]");
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    await act(async () => { options.find(option => option.textContent?.trim() === "Subscriptions")!.click(); });
+    expect(container.querySelector("[data-new-bot-start]")?.textContent).toContain("Subscriptions");
+    expect(draft.bot).toMatchObject({ name: "Tally", title: "Subscriptions" });
   });
 
   it("New bot offers Import from zip in Start from, next to Browse templates", async () => {

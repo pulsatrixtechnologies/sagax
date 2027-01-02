@@ -67,6 +67,7 @@ export function AnchoredPopover({
   floor,
   bounds,
   inPlace = false,
+  keepBottom = false,
   className,
   style,
   children,
@@ -90,6 +91,8 @@ export function AnchoredPopover({
   /** Drawn where it is rendered, not in a portal: absolute in its
    * positioned parent, which must not clip it beyond `bounds`. */
   inPlace?: boolean;
+  /** Keep a tray above its trigger during the frame before full placement. */
+  keepBottom?: boolean;
   className?: string;
   style?: CSSProperties;
   children: ReactNode;
@@ -158,6 +161,14 @@ export function AnchoredPopover({
     // Placement measures the menu without its height cap. Do that outside the
     // observer delivery so reapplying the cap cannot trigger a resize loop.
     const resize = typeof ResizeObserver === "function" && ref.current ? new ResizeObserver(() => {
+      const node = ref.current;
+      if (keepBottom && node?.dataset.side === "top") {
+        const anchor = anchorRef.current;
+        if (anchor) {
+          const top = Math.round((anchor.getBoundingClientRect().top - gap) / pageZoom(node) - node.offsetHeight);
+          if (node.style.top !== `${top}px`) node.style.top = `${top}px`;
+        }
+      }
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(place);
     }) : null;
@@ -169,7 +180,7 @@ export function AnchoredPopover({
       resize?.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [anchorRef, ref, align, side, gap, maxHeight, floor, bounds, inPlace]);
+  }, [anchorRef, ref, align, side, gap, maxHeight, floor, bounds, inPlace, keepBottom]);
 
   const element = createElement(
     as,

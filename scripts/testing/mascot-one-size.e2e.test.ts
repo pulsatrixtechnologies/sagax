@@ -127,6 +127,8 @@ suite("every mascot type shows the same silhouette in the same box", () => {
       await page.waitForSelector("[data-mascot-frame] svg");
       // the soft drop shadow off: it is glow, not the body
       await page.evaluate(() => document.documentElement.style.setProperty("--mascot-filter", "none"));
+      // The owl paints its shadow on a separate layer, outside the filter.
+      await page.addStyleTag({ content: "[data-owl-shadow] { display: none !important; }" });
       await page.waitForTimeout(1000);
       const out = new Map<string, Ink | null>();
       for (const type of TYPES) out.set(type, await inkOf(page, type, size));
@@ -167,11 +169,12 @@ suite("every mascot type shows the same silhouette in the same box", () => {
       for (const type of TYPES) {
         if (type === SHAPE) continue;
         const ink = inks.get(type);
-        expect(ink, type).toBeTruthy();
-        const span = Math.max(ink!.w, ink!.h);
-        expect(Math.abs(span / reference - 1), `${type} at ${size}px: ${span.toFixed(3)} of the box, the shape ${reference.toFixed(3)}`).toBeLessThanOrEqual(SIZE_TOLERANCE);
-        expect(Math.abs(ink!.cx - shape!.cx), `${type} at ${size}px: centre across`).toBeLessThanOrEqual(CENTRE_TOLERANCE);
-        expect(Math.abs(ink!.cy - shape!.cy), `${type} at ${size}px: centre down`).toBeLessThanOrEqual(CENTRE_TOLERANCE);
+        expect.soft(ink, type).toBeTruthy();
+        if (!ink) continue;
+        const span = Math.max(ink.w, ink.h);
+        expect.soft(Math.abs(span / reference - 1), `${type} at ${size}px: ${span.toFixed(3)} of the box, the shape ${reference.toFixed(3)}`).toBeLessThanOrEqual(SIZE_TOLERANCE);
+        expect.soft(Math.abs(ink.cx - shape!.cx), `${type} at ${size}px: centre across`).toBeLessThanOrEqual(CENTRE_TOLERANCE);
+        expect.soft(Math.abs(ink.cy - shape!.cy), `${type} at ${size}px: centre down`).toBeLessThanOrEqual(CENTRE_TOLERANCE);
       }
     }, 240_000);
   }

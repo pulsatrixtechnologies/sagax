@@ -1123,6 +1123,9 @@ async function reportSwift(options, { repo, token, apiUrl, open }) {
   }
 }
 
+/** A command may answer with what it wrote (a list of issues) or with nothing: only a number is an exit code. */
+export const exitCodeOf = (answer) => (typeof answer === "number" ? answer : 0);
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [command, ...rest] = process.argv.slice(2);
   const options = flags(rest);
@@ -1136,7 +1139,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.error(`usage: known-failures.mjs <${Object.keys(commands).join("|")}> [--flags]`);
     process.exit(2);
   }
-  Promise.resolve(commands[command](options)).then((code) => process.exit(code), (error) => {
+  Promise.resolve(commands[command](options)).then((answer) => process.exit(exitCodeOf(answer)), (error) => {
     console.error(error);
     process.exit(1);
   });

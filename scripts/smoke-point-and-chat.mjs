@@ -81,7 +81,12 @@ async function run() {
   const home = mascot.getBounds();
 
   // A real press on the character, as the system delivers it.
-  const spot = await inPage(mascot, '(() => { const r = document.querySelector(".fb-art").getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()');
+  // read on a page that is there: a page the window replaced in between has no character for a moment
+  let spot = null;
+  await until("the character's place", async () => {
+    spot = await inPage(mascot, '(() => { const r = document.querySelector(".fb-art")?.getBoundingClientRect(); return r ? { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) } : null; })()');
+    return Boolean(spot);
+  });
   const press = (win, { x, y }) => {
     win.webContents.sendInputEvent({ type: "mouseMove", x, y });
     win.webContents.sendInputEvent({ type: "mouseDown", x, y, button: "left", clickCount: 1 });

@@ -369,6 +369,31 @@ describe("floating bots: a window is never left invisible", () => {
     }
   });
 
+  it("keeps a page that says it is ready after the watchdog fired and before the reload starts", () => {
+    vi.useFakeTimers();
+    try {
+      const { open, emit, logs } = setup();
+      const late = open("bot_a");
+      const silent = open("bot_b");
+      vi.advanceTimersByTime(READY_TIMEOUT_MS);
+      expect(logs.filter((line) => line.includes("page never became ready"))).toHaveLength(2);
+      emit("floating-bots:ready", late.from);
+      vi.advanceTimersByTime(3000);
+      expect(late.win.loadURL).toHaveBeenCalledTimes(1);
+      expect(silent.win.loadURL).toHaveBeenCalledTimes(2);
+      // and the watchdog leaves the page that answered alone from then on
+      vi.advanceTimersByTime(READY_TIMEOUT_MS * 2);
+      expect(late.win.loadURL).toHaveBeenCalledTimes(1);
+      // a page that died is loaded again even when a last "ready" of it arrives while the reload waits
+      late.win.webContents.fire("render-process-gone", {}, { reason: "crashed" });
+      emit("floating-bots:ready", late.from);
+      vi.advanceTimersByTime(5000);
+      expect(late.win.loadURL).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("listens to display changes only once the app is ready (the screen module needs it)", async () => {
     let ready;
     const whenReady = () => new Promise((resolve) => { ready = resolve; });

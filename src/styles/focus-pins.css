@@ -48,8 +48,21 @@
     gap: 4px;
     & [data-chat-share-pill] { gap: 0; padding-inline: 10px; }
     & [data-share-pill-label] { display: none; }
-    @container chathead (width < 22rem) {
-      & [data-pin-toggle] { font-size: 0; gap: 0; }
-    }
+  }
+}
+
+@container chathead (width < 22rem) {
+  html:not([data-ui-customize="1"]) [data-chat-header-bar]:has([data-bot-header-pill], [data-chat-breadcrumb]) [data-chathead-controls] [data-pin-toggle] {
+    display: flex;
+    font-size: 0;
+    gap: 0;
+  }
+}
+
+/* The thread and its menu share this row with the name. Only drop the
+   second panel trigger when the name itself is a button. */
+@container chathead (width < 18rem) {
+  html:not([data-ui-customize="1"]) [data-chat-header-bar]:has(button[data-crumb-name]) [data-chathead-controls]:has([data-pin-toggle]) > [data-ui-movable="botPanel"] {
+    display: none;
   }
 }

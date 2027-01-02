@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 import { chromium } from "playwright";
 import { expect, it } from "vitest";
 import { launchVerificationServer } from "../control-omb.ts";
+import { completionPatch } from "../../src/lib/onboarding.ts";
+import { fixtureApi } from "./preview-fixture.ts";
 
 const dist = resolve(process.env.SAGAX_FOCUS_DIST || "dist");
 it.skipIf(!existsSync(resolve(dist, "index.html")))("keeps the mounted conversation and draft across pin focus on an isolated server", async () => {
@@ -47,3 +49,38 @@ it.skipIf(!existsSync(resolve(dist, "index.html")))("keeps the mounted conversat
     } finally { await browser.close(); }
   } finally { await server.close(); }
 }, 180_000);
+
+it.skipIf(!existsSync(resolve(dist, "index.html")))("leaves the Claude bot name usable beside My pins at large text sizes", async () => {
+  const server = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, [], undefined, dist);
+  try {
+    const origin = server.info.url;
+    const browser = await chromium.launch({ channel: "chrome", headless: true });
+    try {
+      const page = await browser.newPage({ locale: "fr-CA", viewport: { width: 1440, height: 844 }, reducedMotion: "reduce" });
+      const api = fixtureApi(origin, { headers: { origin } });
+      const terms = await api("GET", "/api/me/terms");
+      if (terms.current) await api("POST", "/api/me/terms", { version: terms.current });
+      await api("PUT", "/api/config", { language: "fr", ...completionPatch() });
+      await api("POST", "/api/bots", { name: "Atlas" });
+      await page.addInitScript(() => {
+        localStorage.setItem("sagax.interfaceMode.v1", "advanced");
+        localStorage.setItem("sagax.interfaceLayout.v1", "claude");
+      });
+      for (const size of ["large", "xlarge"]) {
+        await page.goto(origin);
+        await page.evaluate(value => localStorage.setItem("sagax.a11y.textSize.v1", value), size);
+        await page.reload();
+        const name = page.locator("button[data-crumb-name]");
+        await name.waitFor({ state: "attached" });
+        expect(await name.textContent()).toBe("Atlas");
+        expect(await page.locator("[data-pin-toggle]").first().innerText()).toContain("Mes épingles");
+        await page.evaluate(() => document.fonts.ready);
+        for (const width of [704, 768, 820, 390, 1024]) {
+          await page.setViewportSize({ width, height: 844 });
+          await page.waitForTimeout(150);
+          expect.soft(await name.evaluate(el => el.clientWidth >= el.scrollWidth), size + " " + width).toBe(true);
+        }
+      }
+    } finally { await browser.close(); }
+  } finally { await server.close(); }
+}, 120_000);

@@ -198,3 +198,15 @@ it("changed filter follows selection and template edits in Settings", async () =
   expect(currentState.config?.newBotDefaults?.profile).toMatchObject({ loopGuard: false });
   expect(row().getAttributeNames()).toContain("data-settings-search-match");
 });
+
+it("returns focus to More notifications even when the group has earlier buttons", async () => {
+  await mount("");
+  await page("general");
+  const entry = () => pane()!.querySelector<HTMLButtonElement>('[data-settings-subpage-row][data-settings-card="general.notifications"] button')!;
+  await act(async () => { entry().click(); });
+  await settle();
+  const back = host.querySelector<HTMLButtonElement>('[data-settings-subpage="general.notifications"] button')!;
+  await act(async () => { back.click(); });
+  await settle();
+  expect(document.activeElement === entry()).toBe(true);
+});

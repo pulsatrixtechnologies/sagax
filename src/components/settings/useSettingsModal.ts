@@ -169,7 +169,9 @@ export function useSettingsModal() {
       // Back where the person left: the row that opened the page.
       if (from && typeof requestAnimationFrame === "function") {
         requestAnimationFrame(() => {
-          const row = [...document.querySelectorAll<HTMLElement>("[data-settings-card]")].find((node) => node.dataset.settingsCard === from);
+          // A group can share its id with the entry below its other buttons.
+          const cards = [...document.querySelectorAll<HTMLElement>("[data-settings-card]")].filter((node) => node.dataset.settingsCard === from);
+          const row = cards.find((node) => node.hasAttribute("data-settings-subpage-row")) ?? cards[0];
           row?.querySelector<HTMLElement>("button")?.focus();
         });
       }

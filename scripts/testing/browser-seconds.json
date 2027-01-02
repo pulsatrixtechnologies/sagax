@@ -4,6 +4,7 @@
   "scripts/testing/approval-flicker-ui.e2e.test.ts": 63,
   "scripts/testing/approval-shown-ui.e2e.test.ts": 278,
   "scripts/testing/chart-axes-ui.e2e.test.ts": 15,
+  "scripts/testing/chat-block-widths-ui.e2e.test.ts": 200,
   "scripts/testing/chat-follow-ui.e2e.test.ts": 28,
   "scripts/testing/chat-scroll-ui.e2e.test.ts": 529,
   "scripts/testing/claude-video-ui.e2e.test.ts": 11,

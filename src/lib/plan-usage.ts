@@ -253,10 +253,10 @@ function rowOf(provider: PlanProvider): PlanRow {
   const failure = provider.failure ?? null;
   if (failedNow) message = failure ? failureNote(name, failure) : provider.error || t("planUsage.fetchError");
   else if (state === "error" && failure?.kind === "http" && failure.status === 429) message = failureNote(name, failure);
-  if (refused) {
-    const code = refusalCode(refused.code);
-    const reason = refused.reconnect ? t("planUsage.reason.signin")
-      : !code ? t("planUsage.reason.unknown")
+  const code = refusalCode(refused?.code);
+  // without a known reason, the status already says it: rate limited, service error, access refused
+  if (refused && (refused.reconnect || (code && !(refused.status === 429 && refusalReason(code) === "rate")))) {
+    const reason = refused.reconnect || !code ? t("planUsage.reason.signin")
       : refusalReason(code) === "permission" ? t("planUsage.reason.permission")
       : refusalReason(code) === "limit" ? t("usageDetail.limitReached")
       : refusalReason(code) === "rate" ? t("planUsage.reason.throttled")

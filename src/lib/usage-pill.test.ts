@@ -424,3 +424,9 @@ it("keeps the fullest account's own window, hours and reset together (#11712)", 
   expect(values.detail).toContain("Resets");
   expect(accountsUsage(rows.slice(0, 2), [], NOW).named?.percent).toBe(87);
 });
+
+it("lets the star win when two accounts show the same rounded figure (#11712)", () => {
+  const rows = [row("a", 50.4, 1), row("b", 50.1, 1)];
+  expect(accountsUsage(rows, [], NOW, "b").detail).toContain("b@acme.test");
+  expect(accountsUsage(rows, [], NOW).detail).toContain("a@acme.test");
+});

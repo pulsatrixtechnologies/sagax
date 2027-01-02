@@ -420,7 +420,7 @@ export function accountsUsage(rows: readonly PlanRow[], limits: readonly EngineL
     if (limit?.window === "5-hour") return { ...account, fiveHour: 100, fiveHourResetsAt: account.backAt ?? undefined };
     return { ...account, otherWindow: true };
   }).filter(account => account.blocked || hasFigure(account));
-  const rank = (entry: UsageAccount) => entry.blocked ? 100 : fuller(entry);
+  const rank = (entry: UsageAccount) => entry.blocked ? 100 : Math.round(fuller(entry));
   const account = accounts.reduce<UsageAccount | null>((best, next) =>
     !best || rank(next) > rank(best) || (rank(next) === rank(best) && next.id === favorite) ? next : best, null);
   const percentOf = (used: number | null) => used === null ? null : shown({ used, live: true });

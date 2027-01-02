@@ -89,7 +89,25 @@ it("only emits fixed diagnostics regardless of refusal values or headers", async
   }
 });
 
-it.each([S.exp1, S.exp2, S.exp3, S.useful3])("recognizes a 403 sign-in refusal without forwarding its text", async message => {
+it.each([S.exp1, S.exp2, S.exp3, S.useful3, "The OAuth token expired", "Token has expired"])("recognizes a 403 sign-in refusal without forwarding its text", async message => {
   const result = await fetchJson(async () => ({ ok: false, status: 403, text: async () => JSON.stringify({ message }) }), "https://example.test", {}, 1000, "Grok");
   expect(result.failure).toEqual({ kind: "http", status: 403, reconnect: true });
+});
+
+it.each([
+  [503, "service error (503)"], [429, "limiting requests"], [403, "access refused (403)"], [404, "(404)"],
+])("keeps the plain words of a %d whose code is not known", async (status, words) => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const report = await fetchPlanUsage([{ id: "grok", name: "Grok", driver: "grok", environment: {} }], {
+      credentials: { read: () => ({ token: TOKEN, accountId: null, expired: false }) },
+      now: () => 1_800_000_000_000,
+      fetch: async () => ({ ok: false, status, text: async () => JSON.stringify({ error: { message: "no known code" } }) }),
+    });
+    const message = planRows(report as PlanUsageReport)[0]?.message ?? "";
+    expect(message).toContain(words);
+    expect(message).not.toContain("unknown reason");
+  } finally {
+    warn.mockRestore();
+  }
 });

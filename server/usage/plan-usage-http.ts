@@ -40,7 +40,7 @@ function refusal(provider: Provider, status: number, body: unknown, json: boolea
     .map(refusalCode).find(Boolean);
   const reconnect = status === 401 || (code && refusalReason(code) === "signin") ||
     [error.message, root.message, root.error_description, root.detail, root.error, body].some(value =>
-      typeof value === "string" && /\b(?:(?:access token|session) (?:has |is )?expired|please sign in again|authentication required)\b/i.test(value));
+      typeof value === "string" && /\b(?:(?:token|session) (?:has |is )?expired|please sign in again|authentication required)\b/i.test(value));
   const fields = ["error", "code", "type", "message", "error_code", "error_description", "detail"];
   const shape = [...fields.filter(key => Object.hasOwn(root, key)),
     ...fields.filter(key => Object.hasOwn(error, key)).map(key => "error." + key)];

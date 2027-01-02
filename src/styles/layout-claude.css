@@ -1000,12 +1000,3 @@
     }
   }
 }
-
-/* The home's greeting arrives once: 350 ms, the reference's (#11804). */
-:root[data-interface-layout="claude"]:not([data-reduced-motion="true"]) {
-  @media (prefers-reduced-motion: no-preference) {
-    & [data-greeting-enter] {
-      animation: motion-fade-in calc(var(--transition-duration-ui) * 1.75) var(--ease-standard);
-    }
-  }
-}

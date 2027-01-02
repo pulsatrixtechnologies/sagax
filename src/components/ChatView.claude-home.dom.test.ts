@@ -154,23 +154,6 @@ describe("the Claude layout's home", () => {
     } finally { act(() => setUiLayout(defaultUiLayout())); }
   });
 
-  it("fades the greeting in once, never again on a redraw or a move (#11804)", async () => {
-    await render("claude");
-    const home = q("[data-greeting-home]")!;
-    expect(home.hasAttribute("data-greeting-enter")).toBe(true);
-    // the mascot's own animations say nothing of the greeting's
-    act(() => { q("[data-greeting-line]")!.dispatchEvent(new Event("animationend", { bubbles: true })); });
-    expect(home.hasAttribute("data-greeting-enter")).toBe(true);
-    act(() => { home.dispatchEvent(new Event("animationend", { bubbles: true })); });
-    await render("claude", 15);
-    expect(q("[data-greeting-home]")).toBe(home);
-    expect(home.hasAttribute("data-greeting-enter")).toBe(false);
-    try {
-      act(() => setUiLayout(moveInZone(getUiLayout(), "home", "pages", 0)));
-      expect(q("[data-home-under] [data-greeting-home]")!.hasAttribute("data-greeting-enter")).toBe(false);
-    } finally { act(() => setUiLayout(defaultUiLayout())); }
-  });
-
   it("draws no greeting in a side chat, where the box stays in its place", async () => {
     await render("claude", 9, "Alex Gagnon", bot, {}, { label: "Side" });
     expect(q("[data-greeting-host]")).toBeNull();

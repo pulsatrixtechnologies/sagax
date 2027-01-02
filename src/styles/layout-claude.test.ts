@@ -158,7 +158,3 @@ it("lifts the message box softly, and deepens its line and shade on focus, a dra
   const edge = (name: string) => dark.match(new RegExp(`--${name}: (#[0-9a-f]{6})`))![1]!;
   expect(contrast(edge("composer-edge-focus"), "#181818")).toBeGreaterThan(contrast(edge("composer-edge"), "#181818"));
 });
-
-it("fades the greeting in over 350 ms, only with motion on (#11804)", () => {
-  expect(sheet).toMatch(/:not\(\[data-reduced-motion="true"\]\) \{\s*@media \(prefers-reduced-motion: no-preference\) \{\s*& \[data-greeting-enter\] \{\s*animation: motion-fade-in calc\(var\(--transition-duration-ui\) \* 1\.75\)/);
-});

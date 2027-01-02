@@ -5,7 +5,7 @@
 // chat. The box itself (the conversation's own composer) sits under the
 // greeting, moved there by GREETING_HOST; Claude's fixed suggestions (Write,
 // Learn, Code) are left out (plan section 6).
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import type { Bot } from "@/state/store";
@@ -42,16 +42,12 @@ export function GreetingHome({ bot }: { bot: Bot }) {
   const pages = useInterfaceLayout().homePages;
   const layout = useUiLayout();
   const customize = useUiCustomize();
-  // The greeting fades in once (layout-claude.css, #11804): moved across the
-  // box in Customize, it is drawn anew and must not play again.
-  const [arrived, setArrived] = useState(false);
   // The box stands still: the greeting above it and the latest pages under it,
   // or the other way round once the person moved one (Customize, zone `home`).
   const ids = orderedOf((customize.active ? customize.draft : layout).zones.home, HOME_IDS);
   const swapped = ids[0] === "pages" && ids.length > 1;
   const parts: Record<string, ReactNode> = {
-    greeting: <div data-greeting-home="" data-greeting-enter={arrived ? undefined : ""} className="flex max-w-full flex-col items-center px-6 text-center"
-      onAnimationEnd={(event) => { if (event.target === event.currentTarget) setArrived(true); }}>
+    greeting: <div data-greeting-home="" className="flex max-w-full flex-col items-center px-6 text-center">
       {/* #10229: a long name wraps inside the column instead of being cut on
           both sides by the truncate on a phone. */}
       <UiMovable zoneId="home" id="greeting" label={t("ui.customize.item.greeting")} list={ids}><div className="pointer-events-auto flex min-w-0 max-w-full items-center gap-2.5">

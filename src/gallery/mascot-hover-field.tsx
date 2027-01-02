@@ -4,7 +4,7 @@
  * through window.__mascot. What crosses Electron main goes through its real
  * sanitizer. Invented names and requests only.
  * ?skin=<id> the app skin, &reduced=1 the reduced motion the app would send,
- * &edge=left|right|top a screen's edge. */
+ * &edge=left|right|top a screen's edge, &quiet=1 a wait the bot's pose does not tell. */
 import { createRoot } from "react-dom/client";
 import { applySkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { activeLocale, t } from "../lib/i18n";
@@ -26,7 +26,7 @@ const ASKS = fr
   ? [["Envoyer un courriel", "À ada@nimbus.example : « Le rapport est prêt. »"], ["Modifier un fichier", "budget.xlsx, feuille « Janvier »"]]
   : [["Send an email", "To ada@nimbus.example: \"The report is ready.\""], ["Edit a file", "budget.xlsx, sheet \"January\""]];
 
-interface Driver { arrive(): void; reset(): void; resizes: number; interactive: boolean[]; moves: number }
+interface Driver { arrive(): void; reset(): void; play(clip: string): void; pointer: { x: number; y: number } | null; asked: number; resizes: number; interactive: boolean[]; moves: number }
 declare global {
   interface Window { __mascot?: Driver }
 }
@@ -40,11 +40,12 @@ function bridge(): FloatingWindowBridge {
   let call: FloatingCall | null = null;
   const field = { label: t("floatingBots.input.label", { name: NAME }), placeholder: t("floatingBots.input.placeholder", { name: NAME }), send: t("floatingBots.send") };
   const listeners = new Set<(value: FloatingSnapshot) => void>();
+  const moves = new Set<(clip: string) => void>();
   const snapshot = (): FloatingSnapshot => {
     const { tray } = buildTray({ botId: "companion", list: null, approvals: [...asks].reverse(), loading: false, now: Date.now(), title: (tool) => t("floatingBots.tray.needsYou", { tool }) });
     if (running) tray.items.push({ id: "r0", kind: "running", title: fr ? "Rapport de la semaine" : "Weekly report", detail: fr ? "En cours · 2 min" : "Running · 2 min", canStop: true, canOpen: true });
     return sanitizeFloatingSnapshot({
-      v: 1, id: "companion", name: NAME, label: NAME, color: "green", skin: "none", avatar: null, pose: asks.length ? "alert" : "idle",
+      v: 1, id: "companion", name: NAME, label: NAME, color: "green", skin: "none", avatar: null, pose: asks.length && params.get("quiet") !== "1" ? "alert" : "idle",
       reduced: params.get("reduced") === "1", retro: false, sparkle: 0, locale: activeLocale(), menu: [], task: asks.length ? "waiting" : "idle", mood: 0.6, flyAway: false,
       hints: { mood: "", working: "", call: t("floatingBots.call", { name: NAME }) }, liveliness: "calm", mascot: { character: params.get("character") ?? "owl" }, theme: { skin },
       balloon: open ? { kind: "chat", text: t("floatingBots.hello"), streaming: false, truncated: false, open: t("floatingBots.open", { app: "Sagax" }), close: t("floatingBots.menu.hide"), input: field } : null,
@@ -68,7 +69,8 @@ function bridge(): FloatingWindowBridge {
     push();
   };
   const driver: Driver = {
-    resizes: 0, interactive: [], moves: 0,
+    resizes: 0, interactive: [], moves: 0, asked: 0, pointer: null,
+    play(clip) { for (const listener of moves) listener(clip); },
     arrive() {
       const [title, detail] = ASKS[arrivals % ASKS.length]!;
       arrivals += 1;
@@ -88,7 +90,8 @@ function bridge(): FloatingWindowBridge {
     ready: () => undefined, send: handle, setInteractive: (on: boolean) => { driver.interactive.push(on); }, setFocusable: () => undefined, setBody: () => undefined,
     moveBy: async () => { driver.moves += 1; return null; }, moved: () => undefined, moveTo: async () => null, autopilot: () => undefined,
     resize: async () => { driver.resizes += 1; return size; }, frame: async () => null,
-    geometry: async () => ({ bounds: { x: body.x - 177, y: 200, ...size }, workArea, cursor: null, body }),
+    onMove: (listener: (clip: string) => void) => { moves.add(listener); return () => moves.delete(listener); },
+    geometry: async () => { driver.asked += 1; return { bounds: { x: body.x - 177, y: 200, ...size }, workArea, cursor: driver.pointer, body }; },
   } as unknown as FloatingWindowBridge;
 }
 

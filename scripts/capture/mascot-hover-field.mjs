@@ -103,8 +103,8 @@ for (const [tone, skin] of SKINS) {
   fact.mascotOpacity = await mascotOpacity(page);
   await context.close();
 
-  const head = await open(tone, skin, { card: "head" });
-  await head.arrive(); await head.page.waitForTimeout(700); await head.page.click("[data-mascot-badge]"); await head.page.waitForTimeout(600); await head.shot("14-card-over-head"); await head.context.close();
+  const top = await open(tone, skin, { edge: "top" });
+  await top.arrive(); await top.page.waitForTimeout(700); await top.page.click("[data-mascot-badge]"); await top.page.waitForTimeout(600); await top.shot("14-edge-top-card"); await top.context.close();
   for (const edge of ["left", "right"]) {
     const side = await open(tone, skin, { edge });
     await side.arrive(); await side.page.waitForTimeout(500); await side.shot(`15-edge-${edge}-words`);

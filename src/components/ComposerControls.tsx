@@ -483,6 +483,19 @@ export function DictationChip({ seconds, levels, processing, onStop, onCancel, o
     const stop = stopRef.current;
     if (stop && stop.ownerDocument.activeElement === stop.ownerDocument.body) stop.focus({ preventScroll: true });
   }, [processing]);
+  // Permission can arrive while search owns focus. Once it closes, the
+  // removed microphone cannot receive focus back, so Escape lands on body.
+  useEffect(() => {
+    const doc = stopRef.current?.ownerDocument;
+    if (!doc || processing) return;
+    const cancelFromBody = (event: KeyboardEvent) => {
+      if (event.target !== doc.body || event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      event.preventDefault();
+      onCancel();
+    };
+    doc.addEventListener("keydown", cancelFromBody);
+    return () => doc.removeEventListener("keydown", cancelFromBody);
+  }, [processing, onCancel]);
   const time = formatDictationTime(seconds);
   if (processing) {
     return (

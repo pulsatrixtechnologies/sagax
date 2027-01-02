@@ -52,11 +52,16 @@ it("keeps Escape for an open help, and gives it back to the page once closed", (
     expect(press()).toBe("back");
     toggle(true);
     expect(press()).toBeNull();
+    const bubble = document.querySelector<HTMLElement>("[data-anchored-popover]")!;
+    expect.soft(bubble.hasAttribute("tabindex")).toBe(true);
+    bubble.focus();
+    expect.soft(subPageKeyAction({ key: "Escape", defaultPrevented: false, target: document.activeElement })).toBeNull();
     // the key itself: taken by the help, before Settings hears it
     const key = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    act(() => { host.querySelector("summary")!.dispatchEvent(key); });
+    act(() => { bubble.dispatchEvent(key); });
     expect(key.defaultPrevented).toBe(true);
     expect(disclosure.open).toBe(false);
+    expect(document.activeElement === host.querySelector("summary")).toBe(true);
     toggle(false);
     expect(press()).toBe("back");
   } finally {

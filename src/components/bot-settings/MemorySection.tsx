@@ -51,7 +51,7 @@ import { inputCls } from "./field";
 import { PaneSection } from "./PaneSection";
 import { appendRetryMerge } from "@/lib/memory-append-merge";
 import { readableError } from "@/lib/plain-error";
-import { setSettingsLeaveGuard } from "@/lib/settings-leave-guard";
+import { registerSettingsLeaveGuard } from "@/lib/settings-leave-guard";
 
 // Settings' grey pill (2026-10-16).
 import { topicTemplate, MemoryUpkeepCard, MemoryGauge, ConflictNotice, MemoryFileRows, MemoryJournalList } from "./MemorySectionParts";
@@ -426,13 +426,8 @@ export function MemorySection({ bot, active = true, dailyLogs, onToggle }: Memor
 
   // #9970: a dirty draft in this card makes the Settings leave paths ask.
   useEffect(() => {
-    if (!dailyLogs) return;
-    if (!editing?.dirty) {
-      setSettingsLeaveGuard(null);
-      return;
-    }
-    setSettingsLeaveGuard(() => confirm(discardConfirmRequest(t("botPanel.memory.closeDirty"))));
-    return () => setSettingsLeaveGuard(null);
+    if (!dailyLogs || !editing?.dirty) return;
+    return registerSettingsLeaveGuard(() => confirm(discardConfirmRequest(t("botPanel.memory.closeDirty"))));
   }, [dailyLogs, editing?.dirty, confirm]);
 
   // Closing the editor (Back, X, Discard) hands the focus back to the log

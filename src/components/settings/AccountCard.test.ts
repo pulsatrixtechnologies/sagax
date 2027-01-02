@@ -11,13 +11,14 @@ import { keepQuestionDraft, readQuestionDraft } from "@/lib/question-drafts";
 // Settings > General's one account card, clicked in a DOM: the reference's
 // two rows (identity, Team), and Sign out is the desktop's own leave.
 const fixture = vi.hoisted(() => ({
+  name: "Ada Local",
   viewer: {} as Record<string, unknown>,
   org: null as null | { org: { name: string } },
   dispatch: vi.fn(),
 }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
-  useStore: () => ({ state: { config: { viewer: fixture.viewer, profile: { name: "Ada Local", email: "ada@example.com" } } }, dispatch: fixture.dispatch }),
+  useStore: () => ({ state: { config: { viewer: fixture.viewer, profile: { name: fixture.name, email: "ada@example.com" } } }, dispatch: fixture.dispatch }),
 }));
 vi.mock("@/lib/perspicax-org", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/perspicax-org")>(),
@@ -49,6 +50,7 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   setLocale("en");
   resetPersonLabelsForTests();
+  fixture.name = "Ada Local";
   fixture.dispatch.mockReset();
   fixture.org = { org: { name: "Example Org" } };
   fixture.viewer = { principalId: "pr_owner", name: "Alex Example", email: "owner@example.com", profileManagedBy: "perspicax", profileManageUrl: "https://px.example.test/console/me" };
@@ -164,4 +166,67 @@ describe("Settings > General account card", () => {
     expect(text).toContain("Se déconnecter");
     expect(host.querySelector("[data-account-server]")?.getAttribute("title")).toBe("Connecté à bot.example.test · Géré par ton organisation · Modifier dans Perspicax");
   });
+});
+
+async function editOperatorName() {
+  fixture.viewer = { principalId: "pr_me", operator: true };
+  await mount(null);
+  const input = host.querySelector<HTMLInputElement>('[data-testid="account-identity"] input[aria-label="Your name"]')!;
+  await act(async () => {
+    input.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Mira");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  return input;
+}
+
+it.each([403, 500, 0])("reports a rejected profile update (%i) and clears the alert after retry", async (status) => {
+  const input = await editOperatorName();
+  const request = vi.mocked(fetch);
+  if (status) request.mockResolvedValueOnce(new Response(null, { status }));
+  else request.mockRejectedValueOnce(new TypeError("Offline"));
+  await act(async () => { input.blur(); });
+  expect(input.value).toBe("Mira");
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe("Profile save failed");
+  expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "profileSaved" }));
+  request.mockResolvedValueOnce(Response.json({ profile: { name: "Mira" } }));
+  await act(async () => { input.focus(); input.blur(); });
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(fixture.dispatch).toHaveBeenCalledWith({ type: "profileSaved", profile: { name: "Mira" } });
+});
+
+it.each(["Escape", "remote update"])("keeps an edit through %s", async (action) => {
+  const input = await editOperatorName();
+  if (action === "remote update") {
+    fixture.name = "Lin";
+    await mount(null);
+    expect(input.value).toBe("Mira");
+  } else {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ profile: { name: "Mira" } }));
+    await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "profileSaved", profile: { name: "Mira" } });
+  }
+});
+
+it("sends only the field that changed, so a picture on its way is not taken back", async () => {
+  const input = await editOperatorName();
+  const request = vi.mocked(fetch);
+  request.mockResolvedValueOnce(Response.json({ profile: { name: "Mira" } }));
+  request.mockClear();
+  await act(async () => { input.blur(); });
+  expect(JSON.parse(String(request.mock.calls.find(([path]) => path === "/api/config")![1]!.body))).toEqual({ profile: { name: "Mira" } });
+});
+
+it("reports an unreadable local profile picture without sending it", async () => {
+  fixture.viewer = { principalId: "pr_me", operator: true };
+  await mount(null);
+  vi.stubGlobal("FileReader", class {
+    onerror?: () => void;
+    readAsDataURL() { this.onerror?.(); }
+  });
+  const input = host.querySelector<HTMLInputElement>('[data-testid="account-identity"] input[type="file"]')!;
+  Object.defineProperty(input, "files", { value: [new File(["broken"], "broken.png", { type: "image/png" })] });
+  await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe("Could not read the image");
+  expect(calls.some((call) => call.path === "/api/config" && call.method === "PUT")).toBe(false);
 });

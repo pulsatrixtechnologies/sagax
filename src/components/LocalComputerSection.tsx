@@ -736,8 +736,8 @@ export function LocalVmIdleTimeoutSetting({
   };
 
   return (
-    <div className="mt-3">
-      <div className="flex items-center justify-between gap-3">
+    <div className="@container mt-3">
+      <div className="flex flex-col gap-3 @sm:flex-row @sm:items-center @sm:justify-between">
         <div>
           <label htmlFor="local-vm-idle-timeout" className="text-[13px] text-ink">{t("vm.idle.label")}</label>
           <div id="local-vm-idle-timeout-help" className="text-[11.5px] text-ink-secondary">{t("vm.idle.detail")}</div>
@@ -1066,7 +1066,7 @@ export function LocalComputerSection({ part = "main" }: {
           ? t("vm.main.perBotUnsupported")
           : ready
             ? t("vm.main.ready")
-            : (status?.problem ?? t("vm.main.notReady"));
+            : status?.runtime === null ? t("vm.auto.problem.no_runtime") : (status?.problem ?? t("vm.main.notReady"));
 
   return (
     <LocalComputerSectionView
@@ -1474,7 +1474,9 @@ function LocalComputerSectionView({
           sharedFolderPath={status?.shared_folder_guest_path}
           onShareFolder={(instance, folder) => void shareBotFolder(instance, folder)}
           error={inventoryError}
-          unavailableReason={inventoryUnavailableReason}
+          unavailableReason={status?.runtime === null && inventoryUnavailableReason && inventoryUnavailableReason === status.problem
+            ? t("vm.auto.problem.no_runtime")
+            : inventoryUnavailableReason}
           onRefresh={() => bumpInventoryRefresh()}
           onDelete={(instance) => void deletePerBotVm(instance)}
         />

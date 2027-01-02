@@ -730,6 +730,10 @@ describe("Local VM idle timeout setting", () => {
       onSave: async () => {},
     }));
     expect(markup).toContain('for="local-vm-idle-timeout"');
+    // The field stacks below its explanation when the settings pane narrows.
+    expect(markup).toContain("@container");
+    expect(markup).toContain("flex-col");
+    expect(markup).toContain("@sm:flex-row");
     expect(markup).toContain("Stop unused desktops after");
     expect(markup).toContain('min="5"');
     expect(markup).toContain('max="1440"');

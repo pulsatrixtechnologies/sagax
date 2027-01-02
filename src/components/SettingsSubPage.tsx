@@ -10,6 +10,7 @@ import { createContext, useContext, useEffect, useRef } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { SettingsChoiceBlocks } from "./settings/SettingsChoiceBlocks";
 import { t } from "@/lib/i18n";
+import { hasSettingsDraft } from "@/lib/settings-leave-guard";
 import type { AppSettingsSection } from "@/state/settings-section";
 
 /** What a Settings page needs from the modal to draw its "▸" rows (#4457):
@@ -120,7 +121,9 @@ export function SettingsSubPage({
     // Capture phase: runs before the modal's own Escape (close Settings),
     // which skips an event already handled.
     const onKey = (event: KeyboardEvent) => {
-      if (subPageKeyAction(event) !== "back") return;
+      if (subPageKeyAction(event) !== "back" || document.querySelector("[data-modal-overlay]")) return;
+      // A discard prompt opened by Back must not receive this same Escape on the way up.
+      if (hasSettingsDraft()) event.stopPropagation();
       event.preventDefault();
       onBack();
     };

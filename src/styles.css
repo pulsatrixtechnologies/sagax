@@ -836,6 +836,9 @@
      the bubbles that share the page's grey. The hairline is the menus'. */
   --float-fill: color-mix(in srgb, var(--menu-fill) 94%, var(--color-ink));
   --float-shadow: 0 3px 8px 0 rgb(0 0 0 / 0.12), 0 2px 5px 0 rgb(0 0 0 / 0.12), 0 1px 1px 0 rgb(0 0 0 / 0.12), 0 12px 32px 0 rgb(0 0 0 / 0.5);
+  /* A window that floats high over the app (the layouts whose `windowDepth` is `deep`). */
+  --deep-dim: rgb(0 0 0 / 0.7);
+  --deep-shadow: 0 20px 32px -5px rgb(0 0 0 / 0.56), 0 8px 12px -6px rgb(0 0 0 / 0.36);
 }
 
 /* The reference's light appearance: a 12% hairline, glyphs at 66%, and its
@@ -851,6 +854,8 @@
   /* a light page takes the shadow alone: the fill stays the menus' */
   --float-fill: var(--menu-fill);
   --float-shadow: 0 3px 8px 0 rgb(0 0 0 / 0.12), 0 2px 5px 0 rgb(0 0 0 / 0.12), 0 1px 1px 0 rgb(0 0 0 / 0.12), 0 10px 28px 0 rgb(0 0 0 / 0.16);
+  --deep-dim: rgb(0 0 0 / 0.5);
+  --deep-shadow: 0 20px 32px -5px rgb(28 28 28 / 0.1), 0 8px 12px -6px rgb(28 28 28 / 0.1);
 }
 
 /* Worn by every floating surface: popovers, menus, pickers, sheets. A band

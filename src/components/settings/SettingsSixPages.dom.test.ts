@@ -4,6 +4,7 @@
 // and Vault; arrows move between them; every former page id lands on its new
 // place; each moved setting still writes what it wrote on its former page;
 // Invite teammates shows on an organization server for its admins only.
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -158,6 +159,19 @@ describe("the six pages (D-20261211-004)", () => {
     // the account and the time zone left General for Account and Bot
     expect(pane().querySelector('[data-settings-group="account"]')).toBeNull();
     expect(pane().textContent).not.toContain("Time zone");
+  });
+});
+
+describe("the window's depth, by layout", () => {
+  afterEach(() => interfaceLayoutChoice.set("sagax"));
+
+  it.each([["grok", true], ["sagax", false], ["claude", false], ["dots", false]] as const)("%s floats high over the app: %s", async (layout, deep) => {
+    interfaceLayoutChoice.set(layout);
+    await settings("general");
+    const window = host.querySelector<HTMLElement>("[data-settings-window]")!;
+    expect(window.parentElement!.classList.contains("bg-black/50")).toBe(!deep);
+    expect(window.parentElement!.classList.contains("bg-(--deep-dim)")).toBe(deep);
+    expect(window.classList.contains("[box-shadow:var(--deep-shadow)]")).toBe(deep);
   });
 });
 

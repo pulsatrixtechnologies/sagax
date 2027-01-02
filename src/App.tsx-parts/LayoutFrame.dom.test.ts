@@ -132,7 +132,8 @@ describe("the work review sheet under the app's chord listener (#8717)", () => {
     const { readFileSync } = await import("node:fs");
     const { fileURLToPath } = await import("node:url");
     const css = readFileSync(fileURLToPath(new URL("../styles.css", `file://${__filename}`)), "utf8");
-    expect(css).toMatch(/\[data-work-review\]:focus-visible\s*\{\s*outline:\s*none;/);
+    // alone or in the list of the windows that share the rule
+    expect(css).toMatch(/\[data-work-review\]:focus-visible[^{}]*\{\s*outline:\s*none;/);
   });
 
   it("lists the main bot's delivered files", async () => {

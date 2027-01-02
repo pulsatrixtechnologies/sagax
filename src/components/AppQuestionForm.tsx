@@ -100,7 +100,7 @@ export function AppQuestionForm({ title, context, questions, draftKey, embedded,
   }
   const list = orderedOf(zone, ids).filter(id => items[id] != null);
   return (
-    <QuestionSheet ariaLabel={title} embedded={embedded}>
+    <QuestionSheet question ariaLabel={title} embedded={embedded}>
       <div {...zoneProps} className="flex flex-wrap justify-end gap-x-1 gap-y-3 break-words text-[14px] leading-5">
         {list.map(id => (
           <UiMovableBlock key={id} zoneId="appForm" id={id} label={labels[id]!} list={list}>

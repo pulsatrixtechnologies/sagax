@@ -50,6 +50,7 @@ async function interruptDirectThread(botId: string, threadId: string, options?: 
     host.stopParkedCards(threadId);
     host.noteTeammatesLeftRunning(threadId, host.coordinator.stopAwaitingDirect(threadId));
   }
+  if (options?.cause && options.cause !== "stop") host.handoffs.cutByServer(threadId);
   const owner = host.botForThread(botId, threadId);
   const generation = host.directTurnGenerationByThread.get(threadId);
   host.cancelDirectTurnDispatch(botId, threadId);

@@ -17429,19 +17429,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bots and group chats move to Unassigned with their conversations intact. The team and its shared instructions are deleted. This cannot be undone."
+            "value": "Bots and group chats move to Unassigned with their conversations intact. The team, its shared instructions and its model and computer settings are deleted. This cannot be undone."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les bots et les discussions de groupe passent dans Non assigné, avec leurs conversations intactes. L'équipe et ses instructions partagées sont supprimées. Cette action est irréversible."
+            "value": "Les bots et les discussions de groupe passent dans Non assigné et gardent leurs conversations. Tu supprimes l’équipe, ses instructions partagées et ses réglages de modèle et d’ordinateur. Cette action est irréversible."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bots e conversas em grupo vão para Não atribuído com as conversas intactas. A equipe e suas instruções compartilhadas são excluídas. Isso não pode ser desfeito."
+            "value": "Os bots e as conversas em grupo vão para Não atribuídos com o histórico intacto. A equipe, as instruções compartilhadas e as configurações de modelo e computador da equipe serão excluídas. Não é possível desfazer essa ação."
           }
         }
       }
@@ -40884,24 +40884,24 @@
         }
       }
     },
-    "If an ACP model provider (such as Qwen or OpenCode) fails before starting, try a backup once. Work that may have already run is not replayed.": {
+    "If an ACP model provider (such as Qwen or OpenCode) fails before starting, or a provider hits a usage limit or runs out of credit, try a backup once. Work that may have already run is not replayed.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "If an ACP model provider (such as Qwen or OpenCode) fails before starting, try a backup once. Work that may have already run is not replayed."
+            "value": "If an ACP model provider (such as Qwen or OpenCode) fails before starting, or a provider hits a usage limit or runs out of credit, try a backup once. Work that may have already run is not replayed."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si un fournisseur ACP (comme Qwen ou OpenCode) échoue avant de démarrer, Sagax tente une relève une fois. Le travail déjà fait n'est pas rejoué."
+            "value": "Si un fournisseur ACP (comme Qwen ou OpenCode) échoue avant de démarrer, ou si un fournisseur atteint une limite d'utilisation ou n'a plus de crédit, Sagax tente une relève une fois. Le travail déjà fait n'est pas rejoué."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se um provedor ACP (como Qwen ou OpenCode) falhar antes de começar, tentar um reserva uma vez. O trabalho que já rodou não é repetido."
+            "value": "Se um provedor ACP (como Qwen ou OpenCode) falhar antes de começar, atingir um limite de uso ou ficar sem crédito, tentar um reserva uma vez. O trabalho que já rodou não é repetido."
           }
         }
       }

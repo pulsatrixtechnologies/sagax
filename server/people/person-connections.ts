@@ -98,6 +98,8 @@ const githubSchema = z.object({
 /** The person's iCloud calendar account (#9803, server/calendar/icloud-connection.ts):
  * the password is an app-specific one, never their Apple Account's own. */
 const icloudCalendarSchema = z.object({
+  allowedCalendars: z.array(z.string().length(64)).optional(),
+  permissionVersion: z.string().optional(),
   appleId: z.string().min(1).max(320),
   password: z.string().min(1).max(256),
   connectedAt: z.number(),

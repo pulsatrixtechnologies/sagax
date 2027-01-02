@@ -23,10 +23,14 @@
 //     points the generic tokens back at the `--color-popover-*` set, which
 //     each skin resolves once at its own root. Measured over the root and
 //     over every band, so a popover reads the same wherever it opens.
+//   - the narrower subtrees of SCOPED_CONTEXTS below, and high contrast.
+//
+// Every rule that declares a `--color-*` token is either read by one of those
+// or listed in UNMEASURED_RULES with the reason; any other fails the check.
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { skinStylesheets } from "./skin-stylesheets.mjs";
 
 
@@ -47,31 +51,41 @@ function declarations(body) {
  *
  * `@theme inline` tokens are kept apart: they resolve where they are USED,
  * so a context that re-declares `ink` changes them too. */
-function parseBase(source) {
+function parseBase(source, read = new Set()) {
   const base = {};
   const inline = {};
-  for (const [, isInline, body] of source.matchAll(/(?:^|\n)(?:@theme(\s+inline)?|:root|\[data-skin\])\s*\{([^}]*)\}/g)) {
+  for (const match of source.matchAll(/(?:^|\n)(?:@theme(\s+inline)?|:root|\[data-skin\])\s*\{([^}]*)\}/g)) {
+    const [, isInline, body] = match;
+    read.add(braceOf(match));
     Object.assign(isInline ? inline : base, declarations(body));
   }
   return { base, inline };
 }
 
 /** Every `[data-skin="x"] { … }` block, as id → raw {token: value}. */
-function parseSkins(source) {
+function parseSkins(source, read = new Set()) {
   const skins = new Map();
-  for (const [, id, body] of source.matchAll(/(?:^|\n)\[data-skin="([a-z0-9-]+)"\]\s*\{([^}]*)\}/g)) {
+  for (const match of source.matchAll(/(?:^|\n)\[data-skin="([a-z0-9-]+)"\]\s*\{([^}]*)\}/g)) {
+    const [, id, body] = match;
+    read.add(braceOf(match));
     skins.set(id, declarations(body));
   }
   // A colour tint, `[data-skin="x"][data-skin-tint="t"] { … }`, is measured
   // as worn: its tokens over its base skin's, under the id "x+t".
-  for (const [, id, tint, body] of source.matchAll(/(?:^|\n)\[data-skin="([a-z0-9-]+)"\]\[data-skin-tint="([a-z0-9-]+)"\]\s*\{([^}]*)\}/g)) {
-    if (skins.has(id)) skins.set(`${id}+${tint}`, { ...skins.get(id), ...declarations(body) });
+  for (const match of source.matchAll(/(?:^|\n)\[data-skin="([a-z0-9-]+)"\]\[data-skin-tint="([a-z0-9-]+)"\]\s*\{([^}]*)\}/g)) {
+    const [, id, tint, body] = match;
+    if (!skins.has(id)) continue;
+    read.add(braceOf(match));
+    skins.set(`${id}+${tint}`, { ...skins.get(id), ...declarations(body) });
   }
   // A full-surface colour, `[data-skin="x"][data-skin-tint="t"][data-skin-depth="full"] { … }`:
   // over the tint over the base, as "x+t+full".
-  for (const [, id, tint, body] of source.matchAll(/(?:^|\n)\[data-skin="([a-z0-9-]+)"\]\[data-skin-tint="([a-z0-9-]+)"\]\[data-skin-depth="full"\]\s*\{([^}]*)\}/g)) {
+  for (const match of source.matchAll(/(?:^|\n)\[data-skin="([a-z0-9-]+)"\]\[data-skin-tint="([a-z0-9-]+)"\]\[data-skin-depth="full"\]\s*\{([^}]*)\}/g)) {
+    const [, id, tint, body] = match;
     const tinted = skins.get(`${id}+${tint}`);
-    if (tinted) skins.set(`${id}+${tint}+full`, { ...tinted, ...declarations(body) });
+    if (!tinted) continue;
+    read.add(braceOf(match));
+    skins.set(`${id}+${tint}+full`, { ...tinted, ...declarations(body) });
   }
   // A gradient fill (duo-tones, moods) declares its two ends as --accent-from
   // and --accent-to: the accent's pairs are measured at each end as well, as
@@ -89,18 +103,58 @@ function parseSkins(source) {
 
 /** Scoped bands: `[data-skin="x"] .class { … }` blocks that re-declare a
  * colour token for their subtree. */
-function parseBands(source) {
+function parseBands(source, read = new Set()) {
   const bands = [];
-  for (const [, id, selector, body] of source.matchAll(/(?:^|\n)\[data-skin="([a-z0-9-]+)"\]\s+(\.[\w-]+|:is\(\[data-sidebar-surface\], \[data-icon-rail\]\))\s*\{([^}]*)\}/g)) {
+  for (const match of source.matchAll(/(?:^|\n)\[data-skin="([a-z0-9-]+)"\]\s+(\.[\w-]+|:is\(\[data-sidebar-surface\], \[data-icon-rail\]\))(?::where\([^{}\n]*\))?\s*\{([^}]*)\}/g)) {
+    const [, id, selector, body] = match;
     const tokens = declarations(body);
-    if (Object.keys(tokens).some((name) => name.startsWith("--color-"))) bands.push({ id, selector, tokens });
+    if (!Object.keys(tokens).some((name) => name.startsWith("--color-"))) continue;
+    read.add(braceOf(match));
+    bands.push({ id, selector, tokens });
   }
   return bands;
 }
 
-function parsePopover(source) {
-  const body = /(?:^|\n)\s*\.popover-surface\s*\{([^}]*)\}/.exec(source)?.[1];
-  return body ? declarations(body) : null;
+function parsePopover(source, read = new Set()) {
+  const match = /(?:^|\n)\s*\.popover-surface\s*\{([^}]*)\}/.exec(source);
+  if (!match) return null;
+  read.add(braceOf(match));
+  return declarations(match[1]);
+}
+
+/** The offset of the `{` of a parser's match: how a rule it read is known. */
+function braceOf(match) {
+  return match.index + match[0].indexOf("{");
+}
+
+/** Every rule of `source` that declares a `--color-*` token, whatever its
+ * selector, nesting or at-rule: {brace, selector, tokens}. */
+export function colourRules(source) {
+  // comments and quoted text are blanked, not removed, so offsets still match
+  const text = source.replace(/\/\*[\s\S]*?\*\/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, (part) => (part.startsWith("/*") ? part.replace(/[^\n]/g, " ") : part.replace(/[{};]/g, " ")));
+  const rules = [];
+  const open = [];
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (char !== "{" && char !== "}" && char !== ";") continue;
+    const chunk = text.slice(from, i);
+    from = i + 1;
+    if (char === "{") {
+      open.push({ brace: i, selector: chunk.trim().replace(/\s+/g, " "), own: "" });
+      continue;
+    }
+    const rule = open.at(-1);
+    if (rule) rule.own += `${chunk};`;
+    if (char === "}" && rule) {
+      open.pop();
+      const tokens = declarations(rule.own);
+      if (Object.keys(tokens).some((name) => name.startsWith("--color-"))) {
+        rules.push({ brace: rule.brace, selector: [...open.map((outer) => outer.selector), rule.selector].join(" >> "), tokens });
+      }
+    }
+  }
+  return rules;
 }
 
 // ── colour values ────────────────────────────────────────────────────────
@@ -366,6 +420,54 @@ const BAND_PAIRS = [
   ...TEXT_INKS.map((ink) => [ink, "--color-raised-hover", 4.5, "--color-panel"]),
 ];
 
+// The narrower subtrees that re-declare a colour token, each measured with the
+// pairs it draws, over every context of its skin (of every skin when `skin` is
+// not set). `selector` is the rule's, exactly as written.
+const CODE_PAIRS = TEXT_INKS.map((ink) => [ink, "--color-inset", 4.5]);
+export const SCOPED_CONTEXTS = [
+  { skin: "sagax-light", selector: '[data-skin="sagax-light"] [data-code-block]', pairs: CODE_PAIRS },
+  {
+    // the status dots on the rail: a mark, 3:1 on the rail and on a lit row
+    skin: "pulsatrix-light",
+    selector: '[data-skin="pulsatrix-light"]:not([data-skin-tint="custom-mood"]):not([data-skin-tint="custom"][data-skin-depth="full"]) :is([data-sidebar-surface], [data-icon-rail]) [data-status-dot]',
+    pairs: ["--color-success", "--color-warning"].flatMap((tone) => [
+      [tone, "--color-sidebar", 3],
+      [tone, "--color-sidebar-hover", 3, "--color-sidebar"],
+      [tone, "--color-sidebar-selected", 3, "--color-sidebar"],
+    ]),
+  },
+  {
+    // the Mac toggle on the navy header
+    skin: "pulsatrix-light",
+    selector: '[data-skin="pulsatrix-light"] [data-mac-sidebar]',
+    pairs: ["--color-ink", "--color-ink-secondary"].flatMap((ink) => [
+      [ink, "--color-sidebar", 4.5],
+      [ink, "--color-raised", 4.5, "--color-sidebar"],
+    ]),
+  },
+  // a code block with its tools revealed
+  { selector: '[data-reveal-tools="code"]', pairs: CODE_PAIRS },
+];
+
+// High contrast (Settings > Appearance > Accessibility): the app-wide rules,
+// then a skin's own, laid over its root. Read by selector like the above.
+const HIGH_CONTRAST = ':root[data-contrast="high"]:not(#a11y)';
+const skinHighContrast = (id) => `[data-skin="${id}"][data-contrast="high"]:not(#a11y)`;
+
+// Colour rules that are deliberately not measured here, each with why. A rule
+// that declares a `--color-*` token and is neither read above nor listed here
+// fails the check.
+export const UNMEASURED_RULES = new Map([
+  [':root[data-interface-layout="claude"] >> & [data-plugins-as-page]', "inset aliases app on the plugins page; app inks are measured on app"],
+  [':root[data-interface-layout="claude"][data-skin="claude-dark"]', "layout greys need the nested selected-row ink override; measuring the root alone would report a false failure"],
+  [':root[data-interface-layout="claude"][data-skin="claude-dark"] >> & [data-sidebar] .bg-sidebar-selected', "this ink applies only over the layout’s selected row, outside the skin-wide sidebar pairs"],
+  [".bg-bubble-user", "the person's bubble, measured with every skin, colour and accent by src/lib/bubble-colors.test.ts"],
+  [
+    '[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer, [data-chat-accent] [data-approval-fallback].approval-float-fill',
+    "only points composer at card; every ink is already measured on card",
+  ],
+]);
+
 // Midnight faithfully keeps one upstream contrast gap (white on its accent
 // fill). It may improve, but must not get worse; every other below-target
 // pair is a regression. Its danger gap (white on red, 3.10:1) was closed
@@ -427,10 +529,17 @@ export function skinTokens(css, id) {
  * lines and the failing pairs rather than printing them, so the unit test
  * and a tuning script can call it on a modified stylesheet. */
 export function checkContrast(css, { verbose = false } = {}) {
-  const { base, inline } = parseBase(css);
-  const POPOVER = parsePopover(css);
-  const skins = parseSkins(css);
-  const bands = parseBands(css);
+  const read = new Set();
+  const { base, inline } = parseBase(css, read);
+  const POPOVER = parsePopover(css, read);
+  const skins = parseSkins(css, read);
+  const bands = parseBands(css, read);
+  const rules = colourRules(css);
+  const rulesFor = (selector) => rules.filter((rule) => rule.selector === selector);
+  /** The tokens of every rule written as `selector`, read from now on. */
+  const take = (selector) => Object.assign({}, ...rulesFor(selector).map((rule) => (read.add(rule.brace), rule.tokens)));
+  const appHighContrast = take(HIGH_CONTRAST);
+  const scoped = SCOPED_CONTEXTS.map((context) => ({ ...context, tokens: take(context.selector) }));
 
   let failed = false;
     const out = [];
@@ -480,6 +589,21 @@ export function checkContrast(css, { verbose = false } = {}) {
       const tokens = POPOVER ? resolve(POPOVER, parent, inline) : parent;
       report(id, label, measure(tokens, POPOVER_PAIRS));
     }
+    const baseId = id.split(/[+@]/)[0];
+    for (const context of scoped) {
+      if ((context.skin && context.skin !== baseId) || !Object.keys(context.tokens).length) continue;
+      report(id, context.selector, measure(resolve(context.tokens, rootTokens, inline), context.pairs));
+    }
+    const highContrast = { ...appHighContrast, ...take(skinHighContrast(baseId)) };
+    if (Object.keys(highContrast).length) {
+      report(id, "high contrast", measure(resolve({ ...base, ...raw, ...highContrast }, {}, inline), PAIRS));
+    }
+  }
+
+  for (const rule of rules) {
+    if (read.has(rule.brace) || UNMEASURED_RULES.has(rule.selector)) continue;
+    failed = true;
+    out.push(`\u2717 unread colour rule, measure it or list it in UNMEASURED_RULES with why: ${rule.selector} (line ${css.slice(0, rule.brace).split("\n").length} of the joined sheets)`);
   }
 
   // Mascots. The Neutral white character (shared/mascot-colors.ts) is
@@ -518,7 +642,7 @@ export function checkContrast(css, { verbose = false } = {}) {
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-if (isMain) {
+async function main() {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const args = process.argv.slice(2);
   const cssArg = args.indexOf("--css");
@@ -526,6 +650,16 @@ if (isMain) {
   // Hibou 98's Windows editions and the families' own sheets with styles.css
   const css = cssArg >= 0 ? readFileSync(args[cssArg + 1], "utf8") : skinStylesheets(root);
   const result = checkContrast(css, { verbose: args.includes("--verbose") });
+  if (cssArg < 0) {
+    const { SWITCH_CSS, switchStylesheet } = await import("./gen-switch-tokens.mjs");
+    const { BUBBLE_CSS, bubbleStylesheet } = await import("./gen-bubble-tokens.mjs");
+    for (const [path, generate] of [[SWITCH_CSS, switchStylesheet], [BUBBLE_CSS, bubbleStylesheet]]) {
+      if (readFileSync(path, "utf8") !== generate(css)) {
+        result.failed = true;
+        result.lines.push(`✗ unexpected generated colours in ${basename(path)}`);
+      }
+    }
+  }
   for (const line of result.lines) console.log(line);
   console.log(result.failed ? `\n${result.failingPairs} pair(s) below target` : "\nall skins clear their targets in every context");
   // exitCode, not exit(): a pipe's writes are asynchronous on Linux, and exit()
@@ -533,3 +667,5 @@ if (isMain) {
   // one page (fs.pipe-user-pages-soft), so the report was cut short there.
   process.exitCode = result.failed ? 1 : 0;
 }
+
+if (isMain) void main();

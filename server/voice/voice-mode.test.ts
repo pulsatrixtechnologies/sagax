@@ -843,6 +843,20 @@ describe("voice mode routes", () => {
     expect(out.body).toMatchObject(result);
   });
 
+  it("restores compressed speech to mono PCM before transcription and enforces the decoded limit", async () => {
+    const { call, xai } = harness({ orgMeansForMembers: () => true });
+    const send = (raw: Uint8Array) => call({ method: "POST", path: "/api/bots/b-quasar/voice/transcribe", raw, contentType: "audio/x-ima-adpcm" });
+    expect((await send(new Uint8Array([3, 0, 0, 0, 247, 7]))).status).toBe(200);
+    const [audio, mime] = xai.transcribe.mock.calls[0]!;
+    expect(mime).toBe("audio/wav");
+    expect(audio.subarray(44)).toEqual(new Uint8Array([11, 0, 237, 255, 44, 0]));
+    expect((await send(new Uint8Array([4, 0, 0, 0, 247]))).status).toBe(400);
+    const large = new Uint8Array(524292);
+    large[2] = 16;
+    expect((await send(large)).status).toBe(413);
+    expect(xai.transcribe).toHaveBeenCalledTimes(1);
+  });
+
   it("transcribes a recorded turn with the language hint", async () => {
     const { call, xai, usage } = harness({ orgMeansForMembers: () => true });
     const out = await call({ method: "POST", path: "/api/bots/b-quasar/voice/transcribe?language=pt-BR&threadId=t-ada", raw: WAV, contentType: "audio/wav" });
@@ -922,6 +936,65 @@ describe("voice mode routes", () => {
     const invalid = await call({ method: "POST", path: "/api/bots/b-quasar/voice/call", body: { ...body, utteranceId: "?" } });
     expect(invalid.status).toBe(400);
     expect(callSession.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["en", undefined, "Yes. Um, hello.", "Yes. Hello."],
+    ["fr", undefined, "5,euh,6", "5, 6"],
+    ["en", undefined, "Mr. Um called.", "Mr. Um called."],
+    ["en", undefined, "Er Wang joined.", "Er Wang joined."],
+    ["en", undefined, "Um Monday works.", "Um Monday works."],
+    ["en", undefined, "I met Um yesterday.", "I met Um yesterday."],
+    ["en", undefined, "So do I. Um, we wait.", "So do I. We wait."],
+    ["en", undefined, "Hmm OK, ship it.", "OK, ship it."],
+    ["en", undefined, "a 5 um gap", "a 5 um gap"],
+    ["fr", undefined, "Euh Marie arrive demain.", "Marie arrive demain."],
+    ["fr", undefined, "M. Hum a appelé.", "M. Hum a appelé."],
+    ["fr", undefined, "le, euh… billet", "le billet"],
+    ["fr", undefined, "On est 5, euh, 6.", "On est 5, 6."],
+    ["auto&locale=fr-CA&dictation=1", undefined, "Que heu fet avui?", "Que heu fet avui?"],
+    ["auto&locale=fr-CA&dictation=1", "en", "Um, servers hum.", "Servers hum."],
+    ["auto&locale=fr-CA&dictation=1", "fr", "Heu, on y va.", "On y va."],
+    ["auto&locale=fr-CA&dictation=1", undefined, "Er komt er een.", "Er komt er een."],
+    ["auto&locale=fr-CA&dictation=1", undefined, "Han er her.", "Han er her."],
+    ["de", undefined, "Er kommt um acht Uhr", "Er kommt um acht Uhr"],
+    ["fr", undefined, "le, euh, billet", "le billet"],
+    ["fr", undefined, "le,euh,billet", "le billet"],
+    ["fr", undefined, "Oui, euh bonjour", "Oui, bonjour"],
+    ["en", undefined, "5 mm", "5 mm"],
+    ["en", "und", "Um, hello.", "Hello."],
+    ["en", "ENG", "Um, hello.", "Hello."],
+    ["auto", "fra-CA", "Heu, on y va.", "On y va."],
+    ["fr", "fre", "Hum, bonjour.", "Bonjour."],
+    ["auto", "und", "Quero um, não dois.", "Quero um, não dois."],
+    ["en", "por", "Um, dois.", "Um, dois."],
+    ["fr", "cat", "Que heu fet avui?", "Que heu fet avui?"],
+    ["auto", "English", "Um, hello.", "Hello."],
+    ["auto", "French", "Heu, on y va, hum!", "On y va!"],
+    ["auto&locale=fr-CA", "German", "hum", "hum"],
+    ["auto", "en-US", "Er, take him to the ER.", "Take him to the ER."],
+    ["auto&locale=fr-CA", undefined, "Heu, on y va, hum!", "On y va!"],
+    ["en", "de", "Er kommt um acht Uhr", "Er kommt um acht Uhr"],
+    ["auto", undefined, "Quero um, não dois.", "Quero um, não dois."],
+    ["en", undefined, "Um, hum along.", "Hum along."],
+  ])("filters uploaded speech (%s, provider %s): %s", async (query, language, text, expected) => {
+    const { call, xai } = harness({ orgMeansForMembers: () => true });
+    const transcript = { text, language };
+    xai.transcribe.mockResolvedValueOnce(transcript);
+    const out = await call({ method: "POST", path: `/api/bots/b-quasar/voice/transcribe?language=${query}`, raw: WAV, contentType: "audio/wav" });
+    expect(out.status).toBe(200);
+    expect(out.body).toMatchObject({ text: expected });
+  });
+
+  it.each([
+    [false, "", "le, euh, billet"],
+    [false, "&removeFillers=1", "le billet"],
+    [true, "&removeFillers=0", "le, euh, billet"],
+  ] as const)("uses the saved choice (%s) unless the upload overrides it (%s)", async (removeFillers, query, expected) => {
+    const { call, xai } = harness({ orgMeansForMembers: () => true, preference: () => ({ removeFillers }) });
+    xai.transcribe.mockResolvedValueOnce({ text: "le, euh, billet" });
+    const out = await call({ method: "POST", path: `/api/bots/b-quasar/voice/transcribe?language=fr${query}`, raw: WAV, contentType: "audio/wav" });
+    expect(out.body.text).toBe(expected);
   });
 
   it("reads auto on a French computer as French with formatting, ignores a malformed locale, and hands back the words without fillers", async () => {

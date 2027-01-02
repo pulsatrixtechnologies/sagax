@@ -9,7 +9,12 @@ import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { legacyRuleId } from "../../../server/routes/owner-approvals";
+import { mcpAllowKey } from "../../../shared/approval-describe";
+import { myChromeAllowKey } from "../../../server/browser/my-chrome/pilot";
 import type { Bot } from "@/state/store";
+import { PERSON_AVATAR_EVENT } from "@/lib/person-avatars";
+import { loadPerspicaxOrg } from "@/lib/perspicax-org";
 import { setLocale } from "@/lib/i18n";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -100,6 +105,84 @@ describe("Permissions on the profile page (plain surface)", () => {
     expect(node.textContent).toContain("Read shared files");
     expect(node.querySelectorAll('[aria-label="Edit rule"], [aria-label="Remove rule"]').length).toBeGreaterThan(0);
     expectReferenceLook(node);
+  });
+
+  it("shows the original grant in the active list even when the server strips the MCP prefix", async () => {
+    const entries = [mcpAllowKey("mcp__notes__read_notes")!, myChromeAllowKey("payment", "https://example.org")!, "future:clé"];
+    fixture.api.mockResolvedValue({ rules: entries.map(key => ({
+      id: legacyRuleId("bot-1", key),
+      legacy: true, botId: "bot-1", tool: key.replace(/^mcp:/, ""), scope: {}, behavior: "allow", description: "Old label",
+    })) });
+    const node = await renderPlain(createElement(OwnerPermissionsCard, { bot: bot() }));
+    expect(node.textContent).not.toContain("Old label");
+    expect(node.textContent).toContain("any inputs");
+    expect(node.textContent).toContain("transfers");
+    expect(node.textContent).toContain("Unknown permission");
+    expect(Array.from(node.querySelectorAll("details code"), el => el.textContent).sort()).toEqual(entries.sort());
+    expectReferenceLook(node);
+  });
+
+  it("offers removal but no edit for a legacy person grant", async () => {
+    const key = "message_person:pr_demo";
+    fixture.api.mockResolvedValue({ rules: [{ id: legacyRuleId("bot-1", key), legacy: true,
+      botId: "bot-1", tool: key, scope: {}, behavior: "allow", description: "Old label" }] });
+    const node = await renderPlain(createElement(OwnerPermissionsCard, { bot: bot() }));
+    expect(node.querySelector('[aria-label="Edit rule"]')).toBeNull();
+    expect(node.querySelector('[aria-label="Delete rule"]')).not.toBeNull();
+  });
+
+  it("keeps names unavailable during loading, failure and empty results, then resolves them", async () => {
+    const principalId = "pr_12345678-1234-4567-890a-000000000000";
+    const key = "message_person:" + principalId;
+    let rejectDirectory!: () => void;
+    let directory = new Promise<unknown>((_, reject) => { rejectDirectory = () => reject(new Error("Forbidden")); });
+    fixture.api.mockImplementation(async path => {
+      if (path === "/api/org") return { org: { identity: { kind: "perspicax" } } };
+      if (path === "/api/org/directory") return directory;
+      return { rules: [{ id: legacyRuleId("bot-1", key), legacy: true, botId: "bot-1",
+        tool: key, scope: {}, behavior: "allow", description: "Old label" }] };
+    });
+    await loadPerspicaxOrg(true);
+    const reload = () => window.dispatchEvent(new Event(PERSON_AVATAR_EVENT));
+    const node = await renderPlain(createElement(OwnerPermissionsCard, { bot: bot() }));
+    await act(async () => { reload(); });
+    expect(node.textContent).toContain("Name unavailable (12345678)");
+    await act(async () => { rejectDirectory(); });
+    expect(node.textContent).toContain("Name unavailable (12345678)");
+    directory = Promise.resolve({ people: [] });
+    await act(async () => { reload(); });
+    expect(node.textContent).toContain("Name unavailable (12345678)");
+    directory = Promise.resolve({ people: [{ principalId, name: "Ada", login: "ada" }] });
+    await act(async () => { reload(); });
+    expect(node.textContent).toContain("Ada");
+    expect(node.textContent).not.toContain("Name unavailable");
+  });
+
+  it.each(["Edit", "Unchanged", "Delete"])("uses the displayed grant for %s", async action => {
+    const key = mcpAllowKey("mcp__notes__read_notes")!;
+    fixture.api.mockResolvedValue({ rules: [{
+      id: legacyRuleId("bot-1", key),
+      legacy: true, botId: "bot-1", tool: key.slice(4), scope: {}, behavior: "allow", description: "Old label",
+    }] });
+    const node = await renderPlain(createElement(OwnerPermissionsCard, { bot: bot() }));
+    const label = node.querySelector('[data-ui-movable="description"]')!.textContent!;
+    await act(async () => node.querySelector<HTMLButtonElement>(`[aria-label="${action === "Delete" ? "Delete" : "Edit"} rule"]`)!.click());
+    if (action !== "Delete") {
+      const field = node.querySelector("textarea")!;
+      expect(field.value).toBe("");
+      expect(field.placeholder).toBe(label.replace(/\p{Bidi_Control}/gu, ""));
+      if (action === "Edit") {
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, field.value + "ok");
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+      }
+      const save = Array.from(node.querySelectorAll("button")).find(button => button.textContent === "Save")!;
+      await act(async () => save.click());
+      const patch = fixture.api.mock.calls.find(([, init]) => init?.method === "PATCH");
+      if (action === "Unchanged") expect(patch).toBeUndefined();
+      else expect(JSON.parse(patch![1].body)).toEqual({ description: "ok", behavior: "allow", botId: "bot-1" });
+    } else expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(label);
   });
 
   it("shows the recipients as filled chips over a filled field", async () => {

@@ -1,6 +1,7 @@
 // Root client-store reducer: domain slices plus the panelOwner cleanup.
 import type { Action, AppState } from "./model";
 import { bumpThreadUpdatedAt } from "./model";
+import { reconcileClosedChoice } from "./choice-continuing";
 import { reduceHydrate } from "./reduce-hydrate";
 import { reduceViews } from "./reduce-views";
 import { followToolsPageView, reduceProfile } from "./reduce-profile";
@@ -53,6 +54,12 @@ function reduce(state: AppState, action: Action): AppState {
 
 export function reducer(state: AppState, action: Action): AppState {
   let next = reduce(state, action);
+  if (action.type === "dismissCard" && !action.groupId) {
+    const threadId = state.bots.find(bot => bot.id === action.botId)?.threadId;
+    if (threadId) next = reconcileClosedChoice(state, next, threadId);
+  } else if (action.type === "cardSettled" || action.type === "messagePatched" || action.type === "messageRemoved") {
+    next = reconcileClosedChoice(state, next, action.threadId);
+  }
   // My profile (#6129): a Tools page opened by its own action names the view it opened.
   next = followToolsPageView(state, next, action, reduce);
   // The bot profile page fills the main panel (#2136): navigating anywhere

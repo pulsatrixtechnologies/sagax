@@ -1,3 +1,4 @@
+import { LidTurns } from "./lid-turns.ts";
 import { readLidHeader } from "../lid-handoff.ts";
 import { keptEntries } from "./kept-files.ts";
 import type { ReturnCards } from "./lid-return-groups.ts";
@@ -24,6 +25,7 @@ export type ReturnBatches = Map<string, Batch>;
 export class LidHandoffs {
   private readonly root: string | undefined;
   private readonly host: LidReturnHost | undefined;
+  readonly turns: LidTurns;
   private readonly held = new HeldSleepWork();
   /** The returns in flight, by bundle, and the connection that
    * arrived meanwhile: it takes over when the one in flight ends. */
@@ -57,6 +59,7 @@ export class LidHandoffs {
   constructor(root: string | undefined, host?: LidReturnHost) {
     this.root = root;
     this.host = host;
+    this.turns = new LidTurns(host?.publishWait, host?.waitNotice, this.running);
     // Before any bundle sealed by an earlier run is opened, and so that the
     // sealer finds the ones it left plain (the order held-steers keeps).
     if (root) host?.atRest?.register(root, () => lidHandoffFiles(root));
@@ -67,14 +70,16 @@ export class LidHandoffs {
    * of: a command, its variables or a model request are never held. */
   hold(person: string, computerId: string, sequence: number, jobs: SleepJob[]): void {
     if (!this.root) return;
-    this.held.hold(person, computerId, sequence, jobs.filter((job) => job.operation.action === "write_file" && job.threadId !== undefined && job.botId !== undefined));
+    this.turns.sleeping(jobs);
+    this.held.hold(person, computerId, sequence, jobs.filter((job) => job.operation.action === "write_file" && job.threadId !== undefined && job.botId !== undefined)
+      .map(job => ({ ...job, startedBy: this.host?.turnStartFor?.(job.threadId!) })));
   }
 
   /** The server accepted that sleep: its jobs, and only its own, are written. */
   capture(person: string, computerId: string, sequence: number): void {
     this.wakes.delete(computerId);
     const jobs = this.held.take(person, computerId, sequence);
-    if (this.root && jobs) captureSleepWork({ handoffRoot: this.root, person, computerId, sequence, jobs, atRest: this.host?.atRest });
+    if (this.root && jobs) captureSleepWork({ handoffRoot: this.root, person, computerId, sequence, jobs, captured: (dir, writes) => this.turns.captured(dir, computerId, writes), atRest: this.host?.atRest });
   }
 
   /** Whether a job's context is a return's own request. */
@@ -93,9 +98,12 @@ export class LidHandoffs {
     if (!this.root) return;
     for (const other of computersWithBundles(this.root, person)) {
       const known = other === computerId ? undefined : this.sessions.get(other);
-      if (known !== undefined && ended(known)) removeBundles(this.root, person, other);
+      if (known !== undefined && ended(known)) {
+        this.turns.cancel(call => call.person === person && call.computerId === other);
+        removeBundles(this.root, person, other);
+      }
     }
-    if (this.host) removeClosedBundles(this.root, person, this.host);
+    if (this.host) removeClosedBundles(this.root, person, this.host, dir => this.turns.cancel(call => call.directory === dir));
   }
 
   entries(person: string, threadId: string, device: Parameters<typeof keptEntries>[5]) {
@@ -155,7 +163,7 @@ export class LidHandoffs {
         group.sent = request.then(() => {}, () => {});
         return request;
       };
-      await returnBundle(key, { ...input, send, host: this.host }, answers, group.cards);
+      await returnBundle(key, { ...input, send, host: this.host, settled: (to, at) => this.turns.finish(key, to, at) }, answers, group.cards);
     };
     const finish = (retries: ReturnBatches) => {
       this.running.delete(key);
@@ -170,6 +178,7 @@ export class LidHandoffs {
    * like the rest of what the server kept for it. A return in flight stops
    * at its next file (lid-return.ts). */
   forgetThread(threadId: string): void {
+    this.turns.cancel(call => call.threadId === threadId);
     this.held.forgetThread(threadId);
     if (this.root) removeThreadBundles(this.root, threadId);
   }
@@ -177,6 +186,7 @@ export class LidHandoffs {
   /** Account deletion: this person's bundles and held work. */
   forgetPerson(person: string): void {
     for (const [id, wake] of this.wakes) if (wake.person === person) this.wakes.delete(id);
+    this.turns.cancel(call => call.person === person);
     this.held.forgetPerson(person);
     if (this.root) removeBundles(this.root, person);
   }

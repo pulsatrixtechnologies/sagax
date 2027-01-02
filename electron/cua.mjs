@@ -27,7 +27,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import localOriginModule from "./local-origin.cjs";
-import { createHelperRestarts, followLinuxConnection } from "./cua-restart.mjs";
+import { createHelperRestarts, followLinuxConnection, linuxRestartResult } from "./cua-restart.mjs";
 import { watchDriver } from "./cua-watch.mjs";
 
 // Local control answers only the local server's UI (electron/local-origin.cjs).
@@ -85,7 +85,7 @@ function needsPerson(reason) {
 
 const helperRestarts = createHelperRestarts({
   restart: async () => {
-    if (process.platform === "linux") return (await ensureLinuxRuntime().retry())?.status === "ready";
+    if (process.platform === "linux") return linuxRestartResult(await ensureLinuxRuntime().retry());
     const connection = await startCua();
     if (connection?.mode === "embedded" || connection?.mode === "standalone") return true;
     return needsPerson(connection?.reason) ? "needs-person" : false;

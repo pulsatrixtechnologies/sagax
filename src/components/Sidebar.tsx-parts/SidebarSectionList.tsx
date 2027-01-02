@@ -24,6 +24,7 @@ import { GENERAL_BOT_ORDER_KEY, GENERAL_SECTION_ID, SECTION_DRAG_TYPE, isAutomat
 import type { MenuState, SectionListDrag, SelectionFor, TeamMapEntry } from "./types";
 import { UiMovableBlock, uiMovableTag } from "@/components/ui-customize";
 import { useSidebarRoomDrag } from "../SidebarRoomDrag";
+import { ROW_MOTION_ATTR, SidebarRowMotion } from "./SidebarRowMotion";
 
 type BotRowProps = {
   bot: Bot;
@@ -51,6 +52,7 @@ export function SidebarSectionList({
   state,
   sectionIds,
   pinnedTiles,
+  unreadFilter,
   projects,
   work,
   rosterLead,
@@ -89,6 +91,7 @@ export function SidebarSectionList({
   state: SidebarState;
   sectionIds: string[];
   pinnedTiles: ReactNode;
+  unreadFilter?: ReactNode;
   projects: ReactNode;
   work?: ReactNode;
   /** The row drawn above the sections, when the roster waits folded under `work`. */
@@ -155,7 +158,7 @@ export function SidebarSectionList({
   });
 
   // the tight list (#7338): 2px between rows, 6px between teams, 24px headings
-  const isBlock = (id: string) => id === "projects" || id === "pinnedTiles" || id === "dots-work" || id === "dots-roster";
+  const isBlock = (id: string) => id === "unreadFilter" || id === "projects" || id === "pinnedTiles" || id === "dots-work" || id === "dots-roster";
   const teams = sectionIds.filter((id) => !isBlock(id));
   const tight = density === "tight";
   const stack = tight ? "flex flex-col gap-0.5" : "flex flex-col gap-1";
@@ -168,9 +171,9 @@ export function SidebarSectionList({
   const firstTeam = folded || customizeSections ? 0 : teams.length ? sectionIds.indexOf(teams[0]) : sectionIds.length;
   const [rosterOpen, setRosterOpen] = useState(false);
   const block = (id: string): ReactNode => (
-    <UiMovableBlock key={id} zoneId="sidebar" id={id} list={blocks} nestedControls={id === "dots-roster"}
-      label={id === "dots-work" ? t("ui.customize.item.dotsWork") : id === "dots-roster" ? t("sidebar.dots.roster") : id === "projects" ? t("projects.title") : t("ui.customize.item.pinnedTiles")}>
-      {id === "dots-work" ? <div data-sidebar-section-id={id}>{work}</div> : id === "dots-roster" ? rosterFold() : id === "projects" ? projects : pinnedTiles}
+    <UiMovableBlock key={id} zoneId="sidebar" id={id} list={blocks} nestedControls={id === "dots-roster" || id === "dots-work"}
+      label={id === "unreadFilter" ? t("ui.customize.item.unreadFilter") : id === "dots-work" ? t("ui.customize.item.dotsWork") : id === "dots-roster" ? t("sidebar.dots.roster") : id === "projects" ? t("projects.title") : t("ui.customize.item.pinnedTiles")}>
+      {id === "unreadFilter" ? unreadFilter : id === "dots-work" ? <div data-sidebar-section-id={id}>{work}</div> : id === "dots-roster" ? rosterFold() : id === "projects" ? projects : pinnedTiles}
     </UiMovableBlock>
   );
   const rosterFold = () => {
@@ -186,8 +189,16 @@ export function SidebarSectionList({
       </div>
     );
   };
-  const sections = () => (
-    <div className={stack}>
+  const sections = () => {
+    // Filled as the rows below are built, read once the list is drawn.
+    const order: string[] = [];
+    const row = (id: string) => {
+      order.push(id);
+      return { [ROW_MOTION_ATTR]: id };
+    };
+    const folds = [...teams, BUILT_IN_SECTION_ID].filter(sectionCollapsed);
+    return (
+    <SidebarRowMotion className={stack} order={order} scene={JSON.stringify([density, q, customizeSections, folds])}>
       <div className="sr-only" aria-live="polite">{roomAnnounce}</div>
       {matchingBots.length === 0 && visibleGroups.length === 0 && q && q.length < MIN_QUERY && (
         <div className="px-3 py-6 text-center text-[13px] text-sidebar-ink-secondary">{t("sidebar.noMatch", { query: q })}</div>
@@ -304,7 +315,7 @@ export function SidebarSectionList({
                 className={stack}
               >
                 {sectionChiefItems.map((bot) => (
-                  <div key={bot.id} data-sidebar-rail-divider {...itemDragProps("bot", bot.id)}>
+                  <div key={bot.id} data-sidebar-rail-divider {...row(bot.id)} {...itemDragProps("bot", bot.id)}>
                     {botDropLine?.sectionId === id && botDropLine.beforeId === bot.id && (
                       <div data-sidebar-bot-drop-line="" className="mx-2 h-0.5 rounded-full bg-accent" />
                     )}
@@ -330,7 +341,7 @@ export function SidebarSectionList({
                   // files into a section like a room's (its section is
                   // dropped when the conversation is filed), a person and a
                   // bot-to-bot chat do not.
-                  <div key={group.id} data-sidebar-rail-divider {...(group.dm || group.peopleDm ? {} : itemDragProps("group", group.id))}>
+                  <div key={group.id} data-sidebar-rail-divider {...row(group.id)} {...(group.dm || group.peopleDm ? {} : itemDragProps("group", group.id))}>
                     {renderGroup({
                       group,
                       density,
@@ -341,7 +352,7 @@ export function SidebarSectionList({
                   </div>,
                 ))}
                 {sectionBotItems.map((bot) => (
-                  <div key={bot.id} data-sidebar-rail-divider {...itemDragProps("bot", bot.id)}>
+                  <div key={bot.id} data-sidebar-rail-divider {...row(bot.id)} {...itemDragProps("bot", bot.id)}>
                     {botDropLine?.sectionId === id && botDropLine.beforeId === bot.id && (
                       <div data-sidebar-bot-drop-line="" className="mx-2 h-0.5 rounded-full bg-accent" />
                     )}
@@ -374,7 +385,7 @@ export function SidebarSectionList({
             zoneId="sidebar"
             id={id}
             label={sectionDisplayName}
-            list={sectionIds}
+            list={folded ? teams : sectionIds}
           >
             {sectionBlock}
           </UiMovableBlock>
@@ -399,7 +410,7 @@ export function SidebarSectionList({
             {!collapsed && (
               <div data-sidebar-nest role="group" aria-label={sectionLabel(BUILT_IN_SECTION_ID)} className={stack}>
                 {builtInBots.map((bot) => (
-                  <div key={bot.id} data-sidebar-rail-divider {...itemDragProps("bot", bot.id)}>
+                  <div key={bot.id} data-sidebar-rail-divider {...row(bot.id)} {...itemDragProps("bot", bot.id)}>
                     {renderBot({
                       bot,
                       density,
@@ -418,8 +429,9 @@ export function SidebarSectionList({
         );
       })()}
 
-    </div>
-  );
+    </SidebarRowMotion>
+    );
+  };
   if (folded) return <>{blocks.map(block)}</>;
   return <>
     {sectionIds.slice(0, firstTeam).map(block)}

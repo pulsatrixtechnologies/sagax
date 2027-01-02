@@ -131,6 +131,8 @@ async function runTestingInternalCapability(host: Host, req: IncomingMessage, re
       id: generation, address: { botId: minted.id, threadId, ...(owner?.group ? { groupId: owner.group.id } : {}) }, brief: latestUser?.text ?? "",
       level: owner?.group ? host.delegatedLevel.roomTurn(minted, threadId, undefined) : host.approvalModeForTurn(host.store.projectBotForTask(minted.id, threadId) ?? minted, false, threadId),
       ...(opener ? { opener } : {}), origin: host.requestWorkOrigin({ line: latestUser }), ...host.personForJoin(threadId),
+      // a room turn's root names the line that asked (turns/room-work-asker.ts)
+      ...(owner?.group ? { askedIn: latestUser?.id ?? "" } : {}),
     });
   }
   const { deliversSavedFiles, speakerPrincipalId, ...grants } = parsed.data;

@@ -251,7 +251,7 @@ try {
     // process started earlier may not list it yet: never replace it.
     if (support.fallbackModel && offered.length && !skipSubscriptionAuthForLocalInject(turn.model)
         && !staleProcess && (!wanted || !offered.includes(wanted))) {
-      const fallback = support.fallbackModel(session.sessionConfigResult, models.default);
+      const fallback = support.fallbackModel(session.sessionConfigResult, models.default, wanted, models);
       if (fallback && fallback !== wanted && offered.includes(fallback)) {
         const notice = wanted ? `${wanted}\n${fallback}` : null;
         if (notice && session.fallbackNotice !== notice) {
@@ -310,6 +310,8 @@ try {
         // upstream #8630: the answer to a config option carries the session's new options, what the prompt is checked against.
         const result = await request(method, params, timeoutMs ?? SESSION_CONFIG_TIMEOUT,
           support.modelVariants && method === "session/set_config_option" ? receiveModelVariants : undefined);
+        if (support.driverKind === "antigravityAgent" && method === "session/set_config_option" && Array.isArray(result?.configOptions))
+          session.sessionConfigResult = { ...session.sessionConfigResult, configOptions: result.configOptions };
         if (method === "session/set_model" && params && typeof params === "object" &&
             "modelId" in params && typeof params.modelId === "string") {
           session.sessionConfigResult = {

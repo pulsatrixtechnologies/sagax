@@ -114,6 +114,7 @@ const LEDGER: Record<string, string> = {
   "server/drivers/spawn-contract.ts": "nothing",
   "server/encryption/content-at-rest.ts": "deletion",
   "server/encryption/content-keys.ts": "deletion",
+  "server/encryption/pending-log.ts": "deletion", // the rows of an erased person that wait in memory go with their keys
   "server/engines/account-names.ts": "account-names",
   "server/engines/engine-install.ts": "nothing",
   "server/engines/engine-refusals.ts": "signed-out-holds",
@@ -130,12 +131,14 @@ const LEDGER: Record<string, string> = {
   "server/grok-bridge/store.ts": "grok-bridge",
   "server/heartbeat/heartbeat.ts": "bot",
   "server/host/mcp-servers-host.ts": "bot",
+  "server/host/workspace-routes.ts": "nothing", // local CLI sign-in marker, timestamp only
   "server/index-leaves/agentApiStageFiles.ts": "uploads bot",
   "server/index-leaves/ingestEngineHook.ts": "deletion",
   "server/index-leaves/noteSandboxClusterWait.ts": "nothing",
   "server/index-leaves/xPostCard.ts": "bot-leftovers",
   // the server's entry: its own stores are the modules of this list
   "server/index.ts": "deletion",
+  "server/insights/activation-notice.ts": "principal-folder",
   "server/insights/events-store.ts": "nothing",
   "server/lid-handoff.ts": "desktop-computers",
   "server/listening/listening-sessions.ts": "listening",

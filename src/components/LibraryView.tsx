@@ -2,11 +2,14 @@
 // head and the four tabs PublishedPagesPage wears there. Pages are that
 // screen's own cards; Recents, Conversations and Scheduled list what the app
 // already holds, each row opening it where it opens everywhere else.
-import { CalendarClock, ChevronDown, FileText, LayoutGrid, List, MessagesSquare, Plus, Search, type LucideIcon } from "lucide-react";
+import { CalendarClock, ChevronDown, FileText, FolderOpen, LayoutGrid, List, MessagesSquare, Plus, Search, type LucideIcon } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { localChoice } from "@/lib/local-choice";
+import { useProjectsOn } from "@/lib/project-view";
+import { projectList, type ProjectEntry } from "@/lib/projects";
+import { viewerActorId } from "@/lib/viewer";
 import { plainPreviewText } from "@/lib/plain-preview";
 import { scheduleLabelCompact } from "@/lib/schedule-label";
 import { orderedOf } from "@/lib/ui-layout/ordered-of";
@@ -94,10 +97,11 @@ export function LibraryHead({ query, onQuery, dragProps }: { query: string; onQu
  * (their order and what they hid follow Customize). */
 export function LibraryMakeNew() {
   const creation = useCreation("[data-library-make-kind=project]");
-  const hidden = useLibraryZone().hidden.includes("make");
+  const zone = useLibraryZone();
+  const hidden = zone.hidden.includes("make");
   if (!creation.choices.length || hidden) return null;
   return (
-    <UiMovable zoneId="library" id="make" label={t("library.makeNew")} list={["make"]} inertContent className="w-full rounded-2xl!"><section aria-label={t("library.makeNew")} data-library-make="" className="mb-8 w-full">
+    <UiMovable zoneId="library" id="make" label={t("library.makeNew")} list={orderedOf(zone, ["syncEntry", "make"])} inertContent className="w-full rounded-2xl!"><section aria-label={t("library.makeNew")} data-library-make="" className="mb-8 w-full">
       <h2 className="text-[13px] font-normal text-ink-secondary">{t("library.makeNew")}</h2>
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,119px)]">
         {creation.choices.map((choice) => (
@@ -129,7 +133,44 @@ function LibraryRow({ icon: Icon, title, detail, date, onOpen, ...rest }: { icon
 
 const Nothing = () => <p data-library-empty="" className="px-2.5 py-6 text-[14px] text-ink-secondary">{t("library.empty")}</p>;
 
-export function LibraryRecents({ query, pages, onOpenPage }: { query: string; pages: readonly PublishedPageSummary[]; onOpenPage: (page: PublishedPageSummary) => void }) {
+// Search current membership without fetching files for every keystroke.
+// Opening the project loads its Creations with the usual thread access checks.
+export function useLibraryProjects(query: string) {
+  const enabled = useProjectsOn();
+  const { bots, config } = useStoreFields("bots", "config");
+  const viewer = viewerActorId(config);
+  return useMemo(() => {
+    const entries = enabled && query.trim()
+      ? projectList(bots, viewer).filter(({ project }) => libraryMatch(query, project.name)) : [];
+    const folders = new Map<string, Set<string>>();
+    for (const { bot, project } of entries) {
+      const ids = folders.get(bot.id) ?? new Set<string>();
+      ids.add(project.id);
+      folders.set(bot.id, ids);
+    }
+    const threads = new Map<string, Set<string>>();
+    for (const bot of bots) {
+      const ids = folders.get(bot.id);
+      if (!ids) continue;
+      threads.set(bot.id, new Set((bot.tasks ?? []).filter(task => task.projectId && ids.has(task.projectId)
+        && task.archivedAt === undefined && !task.hidden).map(task => task.threadId)));
+    }
+    const includes = (page: PublishedPageSummary) => {
+      const source = page.artifact ?? page;
+      return page.sharedBy === undefined && !!source.threadId && threads.get(source.botId)?.has(source.threadId) === true;
+    };
+    return { entries, includes };
+  }, [bots, viewer, enabled, query]);
+}
+
+export function LibraryProjectRows({ entries }: { entries: ProjectEntry[] }) {
+  const dispatch = useStoreDispatch();
+  return entries.map(({ bot, project }) => <LibraryRow key={JSON.stringify([bot.id, project.id])}
+    data-library-project={project.id} icon={FolderOpen} title={project.name} detail={bot.name}
+    onOpen={() => dispatch({ type: "showProjects", botId: bot.id, projectId: project.id })} />);
+}
+
+export function LibraryRecents({ query, projects, pages, onOpenPage }: { query: string; projects: ReturnType<typeof useLibraryProjects>; pages: readonly PublishedPageSummary[]; onOpenPage: (page: PublishedPageSummary) => void }) {
   const { bots } = useStoreFields("bots");
   const dispatch = useStoreDispatch();
   const days = useRecentDays();
@@ -140,11 +181,11 @@ export function LibraryRecents({ query, pages, onOpenPage }: { query: string; pa
   const shown = rows.flatMap(({ at, page, entry }) => {
     const title = page ? page.title || t("pages.untitled") : plainPreviewText(threadTitleForDisplay(entry.task.title)).trim() || t("task.newShort");
     const owner = page ? page.sharedBy ?? bots.find((bot) => bot.id === page.botId)?.name : attentionOwnerName(entry);
-    if (!libraryMatch(query, title, owner)) return [];
+    if (!libraryMatch(query, title, owner) && !(page && projects.includes(page))) return [];
     return [<LibraryRow key={page?.id ?? entry!.task.threadId} icon={page ? FileText : MessagesSquare} title={title} detail={owner} date={at ? day(at) : undefined}
       onOpen={() => (page ? onOpenPage(page) : dispatch(conversationJump(entry, bots)))} />];
   });
-  return shown.length ? <div className="@container/library -mx-2.5 flex flex-col">{shown}</div> : <Nothing />;
+  return shown.length || projects.entries.length ? <div className="@container/library -mx-2.5 flex flex-col"><LibraryProjectRows entries={projects.entries} />{shown}</div> : <Nothing />;
 }
 
 /** The conversations themselves, each with the row and the actions it has in the column. */

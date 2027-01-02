@@ -1,3 +1,4 @@
+import { ADPCM_MIME, expandTurn } from "../../shared/voice-adpcm.ts";
 import { transcriptWords } from "../../shared/voice-note-words.ts";
 // Voice mode on solo and organization servers. See docs/code/voice.md for the
 // routes. The bot answers the person's ordinary turn while the chosen source
@@ -29,7 +30,10 @@ import {
   VOICE_MODE_MAX_TEXT,
   VOICE_MODE_MIN_SPEED,
   isVoiceModeLanguage,
+  cleanVoiceLocale,
+  heardLanguage,
   stripFillers,
+  stripUploadFillers,
   sttRequest,
   ttsLanguage,
   type VoiceKeyInfo,
@@ -1068,7 +1072,8 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
   if (!keys.length) {
     if (action === "voices" && isUnkeyedVoice(picked)) return json(res, 404, { voices: [], provider: picked, ...unreachable() });
     if (localCall && !speaker.disabled && refusedCause !== "payer_disabled") return json(res, 503, unreachable());
-    return json(res, 403, refusalBody(refusedCause ?? "no_credentials", keysUrl, target, speaker, admin, voiceExtra));
+    const refusal = refusalBody(refusedCause ?? "no_credentials", keysUrl, target, speaker, admin, voiceExtra);
+    return json(res, 403, action === "voices" ? { ...refusal, voices: [] } : refusal);
   }
   /** Report the provider refusal without exposing credentials. */
   const failed = (what: string, error: unknown) => {
@@ -1231,24 +1236,36 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
   // transcribe
   const language = url.searchParams.get("language") ?? "auto";
   if (!isVoiceModeLanguage(language)) return json(res, 400, { error: "unknown language" });
-  const audio = await readRaw(req, VOICE_MODE_MAX_AUDIO_BYTES);
-  if (!audio) return json(res, 413, { error: "the recording is too long" });
-  if (!audio.byteLength) return json(res, 400, { error: "audio required" });
-  const mime = audioMime(audio, String(req.headers["content-type"] ?? ""));
+  const raw = await readRaw(req, VOICE_MODE_MAX_AUDIO_BYTES);
+  const declared = String(req.headers["content-type"] ?? "");
+  const compressed = declared.split(";")[0]!.trim().toLowerCase() === ADPCM_MIME;
+  const audio = raw && compressed ? expandTurn(raw, VOICE_MODE_MAX_AUDIO_BYTES) : raw;
+  if (!raw || audio === "too-long") return json(res, 413, { error: "the recording is too long" });
+  if (!audio?.byteLength) return json(res, 400, { error: "audio required" });
+  const mime = audioMime(audio, declared);
   if (!mime) return json(res, 415, { error: "send WAV, Ogg or WebM audio" });
   const hearing = sttKeys.filter((candidate) => Boolean(adapterOf(candidate)?.transcribe));
   if (!hearing.length) return json(res, 403, refusalBody("no_credentials", keysUrl, target, speaker, admin));
   try {
-    const stt = sttRequest(language, url.searchParams.get("locale") ?? undefined);
+    const locale = url.searchParams.get("locale") ?? undefined;
+    const stt = sttRequest(language, locale);
     const terms = keyterms();
     const askedAt = now();
-    const { value: heard, used, skipped } = await tryKeys<{ text: string; words?: unknown }>(action, hearing, (candidate) => onThisKey(candidate, () => adapterOf(candidate)!.transcribe!(new Uint8Array(audio), mime, candidate.key, stt.language, terms, { format: stt.format })));
+    const { value: heard, used, skipped } = await tryKeys<{ text: string; words?: unknown; language?: string }>(action, hearing, (candidate) => onThisKey(candidate, () => adapterOf(candidate)!.transcribe!(new Uint8Array(audio), mime, candidate.key, stt.language, terms, { format: stt.format })));
     const provider = candidateProvider(used);
     deps.notice?.(target.threadId, uploadedTranscriptNotice({ bytes: audio.byteLength, mime, ms: now() - askedAt, provider: voiceProviderLabel(provider) }));
     usageFor(used)(usageModel(provider, "stt"), audio.byteLength);
     for (const [name, value] of Object.entries(keyHeaders(used, skipped))) res.setHeader(name, value);
-    // the provider keeps fillers (filler_words); whoever reads this text does not need them
-    return json(res, 200, { text: stripFillers(heard.text), ...transcriptWords(heard.words), key: voiceKeyRef(used), ...(skipped.length ? { skipped } : {}) });
+    // Match live dictation: the system locale guides recognition only.
+    const dictation = url.searchParams.get("dictation") === "1";
+    // Canonicalize only the language subtag. Providers can send ISO 639-2
+    // codes with a region, and "und" supplies no evidence either way.
+    const code = cleanVoiceLocale(heard.language)?.split("-")[0];
+    const announced = code?.length === 3 ? new Intl.Locale(code).language : heard.language;
+    const spoken = heardLanguage({ picked: language, locale: dictation ? undefined : locale, announced: announced === "und" ? undefined : announced });
+    const requested = url.searchParams.get("removeFillers");
+    const remove = requested === "0" || requested === "1" ? requested === "1" : cleanVoiceModeSettings(preference).removeFillers !== false;
+    return json(res, 200, { text: remove ? stripUploadFillers(heard.text, spoken) : heard.text, ...transcriptWords(heard.words), key: voiceKeyRef(used), ...(skipped.length ? { skipped } : {}) });
   } catch (error) {
     return json(res, 502, failed(action, error));
   }

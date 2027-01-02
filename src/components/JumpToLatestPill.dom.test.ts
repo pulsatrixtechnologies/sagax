@@ -61,8 +61,26 @@ describe("JumpToLatestPill", () => {
     return { pill, onClick };
   };
 
-  describe("in the grok layout (#9901)", () => {
-    beforeEach(() => interfaceLayoutChoice.set("grok"));
+  it("rises in, then sinks out inert before it goes (#11695)", async () => {
+    vi.useFakeTimers();
+    try {
+      const { pill, onClick } = await mount(null);
+      expect(pill.className).toContain("animate-jump-pill-in");
+      const scrollRef = { current: scroller };
+      await act(async () => root.render(createElement(JumpToLatestPill, { onClick, bottom: 70, scrollRef, shown: false })));
+      expect(pill.isConnected).toBe(true);
+      expect(pill.className).toContain("animate-jump-pill-out");
+      expect(pill.hasAttribute("inert")).toBe(true);
+      expect(pill.getAttribute("aria-hidden")).toBe("true");
+      await act(async () => { vi.advanceTimersByTime(200); });
+      expect(document.querySelector("[data-jump-pill]")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  describe.each(["grok", "claude"] as const)("in the %s layout", (layout) => {
+    beforeEach(() => interfaceLayoutChoice.set(layout));
     afterEach(() => {
       interfaceLayoutChoice.set("sagax");
       localStorage.clear();

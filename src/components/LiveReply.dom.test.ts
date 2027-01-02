@@ -66,6 +66,63 @@ afterEach(() => {
 });
 
 describe("LiveReply", () => {
+  it.each(["sagax", "grok", "claude", "dots"] as const)("reserves a known rich block before pacing reaches it in %s", (layout) => {
+    act(() => interfaceLayoutChoice.set(layout));
+    try {
+      for (const kind of ["chart", "mermaid"]) {
+        resetLivePace();
+        streaming = { [THREAD]: "The next steps. ".repeat(20) + "\n\n```" + kind + "\n" };
+        draw();
+        const reply = bubble()!.querySelector("[data-chat-bubble]")!;
+        expect(reply.textContent).not.toContain("The next steps. ".repeat(20));
+        expect(reply.className).toContain("w-full");
+      }
+    } finally {
+      act(() => interfaceLayoutChoice.set("sagax"));
+      resetLivePace();
+    }
+  });
+
+  it("opens a late chart from the last painted prose box without resizing the plot", () => {
+    const animate = vi.fn(() => ({ cancel: vi.fn() }));
+    let observe: ResizeObserverCallback | undefined;
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: ResizeObserverCallback) { observe = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    try {
+      resetLivePace();
+      streaming = { [THREAD]: "Here." };
+      draw();
+      const reply = bubble()!.querySelector<HTMLElement>("[data-chat-bubble]")!;
+      Object.defineProperties(reply, { animate: { value: animate }, offsetWidth: { value: 360 }, offsetHeight: { value: 240 } });
+      observe?.([{ borderBoxSize: [{ inlineSize: 120, blockSize: 40 }] } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+      streaming = { [THREAD]: "Here.\n\n```chart\n" };
+      draw();
+      expect(animate).toHaveBeenCalledWith([
+        expect.objectContaining({ maxHeight: "40px", clipPath: "inset(0 240px 0 0 round 18px)" }),
+        expect.objectContaining({ maxHeight: "240px" }),
+      ], expect.objectContaining({ duration: 320 }));
+    } finally {
+      vi.unstubAllGlobals();
+      resetLivePace();
+    }
+  });
+
+  it("gives every block the width a table sets, as the settled reply does (#10845)", () => {
+    resetLivePace();
+    streaming = { [THREAD]: "```chart\nTeam,Closed\nNorth,3\n```\n\nHere.\n" };
+    draw();
+    const around = () => [...bubble()!.querySelectorAll(".chat-md")].map((block) => block.parentElement!.parentElement!.closest(".chat-wide") !== null);
+    expect(around().length).toBeGreaterThan(0);
+    expect(around()).not.toContain(true);
+    streaming = { [THREAD]: `${streaming[THREAD]}\n| A | B |\n| --- | --- |\n| 1 | 2 |\n` };
+    draw();
+    expect(around()).not.toContain(false);
+    resetLivePace();
+  });
+
   it("reserves the speak control's width so the reply does not narrow when it lands (#10178)", () => {
     resetLivePace();
     act(() => interfaceLayoutChoice.set("sagax"));

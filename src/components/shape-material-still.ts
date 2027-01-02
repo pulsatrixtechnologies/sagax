@@ -8,7 +8,7 @@
 // Mount options follow mountPose (#5539, #5540): thinking keeps the body.
 import type { AvatarDefinition } from "open-bot-avatar";
 import { mountAvatar, type CanvasMaterial } from "open-bot-avatar/dom";
-import { AT_WORK, mountPose, type EnginePose } from "./shape-avatar";
+import { AT_WORK, engineState, mountPose, type EnginePose } from "./shape-avatar";
 
 /** A material still, placed in the body's 0..100 box (the canvas overhangs it by the material's reach). */
 export interface MaterialStill {
@@ -49,7 +49,7 @@ async function paint({ definition, material, color, ink, depth, pose, px }: Mate
     color,
     eyeColor: ink,
     ...(depth === undefined ? {} : { depth }),
-    state: mounted.state,
+    state: engineState(mounted.state),
     mood: mounted.mood,
     ...(lean ? { view: lean, lookAt: { x: AT_WORK.gazeX, y: AT_WORK.gazeY } } : {}),
     still: true,

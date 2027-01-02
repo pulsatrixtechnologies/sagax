@@ -365,10 +365,15 @@ it("keeps the team computer for a report turn, and answers without it once it is
     // meanwhile; the Chief's report turn runs without the computer.
     // A settled chat can still be releasing its team computer. The config
     // route checks that ownership both before and after validating the key.
-    const computerIdle = () => expect.poll(async () =>
-      (await api("GET", "/api/computers/boxes")).instances, { timeout: 20_000 }).toMatchObject([
-      { boxId: boxes[0]!.id, orphaned: false, inUse: false },
-    ]);
+    // The change is refused (409) while any bot works, not only while the team
+    // computer is held (managedBoatOwners), so wait for both.
+    const computerIdle = async () => {
+      await expect.poll(async () =>
+        (await api("GET", "/api/computers/boxes")).instances, { timeout: 20_000 }).toMatchObject([
+        { boxId: boxes[0]!.id, orphaned: false, inUse: false },
+      ]);
+      await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).bots.filter((each: any) => each.busy).map((each: any) => each.name), { timeout: 20_000 }).toEqual([]);
+    };
     await computerIdle();
     const changing = api("PUT", "/api/config", { box: { token: rotatedToken } });
     try {

@@ -8,7 +8,7 @@
 import { useLayoutEffect, type RefObject } from "react";
 
 import { composerFloor, composerDock } from "@/lib/composer-floor";
-import { placeBeside, placePopover } from "@/lib/popover-placement";
+import { pageZoom, placeBeside, placePopover } from "@/lib/popover-placement";
 import { scrollParent } from "@/lib/scroll-parent";
 
 export function useAnchoredPopover(
@@ -33,21 +33,23 @@ export function useAnchoredPopover(
       // offset sizes, not the box: the opening pop scales the popover; the
       // full height, even while a max height makes it scroll inside
       const height = popup.scrollHeight + (popup.offsetHeight - popup.clientHeight);
+      const zoom = pageZoom(popup);
+      const size = { width: popup.offsetWidth * zoom, height: height * zoom };
       const rtl = getComputedStyle(anchor).direction === "rtl";
       const edge = (align === "end") !== rtl ? "right" : "left";
       const viewport = window.visualViewport?.height ?? window.innerHeight;
       const floor = transcript && composerFloor(anchor);
       const view = { width: window.innerWidth, height: Math.min(viewport, floor ?? viewport) };
-      const side = beside ? placeBeside(box, { width: popup.offsetWidth, height }, view, { rtl }) : null;
+      const side = beside ? placeBeside(box, size, view, { rtl }) : null;
       if (side) {
-        Object.assign(popup.style, { left: `${side.left}px`, top: `${side.top}px`, maxHeight: "" });
+        Object.assign(popup.style, { left: `${side.left / zoom}px`, top: `${side.top / zoom}px`, maxHeight: "" });
         popup.dataset.side = "beside";
         return;
       }
-      const spot = placePopover(box, { width: popup.offsetWidth, height }, view, { prefer, edge, gap });
-      popup.style.left = `${spot.left}px`;
-      popup.style.top = `${spot.top}px`;
-      const maxHeight = spot.maxHeight === undefined ? "" : `${spot.maxHeight}px`;
+      const spot = placePopover(box, size, view, { prefer, edge, gap });
+      popup.style.left = `${spot.left / zoom}px`;
+      popup.style.top = `${spot.top / zoom}px`;
+      const maxHeight = spot.maxHeight === undefined ? "" : `${spot.maxHeight / zoom}px`;
       if (popup.style.maxHeight !== maxHeight) popup.style.maxHeight = maxHeight;
       popup.dataset.side = spot.side;
     };

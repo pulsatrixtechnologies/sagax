@@ -2,12 +2,13 @@
 // environments starts (server/sandbox/sandbox-k8s-wake.ts). The server writes these
 // exact names; the client shows them in the person's language
 // (src/lib/activity-runs.ts statusActivity).
+export const CAPACITY_WAIT_NOTICE = "notice: All turn slots are in use. Waiting for a bot to finish.";
 export const SANDBOX_WAKE_NOTICE = "notice: The server environment is starting. This can take a few minutes.";
 export const SANDBOX_WAKE_TIMEOUT_NOTICE = "notice: The server environment did not start in time. Send the message again in a few minutes.";
 
 /** #3296: what a waiting turn waits for: the cluster of the environments
  * (it was asleep), or the person's environment on it (its Pod starting). */
-export type SandboxWakeWaitingFor = "cluster" | "environment";
+export type SandboxWakeWaitingFor = "cluster" | "environment" | "capacity";
 
 /** #3296: the live state of the SANDBOX_WAKE_NOTICE row (Message.tool.sandboxWake).
  * The server writes it when the wait starts, refreshes `checkedAt` while it

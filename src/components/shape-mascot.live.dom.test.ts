@@ -131,6 +131,29 @@ describe("live SVG depth", () => {
   });
 });
 
+// [M-20261230-097] the engine flattens a waiting bot's eyes to slits, and a bot waits for as long as its card is open:
+// it slept on through its conversation being opened and a message being written to it (#11390)
+describe("a waiting mascot's eyes, live (#11390)", () => {
+  /** How many of these moments show both eyes open (a blink is short), each a pill and never a slit. */
+  const openMoments = (from: number, to: number) => {
+    let open = 0;
+    for (let time = from; time < to; time += 0.1) {
+      tick(time);
+      const pills = eyes().map((eye) => eye.querySelector("rect"));
+      expect(pills.every(Boolean), `slit at ${time.toFixed(1)}s`).toBe(true);
+      if (pills.every((pill) => Number(pill!.getAttribute("height")) > Number(pill!.getAttribute("width")))) open += 1;
+    }
+    return open;
+  };
+
+  it("stay open while it waits, and while it goes back to rest", async () => {
+    await draw({ agentState: "waiting" });
+    expect(openMoments(0.1, 10)).toBeGreaterThan(80);
+    await act(async () => root.render(createElement(ShapeMascot, { shape: "circle", size: 96, color: "blue", detail: "full", trackPointer: false, agentState: "idle" })));
+    expect(openMoments(10, 12)).toBeGreaterThan(14);
+  });
+});
+
 describe("live node reuse", () => {
   it("keeps the idle slices and eyes through gaze and a full blink", async () => {
     await draw({});

@@ -125,6 +125,23 @@ describe("the mode menu", () => {
     expect(tooltip()?.textContent).toBe("Team of Experts · Grok 4.7");
   });
 
+  it("with no room on either side, every row's tooltip stays above its own row, not only the first one", () => {
+    const top = (node: HTMLElement) => 200 + rows().indexOf(node) * 40;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.dataset.modeTooltip) return new DOMRect(this.style.left === "8px" ? 8 : -50, 0, 260, 30);
+      return this.dataset.modeRow ? new DOMRect(60, top(this), 300, 40) : new DOMRect(60, 200, 300, 280);
+    });
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(30);
+    try {
+      render(base());
+      for (const mode of ["fast", "expert", "heavy"]) {
+        hover(row(mode));
+        expect(tooltip()?.style.left).toBe("8px");
+        expect(Number.parseFloat(tooltip()!.style.top) + 30).toBeLessThanOrEqual(top(row(mode)));
+      }
+    } finally { rect.mockRestore(); height.mockRestore(); }
+  });
+
   it("a keyboard focus opens the same tooltip, and leaving the row closes it; the menu's own opening stays quiet", () => {
     render(base());
     // the focus the menu gave the row in use when it opened (a click opened it)
@@ -253,4 +270,18 @@ describe("the mode menu", () => {
     fire(row("reasoning"), "click");
     expect(onEffort).toHaveBeenCalledTimes(1);
   });
+});
+
+it("shows Auto when Home moves focus from Custom after a pointer opening", () => {
+  render(base({ current: null }));
+  expect(document.activeElement).toBe(row("all"));
+  fire(row("all"), "keydown", { key: "Home" });
+  act(() => row("auto").focus());
+  expect(tooltip()?.dataset.modeTooltip).toBe("auto");
+});
+
+it("places a tooltip without transitioning through its row", () => {
+  render(base());
+  hover(row("fast"));
+  expect(tooltip()?.style.transitionProperty).toBe("none");
 });

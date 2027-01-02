@@ -186,9 +186,14 @@ export class PageStore {
     return rows;
   }
 
-  /** Stage the entire import before replacing anything, retaining reader rows
-   * and the original attribution of unchanged documents. */
   replaceSharedRows(pageId: string, rows: unknown, by: string, room: number): void {
+    this.save(pageId, this.stageSharedRows(pageId, rows, by, room));
+  }
+
+  /** Stage the entire import before replacing anything, retaining reader rows
+   * and the original attribution of unchanged documents. Throws when these
+   * rows cannot be imported. */
+  stageSharedRows(pageId: string, rows: unknown, by: string, room: number): Collections {
     const object = (value: unknown): value is Record<string, unknown> =>
       !!value && typeof value === "object" && !Array.isArray(value);
     const invalid = new Error("Invalid page records");
@@ -209,7 +214,7 @@ export class PageStore {
     }
     const bytes = Buffer.byteLength(JSON.stringify(data));
     if (bytes > PAGE_CAP_LIMITS.storePageBytes || bytes - this.bytes(pageId) > room) throw invalid;
-    this.save(pageId, data);
+    return data;
   }
 
   /** Remove one document this reader sees; false when there is none. */

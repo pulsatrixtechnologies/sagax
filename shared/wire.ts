@@ -93,13 +93,13 @@ import type { SendReceipt } from "./send-receipt.ts";
 import type { WireBotDesk } from "./wire-desk.ts";
 export type { LiveClient, LiveCallStatus, LiveEndReason, LiveCallState, LiveCallRecord, LiveSettings } from "./wire-live.ts";
 import type { WireAttachment } from "./wire-attachments.ts";
-import type { OutboundCard } from "./wire-outbound.ts";
+import type { OutboundCard, OutboundRoomWork } from "./wire-outbound.ts";
 export type { PurchaseLine, PurchaseFlight, OutboundCallResult, OutboundTranscriptLine, OutboundCard } from "./wire-outbound.ts";
 import type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
 export type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
 import "./wire-confined.ts";
-/** A role fact as a banner row (visible roles, 2026-11-05); #4451: "organization": an organization approval in an admin's chat. */
-export type RelayVia = "mcp" | "routine" | "proactive" | "teammate" | "organization";
+/** A role fact as a banner row (visible roles, 2026-11-05); #4451: "organization": an organization approval in an admin's chat; "webhook": what a "post" webhook wrote. */
+export type RelayVia = "mcp" | "routine" | "proactive" | "teammate" | "organization" | "webhook";
 /** #2915: why a background turn left nothing to copy. */
 export type RelayTrace = "failed" | "stopped" | "silent";
 /** #2915: the request a mirrored background reply answers. */
@@ -590,10 +590,10 @@ export interface WireBot extends WireBotDesk, BotWorkRules {
    * (server/org/org-full-access.ts). Later grants by that person skip it. */
   fullAccessConsent?: { principalId: string; at: number };
   approvalMode?: ApprovalMode;
-  /** 2026-10-28 (one source of truth): the bot's own approval level as its
-   * owner chose it in Permissions, never a conversation's. `approvalMode`
-   * above may carry the open conversation's level. Server-derived. */
+  /** The owner's bot setting. The server may project a conversation's
+   * level into approvalMode above. */
   approvalSetting?: ApprovalMode;
+  antigravityAuto?: "offered" | "selected";
   /** The level the open conversation (`threadId`) really runs at, as the
    * server judges its turns, with why, only when it is not
    * `approvalSetting`. Absent: the conversation runs the bot's setting. */
@@ -988,12 +988,12 @@ export function commPreview(message: string): string {
 }
 
 export interface WireMessage extends WaitLineField, CallerRowFields {
+  /** Identifies a server greeting even after the operator changes the file. */
+  operatorWelcome?: boolean;
   roomRequest?: { id: string; phase: "request" | "result" };
-  /** A bot's own progress line that summarises what its teammates answered
-   * (server/runtime-coordinator.ts peerReport), shown to the person in chat.
-   * It echoes the room results the requester is already handed, so it is never
-   * fed back to the engine as conversation context: a second copy of a result
-   * the durable return path offers once (#4842, #4861, #4862). */
+  /** Chat summary of teammate replies (server/runtime-coordinator.ts peerReport).
+   * Never feed it to the engine again. The durable return path delivers each
+   * room result to the requester once (#4842, #4861, #4862). */
   teamReport?: boolean;
   id: string;
   role: import("./outside-line.ts").MessageRole;
@@ -1196,8 +1196,8 @@ export interface WireMessage extends WaitLineField, CallerRowFields {
      * had the connector it needed; drawn in the reader's language. The
      * switch is retired (#3356): only lines already stored carry it. */
     connectorSwitch?: { engine: string; connector: string };
-    /** #1372: a 1:1 goal's status (server/solo-goal.ts); drawn in the
-     * reader's language. */
+    roomReplyLimit?: number;
+    /** #1372: a 1:1 goal's status (server/solo-goal.ts), in the reader's language. */
     soloGoal?: SoloGoalLine;
     /** #3400: a learning decided in the bot's Knowledge tab, or the daily
      * reminder of the learnings that wait (shared/learned-skill-line.ts);
@@ -1218,7 +1218,7 @@ export interface WireMessage extends WaitLineField, CallerRowFields {
     team?: import("./heavy-team.ts").HeavyTeamLine;
   } & WaitNoticeField);
   /** A bot line a "post" webhook wrote: whoever called the webhook chose
-   * its words. On a Cloud home a conversation holding one is someone else's
+   * its words, and `relayAsk.by` names it (absent on an older row). On a Cloud home a conversation holding one is someone else's
    * for lending and memory (server/cloud-lending.ts reportsFromOthers). */
   webhookPost?: boolean;
   /** user messages sent INTO a running turn (capabilities.queueing). */
@@ -1391,7 +1391,7 @@ export interface WireMessage extends WaitLineField, CallerRowFields {
    * approval card (parité the reference design V4, 59, 83): a phone call
    * (business/server/outbound/outbound-calls.ts) or a purchase (server/vault/credential-vault.ts).
    * `text` is the fallback line. */
-  outbound?: OutboundCard;
+  outbound?: OutboundCard; roomWork?: OutboundRoomWork;
   /** A published Data result, linked to its bot's main viewer. */
   dataResult?: { botId: string; cardId: string; title: string; kind: "table" | "chart" | "text"; sql?: string };
   /** user messages: the Data result, or the page (`page`, 2026-10-28: the
@@ -1946,7 +1946,7 @@ export interface ThreadReadsResponse {
   self: string | null;
 }
 export type ServerFrame =
-  | { kind: "sections"; sections: string[] }
+  | { kind: "sections"; sections: string[]; departmentPlans?: import("./team-setup.ts").AppliedDepartmentPlan[] }
   | { kind: "bot.queued"; queues: BotQueuedMessages }
   | { kind: "message"; threadId: string; message: WireMessage }
   | { kind: "message.patch"; threadId: string; message: WireMessage }
@@ -1960,7 +1960,7 @@ export type ServerFrame =
   | { kind: "thread.read"; threadId: string; participantId?: string; read?: ThreadReadPosition; reset?: true }
   | { kind: "bot"; bot: WireBot }
   | { kind: "group"; group: WireGroup }
-  | { kind: "notify"; notification: Notification }
+  | { kind: "notify"; insightsNotice?: true; notification: Notification }
   /** An approval was answered or expired: take its notification down. */
   | { kind: "notify-withdraw"; threadId: string; requestId: string }
   | { kind: "group.deleted"; groupId: string }

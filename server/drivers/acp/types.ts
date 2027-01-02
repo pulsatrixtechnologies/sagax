@@ -55,7 +55,7 @@ export interface AcpTurn {
   mcpAbort: AbortController;
   /** the model-resolved turn (see resolveTurnModel) */
   turn: SendTurnInput;
-  stagedSkills?: { root: string; files: ReadonlyMap<string, import("node:fs").Stats> };
+  stagedSkills?: { root: string; files: ReadonlyMap<string, import("node:fs").BigIntStats> };
   turnConfig: AcpConfig;
   controlsHost: boolean;
   /** Sagax approval gate on (grok-approval-gate.ts): the MCP servers this
@@ -305,7 +305,7 @@ export interface AcpSupport {
    * Receives the session's config snapshot and the instance catalog default;
    * returns an offered model, or null to keep today's strict behaviour. A
    * replaced, non-empty request is reported to the person as a notice. */
-  fallbackModel?(sessionConfig: unknown, catalogDefault: string): string | null;
+  fallbackModel?(sessionConfig: unknown, catalogDefault: string, wanted?: string, catalog?: ModelCatalog): string | null;
   /** Match the requested model to the session's wire format before checking availability. */
   normalizeSessionSelection?(turn: SendTurnInput, offered: readonly string[]): SendTurnInput;
   /** The environment variable this runtime reads its new-session default

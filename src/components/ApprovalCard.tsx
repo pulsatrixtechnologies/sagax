@@ -25,6 +25,9 @@ import { cronIsDescribed, cronScheduleLabel } from "../../shared/cron-label";
 import { PROFILE_REQUEST_FIELDS, type ProfileRequestField } from "../../shared/profile-request";
 import type { RoutineRequestSchedule } from "../../shared/routine-request";
 import { CardRecordRefs, CardRecordText } from "./CardRecordText";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { usePiecePosition } from "./ui-customize/UiCustomizeMode";
+import { ConversationApproval } from "./ConversationApproval";
 import { InlineApproval } from "./InlineApproval";
 import { approvalProposalTitle, localizedMasked, maskedCard, rulesChangeAction, toolApprovalView, toolLabel } from "./approval-card-display";
 import { redactSecretsInText } from "../../shared/redact";
@@ -93,13 +96,15 @@ function reachChannelName(channel: string | undefined): string {
 }
 
 export function approvalCardOutcome(card: OptionCardData): string | undefined {
-  if (card.expired === true) return t("approval.status.expired");
+  const departments = card.teamSetupRequest?.departments;
+  if (card.expired === true) return t(departments && card.teamSetupRequest?.result ? "approval.status.departmentsNotApplied" : "approval.status.expired");
   // #3471: skipped is not a refusal: nothing ran, and it says so
   if (card.skipped === true) return t("approval.status.skipped");
   if (!card.answered) return undefined;
   if (card.undone === true) return t("approval.status.undone");
   const isProposal = Boolean(card.routineRequest || card.skillRequest || card.profileRequest || card.modelRequest || card.ruleRequest || card.rulesChangeRequest || card.teamSetupRequest);
   if (card.answered !== "allow") return card.teamSetupRequest?.suggestion ? t("approval.status.notNow") : isProposal ? t("approval.status.cancelled") : t("approval.status.denied");
+  if (departments) return t(departments.undoDepartments ? "approval.status.departmentsRestored" : "approval.status.departmentsApplied");
   if (card.teamSetupRequest) return card.teamSetupRequest.deletion ? t("approval.status.botDeleted") : card.teamSetupRequest.pluginImport ? t("approval.status.teamImported") : t("approval.status.teamSetupApplied");
   const routineAction = card.routineRequest?.operation.action;
   if (routineAction === "rotate_webhook_key") return t("approval.status.routineUpdated");
@@ -379,6 +384,9 @@ export function ApprovalCard({
   threadId: string;
   inline?: { bot?: Pick<Bot, "id" | "name" | "allowedRecipients">; groupId?: string; conversationBotId?: string };
 }) {
+  const layout = useInterfaceLayout();
+  const position = usePiecePosition("approvalLine");
+  const compact = layout.floatingApproval === "line" && position !== "hidden";
   const card = message.card;
   if (!card) return null;
   // A change that applied without a person reads as one line with Undo.
@@ -396,9 +404,21 @@ export function ApprovalCard({
     const requester = bot?.id ? { id: bot.id, name: bot.name, allowedRecipients: bot.allowedRecipients } : message.from
       ? { id: message.from.botId, name: message.from.name } : undefined;
     return <InlineApproval key={message.id} pending={pending} threadId={threadId} askerName={bot?.name}
+      conversationLine={compact ? { card, name: bot?.name, end: position === "end", status: t("approval.skillBatch.waiting") } : undefined}
       {...inline} bot={inline?.bot ?? requester} />;
   }
 
+  const outcome = approvalCardOutcome(card);
+  if (compact && outcome && card.answeredBy?.via !== "auto-review") {
+    return <ConversationApproval key={message.id} card={card} name={bot?.name} end={position === "end"} status={withRule(approvalPill(card)?.label ?? outcome, card)}>
+      <ApprovalReceipt message={message} bot={bot} expanded />
+    </ConversationApproval>;
+  }
+  return <ApprovalReceipt message={message} bot={bot} />;
+}
+
+function ApprovalReceipt({ message, bot, expanded = false }: { message: Message; bot?: Pick<Bot, "name">; expanded?: boolean }) {
+  const card = message.card!;
   const settled = card.answered;
   const expired = card.expired === true;
   // decided by voice on a Live call rather than tapped
@@ -443,7 +463,7 @@ export function ApprovalCard({
     // breaks between words where it can (break-all split mid-word at 390 px)
     const shownCommand = granted && step.title ? localizedMasked(step.title) : undefined;
     return (
-      <StepRow testId="approval-receipt-quiet" data={{ "data-approval-receipt": "quiet" }}
+      <StepRow defaultOpen={expanded} testId="approval-receipt-quiet" data={{ "data-approval-receipt": "quiet" }}
         label={withRule(granted ? action.charAt(0).toLocaleUpperCase() + action.slice(1) : step.label, card)}
         target={granted && step.title ? undefined : step.target}
         below={shownCommand ? <div data-approval-command="" title={shownCommand} className="line-clamp-4 w-full min-w-0 break-words font-mono text-[12px] leading-[18px] text-ink-tertiary">{shownCommand}</div> : undefined}>
@@ -474,7 +494,7 @@ export function ApprovalCard({
     const outbound = outboundSummary(shown);
     const action = outbound ? outbound.headline.replace(/\s*[?？]$/, "") : receiptAction();
     return (
-      <StepRow
+      <StepRow defaultOpen={expanded}
         testId="approval-receipt"
         data={{ "data-approval-receipt": pill?.tone }}
         icon={<span data-status-pill={pill?.tone} className="flex">
@@ -534,8 +554,9 @@ export function ApprovalCard({
   // summary, the complete text and a skill's SKILL.md open under it.
   if (!open) {
     const done = settled === "allow" && !expired;
+    const refusedPlan = expired && Boolean(card.teamSetupRequest?.departments);
     return (
-      <StepRow
+      <StepRow defaultOpen={expanded}
         testId="proposal-receipt"
         data={{ "data-proposal-receipt": done ? "success" : "neutral" }}
         icon={done ? <Check size={13} aria-hidden="true" className="text-success" /> : <X size={13} aria-hidden="true" className="text-ink-tertiary" />}
@@ -543,12 +564,14 @@ export function ApprovalCard({
         keepLabel
         target={proposalTarget(card)}
         extra={byVoice}
+        // #11180: why the departments did not change, without opening the line
+        below={refusedPlan && heldNote ? <div data-refused-plan="" className="w-full min-w-0 pl-[19px] text-[12.5px] text-ink-secondary">{heldNote}</div> : undefined}
       >
         {() => (
           <div className="flex flex-col text-[12.5px] text-ink-secondary">
             {!batchMany && <div className="text-ink">{proposalTitle}</div>}
             {body}
-            {insets}
+            {!refusedPlan && insets}
           </div>
         )}
       </StepRow>

@@ -73,6 +73,16 @@ describe("the window", () => {
     expect(row.querySelector("mark")!.parentElement!.textContent).toBe("\u2026were read before the shelf was moved".replace("were ", ""));
   });
 
+  it("draws no mark for a match the words hide, and cuts around its place (#11262)", async () => {
+    const snippet = "The weekly sheets of the north warehouse are in the docs today";
+    const hit = { snippet, matchStart: snippet.indexOf("docs"), matchLength: 0, name: "Nova" };
+    const messages = [{ group: "messages", label: "Messages", items: [item("m1", "", { kind: "message", hit }, "messages")] }] as PaletteSection[];
+    await act(async () => root.render(createElement(TypedSearch, { dialogRef: { current: null }, query: "e.test", onQuery: () => {}, base: messages, searching: false, state: { bots: [], routines: [] } as never, projects: true, viewerId: "local-owner", onActivate: activate, onClose: close })));
+    const row = host.querySelector("[data-palette-row='m1']")!;
+    expect(row.querySelector("mark")).toBeNull();
+    expect(row.textContent).toContain("\u2026are in the docs today");
+  });
+
   it("keeps the chosen type in sight in the strip (#10941)", async () => {
     const seen = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function (this: HTMLElement) { if (this.dataset.searchType) inSight.push(this.dataset.searchType); });
     const inSight: string[] = [];

@@ -2,7 +2,9 @@
 // the same number goes through with no new card, and any other request still asks (D-20261222-102).
 import { expect, it } from "vitest";
 
-import { KEEPS_SECRETS_LINE } from "../routines/routine-card-text.ts";
+import { createSmsReplyAfter } from "../index-leaves/smsReplyAfter.ts";
+import { routineWithoutSecretsLine } from "../routines/routine-origin.ts";
+import { KEEPS_SECRETS_LINE, KEEPS_SECRETS_LINE_FR } from "../routines/routine-card-text.ts";
 import { lineWriters } from "../testing/line-writers.ts";
 
 const NIGHTLY = { type: "cron", expression: "15 3 * * *", timeZone: "America/Toronto" };
@@ -44,6 +46,22 @@ unix.each(["organization", "personal"] as const)("on a server of kind %s, always
     expect.soft(again.cards, "the same request: no new card").toEqual([]);
     expect.soft(again.asked, "answered by the kept choice").toMatchObject({ appliedBy: "rule" });
     expect.soft(await named(night.name), "and it is made").toHaveLength(1);
+    const messages = await rows(again.from.threadId);
+    const accepted = messages.find(row => row.card?.requestId === again.asked.requestId)?.card;
+    const notices = [routineWithoutSecretsLine("en"), routineWithoutSecretsLine("fr")];
+    const replies = messages.filter(row => row.role === "bot" && row.kind === "text" && notices.includes(row.text));
+    expect(replies).toHaveLength(kind === "organization" ? 1 : 0);
+    expect(accepted.answered).toBe("allow");
+    if (kind === "organization") {
+      const replyAfter = createSmsReplyAfter(() => ({ store: { messagesFor: () => messages } }));
+      expect(replyAfter(again.from.threadId, "").split(replies[0].text)).toHaveLength(2);
+      expect(accepted.subtitle).not.toContain(KEEPS_SECRETS_LINE);
+      expect(accepted.subtitle).not.toContain(KEEPS_SECRETS_LINE_FR);
+      expect(accepted.subtitle).toContain(again.asked.result.notice);
+      expect(again.asked.detail).toBe(accepted.subtitle);
+    } else {
+      expect(again.asked.result.notice).toBeUndefined();
+    }
     for (const one of again.cards) await answer(again.from.threadId, one, { behavior: "deny" })();
     await again.from.over();
     await deletes(night.name);

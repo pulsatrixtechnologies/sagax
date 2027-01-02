@@ -2,7 +2,7 @@
 // carry the personality; avatars inside the room stay still so a busy group
 // does not become a wall of competing motion. Plain messages go to the room's
 // default responder; @mentions override that routing.
-import { useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "@/lib/i18n";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -18,7 +18,8 @@ import { splitBesideMain } from "@/lib/split-view";
 import { defaultResponderName, jevRoomRoutingOn } from "@/lib/group-routing";
 import { openSettings } from "@/lib/settings-link";
 import { useReportRead, useThreadReads } from "@/lib/read-receipts-feed";
-import { ChatErrorBanner, ChatNotice, ChatReconnectBanner, ChatStaleBanner } from "./ChatErrorBanner";
+import { ChatErrorBanner, ChatNotice, ChatReconnectBanner, ChatStaleBanner, ChatStandingNotice } from "./ChatErrorBanner";
+import { BANNERS_TOP_PAD } from "./ChatView.tsx-parts/ChatViewBanners";
 import { ChatFindBar } from "./ChatFindBar";
 import { GroupTaskPicker, PersonThreadPicker, ThreadReturnLink } from "./TaskPicker";
 import { ExportTranscriptMenu } from "./ExportTranscriptMenu";
@@ -39,7 +40,7 @@ import { useComposerDockPad } from "@/lib/composer-dock";
 import { useTranscriptViewport } from "@/hooks/use-transcript-viewport";
 import { useUnreadDivider } from "@/hooks/use-unread-divider";
 import { useReplyDraft } from "@/lib/drafts";
-import { citationPreviewText } from "@/lib/citations";
+import { pinnedLineText } from "@/lib/plain-preview";
 import { useActiveLocale } from "@/lib/render-reads";
 
 import { RoomToolChip } from "./GroupView.tsx-parts/RoomToolChip";
@@ -237,10 +238,11 @@ export function GroupView({ group: stored, pane }: { group: Group; pane?: SideCh
       {/* Banners sit below the floating header, as in a bot chat
           (ChatViewBanners); the wrapper vanishes when none is showing so
           the transcript runs to the top, under the pill. */}
-      <div className={cn("chat-banners empty:hidden", !pane && "pt-[52px]")}>
+      <div className={cn("chat-banners empty:hidden", !pane && "pt-(--banners-top-pad)")} style={{ "--banners-top-pad": `${BANNERS_TOP_PAD}px` } as CSSProperties}>
       {!pane && <ThreadReturnLink ownerId={group.id} threadId={group.threadId} />}
       {findOpen && <ChatFindBar threadId={group.threadId} onClose={() => setFindOpen(false)} />}
       {!pane && <ChatErrorBanner message={state.error} onDismiss={() => dispatch({ type: "error", message: null })} />}
+      {!pane && <ChatStandingNotice notice={state.standingNotice} />}
       {!pane && <ChatNotice notice={state.notice} />}
       {!pane && <ChatReconnectBanner connected={state.connected} everConnected={state.everConnected} disconnectedAt={state.disconnectedAt} />}
       <TransientNotice messages={group.messages} settled={(m) => routineAutoPauseSettled(m, state.routines)} render={(m, close) => {
@@ -285,7 +287,7 @@ export function GroupView({ group: stored, pane }: { group: Group; pane?: SideCh
       {(() => {
         const pin = roomMessagePin(group);
         const pinned = group.messages.find((m) => m.id === pin.id && m.kind === "text");
-        const text = pinned ? citationPreviewText(pinned.text ?? "").replace(/\s+/g, " ").trim() : "";
+        const text = pinned ? pinnedLineText(pinned) : "";
         if (!pinned || !text) return null;
         const sender = byRole(pinned, { user: () => t("chat.you"), bot: () => pinned.from?.name ?? t("room.aBot"), outside: () => lineAuthorName(pinned) });
         return (

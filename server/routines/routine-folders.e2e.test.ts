@@ -169,6 +169,53 @@ posixOnly("Routine folders: a member arranges their own bot's routines", () => {
     expect(names).toEqual(["Weekly review", "[Daily] Morning summary", "[Dev] Nightly check"]);
   });
 
+  it("includes a trigger owner without folders through the mounted listing", async () => {
+    const id = (await api("POST", "/api/bots", auth.bob, { name: "Alerts" })).body.bot.id;
+    expect((await api("GET", "/api/routines", auth.bob)).body.triggerBotIds).not.toContain(id);
+    const created = await api("POST", "/api/webhooks", auth.bob, { name: "Updates", prompt: "Summarize.", botId: id });
+    expect(created.status).toBe(201);
+    expect((await api("GET", "/api/routines", auth.bob)).body.triggerBotIds).toContain(id);
+  });
+
+  it("files both triggers through the webhook route and follows rename, delete and Undo", async () => {
+    const change = (body: object) => api("POST", "/api/routines/folders", auth.bob, { botId, ...body });
+    expect((await change({ action: "create", name: "Reports" })).status).toBe(200);
+    const ids: string[] = [];
+    for (const source of [undefined, { type: "calendar", events: ["event.starting"] }]) {
+      const created = await api("POST", "/api/webhooks", auth.bob, { name: "Summary", prompt: "Prepare notes", botId, source });
+      expect(created.status).toBe(201);
+      const id = created.body.webhook.id;
+      ids.push(id);
+      const filed = await api("PATCH", `/api/webhooks/${id}`, auth.bob, { folder: "reports" });
+      expect(filed.body.webhook?.folder).toBe("Reports");
+    }
+    const folders = async () => {
+      const list = (await api("GET", "/api/webhooks", auth.bob)).body.webhooks;
+      return list.filter((hook: { id: string }) => ids.includes(hook.id)).map((hook: { folder?: string }) => hook.folder);
+    };
+    await change({ action: "rename", from: "Reports", to: "Daily" });
+    expect(await folders()).toEqual(["Daily", "Daily"]);
+    const deleted = await change({ action: "delete", name: "Daily" });
+    expect(await folders()).toEqual([undefined, undefined]);
+    const restored = await change({ action: "restore", undo: deleted.body.undo });
+    expect(restored.status).toBe(200);
+    expect(restored.body.folders).toContain("Daily");
+    expect(await folders()).toEqual(["Daily", "Daily"]);
+  });
+
+  it("Undo of a sort leaves the folder of a trigger filed there since", async () => {
+    const change = (body: object) => api("POST", "/api/routines/folders", auth.bob, { botId, ...body });
+    const sorted = await change({ action: "sort-by-prefix" });
+    expect(sorted.body.folders).toContain("Dev");
+    const created = await api("POST", "/api/webhooks", auth.bob, { name: "Build finished", prompt: "Prepare notes", botId });
+    const id = created.body.webhook.id;
+    expect((await api("PATCH", `/api/webhooks/${id}`, auth.bob, { folder: "Dev" })).body.webhook?.folder).toBe("Dev");
+    const undone = await change({ action: "restore", undo: sorted.body.undo });
+    expect(undone.status, undone.text).toBe(200);
+    expect(undone.body.folders).toContain("Dev");
+    expect((await api("GET", "/api/routines", auth.bob)).body.folders[botId]).toContain("Dev");
+  });
+
   it("another member never reaches this bot's folders", async () => {
     const refused = await api("POST", "/api/routines/folders", auth.carol, { action: "create", botId, name: "Mine" });
     expect(refused.status, refused.text).toBe(403);

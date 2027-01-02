@@ -115,8 +115,11 @@ export async function handleInternalSessionsRecall(
     const searchPlace = deps.groupByThread(fromThreadId);
     // A room or a group is wider than the person's own file. A line
     // stamped for the person does not come out. A line with no stamp stays.
-    const searchAudience: MemoryDestination | undefined = searchPlace ? { kind: "room", id: searchPlace.id } : undefined;
-    const foundMemory = scope === "conversations" || !q || from.memoryEnabled === false ? [] : searchMemoryFiles(from.id, q, limit);
+    // Work handed on from a room shows what that room may be shown.
+    const searchAudience: MemoryDestination | undefined = deps.turnAudience?.notes(from, fromThreadId) ?? (searchPlace ? { kind: "room", id: searchPlace.id } : undefined);
+    const foundMemory = scope === "conversations" || !q || from.memoryEnabled === false ? [] : searchMemoryFiles(from.id, q, limit)
+      // the daily log quotes every conversation, with no mark of whose
+      .filter((hit) => !hit.file.startsWith("memory/log/") || deps.turnAudience?.dailyLog(from, fromThreadId) !== false);
     const memoryHits = searchAudience
       ? foundMemory.flatMap((hit) => {
         const shown = sessionMemoryHitFor(from.id, hit, searchAudience);
@@ -138,7 +141,9 @@ export async function handleInternalSessionsRecall(
     // private chat is one: in a 1:1 the user already owns every thread
     // the bot can reach, and a room's lines were said in the open.
     const inRoom = Boolean(deps.groupByThread(fromThreadId));
-    const found = q ? recallMessages(q, ownThreads, limit, range) : recentMessages(ownThreads, range ?? {}, limit);
+    const withheldUntil = deps.turnAudience?.withheldUntil?.(from, fromThreadId);
+    const found = (q ? recallMessages(q, ownThreads, limit, range) : recentMessages(ownThreads, range ?? {}, limit))
+      .filter((hit) => withheldUntil === undefined || hit.threadId !== fromThreadId || hit.role === "user" || hit.at > withheldUntil);
     const hits = found.map((hit) => {
       const room = roomByThread.get(hit.threadId);
       return {
@@ -195,7 +200,8 @@ export async function handleInternalSessionsRecall(
     const own = (threadId === from.threadId || Boolean(deps.taskByThread(from.id, threadId)) || Boolean(readRoom)) &&
       (!readAllow || readAllow(threadId));
     const message = own ? (messageId ? readMessageText(threadId, messageId) : readLatestMessageText(threadId)) : null;
-    if (!message) return json(res, 404, { error: "no such message in your conversations" });
+    const withheldUntil = threadId === fromThreadId ? deps.turnAudience?.withheldUntil?.(from, fromThreadId) : undefined;
+    if (!message || (withheldUntil !== undefined && message.role !== "user" && message.at <= withheldUntil)) return json(res, 404, { error: "no such message in your conversations" });
     const readInRoom = Boolean(deps.groupByThread(fromThreadId));
     const readCrossed = readInRoom && !readRoom && threadId !== fromThreadId;
     if (readCrossed) discloseRecall(deps, from, fromThreadId, [threadId]);

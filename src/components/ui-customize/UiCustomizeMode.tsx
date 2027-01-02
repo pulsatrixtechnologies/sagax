@@ -9,10 +9,12 @@ import {
   useMemo,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 
 import { useConfirm } from "../ConfirmProvider";
 import { t } from "@/lib/i18n";
+import { holdReadingPlaces, returnHeldPlaces } from "@/lib/reading-place";
 import {
   cloneLayout,
   hideInZone,
@@ -58,8 +60,9 @@ export type UiCustomizeApi = {
   selected: UiSelection | null;
   save: () => void;
   cancel: () => void;
-  /** Opens ConfirmDialog; on confirm resets draft (and persisted on save path via resetDefaults). */
-  requestReset: () => void;
+  /** Opens ConfirmDialog; on confirm resets draft (and persisted on save path via resetDefaults).
+   * `returnFocusRef` gets the focus back when the bar was redrawn meanwhile. */
+  requestReset: (returnFocusRef?: RefObject<HTMLElement | null>) => void;
   /** Persist defaults immediately and leave mode (after confirm). */
   resetAndLeave: () => void;
   hide: (zoneId: ZoneId, id: string) => void;
@@ -115,11 +118,17 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     });
   }, [active]);
 
+  const leave = useCallback(() => {
+    holdReadingPlaces();
+    setActive(false);
+  }, []);
+
   const begin = useCallback((selected?: UiSelection | null) => {
     // Already in the mode: the draft is the person's work, keep it and only
     // move the highlight to what they pointed at (M-20261129-029).
     if (selected !== undefined) setSelected(selected);
     if (!active) {
+      holdReadingPlaces();
       setChanges({});
       const from = cloneLayout(getUiLayout());
       setOrigin(from);
@@ -132,35 +141,38 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
   const select = useCallback((next: UiSelection | null) => setSelected(next), []);
 
   const save = useCallback(() => {
+    holdReadingPlaces();
     savePositions(changes);
     setUiLayout(saved);
     setDragging(null);
     setSelected(null);
-    setActive(false);
-  }, [saved, changes]);
+    leave();
+  }, [saved, changes, leave]);
 
   const cancel = useCallback(() => {
     setDraft(cloneLayout(getUiLayout()));
     setDragging(null);
     setSelected(null);
-    setActive(false);
-  }, []);
+    leave();
+  }, [leave]);
 
   const resetAndLeave = useCallback(() => {
+    holdReadingPlaces();
     savePositions(home);
     const next = resetUiLayoutToDefaults();
     setDraft(cloneLayout(next));
     setDragging(null);
     setSelected(null);
-    setActive(false);
-  }, [home]);
+    leave();
+  }, [home, leave]);
 
-  const requestReset = useCallback(() => {
+  const requestReset = useCallback((returnFocusRef?: RefObject<HTMLElement | null>) => {
     void confirm({
       title: t("ui.customize.resetConfirm.title"),
       body: t("ui.customize.resetConfirm.body"),
       confirmLabel: t("ui.customize.resetConfirm.confirm"),
       tone: "neutral",
+      returnFocusRef,
     }).then((ok) => {
       if (!ok) return;
       // Reset draft to defaults while staying in mode so the person can Save or keep editing.
@@ -175,9 +187,12 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (typeof document === "undefined") return;
     const root = document.documentElement;
-    if (active) root.setAttribute("data-ui-customize", "1");
-    else root.removeAttribute("data-ui-customize");
-    return () => root.removeAttribute("data-ui-customize");
+    if (!active) return;
+    root.setAttribute("data-ui-customize", "1");
+    return () => {
+      root.removeAttribute("data-ui-customize");
+      returnHeldPlaces();
+    };
   }, [active]);
 
   useEffect(() => {
@@ -193,11 +208,11 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
       setDraft(cloneLayout(getUiLayout()));
       setDragging(null);
       setSelected(null);
-      setActive(false);
+      leave();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [active]);
+  }, [active, leave]);
 
   /** One change of a zone; the message bar's goes through its one rule. */
   const edit = useCallback((zoneId: ZoneId, id: string, change: (layout: UiLayoutV1) => UiLayoutV1) => {

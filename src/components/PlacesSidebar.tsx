@@ -6,6 +6,9 @@ import { SidebarUpdatePill } from "./SidebarUpdatePill";
 import { VirtualRow } from "./VirtualRow";
 import { useRef, useEffect, useState, type ReactNode } from "react";
 import { useInboxTrayOpen } from "@/lib/inbox-tray";
+import { useUiLayout } from "@/lib/ui-layout/preference";
+import { orderedOf } from "@/lib/ui-layout/ordered-of";
+import { UiMovableBlock, useUiCustomize } from "./ui-customize";
 import { PlacesNav, PlacesTitleBar } from "./PlacesNav";
 import { PlacesOrganizer, useOrganizer, PlacesSections, PlaceItem, conversationKey } from "./PlacesOrganizer";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
@@ -14,9 +17,8 @@ import { libraryTab } from "./LibraryView";
 import { localChoice } from "@/lib/local-choice";
 import { t } from "@/lib/i18n";
 import { PINNED_SECTION_ID } from "@/lib/sidebar-layout";
-import { startNewTopic, type Bot, type Group } from "@/state/store";
-import { isViewersPrimaryBot } from "@/lib/primary-bot";
-import { useShowThreads } from "@/lib/thread-preferences";
+import { type Bot, type Group } from "@/state/store";
+import { isBlankConversation, useNewConversation } from "@/hooks/use-new-conversation";
 import { viewerActorId } from "@/lib/viewer";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { OwnerThreadRow, useRecentDays } from "./RecentThreads";
@@ -26,7 +28,6 @@ import { crossBotPinnedThreads, type AttentionThread } from "./SidebarBotActivit
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { SidebarProfileMenu } from "./SidebarProfileMenu";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
-import { threadTitleForDisplay } from "@/lib/untitled-thread-title";
 import { threadOwnerNames, threadRecency, useRelativeNow } from "./SidebarThreadRow";
 
 /** The sidebar's own fold state, the one its sections use. */
@@ -34,12 +35,14 @@ type Fold = Parameters<typeof SidebarPinnedRows>[0]["fold"];
 
 export function PlacesSidebar(props: Parameters<typeof PlacesColumn>[0]) {
   const viewer = useStoreSelector(state => viewerActorId(state.config));
-  return <PlacesOrganizer key={viewer} viewer={viewer}><PlacesColumn {...props} /></PlacesOrganizer>;
+  return <PlacesOrganizer key={viewer} viewer={viewer} onNavigate={props.onNavigate}><PlacesColumn {...props} /></PlacesOrganizer>;
 }
 
-function PlacesColumn({ rail, onNavigate, onCollapse, onCompose, pinnedBots, renderBot, fold }: {
+function PlacesColumn({ unreadFilter, filteredRows, rail, onNavigate, onCollapse, onCompose, pinnedBots, renderBot, fold }: {
   /** the collapsed sidebar: the places as icons */
   rail: boolean;
+  unreadFilter?: ReactNode;
+  filteredRows?: ReactNode;
   /** Collapse sidebar, where the window has room for the column (null in the drawer and the automatic rail) */
   onCollapse: (() => void) | null;
   /** the drawer closes on a place, the one on screen included */
@@ -51,54 +54,28 @@ function PlacesColumn({ rail, onNavigate, onCollapse, onCompose, pinnedBots, ren
 }) {
   const startNew = useNewConversation(onCompose);
   const dispatch = useStoreDispatch();
-  const showAll = () => { libraryTab.set("chats"); dispatch({ type: "showPublishedPages" }); };
+  const showAll = () => { onNavigate?.(); libraryTab.set("chats"); dispatch({ type: "showPublishedPages" }); };
   const nav = <PlacesNav rail={rail} startNew={startNew} onNavigate={onNavigate} />;
   if (rail) {
     return <>
       <div data-sidebar-head className="window-drag h-12 shrink-0" />
       <div data-places-rail="" className="min-h-0 flex-1 overflow-y-auto">
         {nav}
+        {filteredRows ?? unreadFilter}
       </div>
     </>;
   }
   return <>
-    <PlacesTitleBar onCollapse={onCollapse} />
+    <PlacesTitleBar onNavigate={onNavigate} onCollapse={onCollapse} />
     <div data-virtual-root="" className="overscroll-y-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-3">
       {nav}
-      <PlacesPinned bots={pinnedBots} renderBot={renderBot} fold={fold} />
-      <PlacesSections renderThread={entry => <SectionThread entry={entry} />} />
-      <ConversationHistory showAll={showAll} />
+      {filteredRows ?? <PlacesSections
+        unreadFilter={unreadFilter}
+        pinned={<PlacesPinned bots={pinnedBots} renderBot={renderBot} fold={fold} />}
+        recents={<ConversationHistory showAll={showAll} />}
+        renderThread={entry => <SectionThread entry={entry} />} />}
     </div>
   </>;
-}
-
-/** A conversation New opened that nothing was ever written in: New comes back
- * to it instead of leaving one behind at each click, and the lists skip it. */
-const isBlank = (task: AttentionThread["task"] | NonNullable<Bot["tasks"]>[number]) => task.updatedAt === task.createdAt && task.archivedAt === undefined && !task.busy && !task.unread
-  && !task.pinned && !task.projectId && !task.openedBy && !task.confidential && threadTitleForDisplay(task.title) === t("task.newShort");
-
-/** New, as Claude's: a new conversation with the bot on screen (else the
- * person's Primary Bot), whose home greets them and offers "To:" to choose
- * another bot (lot D3d, GreetingHome). Threads shown: a new thread; one
- * conversation: a fresh topic. No bot yet: the compose picker. */
-function useNewConversation(onCompose: () => void): () => void {
-  const dispatch = useStoreDispatch();
-  const showThreads = useShowThreads();
-  const bot = useStoreSelector((state) => {
-    const viewer = viewerActorId(state.config);
-    return state.bots.find((candidate) => candidate.id === state.selectedId && !candidate.hidden)
-      ?? state.bots.find((candidate) => !candidate.hidden && isViewersPrimaryBot(candidate, viewer));
-  });
-  return () => {
-    if (!bot) onCompose();
-    else if (showThreads) {
-      const blank = bot.tasks?.find(isBlank);
-      if (!blank) dispatch({ type: "newTask", botId: bot.id });
-      else if (blank.threadId === bot.threadId) dispatch({ type: "select", id: bot.id });
-      else dispatch({ type: "switchTask", botId: bot.id, threadId: blank.threadId });
-    }
-    else startNewTopic(dispatch, bot);
-  };
 }
 
 /** Pinned: the bots, the pages, the threads, under one heading that folds. */
@@ -137,12 +114,13 @@ function SectionThread({ entry }: { entry: AttentionThread }) {
 }
 
 function ConversationRow({ entry, bots, groups, now }: { entry: AttentionThread; bots: Bot[]; groups: Group[]; now: number }) {
+  const { onNavigate } = useOrganizer();
   const current = useStoreSelector((state) => {
     if (state.activeView !== "chat") return false;
     if (entry.kind === "bot") return state.selectedId === entry.botId && state.bots.find((bot) => bot.id === entry.botId)?.threadId === entry.task.threadId;
     return state.selectedId === entry.groupId && state.groups.find((group) => group.id === entry.groupId)?.threadId === entry.task.threadId;
   });
-  return <PlaceItem id={conversationKey(entry)}><OwnerThreadRow bubble entry={entry} bots={bots} groups={groups} current={current} now={now} /></PlaceItem>;
+  return <PlaceItem id={conversationKey(entry)}><OwnerThreadRow bubble onNavigate={current ? onNavigate : undefined} entry={entry} bots={bots} groups={groups} current={current} now={now} /></PlaceItem>;
 }
 
 const DAY = 86_400_000;
@@ -151,7 +129,7 @@ type Range = typeof ranges[number];
 
 /** "Recents" folded or open, kept on this computer. */
 const recentsFold = localChoice("sagax.placesRecents.v1", ["open", "folded"] as const, "open");
-/** How many the column lists before "Show all" opens the library. */
+/** Size of the initial preview and the extra batch shown by Show more. */
 const LATEST = 30;
 
 function ConversationHistory({ showAll }: { showAll: () => void }) {
@@ -162,17 +140,19 @@ function ConversationHistory({ showAll }: { showAll: () => void }) {
   const hydrated = useStoreSelector((state) => state.hydrated === true);
   const now = useRelativeNow();
   const [range, setRange] = useState<Range>("latest");
+  const customizing = useUiCustomize().active;
+  const [expanded, setExpanded] = useState(false);
   const folded = recentsFold.use() === "folded";
   const names = threadOwnerNames.use() === "on";
   const labels = { latest: t("sidebar.recents.title"), day: t("sidebar.places.day"), week: t("sidebar.places.week"), all: t("sidebar.places.all") };
   const { assigned, move } = useOrganizer();
-  const entries = useRecentDays().flatMap((day) => day.entries).filter(entry => !assigned(conversationKey(entry)) && !isBlank(entry.task));
+  const entries = useRecentDays().flatMap((day) => day.entries).filter(entry => !assigned(conversationKey(entry)) && !isBlankConversation(entry.task));
   const title = labels[range];
   const cutoff = now - (range === "week" ? 7 : 1) * DAY;
   const matches = range === "all" || range === "latest" ? entries
     : entries.filter((entry) => threadRecency(entry.task) >= cutoff);
   const full = range === "all";
-  const visible = folded ? [] : full ? matches : matches.slice(0, LATEST);
+  const visible = folded || customizing ? [] : full ? matches : matches.slice(0, expanded ? 2 * LATEST : LATEST);
 
   return <section data-recent-threads="" aria-label={title} className="group/recents mt-[18px] flex flex-col gap-0.5"
     onDragOver={event => { if (event.dataTransfer.types.includes("application/x-sagax-place")) event.preventDefault(); }}
@@ -180,7 +160,7 @@ function ConversationHistory({ showAll }: { showAll: () => void }) {
       const id = event.dataTransfer.getData("application/x-sagax-place");
       if (id && assigned(id)) { event.preventDefault(); move(id, ""); }
     }}>
-    <div className="flex h-8 items-center justify-between pl-2.5 pr-1 text-[13px] text-sidebar-ink-secondary">
+    <div inert={customizing} className="flex h-8 items-center justify-between pl-2.5 pr-1 text-[13px] text-sidebar-ink-secondary">
       <h3 className="min-w-0 font-normal"><button type="button" data-recents-fold="" aria-expanded={!folded} onClick={() => recentsFold.set(folded ? "open" : "folded")}
           className="flex max-w-full items-center gap-1.5 rounded-md outline-none hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-focus">
           <span className="truncate">{title}</span>
@@ -189,7 +169,7 @@ function ConversationHistory({ showAll }: { showAll: () => void }) {
       <span data-recents-filter="" className="opacity-0 transition-opacity duration-fast focus-within:opacity-100 group-hover/recents:opacity-100 has-[[aria-expanded=true]]:opacity-100 touch:opacity-100">
         <SidebarPopoverMenu restoreOnSelect ariaLabel={t("sidebar.places.filter")} placement="below-start"
           items={[
-            ...ranges.map((key) => ({ key, label: key === "latest" ? t("sidebar.places.latest") : labels[key], active: range === key, onSelect: () => setRange(key) })),
+            ...ranges.map((key) => ({ key, label: key === "latest" ? t("sidebar.places.latest") : labels[key], active: range === key, onSelect: () => { setRange(key); setExpanded(false); } })),
             { key: "owner-names", label: t("sidebar.places.ownerNames"), active: names, separatorBefore: true, onSelect: () => threadOwnerNames.set(names ? "off" : "on") },
           ]}
           renderTrigger={() => <span className="flex size-7 items-center justify-center rounded-md hover:bg-sidebar-hover hover:text-sidebar-ink"><ListFilter size={16} strokeWidth={1.6} /></span>} />
@@ -201,13 +181,42 @@ function ConversationHistory({ showAll }: { showAll: () => void }) {
         <ConversationRow entry={entry} bots={bots} groups={groups} now={now} />
       </VirtualRow>;
     })}
-    {!folded && !visible.length && !hydrated && <p data-places-loading="" className="px-2.5 py-1.5 text-[13px] text-sidebar-ink-secondary">{t("botPanel.loading")}</p>}
-    {!folded && !visible.length && hydrated && <p className="px-2.5 py-1.5 text-[13px] text-sidebar-ink-secondary">{entries.length ? t("sidebar.places.emptyPeriod") : t("sidebar.places.empty")}</p>}
-    {!folded && matches.length > visible.length && <button type="button" data-show-library="" onClick={showAll}
-      className="flex h-8 w-full items-center rounded-lg px-2.5 text-left text-[14px] text-sidebar-ink-secondary outline-none hover:bg-sidebar-hover hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-focus">
-      {t("sidebar.places.showAll")}
-    </button>}
+    {!customizing && !folded && !visible.length && !hydrated && <p data-places-loading="" className="px-2.5 py-1.5 text-[13px] text-sidebar-ink-secondary">{t("botPanel.loading")}</p>}
+    {!customizing && !folded && !visible.length && hydrated && <p className="px-2.5 py-1.5 text-[13px] text-sidebar-ink-secondary">{entries.length ? t("sidebar.places.emptyPeriod") : t("sidebar.places.empty")}</p>}
+    <HistoryActions canExpand={!folded && !full && matches.length > LATEST}
+      canShowAll={!folded && matches.length > visible.length} expanded={expanded}
+      toggle={() => setExpanded(!expanded)} showAll={showAll} />
   </section>;
+}
+
+function HistoryActions({ canExpand, canShowAll, expanded, toggle, showAll }: {
+  canExpand: boolean;
+  canShowAll: boolean;
+  expanded: boolean;
+  toggle: () => void;
+  showAll: () => void;
+}) {
+  const layout = useUiLayout();
+  const { active, draft } = useUiCustomize();
+  const ids = orderedOf((active ? draft : layout).zones.sidebar, ["placesMore", "placesAll"]);
+  const actions = ids.map(id => {
+    const more = id === "placesMore";
+    if (!active && !(more ? canExpand : canShowAll)) return null;
+    const label = t(more ? (expanded ? "sidebar.places.less" : "sidebar.places.more") : "sidebar.places.showAll");
+    return <UiMovableBlock key={id} zoneId="sidebar" id={id} label={label} list={ids}>
+      <button type="button" data-show-more={more ? "" : undefined} data-show-library={more ? undefined : ""}
+        aria-expanded={more ? expanded : undefined} onClick={more ? toggle : showAll}
+        className="flex h-8 w-full items-center rounded-lg px-2.5 text-left text-[14px] text-sidebar-ink-secondary outline-none hover:bg-sidebar-hover hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-focus">
+        {label}
+      </button>
+    </UiMovableBlock>;
+  });
+  // Recents is draggable too. Only the inner action owns its drag and drop.
+  if (!active) return actions;
+  return <div className="contents" onDragStart={event => event.stopPropagation()}
+    onDragOver={event => event.stopPropagation()} onDrop={event => event.stopPropagation()}>
+    {actions}
+  </div>;
 }
 
 export function PlacesSidebarFoot({ places }: { places?: SidebarMenuItem[] }) {

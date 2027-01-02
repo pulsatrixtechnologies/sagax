@@ -6,6 +6,7 @@ import { handedRows, type HandedDeps } from "../approvals/handed-rows.ts";
 import { openHandedCardRows } from "../messages/message-db.ts";
 import { adminViewCard } from "../approvals/admin-approval-views.ts";
 import { todayRows, type TodayDeps } from "../approvals/today-rows.ts";
+import { roomCardAsker } from "../turns/room-work-asker.ts";
 import { isSurfaceBot } from "../temporary-agents.ts";
 export type Host = Record<string, any>;
 
@@ -72,6 +73,7 @@ function handedDepsFor(host: Host, auth: RequestAuth, viewer: InboxViewer): Hand
     shared: () => host.teamMemoryShared(),
     isViewer: (person) => person.toLowerCase() === viewer.principalId.toLowerCase()
       || (auth.kind === "session" && (person === host.personKey(auth.session) || person === host.legacyPersonKey(auth.session))),
+    roomAsker: (threadId, message) => roomCardAsker(host, threadId, message),
     mayAnswer: (threadId, person = viewerId) => host.viewerMayAnswerOnThread(threadId, person),
     place: (bot, threadId) => {
       const group = host.store.groupByThread(threadId);
@@ -114,7 +116,9 @@ function inboxPending(auth: RequestAuth, viewer: InboxViewer) {
     const confidential = host.store.isConfidentialThread(threadId);
     const ownerId = host.cardAnswererId(bot, threadId, card);
     const group = host.store.groupByThread(threadId);
-    const readable = !viewerId || host.botThreadReadable(bot, threadId, viewerId, "thread.read");
+    const readable = !viewerId || (group && card.lidReturn
+      ? host.groupVisible(group, viewerId)
+      : host.botThreadReadable(bot, threadId, viewerId, "thread.read"));
     const org = !question && card.adminApproval && host.IDENTITY.kind === "perspicax";
     if (isSurfaceBot(bot) && !org) continue;
     let scope: InboxScope = "mine";

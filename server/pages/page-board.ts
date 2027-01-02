@@ -121,7 +121,7 @@ export class PageBoards {
     const current = this.read(pageId);
     if (!current.ok) return current;
     // A review is one decision. A stale stroke invalidates the whole preview.
-    if (applyBoardOperations(current.board, insideOps).statuses.includes("conflict")) {
+    if (insideOps.some(op => op.kind === "create") || applyBoardOperations(current.board, insideOps).statuses.includes("conflict")) {
       return { ...current, changed: false, statuses: operations.map(op => selected.has(op.shapeId) ? "conflict" : "outside") };
     }
     const result = this.edit(pageId, insideOps, actor);

@@ -6,6 +6,54 @@ description here and a rule in `AGENTS.md` disagree, the rule wins and this
 text is fixed. A pointer such as `AGENTS.md, "<section>"` in an older comment
 now means the section of that title in one of the files of `docs/code/`.
 
+## Removing empty teams (#11181)
+
+Bulk cleanup keeps teams with bots, chats, shared instructions, memory, model
+or computer settings, or assigned computers. The one rule is `isEmptyTeam`
+(`shared/team-occupancy.ts`); the server checks each team again before removal.
+Proof: `server/team-cleanup.e2e.test.ts`.
+
+## Backup AIs in team plans (#11166)
+
+The Primary Bot reads ordered backups from `list_team_setup`. In one
+`propose_team_setup` plan, each existing bot can receive a different
+`fields.fallback` list of up to five distinct engines with their model IDs.
+An empty list clears backups. Omitting it keeps the current list.
+The server rechecks access and model permissions before saving the batch.
+An inaccessible target is identified by the supplied ID alone.
+
+## Department plans (#11180)
+
+One `propose_team_setup` plan of the Primary Bot renames departments, removes
+empty ones and puts them in order (`server/team/department-plan.ts`), and
+`undoDepartments` restores the last one while the departments are unchanged,
+other team plans in between included.
+
+- Organization server: the plan writes the synced sidebar preferences of
+  the Primary Bot's person (`department-adapter.ts`). A matching team owned by
+  that person follows a rename, keeping its identity and membership. The plan
+  and sidebar use `renameOwnerTeams` for placements and published packages.
+  A detached folder can rejoin its team without renaming it. Undo of that
+  join moves only the folder back. Live section updates follow the saved
+  preferences, including after recovery. A client that was closed
+  reads them at start (`src/lib/user-preferences-sync.ts`).
+- Solo: sub-departments, folded state and order live on each device. The
+  server keeps the last 20 applied plans in `section-contexts.json`
+  (`recordDepartmentPlan`) and sends them in `GET /api/bots` and in the
+  `sections` frame; `applyDepartmentPlans` (`src/lib/department-plans.ts`)
+  replays, once and in order, those the device has not applied.
+  A device that missed more than the server kept takes the current departments
+  instead, and drops the links and folds of names that are gone.
+- Undo has one rule on both, `revision` in `department-plan.ts`: departments
+  renamed, created, removed, moved or nested by hand since the plan refuse it,
+  and nothing is overwritten. Folding does not count, and an undo keeps what is
+  folded now. A solo device compares its own layout, after its missed plans,
+  with what the plan left there, and tells the server
+  (`PUT /api/sidebar-sections?layout=1`) when that changes.
+- A rename waits for active work in the department, except the turn that
+  proposes the plan (`ProposingTurn`), so it applies in automatic approval and
+  after Always allow. The bot's other conversations and rooms still hold it.
+
 ## Edit several bots at once (2026-10-29)
 
 The sidebar's selection bar has an Edit button (`data-sidebar-select-edit`,

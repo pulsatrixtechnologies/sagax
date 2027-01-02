@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { ConfirmProvider } from "../ConfirmProvider";
 import { UiMovable } from "./UiMovable";
-import { UiCustomizeContextMenu } from "./UiCustomizeMenu";
+import { UiCustomizeContextMenu, useCustomizeMenu } from "./UiCustomizeMenu";
 import {
   UiCustomizeProvider,
   useUiCustomize,
@@ -411,4 +411,47 @@ describe("the right-click entry (M-20261129-029)", () => {
     flushSync(() => undefined);
     expect(menu()).toBeNull();
   });
+
+  // #11226: Enter after Shift+F10 pressed the command under the menu.
+  it("opened from the keyboard: the focus enters the menu, Escape gives it back", () => {
+    const search = el("[data-el-search]")!;
+    search.focus();
+    flushSync(() => { search.dispatchEvent(pointEvent("contextmenu")); });
+    expect(document.activeElement).toBe(action());
+    flushSync(() => {
+      action()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(search);
+  });
+
+  it("opened with the mouse: the focus stays where it was", () => {
+    const search = el("[data-el-search]")!;
+    search.focus();
+    rightClick(el("[data-el-new]")!);
+    expect(menu()).not.toBeNull();
+    expect(document.activeElement).toBe(search);
+  });
+});
+
+// #11471: a project's row builds its menu anew on every render, so any update of
+// the app sent the focus back to the first row under the person's arrows.
+it("a render of the caller leaves the focus on the row the person moved to", () => {
+  const opener = document.body.appendChild(document.createElement("button"));
+  const container = document.body.appendChild(document.createElement("div"));
+  const caller = createRoot(container);
+  const items = ["Edit", "Delete"].map((label) => h("button", { key: label, type: "button", role: "menuitem" }, label));
+  function Caller() {
+    return useCustomizeMenu({ left: 1, top: 1, target: { zoneId: "sidebar", id: null } }, () => {}, { opener, actions: items });
+  }
+  const draw = () => flushSync(() => caller.render(h(UiCustomizeProvider, null, h(Caller))));
+  draw();
+  expect(document.activeElement?.textContent).toBe("Edit");
+  flushSync(() => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })); });
+  expect(document.activeElement?.textContent).toBe("Delete");
+  draw();
+  expect(document.activeElement?.textContent).toBe("Delete");
+  flushSync(() => caller.unmount());
+  opener.remove();
+  container.remove();
 });

@@ -59,7 +59,7 @@ export const CHAT_PILL_AVATAR_PX = 24;
  * the primary ink, as the reference. */
 export const CHAT_PILL_TEXT_CLASS = "text-[14px] font-medium leading-5 text-ink";
 /** The pill as a button: the round controls' hover wash and the focus ring. */
-export const CHAT_PILL_HOVER = "transition-colors duration-micro ease-out-quint hover:bg-circle-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+export const CHAT_PILL_HOVER = "ui-press hover:bg-circle-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
 
 /** The pill in a window's header (CodingChat, ExchangeSheet): the same pill
  * as the bot chat; a button that toggles the bot panel when the window sits

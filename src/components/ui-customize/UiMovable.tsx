@@ -22,7 +22,7 @@ import type { ZoneId } from "@/lib/ui-layout/types";
 import { useUiCustomize, type UiCustomizeApi } from "./UiCustomizeMode";
 
 /** Repeated controls carry their page id in every row. */
-const PAGE_TOOL_ZONES: ReadonlySet<ZoneId> = new Set(["tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "keptTools", "keptBulk", "keptParts", "keptRow", "diagramTools", "composerContext", "home", "library", "projectTabs", "creationTools", "creationFilters", "creationRow"]);
+const PAGE_TOOL_ZONES: ReadonlySet<ZoneId> = new Set(["teamMenu", "achievementFilters", "achievementCategories", "achievementJournal", "tableTools", "codeTools", "widgetTools", "messageActions", "messageExtras", "videoTools", "keptTools", "keptBulk", "keptParts", "keptRow", "diagramTools", "pdfTools", "composerContext", "home", "library", "projectTabs", "creationTools", "creationFilters", "creationRow", "projectHead", "projectPage", "projectFacts", "projectDetails", "projectList"]);
 
 /** The six tremble phases, ordered so two neighbours never share a beat: the
  * place an item holds in its zone picks one, and styles.css turns it into a
@@ -67,17 +67,23 @@ export function stepMovable(api: UiCustomizeApi, zoneId: ZoneId, id: string, del
 }
 
 /** Drag and drop inside one zone: the dragged item takes the place of the
- * one it is dropped on. */
-export function movableDragProps(api: UiCustomizeApi, zoneId: ZoneId, id: string) {
+ * one it is dropped on. `list` holds the ids drawn beside this one: a drop
+ * from that list ends here. Any other one also reaches the block around it,
+ * which holds the dragged item in its own list. `slot`, when the zone is drawn
+ * in several places, refuses a drop from outside it. */
+export function movableDragProps(api: UiCustomizeApi, zoneId: ZoneId, id: string, list?: readonly string[], slot?: readonly string[]) {
   return {
     draggable: true,
     onDragStart: (event: DragEvent) => {
+      // A nested draggable owns its payload. A parent may still accept a drop over a child.
+      event.stopPropagation();
       api.setDragging({ zoneId, id });
       event.dataTransfer.setData("text/sagax-ui-item", `${zoneId}:${id}`);
       event.dataTransfer.effectAllowed = "move";
     },
     onDragOver: (event: DragEvent) => {
       if (!api.dragging || api.dragging.zoneId !== zoneId || api.dragging.id === id) return;
+      if (slot && !slot.includes(api.dragging.id)) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
     },
@@ -90,7 +96,9 @@ export function movableDragProps(api: UiCustomizeApi, zoneId: ZoneId, id: string
         ? raw.slice(prefix.length)
         : (api.dragging?.zoneId === zoneId ? api.dragging.id : null);
       api.setDragging(null);
-      if (!fullFrom || fullFrom === id) return;
+      if (!fullFrom) return;
+      if (fullFrom === id || list?.includes(fullFrom)) event.stopPropagation();
+      if (fullFrom === id || (slot && !slot.includes(fullFrom))) return;
       const toIndex = api.draft.zones[zoneId].order.indexOf(id);
       if (toIndex < 0) return;
       api.move(zoneId, fullFrom, toIndex);
@@ -108,6 +116,7 @@ export function UiMovable({
   /** When false, skip the Hide control even if the registry says hideable. */
   allowHide = true,
   list,
+  slot,
   inertContent = false,
 }: {
   zoneId: ZoneId;
@@ -119,6 +128,9 @@ export function UiMovable({
   allowHide?: boolean;
   /** The ids the surface draws, in order: the arrow keys step among them. */
   list?: readonly string[];
+  /** The ids drawn in the same place as this one, in order, when the surface draws its zone in several places (a head's
+   * two ends): it steps and drops among them only. Alone in its place, the element has nowhere to go: it hides, and has no handle. */
+  slot?: readonly string[];
   /** In the mode, the element inside neither takes a click nor the focus
    * (a Close button closes nothing while it is being moved). */
   inertContent?: boolean;
@@ -141,43 +153,44 @@ export function UiMovable({
   const phase = jigglePhase(api.draft.zones[zoneId].order.indexOf(id));
 
   const onKeyDown = (event: ReactKeyboardEvent) => {
+    // an element inside this one already took the step
+    if (event.defaultPrevented) return;
     if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
       event.preventDefault();
-      stepMovable(api, zoneId, id, -1, list);
+      stepMovable(api, zoneId, id, -1, slot ?? list);
       return;
     }
     if (event.key === "ArrowRight" || event.key === "ArrowDown") {
       event.preventDefault();
-      stepMovable(api, zoneId, id, 1, list);
+      stepMovable(api, zoneId, id, 1, slot ?? list);
     }
   };
 
-  const dragProps = movableDragProps(api, zoneId, id);
+  const moves = !slot || slot.length > 1;
+  const moveProps = moves
+    ? { tabIndex: 0, role: "button", "aria-grabbed": grabbed, onKeyDown, ...movableDragProps(api, zoneId, id, slot ?? list, slot) } as const
+    : { role: "group" } as const;
 
   return (
     <span
       {...uiMovableTag(zoneId, id)}
       data-ui-selected={selected ? "" : undefined}
-      tabIndex={0}
-      role="button"
-      aria-grabbed={grabbed ? "true" : "false"}
       aria-label={label ?? id}
       style={{ "--jiggle-phase": phase } as CSSProperties}
       className={cn(
         "ui-movable composer-movable inline-flex items-center rounded-full outline-none ring-offset-1 focus-visible:ring-2 focus-visible:ring-accent",
         className,
       )}
-      onKeyDown={onKeyDown}
-      {...dragProps}
+      {...moveProps}
     >
-      <GripVertical
+      {moves && <GripVertical
         size={12}
         strokeWidth={2}
         aria-hidden="true"
         data-ui-movable-handle=""
         data-composer-movable-handle=""
         className="ui-movable-handle composer-movable-handle shrink-0"
-      />
+      />}
       {inertContent ? <span inert className="contents">{children}</span> : children}
       {canHide ? (
         <button
@@ -189,6 +202,12 @@ export function UiMovable({
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
+            if (zoneId === "teamMenu" && event.detail === 0) {
+              const menu = event.currentTarget.closest("details");
+              const rows = menu?.querySelectorAll<HTMLElement>("[data-ui-movable]");
+              const index = list?.indexOf(id) ?? 0;
+              (rows?.[index + 1] ?? rows?.[index - 1] ?? menu?.querySelector("summary"))?.focus();
+            }
             api.hide(zoneId, id);
           }}
           onMouseDown={(event) => event.stopPropagation()}

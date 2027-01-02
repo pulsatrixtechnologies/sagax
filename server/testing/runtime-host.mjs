@@ -4,16 +4,29 @@ if (!process.send || !process.env.SAGAX_DATA_DIR || process.env.SAGAX_DATA_DIR !
   throw new Error("Expected an isolated server");
 }
 const entry = new URL("../index.ts", import.meta.url).href;
+// server/index.ts keeps the leaf host; the subscriber call lives in its wiring module.
+const wiring = new URL("../host/events-wiring.ts", import.meta.url).href;
+// A seam that no longer matches exactly once must name itself, not surface later as a missing function.
+function rewriteOnce(source, anchor, replacement) {
+  if (source.split(anchor).length !== 2) throw new Error("Runtime host seam changed: " + anchor);
+  return source.replace(anchor, () => replacement);
+}
 registerHooks({
   load(url, context, nextLoad) {
     const result = nextLoad(url, context);
-    if (url !== entry) return result;
-    const anchor = "installMainRuntimeEventSubscriber(bus, ";
-    const source = String(result.source).replace(anchor, "export { getLeafHost }; export let runtimeHost;\n" + anchor + "runtimeHost = ");
-    return { ...result, source };
+    if (url === entry) {
+      const anchor = "function getLeafHost()";
+      return { ...result, source: rewriteOnce(String(result.source), anchor, "export " + anchor) };
+    }
+    if (url === wiring) {
+      const anchor = "installMainRuntimeEventSubscriber(bus, ";
+      return { ...result, source: "export let runtimeHost;\n" + rewriteOnce(String(result.source), anchor, anchor + "runtimeHost = ") };
+    }
+    return result;
   },
 });
-const { runtimeHost, getLeafHost } = await import(entry);
+const { getLeafHost } = await import(entry);
+const { runtimeHost } = await import(wiring);
 const host = runtimeHost();
 const thread = "fixture-thread";
 const { deliverLatePermission } = await import("../index-leaves/deliverLatePermission.ts");

@@ -1,4 +1,5 @@
-import { useLayoutEffect, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
+import { moveReadingPlace } from "@/lib/reading-place";
 
 /** Subpixel slack for "at the rest position" — not a magnet zone. A larger
  * value used to re-pin follow ~48px early and then jump the pane to the end. */
@@ -38,6 +39,51 @@ export function useReaderOpens(scrollRef: RefObject<HTMLElement | null>, leave: 
     if (!scroller) return;
     scroller.addEventListener(READER_OPENS, leave);
     return () => scroller.removeEventListener(READER_OPENS, leave);
+  });
+}
+
+const BAR_HELD = "sagax:bar-held";
+
+/** The reader takes (or lets go of) the thumb drawn over `scroller`. It does
+ * not bubble: the bar of a table inside the conversation is not its own. */
+export function barHeld(scroller: Element, held: boolean): void {
+  scroller.dispatchEvent(new CustomEvent(BAR_HELD, { detail: held }));
+}
+
+/** A press on the bar shorter than this, that moved nothing, is a click. */
+export const BAR_CLICK_MS = 500;
+
+/** A held bar keeps the pane where it is: the reply being written goes on
+ * below (#10866). Let go of at the end, the pane follows it again. So does a
+ * click by a reader who was following: they took the bar nowhere, and the
+ * lines written under the click are not their own scroll away. */
+export function useBarHeld(
+  scrollRef: RefObject<HTMLElement | null>,
+  setFollow: (next: boolean) => void,
+  followingRef: RefObject<boolean>,
+  smoothRef: RefObject<boolean>,
+): void {
+  // Kept across renders: the listener is set again at each one.
+  const press = useRef<{ at: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const onHeld = (event: Event) => {
+      if ((event as CustomEvent<boolean>).detail) {
+        press.current = followingRef.current ? { at: event.timeStamp, top: scroller.scrollTop } : null;
+        setFollow(false);
+        return;
+      }
+      const from = press.current;
+      press.current = null;
+      const clicked = from !== null && event.timeStamp - from.at < BAR_CLICK_MS && Math.abs(scroller.scrollTop - from.top) <= 1;
+      if (!clicked && !atEnd(scroller)) return;
+      setFollow(true);
+      // The reply may be over: no later growth would close the gap.
+      if (clicked) followBottomGrowth(scroller, true, smoothRef.current);
+    };
+    scroller.addEventListener(BAR_HELD, onHeld);
+    return () => scroller.removeEventListener(BAR_HELD, onHeld);
   });
 }
 
@@ -241,7 +287,7 @@ export function useBottomFollowResize(
           const before = scroller.scrollTop;
           scroller.scrollTo({ top: scroller.scrollHeight });
           if (keptEndRef && scroller.scrollTop !== before) keptEndRef.current = scroller.scrollTop;
-        } else if (shift) scroller.scrollTop += shift;
+        } else if (shift) moveReadingPlace(scroller, scroller.scrollTop + shift);
       }
       if (paneChanged()) {
         framesLeft = RESIZE_FRAMES;

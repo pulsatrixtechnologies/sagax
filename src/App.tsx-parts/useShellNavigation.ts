@@ -1,3 +1,6 @@
+import { useNewConversation } from "@/hooks/use-new-conversation";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
+import { windowOver } from "./layout-chord-modal";
 import { useBotListDrawer } from "@/hooks/use-bot-list-drawer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -21,6 +24,33 @@ import { botShowsUnread } from "@/lib/bot-unread";
 import { navigate } from "@/lib/view-transitions";
 import { useLayoutChords } from "./useLayoutChords";
 
+/** Reuse the displayed order and each row's own handling of bots, rooms
+ * and routine runs. Without a list, keep the usual bot shortcuts. */
+function selectRecent(event: KeyboardEvent, closeDrawer: () => void): boolean {
+  const { key, code, shiftKey, ctrlKey, metaKey, altKey } = event;
+  if (altKey || ctrlKey === metaKey) return false;
+  const index = !shiftKey && /^[1-9]$/.test(key) ? Number(key) - 1 : -1;
+  const delta = ctrlKey && key === "Tab" ? (shiftKey ? -1 : 1)
+    : !shiftKey ? 0
+    : key === "[" || code === "BracketLeft" ? -1
+    : key === "]" || code === "BracketRight" ? 1 : 0;
+  if (index < 0 && !delta) return false;
+  if (windowOver()) return true;
+  const rows = Array.from(document.querySelectorAll<HTMLButtonElement>(
+    ":is([data-places-pinned], [data-places-section], [data-recent-threads]) button[data-sidebar-thread-row]:not(:disabled)",
+  )).filter(row => !row.closest("[inert], [hidden]"));
+  if (!rows.length) return false;
+  const current = rows.findIndex(row => row.getAttribute("aria-current") === "page");
+  const start = current < 0 && delta < 0 ? 0 : current;
+  const target = rows[index >= 0 ? index : (start + delta + rows.length) % rows.length];
+  if (target) {
+    event.preventDefault();
+    target.click();
+    closeDrawer();
+  }
+  return true;
+}
+
 /** Drawer, compose, calendar, panel and keyboard navigation for Shell. */
 export function useShellNavigation() {
   const dispatch = useStoreDispatch();
@@ -38,6 +68,7 @@ export function useShellNavigation() {
     inspectorOpen: current.inspectorOpen,
     memoryManagerOpen: current.memoryManagerOpen,
     notice: current.notice,
+    standingNotice: current.standingNotice,
     orgImportOpen: current.orgImportOpen,
     orgImportStaged: current.orgImportStaged,
     personPanelId: current.personPanelId,
@@ -78,6 +109,7 @@ export function useShellNavigation() {
   const uiLocale = activeLocale();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
+  const startNew = useNewConversation(() => setComposeOpen(true));
   const openCompose = useCallback(() => setComposeOpen(true), []);
   const toggleCompose = useCallback(() => setComposeOpen((open) => !open), []);
   // ⌘⇧N opens the compose picker straight on "Create group chat".
@@ -165,9 +197,14 @@ export function useShellNavigation() {
       }
 
       const chord = appShortcutFor(e);
+      // An open dialog keeps the sidebar where it is. The chord is still
+      // taken, so the browser does not use Cmd+B for its own bar (#11163).
       if (chord === "toggle-sidebar") {
         e.preventDefault();
-        toggleSidebarCollapsed();
+        const dialog = document.activeElement?.closest('[role="dialog"], [role="alertdialog"]');
+        const covered = document.querySelector("dialog[open], [aria-modal=true]") !== null
+          || (dialog != null && !dialog.matches(".app-docked-panel, [data-panel-page], [data-dots-profile-card], [data-dots-work-card]"));
+        if (!covered) toggleSidebarCollapsed();
         return;
       }
       if (chord === "toggle-screen-panel") {
@@ -216,10 +253,15 @@ export function useShellNavigation() {
 
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
+      if (!composeOpen && interfaceLayoutChoice.get() === "claude" && selectRecent(e, () => setDrawerOpen(false))) return;
       const bots = getState().bots.filter((b) => !b.hidden);
       if (e.key === "n" && !e.shiftKey) {
         e.preventDefault();
-        setComposeOpen((open) => !open);
+        if (interfaceLayoutChoice.get() === "claude" && !composeOpen) {
+          if (e.repeat || windowOver()) return;
+          setDrawerOpen(false);
+          startNew();
+        } else setComposeOpen((open) => !open);
       } else if (composeOpen && /^[1-9]$/.test(e.key)) {
         return;
       } else if (/^[1-9]$/.test(e.key)) {
@@ -235,7 +277,7 @@ export function useShellNavigation() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [getState, state.shortcutsOpen, state.settingsOpen, state.appSettingsOpen, drawerOpen, composeOpen, showThreads, dispatch, setDrawerOpen, stepBot, layoutChord]);
+  }, [getState, state.shortcutsOpen, state.settingsOpen, state.appSettingsOpen, drawerOpen, composeOpen, showThreads, dispatch, setDrawerOpen, stepBot, layoutChord, startNew]);
 
   useEffect(() => {
     setComposeOpen(false);

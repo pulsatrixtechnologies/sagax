@@ -79,6 +79,6 @@ export function requestOnTurnDesktop(
     active,
     onProgress,
     context?.desktopId ?? pinnedDesktopId(bridges.deviceIdFor(person, pinned), pinned, DESKTOP_DEVICE_OFFLINE),
-    context,
+    context && operation.action === "write_file" ? { ...context, waitForReturn: true } : context,
   );
 }

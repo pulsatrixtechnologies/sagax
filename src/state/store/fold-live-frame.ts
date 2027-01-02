@@ -1,4 +1,5 @@
 // Fold one SSE server frame into store actions (#1383 live stream).
+import { applyDepartmentPlans } from "@/lib/department-plans";
 import { settleReplySelection } from "@/lib/kept-reply-selection";
 import { receiveListeningFrame } from "@/lib/listening/listening-session";
 import { startTransition } from "react";
@@ -30,7 +31,9 @@ import { receiveThreadReadFrame } from "@/lib/read-receipts-feed";
 import { ARTIFACTS_EVENT } from "@/lib/artifact-events";
 import { BOT_TASKS_EVENT } from "@/lib/bot-task-events";
 import { blockedDmSender, notifyReportsChanged } from "@/lib/moderation";
+import { t } from "@/lib/i18n";
 import { approvalWithdrawKey, showNotification, withdrawNotification } from "@/lib/notify";
+import { showInsightsNotice } from "@/lib/insights-notice";
 import { speaker } from "@/lib/tts";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { botReadPoster } from "@/lib/bot-read-post";
@@ -73,6 +76,7 @@ export function foldLiveFrame(frame: ServerFrame, ctx: FoldLiveFrameCtx): void {
   } = ctx;
       switch (frame.kind) {
         case "sections":
+          applyDepartmentPlans(frame.departmentPlans);
           rawDispatch({ type: "sections", sections: frame.sections });
           break;
         case "bot.queued":
@@ -199,6 +203,10 @@ export function foldLiveFrame(frame: ServerFrame, ctx: FoldLiveFrameCtx): void {
         // the harness decided this was worth interrupting for; the toggle
         // in each bot's settings is what gates it, server-side
         case "notify":
+          if (frame.insightsNotice && frame.notification.kind === "notice") {
+            showInsightsNotice(frame.notification, dispatch);
+            break;
+          }
           // the wrapped dispatch, not rawDispatch: `select` clears the badge
           // in local state either way, but only the wrapper PATCHes
           // unread:false back. Opening a bot from its own notification and
@@ -236,6 +244,7 @@ export function foldLiveFrame(frame: ServerFrame, ctx: FoldLiveFrameCtx): void {
                     dispatch({ type: "send", botId: target.botId, text: trimmed, threadId: target.threadId || undefined, typed: true });
                   }
                 },
+                denyLabel: t("approval.action.deny"),
               },
             );
           }

@@ -151,7 +151,7 @@ async function runHeavyTeam(state: any): Promise<void> {
       else if (event.type === "item.completed" && event.itemType === "assistant_text") hooks.onMessage(event.text);
     }) : () => {};
     try {
-      const outcome = await host.askBotAndWait(bot.id, prompt, 0, bot.id, state.threadId, threadId, { timeoutMs, selfRelay: true, speaker: state.speaker });
+      const outcome = await host.askBotAndWait(bot.id, prompt, 0, bot.id, state.threadId, threadId, { timeoutMs, selfRelay: true, workBudget: true, speaker: state.speaker });
       if (outcome.status === "timeout") {
         await host.interruptDirectThread(bot.id, threadId).catch(() => {});
         return { status: "timeout", text: outcome.text || "no answer in time" };

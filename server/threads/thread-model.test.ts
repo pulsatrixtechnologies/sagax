@@ -28,6 +28,21 @@ describe("threads follow their bot's model", () => {
     rmSync(DATA_DIR, { recursive: true, force: true });
   });
 
+  it("starts new threads at Persistent only for the bot whose default changed", () => {
+    const initial: ModelSelection = { instanceId: "grok", model: "grok-4.7", effort: "high" };
+    const persistent: ModelSelection = { ...initial, effort: "persistent" };
+    const store = new Store(() => initial);
+    const chosen = store.createBot();
+    const other = store.createBot();
+    store.patchBot(chosen.id, { modelSelection: persistent });
+
+    const reopened = new Store(() => initial);
+    const first = reopened.createTask(chosen.id, "First")!;
+    const second = reopened.createTask(other.id, "Second")!;
+    expect(runsOn(reopened, chosen.id, first.threadId)).toEqual(persistent);
+    expect(runsOn(reopened, other.id, second.threadId)).toEqual(initial);
+  });
+
   it("a new thread has no model of its own and follows every change of its bot's model", () => {
     const store = open();
     const bot = store.createBot();

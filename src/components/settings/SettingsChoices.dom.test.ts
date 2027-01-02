@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { defaultUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
+import { chatAccent } from "@/lib/chat-accent";
 import { chooseSkin } from "@/lib/skins";
 import { api } from "@/state/store";
 import { ApprovalRulesSections } from "./ApprovalRulesSections";
@@ -43,24 +44,46 @@ it("shows an unset review mode and saves a checked choice", async () => {
   } finally { act(() => root.unmount()); }
 });
 
-it("places both appearance choices before the separate app accent", () => {
+const appearanceRow = (id: string) => host.querySelector(`[data-settings-row="${id}"]`)!;
+const pill = (id: string) => appearanceRow(id).querySelector<HTMLButtonElement>("button")!;
+/** Opens a row's menu, reads its options in order, and picks one when asked. */
+function menu(id: string, pick?: string) {
+  act(() => pill(id).click());
+  const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+  const read = options.map(option => ({ text: option.textContent, on: option.getAttribute("aria-selected") === "true" }));
+  act(() => (pick ? options.find(option => option.textContent === pick)! : pill(id)).click());
+  return read;
+}
+
+it("draws theme, message accent and app accent as rows, in the reference's order and words", () => {
   chooseSkin("reference-light", false);
   document.documentElement.style.setProperty("--skin-accent-black", "#1c1c1c");
+  document.body.append(host);
   const root = mount();
   try {
     act(() => root.render(createElement(AppearanceThemeRows)));
-    expect([...host.querySelectorAll("input")].map(input => input.value)).toEqual(["auto", "light", "dark", "black", "bot"]);
-    expect(host.querySelector('[data-settings-row="botAccent"]')).toBeTruthy();
-    // A skin someone picked stays on that scheme. System is the other case.
-    expect(host.querySelector<HTMLInputElement>('input[value="light"]')!.checked).toBe(true);
-    const system = host.querySelector<HTMLInputElement>('input[value="auto"]')!;
-    expect(system.checked).toBe(false);
-    act(() => system.click());
-    expect(system.checked).toBe(true);
-  } finally { act(() => root.unmount()); }
+    expect([...host.querySelectorAll("[data-settings-row]")].map(row => row.getAttribute("data-settings-row")))
+      .toEqual(["skinMode", "chatAccent", "botAccent"]);
+    // no tile: every choice is a row with its name in sight and one menu
+    expect(host.querySelector("input, legend")).toBeNull();
+    const names = ["skinMode", "chatAccent", "botAccent"].map(id =>
+      host.ownerDocument.getElementById(appearanceRow(id).getAttribute("aria-labelledby")!)!.textContent);
+    expect(names[0]).toBe("Theme");
+    expect(names[1]).toContain("Accent for your messages");
+    expect(names[2]).toBe("App accent");
+    // A skin someone picked stays on that scheme. Follow system is the other case.
+    expect(menu("skinMode", "Follow system")).toEqual([
+      { text: "Follow system", on: false }, { text: "Light", on: true }, { text: "Dark", on: false },
+    ]);
+    expect(pill("skinMode").textContent).toBe("Follow system");
+    expect(menu("chatAccent", "Black")).toEqual([{ text: "Black", on: false }, { text: "Bot color", on: true }]);
+    expect(pill("chatAccent").textContent).toBe("Black");
+    // the app's own accent did not follow the messages'
+    expect(pill("botAccent").textContent).toBe("Theme color");
+  } finally { act(() => { chatAccent.set("bot"); root.unmount(); }); host.remove(); }
 });
 
-it("shows System on the mode tiles when nobody has chosen a mode", () => {
+it("shows Follow system on the theme row when nobody has chosen a mode", () => {
   localStorage.removeItem("omb-skin");
   localStorage.removeItem("omb-skin-mode");
   localStorage.removeItem("omb-skin-tint");
@@ -70,11 +93,21 @@ it("shows System on the mode tiles when nobody has chosen a mode", () => {
   const root = mount();
   try {
     act(() => root.render(createElement(AppearanceThemeRows)));
-    const row = host.querySelector('[data-settings-row="skinMode"]')!;
-    expect(row.querySelector<HTMLInputElement>('input[value="auto"]')!.checked).toBe(true);
-    expect(row.querySelector<HTMLInputElement>('input[value="light"]')!.checked).toBe(false);
-    expect(row.querySelector<HTMLInputElement>('input[value="dark"]')!.checked).toBe(false);
+    expect(pill("skinMode").textContent).toBe("Follow system");
   } finally { act(() => root.unmount()); }
+});
+
+it.each(["sagax", "claude", "dots"] as const)("keeps the words and the order of the %s layout", (layoutId) => {
+  chooseSkin("reference-light", false);
+  document.body.append(host);
+  const root = mount();
+  interfaceLayoutChoice.set(layoutId);
+  try {
+    act(() => root.render(createElement(AppearanceThemeRows)));
+    expect([...host.querySelectorAll("[data-settings-row]")].map(row => row.getAttribute("aria-labelledby"))
+      .map(id => document.getElementById(id!)!.textContent)).toEqual(["Mode", "Accent"]);
+    expect(menu("skinMode").map(option => option.text)).toEqual(["Light", "Dark", "Auto (follow the system)"]);
+  } finally { act(() => root.unmount()); host.remove(); }
 });
 
 it("uses equal confirmation columns and keeps destructive actions red", () => {
@@ -136,23 +169,6 @@ it("insets the review rows and separates adjacent choices", async () => {
   } finally { act(() => root.unmount()); }
 });
 
-it("fills the selected preview and puts captions below without a check", () => {
-  chooseSkin("reference-light", false);
-  document.documentElement.style.setProperty("--skin-accent-black", "#1c1c1c");
-  const root = mount();
-  try {
-    act(() => root.render(createElement(AppearanceThemeRows)));
-    for (const id of ["skinMode", "chatAccent"]) {
-      const group = host.querySelector(`[data-settings-row="${id}"]`)!;
-      expect(group.querySelector(".lucide-check")).toBeNull();
-      expect(group.querySelector("input:checked + .bg-selected")).toBeTruthy();
-      for (const label of group.querySelectorAll("label")) {
-        expect(label.querySelector("input + span + span")?.textContent).toBeTruthy();
-      }
-    }
-  } finally { act(() => root.unmount()); }
-});
-
 it("honors saved order and visibility without changing review permissions", async () => {
   chooseSkin("reference-light", false);
   document.documentElement.style.setProperty("--skin-accent-black", "#1c1c1c");
@@ -203,7 +219,7 @@ it.each(["grok", "sagax", "claude", "dots"] as const)("leaves Escape to Settings
   } finally { window.removeEventListener("keydown", reached); act(() => root.unmount()); host.remove(); }
 });
 
-it.each(["accountEmail", "usageBreakdown"] as const)("keeps both %s controls independently hideable", (zoneId) => {
+it.each(["accountEmail", "usageBreakdown", "planFigures"] as const)("keeps both %s controls independently hideable", (zoneId) => {
   const root = mount();
   try {
     const layout = defaultUiLayout();
@@ -218,6 +234,42 @@ it.each(["accountEmail", "usageBreakdown"] as const)("keeps both %s controls ind
         root.render(createElement(SettingsChoiceBlocks, { zoneId, items }));
       });
       expect(host.textContent).toBe(order[0]);
+    }
+  } finally { act(() => root.unmount()); resetUiLayoutStoreForTests(); }
+});
+
+it("moves the global limit beside the other server controls and hides it independently", () => {
+  const root = mount();
+  try {
+    const layout = defaultUiLayout();
+    const items = { global: "limit", turns: "room", calls: "calls" };
+    for (const hidden of [false, true]) {
+      layout.zones.botLimits = hidden
+        ? { order: ["turns", "calls"], hidden: ["global"] }
+        : { order: ["turns", "global", "calls"], hidden: [] };
+      act(() => {
+        setUiLayout(layout);
+        root.render(createElement(SettingsChoiceBlocks, { zoneId: "botLimits", items }));
+      });
+      expect(host.textContent).toBe(hidden ? "roomcalls" : "roomlimitcalls");
+    }
+  } finally { act(() => root.unmount()); resetUiLayoutStoreForTests(); }
+});
+
+it("moves automatic replies above the timeout and hides them independently", () => {
+  const root = mount();
+  try {
+    const layout = defaultUiLayout();
+    const items = { turns: "Time", replies: "Replies", calls: "Calls" };
+    for (const hide of [false, true]) {
+      layout.zones.botLimits = hide
+        ? { order: ["turns", "calls"], hidden: ["replies"] }
+        : { order: ["replies", "turns", "calls"], hidden: [] };
+      act(() => {
+        setUiLayout(layout);
+        root.render(createElement(SettingsChoiceBlocks, { zoneId: "botLimits", items }));
+      });
+      expect(host.textContent).toBe(hide ? "TimeCalls" : "RepliesTimeCalls");
     }
   } finally { act(() => root.unmount()); resetUiLayoutStoreForTests(); }
 });

@@ -1,5 +1,7 @@
 // #1388 wave 4 step 3: host bag for runGroupMemberTurn phases.
+import type { RoomTurn, RoomTurnAsker, RoomWork } from "./room-work-asker.ts";
 export type GroupMemberTurnHost = {
+  getLeafHost?: () => Record<string, any>,
   BOTMAIL_ENGINE_REFUSAL: any,
   BUILT_IN_BROWSER_SYSTEM_PROMPT: any,
   BUILT_IN_DATA_SYSTEM_PROMPT: any,
@@ -80,6 +82,8 @@ export type GroupMemberTurnHost = {
   computerPrompt: any,
   computerToolsRefusal: any,
   confinedWhy: any,
+  autoVmClaims: any,
+  containerComputerStatus: any,
   containerComputerMcp: any,
   controlIntegration: any,
   coordinator: any,
@@ -219,6 +223,9 @@ export type GroupMemberTurnHost = {
   roomRoutineSpeaker: any,
   roomStallCompletions: any,
   roomTurnApprovalMode: any,
+  /** Whom a room turn speaks for (room-work-asker.ts), and what its turn answers, per room thread. */
+  roomTurnAsker: (turn: RoomTurn) => RoomTurnAsker,
+  roomTurnWork: Map<string, RoomWork>,
   roomTurnBrief: any,
   directCoordinationSettlers: any,
   handoffOpener: any,
@@ -268,6 +275,7 @@ export type GroupMemberTurnHost = {
   turnRunFor: any,
   turnSpeakerPrincipals: any,
   turnSpeakers: any,
+  turnTriggers: any,
   typedCommandForTurn: any,
   unansweredApprovals: any,
   userProfileSystemPrompt: any,

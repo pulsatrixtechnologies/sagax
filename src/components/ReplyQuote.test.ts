@@ -34,6 +34,19 @@ describe("composer reply strip", () => {
 });
 
 describe("reply quote in a sent message", () => {
+  it.each(["A".repeat(100), "Demo ".repeat(19) + "Agent"])("leaves room for the excerpt with a long author (%s)", (name) => {
+    const message = { ...target, from: { ...target.from!, name } };
+    const html = renderToStaticMarkup(createElement(ReplyQuote, { message, compact: true, onJump: () => {} }));
+    expect(html).toContain(`Replying to ${name}:`);
+    expect(html).toContain('class="min-w-0 truncate font-medium text-ink"');
+    expect(html).toMatch(/class="min-w-0 max-w-max flex-\[1_0_5ch\] truncate">The user answered your questions\./);
+  });
+
+  it("caps the reserved excerpt space at the width of a short reply", () => {
+    const html = renderToStaticMarkup(createElement(ReplyQuote, { message: { ...target, text: "OK." }, compact: true }));
+    expect(html).toMatch(/min-w-0 max-w-max flex-\[1_0_5ch\] truncate">OK\./);
+  });
+
   it("uses the same strip family, without the accent border", () => {
     const html = renderToStaticMarkup(createElement(ReplyQuote, { message: target, compact: true, onJump: () => {} }));
     expect(html).toContain("rounded-2xl");

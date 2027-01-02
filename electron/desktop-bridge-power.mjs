@@ -1,4 +1,5 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { registerComputer } from "./computer-identity.mjs";
 
 // Keep only unacknowledged sleep edges beside the private activity log.
 // The server supplies the app tag and the last sequence it committed.
@@ -43,6 +44,44 @@ export function bridgePower(activityFile) {
       }
       void send(sleeping ? { powerHint: "sleep", sleepSequence: sequence } : {})
         .then(reply => acknowledge(origin, { ...reply, person })).catch(() => {});
+    },
+  };
+}
+
+// Each run owns its disconnect targets. Only the replay journal survives a restart.
+export function bridgeRegistration({ env, request, signal, journal }) {
+  let confirmed = null;
+  let pending = null;
+  return {
+    async connect({ hostname, identity, registration, offers, secret }) {
+      const { id } = registration;
+      const send = body => {
+        signal.throwIfAborted();
+        // The server can accept this id before we read its power sequence.
+        pending = { id, secret };
+        // Older servers reject unknown capability fields but ignore extension headers.
+        return request(env, "/api/desktop-bridge/connect", body, signal, secret, {
+          "x-sagax-chunked-return": "1",
+          "x-sagax-return-read": "1",
+        });
+      };
+      const reply = await registerComputer({
+        hostname, identity, registration, offers,
+        send: body => journal.connect(env.origin, body, send),
+      });
+      if (signal.aborted) return;
+      confirmed = { ...reply, id, secret };
+      pending = null;
+    },
+    disconnect(sleeping) {
+      if (!confirmed && !pending) return;
+      // Journal once. Either id may own the session until the reply arrives.
+      const targets = [confirmed, pending].filter(Boolean);
+      journal.disconnect(env.origin, confirmed ?? pending, sleeping, body =>
+        Promise.any(targets.map(({ id, secret }) =>
+          request(env, `/api/desktop-bridge/${id}/disconnect`, body, undefined, secret))));
+      confirmed = null;
+      pending = null;
     },
   };
 }

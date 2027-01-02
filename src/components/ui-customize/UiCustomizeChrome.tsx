@@ -1,7 +1,9 @@
 // Floating mode bar + Hidden panel while customizing (D-20261127-004, #5443).
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { createPortal } from "react-dom";
-import { useEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { useActiveDialog } from "@/lib/active-dialog";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
@@ -10,7 +12,7 @@ import type { ZoneId } from "@/lib/ui-layout/types";
 import { composerBarIds, ZONE_IDS } from "@/lib/ui-layout/types";
 import { PLACES, type PlaceId } from "@/lib/places";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { layoutPieces, type Piece, type Position } from "@/lib/compact-positions";
+import { layoutPieces, visibilityOnly, type Piece, type Position } from "@/lib/compact-positions";
 import { useUiCustomize, usePiecePosition } from "./UiCustomizeMode";
 
 function labelFor(zoneId: ZoneId, id: string): string {
@@ -32,8 +34,14 @@ const PIECE_LABELS: Record<Piece, LocaleKey> = {
   searchTiles: "settings.searchTiles",
   searchDates: "settings.searchDates",
   routineSwitches: "settings.routineSwitches",
+  triggerFolders: "routines.group.folder",
   routineStatistics: "settings.routineStatistics",
+  routineCalendarView: "connectApps.capabilities.calendar",
+  calendarWaits: "settings.calendarWaits",
+  calendarCheckBacks: "settings.calendarCheckBacks",
+  dockQuestions: "settings.dockQuestions.title",
   approvalLine: "settings.approvalLine",
+  bannerDeny: "settings.bannerDeny",
   jumpLatest: "settings.jumpLatest",
   followUpSuggestions: "widget.aria.suggestions",
 };
@@ -41,15 +49,15 @@ const PIECE_LABELS: Record<Piece, LocaleKey> = {
 function PiecePosition({ id }: { id: Piece }) {
   const { position } = useUiCustomize();
   const value = usePiecePosition(id);
-  const vertical = id === "searchFilters" || id === "routineStatistics";
+  const vertical = id === "searchFilters" || id === "routineStatistics" || id === "triggerFolders";
   return <label className="flex items-center justify-between gap-3 py-1 text-[13px] text-ink">
-    {t(PIECE_LABELS[id])}
+    {id === "triggerFolders" ? `${t("routines.webhooks")} · ` : ""}{t(PIECE_LABELS[id])}
     <select className="rounded-md bg-card p-1 focus-visible:ring-2 focus-visible:ring-focus" data-piece-position={id} value={value}
       onChange={event => position(id, event.target.value as Position)}>
-      <option value="start">{t(vertical ? "ui.position.top" : "ui.position.left")}</option>
+      <option value="start">{id === "dockQuestions" ? t("settings.dockQuestions.docked") : visibilityOnly(id) ? t("settings.appearance.show") : t(vertical ? "ui.position.top" : "ui.position.left")}</option>
       {id === "jumpLatest" && <option value="center">{t("ui.position.center")}</option>}
-      <option value="end">{t(vertical ? "ui.position.bottom" : "ui.position.right")}</option>
-      <option value="hidden">{t("ui.customize.hidden")}</option>
+      {!visibilityOnly(id) && <option value="end">{t(vertical ? "ui.position.bottom" : "ui.position.right")}</option>}
+      <option value="hidden">{id === "dockQuestions" ? t("settings.dockQuestions.inline") : t("ui.customize.hidden")}</option>
     </select>
   </label>;
 }
@@ -61,11 +69,11 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
   const hiddenEntries = useMemo(() => {
     const rows: { zoneId: ZoneId; id: string; label: string; zoneLabel: string }[] = [];
     for (const zoneId of ZONE_IDS) {
-      if (zoneId === "reviewChoices" && layout.settingsChoices !== "tiles") continue;
+      if (zoneId === "reviewChoices" && layout.settingsChoices !== "rows") continue;
       const zone = api.draft.zones[zoneId];
       for (const id of zone.hidden) {
-        // The preset grid and classic colours are available even without choice tiles.
-        if (zoneId === "appearanceChoices" && layout.settingsChoices !== "tiles"
+        // The preset grid and classic colours are available in every layout.
+        if (zoneId === "appearanceChoices" && layout.settingsChoices !== "rows"
           && id !== "interfacePresets" && id !== "classicPalette") continue;
         if (zoneId === "composerBar" && !composerBarIds(composer).includes(id)) continue;
         const place = zoneId === "places" ? PLACES[id as PlaceId]?.as?.[layout.left] : undefined;
@@ -80,24 +88,46 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
     return rows;
   }, [api.draft, composer, layout.left, layout.settingsChoices]);
 
-  // #10232: the trays float over the app's foot; the shell reserves their
-  // measured height while the mode is on, so they cover no row of the app.
+  const dialog = useActiveDialog(api.active);
   const chromeRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!api.active || typeof document === "undefined") return;
-    const root = document.documentElement;
-    root.dataset.uiCustomizeActive = "";
+  const resetRef = useRef<HTMLButtonElement>(null);
+  const [atTop, setAtTop] = useState(false);
+  const Move = atTop ? ArrowDown : ArrowUp;
+  const moveLabel = t(atTop ? "sidebar.section.moveDown" : "sidebar.section.moveUp");
+  useLayoutEffect(() => {
+    if (!api.active) {
+      setAtTop(false);
+      return;
+    }
     const node = chromeRef.current;
-    const measure = () => root.style.setProperty("--ui-customize-chrome", `${node?.offsetHeight ?? 0}px`);
-    measure();
-    const observer = typeof ResizeObserver === "function" && node ? new ResizeObserver(measure) : null;
-    if (node && observer) observer.observe(node);
+    if (!node || dialog) return;
+    // Follow the composer as the draft grows. Only the portal moves.
+    const align = () => {
+      const bar = document.querySelector('[data-composer-drop="above"], [data-composer-box]')?.getBoundingClientRect();
+      const foot = document.querySelector("[data-sidebar-foot]")?.getBoundingClientRect();
+      // The home composer sits in the middle with a greeting above it.
+      // Use the free space below it instead of covering the greeting.
+      const home = document.querySelector("[data-home-above]");
+      const target = document.querySelector<HTMLElement>('[data-composer-drop="above"]:has(> span:only-child)');
+      if (target) {
+        // Clear the actual greeting height, including a name that wraps.
+        target.style.bottom = home ? `calc(100% + ${home.getBoundingClientRect().height + 26}px)` : "";
+      }
+      // Always leave the line where "Jump to latest" shows, at its tallest on
+      // touch: the trays then stay put when the button comes and goes.
+      const top = Math.min(!home && bar?.height ? bar.top - 60 : innerHeight, foot?.height ? foot.top : innerHeight);
+      node.style.bottom = atTop ? "auto" : `${Math.max(0, Math.min(innerHeight * 0.6, innerHeight - top))}px`;
+      node.style.top = atTop ? "0.75rem" : "auto";
+    };
+    align();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(align) : null;
+    document.querySelectorAll("[data-composer-dock], [data-composer-box], [data-sidebar-foot], [data-home-above]").forEach(el => observer?.observe(el));
+    window.addEventListener("resize", align);
     return () => {
       observer?.disconnect();
-      delete root.dataset.uiCustomizeActive;
-      root.style.removeProperty("--ui-customize-chrome");
+      window.removeEventListener("resize", align);
     };
-  }, [api.active]);
+  }, [api.active, dialog, atTop]);
 
   if (!api.active) return null;
   const split = layout.search === "split";
@@ -111,14 +141,14 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       data-ui-jiggle-frame={jiggleFrame ? "1" : undefined}
       className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-center gap-2 px-3 pb-3"
     >
-      <details className="pointer-events-auto max-h-[45vh] overflow-auto rounded-xl border border-hairline bg-panel px-3 py-2 shadow-lg">
-        <summary className="cursor-pointer text-[13px] text-ink">{split && <>{t("settings.search")} · {t("routines.title")} · </>}{t("settings.group.conversation")}</summary>
+      <details className="pointer-events-auto min-h-10 overflow-auto overscroll-contain rounded-xl border border-hairline bg-panel px-3 py-2 shadow-lg">
+        <summary className="cursor-pointer text-[13px] text-ink">{split && <>{t("settings.search")} · </>}{t("routines.title")} · {t("settings.group.conversation")}</summary>
         {layoutPieces(split).map(id => <PiecePosition key={id} id={id} />)}
       </details>
       {hiddenEntries.length > 0 && (
         <div
           data-ui-customize-hidden=""
-          className="pointer-events-auto max-h-[35dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-hairline bg-panel/95 p-3 shadow-lg backdrop-blur"
+          className="pointer-events-auto min-h-0 max-h-[35dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-hairline bg-panel/95 p-3 shadow-lg backdrop-blur"
         >
           <div className="mb-2 text-[12px] font-medium text-ink-secondary">{t("ui.customize.hidden")}</div>
           <ul className="flex flex-col gap-1">
@@ -131,7 +161,12 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
                 <button
                   type="button"
                   data-ui-customize-restore={row.id}
-                  onClick={() => api.restore(row.zoneId, row.id)}
+                  onClick={event => {
+                    api.restore(row.zoneId, row.id);
+                    if (row.zoneId === "teamMenu" && event.detail === 0) {
+                      requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-team-map-add] summary")?.focus());
+                    }
+                  }}
                   className="rounded-full px-2.5 py-1 text-[12px] text-ink-secondary hover:bg-menu-hover hover:text-ink"
                 >
                   {t("ui.customize.restore")}
@@ -144,13 +179,21 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       <div
         data-ui-customize-toolbar=""
         className={cn(
-          "pointer-events-auto flex items-center gap-2 rounded-full border border-hairline bg-panel/95 px-2 py-1.5 shadow-lg backdrop-blur",
+          "pointer-events-auto flex shrink-0 items-center gap-2 rounded-full border border-hairline bg-panel/95 px-2 py-1.5 shadow-lg backdrop-blur",
         )}
       >
+        {!dialog && (
+          <button type="button" data-ui-customize-move="" aria-label={moveLabel} title={moveLabel}
+            className="inline-flex size-7 items-center justify-center rounded-full text-ink-secondary hover:bg-menu-hover"
+            onClick={() => setAtTop(value => !value)}>
+            <Move size={16} aria-hidden="true" />
+          </button>
+        )}
         <button
+          ref={resetRef}
           type="button"
           data-ui-customize-reset=""
-          onClick={() => api.requestReset()}
+          onClick={() => api.requestReset(resetRef)}
           className="rounded-full px-2.5 py-1 text-[12px] text-ink-secondary hover:bg-menu-hover hover:text-ink"
         >
           {t("ui.customize.reset")}
@@ -173,6 +216,6 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
         </button>
       </div>
     </div>,
-    document.body,
+    dialog ?? document.body,
   );
 }

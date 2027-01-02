@@ -2211,6 +2211,9 @@ and `sidebar-logo-preferences.test.ts`:
   selected tile is a card in `--color-sidebar-card` (7% of the rail's
   ink over the rail: #222222 on Midnight). Sagax's wording stays: Primary
   Bot, and the bot's own title.
+- The Primary Bot star's ring and the sharer badge's (`.avatar-cutout`) take
+  the fill under them: the row or tile sets `--avatar-wash` beside its own
+  hover or selected fill (#11694). A tile's hover is the rows' full wash.
 - The Primary Bot star (`PrimaryBotBadge`): a quarter of the avatar (16 on a
   tile), tucked into the corner of the avatar's box, ringed in what it sits
   on (the card colour on a selected tile), orange `#f48a29` in every skin
@@ -2586,7 +2589,8 @@ values from the rail's ink), glyphs at `CIRCLE_ICON`.
   (`--color-circle`: a skin's `raised`, or its `--circle-fill` where `raised`
   means something else: Daylight, Meadow; Pulsatrix Light's navy band and
   rail take a 7% step of the rail's ink over the navy).
-- Ring: 1px, the ink at 6% dark, 8% light (`--color-circle-ring`). It reads
+- Ring: half a pixel (#11694; 1px before), the ink at 6% dark, 8% light
+  (`--color-circle-ring`). It reads
   as no ring on the dark rail, a hairline on the light one. Before: 10% of
   the ink, a visible ring.
 - Glyph: the reference's 16px glyphs fill about 13 to 14px with a stroke of
@@ -2595,9 +2599,16 @@ values from the rail's ink), glyphs at `CIRCLE_ICON`.
   (`--color-circle-glyph`). Before: search 16px, the rail's glyphs in the
   secondary grey (66%).
 - Hover: a 6% wash of the ink over the fill (#2c2c2c dark, #f1f1f1 light).
-  Pressed has no state of its own; a button whose menu is open keeps the
-  hover wash, as the reference's open menus do.
+  A button whose menu is open keeps the hover wash, as the reference's open
+  menus do.
+- Pressed (#11694): scale 0.98 in 50ms (`instant`), the same on every shared
+  control: `.ui-button`, `.ui-icon-button`, `.ui-pill`, `.ui-circle-button`,
+  `.ui-menu-row`, and `.ui-press` for one drawn with its own classes (the top
+  pills, the chat pill, pinned tiles, menu rows, the composer's circles).
+  Colours ease in 120ms (`micro`). Reduced motion: no scale, no transition.
 - Keyboard focus: the shared accent ring (unchanged here).
+- Pointer (#11694): the hand on every control; Settings > Appearance >
+  Accessibility can keep the arrow (`sagax.a11y.arrowPointer.v1`).
 
 The chat pill (`CHAT_PILL_CLASS`, `PillName`, `CHAT_PILL_AVATAR_PX`; the bot
 chat, a group, a person, a split pane, a coding chat, a bot-to-bot sheet and
@@ -3065,15 +3076,38 @@ Electron restart (no HMR); launch-test them before committing.
   microphone is the app page's (its permission), never the mascot window's.
   Main sanitizes `call`, its events and their settings patches. Measured in
   `verify-mascot-chat.mjs` (call leg); the app's call: `verify-voice-mode.ts`.
+- Under the pointer (#11690) the character grows to 1.2 about its centre, at
+  once (no delay), over the `micro` step on `ease-out-quint`, and back the same
+  way; pressed or carried it gives to 0.95 of that (`HOVER_GROWTH`,
+  `PRESS_GIVE`, `grownUnderPointer` in `hover-controls.ts`). It is a transform
+  on `.fb-grow`, around `.fb-body`: no layout, no window resize, and the box
+  main keeps on screen does not change. Reduced motion jumps to the size. The
+  outline moves as it grows, so `grownPoint` keeps the pointer over it. The
+  ogre's stomp crosses the stage and is done at rest size. Captures and frame
+  times: `scripts/capture/desktop-pet-hover.mjs`.
 - Mascot mode, slice 2 (ChatGPT Pets style). A plain click on the idle
-  character opens the chat balloon and never starts a call (the hover call
+  character starts point and chat where the desktop app has it (#11705, the
+  Mac), opens the chat balloon elsewhere, and never starts a call (the field's voice
   button and the hotkey do; `mascotClick` in `hover-controls.ts`: a press
   that travels `DRAG_SLOP` is a drag, a long press or right click is the
-  menu, a double click opens the app, a click on a call never ends it). Hover controls (quick
-  chat, voice, activity) sit in the effects' lane (`MascotHoverControls`),
-  shown `HOVER_IN_MS` after the pointer arrives and kept `HOVER_OUT_MS`
-  after it leaves (`hoverControlsShown`), without a fade under reduced
-  motion. The bell opens the activity tray where the chat goes
+  menu, a double click opens the app, a click on a call never ends it).
+  Nothing stands beside the character (#11704): the prompt field
+  (`ReplyPill`, `peek`) comes out under it `HOVER_IN_MS` after the pointer
+  arrives and goes `HOVER_OUT_MS` after it leaves (`hoverControlsShown`), and
+  stays while it has the focus or holds text; a press on the mascot
+  (`onMascotPress`) pins that same field with its draft. Where the press
+  starts point and chat, the field goes at once and keeps its draft; the
+  mascot leaves its place, and once it is back the field waits for the
+  pointer again. Under a finger the press always opens the field. Against a screen's
+  edge the field slides in (`fieldShift`), the mascot does not move. What
+  waits (`waiting.ts`: every open approval, kept while the card is closed) is
+  said in words for `ANNOUNCE_MS`, then folds into a count on the shoulder
+  (`MascotBadge`); the field's bell carries it while the field is pinned.
+  Both, and Activity in the menu, open the activity card, which covers the
+  mascot's place (`CARD_PLACE` in `placement.ts`; `head` puts it over its
+  head). The field and the count hide in Customize (zone `mascotHover`). The
+  mascot itself is never drawn see-through. Captures and frame times:
+  `scripts/capture/mascot-hover-field.mjs`. The card
   (`MascotTray`, events `tray` and `work`): the brain builds it from the bot
   panel's list (`loadBotActivity`, running only) and the approvals its
   threads wait on (`tray.ts` `buildTray`); the window only sees opaque ids
@@ -3383,7 +3417,14 @@ page is `appSettingsSubPage` in the store (`toggleAppSettings` with
 `subPage`; any other navigation clears it); register a page in `SUB_PAGES`
 in `SettingsModal.tsx`. About me was the first; it left the settings on
 2026-11-17 (the owner: the person's bots keep it, `sagax_settings`
-`account.aboutMe`). General keeps Mode and Accent as rows. More appearance
+`account.aboutMe`). General keeps Mode and Accent as rows. In the Grok Bot
+layout the rows read as the reference desktop app draws them (1.15.0, and again
+in 1.17.0, #11365): Theme
+(Follow system, Light, Dark), then the accent of the messages (Black, Bot
+color), each a row with an outlined menu, never a tile; Sagax's own accent
+follows as App accent. The rows never stack: a long label wraps. Measured in 1.17.0:
+rows 56px tall, 14px side margins, 20px between label and control, menus 32px
+tall; this card follows them, the window's other rows keep their 60px. More appearance
 holds the theme gallery and its customizations (M-20261208-042). Advanced
 follows Backups and storage inside System (D-20261208-043). The Mascots
 entry is hidden and its existing sub-page is available (M-20261208-049).
@@ -4746,12 +4787,22 @@ The Tools page stays the grid in `AchievementsPage`.
   and one bar per category. The head already shows the points, the streak
   and the overall count, so the journal does not repeat that total. There
   is no legend of the tiers.
-- One button at the top left of the list opens and closes the category
-  column. Only that button moves it. A pick never closes it, and a category
-  the person opened stays open.
-- A category that has sub-categories unfolds into them. Search, All /
-  Unlocked / Locked, and the reward filter sit in the column, with Card
-  and unlock settings. The header keeps Card settings.
+- Filters come first. Results replace recent unlocks directly below the
+  controls. With Filters open, the categories stand in a column beside the
+  results from 640 px of page width. Narrower, the results stand under the
+  controls after a filter and under the categories after a pick. A pick
+  keeps the keyboard focus on its row, shows it with its sub-categories,
+  and folds nothing.
+  Recent unlocks keep their width. Below them, the Categories panel
+  groups the counts and progress bars in one card (#11391). Customize
+  can move or hide either section, each category and the filter controls.
+- Filters opens and closes the inline controls. A pick leaves them open
+  and preserves expanded subcategories. Summary returns to the start of the
+  recent unlocks, with the keyboard focus on their heading. When Customize
+  hides Filters, the categories stay beside the results with Summary; when
+  it hides those too, Clear filters stands above the results.
+  Search, All / Unlocked / Locked, the reward filter and Card and unlock
+  settings stay together. The header keeps Card settings.
 - A row keeps the existing achievement row. `data-tier` colours the badge
   and the points from the points tier already in `achievements.css` (common,
   rare, epic, legendary). A count still short of its target is that same
@@ -5058,6 +5109,20 @@ and light. The capture sets are in `docs/screenshots/my-profile/browse-bots`.
 
 Run `node scripts/capture/my-profile.mjs --gallery browse-bots --out DIR`
 for the page, import and filter menus, card menu and detail.
+
+### 8.15.21 Outils d'un tableau long dans un message (#10175, #11005)
+
+Dans la disposition Grok Bot, à la souris, les outils d'un tableau s'ouvrent
+sous les titres de colonnes. Quand ils restent ouverts (filtre, ou focus au
+clavier), une bande de 38 px leur est réservée. Au-delà de 80 lignes, le
+tableau défile dans sa boîte et la bande reste accrochée à chaque titre
+(`data-block-title`), avec la ligne des titres à son bord supérieur. Sa
+hauteur ne change jamais : une rangée qui la dépasse reste visible et
+cliquable sous elle. En mode personnalisation, les outils ont leur propre
+rangée et aucune bande n'est réservée. Un lien atteint au clavier
+s'arrête sous la bande. Au toucher, et dans les autres
+dispositions, les outils gardent leur propre rangée. Code :
+`src/components/RichTable.tsx`, `src/styles.css` (`data-reveal-tools`).
 
 ### 8.16 Recherche sur iPhone (#6012)
 

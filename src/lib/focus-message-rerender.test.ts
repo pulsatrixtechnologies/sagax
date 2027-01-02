@@ -5,7 +5,7 @@ import type { EffectCallback } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({ effect: null as EffectCallback | null, dispatch: vi.fn() }));
-vi.mock("react", () => ({ useEffect: (effect: EffectCallback) => { fixture.effect = effect; } }));
+vi.mock("react", () => ({ useLayoutEffect: (effect: EffectCallback) => { fixture.effect = effect; } }));
 vi.mock("@/state/store", () => ({ api: vi.fn() }));
 vi.mock("@/state/store-selector", () => {
   const state = { focusMessage: { threadId: "thread", messageId: "message", matchText: "zebra", nonce: 1, consumed: false } };

@@ -1,0 +1,74 @@
+[
+  {
+    "text": "set total to 2*3*4 now",
+    "needle": "2*3*4",
+    "snippet": "set total to 2*3*4 now",
+    "marked": "2*3*4"
+  },
+  {
+    "text": "rename __init__ and my_var_name",
+    "needle": "__init__",
+    "snippet": "rename __init__ and my_var_name",
+    "marked": "__init__"
+  },
+  {
+    "text": "use `a_b` here",
+    "needle": "`a_b`",
+    "snippet": "use `a_b` here",
+    "marked": "`a_b`"
+  },
+  {
+    "text": "write <b>bold</b> in C:\\temp\\new",
+    "needle": "<b>bold</b>",
+    "snippet": "write <b>bold</b> in C:\\temp\\new",
+    "marked": "<b>bold</b>"
+  },
+  {
+    "text": "see https://example.test/a_b_c?x=*y* now",
+    "needle": "x=*y*",
+    "snippet": "see https://example.test/a_b_c?x=*y* now",
+    "marked": "x=*y*"
+  },
+  {
+    "text": "# not a heading\\_ | a | b |",
+    "needle": "heading\\_ | a",
+    "snippet": "# not a heading\\_ | a | b |",
+    "marked": "heading\\_ | a"
+  },
+  {
+    "text": "the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. finally set total = a*b*c there. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. ",
+    "needle": "a*b*c",
+    "snippet": "…ick review covers many things in order. finally set total = a*b*c there. the quick review covers many things in order. the quick review covers many things…",
+    "marked": "a*b*c"
+  },
+  {
+    "text": "see the [docs](https://example.test/guide) and 2*3*4",
+    "needle": "docs",
+    "snippet": "see the docs and 2*3*4",
+    "marked": "docs"
+  },
+  {
+    "text": "see the [docs](https://example.test/guide) and 2*3*4",
+    "needle": "2*3*4",
+    "snippet": "see the docs and 2*3*4",
+    "marked": "2*3*4"
+  },
+  {
+    "text": "see the [docs](https://example.test/guide) today",
+    "needle": "example.test/guide",
+    "snippet": "https://example.test/guide",
+    "marked": "example.test/guide"
+  },
+  {
+    "text": "the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. then see the [docs](https://example.test/guide) today. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. ",
+    "needle": "example.test/guide",
+    "snippet": "https://example.test/guide",
+    "marked": "example.test/guide"
+  },
+  {
+    "text": "the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. the quick review covers many things in order. open [QA notes](sagax://thread/qa-77?bot=b1) please",
+    "needle": "thread/qa-77",
+    "snippet": "sagax://thread/qa-77?bot=b1",
+    "marked": "thread/qa-77"
+  }
+]

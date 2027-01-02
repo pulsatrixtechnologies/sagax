@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** runPendingApprovalExpirySweep (#1388). Pure move from server/index.ts. */
 import { ExpiryNotes, sweepPendingApprovalExpiry, sweepWaitingRowExpiry } from "../approvals/pending-approval-expiry.ts";
+import { takeSettledAutoPlaces } from "../messages/message-db.ts";
 import { closeStrandedRequests } from "../turns/teammate-request.ts";
 export type Host = Record<string, any>;
 
@@ -37,7 +38,19 @@ function runWaitingRowExpirySweep(notes?: ExpiryNotes) {
   }
   try {
     if (host.hasUnprojectedSealedRows()) {
-      void host.reprojectSealedRows().then((rewritten: number) => {
+      void host.reprojectSealedRows().then(async (rewritten: number) => {
+        // #11380: the bots listed before the rewrite reached their last auto
+        // place, one per turn of the event loop (a bot may list many threads)
+        const threads = new Map(takeSettledAutoPlaces().map((threadId) => [host.store.botByThread(threadId)?.id, threadId]));
+        for (const threadId of threads.values()) {
+          await new Promise((resolve) => setImmediate(resolve));
+          try {
+            const bot = host.store.botByThread(threadId);
+            if (bot) host.broadcast({ kind: "bot", bot: host.wireBot(bot) });
+          } catch (error) {
+            warn("auto place update", error);
+          }
+        }
         if (rewritten > 0) sweepWaitingRowExpiry(host.waitingCardSkip.waitingRowExpiryDeps());
       }).catch((error: unknown) => warn("waiting card age expiry of older sealed rows", error));
     }

@@ -1,6 +1,7 @@
 // Shared types for internal session routes (#1383).
 // Handlers import these; createInternalSessionsRoutes re-exports them.
 import type { BotActivity } from "../../shared/wire.ts";
+import type { MemoryDestination } from "../memory/memory-audience.ts";
 import type { DirectApply } from "../direct-apply.ts";
 import type { RosterMember } from "../peers/peer-roster.ts";
 import type { skillDiscoveryPage } from "../skills/skill-discovery.ts";
@@ -99,6 +100,15 @@ export interface InternalSessionsDeps {
   ): Promise<unknown>;
   roomFeedsBot(group: InternalSessionsGroup, bot: Pick<InternalSessionsBot, "visibility">): boolean;
   privateRecallFilter(bot: InternalSessionsBot, threadId: string): ((candidate: string) => boolean) | null;
+  /** Where the notes a search finds would show (server/index-leaves/turnAudience.ts). */
+  turnAudience?: {
+    notes(bot: InternalSessionsBot, threadId: string): MemoryDestination | undefined;
+    dailyLog(bot: InternalSessionsBot, threadId: string): boolean;
+    /** Which titles of other conversations the turn may name; null: all. */
+    titles?(bot: InternalSessionsBot, threadId: string): ((candidate: string) => boolean) | null;
+    /** The bot's own words of this conversation up to then are not read back. */
+    withheldUntil?(bot: InternalSessionsBot, threadId: string): number | undefined;
+  };
   turnSpeaker(threadId: string): string | undefined;
   localPrincipalId(): string;
   isPerspicax(): boolean;

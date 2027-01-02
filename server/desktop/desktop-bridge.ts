@@ -109,7 +109,7 @@ export type MyDevice = {
  * (D-20261202-014): the first request raises the card, the
  * others wait on that answer and never raise another. The table is the
  * turn's (server/desktop/desktop-model-grant.ts) or a meeting's own. */
-export type DeviceAskContext = { botId: string; threadId: string; answers?: Map<string, Promise<boolean>> };
+export type DeviceAskContext = { waitForReturn?: boolean; botId: string; threadId: string; answers?: Map<string, Promise<boolean>> };
 export type DeviceAskHook = (input: { person: string; device: { id: string; name: string }; context: DeviceAskContext }) => Promise<boolean>;
 /** `app`: which app install last connected this computer, as a one-way tag of
  * its sign-in session (never the session itself), so the rows that one app
@@ -400,15 +400,11 @@ export class DesktopBridges {
     return power;
   }
 
-  /** #8850: this computer is connected, so the bundles its sleep left come
-   * back, each file to its own path. They are this person's and this
-   * computer's only, and every write goes through `request` like any other:
-   * the person's setting for this computer applies. A desktop app that
-   * cannot create a file without replacing one is sent nothing. */
+  /** #8850: return only this person's files for this computer through
+   * ordinary access checks. Older apps get an update notice in chat. */
   private returnSleepWork(bridge: Bridge, computerId: string): void {
     const person = bridge.person;
     this.handoffs.connected(person, computerId, bridge.session, (session) => normalize(this.sessionPerson(session)) !== person);
-    if (bridge.registration.capabilities.exclusiveWrite !== true) return;
     this.handoffs.deliver(this.delivery(bridge, computerId));
   }
 
@@ -416,6 +412,7 @@ export class DesktopBridges {
     const person = bridge.person;
     return {
       chunked: bridge.registration.capabilities.chunkedReturn === true,
+      updateRequired: bridge.registration.capabilities.exclusiveWrite !== true,
       wakeId: this.handoffs.wakeId(person, computerId, this.now(), ONLINE_MS),
       person, computerId, computer: this.nameOf(bridge), platform: bridge.registration.platform,
       access: () => this.accessOf(person, bridge.registration.name),
@@ -424,6 +421,7 @@ export class DesktopBridges {
         while (bridge.jobs.size >= MAX_QUEUED) {
           await new Promise<void>(resolve => { bridge.onSpace = resolve; });
         }
+        if (operation.action === "read_file" && bridge.registration.capabilities.returnRead) operation = { ...operation, returnRead: true };
         return this.request(person, operation, () => true, undefined, bridge.registration.id, context);
       },
     };
@@ -875,12 +873,10 @@ export class DesktopBridges {
     entry.seen = this.now();
     // #8850: the drop rejects the open jobs before power.update confirms the
     // sleep edge, so they are held for that edge of this person and computer.
-    // A return's own requests are not new work.
-    // A job whose turn has ended (the person stopped it) is not held: the
-    // next poll would have ended it, and nothing is written for it later.
+    // Exclude returns and jobs whose turn has already ended.
     if (sleepSequence !== undefined) {
       this.handoffs.hold(entry.person, appTag(session), sleepSequence, [...entry.jobs.values()].filter(job => job.active() && !this.handoffs.isReturn(job.context))
-        .map(job => ({ id: job.id, operation: job.operation, sent: job.sent, ...(job.context ? { threadId: job.context.threadId, botId: job.context.botId } : {}) })));
+        .map(job => ({ id: job.id, operation: job.operation, platform: entry.registration.platform, sent: job.sent, ...(job.context ? { threadId: job.context.threadId, botId: job.context.botId } : {}) })));
     }
     this.drop(DesktopBridges.key(session, id), entry, "Your desktop app disconnected. An action in flight may have completed; check before repeating it.");
     return this.power.update(entry.person, appTag(session), sleepSequence, entry.seen);
@@ -970,17 +966,24 @@ export class DesktopBridges {
   }
 
   private enqueue(bridge: Bridge, operation: DesktopBridgeOperation, active: () => boolean, onProgress?: JobUpdates, context?: DeviceAskContext): Promise<unknown> {
+    // The app may have changed while the person answered a return card.
+    const caps = bridge.registration.capabilities;
+    if ((operation.exclusive && !caps.exclusiveWrite) || (operation.transfer && !caps.chunkedReturn)) {
+      return Promise.reject(failure(DESKTOP_BRIDGE_MESSAGES.capability, 403, "capability"));
+    }
     const timeoutMs = Math.min(660_000, ((operation.timeout_seconds ?? 120) + 60) * 1000);
     const unknown = "Your computer did not answer in time. The action's outcome is unknown; check before repeating it.";
-    return new Promise((resolve, reject) => {
-      const id = randomUUID();
+    const id = randomUUID();
+    const request = new Promise<unknown>((resolve, reject) => {
       const job: Job = { id, operation, active, sent: false, resolve, reject, progress: typeof onProgress === "function" ? onProgress : undefined, chat: typeof onProgress === "object" ? onProgress : undefined, progressCount: 0, cancel: () => {}, ...(context ? { context } : {}) };
       job.cancel = armDesktopDeadline({ timeoutMs, sent: () => job.sent, watching: () => bridge.jobs.has(job.id) && (bridge.polls > 0 || bridge.jobs.size > 1), onNotTaken: () => this.finish(bridge, job, this.accessOf(bridge.person, bridge.registration.name) === "never" ? failure(DESKTOP_BRIDGE_MESSAGES.never, 403, "access_never") : failure("Your computer did not take this action. It looks offline. Nothing ran.", 409, "not_taken")), onUnknown: () => this.finish(bridge, job, failure(unknown)) });
       bridge.jobs.set(id, job); bridge.wake?.();
     });
+    return context?.waitForReturn && operation.action === "write_file" ? this.handoffs.turns.track(id, bridge.person, context.threadId, active, request) : request;
   }
 
   close() {
+    this.handoffs.turns.cancel(() => true);
     for (const [key, entry] of this.bridges) this.drop(key, entry, "The server is stopping. Check any action in flight before repeating it.");
   }
 

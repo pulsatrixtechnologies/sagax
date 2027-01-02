@@ -1,5 +1,6 @@
 // PATCH /api/bots/:id trust check, runtime revoke, and persist (#1383).
 // Never imports server/index.ts.
+import { antigravityOffer } from "../approvals/antigravity-auto.ts";
 import type { BotRecord } from "../store.ts";
 import type { BotPatchState, BotsMutateEnv } from "./bots-mutate-helpers.ts";
 import { historyWriterOf } from "../history-writer.ts";
@@ -30,7 +31,7 @@ export async function commitBotPatch(env: BotsMutateEnv, state: BotPatchState): 
   // working mid-turn as before. A bar, not a wall: the wall is the
   // desktop capability or a paired session, which is what the refusal
   // points at.
-  const loosened: string[] = [];
+  const loosened: string[] = state.chooseAntigravityAuto ? ["approvalMode"] : [];
   // These three fields were validated above before joining the broad patch.
   const trustPatch = patch as Pick<Partial<BotRecord>, "outbound" | "fallback">;
   if (body.outbound !== undefined && trustPatch.outbound?.policy === "allow" &&
@@ -168,6 +169,17 @@ export async function commitBotPatch(env: BotsMutateEnv, state: BotPatchState): 
       (freshBrowserBot.busy || env.browserRuntime.heldBy(env.currentBrowserSession(freshBrowserBot.id, freshBrowserBot.browserProfile)))) {
     env.json(env.res, 409, { error: "Stop the bot and release browser control before changing its profile." });
     return;
+  }
+  if (state.chooseAntigravityAuto) {
+    const bot = env.store.bot(m[1]);
+    const person = env.inboxViewer(env.auth)?.principalId;
+    if (!bot || !person || person !== env.effectiveBotOwner(bot) || patch.approvalMode !== "auto" ||
+        env.registry.get(bot.modelSelection.instanceId)?.driverKind !== "antigravityAgent" ||
+        !antigravityOffer(bot) || (normalizedSelection && normalizedSelection.instanceId !== bot.modelSelection.instanceId)) {
+      env.json(env.res, 403, { error: "Only the owner can select Auto on an Antigravity session that offers it." });
+      return;
+    }
+    patch.antigravityAutoGrant = { botId: bot.id, owner: bot.ownerUserId, instanceId: bot.modelSelection.instanceId };
   }
   // #1373: what each running turn answers at before this change
   let soulSorted: SoulSortReport | undefined;

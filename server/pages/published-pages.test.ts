@@ -2795,7 +2795,8 @@ it("masks a real key and a real bearer value in a bot page of either kind", () =
 it("keeps page sync behind the person gate and selects only that person's pages", async () => {
   const { PageSyncJob } = await import("./page-sync-job.ts");
   const { PageStore } = await import("./page-store.ts");
-  const { pages, dir } = store();
+  const { dir } = store();
+  const pages = new PublishedPages(dir, Date.now, () => true);
   const mine = proposed(pages, "one").page.id;
   const other = proposed(pages, "two").page.id;
   const sync = new PageSyncJob({ dir, pages, store: new PageStore(null), connect: async () => undefined });
@@ -2808,6 +2809,9 @@ it("keeps page sync behind the person gate and selects only that person's pages"
   });
   const path = "/api/pages/sync";
   const one = session("one");
+  expect((await call(handler, session(), "GET", path)).status).toBe(403);
+  expect((await call(handler, session(), "PUT", path, { repository: "demo/book" })).status).toBe(403);
+  expect((await call(handler, one, "GET", path)).body).toMatchObject({ states: { [mine]: { state: "local" } } });
   expect((await call(handler, serviceLoopback, "GET", path)).status).toBe(403);
   expect((await call(handler, one, "PUT", path, { repository: "demo/.." })).status).toBe(400);
   expect((await call(handler, one, "PUT", path, { repository: "demo/book" })).status).toBe(200);
@@ -2816,6 +2820,18 @@ it("keeps page sync behind the person gate and selects only that person's pages"
   expect((await call(handler, one, "PATCH", path + "/" + mine, { includeRecords: true })).status).toBe(200);
   expect((await call(handler, one, "POST", path + "/all")).status).toBe(200);
   expect((await call(handler, one, "GET", path)).body).toMatchObject({ repository: "demo/book", pages: { [mine]: { synced: true, includeRecords: true } } });
+  expect((await call(handler, serviceLoopback, "POST", path + "/retry")).status).toBe(403);
+  const run = vi.spyOn(sync, "run");
+  await Promise.all(Array.from({ length: 5 }, () => call(handler, one, "POST", path + "/retry")));
+  // One pass for the five presses, for that person only, marked as an explicit retry (#11430).
+  expect(run.mock.calls).toEqual([["one", undefined, true]]);
+  await sync.tick();
+  expect((await call(handler, one, "GET", path)).body).toMatchObject({
+    states: { [mine]: { state: "error", error: "github_disconnected" } },
+  });
+  expect((await call(handler, session("two"), "GET", path)).body).toMatchObject({
+    states: { [other]: { state: "local" } }, error: null,
+  });
   expect(Object.keys(sync.settings.get("one").pages)).toEqual([mine]);
   expect((await call(handler, session("two"), "GET", path)).body).toMatchObject({ repository: null, pages: {}, conflicts: [] });
   expect((await call(handler, one, "PUT", path, { repository: null })).status).toBe(200);

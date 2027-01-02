@@ -1,3 +1,4 @@
+import type { ModelSelection } from "./contracts.ts";
 import type { SelectedComputer } from "../shared/execution-target.ts";
 import type { TeamSetupResult } from "../shared/team-setup.ts";
 import type { ToolScope } from "../shared/tool-scope.ts";
@@ -27,6 +28,24 @@ export function lastAutoCompactMark(task: {
   return latest > 0 ? { lastAutoCompactedAt: latest } : {};
 }
 
+/** The typed wire projection for one task. Pairs with the exactness assertion in store.ts:
+ * returning WireTask means an undeclared server field cannot ride silently.
+ * A thread with no model of its own follows its bot: the wire carries the
+ * model it runs on either way, so every client reads one effective model. */
+export function toWireTask(task: TaskRecord, botModel: ModelSelection): WireTask {
+  const { resumeCursors: _resumeCursors, lastInstanceId: _lastInstanceId, handedMessages: _handedMessages, withdrawnIds: _withdrawnIds,
+    appliedCompactionId: _appliedCompactionId, contextSummaries: _contextSummaries, contextFloor: _contextFloor, lastContextModel: _lastContextModel,
+    surfaceSource, askedAt: _askedAt, autoWorkspace: _autoWorkspace, streamSegment: _streamSegment, segmentDigest: _segmentDigest,
+    engineSessions: _engineSessions, carriedThreads: _carriedThreads, carriedEarlier: _carriedEarlier, forgetSessionsAtNextTurn: _forgetSessionsAtNextTurn, speaker: _speaker,
+    stagedFiles: _stagedFiles, toolScope: _toolScope, heavyExpert: _heavyExpert, progress: _progress, engineCompactAt: _engineCompactAt, remoteCwd, ...stored } = task;
+  const wire: WireTask = { ...stored, ...lastAutoCompactMark(task), ...(remoteCwd ? { cwd: remoteCwd } : {}), modelSelection: structuredClone(task.modelSelection ?? botModel), followsBotModel: task.modelSelection === undefined,
+    // only the fact, never when (shared/background-threads.ts)
+    ...(task.askedAt !== undefined ? { personWrote: true as const } : {}) };
+  // Who pinned stays private. A client learns only whether the pin is the
+  // machine's own record, so it never presents one as the person's choice.
+  return surfaceSource === "auto" && wire.surface !== undefined ? { ...wire, surfaceAuto: true } : wire;
+}
+
 /** One task = one conversation with its own context. Extends the shared
  * wire shape, less the fields the wire projection (toWireTask) derives; the
  * extras below are server-private bookkeeping that projection strips. */
@@ -41,6 +60,8 @@ export interface TaskRecord extends Omit<WireTask, TaskWireDerivedKeys> {
    * say whether an engine's session is current, so this is what decides an
    * inline replay. Absent on tasks from before the field existed. */
   lastInstanceId?: string;
+  /** Input stopped before dispatch, excluded until explicitly run again. */
+  withdrawnIds?: string[];
   /** per instance: the stored messages that instance's current native
    * session has been handed on this task (server/context/delta-context.ts) */
   handedMessages?: Record<string, HandedState>;
@@ -113,6 +134,11 @@ export interface TaskRecord extends Omit<WireTask, TaskWireDerivedKeys> {
    * turns predate it: unknown, so any session it holds counts as a carrier.
    * Ids only. */
   carriedThreads?: string[];
+  /** The same of the sessions forgotten before `until`: what the work that
+   * ended by then was told of (server/index-leaves/turnAudience.ts).
+   * `leftOut`: the bot's own words up to then were left out of what the
+   * session of now was given. */
+  carriedEarlier?: { until: number; threads: string[]; leftOut?: true };
   /** #4407: this thread's turn was running when a thread its session carried
    * was made confidential. That turn keeps its process to the end, so its
    * engine sessions are forgotten again before its next turn starts: the
@@ -149,7 +175,7 @@ export interface BotRecord extends Omit<WireBot, "avatarUrl" | "tasks">, StoredA
   /** Receipt committed with a confirmed profile, for retrying card settlement. */
   lastProfileRequestId?: string;
   /** Receipt committed with a reviewed team batch; prevents replay after a lost response. */
-  lastTeamSetupReceipt?: { requestId: string; result: TeamSetupResult };
+  lastTeamSetupReceipt?: { undo?: import("./team/department-plan.ts").DepartmentUndo; requestId: string; result: TeamSetupResult };
   /** Organization library only: each part's release and written hashes
    * (server/packages/package-parts.ts), for the later automatic update. */
   packageBase?: Partial<Record<AgentPart, PartPair>>;

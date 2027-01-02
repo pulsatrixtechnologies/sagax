@@ -117,7 +117,7 @@ export async function prepareAcpTurn(deps: SendTurnDeps, turn: SendTurnInput): P
       if (turn.warmOnly === true) throw new Error(support.loginNote);
       emit({ ...base(threadId, turnId), type: "turn.started" });
       emit({ ...base(threadId, turnId), type: "runtime.error", message: support.loginNote, setup: true });
-      emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: "auth_required", cost: null });
+      emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: "auth_required", cost: null, promptUnsent: true });
       return { kind: "early" as const, result: { turnId } };
     }
     const resolvedModel = support.resolveTurnModel?.(turn.model, env);
@@ -181,7 +181,7 @@ export async function prepareAcpTurn(deps: SendTurnDeps, turn: SendTurnInput): P
         message: error instanceof Error ? error.message : String(error),
         setup: true,
       });
-      emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: "setup_required", cost: null });
+      emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: "setup_required", cost: null, promptUnsent: true });
       return { kind: "early" as const, result: { turnId } };
     }
     requireRunning();

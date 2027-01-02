@@ -1,3 +1,4 @@
+import { cleanVoiceLocale, transcriptLanguage } from "../../shared/voice-mode.ts";
 import { transcriptWords } from "../../shared/voice-note-words.ts";
 // OpenAI as the ears of voice mode (2026-10-29): a live call's and the
 // dictation's streaming speech to text (Realtime transcription,
@@ -84,7 +85,7 @@ export function createOpenAiStt(options: OpenAiSttOptions = {}) {
   return {
     /** One recorded turn (WAV or WebM; OpenAI takes no Ogg, which then
      * goes to another provider). `keyterms` go in the prompt. */
-    async transcribe(audio: Uint8Array, mime: string, key: string, language?: string, keyterms: readonly string[] = []): Promise<{ text: string } & ReturnType<typeof transcriptWords>> {
+    async transcribe(audio: Uint8Array, mime: string, key: string, language?: string, keyterms: readonly string[] = []): Promise<{ text: string; language?: string } & ReturnType<typeof transcriptWords>> {
       if (mime !== "audio/wav" && mime !== "audio/webm" && !(options.catalog && mime === "audio/ogg")) throw new Error("OpenAI speech to text failed (HTTP 415). Try again later.");
       const form = new FormData();
       form.append("model", fileModel());
@@ -110,9 +111,10 @@ export function createOpenAiStt(options: OpenAiSttOptions = {}) {
         return { text: await response.text() };
       }
       // Both JSON and verbose JSON carry the complete transcript in text.
-      const body = (await response.json().catch(() => null)) as { text?: unknown; words?: unknown } | null;
+      const body = (await response.json().catch(() => null)) as { text?: unknown; words?: unknown; language?: unknown } | null;
       if (!body || typeof body.text !== "string") throw new Error(options.catalog ? catalogVoiceWord("invalidTranscript") : "OpenAI returned an invalid transcript. Try again later.");
-      return { text: body.text, ...transcriptWords(body.words) };
+      const announced = transcriptLanguage(body.language);
+      return { text: body.text, ...transcriptWords(body.words), ...(announced ? { language: announced } : {}) };
     },
 
     /** A live call's streaming speech to text: one socket per call, a
@@ -126,7 +128,7 @@ export function createOpenAiStt(options: OpenAiSttOptions = {}) {
       const unreachable = options.catalog ? catalogVoiceWord("unreachable") : "Could not reach OpenAI voice. Check your connection.";
       const url = `${api().replace(/^http/, "ws")}/realtime?intent=transcription`;
       const upsample = createUpsampler();
-      const texts = new Map<string, string>();
+      const texts = new Map<string, { text: string; language?: string }>();
       const completedItems = new Set<string>();
       // Commit acknowledgements name items in input order; transcription
       // completions need not arrive in that order. Keep that identity all
@@ -201,27 +203,30 @@ export function createOpenAiStt(options: OpenAiSttOptions = {}) {
             // Live transcription may start before the client commits.
             // Keep those deltas by provider item id, then identify their
             // full cumulative partial as soon as the ack names its owner.
-            const text = texts.get(frame.item_id);
-            if (text) handlers.onTranscript({ text, final: false, speechFinal: false, ...(commit.requestId ? { requestId: commit.requestId } : {}) });
+            const partial = texts.get(frame.item_id);
+            if (partial?.text) handlers.onTranscript({ ...partial, final: false, speechFinal: false, ...(commit.requestId ? { requestId: commit.requestId } : {}) });
           }
         } else if (type === "conversation.item.input_audio_transcription.delta") {
           const id = String(frame.item_id ?? "");
           if (!id || completedItems.has(id)) return;
-          const text = (texts.get(id) ?? "") + (typeof frame.delta === "string" ? frame.delta : "");
-          texts.set(id, text);
+          const text = (texts.get(id)?.text ?? "") + (typeof frame.delta === "string" ? frame.delta : "");
+          const language = cleanVoiceLocale(frame.language) ?? texts.get(id)?.language;
+          const partial = { text, ...(language ? { language } : {}) };
+          texts.set(id, partial);
           if (!items.has(id)) return;
           const requestId = items.get(id)?.requestId;
-          handlers.onTranscript({ text, final: false, speechFinal: false, ...(requestId ? { requestId } : {}) });
+          handlers.onTranscript({ ...partial, final: false, speechFinal: false, ...(requestId ? { requestId } : {}) });
         } else if (type === "conversation.item.input_audio_transcription.completed") {
           const id = String(frame.item_id ?? "");
           // Unknown and already-completed items are never an untagged
           // transcript for the next turn (duplicates can arrive late).
           if (!items.has(id)) return;
+          const language = cleanVoiceLocale(frame.language) ?? texts.get(id)?.language;
           texts.delete(id);
           const requestId = items.get(id)?.requestId;
           items.delete(id);
           completedItems.add(id);
-          handlers.onTranscript({ text: typeof frame.transcript === "string" ? frame.transcript : "", final: true, speechFinal: true, ...(requestId ? { requestId } : {}) });
+          handlers.onTranscript({ ...(language ? { language } : {}), text: typeof frame.transcript === "string" ? frame.transcript : "", final: true, speechFinal: true, ...(requestId ? { requestId } : {}) });
         } else if (type === "conversation.item.input_audio_transcription.failed") {
           fail(options.catalog ? catalogVoiceWord("invalidTranscript") : "OpenAI could not transcribe the audio. Try again.");
         } else if (type === "error") {

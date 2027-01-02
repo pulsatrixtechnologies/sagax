@@ -191,9 +191,9 @@ function MessageResult({ hit }: { hit: SearchHit }) {
     </span>
     <span className="line-clamp-2 pl-10 text-[12.5px] text-ink-secondary">
       {hit.snippet.slice(0, hit.matchStart)}
-      <mark className="rounded-sm bg-accent/25 px-0.5 text-ink">
+      {hit.matchLength > 0 && <mark className="rounded-sm bg-accent/25 px-0.5 text-ink">
         {hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)}
-      </mark>
+      </mark>}
       {hit.snippet.slice(hit.matchStart + hit.matchLength)}
     </span>
   </>;

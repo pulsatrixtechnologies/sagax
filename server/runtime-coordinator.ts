@@ -113,10 +113,10 @@ export function view(a: Assignment, parent?: Assignment): HandoffView {
   if (a.startedAt !== undefined) node.startedAt = a.startedAt;
   const origin = legacyOrigin(a.origin);
   if (origin) node.origin = origin;
-  if (a.request !== undefined) node.request = a.request;
+  if (a.request !== undefined) node.request = a.request; if (a.askedIn !== undefined) node.askedIn = a.askedIn; if (a.askedUnder) node.askedUnder = a.askedUnder;
   if (a.restart !== undefined) node.restart = a.restart;
   if (a.relay) node.relay = true;
-  if (a.reply === "none") node.oneWay = true;
+  if (a.reply === "none") node.oneWay = true; if (a.joins !== undefined) node.joins = a.joins;
   if (a.mode === "consult") node.consult = true;
   if (a.priority) node.priority = a.priority;
   return node;
@@ -358,7 +358,7 @@ export class RuntimeCoordinator implements Coordinator {
           ...(source.groupId ? { groupId: source.groupId } : {}) } },
         brief: sourceText.slice(0, BRIEF_MAX),
         level: this.host.levelOf(source).level,
-        ...(person ? { person } : {}), ...(request ? { request } : {}),
+        ...(person ? { person } : {}), ...(request ? { request } : {}), ...(source.groupId ? this.host.roomWork?.(source.threadId) : {}),
       });
     }
     // The legacy rules, in the legacy order, with the legacy words.
@@ -478,7 +478,7 @@ export class RuntimeCoordinator implements Coordinator {
       ...(opener?.requester.kind === "external_runtime" ? { reply: "poll" as const } : {}),
       ...(req.goalRunId ? { goalRunId: req.goalRunId } : {}),
       ...(req.person ? { person: req.person } : {}),
-      ...(req.request ? { request: req.request } : {}),
+      ...(req.request ? { request: req.request } : {}), ...(req.askedIn !== undefined ? { askedIn: req.askedIn } : {}), ...(req.askedUnder ? { askedUnder: req.askedUnder } : {}),
     });
     return this.project(row);
   }
@@ -585,7 +585,7 @@ export class RuntimeCoordinator implements Coordinator {
       // A room turn's poll root sits in its room, so the room's rules check it.
       assignee: { botId: source.botId, destination: source.groupId ? { kind: "room_thread", threadId: source.threadId, groupId: source.groupId }
         : { kind: "standing_thread", threadId: source.threadId } },
-      brief: "", level: this.host.levelOf(source).level, reply: "poll", ...(request ? { request } : {}),
+      brief: "", level: this.host.levelOf(source).level, reply: "poll", ...(request ? { request } : {}), ...(source.groupId ? this.host.roomWork?.(source.threadId) : {}),
     });
     try {
       const { node, duplicate } = this.enqueue(source, root.id, root.id, target, target.botId, text, approvalGranted, false, "", undefined, undefined, mode);

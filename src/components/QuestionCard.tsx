@@ -267,8 +267,6 @@ function QuestionBody({
   const [sent, setSent] = useState<string | null>(null);
   // the last answer did not reach the bot: said on the card until the next try (in words: why the server refused it)
   const [failed, setFailed] = useState<boolean | string>(() => kept?.refused ?? kept?.failed === true);
-  /** #3471: skipped here, before the server's patch lands */
-  const [skippedHere, setSkippedHere] = useState(false);
   /** #2048: remember this publish target as the bot's default. */
   const [rememberTarget, setRememberTarget] = useState(false);
   const sheet = useRef<HTMLDivElement>(null);
@@ -298,7 +296,7 @@ function QuestionBody({
   );
 
   if (!card || !questions.length) return null;
-  const skipped = Boolean(card.skipped) || skippedHere;
+  const skipped = Boolean(card.skipped);
   // expired (#1940), it is closed too: never a live sheet again
   const settled = Boolean(card.answered) || sent !== null || skipped || card.expired === true;
   const single = questions.length === 1;
@@ -553,8 +551,7 @@ function QuestionBody({
   function skipCard() {
     const requestId = card?.requestId;
     if (!requestId) return;
-    setSkippedHere(true);
-    forgetQuestionDraft(draftKey);
+    // The store folds immediately and reopens on refusal. It forgets the draft on success.
     dispatch({ type: "skipCard", threadId, requestId });
     returnFocus();
   }
@@ -632,9 +629,23 @@ function SettledQuestion({ questions, answer, closed, closedNote, answeredBy, an
     const keys = question.options.map((option) => option.id ?? option.label);
     return { question, ...picksInAnswer(value, keys) };
   });
+  const summary = parts.map(({ question, picked, rest }) => {
+    const labels = question.options.filter(option => picked.includes(option.id ?? option.label)).map(option => option.label);
+    return [...labels, rest].filter(Boolean).join(", ");
+  }).filter(Boolean).join(" · ");
   const firstIsTitle = !problemTitle && single && questions[0]!.question.length <= TITLE_MAX;
   return (
-    <QuestionSheet ariaLabel={t("question.aria.card")} settled title={problemTitle || (firstIsTitle ? <CardMarkdown text={questions[0]!.question} draftId={draftId} /> : single && questions[0]!.header ? questions[0]!.header : title)}>
+    <QuestionSheet question ariaLabel={t("question.aria.card")} settled
+      summary={answer && !closed ? { label: questions.map(q => q.question).join(" · "), text: summary } : undefined}
+      footer={<>
+        {/* #4438: what the server did with the answer at once, in one line */}
+        {answerNote && <SheetNote>{answerNote}</SheetNote>}
+        {technical && <TechnicalDetails text={technical} />}
+        {/* #4219: a keyed card of a room says who answered it, in its one note */}
+        {answeredBy ? <SheetNote>{t("question.answeredBy", { name: answeredBy })}</SheetNote>
+          : !closed && !answer && <SheetNote>{t("question.status.answered")}</SheetNote>}
+      </>}
+      title={problemTitle || (firstIsTitle ? <CardMarkdown text={questions[0]!.question} draftId={draftId} /> : single && questions[0]!.header ? questions[0]!.header : title)}>
       {parts.map(({ question, picked, rest }, index) => (
         <div key={`${index}-${question.question}`} className={cn(index > 0 && "mt-3")}>
           {!firstIsTitle && <ExpandableText text={question.question} markdown draftId={draftId} className="mb-1.5 text-[13.5px] font-medium leading-relaxed text-ink" />}
@@ -645,12 +656,6 @@ function SettledQuestion({ questions, answer, closed, closedNote, answeredBy, an
       {/* an answer the questions cannot be read back from is shown whole */}
       {fallback && parts.every((part) => !part.picked.length && !part.rest) && <SheetNote>{fallback}</SheetNote>}
       {closed && <SheetNote closed>{closedNote ?? t("question.status.closed")}</SheetNote>}
-      {/* #4438: what the server did with the answer at once, in one line */}
-      {answerNote && <SheetNote>{answerNote}</SheetNote>}
-      {technical && <TechnicalDetails text={technical} />}
-      {/* #4219: a keyed card of a room says who answered it, in its one note */}
-      {answeredBy ? <SheetNote>{t("question.answeredBy", { name: answeredBy })}</SheetNote>
-        : !closed && !answer && <SheetNote>{t("question.status.answered")}</SheetNote>}
     </QuestionSheet>
   );
 }

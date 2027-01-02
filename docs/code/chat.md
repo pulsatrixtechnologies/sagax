@@ -32,6 +32,27 @@ now means the section of that title in one of the files of `docs/code/`.
   transcript notice only when the caller leaves the refusal unhandled. Tests:
   `src/state/send-refusal.test.ts`, `src/components/send-key.test.ts`.
 
+## Links in a person's words (2026-12-28, #10566)
+
+- A web address pasted over selected words makes them one Markdown link, in one
+  undo (`Composer.tsx-parts/useComposerSend.ts`). `pasteLinkEdit`
+  (`src/lib/paste-link.ts`) leaves the native paste in code, inside a typed
+  address and on an image. Over the words of a link it replaces the address.
+  Test: `src/components/Composer.pasteLink.test.ts`.
+- The bubble draws the link and shows every other character as typed. Where no
+  link is drawn (titles, the waiting row, the quick bar, the pinned banner, a
+  reply or a quote, a call's transcript), `webLinksAsLabels`
+  (`shared/plain-text.ts`) reads it as its words. Copy keeps the text as
+  sent, address included, in the bubble and in a call's transcript
+  (`SpokenLine.source`, `src/lib/voice-call-transcript.ts`; test:
+  `src/components/VoiceCallCard.dom.test.ts`). A search snippet
+  reads a line as its bubble does: `drawnWords` (`shared/peer-line.ts`) says
+  Markdown or as typed, from the same `peerLine` the bubble uses
+  (`server/messages/message-search-query.ts`, plain and sealed rows). A match
+  found only in a link destination shows the matching address with the term
+  highlighted. Hidden peer notes stay hidden. Test cases: `typed-search.vectors.json` and, one per kind of line, also drawn by
+  the real bubbles, `line-kinds.vectors.json` (both in `server/messages/`).
+
 ## Projects: a project's pages and conversations (2026-12-17, #8195)
 
 The Projects personalization (M-20261216-012, off by default, row in Settings >
@@ -45,10 +66,29 @@ While the switch is on:
   project with its grey place line (`src/components/projects/SidebarProjects.tsx`,
   D-20261216-053, D-20261216-037), and the thread tree and the thread picker put
   the same line under a project folder;
+- a project's row takes the form of the bot rows beside it: the tile at the
+  portrait's size, the same height, states and three dots. In a layout whose
+  rows are the name and the date (`conversationRows`), the second line shows
+  only while the project waits on the person; the count and the place stay in
+  the tooltip (#11369);
+- a right click, the menu key, Shift+F10 or a long press on the row opens Edit,
+  Change where it lives and Delete (`ProjectActions.tsx`, shared with the
+  project's page), then Customize. `data-long-press-menu` asks the long press
+  for the row's own menu where the platform sends none (iOS). Tab and Shift+Tab
+  close that menu and give the row its focus back (`tabReturns`);
+- the section folds like the others, remembered in the same list;
 - the Projects page (activeView `projects`, action `showProjects`) is a grid of
   cards; New project is one window with the place as a radio list; a project's
   page has "Start a conversation" and its conversations on the left, the Place,
   Instructions and Files cards on the right (D-20261216-054 to D-20261216-056);
+- in the Grok Bot layout (`projectPages: "conversation"` in
+  `src/lib/interface-layout.ts`) the same two pages are drawn as conversations of
+  the layout (D-20261220-109, D-20261220-113, #11368): the floating head with
+  round controls, the project's welcome over the message box, its place,
+  instructions and files as chips, the last two edited in the panel on the right,
+  and the list as rows (`ProjectConversationPage.tsx`, `ProjectsPage.tsx`). Each
+  element is in a Customize zone (`projectHead`, `projectPage`, `projectFacts`,
+  `projectDetails`, `projectList`); the other layouts keep the pages above;
 - a project's conversation shows "Nimbus ›" before its title in the header, a
   click back to the project's page (D-20261216-057);
 - with one conversation (threads off), a project's conversation is its own: the
@@ -977,6 +1017,9 @@ log's own pad stays the dock's.
   log is flush with the pane), in two cases: the strip just grew and the pane
   is about to move the card clear of it, or the strip holds nothing but cards
   that are free without it.
+- An answer of the thread counts as in reach only above the dock: the ground
+  the dock draws around the message box takes no pointer, so a hit test alone
+  reads through it (#10936).
 - A reader can scroll back to a rest, where nothing moves. A card under the
   strip there goes to the strip (#8393): it is never held nowhere.
 - A card the strip holds is handed back only when nothing covers the place it

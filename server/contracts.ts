@@ -53,23 +53,7 @@ export class ProviderError extends Error {
   }
 }
 
-/** The driver proved this attempt never reached a prompt or client-side action,
- * and its owned process has stopped. The harness may safely recover it. */
-export class TurnNotStartedError extends Error {
-  readonly turnId: TurnId;
-
-  constructor(turnId: TurnId, message: string) {
-    super(message);
-    this.name = "TurnNotStartedError";
-    this.turnId = turnId;
-  }
-}
-
-
-/** The CLI refused sign-in before any model or tool activity, and its process stopped. */
-export class TurnAuthenticationRefusedError extends TurnNotStartedError {
-  override readonly name = "TurnAuthenticationRefusedError";
-}
+export { TurnAuthenticationRefusedError, TurnNotStartedError } from "./turns/turn-not-started.ts";
 
 /** Variants are opaque provider IDs, not the cross-engine effort enum. */
 export function isModelVariant(value: unknown): value is string {
@@ -226,12 +210,10 @@ export interface SendTurnInput extends Pick<WireBot, "maxReplyActions"> {
   /** Per-bot approval policy, reasserted by providers on every turn so a
    * resumed native session cannot retain a stale, more permissive mode. */
   approvalMode?: ApprovalMode;
-  /** The conversation's level right now, which the person may change while
-   * the turn runs (server/host/live-approval.ts). A driver that gates its own
-   * tool calls may read it before each one; a native engine keeps
-   * `approvalMode` until its next turn. Sagax answers request.opened at this
-   * level for every engine. */
+  /** Sagax reads the live level for every permission request, even when
+   * a native engine keeps the launch mode until the next turn. */
   approvalModeNow?: () => ApprovalMode;
+  antigravityReview?: import("./approvals/antigravity-auto.ts").AntigravityReview;
   /** Works for a phone call whose line is asked before each operation (server/voice/call-line-check.ts): nothing that runs one is pre-allowed. */ callLine?: true;
   /** Answers a line nothing proves the sender of (server/turns/unproven-turn.ts), beside `callLine`: nothing of another
    * server is pre-allowed either, and a sandbox of the engine's own only reads, so each action is a card in the app. */
@@ -251,6 +233,7 @@ export interface SendTurnInput extends Pick<WireBot, "maxReplyActions"> {
    * of replay transcripts: the provider's native session owns earlier image
    * context, while a fresh replay retains the visible attachment marker. */
   images?: TurnImageInput[];
+  audios?: import("./turn-audio-types.ts").TurnAudioInput[]; // the recording itself, for a model that listens; any other keeps its transcript
   model?: string;
   /** #2038: model for the sub-agents the engine starts itself (Claude:
    * CLAUDE_CODE_SUBAGENT_MODEL). From a per-routine override, else the
@@ -502,6 +485,9 @@ export interface TurnStartResult {
    * start). Reported by drivers that pool a process per thread; absent
    * elsewhere. Diagnostics only (server/voice/voice-latency.ts). */
   reused?: boolean;
+  /** Whether the prompt has yet to go out, read when the turn is cancelled as
+   * it starts (#11653). Absent from drivers that cannot tell. */
+  promptUnsent?: () => boolean;
 }
 
 export interface ProviderAdapter {
@@ -535,6 +521,7 @@ export interface ProviderAdapter {
      * input. Image-capable legacy drivers may instead read the attachment
      * path kept in `text`; central dispatch strips that tag only here. */
     nativeImageInput?: boolean;
+    nativeAudioInput?: boolean; // true only when sendTurn consumes `audios` as structured provider input
     /** Effort levels this driver can pass to its CLI, ascending. Absent =
      * the driver cannot set effort, so the app never offers the control —
      * same rule as computerMcp: never show a knob the driver cannot turn. */

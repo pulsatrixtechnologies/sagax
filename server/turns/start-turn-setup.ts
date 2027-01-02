@@ -38,6 +38,7 @@ export function createSetupStartTurn(host: StartTurnHost) {
     expandNativeSkillCommand,
     expandSkillCommandTurnText,
     forgetThreadEngineSessions,
+    turnAudience,
     listNativeSkillsForTurn,
     resolveBotSkills,
     handedStateUsable,
@@ -97,6 +98,8 @@ export function createSetupStartTurn(host: StartTurnHost) {
     if (store.taskByThread(state.bot.id, state.threadId)?.forgetSessionsAtNextTurn) {
       forgetThreadEngineSessions(state.bot.id, state.threadId, "carried a thread made confidential");
     }
+    // someone joined a room this answer goes back to since that session began
+    turnAudience?.freshStart(state.bot, state.threadId);
     // #3679: the checks, the message's admission and the claim close their
     // own part, so compact names only the fold check
     if (!state.warmOnly) turnTrace(state.threadId, "admitted");
@@ -217,6 +220,9 @@ export function createSetupStartTurn(host: StartTurnHost) {
     }
     const context = sameRead ? foldRead!.context : directContext(state.bot, state.threadId, state.activeMessages);
     state.contextOrder = context.map((m: any) => m.id);
+    // Both replay and strict resume omit stopped input, never a teammate's words.
+    const withdrawn = handoffs.withdrawnFrom(state.threadId);
+    for (const m of context) if (!m.keep && withdrawn.has(m.id)) skipTranscript.add(m.id);
     const replayable = context.filter((m: any) => !skipTranscript.has(m.id));
     state.record = latestCompaction(state.activeMessages, state.task);
     // #6573: a model server of this machine or network re-reads the whole
@@ -308,9 +314,11 @@ export function createSetupStartTurn(host: StartTurnHost) {
         listNativeSkillsForTurn(state.bot, state.threadId, state.instance).filter((skill: { name: string }) =>
           !resolveBotSkills(state.bot.id, assignedForTurn).some((entry: { name: string; enabled: boolean }) => entry.name === skill.name && !entry.enabled)),
         state.bot.id,
+        state.queuedCommandPrefix !== undefined ? state.resolvedImages.text : undefined,
       );
+    const commandText = state.skillAuthoring ? expandLearnTurnText(state.resolvedImages.text, skillCommandText) : skillCommandText;
     const repliedText = promptWithReply(
-      state.skillAuthoring ? expandLearnTurnText(state.resolvedImages.text, skillCommandText) : skillCommandText,
+      (state.queuedCommandPrefix ?? "") + commandText,
       state.opts?.replyTo,
       botUserName(state.bot),
     );
@@ -345,6 +353,11 @@ export function createSetupStartTurn(host: StartTurnHost) {
       // this already-built turn must either keep its old session or replay on the
       // following turn, never start a blank session with no transcript.
       const resumeCursor = resume ? state.task.resumeCursors[state.instanceId] : undefined;
+      // #11607: a resumed session without records is given the words of a turn
+      // cut before its engine read them. A replay already holds them.
+      const unread = !state.strictResume && resume && !state.warmOnly && !replaysNatively(state.instance.driverKind) ? handoffs.unread.of(state.threadId) : undefined;
+      const { block: unreadBlock, placed: unreadPlaced } = renderUnseen(unread?.size
+        ? replayable.filter((m: any) => unread.has(m.id)).map((m: any) => ({ ...m, cut: unread.get(m.id) })) : []);
       // A cursor the provider no longer honours must not brick the thread: the
       // driver may fall back to ONE fresh session, and this is what it sends
       // there, so the new session is not blank (server/resume-recovery.ts). A
@@ -359,15 +372,18 @@ export function createSetupStartTurn(host: StartTurnHost) {
       const carried = [...skipTranscript];
       const windowIds = state.selection.representedIds;
       return {
-        turnText: withUnseenMessages(unseenBlock, contextTurnText),
+        turnText: withUnseenMessages(unseenBlock || unreadBlock, contextTurnText),
         resumeCursor, sessionReset: !resume, recoveryText,
+        unreadCarried: [...handoffs.unread.of(state.threadId).keys()].filter((id) => !unread || unreadPlaced.includes(id) || !state.contextOrder.includes(id)),
         handoff: state.strictResume ? {
           botId: state.bot.id, instanceId: state.instanceId, config, resumeCursor: typeof resumeCursor === "string" ? resumeCursor : undefined,
           ...(state.instance.driverKind === "codex" ? { model: state.model, effort: state.effort ?? null } : {}),
           started: sessionStart(state.contextOrder, contextTurnText !== userTurnText ? windowIds : [], carried),
           recovery: sessionStart(state.contextOrder, recoveryText !== undefined ? windowIds : [], carried),
           resumed: sessionStart(state.contextOrder, [], [...placed, ...carried]),
-          placed, carried, own: [state.userMessage.id, ...(state.opts?.excludeMessageIds ?? [])]
+          placed, carried, own: [state.userMessage.id, ...(state.opts?.excludeMessageIds ?? []),
+            // earlier turns the server cut: Stop withdraws the person's words, never a teammate's
+            ...[...handoffs.unread.of(state.threadId).keys()].filter((id) => context.some((m: any) => m.id === id && !m.keep))]
         } : undefined
       };
     };
@@ -387,6 +403,7 @@ export function createSetupStartTurn(host: StartTurnHost) {
       if (drift.drift !== Boolean(state.bot.soulDrift)) store.patchBot(state.bot.id, { soulDrift: drift.drift });
       turnTrace(state.threadId, "soul-drift");
     }
+    if (!state.warmOnly) handoffs.unread.carry(state.threadId, state.dispatchClaimId, state.dispatchContext.unreadCarried);
     if (!state.warmOnly && state.dispatchContext.handoff) handoffs.begin(state.threadId, state.dispatchClaimId, state.dispatchContext.handoff);
 
     state.integrations = {};

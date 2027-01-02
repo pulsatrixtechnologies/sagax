@@ -130,6 +130,16 @@ function foldToSingleLine(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
+/** Decode the writer's four escapes once. Leave unknown sequences literal. */
+function readFrontmatterScalar(raw: string): string {
+  const value = raw.trim();
+  if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
+    return value.slice(1, -1).replace(/\\([rn"\\])/g, (_, c) =>
+      c === "r" ? "\r" : c === "n" ? "\n" : c).trim();
+  }
+  return raw.replace(/^["']|["']$/g, "").trim();
+}
+
 /** The `key: value` fields of a SKILL.md's frontmatter, keys lowercased; a
  * value written as a block scalar (`>` folded, `|` literal) reads the indented
  * lines below it. `name` stays strictly single-line. Null without a
@@ -155,7 +165,7 @@ export function readSkillFrontmatter(raw: string): { fields: Record<string, stri
         continue;
       }
     }
-    fields[key] = rest.replace(/^["']|["']$/g, "").trim();
+    fields[key] = readFrontmatterScalar(rest);
   }
   return { fields, body: match[2] ?? "" };
 }
@@ -301,5 +311,7 @@ export function yamlFrontmatterValue(value: string): string {
     !value.endsWith(":") &&
     !value.includes(" #") &&
     !/["']$/.test(value);
-  return plain ? value : `"${value.replace(/(["\\\n])/g, (c) => (c === "\n" ? "\\n" : `\\${c}`))}"`;
+  return plain
+    ? value
+    : `"${value.replace(/(["\\\n])/g, (c) => (c === "\n" ? "\\n" : `\\${c}`)).replace(/\r/g, "\\r")}"`;
 }

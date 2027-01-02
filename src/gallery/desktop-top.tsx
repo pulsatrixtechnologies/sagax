@@ -1,5 +1,5 @@
 // Synthetic desktop shell for the headless panel interaction test.
-import { useReducer } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { startCall } from "../lib/call";
 import { publishLiveCall, type CallControls } from "../lib/voice-mode/live-call-store";
@@ -16,7 +16,8 @@ import { applyInterfacePreset } from "../lib/interface-presets";
 import { applySkin, type SkinId } from "../lib/skins";
 import { useInterfaceLayout } from "../lib/interface-layout";
 import { loadLocale } from "../lib/i18n";
-import { BotEditorStore, initialState, reducer, type AppState, type Bot } from "../state/store";
+import { installOverlayScrollbars } from "../lib/overlay-scrollbars";
+import { BotEditorStore, initialState, reducer, StreamingPreview, type AppState, type Bot } from "../state/store";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -26,6 +27,7 @@ const open = params.get("panel") !== "closed";
 applyInterfacePreset(preset);
 applySkin((params.get("skin") ?? "pulsatrix-light") as SkinId);
 await loadLocale(params.get("locale") ?? "en");
+if (params.has("longThread")) installOverlayScrollbars();
 
 const fetchAsset = window.fetch.bind(window);
 window.fetch = async (input, init) => {
@@ -52,15 +54,30 @@ function fixture(id: string, name: string, color: Bot["color"], topic: string): 
     ], activeLeafId: id+"4",
   } as Bot;
 }
-const bot = fixture("reef", "Reef", "teal", "Exhibition plan");
+const reef = fixture("reef", params.has("longName") ? "Coastal studies and exhibition planning" : "Reef", "teal", "Exhibition plan");
+if (params.has("video")) {
+  reef.messages = [{ id: "reef4", role: "bot", kind: "text", text: "Demo\n\nhttps://www.youtube.com/watch?v=abcdefghijk", at }];
+}
+if (params.has("greeting")) {
+  reef.messages = [];
+  delete reef.activeLeafId;
+}
+if (params.has("longThread")) {
+  const count = Number(params.get("longThread")) || 16;
+  reef.messages = Array.from({ length: count }, (_, i) => ({
+    id: "long"+i, ...(i ? { parentId: "long"+(i - 1) } : {}), role: i % 2 ? "bot" : "user", kind: "text",
+    text: i % 6 === 5 ? "Done." : i % 2 ? "The six coastal studies are framed. The two forest prints still need labels, and the west wall has room for both. ".repeat(count > 16 && i % 6 === 1 ? 8 : 1).trim() : "Which prints are ready?", at: at + i * 1000,
+  }));
+  reef.activeLeafId = "long"+(count - 1);
+}
 if (params.has("active")) {
-  bot.visibility = { people: ["demo"] };
+  reef.visibility = { people: ["demo"] };
   const callState: CallState = { phase: "listening", muted: false, botBusy: false, botAudible: false, ducked: false, duplex: false, backgroundWork: false };
   const controls = {
     analysers: { mic: null, bot: null }, enrolled: false, current: callState,
     setMuted() {}, pushToTalk() {}, interrupt() {}, hold() {}, resume() {}, enroll: async () => false, forgetVoice() {},
   } as unknown as CallControls;
-  const botId = params.get("active") === "own" ? bot.id : "fold";
+  const botId = params.get("active") === "own" ? reef.id : "fold";
   startCall(botId);
   publishLiveCall({
     botId, call: controls, state: callState, realtime: true, startedAt: Date.now() - 20000,
@@ -68,24 +85,43 @@ if (params.has("active")) {
   });
 }
 const store = {
-  state: { ...initialState, connected: true, hydrated: true, selectedId: bot.id, settingsOpen: open,
-    bots: [bot, fixture("fold", "Fold", "orange", "Paper samples"), fixture("hue", "Hue", "pink", "Colour tests")],
+  state: { ...initialState, connected: true, hydrated: true, selectedId: reef.id, settingsOpen: open,
+    bots: [reef, fixture("fold", "Fold", "orange", "Paper samples"), fixture("hue", "Hue", "pink", "Colour tests")],
     config: { profile: { name: "Demo" } },
     instances: [{ instanceId: "gallery", driverKind: "codex", displayName: "Gallery", snapshot: { state: "available" }, models: { options: [{ id: "m", label: "Gallery model" }] } }],
   },
-  flushBotPatches: async () => bot, refreshInstances: async () => {}, refreshModels: async () => {},
+  flushBotPatches: async () => reef, refreshInstances: async () => {}, refreshModels: async () => {},
 };
 
 function DesktopGallery() {
   const layout = useInterfaceLayout();
-  const [state, dispatch] = useReducer(reducer, store.state as unknown as AppState);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [kept, dispatch] = useReducer(reducer, store.state as unknown as AppState);
+  const [bot, setBot] = useState(reef);
+  const [reply, setReply] = useState("");
+  const state = { ...kept, bots: kept.bots.map(item => item.id === bot.id ? bot : item) };
+  // What a server would do to the open conversation, for the browser suites.
+  useEffect(() => {
+    const drive = (event: Event) => {
+      const { send, write, find } = (event as CustomEvent<{ send?: string; write?: string; find?: { messageId: string; matchText?: string } }>).detail;
+      if (send) setBot(current => {
+        const id = "sent"+current.messages.length;
+        return { ...current, activeLeafId: id, messages: [...current.messages, { id, parentId: current.activeLeafId, role: "user", kind: "text", text: send, at: Date.now() }] } as Bot;
+      });
+      if (write !== undefined) setReply(write);
+      if (find) dispatch({ type: "focusMessage", threadId: bot.threadId, ...find });
+    };
+    window.addEventListener("gallery-thread", drive);
+    return () => window.removeEventListener("gallery-thread", drive);
+  }, [bot.threadId]);
   return (
+    <StreamingPreview streaming={reply ? { [bot.threadId]: reply } : {}}>
     <BotEditorStore value={{ ...store, state, dispatch } as never}>
       <div className="relative flex h-full flex-col bg-app text-ink">
         <DesktopStrip>
           <RetroChromeSlot slot="top" />
           <div className="app-shell-row relative flex min-h-0 flex-1" data-layout-left={layout.left}>
-            <AppSidebar drawerOpen={false} onDrawerOpenChange={() => {}} composeOpen={false} onCompose={() => {}} />
+            <AppSidebar drawerOpen={drawerOpen} onDrawerOpenChange={setDrawerOpen} composeOpen={false} onCompose={() => {}} />
             <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">
               <LayoutFrame>
                 <ChatView bot={bot} />
@@ -97,6 +133,7 @@ function DesktopGallery() {
         <WindowCaptionButtons visible={window.ogb?.platform === "win32"} />
       </div>
     </BotEditorStore>
+    </StreamingPreview>
   );
 }
 

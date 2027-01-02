@@ -11,7 +11,7 @@ import { isRegistryMarker, MISSING_INDEX, REGISTRY_VERSION, registryVersion, wri
 // Keep one connection per owner. Closing the last connection between saves
 // lets a snapshot race a deferred write for the exclusive WAL recovery lock.
 class RegistryConnection {
-  private current?: { db: DatabaseSync; dev: number; ino: number };
+  private current?: { db: DatabaseSync; dev: bigint; ino: bigint };
 
   close(): void {
     this.current?.db.close();
@@ -19,7 +19,7 @@ class RegistryConnection {
   }
 
   transaction<T>(path: string, run: (db: DatabaseSync) => T): T {
-    const stat = existsSync(path) ? lstatSync(path) : undefined;
+    const stat = existsSync(path) ? lstatSync(path, { bigint: true }) : undefined;
     if (stat && !stat.isFile()) throw new Error("Invalid registry file");
     if (this.current && (stat?.dev !== this.current.dev || stat.ino !== this.current.ino)) this.close();
     // Closing an unrelated descriptor for a live SQLite file can release its locks.
@@ -28,7 +28,7 @@ class RegistryConnection {
     else chmodSync(path, 0o600);
     accessSync(path, constants.W_OK);
     if (!this.current) {
-      const { dev, ino } = stat ?? lstatSync(path);
+      const { dev, ino } = stat ?? lstatSync(path, { bigint: true });
       this.current = { db: new DatabaseSync(path), dev, ino };
     }
     const { db } = this.current;
@@ -106,7 +106,7 @@ function setSource(db: DatabaseSync, stamp: string): void {
   db.prepare("INSERT INTO registry VALUES (?)").run(stamp);
 }
 
-function load(db: DatabaseSync, file: string, marker: boolean): string {
+function load(db: DatabaseSync, file: string, marker: boolean): BotRecord[] {
   const previous = db.prepare("SELECT source FROM registry").get();
   if (marker) {
     // The marker is never imported, and rows that never held a roster are not one (#8007).
@@ -128,11 +128,11 @@ function load(db: DatabaseSync, file: string, marker: boolean): string {
 
 /** Loads the roster, then puts the marker in place of bots.json and stores its stamp (#8007). The rows commit
  * first: a crash before the marker leaves the old list with its matching stamp, and after it the marker. */
-function loadRoster(connection: RegistryConnection, path: string, file: string): string {
+function loadRoster(connection: RegistryConnection, path: string, file: string): BotRecord[] {
   const marker = isRegistryMarker(file);
   // No import and no fresh empty index beside the marker: the store's unreadable path takes over.
   if (marker && (!existsSync(path) || lstatSync(path).size === 0)) throw new Error(MISSING_INDEX);
-  const text = connection.transaction(path, (db) => load(db, file, marker));
+  const bots = connection.transaction(path, (db) => load(db, file, marker));
   if (!marker) {
     try {
       writeRegistryMarker(file);
@@ -143,17 +143,17 @@ function loadRoster(connection: RegistryConnection, path: string, file: string):
       console.error("bot registry: bots.json could not be replaced by its marker", error);
     }
   }
-  return text;
+  return bots;
 }
 
-function roster(db: DatabaseSync): string {
+function roster(db: DatabaseSync): BotRecord[] {
   const bots = new Map<string, BotRecord>();
   for (const row of db.prepare("SELECT * FROM records ORDER BY thread != '', position").iterate()) {
     const body = JSON.parse(String(row.body));
     if (row.thread === "") bots.set(String(row.bot), body);
     else bots.get(String(row.bot))!.tasks!.push(body);
   }
-  return JSON.stringify([...bots.values()]);
+  return [...bots.values()];
 }
 
 export const REGISTRY_DB = "bot-registry.db";
@@ -161,15 +161,24 @@ export const REGISTRY_DB = "bot-registry.db";
 export const REGISTRY_FILES = [REGISTRY_DB, `${REGISTRY_DB}-wal`, `${REGISTRY_DB}-shm`, `${REGISTRY_DB}-journal`];
 
 /** Readers outside Store never take over its pending writes or import JSON. */
-export function registrySnapshot(root: string): BotRecord[] | undefined {
+function readRegistry<T>(root: string, read: (db: DatabaseSync) => T): T | undefined {
   const path = join(root, REGISTRY_DB);
   if (!existsSync(path)) return undefined;
   if (!lstatSync(path).isFile()) throw new Error("Invalid registry file");
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     registryVersion(db);
-    return JSON.parse(roster(db));
+    return read(db);
   } finally { db.close(); }
+}
+
+export function registrySnapshot(root: string): BotRecord[] | undefined {
+  return readRegistry(root, roster);
+}
+
+/** The first bot row suffices. Do not read or parse conversation bodies before Store loads. */
+export function registryHasBots(root: string): boolean | undefined {
+  return readRegistry(root, db => Boolean(db.prepare("SELECT 1 FROM records WHERE thread = '' LIMIT 1").get()));
 }
 
 /** The roster a copy of the data folder carries inline as bots.json, or undefined when bots.json is still the
@@ -196,13 +205,22 @@ export function closeBotRegistry(): void {
   for (const connection of OPEN_REGISTRIES) connection.close();
 }
 
-export function botRegistry(file: string): OwnedFile {
+export function botRegistry(file: string) {
   const path = join(dirname(file), REGISTRY_DB);
   const connection = new RegistryConnection();
   OPEN_REGISTRIES.add(connection);
-  return new OwnedFile(path, { mode: 0o600 }, {
+  const readBots = () => loadRoster(connection, path, file);
+  const owner = new OwnedFile(path, { mode: 0o600 }, {
     close: () => { OPEN_REGISTRIES.delete(connection); connection.close(); },
-    read: () => loadRoster(connection, path, file),
+    read: () => JSON.stringify(readBots()),
     write: (text) => connection.transaction(path, (db) => save(db, text)),
+  });
+  return Object.assign(owner, {
+    loadBots(): BotRecord[] {
+      const bots = readBots();
+      // Keep the exact pre-migration text for write deduplication and handover.
+      owner.loaded(JSON.stringify(bots));
+      return bots;
+    },
   });
 }

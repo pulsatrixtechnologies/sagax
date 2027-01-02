@@ -143,3 +143,26 @@ describe("WaitingOnYou groups", () => {
     expect(opened?.textContent).not.toContain("Read Alpha report");
   });
 });
+
+it("keeps the new sender actionable across clock rollback and a late task list", () => {
+  const email = (revision: number) => {
+    const item = approval("mail", 1, "Send report");
+    const id = `sender-${revision}`;
+    const message = item.pending.message;
+    return { ...item, pending: { ...item.pending, requestId: id, message: {
+      ...message, card: { ...message.card, requestId: id, emailSendRequest: {
+        id, at: 10 - revision, senderRevision: revision, draftKey: "draft",
+        draft: { to: ["ada@example.org"], cc: [], bcc: [], subject: "Notes", body: "Hello" },
+        connector: { kind: "bot", id: "mail", label: "mail" }, by: "me", status: "pending",
+      } },
+    } as Message } };
+  };
+  const deny = () => host.querySelector("[data-decision=deny]");
+  mount([email(0)]);
+  mount([email(1)]);
+  expect(deny()).not.toBeNull();
+  mount([email(0)]);
+  expect(deny()).toBeNull();
+  mount([email(1)]);
+  expect(deny()).not.toBeNull();
+});

@@ -15,6 +15,7 @@
 // registration (server/encryption/content-at-rest.ts, through the host: that
 // module's own imports reach the desktop bridge, so nothing the bridge loads
 // may import it): a bundle is sealed as the rest of its conversation is.
+import { computerWaitDuration, computerStoppedWaitingText } from "../computer/computer-wait.ts";
 import { randomUUID } from "node:crypto";
 
 import { matchOwnerRule, type OwnerRule } from "../approvals/owner-approval.ts";
@@ -22,18 +23,20 @@ import { reviewCustomRules, serverHome, type CustomRuleCall } from "../rules/cus
 import type { CustomRule } from "../../shared/custom-rules.ts";
 import { LID_HANDOFF_DIR_NAME } from "../lid-handoff.ts";
 import type { LidReturnHost, LidRule, LidWrite } from "./lid-return.ts";
-import { lidReturnAskSummary, lidReturnLines } from "./lid-return-text.ts";
+import { lidReturnAskSummary, lidReturnLines, lidRoomUpdate } from "./lid-return-text.ts";
 
 /** The tool a bot writes a file on a person's computer with, as rules name it. */
 const DESKTOP_WRITE = "mcp__sagax-desktop__write_file";
 
-type Bot = { id: string; name?: string; modelSelection?: { instanceId?: string } };
+type Bot = { id: string; color?: string; name?: string; modelSelection?: { instanceId?: string } };
 type Host = {
+  bus: { publish: NonNullable<LidReturnHost["publishWait"]> };
+  turnStartFor?: LidReturnHost["turnStartFor"];
   store: {
     bot(id: string): Bot | undefined;
     taskByThread(botId: string, threadId: string): unknown;
     groupByThread(threadId: string): unknown;
-    appendMessage(threadId: string, message: { role: "bot"; kind: "activity"; tool: { name: string; ok: boolean } }): unknown;
+    appendMessage(threadId: string, message: { role: "bot"; from?: { botId: string; name: string; color: string } } & ({ kind: "activity"; tool: { name: string; ok: boolean } } | { kind: "text"; text: string; desktopWait?: true })): unknown;
   };
   languageOfPerson(person: string): string;
   botThreadReadable(bot: Bot, threadId: string, viewerId: string): boolean;
@@ -42,7 +45,7 @@ type Host = {
   ownerApprovals: { rulesOf(ownerId: string, botId?: string): OwnerRule[] };
   ruleProductsOf(botId: string): Record<string, unknown>;
   effectiveBotOwner(bot: Bot): string;
-  confirmHeldCard(request: { threadId: string; botId: string; tool: string; summary: string; toolInput: string; once: true; lidReturn: true }): Promise<"allow" | "deny" | "timeout">;
+  confirmHeldCard(request: { threadId: string; botId: string; tool: string; summary: string; toolInput: string; once: true; lidReturn: true; destinationAnswerer: string }): Promise<"allow" | "deny" | "timeout">;
   appendDecision(dataDir: string, row: Record<string, unknown>): void;
   DATA_DIR: string;
   readAtRestSync(path: string): Buffer;
@@ -80,7 +83,7 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
     if (!bot) return null;
     const input = callInput(write);
     const call: CustomRuleCall = { tool: DESKTOP_WRITE, input, summary: `Write ${write.path}`, ...(bot.modelSelection?.instanceId ? { providerInstanceId: bot.modelSelection.instanceId } : {}) };
-    const words = reviewCustomRules(customRules.rulesOf(write.person, bot.id), call, bot.id, serverHome(), ruleProductsOf(bot.id)).decision;
+    const words = reviewCustomRules(customRules.rulesOf(write.person, bot.id), call, bot.id, serverHome(), { ...ruleProductsOf(bot.id), startedBy: write.startedBy }).decision;
     const inWords = (behavior: "deny" | "ask"): LidRule | null => (words.kind === behavior ? { id: words.rule.id, behavior, words: words.rule.when, ...(words.rule.org ? { org: true as const } : {}) } : null);
     // The strongest rule that covers the call: Refuse, then Ask first, then an allow, which holds nothing.
     const own = matchOwnerRule(ownerApprovals.rulesOf(write.person, bot.id), { ownerId: write.person, botOwnerId: effectiveBotOwner(bot), botId: bot.id, tool: DESKTOP_WRITE, input });
@@ -88,6 +91,24 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
     return inWords("deny") ?? onTool("deny") ?? inWords("ask") ?? onTool("ask");
   };
   return {
+    waitNotice(input) {
+      if (!threadOpen(input)) return;
+      const { store, languageOfPerson } = host();
+      // Personal file returns stay out of room history, as in announce below.
+      if (store.groupByThread(input.threadId)) return;
+      const french = languageOfPerson(input.person).toLowerCase().startsWith("fr");
+      const duration = computerWaitDuration(input.limitMs, french);
+      const text = input.returning
+        ? french ? "Le retour du fichier est en attente." : "The file return is pending."
+        : input.expired
+        ? french ? `J’ai cessé d’attendre ton ordinateur après ${duration}. Le fichier est gardé sur le serveur pour être remis au réveil de ton ordinateur.`
+          : `${computerStoppedWaitingText(undefined, input.limitMs)} The file is kept on the server for return when the computer wakes up.`
+        : french ? `J’attends le réveil de ton ordinateur pendant au plus ${duration}. Tu peux arrêter le tour.`
+          : `Waiting for your computer to wake up for up to ${duration}. You can stop the turn.`;
+      store.appendMessage(input.threadId, { role: "bot", kind: "text", desktopWait: true, text });
+    },
+    publishWait: event => host().bus.publish(event),
+    turnStartFor: threadId => host().turnStartFor?.(threadId) ?? "person",
     threadOpen,
     rule,
     atRest: {
@@ -105,13 +126,26 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
       const summary = lidReturnAskSummary({ count: input.paths.length, path: input.path, computer: input.computer, rule: input.rule.words, org: input.rule.org === true }, host().languageOfPerson(input.person));
       const names = input.botIds.map(id => host().store.bot(id)?.name?.trim()).filter(Boolean);
       const prefix = input.botIds.length > 1 && names.length ? names.join(", ") + ": " : "";
-      return host().confirmHeldCard({ threadId: input.threadId, botId: input.botId, tool: DESKTOP_WRITE, summary: prefix + summary, toolInput: JSON.stringify(input.paths.length > 1 ? { returnPaths: input.paths } : { path: input.path }), once: true, lidReturn: true });
+      return host().confirmHeldCard({ threadId: input.threadId, botId: input.botId, tool: DESKTOP_WRITE, summary: prefix + summary, toolInput: JSON.stringify(input.paths.length > 1 ? { returnPaths: input.paths } : { path: input.path }), once: true, lidReturn: true, destinationAnswerer: input.person });
     },
     announce(input) {
       if (!threadOpen(input)) return;
       const { store, languageOfPerson, appendDecision, DATA_DIR } = host();
-      for (const line of store.groupByThread(input.threadId) ? [] : lidReturnLines(input.report, languageOfPerson(input.person))) {
-        store.appendMessage(input.threadId, { role: "bot", kind: "activity", tool: { name: line.text, ok: line.ok } });
+      const bot = store.groupByThread(input.threadId) ? store.bot(input.botId) : undefined;
+      const from = bot?.name ? { botId: input.botId, name: bot.name, color: bot.color ?? "" } : undefined;
+      const language = languageOfPerson(input.person);
+      const lines = bot
+        ? (input.report.updateRequired ? [{ text: lidRoomUpdate(language), ok: false }] : [])
+        : lidReturnLines(input.report, language);
+      for (const line of lines) {
+        // The person needs to act even with tool calls hidden. Technical
+        // notices are filtered out of the chat (shared/chat-notices.ts).
+        if (input.report.updateRequired) {
+          const text = line.text.replace(/[\\`*_{}[\]()<>~|]/g, "\\$&");
+          store.appendMessage(input.threadId, { ...(from ? { from } : {}), role: "bot", kind: "text", text });
+        } else {
+          store.appendMessage(input.threadId, { ...(from ? { from } : {}), role: "bot", kind: "activity", tool: { name: line.text, ok: line.ok } });
+        }
       }
       // A rule's refusal goes to the decision journal, as it does for a write of an awake computer.
       const botName = store.bot(input.botId)?.name;

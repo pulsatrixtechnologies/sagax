@@ -11,8 +11,9 @@ import {
   useRef,
   useState,
   type DependencyList,
+  type RefObject,
 } from "react";
-import { BOTTOM_FOLLOW_THRESHOLD, haltBottomChase, smoothBottomFollow, useBottomFollowResize, useReaderOpens } from "@/lib/bottom-follow";
+import { BOTTOM_FOLLOW_THRESHOLD, haltBottomChase, smoothBottomFollow, useBarHeld, useBottomFollowResize, useReaderOpens } from "@/lib/bottom-follow";
 import { useFocusMessage } from "@/lib/focus-message";
 import { prefersReducedMotion, scrollMotion } from "@/lib/motion";
 import {
@@ -26,6 +27,7 @@ import {
 import { transcriptScrollHandlers, AUTO_EXPAND_TOP_THRESHOLD } from "@/hooks/transcript-scroll-handlers";
 import { useTranscriptReturn } from "@/hooks/use-transcript-return";
 import { readPlaceKept } from "@/lib/kept-read-place";
+import { moveReadingPlace } from "@/lib/reading-place";
 import { useStoreDispatch, useStoreSelector, useStreamSelector } from "@/state/store-selector";
 
 export { AUTO_EXPAND_TOP_THRESHOLD };
@@ -40,6 +42,70 @@ function useLiveTopicJump(threadId: string, focus: AppState["focusMessage"], jum
     dispatch({ type: "focusMessageConsumed", nonce: focus.nonce });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per ask
   }, [focus?.nonce, threadId]);
+}
+
+/** Whether the reader last pressed in this transcript: with the focus on the
+ * body, that decides which scroller End belongs to. Kept as a yes or no,
+ * since the pressed row can leave the page once scrolled away. */
+function usePressedHere(scrollRef: RefObject<HTMLElement | null>) {
+  const pressedHereRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    const onPress = (e: PointerEvent) => {
+      if (e.type === "pointerdown") pressedHereRef.current = Boolean(scrollRef.current?.contains(e.target as Node));
+    };
+    window.addEventListener("pointerdown", onPress, true);
+    return () => window.removeEventListener("pointerdown", onPress, true);
+  }, [scrollRef]);
+  return pressedHereRef;
+}
+
+/** How many rows an older page put before the ones held at the last render. */
+function usePrepended(key: string, messages: readonly { id: string }[]): number {
+  const first = messages[0]?.id;
+  const seen = useRef({ key, first });
+  const { key: seenKey, first: seenFirst } = seen.current;
+  seen.current = { key, first };
+  if (seenKey !== key || seenFirst === undefined || seenFirst === first) return 0;
+  return Math.max(0, messages.findIndex(row => row.id === seenFirst));
+}
+
+function useSearchPaging(
+  focusMessage: AppState["focusMessage"],
+  messages: readonly { id: string }[],
+  hasMore: boolean,
+  olderPending: boolean,
+  requestOlder: () => void,
+) {
+  const oldestId = messages[0]?.id;
+  // A search can reach beyond the snapshot. Ask once per cursor: a failed
+  // page clears the pending flag but leaves both hasMore and the cursor intact.
+  const requestedHit = useRef<{ nonce: number; before: string } | null>(null);
+  useEffect(() => {
+    const hit = focusMessage;
+    if (!hit?.matchText || hit.consumed || hit.segment || !hasMore || olderPending || !oldestId) return;
+    if (messages.some(row => row.id === hit.messageId)) return;
+    if (requestedHit.current?.nonce === hit.nonce && requestedHit.current.before === oldestId) return;
+    requestedHit.current = { nonce: hit.nonce, before: oldestId };
+    requestOlder();
+  }, [focusMessage, hasMore, olderPending, oldestId, messages, requestOlder]);
+}
+
+/** Whether End moves this transcript: `pressed`, see usePressedHere. */
+function endIsHere(e: KeyboardEvent, target: Element | null, pane: HTMLElement | null, pressed: boolean | null): boolean {
+  if (!pane || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
+  if (target && target !== document.body) {
+    // A split view can have more than one transcript listening.
+    if (!pane.contains(target)) return false;
+    // A focused player seeks to its own end with this key.
+    if (/^(audio|video)$/i.test(target.tagName)) return false;
+    if (target instanceof HTMLElement && target.isContentEditable) return false;
+  } else {
+    if (pressed === false) return false;
+    // Before any press, no pane of a split view owns this key.
+    if (pressed === null && pane.closest('[data-split-workspace="split"]')) return false;
+  }
+  // A page drawn over the chat keeps it mounted, out of reach.
+  return !pane.closest("[inert]");
 }
 
 export function useTranscriptViewport<T extends { id: string; role?: string; sendId?: string }>({
@@ -92,7 +158,8 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   const touchY = useRef(0);
   /** True from a search jump until the reader scrolls or follow is armed. */
   const landingRef = useRef(false);
-  /** The end a resized pane was brought back to for a reader who does not follow. */
+  /** Where a resized pane was brought back to its end, or where follow was
+   * switched off: a scroll event from there is not the reader's. */
   const keptEndRef = useRef<number | null>(null);
 
   // Windowed transcript: only a tail of the thread mounts (screenshots make
@@ -114,19 +181,26 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     key: string;
     start: number;
     end: number | null;
+    jumpNonce?: number;
   }>(() => ({
     key: transcriptKey,
     start: tailStart,
     end: null,
   }));
   const switched = transcriptWindow.key !== transcriptKey;
+  const preExpandHeight = useRef<{ key: string; height: number } | null>(null);
+  // An older page moves every index. The window stays on its rows, and only
+  // opens at the front when the reader asked for the page.
+  const prepended = usePrepended(transcriptKey, messages);
+  const heldStart = transcriptWindow.start + (preExpandHeight.current?.key === transcriptKey ? 0 : prepended);
   const nextStart = switched
     ? tailStart
     : follow && transcriptWindow.end === null
-      ? followWindowStart(messages, transcriptWindow.start)
-      : transcriptWindow.start;
-  if (switched || nextStart !== transcriptWindow.start) {
-    setTranscriptWindow({ key: transcriptKey, start: nextStart, end: null });
+      ? followWindowStart(messages, heldStart)
+      : heldStart;
+  const nextEnd = switched || transcriptWindow.end === null ? null : transcriptWindow.end + prepended;
+  if (switched || nextStart !== transcriptWindow.start || nextEnd !== transcriptWindow.end) {
+    setTranscriptWindow({ key: transcriptKey, start: nextStart, end: nextEnd, jumpNonce: switched ? undefined : transcriptWindow.jumpNonce });
   }
   const {
     visible: fullWindow,
@@ -149,7 +223,12 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   const smoothFollowRef = useRef(false);
   smoothFollowRef.current = smoothBottomFollow(streaming, prefersReducedMotion());
   const setBottomFollow = useCallback((next: boolean) => {
-    if (!next && scrollRef.current) haltBottomChase(scrollRef.current);
+    if (!next && scrollRef.current) {
+      haltBottomChase(scrollRef.current);
+      // The glide stopped here may owe one more scroll event. Come after the
+      // reader took over, it must not read as their own return to the end (#10866).
+      keptEndRef.current = scrollRef.current.scrollTop;
+    }
     if (next) landingRef.current = false;
     followRef.current = next;
     setFollow(next);
@@ -159,11 +238,12 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   // not switch follow off (the "Jump to latest" pill would show for nothing).
   const canScrollUp = () => {
     const el = scrollRef.current;
-    return Boolean(el && el.scrollHeight - el.clientHeight > BOTTOM_FOLLOW_THRESHOLD && el.scrollTop > 0);
+    return Boolean(el && el.scrollTop > 0 && el.scrollHeight - el.clientHeight > BOTTOM_FOLLOW_THRESHOLD);
   };
   useBottomFollowResize(scrollRef, transcriptRef, followRef, transcriptShown ? transcriptKey : null, smoothFollowRef, landingRef, keptEndRef);
 
   useReaderOpens(scrollRef, () => setBottomFollow(false));
+  useBarHeld(scrollRef, setBottomFollow, followRef, smoothFollowRef);
 
   // A thread switch keeps the same owner, so the key is the transcript.
   // The search-focus effect below still turns follow off for a jump.
@@ -175,21 +255,28 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   // bounded window around it first; useFocusMessage then scrolls and flashes
   // the row after React commits that window.
   const appliedFocus = useRef<number | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const focus = focusMessage;
     if (!focus || focus.consumed || focus.threadId !== threadId || appliedFocus.current === focus.nonce) return;
     const targetIndex = messages.findIndex((message) => message.id === focus.messageId);
     if (targetIndex < 0) return;
     appliedFocus.current = focus.nonce;
-    const range = focusWindowRange(messages.length, targetIndex);
     setBottomFollow(false);
     landingRef.current = true;
     previousScrollHeight.current = scrollRef.current?.scrollHeight ?? 0;
-    setTranscriptWindow({ key: transcriptKey, start: range.start, end: range.end });
-  }, [threadId, messages, setBottomFollow, focusMessage, transcriptKey]);
+    // Keep the reader's rows in place while the glide prepares its destination.
+    // Only replace the window if it cannot already draw the target.
+    if (targetIndex >= startIndex && targetIndex < endIndex) return;
+    const range = focusWindowRange(messages.length, targetIndex);
+    setTranscriptWindow({ key: transcriptKey, ...range, jumpNonce: focus.nonce });
+  }, [threadId, messages, setBottomFollow, focusMessage, transcriptKey, startIndex, endIndex]);
   // A waiting card can arrive after the first page. Start the DOM retry
   // window when that row arrives, even on a slow connection.
-  useFocusMessage(threadId, !!focusMessage && (focusMessage.consumed || messages.some(message => message.id === focusMessage.messageId)));
+  useFocusMessage(
+    threadId,
+    !!focusMessage && (focusMessage.consumed || fullWindow.some(message => message.id === focusMessage.messageId)),
+    transcriptWindow.jumpNonce === focusMessage?.nonce,
+  );
 
   // Sending a message re-arms follow: the person wants the reply in view, even
   // if an earlier stray gesture switched follow off. Declared before the pin
@@ -231,9 +318,10 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     );
     if (focusPending) return;
     haltBottomChase(el);
-    el.scrollTo({ top: el.scrollHeight });
+    const height = el.scrollHeight;
+    el.scrollTo({ top: height });
     previousScrollTop.current = el.scrollTop;
-    previousScrollHeight.current = el.scrollHeight;
+    previousScrollHeight.current = height;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pinOn is the caller's dependency list
   }, [transcriptKey, threadId, messages.length, focusMessage, ...pinOn]);
 
@@ -244,7 +332,6 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   // is disabled on this container). The capture belongs to the thread it was
   // taken in, and transcriptKey is a dependency so a switch drops a capture
   // from the thread being left instead of shifting the new one.
-  const preExpandHeight = useRef<{ key: string; height: number } | null>(null);
   const expandingRef = useRef(false);
 
   const holdRowForPrepend = () => {
@@ -265,7 +352,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
       expandingRef.current = false;
       return;
     }
-    el.scrollTop += el.scrollHeight - captured.height;
+    moveReadingPlace(el, el.scrollTop + el.scrollHeight - captured.height);
     // keep the resume-follow heuristic from reading the restore as a
     // downward user scroll
     previousScrollTop.current = el.scrollTop;
@@ -292,6 +379,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     if (onLoadOlder) onLoadOlder();
     else dispatch({ type: "loadOlderMessages", threadId });
   }, [onLoadOlder, dispatch, threadId]);
+  useSearchPaging(focusMessage, messages, hasMore, olderPending, requestOlder);
   const loadOlder = () => {
     holdRowForPrepend();
     requestOlder();
@@ -334,12 +422,24 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     return () => observer.disconnect();
   }, [triggerAutoEarlier]);
 
-  // keyboard is a scroll gesture too (upstream lesson): PageUp/Home/ArrowUp
-  // break follow like an upward wheel; the at-end onScroll check re-arms it.
-  // ArrowUp only counts outside inputs — in the composer it edits, not scrolls.
+  const jumpToLatest = useCallback(() => {
+    setBottomFollow(true);
+    setTranscriptWindow({ key: transcriptKey, start: tailStart, end: null });
+    const pane = scrollRef.current;
+    requestAnimationFrame(() => {
+      if (pane && pane === scrollRef.current && followRef.current) {
+        pane.scrollTo({ top: pane.scrollHeight, behavior: scrollMotion() });
+      }
+    });
+  }, [setBottomFollow, transcriptKey, tailStart]);
+
+  const pressedHereRef = usePressedHere(scrollRef);
+
+  // PageUp, Home and ArrowUp detach like an upward wheel. End resumes follow.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "PageUp" && e.key !== "Home" && e.key !== "ArrowUp") return;
+      if (e.defaultPrevented || !transcriptShown) return;
+      if (e.key !== "End" && e.key !== "PageUp" && e.key !== "Home" && e.key !== "ArrowUp") return;
       // Only a key that scrolls the transcript counts: not while typing, nor
       // inside a menu, listbox, dialog or editable region, where the key
       // moves a selection or the caret.
@@ -351,24 +451,20 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
       ) {
         return;
       }
+      if (e.key === "End") {
+        if (!endIsHere(e, target, scrollRef.current, pressedHereRef.current)) return;
+        // Native End can land at the old bottom after the reply has grown.
+        // Arm follow now, before the scroll, just like the latest pill.
+        e.preventDefault();
+        jumpToLatest();
+        return;
+      }
       if (canScrollUp()) setBottomFollow(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- canScrollUp reads refs only
-  }, [setBottomFollow]);
-
-  const atEnd = () => {
-    const el = scrollRef.current;
-    return !el || el.scrollHeight - el.scrollTop - el.clientHeight < BOTTOM_FOLLOW_THRESHOLD;
-  };
-  const jumpToLatest = () => {
-    setBottomFollow(true);
-    setTranscriptWindow({ key: transcriptKey, start: tailStart, end: null });
-    requestAnimationFrame(() => {
-      scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: scrollMotion() });
-    });
-  };
+  }, [setBottomFollow, jumpToLatest, transcriptShown]);
 
   useLiveTopicJump(threadId, focusMessage, jumpToLatest);
 
@@ -383,7 +479,6 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     keptEndRef,
     setBottomFollow,
     canScrollUp,
-    atEnd,
     triggerAutoEarlier,
   });
 

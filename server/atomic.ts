@@ -76,6 +76,11 @@ export function renameWithRetry(
   }
 }
 
+/** `<file>.<pid>.<uuid>.tmp`, the sibling `writeFileAtomic` and `OwnedFile` write before they rename. Nothing else matches. */
+export function isAtomicSaveTemp(name: string): boolean {
+  return /^.+\.[1-9]\d{0,9}\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/.test(name);
+}
+
 export function writeFileAtomic(path: string, data: string | NodeJS.ArrayBufferView, options: AtomicWriteOptions = {}): void {
   const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
   let fd: number | null = null;
@@ -163,7 +168,9 @@ export function writeFileAtomicIfChanged(path: string, data: string, options: At
   return true;
 }
 /** Owned files by path: one owner per file in this process (see OwnedFile). */
-const owners = new Map<string, OwnedFile>();
+const ownersKey = Symbol.for("sagax.ownedFiles");
+const server = globalThis as typeof globalThis & { [ownersKey]?: Map<string, OwnedFile> };
+const owners = server[ownersKey] ??= new Map<string, OwnedFile>();
 
 /** Bookkeeping writes of one file start at most this often: the changes made
  * meanwhile ride on the next write. Exported for the tests that wait one gap out. */

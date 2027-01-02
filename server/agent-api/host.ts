@@ -14,6 +14,7 @@ import { TEMP_AGENT_QUOTA, activeCount as temporaryActiveCount, archiveMark, cap
 import { VersionReads, agentSettingsVersion, routineVersion } from "../write-versions.ts";
 import { agentApiMessages } from "../index-leaves/agentApiMessages.ts";
 import { agentRoutineBody } from "../index-leaves/agentRoutineBody.ts";
+import { awaitedTurn } from "../turns/global-turn-limit.ts";
 import { appendAdminAction } from "../activity/admin-activity.ts";
 import { atLeast, botLevel } from "../auth/authz.ts";
 import { botFilesForProfile } from "../bots/soul-sort-writers.ts";
@@ -128,6 +129,7 @@ export interface AgentApiHostDeps {
   piKeyProviders: ReturnType<typeof createPiKeyProviders>;
   defaultSelection: ReturnType<typeof createDefaultSelection>;
   memberDefaultSelection: ReturnType<typeof createMemberDefaultSelection>;
+  handoffs: { stoppedByPerson(threadId: string): void };
   interruptDirectThread: ReturnType<typeof createInterruptDirectThread>;
   deleteBotWithLifecycle: ReturnType<typeof createDeleteBotWithLifecycle>;
   expireDueApprovalsInThread: ReturnType<typeof createExpireDueApprovalsInThread>;
@@ -831,7 +833,7 @@ export function createAgentApiHost(deps: AgentApiHostDeps) {
       return ["inbox", "attachments", name].join("/");
     },
     turnState: deps.agentTurnState,
-    turnTakeoverPending: deps.limitTakeovers.pendingSince,
+    turnTakeoverPending: deps.limitTakeovers.pendingSince, awaitedTurn: (callerThreadId, threadId) => awaitedTurn(deps.store, callerThreadId, threadId).begin(),
     threadOpener: (agentId, threadId) => deps.store.taskByThread(agentId, threadId)?.openedBy,
     // #3217 and #3515: use the reader's language and time zone.
     language: (caller) => deps.languageOfPerson(caller.kind === "person" ? caller.id : caller.speakerPrincipalId ?? null),
@@ -954,11 +956,10 @@ export function createAgentApiHost(deps: AgentApiHostDeps) {
       return started;
     },
     async interrupt(agentId, threadId) {
+      deps.handoffs.stoppedByPerson(threadId);
       await deps.interruptDirectThread(agentId, threadId);
     },
-    retireQuestions(_agentId, threadId) {
-      deps.retireThreadQuestions(threadId);
-    },
+    retireQuestions(_agentId, threadId) { deps.retireThreadQuestions(threadId); },
     collected(agentId, threadId) {
       // Only an AI client's own conversation (openedBy kind "agent"), never a
       // person's chat a peer bot's send_prompt landed in; never one at work.

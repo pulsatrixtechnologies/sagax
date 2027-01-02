@@ -36,7 +36,7 @@ import { ApiError } from "@/state/store";
 import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { PAGE_PREVIEW_PREFIX, type PublishedPageSummary } from "../../shared/published-pages";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { LibraryConversations, LibraryHead, LibraryMakeNew, LibraryRecents, LibraryScheduled, libraryLook, libraryMatch, useLibraryTabs } from "./LibraryView";
+import { LibraryConversations, LibraryHead, LibraryMakeNew, LibraryProjectRows, useLibraryProjects, LibraryRecents, LibraryScheduled, libraryLook, libraryMatch, useLibraryTabs } from "./LibraryView";
 import { moveToSection } from "./PlacesOrganizer";
 import { PageFrame } from "./PageFrame";
 import { PageBody, PageEmpty, PageHeader, PageMenuItem, PageSection, PageTopStrip, RowMenu } from "./content-page";
@@ -48,6 +48,8 @@ import { pageOpenWindowAction } from "./PageOpenWindowItem";
 import { refreshPageRead, usePagesSession } from "./pages-session";
 import { PageSurface } from "./PageViewer";
 import { ArtifactDialogs, useArtifactActions } from "./artifacts/ArtifactsSection";
+import { focusSyncDetail, PageSyncView, SyncEntry, SyncMenu } from "./PageSyncView";
+import { usePageSync, type Sync } from "./usePageSync";
 import { useWidgetTheme } from "./WidgetFrame";
 
 /** What a card's "⋯" opened over the page: the Manage window (on its delete
@@ -107,19 +109,42 @@ function PageTile({ id, sample, title, hint, line, src, drawing, openLabel, onOp
           <span data-page-tile-title className="block truncate text-[13.5px] font-medium leading-5 text-ink">{title}</span>
           <span data-page-tile-line className="block truncate text-[12px] leading-[18px] text-ink-secondary">{line}</span>
         </div>
-        <RowMenu kind="page-tile" menu={{ name: title, items: menu }} />
+        <RowMenu fit={!sample} kind="page-tile" menu={{ name: title, items: menu }} />
       </div>
     </li>
   );
 }
 
 /** A page of the person as a card: its shown version as a still preview. */
-function OwnTile({ page, bot, look, library, onOpen: open, onManage, onInstall }: { page: PublishedPageSummary; bot: string | null; look: Look; library: boolean; onOpen(): void; onManage(intent: Managed["intent"]): void; onInstall(on: boolean): void }) {
+function OwnTile({ page, bot, look, library, sync, compare, menuOnly, onOpen: open, onManage, onInstall }: { page: PublishedPageSummary; bot: string | null; look: Look; library: boolean; sync: Sync; compare(): void; menuOnly: boolean; onOpen(): void; onManage(intent: Managed["intent"]): void; onInstall(on: boolean): void }) {
   const version = shownVersion(page);
   // whether the app is installed here, and whether it can be (#6601, #6606)
   const { where, installed: installedHere } = useInstallState(page.id);
   const installed = where === null ? null : installedHere;
   const former = page.artifact;
+  const items = (close: () => void) => {
+    const pick = (run: () => void) => () => { close(); run(); };
+    // a former artifact: what it had, Open and Delete (its Share comes with the shared bar)
+    const section = library && <PageMenuItem icon={FolderInput} data-page-tile-action="section" onClick={pick(() => moveToSection("file:" + page.id))}>{t("sidebar.places.move")}</PageMenuItem>;
+    if (former) return <>
+      <PageMenuItem icon={Maximize2} data-page-tile-action="open" onClick={pick(open)}>{t("pages.apps.open")}</PageMenuItem>
+      {section}
+      <PageMenuItem icon={Trash2} danger data-page-tile-action="delete" onClick={pick(() => onManage("delete"))}>{t("pages.delete")}</PageMenuItem>
+    </>;
+    return <>
+      <PageMenuItem icon={Maximize2} data-page-tile-action="open" onClick={pick(open)}>{t("pages.apps.open")}</PageMenuItem>
+      {!page.conversationOnly && <PageMenuItem icon={Share} data-page-tile-action="share" onClick={pick(() => onManage("share"))}>{t("pages.shareMenu")}</PageMenuItem>}
+      <PageMenuItem icon={Settings2} data-page-tile-action="manage" onClick={pick(() => onManage("manage"))}>{t("pages.apps.manage")}</PageMenuItem>
+      {section}
+      {installed !== null && <PageMenuItem icon={installed ? MonitorX : MonitorDown} data-page-tile-action={installed ? "uninstall" : "install"}
+        onClick={pick(() => onInstall(!installed))}>
+        {t(installed ? "pages.uninstall" : "pages.install")}
+      </PageMenuItem>}
+      {!page.conversationOnly && <SyncMenu sync={sync} id={page.id} compare={pick(compare)} inView={menuOnly} />}
+      <PageMenuItem icon={Trash2} danger data-page-tile-action="delete" onClick={pick(() => onManage("delete"))}>{t("pages.delete")}</PageMenuItem>
+    </>;
+  };
+  if (menuOnly) return <RowMenu fit kind="sync-page" menu={{ name: page.title, items }} />;
   return (
     <PageTile
       id={page.id}
@@ -130,27 +155,7 @@ function OwnTile({ page, bot, look, library, onOpen: open, onManage, onInstall }
       drawing={library && !former && version !== null ? drawingOf(page, version, look) : null}
       openLabel={t("pages.cardOpen", { title: page.title })}
       onOpen={open}
-      menu={(close) => {
-        const pick = (run: () => void) => () => { close(); run(); };
-        // a former artifact: what it had, Open and Delete (its Share comes with the shared bar)
-        const section = library && <PageMenuItem icon={FolderInput} data-page-tile-action="section" onClick={pick(() => moveToSection("file:" + page.id))}>{t("sidebar.places.move")}</PageMenuItem>;
-        if (former) return <>
-          <PageMenuItem icon={Maximize2} data-page-tile-action="open" onClick={pick(open)}>{t("pages.apps.open")}</PageMenuItem>
-          {section}
-          <PageMenuItem icon={Trash2} danger data-page-tile-action="delete" onClick={pick(() => onManage("delete"))}>{t("pages.delete")}</PageMenuItem>
-        </>;
-        return <>
-          <PageMenuItem icon={Maximize2} data-page-tile-action="open" onClick={pick(open)}>{t("pages.apps.open")}</PageMenuItem>
-          {!page.conversationOnly && <PageMenuItem icon={Share} data-page-tile-action="share" onClick={pick(() => onManage("share"))}>{t("pages.shareMenu")}</PageMenuItem>}
-          <PageMenuItem icon={Settings2} data-page-tile-action="manage" onClick={pick(() => onManage("manage"))}>{t("pages.apps.manage")}</PageMenuItem>
-          {section}
-          {installed !== null && <PageMenuItem icon={installed ? MonitorX : MonitorDown} data-page-tile-action={installed ? "uninstall" : "install"}
-            onClick={pick(() => onInstall(!installed))}>
-            {t(installed ? "pages.uninstall" : "pages.install")}
-          </PageMenuItem>}
-          <PageMenuItem icon={Trash2} danger data-page-tile-action="delete" onClick={pick(() => onManage("delete"))}>{t("pages.delete")}</PageMenuItem>
-        </>;
-      }}
+      menu={items}
     />
   );
 }
@@ -219,6 +224,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
   const { tab } = useLibraryTabs();
   const libraryLayout = libraryLook.use();
   const [query, setQuery] = useState("");
+  const projects = useLibraryProjects(library ? query : "");
   const [managed, setManaged] = useState<Managed | null>(null);
   // the app open in place of the list (its id), or none
   const [openApp, setOpenApp] = useState<string | null>(null);
@@ -282,7 +288,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
     if (previous === null) return;
     const frame = requestAnimationFrame(() => {
       const card = mainRef.current?.querySelector<HTMLElement>(`[${previous.sample ? "data-page-sample" : "data-page-app"}="${CSS.escape(previous.id)}"] [data-page-tile-open]`);
-      (card ?? mainRef.current)?.focus({ preventScroll: true });
+      (card ?? mainRef.current?.querySelector<HTMLElement>("[data-sync-proposal]") ?? mainRef.current)?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
   }, [openApp, gallery.opened]);
@@ -300,7 +306,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
     artifacts: [], error: false, reload: () => {},
     patch: (id, change) => setPages((current) => patchFormerArtifact(current, id, change)),
   }, setError);
-  const found = (page: PublishedPageSummary) => !library || libraryMatch(query, page.title, botName(page.botId) ?? undefined, page.sharedBy);
+  const found = (page: PublishedPageSummary) => !library || projects.includes(page) || libraryMatch(query, page.title, botName(page.botId) ?? undefined, page.sharedBy);
   const published = ownPages.filter((page) => online(page) && found(page));
   const unpublished = ownPages.filter((page) => !online(page) && found(page));
   const shared = sharesChecked ? (pages ?? []).filter((page) => page.sharedBy !== undefined && online(page) && found(page)) : [];
@@ -314,8 +320,40 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
     for (const page of ownPages) void syncInstalledAppName({ appId: page.id, title: page.title });
   }, [ownPages]);
 
-  const tile = (page: PublishedPageSummary) => (
-    <OwnTile key={page.id} page={page} bot={botName(page.botId)} look={look} library={library}
+  const [syncId, setSyncId] = useState<string | null>(null);
+  const sync = usePageSync(syncId !== null);
+  // A choice, or a pass on the server, can change a page's title: with each
+  // status of the open view, read the pages again.
+  useEffect(() => {
+    if (syncId === null || !sync.status) return;
+    let live = true;
+    const before = cache.pages.value;
+    void fetchPageCatalog(true).then((next) => {
+      // a change made here meanwhile wins; the next status reads again
+      if (!live || cache.pages.value !== before || JSON.stringify(next) === JSON.stringify(before)) return;
+      cache.pages.value = next;
+      setPagesState(next);
+    }, () => { /* the status says what failed */ });
+    return () => { live = false; };
+  }, [cache, sync.status, syncId === null]);
+  // the control that opened the view: a card's "⋯", or the GitHub button ("")
+  const syncFrom = useRef("");
+  const openSync = (id: string) => { syncFrom.current = id; setSyncId(id); };
+  const closeSync = () => {
+    setSyncId(null);
+    requestAnimationFrame(() => {
+      const more = syncFrom.current && mainRef.current?.querySelector<HTMLElement>(`[data-page-app="${CSS.escape(syncFrom.current)}"] [data-page-tile-more]`);
+      (more || mainRef.current?.querySelector<HTMLElement>("[data-sync-entry]") || mainRef.current)?.focus();
+    });
+  };
+  const choose = (id: string) => {
+    setSyncId(id);
+    // the view picks a first page by itself when it opens on none
+    if (!syncId) return;
+    requestAnimationFrame(() => focusSyncDetail(mainRef.current)?.scrollIntoView?.({ block: "nearest" }));
+  };
+  const tile = (page: PublishedPageSummary, menuOnly = false) => (
+    <OwnTile key={page.id} page={page} bot={botName(page.botId)} look={look} library={library} menuOnly={menuOnly} sync={sync} compare={() => (syncId === null ? openSync : choose)(page.id)}
       onOpen={() => setOpenApp(page.id)}
       onManage={(intent) => (page.artifact ? artifactActions.remove(page.artifact) : setManaged({ id: page.id, intent }))}
       onInstall={(on) => { setError(""); void installApp(page.id, page.title, on, browser.install).then((failed) => { if (failed) setError(t("pages.installFailed")); }); }} />
@@ -365,12 +403,13 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
         if (managed) return;
         // a menu drawn outside the page (New) closes on its own Escape
         if (event.key === "Escape" && mainRef.current?.querySelector("[data-library-head] [aria-expanded=true]")) return;
-        if (event.key === "Escape" || isBackShortcut(event)) { event.preventDefault(); if (!historyTakesBack(event.nativeEvent)) back(); }
+        if (event.key === "Escape" || isBackShortcut(event)) { event.preventDefault(); if (syncId !== null) closeSync(); else if (!historyTakesBack(event.nativeEvent)) back(); }
       }}
     >
       <PageTopStrip />
       {/* under an open app the list stays mounted (its scroll kept) and inert */}
       <div className="contents" data-my-apps-list="" inert={opened || gallery.opened ? true : undefined}>
+      {syncId !== null ? <PageSyncView home={t(library ? "botPanel.tab.library" : "settings.section.pages")} sync={sync} back={closeSync} pages={ownPages} selected={syncId} select={choose} open={setOpenApp} bar={dragProps} menu={page => tile(page, true)} /> : <>
       {library ? <LibraryHead query={query} onQuery={setQuery} dragProps={dragProps} /> : <PageHeader
         name="published-pages"
         icon={AppWindow}
@@ -384,12 +423,13 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
         actionsStyle={{ ...noDragStyle, ...controlsShiftStyle }}
       />}
       {library && tab !== "pages" ? <PageBody data-published-pages-body="" data-library-panel={tab}>
-        {tab === "recents" ? <LibraryRecents query={query} pages={[...ownPages, ...shared]} onOpenPage={(page) => (page.sharedBy !== undefined ? page.url && window.open(page.url, "_blank", "noopener,noreferrer") : setOpenApp(page.id))} />
+        {tab === "recents" ? <LibraryRecents projects={projects} query={query} pages={[...ownPages, ...shared]} onOpenPage={(page) => (page.sharedBy !== undefined ? page.url && window.open(page.url, "_blank", "noopener,noreferrer") : setOpenApp(page.id))} />
           : tab === "chats" ? <LibraryConversations query={query} /> : <LibraryScheduled query={query} />}
       </PageBody> : <PageBody data-published-pages-body="" data-library-panel={library ? tab : undefined} data-library-look={library ? libraryLayout : undefined}>
-        {library && !query.trim() && <LibraryMakeNew />}
+        <SyncEntry open={() => openSync("")} make={library && !query.trim() && <LibraryMakeNew />} />
         {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
-        {filtering && pages !== null && gallery.samples !== null && !unpublished.length && !samples.length && !published.length && !shared.length && <p role="status" data-library-no-match="" className="text-[14px] text-ink-secondary">{t("palette.typed.none")}</p>}
+        {projects.entries.length > 0 && <div className="@container/library -mx-2.5 flex flex-col"><LibraryProjectRows entries={projects.entries} /></div>}
+        {filtering && !projects.entries.length && pages !== null && gallery.samples !== null && !unpublished.length && !samples.length && !published.length && !shared.length && <p role="status" data-library-no-match="" className="text-[14px] text-ink-secondary">{t("palette.typed.none")}</p>}
         {(!filtering || unpublished.length + samples.length > 0) && <PageSection title={t("pages.apps.unpublished")} data-pages-section="unpublished">
           <p className="text-[12px] text-ink-secondary">{t("pages.apps.unpublishedHint")}</p>
           {(pages === null || gallery.samples === null) && loading}
@@ -398,7 +438,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
           )}
           {unpublished.length + samples.length > 0 && (
             <ul data-page-tiles className={GRID}>
-              {unpublished.map(tile)}
+              {unpublished.map(page => tile(page))}
               {sampleTiles}
             </ul>
           )}
@@ -411,7 +451,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
           {pages !== null && published.length === 0 && !error && (
             <PageEmpty icon={AppWindow}>{t("pages.apps.none")}</PageEmpty>
           )}
-          {published.length > 0 && <ul data-page-tiles className={GRID}>{published.map(tile)}</ul>}
+          {published.length > 0 && <ul data-page-tiles className={GRID}>{published.map(page => tile(page))}</ul>}
         </PageSection>}
         {shared.length > 0 && (
           <PageSection title={t("pages.apps.shared")} data-pages-section="shared">
@@ -421,6 +461,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
           </PageSection>
         )}
       </PageBody>}
+      </>}
       </div>
       {opened && (
         // the conversation's page surface and bar, over the list (stage, as

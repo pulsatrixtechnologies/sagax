@@ -1,15 +1,12 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium } from "playwright";
+import { launchHeadlessBrowser } from "./headless-browser.ts";
 import { createServer } from "vite";
 import { expect, it } from "vitest";
 
 it("keeps readable axis titles inside the chart in a narrow conversation", async () => {
-  const browser = await chromium.launch({ channel: "chrome", headless: true }).catch(async error => {
-    if (process.env.SAGAX_UI_E2E || process.env.AXIS_SHOTS) throw error;
-    return chromium.launch({ headless: true });
-  });
+  const browser = await launchHeadlessBrowser([], !process.env.AXIS_SHOTS);
   const cacheDir = await mkdtemp(join(tmpdir(), "chart-axes-"));
   const vite = await createServer({ configFile: "vite.gallery.config.ts", cacheDir, logLevel: "error",
     server: { host: "127.0.0.1", port: 54672, open: false } });
@@ -19,9 +16,12 @@ it("keeps readable axis titles inside the chart in a narrow conversation", async
     for (const lang of shots ? ["fr", "en"] : ["fr"]) {
       for (const skin of shots ? ["daylight", "pulsatrix"] : ["daylight"]) {
         const page = await browser.newPage({ viewport: { width: 320, height: 1800 } });
-        await page.goto(`${vite.resolvedUrls!.local[0]}src/gallery/interface-layouts.html?layout=sagax&screen=chat&lang=${lang}&skin=${skin}&set=axes`);
+        // Give a cold gallery build time to render the charts without waiting for unrelated assets.
+        await page.goto(`${vite.resolvedUrls!.local[0]}src/gallery/interface-layouts.html?layout=sagax&screen=chat&lang=${lang}&skin=${skin}&set=axes`, {
+          waitUntil: "commit",
+        });
         const charts = page.locator('svg[role="img"][tabindex="0"]');
-        await charts.nth(2).waitFor();
+        await charts.nth(2).waitFor({ timeout: 120_000 });
         await page.evaluate(() => document.fonts.ready);
         for (const width of [320, 390, 768, 1440]) {
           await page.setViewportSize({ width, height: 1800 });

@@ -8,15 +8,19 @@ import test from "node:test";
 import { MODULE_URL, exitedPid, killHard, liveSleeper, runNode, spawnHolder } from "../scripts/testing/data-dir-lease-processes.mjs";
 import { acquireDataDirLease, closeHeldDirectoryLocks, dataDirLeaseIsActive } from "./data-dir-lease.mjs";
 
+// #11353. Per-test after hooks run in registration order. Remove folders
+// only after every holder and sleeper has stopped, even if removal fails.
+const directories = [];
+test.after(() => {
+  for (const dir of directories) {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
 function temporaryDirectory(t) {
   const dataDir = mkdtempSync(path.join(tmpdir(), "lease-contention-"));
-  // Windows will not remove a folder that still holds an open file, and a
-  // refused release keeps its directory-lock connection open. Close that
-  // connection first so this file always ends, on every platform.
-  t.after(() => {
-    closeHeldDirectoryLocks();
-    rmSync(dataDir, { recursive: true, force: true });
-  });
+  directories.push(dataDir);
+  t.after(() => closeHeldDirectoryLocks());
   return { dataDir };
 }
 
@@ -157,7 +161,7 @@ function identityProbes(boot, machine = null) {
       return unavailable();
     };
     syncBuiltinESMExports();
-    const { acquireDataDirLease, acquireDataDirLeaseForProcess, dataDirLeaseIsActive } =
+    const { acquireDataDirLease, acquireDataDirLeaseForProcess, dataDirLeaseIsActive, setProcessIdentityProbesForTesting } =
       await import(${JSON.stringify(MODULE_URL)});
   `;
 }
@@ -214,15 +218,160 @@ for (const [scenario, oldBoot, newBoot, oldId, newId] of [
   });
 }
 
-test("a live parent can delegate to a child with neither identity probe", async (t) => {
+test("a live parent can delegate to a child with neither identity probe", { timeout: 30_000 }, async (t) => {
   const { dataDir } = temporaryDirectory(t);
-  const parent = await spawnHolder(dataDir, { printDelegation: true });
-  t.after(() => killHard(parent.child));
+  const parent = await spawnHolder(dataDir, { printDelegation: true, t });
   const result = await runNode(`${identityProbes(null)}
     const child = acquireDataDirLeaseForProcess(${JSON.stringify(dataDir)});
     assert.equal(child.delegated, true);
     assert.equal(child.release(), true);
-  `, parent.delegation);
+  `, parent.delegation, t);
   assert.equal(result.code, 0, result.stderr);
   assert.equal(dataDirLeaseIsActive(dataDir), true);
+});
+
+// #7390. A shared image can give two live containers the same machine ID.
+const initial = "pid:[4026531836]";
+const container = "pid:[4026532202]";
+for (const [writer, reader] of [[container, container], [initial, container], [container, initial], [null, initial], [initial, null]]) {
+  test(`Linux image ID cannot retire a live remote owner (writer ${writer}, reader ${reader})`, async (t) => {
+    const { dataDir } = temporaryDirectory(t);
+    const sleeper = liveSleeper(t);
+    const result = await runNode(`${identityProbes(randomUUID(), randomUUID())}
+      Object.defineProperty(process, "platform", { value: "linux" });
+      setProcessIdentityProbesForTesting({ pidNamespace: () => ${JSON.stringify(reader)} });
+      const dir = ${JSON.stringify(dataDir)};
+      const lease = acquireDataDirLease(dir);
+      const file = join(dir, fs.readdirSync(dir).find(name => name.endsWith(".lease")));
+      const record = JSON.parse(read(file, "utf8"));
+      assert.ok(record.mid && record.boot);
+      assert.equal(lease.release(), true);
+      // A free local lock stands in for a volume that does not forward locks.
+      const planted = JSON.stringify({ ...record, host: "remote.example", boot: "remote-boot",
+        pid: ${sleeper.pid}, pidns: ${JSON.stringify(writer)} ?? undefined, start: undefined });
+      fs.writeFileSync(file, planted);
+      process.kill(${sleeper.pid}, 0);
+      assert.throws(() => acquireDataDirLease(dir), (error) => {
+        assert.match(error.message, /another machine.*remote[.]example/);
+        assert.doesNotMatch(error.message, /this computer/);
+        assert.match(error.message, /If Sagax is not running on another computer/);
+        return true;
+      });
+      assert.equal(read(file, "utf8"), planted);
+      assert.equal(dataDirLeaseIsActive(dir), true);
+    `);
+    assert.equal(result.code, 0, result.stderr);
+  });
+}
+
+// #11349. A matching boot used to mask the host rename until the next restart.
+for (const platform of new Set([process.platform, "linux", "darwin"])) {
+  for (const child of [false, true]) {
+    for (const reboot of [false, true]) {
+      test(`${platform} renamed computer recovers its dead ${child ? "child" : "parent"} lease ${reboot ? "after reboot" : "without boot ID"}`, async (t) => {
+        const { dataDir } = temporaryDirectory(t);
+        const result = await runNode(`${identityProbes(reboot ? randomUUID() : null, randomUUID())}
+          const dir = ${JSON.stringify(dataDir)};
+          // Model a workstation even when CI itself runs in a container.
+          Object.defineProperty(process, "platform", { value: "${platform}" });
+          setProcessIdentityProbesForTesting({ pidNamespace: () => process.platform === "linux" ? "${initial}" : null });
+          const first = acquireDataDirLease(dir);
+          const name = fs.readdirSync(dir).find(name => name.endsWith(".lease"));
+          const delegated = acquireDataDirLeaseForProcess(dir, { ...first.utilityServerLeaseEnvironment() });
+          const subdir = fs.readdirSync(dir, { withFileTypes: true }).find(entry => entry.isDirectory()).name;
+          const file = join(dir, ${child} ? subdir : "", name);
+          const record = JSON.parse(read(file, "utf8"));
+          assert.ok(record.mid);
+          assert.equal(record.lock, 1);
+          assert.equal(delegated.release(), true);
+          assert.equal(first.release(), true);
+          fs.writeFileSync(file, JSON.stringify({ ...record, host: "former.example",
+            boot: ${reboot} ? "previous-boot" : null, pid: ${await exitedPid()} }));
+          assert.equal(dataDirLeaseIsActive(dir), false);
+          const parent = acquireDataDirLease(dir);
+          const next = acquireDataDirLeaseForProcess(dir, { ...parent.utilityServerLeaseEnvironment() });
+          assert.equal(JSON.parse(read(file, "utf8")).pid, process.pid);
+          assert.equal(next.release(), true);
+          assert.equal(parent.release(), true);
+        `);
+        assert.equal(result.code, 0, result.stderr);
+      });
+    }
+  }
+}
+
+test("a held lock names the recorded host and distinguishes this computer", async (t) => {
+  const { dataDir } = temporaryDirectory(t);
+  const result = await runNode(`${identityProbes(randomUUID(), randomUUID())}
+    const dir = ${JSON.stringify(dataDir)};
+    const lease = acquireDataDirLease(dir);
+    const file = join(dir, fs.readdirSync(dir).find(name => name.endsWith(".lease")));
+    const base = JSON.parse(read(file, "utf8"));
+    assert.ok(base.mid);
+    // Exercise the desktop dialog with the real refusal, without opening a window.
+    const { showLeaseStartupError } = await import(new URL("./data-dir-lease-dialog.mjs", ${JSON.stringify(MODULE_URL)}));
+    for (const mid of ["ab".repeat(32), base.mid]) {
+      const planted = JSON.stringify({ ...base, host: "studio.example", mid });
+      fs.writeFileSync(file, planted);
+      assert.throws(() => acquireDataDirLease(dir), (error) => {
+        const boxes = [];
+        showLeaseStartupError({ showErrorBox: (...args) => boxes.push(args) }, error);
+        assert.deepEqual(boxes, [["Sagax could not start safely", error.message]]);
+        assert.match(error.message, /studio[.]example/);
+        assert.equal(error.message.includes("this computer"), mid === base.mid);
+        assert.doesNotMatch(error.message, /delete/i);
+        return true;
+      });
+      assert.equal(read(file, "utf8"), planted);
+    }
+    fs.writeFileSync(file, JSON.stringify(base));
+    assert.equal(lease.release(), true);
+  `);
+  assert.equal(result.code, 0, result.stderr);
+});
+
+test("acquisition clears earlier recovery records only for this lease", (t) => {
+  const { dataDir } = temporaryDirectory(t);
+  const first = acquireDataDirLease(dataDir);
+  const name = readdirSync(dataDir).find(name => name.endsWith(".lease"));
+  assert.equal(first.release(), true);
+  const old = name + ".reap-" + randomUUID();
+  const unrelated = "other.lease.reap-" + randomUUID();
+  writeFileSync(path.join(dataDir, old), "");
+  writeFileSync(path.join(dataDir, unrelated), "");
+  // A failed contender must leave both generations for the active owner.
+  const successor = old + "-" + "a".repeat(32);
+  writeFileSync(path.join(dataDir, successor), "");
+  const next = acquireDataDirLease(dataDir);
+  assert.equal(readdirSync(dataDir).includes(successor), false);
+  assert.equal(readdirSync(dataDir).includes(old), false);
+  assert.equal(readdirSync(dataDir).includes(unrelated), true);
+  writeFileSync(path.join(dataDir, old), "");
+  writeFileSync(path.join(dataDir, successor), "");
+  assert.throws(() => acquireDataDirLease(dataDir), { code: "SAGAX_LEASE_BUSY" });
+  assert.equal(readdirSync(dataDir).includes(old), true);
+  assert.equal(readdirSync(dataDir).includes(successor), true);
+  assert.equal(next.release(), true);
+});
+
+test("startup names a live local recovery process after a host rename", async (t) => {
+  const { dataDir } = temporaryDirectory(t);
+  const sleeper = liveSleeper(t);
+  const result = await runNode(`${identityProbes(randomUUID(), randomUUID())}
+    const dir = ${JSON.stringify(dataDir)};
+    const lease = acquireDataDirLease(dir);
+    const file = join(dir, fs.readdirSync(dir).find(name => name.endsWith(".lease")));
+    const base = JSON.parse(read(file, "utf8"));
+    assert.equal(lease.release(), true);
+    fs.writeFileSync(file, JSON.stringify({ ...base, pid: ${await exitedPid()} }));
+    const recovery = { ...base, host: "former.example", pid: ${sleeper.pid},
+      token: "${randomUUID()}", targetToken: base.token, lock: undefined, start: undefined };
+    fs.writeFileSync(file + ".reap-" + base.token, JSON.stringify(recovery));
+    assert.throws(() => acquireDataDirLease(dir), (error) => {
+      assert.ok(error.message.includes("process " + recovery.pid + " on former.example (this computer)"));
+      assert.doesNotMatch(error.message, /delete/i);
+      return true;
+    });
+  `);
+  assert.equal(result.code, 0, result.stderr);
 });

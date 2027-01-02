@@ -100,11 +100,13 @@ it("takes focus, cycles bots, sends once, shows the answer and returns to the bo
     flushSync(() => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     expect(input.mock.calls.filter(([a]) => a.kind === "send")).toEqual([[{ kind: "send", botId: "b", text: "Hello" }]]);
     view.answer = { busy: false, error: false, waiting: false, lines: [
-      { id: "1", text: "Hello", user: true }, { id: "2", text: "Welcome", user: false },
+      { id: "1", text: "[Hello](https://example.com/guide)", user: true }, { id: "2", text: "Welcome", user: false },
     ] };
     draw();
     hints();
     expect(host.querySelector('[role="log"]')?.textContent).toContain("Welcome");
+    // the person's own line reads a web link as its words (#11262)
+    expect(host.querySelector('[role="log"] > div')?.textContent).toBe("Hello");
     host.querySelector<HTMLButtonElement>("header button")!.click();
     expect(input).toHaveBeenCalledWith({ kind: "open", botId: "b" });
     key("Escape");
@@ -394,6 +396,12 @@ it("keeps Dot actions ordered, sends typed words through a live call and never o
     expect(host.querySelector("button")!.style.backgroundColor).not.toBe("");
     host.querySelectorAll("button")[2]!.click();
     expect(input).toHaveBeenCalledWith({ kind: "read", botId: "a" });
+    view.answer = { busy: false, error: false, waiting: false, lines: [
+      { id: "1", text: "Read [this](https://example.com/guide)", user: true },
+    ] };
+    draw();
+    expect(host.querySelector('[role="log"]')?.textContent).toBe("Read this");
+    delete view.answer;
     view.voice = { ...view.voice!, call: { startedAt: Date.now() } as NonNullable<QuickView["voice"]>["call"] };
     draw();
     expect(buttons()).not.toContain("Dictate");

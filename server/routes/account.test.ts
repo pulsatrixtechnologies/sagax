@@ -109,6 +109,16 @@ describe("DELETE /api/me", () => {
     expect((await res.json() as { code: string }).code).toBe("account_deletion_pending");
   });
 
+  it("answers done, and says so, when only earlier content keys wait to be destroyed", async () => {
+    const { remove } = await serve(person(ADA), {
+      perspicaxDeletion: async () => ({ ok: true }),
+      deletePersonData: async () => ({ bots: 1, threads: 0, keysWaiting: true }),
+    });
+    const res = await remove();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ deleted: true, bots: 1, threads: 0, keysWaiting: true });
+  });
+
   it("answers 502 and deletes nothing when the Perspicax call throws", async () => {
     const { remove, deleted } = await serve(person(ADA), { perspicaxDeletion: async () => { throw new Error("down"); } });
     expect((await remove()).status).toBe(502);

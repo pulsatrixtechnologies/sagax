@@ -1,6 +1,6 @@
 import { ComposerResearchChip } from "./ComposerPlusCluster";
 import type { ResearchToggle } from "./useLayoutPlusItems";
-import type { ReactNode, RefObject } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 import { useDraftFilled } from "@/lib/drafts";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { ArrowUp, Clock } from "lucide-react";
@@ -228,8 +228,12 @@ export function ComposerActionBar({
       needsGoalDescription={needsGoalDescription}
     />
   );
+  // the mic grows back into its seat once a dictation is over (#11695)
+  const dictated = useRef(false);
+  if (dictating) dictated.current = true;
   const voiceControl = locked || dictating || voiceNoting ? null : (
     <ComposerVoiceButton record={clickMic}
+      arriving={dictated.current}
       engine={engine}
       draftId={draftId}
       dictation={<ComposerMicButton onClick={clickMic} onPress={pressMic} onRelease={releaseMic} needsSetup={!engine} engine={engine} shortcut={dictationShortcut} />}

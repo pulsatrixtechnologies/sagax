@@ -375,6 +375,39 @@ describe("CI concurrency", () => {
     expect(JSON.stringify(install)).not.toContain("qa/desktop-install-smoke");
     expect(JSON.stringify(install)).not.toContain("0.8.170");
   });
+
+  it("starts on a release candidate: required dispatch inputs, published reference first, guide says where (#10337)", () => {
+    const install = parse(readFileSync(new URL("../.github/workflows/desktop-install-smoke.yml", import.meta.url), "utf8"));
+    // A dispatch from a tag or a version branch runs the workflow file at that
+    // ref, so the inputs a candidate needs must all stay required.
+    const inputs = install.on.workflow_dispatch.inputs as Record<string, { required?: boolean; type?: string }>;
+    for (const name of ["sha512", "version", "publisher_hash"]) {
+      expect(inputs[name]?.required).toBe(true);
+      expect(inputs[name]?.type).toBe("string");
+    }
+    // The published reference is installed and verified before the candidate,
+    // and the reference is removed before the candidate goes in.
+    const steps = install.jobs.windows.steps as { name?: string }[];
+    const order = [
+      "Resolve published reference",
+      "Download published reference",
+      "Verify published reference",
+      "Remove reference before installing candidate",
+      "Download private candidate",
+      "Verify signature, installation and packaged launch",
+      "Require successful reference",
+    ].map((name) => steps.findIndex((step) => step.name === name));
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // Check the dispatch refs together in the smoke instructions, independent of wording.
+    const guide = readFileSync(new URL("../docs/releasing.md", import.meta.url), "utf8");
+    const dispatch = guide.split(/\n\s*\n/).find((paragraph) => paragraph.includes("Desktop install smoke"));
+    // The later environment troubleshooting notes repeat the branch pattern.
+    const startingRefs = dispatch?.split("`desktop-install-smoke`")[0];
+    for (const ref of ["`main`", "`release/*`", "`pulsa-vX.Y.Z`"]) {
+      expect(startingRefs).toContain(ref);
+    }
+  });
 });
 
 describe("known failures after each merge (#3482)", () => {

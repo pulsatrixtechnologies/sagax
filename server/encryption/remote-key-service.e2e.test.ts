@@ -19,7 +19,7 @@ import { removeTempDir } from "../testing/cleanup.ts";
 import { startFakeKeyVault, type FakeKeyVault } from "../testing/fake-key-vault.ts";
 import { startOrgServer, type Auth, type OrgServer } from "../testing/org-server-harness.ts";
 import { keyAad, open } from "./content-crypto.ts";
-import { openBlock, parseBlockLine, sealBlock, type FileKey } from "./content-file-crypto.ts";
+import { BLOCK_PREFIX, openBlock, parseBlockLine, sealBlock, type FileKey } from "./content-file-crypto.ts";
 
 const ada = { sub: "remote-key-owner-fixture", email: "ada@example.test", name: "Ada", preferred_username: "ada", role: "admin" } as const;
 const grace = { sub: "remote-key-member-fixture", email: "grace@example.test", name: "Grace", preferred_username: "grace", role: "employee" } as const;
@@ -52,14 +52,16 @@ async function contentKeys(data: string, vault: FakeKeyVault): Promise<Map<strin
 const ownerKeyId = (keys: Map<string, FileKey>, owner: string) => [...keys.values()].find((key) => key.owner === owner)?.keyId;
 
 /** Every line of every sealed log, hidden copies of a rewrite included (the seal chain holds no content and is not sealed). */
-function logLines(data: string): Array<{ file: string; line: string }> {
+function logLines(data: string) {
   return LOG_FOLDERS.flatMap((folder) => {
     const dir = join(data, folder);
     if (!existsSync(dir)) return [];
     return readdirSync(dir).filter((name) => name !== "chain.ndjson" && /\.ndjson/.test(name)).flatMap((name) => {
       let text = "";
       try { text = readFileSync(join(dir, name), "utf8"); } catch { /* replaced meanwhile */ }
-      return text.split("\n").filter(Boolean).map((line) => ({ file: `${folder}/${name}`, line }));
+      const file = `${folder}/${name}`;
+      const lines = text.split("\n");
+      return lines.map((line, index) => ({ file, line, index, tail: index === lines.length - 1 })).filter((row) => row.line);
     });
   });
 }
@@ -83,19 +85,69 @@ function opened(data: string, keys: Map<string, FileKey>): Map<string, string[]>
   return out;
 }
 
-/** Reads the log folders without pause while `work` runs: the most plain lines seen at once, and whether a hidden copy held one. */
-async function watching<T>(data: string, work: () => Promise<T>): Promise<{ result: T; plain: number; reads: number }> {
+/** An append can span reads. Accept an unfinished tail only once the same
+ * physical line grows into a valid block. A replacement, disappearance or
+ * fragment still pending at the end counts against the assertion. */
+function plainLineMonitor() {
+  let pending = new Map<string, string>();
   let plain = 0;
+  return {
+    scan(rows: ReturnType<typeof logLines>) {
+      const next = new Map<string, string>();
+      let count = 0;
+      for (const { file, line, index, tail } of rows) {
+        const position = `${file}:${index}`;
+        const prefix = pending.get(position);
+        if (prefix && line.startsWith(prefix)) pending.delete(position);
+        if (parseBlockLine(line)) continue;
+        if (tail && (line.startsWith(BLOCK_PREFIX) || BLOCK_PREFIX.startsWith(line))) next.set(position, line);
+        else count++;
+      }
+      plain = Math.max(plain, count + pending.size);
+      pending = next;
+    },
+    count: () => Math.max(plain, pending.size),
+  };
+}
+
+it("accepts only a sealed continuation of an unfinished log line", () => {
+  const file = "events/.demo.ndjson.copy.sgx-tmp";
+  const key = { keyId: "demo", owner: "demo", dek: createSecretKey(Buffer.alloc(32)) };
+  const [block] = sealBlock(key, "events/demo.ndjson", ["demo"], [{}]);
+  const fragment = block!.slice(0, -8);
+  const row = (line: string, tail = false) => ({ file, index: 0, line, tail });
+  const observed = (...scans: ReturnType<typeof logLines>[]) => {
+    const monitor = plainLineMonitor();
+    for (const rows of scans) monitor.scan(rows);
+    return monitor.count();
+  };
+  const partial = [row(fragment, true)];
+  const complete = [row(block!)];
+  expect(observed(partial, partial, complete)).toBe(0);
+  expect(observed(partial)).toBe(1);
+  expect(observed(partial, [])).toBe(1);
+  expect(observed(partial, [{ ...row(block!), index: 1 }])).toBe(1);
+  expect(observed([row(fragment)], complete)).toBe(1);
+  expect(observed([row('{"text":"demo"}', true)], complete)).toBe(1);
+});
+
+/** Reads the logs, hidden copies included, throughout the operation. */
+async function watching<T>(data: string, work: () => Promise<T>): Promise<{ result: T; plain: number; reads: number }> {
+  const monitor = plainLineMonitor();
   let reads = 0;
   let done = false;
   const loop = (async () => {
     while (!done) {
-      plain = Math.max(plain, plainLines(data).length);
+      monitor.scan(logLines(data));
       reads++;
       await sleep(10);
     }
   })();
-  try { return { result: await work(), plain, reads }; } finally { done = true; await loop; }
+  try {
+    const result = await work();
+    monitor.scan(logLines(data));
+    return { result, plain: monitor.count(), reads };
+  } finally { done = true; await loop; }
 }
 
 describe.skipIf(process.platform === "win32")("sealed logs with a key service outside the server", () => {
@@ -132,9 +184,15 @@ describe.skipIf(process.platform === "win32")("sealed logs with a key service ou
   const busy = async (server: OrgServer, who?: Auth) => ((await server.api("GET", "/api/bots", who)).body.bots as Array<{ id: string; busy?: boolean }> | undefined)?.some((row) => row.busy === true) ?? false;
   /** One turn with a tool call in a conversation, to its end. */
   async function turn(server: OrgServer, botId: string, threadId: string, who?: Auth): Promise<number> {
+    // The bot can go idle before the event bus finishes its disk append.
+    // A reused thread may already contain completed turns from before a restart.
+    const completed = () => blocksOf(join(server.home, ".sagax"), `events/${threadId}.ndjson`)
+      .flatMap((block) => JSON.parse(block!.projection) as Array<{ type: string }>)
+      .filter((event) => event.type === "turn.completed").length;
+    const previous = completed();
     const sent = await server.api("POST", `/api/bots/${botId}/messages`, who, { threadId, sendId: randomUUID(), text: "List the folder" });
     if (sent.status >= 300) return sent.status;
-    await expect.poll(() => blocksOf(join(server.home, ".sagax"), `events/${threadId}.ndjson`).length + plainLines(join(server.home, ".sagax")).length, { timeout: 90_000 }).toBeGreaterThan(0);
+    await expect.poll(completed, { timeout: 90_000 }).toBeGreaterThan(previous);
     await expect.poll(() => busy(server, who), { timeout: 90_000 }).toBe(false);
     return sent.status;
   }

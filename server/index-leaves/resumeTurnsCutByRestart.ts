@@ -3,6 +3,7 @@
 import { failedTurnTool } from "../../shared/failed-turn.ts";
 import { outwardUnknownSentence, TURN_CUT_BY_RESTART, TURN_RESUME_FAILED_PREFIX } from "../../shared/restart-words.ts";
 import { DATA_DIR } from "../config.ts";
+import { personGone } from "../people/person-gone.ts";
 import { ROUTINE_RESTARTED, ROUTINE_RESUME_PROMPT } from "../routines/routines.ts";
 import { migrateLegacyHeldSteers, takeHeldSteersForThread, resumePromptWithHeld } from "../turns/held-steers.ts";
 import { cutTurnContext, cutTurnResumePrompt, directResumeStep, type DirectResumeStep, RUNTIME_RESUME_GRACE_MS, runtimeResumeVerdict, takeInterruptedTurns, TURN_NOT_RESUMED, TURN_NOT_RESUMED_NEWER } from "../turns/interrupted-turns.ts";
@@ -17,6 +18,8 @@ function resumeTurnsCutByRestart(): void {
   for (const run of host.routines?.takeRestartResumes() ?? []) {
     const threadId = run.threadId!;
     if (!host.store.taskByThread(run.botId, threadId)) { host.routines?.failRunById(run.id, ROUTINE_RESTARTED); continue; }
+    // The person it runs as has no account any more: the run ends here.
+    if (personGone(host, host.effectiveRunAs?.(run))) { host.routines?.failRunById(run.id, ROUTINE_RESTARTED); continue; }
     // Its teammate work goes on under the runtime's restart policy, which
     // resumes this thread itself: no second resume here.
     if (host.coordinator.continuesAfterRestart(threadId)) continue;
@@ -60,6 +63,8 @@ function resumeTurnsCutByRestart(): void {
   const watched: DirectResume[] = [];
   for (const turn of cut.resume) {
     if (!host.store.taskByThread(turn.botId, turn.threadId)) continue;
+    // Nothing goes on in the name of a person whose account is gone.
+    if (personGone(host, host.turnSpeakers?.get(turn.threadId)?.principalId)) { failed(turn.threadId, TURN_CUT_BY_RESTART); continue; }
     if (turn.runtimeHeld || host.coordinator.continuesAfterRestart(turn.threadId) || host.runtimeHoldsRoot(turn.threadId)) {
       watched.push({ ...turn, prompt: "", runtime: true });
       continue;

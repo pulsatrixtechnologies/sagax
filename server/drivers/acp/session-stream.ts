@@ -1,4 +1,5 @@
 /** ACP session/update stream: assistant text, tools, usage. */
+import { acpOffersMode } from "./config-options.ts";
 import { isCwTool } from "../../../shared/cw-widgets/tool-call.ts";
 import { isMailboxTool } from "../../../shared/mailbox-user.ts";
 import { readUseToolCall } from "../../../shared/mcp-gateway-call.ts";
@@ -56,6 +57,12 @@ export function createStreamHandlers(deps: StreamHandlerDeps) {
           const session = getSession();
           session.commands = advertisedCommands(p.update) ?? session.commands;
           const current = session.current;
+          if (support.driverKind === "antigravityAgent" && p.update?.sessionUpdate === "config_option_update" &&
+              session.sessionId && p.sessionId === session.sessionId && Array.isArray(p.update.configOptions)) {
+            session.sessionConfigResult = { ...session.sessionConfigResult, configOptions: p.update.configOptions };
+            current?.turn.antigravityReview?.offer(acpOffersMode(p.update.configOptions, "auto"));
+            return;
+          }
           if (support.modelVariants && p.update?.sessionUpdate === "config_option_update") {
             if (!session.sessionId || p.sessionId !== session.sessionId) return;
             if (current && !current.state.settled) current.receiveModelVariants(p.update);

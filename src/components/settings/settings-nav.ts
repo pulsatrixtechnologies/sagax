@@ -89,6 +89,7 @@ export const CARD_KEYWORDS: Record<string, string[]> = {
   // #2636: these cards open on Developer (settings-sections.ts CARD_HOME)
   "general.threadCleanup": ["cleanup", "retention", "event log", "event-log", "log size", "nettoyage"],
   "organization.mcpCalls": ["mcp", "mcp call", "appel mcp", "timeout", "tool call"],
+  "organization.roomReplies": ["rooms", "automatic replies", "salons", "réponses automatiques"],
   "organization.roomTurns": ["group turns", "rooms", "room turn"],
   "developer.conversation": ["run card", "inspector", "inspecteur", "turn timing", "minutage"],
   "general.telemetry": ["opentelemetry", "telemetry", "télémétrie", "otlp"],

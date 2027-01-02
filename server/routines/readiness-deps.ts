@@ -2,7 +2,7 @@
 /** routineReadinessDeps, the RoutineManager wiring and the routines zone's
  * Lot E/F / waits / heartbeat wiring. Pure move from server/index.ts (one
  * block, one factory, host through getHost like the leaves). */
-import { createHash } from "node:crypto";
+import { createHash } from "node:crypto"; import { personGone } from "../people/person-gone.ts";
 import { FLOW_WATCH_CHECK } from "../proactive/flow-watches.ts";
 import { accountCardCoversRoutineAlert } from "../engines/refused-account-fallback.ts";
 import { engineFallbackKey } from "../engines/engine-fallback-card.ts";
@@ -310,6 +310,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
   };
   const { routineWallClockZone, routineScheduleForChat } = createRoutineScheduleCards(getHost);
   const routinesArea = new RoutineManager({
+    onFolderChanged: (botId, from, to) => host().webhooks.refileFolder(botId, from, to), triggerFoldersOf: (botId) => host().webhooks.foldersInUse(botId),
     postsEachResult: (run) => host().routineEffectivePostResults(run),
     readiness: (routine, run, mode) => host().checkRoutineReadiness(routine, run, routineReadinessDeps, mode),
     prepareTurn: async (run) => {
@@ -437,8 +438,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
       : null,
     onTriggerRoutineRemoved: (routine) => { host().webhooks.removeOwnedRoutine(routine.id); },
     onTriggerRoutineUpdated: (routine) => {
-      // 2026-10-29: a routine switched to "When a webhook arrives" in the app
-      // gets its webhook here (idempotent when it already has one).
+      // 2026-10-29: switching to "When a webhook arrives" binds the webhook here, idempotently.
       host().bindOwnedTrigger(routine);
       host().webhooks.syncOwned({
         id: routine.id,
@@ -925,7 +925,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
   });
   const waitsBoot = host().createWaitsBootstrap({
     store: host().store,
-    directChat: directChatOf,
+    directChat: (botId, threadId) => directChatOf(botId, threadId) && !personGone(host(), host().store.taskByThread(botId, threadId)?.ownerPrincipalId || host().effectiveBotOwner(host().store.bot(botId))),
     threadBusy: host().threadBusy,
     wrote: host().markTaskContextExternallyUpdated,
     notify: host().notify,

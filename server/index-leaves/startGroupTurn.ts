@@ -10,6 +10,8 @@ import { selectGroupGoalCoordinator, GROUP_GOAL_MAX_TURNS } from "../groups/grou
 import { workOrigin } from "../peers/peer-provenance.ts";
 import { stopWordPlacement } from "../room-holds.ts";
 import { autoReplyBot, autoRoomDefault } from "../room-routing-members.ts";
+import { DEFAULT_ROOM_AUTOMATIC_REPLIES } from "../../shared/room-reply-limit.ts";
+import { roomReplyBudget } from "../room-round-turns.ts";
 import { roomTurnNarrationIds } from "../room-reply.ts";
 import { mentionedBots, roomResponders } from "../store.ts";
 import { armTitleAfterReply, shouldArmTitle } from "../threads/title-after-reply.ts";
@@ -241,11 +243,15 @@ function startGroupTurn(
   // An Auto round titles with whoever the decision picks, once it has.
   if (!autoRoute) startTitle();
 
+  const spoken = new Set<string>();
+  // Capture the setting before routing or waiting for a busy first responder.
+  roomReplyBudget(spoken, host.cfg.rooms?.automaticReplies ?? DEFAULT_ROOM_AUTOMATIC_REPLIES);
   const operation = host.beginGroupTurnOperation(
     groupId,
     threadId,
     goalCoordinator || autoRoute ? [] : responders.map((responder) => responder.id),
   );
+  operation.askedIn = message.id;
   if ((options.trigger?.kind === "user" || options.trigger?.kind === "owner") && workOrigin(message).kind === "user") {
     operation.humanRequestMessageId = message.id;
   }
@@ -330,7 +336,6 @@ function startGroupTurn(
         for (const responder of round) operation.botIds.add(responder.id);
         if (round[0]) startTitle();
       }
-      const spoken = new Set<string>();
       const skillAuthoringClaim = { claimed: false };
       for (const responder of round) {
         if (operation.cancelled) break;

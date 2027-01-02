@@ -12,6 +12,7 @@ const listeners = new Map(); // channel -> Set<handler>
 const exposed = { name: null, api: null };
 const invocations = [];
 const syncCalls = [];
+const messages = [];
 const fakeIpcRenderer = {
   on: (channel, handler) => {
     if (!listeners.has(channel)) listeners.set(channel, new Set());
@@ -21,7 +22,7 @@ const fakeIpcRenderer = {
     listeners.get(channel)?.delete(handler);
   },
   invoke: async (...args) => { invocations.push(args); },
-  send: () => undefined,
+  send: (...args) => messages.push(args),
   sendSync: (channel) => {
     syncCalls.push(channel);
     return channel === "desktop-language:get" ? "fr" : undefined;
@@ -220,4 +221,38 @@ test("usageTray hands the page's figures to main and hears main's request for fr
   stop();
   emit("usage-tray:refresh");
   assert.equal(asked, 1);
+});
+
+test("desktop retries pass the requested delay to main", async () => {
+  const before = invocations.length;
+  await exposed.api.retryDelay(500);
+  assert.deepEqual(invocations.slice(before), [["desktop:retry-delay", 500]]);
+});
+
+test("the banner bridge forwards only Deny and detaches its listener", () => {
+  const received = [];
+  const start = messages.length;
+  const stop = exposed.api.onNotificationAction((...args) => received.push(args));
+  const target = { threadId: "thread", requestId: "request" };
+  emit("desktop:notification-action", "notice", "allow", target);
+  emit("desktop:notification-action", "notice", "deny", target, 42);
+  stop();
+  emit("desktop:notification-action", "notice", "deny", target);
+  assert.deepEqual(received, [["notice", "deny", target]]);
+  assert.deepEqual(messages.slice(start), [
+    ["desktop:notification-ready", true],
+    ["desktop:notification-received", 42],
+    ["desktop:notification-ready", false],
+  ]);
+});
+
+test("the notification receipt reaches the page until it stops listening", () => {
+  const received = [];
+  const stop = exposed.api.onNotificationReceipt((...args) => received.push(args));
+  emit("desktop:notification-receipt", "a", true);
+  emit("desktop:notification-receipt", "b", "yes");
+  emit("desktop:notification-receipt", 3, true);
+  stop();
+  emit("desktop:notification-receipt", "c", true);
+  assert.deepEqual(received, [["a", true], ["b", false]]);
 });

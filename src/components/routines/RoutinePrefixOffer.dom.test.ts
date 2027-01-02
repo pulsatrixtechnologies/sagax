@@ -13,7 +13,7 @@ import type { Routine } from "@/lib/routines";
 import { ROUTINE_PREFIX_OFFER_KEY, routinePrefixOfferAnswered, settleRoutinePrefixOffer } from "@/lib/routine-folder-prefs";
 
 const fixture = vi.hoisted(() => ({
-  state: { routinesLoadState: "ready", routineFolders: {} as Record<string, string[]>, config: {} as Record<string, unknown> },
+  state: { routinesLoadState: "ready", routineFolders: {} as Record<string, string[]>, config: {} as Record<string, unknown>, webhooks: [] as unknown[] },
   dispatch: vi.fn(),
 }));
 vi.mock("@/state/store", async (importOriginal) => ({
@@ -34,8 +34,8 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 let host: HTMLDivElement;
 let root: Root;
 const flush = async () => { await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); }); };
-const mount = async (routines: Routine[]) => {
-  await act(async () => { root.render(createElement(RoutineFolderList, { bot: bot as never, routines, runs: [], grouped: true, viewerPrincipalId: null, onOpen: () => {}, onCreateIn: () => {} })); });
+const mount = async (routines: Routine[], leadingClock = false) => {
+  await act(async () => { root.render(createElement(RoutineFolderList, { bot: bot as never, leadingClock, routines, runs: [], grouped: true, viewerPrincipalId: null, onOpen: () => {}, onCreateIn: () => {} })); });
   await flush();
 };
 const offer = () => host.querySelector("[data-routine-prefix-offer]");
@@ -48,6 +48,7 @@ beforeEach(() => {
   localStorage.clear();
   fixture.dispatch.mockReset();
   fixture.state.routineFolders = {};
+  fixture.state.webhooks = [];
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -62,6 +63,47 @@ afterEach(() => {
 const prefixed = [routine("r1", "[Reports] Morning"), routine("r2", "[Reports] Weekly"), routine("r3", "Loose")];
 
 describe("the Sort by prefix banner", () => {
+  it("returns trigger membership on Undo in the bot panel", async () => {
+    const undo = { botId: bot.id, folders: ["Reports"], routines: [], triggers: { folder: "Reports", ids: ["hook"] } };
+    const send = vi.fn(async (_url: string, _init: RequestInit) => json(200, { folders: [], routines: [], undo }));
+    vi.stubGlobal("fetch", send);
+    fixture.state.routineFolders = { [bot.id]: ["Reports"] };
+    await mount([]);
+    act(() => host.querySelector<HTMLButtonElement>("[data-routine-folder-more]")!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-routine-folder-action="delete"]')!.click());
+    await flush();
+    await act(async () => host.querySelector<HTMLButtonElement>("[data-routine-folder-undo]")!.click());
+    expect(JSON.parse(String(send.mock.calls.at(-1)?.[1].body))).toEqual({ action: "restore", botId: bot.id, undo });
+  });
+
+  it.each([false, true])("orders mixed folder rows by position (flat %s)", async (flat) => {
+    fixture.state.routineFolders = { [bot.id]: ["Reports"] };
+    fixture.state.webhooks = [{ id: "hook", name: "Invoices", botId: bot.id, enabled: true, folder: "Reports" }];
+    const rows = () => [...host.querySelectorAll<HTMLElement>("[data-filed-trigger], [data-routine-id]")].map(node => node.dataset.filedTrigger ?? node.dataset.routineId);
+    for (const position of ["start", "end"]) {
+      localStorage.setItem("sagax.triggerFolders.position.v1", position);
+      await mount([routine("r1", "Morning", "Reports")], flat);
+      expect(rows()).toEqual(position === "start" ? ["hook", "r1"] : ["r1", "hook"]);
+    }
+    localStorage.setItem("sagax.triggerFolders.v1", "off");
+    await mount([routine("r1", "Morning", "Reports")], flat);
+    expect(rows()).toEqual(["r1"]);
+  });
+
+  it("lists the triggers a folder holds in the bot panel, and opens them", async () => {
+    fixture.state.routineFolders = { [bot.id]: ["Reports", "Empty"] };
+    const hook = { id: "hook", endpointId: "demo", name: "Invoices received", botId: bot.id, enabled: true, folder: "Reports" };
+    fixture.state.webhooks = [hook, { ...hook, id: "other", botId: "bot-2" }, { ...hook, id: "owned", routineId: "r1" }];
+    await mount([]);
+    const section = (name: string) => host.querySelector<HTMLElement>(`[data-routine-folder-section="${name}"]`)!;
+    expect(section("Reports").querySelector("[data-routine-folder-count]")?.textContent).toBe("1 trigger");
+    expect(section("Reports").querySelector("[data-routine-folder-empty]")).toBeNull();
+    expect([...section("Reports").querySelectorAll<HTMLElement>("[data-filed-trigger]")].map((row) => row.dataset.filedTrigger)).toEqual(["hook"]);
+    expect(section("Empty").querySelector("[data-routine-folder-empty]")).not.toBeNull();
+    act(() => section("Reports").querySelector<HTMLButtonElement>("[data-card-row-open]")!.click());
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showRoutines", section: "webhooks", triggerId: "hook" });
+  });
+
   it("a failed try does not consume it", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json(500, { error: "boom" })));
     await mount(prefixed);

@@ -6,10 +6,14 @@ import { openLiveEvents, publishLiveFrame, publishMissedFrames } from "@/lib/liv
 import { loadServerFeatures, noteRoutinesListing } from "@/lib/server-features";
 import { configureInsights } from "@/lib/insights";
 import { readLastConversation } from "@/lib/last-conversation";
+import { applyDepartmentPlans, watchDepartmentLayout } from "@/lib/department-plans";
+import { listenForBannerDenials } from "@/lib/notify";
+import { notificationDenyAction } from "@/lib/notification-deny";
 import { foldLiveFrame } from "./fold-live-frame";
 import {
   liveCallFromFrame,
   nextLiveCallLookup,
+  openNotificationTarget,
   type Action,
   type AppState,
   type BotAnnouncement,
@@ -56,6 +60,12 @@ export function useStoreLive(args: UseStoreLiveArgs): void {
     botPatchQueue,
     showThreadsRef,
   } = args;
+
+  useEffect(() => listenForBannerDenials((target) => {
+    const action = notificationDenyAction(stateRef.current, target);
+    if (action) dispatch(action);
+  }, (target) => openNotificationTarget(dispatch, target, stateRef.current, showThreadsRef.current)),
+  [dispatch, stateRef, showThreadsRef]);
 
   // ── initial load + SSE fold ──────────────────────────────────────────
   useEffect(() => {
@@ -195,8 +205,9 @@ export function useStoreLive(args: UseStoreLiveArgs): void {
         })
         .catch(() => {});
       const chat = (signal: AbortSignal) =>
-        api(`/api/bots?messages=${MESSAGE_PAGE_SIZE}`, { signal }).then(({ bots, groups, sections, computerControl, botQueuedMessages }) => {
+        api(`/api/bots?messages=${MESSAGE_PAGE_SIZE}`, { signal }).then(({ bots, groups, sections, computerControl, botQueuedMessages, departmentPlans }) => {
           if (!alive || signal.aborted) return;
+          applyDepartmentPlans(departmentPlans);
           rawDispatch({
             type: "hydrate",
             bots: bots ?? [],
@@ -300,6 +311,7 @@ foldLiveFrame(frame, {
       });
     };
     const stopLive = openLiveEvents({
+      insightsNotice: true,
       onOpen: () => rawDispatch({ type: "connected", value: true }),
       onError: () => rawDispatch({ type: "connected", value: false }),
       onSnapshotRequired: () => {
@@ -319,8 +331,11 @@ foldLiveFrame(frame, {
         else pendingFrames.push(frame as ServerFrame);
       },
     });
+    const stopLayout = watchDepartmentLayout(report =>
+      api("/api/sidebar-sections?layout=1", { method: "PUT", body: JSON.stringify(report) }));
     return () => {
       alive = false;
+      stopLayout();
       deltaBuffer.dispose();
       clearTimeout(hydrationFallback);
       for (const refresh of peripheralRefresh.values()) {

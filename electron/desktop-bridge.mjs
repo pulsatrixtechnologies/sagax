@@ -12,7 +12,7 @@
 // person's credential stores are never read or written through the bridge,
 // sizes are bounded, and every action is recorded in this computer's
 // activity log (action and target only, never contents).
-import { writeDesktopFile, validReturnChunk } from "./desktop-return.mjs";
+import { checkReturnPath, writeDesktopFile, validReturnChunk } from "./desktop-return.mjs";
 import { validAgentSessionOperation } from "./agent-sessions/operation-rules.mjs";
 import { createAuthBackoff } from "./auth-backoff.mjs";
 import fs from "node:fs/promises";
@@ -25,8 +25,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { assertOutsideProtected, createSharedCua, personalSecretPaths, protectedIdentities, sharedComputerError } from "./shared-computer-access.mjs";
 import { createLendingActivity, describeBridgeOperation } from "./lending-activity.mjs";
-import { bridgePower } from "./desktop-bridge-power.mjs";
-import { capabilityOffers, computerIdentity, registerComputer } from "./computer-identity.mjs";
+import { bridgePower, bridgeRegistration } from "./desktop-bridge-power.mjs";
+import { capabilityOffers, computerIdentity } from "./computer-identity.mjs";
 import { openDesktopTunnel } from "./desktop-tunnel.mjs";
 import { loginShellArgv, openBridgeTerminal } from "./desktop-terminal.mjs";
 import { createLocalVm } from "./local-vm.mjs";
@@ -47,7 +47,7 @@ const FETCH_MAX = 256 * 1024;
 /** The server's largest upload (a video, server/attachments/attachments.ts). */
 const STAGE_MAX = 1024 * 1024 * 1024;
 const ACTIONS = new Set(["run_command", "read_file", "write_file", "list_files", "search_files", "fetch_url", "browse", "computer_tools", "computer_call", "vm_status", "vm_start", "vm_run_command", "vm_create", "vm_stop", "vm_pause", "vm_resume", "vm_setup", "vm_install", "vm_screenshot", "vm_computer_call", "stage_file", "extract_archive", "local_model", "terminal_open", "vm_terminal_open", "mac_app", "agent_sessions"]);
-const KEYS = new Set(["action", "path", "content", "encoding", "offset", "max_bytes", "command", "cwd", "timeout_seconds", "pattern", "glob", "url", "screenshot", "tool_name", "arguments", "container", "name", "final", "endpoint", "http_method", "http_path", "json", "body_base64", "content_type", "env", "tmp_scope", "exclusive", "transfer", "position"]);
+const KEYS = new Set(["action", "path", "content", "encoding", "offset", "max_bytes", "command", "cwd", "timeout_seconds", "pattern", "glob", "url", "screenshot", "tool_name", "arguments", "container", "name", "final", "endpoint", "http_method", "http_path", "json", "body_base64", "content_type", "env", "tmp_scope", "exclusive", "returnRead", "transfer", "position"]);
 /** Command variables (run_command, vm_run_command): API keys the person
  * exposed to this bot, by the names they chose. Names a shell or Sagax
  * needs never come from the server (server/vault/credential-command-env.ts). */
@@ -267,6 +267,7 @@ export function validBridgeOperation(operation) {
     if (operation[key] !== undefined && (typeof operation[key] !== "number" || !Number.isFinite(operation[key]) || operation[key] < 0)) return false;
   }
   if (operation.arguments !== undefined && (!operation.arguments || typeof operation.arguments !== "object" || Array.isArray(operation.arguments))) return false;
+  if (operation.returnRead !== undefined && (operation.returnRead !== true || operation.action !== "read_file")) return false;
   if (operation.transfer !== undefined && !validReturnChunk(operation)) return false;
   if (operation.exclusive !== undefined && (operation.exclusive !== true || operation.action !== "write_file")) return false;
   if (!validCommandVariables(operation.env) || (operation.env !== undefined && operation.action !== "run_command" && operation.action !== "vm_run_command")) return false;
@@ -499,7 +500,8 @@ export async function executeBridgeOperation(operation, deps, signal) {
     case "read_file": {
       const target = localPath(operation.path, home);
       await assertOutsideProtected(protectedRoots, target);
-      const handle = await fs.open(target, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+      if (operation.returnRead) await checkReturnPath(target);
+      const handle = await fs.open(target, constants.O_RDONLY | (operation.returnRead ? constants.O_NOFOLLOW ?? 0 : 0) | (constants.O_NONBLOCK ?? 0));
       try {
         const info = await handle.stat();
         if (!info.isFile()) throw new Error("Not a file");
@@ -678,7 +680,7 @@ export function createDesktopBridge({
     const signal = abort.signal;
     let tunnel = null;
     let cua = null;
-    let registered = null;
+    const sessionPower = bridgeRegistration({ env, request, signal, journal });
     // The current registration's on-demand probe (the model picker opening).
     let refreshNow = null;
     // The current registration's report of the Apple apps On (a switch changed).
@@ -709,10 +711,8 @@ export function createDesktopBridge({
             capabilities: { shell: true, files: true, fetch: true, browser: Boolean(browse), computer: Boolean(cuaConnection), localVm: true },
           };
           const offers = capabilityOffers(registration, macApp && platform === "darwin", agentSessions);
-          // Older servers reject unknown capability fields but ignore extension headers.
-          const send = body => request(env, "/api/desktop-bridge/connect", body, signal, secret, { "x-sagax-chunked-return": "1" });
-          const reply = await registerComputer({ hostname, identity, registration, offers, send: body => journal.connect(env.origin, body, send) });
-          registered = { ...reply, id, secret };
+          await sessionPower.connect({ hostname, identity, registration, offers, secret });
+          if (signal.aborted) break;
           backoff.reset();
           set({ connected: true, error: undefined });
           const preferences = async () => {
@@ -934,12 +934,10 @@ export function createDesktopBridge({
     void loop();
     return {
       stop(sleeping = false) {
-        if (registered) journal.disconnect(env.origin, registered, sleeping, body =>
-          request(env, `/api/desktop-bridge/${registered.id}/disconnect`, body, undefined, registered.secret));
+        sessionPower.disconnect(sleeping);
         abort.abort();
         tunnel?.close();
         cua?.close();
-        registered = null;
         set({ connected: false, tunnel: false });
       },
       refreshLocalModels: (options) => (refreshNow ? refreshNow(options) : Promise.resolve()),

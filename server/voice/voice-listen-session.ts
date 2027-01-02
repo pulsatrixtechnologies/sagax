@@ -37,7 +37,7 @@ const ROTATE_BUFFER_BYTES = 16_000 * 2 * 10;
 /** What the listen socket says to the page (JSON text frames). */
 export type ListenFrame =
   | { type: "ready" }
-  | { type: "transcript"; text: string; requestId?: string; final: boolean; speechFinal: boolean; confidence?: number; endOfTurnConfidence?: number }
+  | { type: "transcript"; text: string; language?: string; requestId?: string; final: boolean; speechFinal: boolean; confidence?: number; endOfTurnConfidence?: number }
   | { type: "error"; message: string }
   /** xAI's side was replaced: send the open utterance again */
   | { type: "reconnected" };
@@ -257,6 +257,7 @@ export function createListenSession(deps: ListenSessionDeps): ListenSession {
 export function listenTranscriptFrame(event: TranscriptEvent): ListenFrame {
   return {
     type: "transcript", text: event.text, final: event.final, speechFinal: event.speechFinal,
+    ...(event.language ? { language: event.language } : {}),
     ...(event.requestId !== undefined ? { requestId: event.requestId } : {}),
     ...(event.confidence !== undefined ? { confidence: event.confidence } : {}),
     ...(event.endOfTurnConfidence !== undefined ? { endOfTurnConfidence: event.endOfTurnConfidence } : {}),

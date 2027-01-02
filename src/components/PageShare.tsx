@@ -151,7 +151,7 @@ export function PageSharePopover({ page, version, linkOff, onChange, onClose, cl
 
   return (
     <div ref={ref} role="dialog" aria-label={t("pages.share.title", { title: page.title })} data-page-share-popover={page.id}
-      className={`w-[min(400px,calc(100vw-24px))] rounded-2xl border border-hairline/50 bg-elevated p-4 text-ink shadow-2xl ${className ?? ""}`}>
+      className={`w-[min(400px,calc(var(--dialog-width)-24px))] rounded-2xl border border-hairline/50 bg-elevated p-4 text-ink shadow-2xl ${className ?? ""}`}>
       <div className="mb-3 flex items-start gap-2">
         <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{t("pages.share.title", { title: page.title || t("pages.untitled") })}</h2>
         {busy && <Loader2 size={14} className="mt-1 animate-spin text-ink-secondary" />}

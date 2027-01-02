@@ -2,6 +2,7 @@
 // useTranscriptViewport so that hook stays a readable size.
 import type { PointerEvent, TouchEvent, WheelEvent } from "react";
 import { BOTTOM_FOLLOW_THRESHOLD, shouldResumeBottomFollow } from "@/lib/bottom-follow";
+import { pulledToEnd, settleReadingPlace } from "@/lib/reading-place";
 
 export const AUTO_EXPAND_TOP_THRESHOLD = 250;
 
@@ -35,7 +36,6 @@ type ScrollRefs = {
   keptEndRef: { current: number | null };
   setBottomFollow: (next: boolean) => void;
   canScrollUp: () => boolean;
-  atEnd: () => boolean;
   triggerAutoEarlier: () => void;
 };
 
@@ -50,9 +50,66 @@ export function transcriptScrollHandlers({
   keptEndRef,
   setBottomFollow,
   canScrollUp,
-  atEnd,
   triggerAutoEarlier,
 }: ScrollRefs) {
+  const atEnd = () => {
+    const el = scrollRef.current;
+    return !el || el.scrollHeight - el.scrollTop - el.clientHeight < BOTTOM_FOLLOW_THRESHOLD;
+  };
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    // The content got shorter and the browser pulled the reader to its end.
+    // The rows are measured later in this frame and give the place back: only
+    // an end still there afterwards is one where the reader rests.
+    if (!followRef.current && !landingRef.current && pulledToEnd(el)) {
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        settleReadingPlace(el);
+        if (scrollRef.current === el) onScroll();
+      }));
+      return;
+    }
+    settleReadingPlace(el);
+    const scrollTop = el.scrollTop;
+    const prevScrollTop = previousScrollTop.current;
+    const height = el.scrollHeight;
+    // Rows replacing their estimate change the scroll height and the
+    // browser then reports a different scrollTop. That is not the reader
+    // leaving the bottom: follow stays, and the resize pin catches the end.
+    const layoutShift = previousScrollHeight.current !== 0 && height !== previousScrollHeight.current;
+    // A search jump opens the folded message it lands on, and the row is short
+    // for one frame: the browser clamps the jump onto an end that is not the
+    // real one. Arming follow there pulled the reader off the match (#10764).
+    const clampedLanding = landingRef.current && height < previousScrollHeight.current;
+    // The pane was resized and kept the end in view (#10559), or its glide
+    // landed as the reader took over (#10866): not the reader's scroll, so one
+    // who took the scrollbar there is not made to follow.
+    const keptEnd = keptEndRef.current === scrollTop;
+    keptEndRef.current = null;
+    previousScrollHeight.current = height;
+    const distanceFromBottom = height - scrollTop - el.clientHeight;
+    const resume = shouldResumeBottomFollow({
+      following: followRef.current,
+      previousScrollTop: prevScrollTop,
+      scrollTop,
+      distanceFromBottom,
+    });
+    previousScrollTop.current = scrollTop;
+    // At the rest position with follow off (stale state): arm it again. No
+    // scroll is issued, so this never moves the viewport. A jump that
+    // clamps down onto the real end (the last step moved up) is still the
+    // end: the pill hides.
+    const atRest = distanceFromBottom < BOTTOM_FOLLOW_THRESHOLD;
+    // The pixels moved up, off the bottom. A wheel that never leaves the
+    // rest position must not detach follow; this does, once they have.
+    if (followRef.current && scrollTop + 1 < prevScrollTop && !atRest && !layoutShift) {
+      setBottomFollow(false);
+    } else if (!clampedLanding && !keptEnd && (resume || (!followRef.current && atRest))) {
+      setBottomFollow(true);
+    } else if (!followRef.current && scrollTop <= AUTO_EXPAND_TOP_THRESHOLD) {
+      triggerAutoEarlier();
+    }
+  };
   return {
     onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
       // grabbing the scrollbar is a scroll gesture too: the lane lives
@@ -68,14 +125,18 @@ export function transcriptScrollHandlers({
         // Still resting on the bottom: only a real upward move detaches.
         // A small delta there is bounce, and follow must stay so the next
         // line does not open above the fold.
-        if (canScrollUp() && (!atEnd() || e.deltaY <= -UPWARD_WHEEL_DETACH)) setBottomFollow(false);
         const el = scrollRef.current;
+        if (!el) return;
+        const top = el.scrollTop;
+        const range = el.scrollHeight - el.clientHeight;
+        if (top > 0 && range > BOTTOM_FOLLOW_THRESHOLD &&
+          (range - top >= BOTTOM_FOLLOW_THRESHOLD || e.deltaY <= -UPWARD_WHEEL_DETACH)) setBottomFollow(false);
         // While following, only a real upward move asks for history: a
         // thread whose page never overflows keeps following, so the bounce
         // filter above never switched follow off, yet the reader who wants
         // to read back must still be able to. A thread that fits the pane
         // cannot detach follow on this gesture either (nothing moved).
-        if (el && el.scrollTop <= AUTO_EXPAND_TOP_THRESHOLD && (!followRef.current || e.deltaY <= -UPWARD_WHEEL_DETACH)) {
+        if (top <= AUTO_EXPAND_TOP_THRESHOLD && (!followRef.current || e.deltaY <= -UPWARD_WHEEL_DETACH)) {
           triggerAutoEarlier();
         }
       } else if (atEnd()) {
@@ -100,47 +161,6 @@ export function transcriptScrollHandlers({
         setBottomFollow(true);
       }
     },
-    onScroll: () => {
-      const el = scrollRef.current;
-      if (!el) return;
-      const scrollTop = el.scrollTop;
-      const prevScrollTop = previousScrollTop.current;
-      const height = el.scrollHeight;
-      // Rows replacing their estimate change the scroll height and the
-      // browser then reports a different scrollTop. That is not the reader
-      // leaving the bottom: follow stays, and the resize pin catches the end.
-      const layoutShift = previousScrollHeight.current !== 0 && height !== previousScrollHeight.current;
-      // A search jump opens the folded message it lands on, and the row is short
-      // for one frame: the browser clamps the jump onto an end that is not the
-      // real one. Arming follow there pulled the reader off the match (#10764).
-      const clampedLanding = landingRef.current && height < previousScrollHeight.current;
-      // The pane was resized and kept the end in view: not the reader's scroll,
-      // so one who took the scrollbar there is not made to follow (#10559).
-      const keptEnd = keptEndRef.current === scrollTop;
-      keptEndRef.current = null;
-      previousScrollHeight.current = height;
-      const distanceFromBottom = height - scrollTop - el.clientHeight;
-      const resume = shouldResumeBottomFollow({
-        following: followRef.current,
-        previousScrollTop: prevScrollTop,
-        scrollTop,
-        distanceFromBottom,
-      });
-      previousScrollTop.current = scrollTop;
-      // At the rest position with follow off (stale state): arm it again. No
-      // scroll is issued, so this never moves the viewport. A jump that
-      // clamps down onto the real end (the last step moved up) is still the
-      // end: the pill hides.
-      const atRest = distanceFromBottom < BOTTOM_FOLLOW_THRESHOLD;
-      // The pixels moved up, off the bottom. A wheel that never leaves the
-      // rest position must not detach follow; this does, once they have.
-      if (followRef.current && scrollTop + 1 < prevScrollTop && !atRest && !layoutShift) {
-        setBottomFollow(false);
-      } else if (!clampedLanding && !keptEnd && (resume || (!followRef.current && atRest))) {
-        setBottomFollow(true);
-      } else if (!followRef.current && scrollTop <= AUTO_EXPAND_TOP_THRESHOLD) {
-        triggerAutoEarlier();
-      }
-    },
+    onScroll,
   };
 }

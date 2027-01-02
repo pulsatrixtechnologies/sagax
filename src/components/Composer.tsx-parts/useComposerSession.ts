@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { equalRows, peerBots } from "@/state/view-slices";
 import { shallowEqual, useStoreDispatch, useStoreGetter, useStoreSelector } from "@/state/store-selector";
 import { visibleMessages, currentTaskBot, type Bot, type Group } from "@/state/store";
@@ -5,6 +6,7 @@ import { orgFullAccessFor } from "@/lib/full-access";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { useBoundedLock } from "@/lib/composer-lock";
 import { pendingQuestions } from "@/lib/pending-question";
+import { usePiecePosition } from "../ui-customize/UiCustomizeMode";
 import { usePublishPinnedHold, useServerWaitingItems, waitingStamp } from "@/lib/pinned-waiting";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -27,7 +29,9 @@ export function useComposerSession({
   profile,
   group,
   members,
+  pageCover,
 }: {
+  pageCover?: boolean;
   profile?: Bot;
   group?: Group;
   members?: Bot[];
@@ -106,10 +110,17 @@ export function useComposerSession({
     ? [group.threadId, ...(group.tasks ?? []).map((task) => task.threadId)]
     : bot ? [bot.threadId, ...(bot.tasks ?? []).map((task) => task.threadId)] : [];
   const waitingItems = useServerWaitingItems(group ? undefined : bot?.id, waitingThreads, waitingStamp(group ?? bot), Boolean(group));
-  const pinned = usePinnedWaiting(waitingItems, threadId, shownMessages, approvals, true);
+  const pagedBotId = !group && bot?.hasMore ? bot.id : undefined;
+  useEffect(() => {
+    if (pagedBotId) dispatch({ type: "waitingRequests", botId: pagedBotId, items: waitingItems });
+  }, [dispatch, pagedBotId, waitingItems]);
+  // A page makes the transcript inert. Its own composer takes the question
+  // until the person returns to the conversation.
+  const inline = usePiecePosition("dockQuestions") === "hidden" && !pageCover;
+  const pinned = usePinnedWaiting(waitingItems, threadId, shownMessages, approvals, true, inline);
   // #3681: what the pinned card holds, the conversation of this view does
   // not draw while it waits (src/lib/pinned-waiting.ts)
-  usePublishPinnedHold(pinned.items);
+  usePublishPinnedHold(pinned.items, pinned.inlineQuestions);
   const approvalBotFor = (pending: Pending) => pending.message.card?.approvalOrigin
     ? storeBots.find(candidate => candidate.id === pending.message.from?.botId)
     : group

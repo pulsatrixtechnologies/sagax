@@ -37,6 +37,20 @@ describe("on-demand system references (#1997)", () => {
     expect(brief).toContain("never a label and sentence, field and value (\"Champ | Valeur\") or status table");
     expect(brief).not.toContain("otherwise use text or Markdown tables");
   });
+  it.each([true, false])("keeps the page rule in the served prompt (email drafts %s, #11717)", (drafts) => {
+    const parts: PromptPart[] = [{ id: "rich-output", label: "Output", text: richOutputPrompt(drafts) }];
+    const served = buildSystemPrompt("You are Osprey, a Sagax bot.", "", onDemandPromptParts(parts, true));
+    const text = served.stable + served.volatile;
+    expect(text).toContain("propose_page");
+    expect(text).toMatch(/a page or a dashboard/i);
+    expect(text).toContain("not an HTML file served or exposed from a computer");
+    expect(text).toContain("unless they ask for that by name");
+    expect(text).toContain("cannot read the data");
+    // "view" names an inline widget in this section: the page rule must not claim it
+    const rule = /When the person asks for a page.*?what the app has\./.exec(text)?.[0];
+    expect(rule).toBeDefined();
+    expect(rule).not.toMatch(/\bview\b/i);
+  });
   it("requires the actual help tool, respecting allow/deny and invalid scopes", () => {
     expect(promptReferencesAvailable(true, undefined)).toBe(true);
     expect(promptReferencesAvailable(false, undefined)).toBe(false);

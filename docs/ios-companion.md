@@ -735,7 +735,8 @@ configured still uses is 409 `perspicax_key_in_use`; any other refusal is
 `perspicax_deletion_failed` (on 502 the message says the deletion may have
 gone through: the account purged push then finishes it); a local failure
 after Perspicax erased the account is 500 `account_deletion_pending`, which
-the same push finishes. A personal computer answers 400
+the same push finishes; a 200 with `keysWaiting: true` says that everything is
+erased but earlier content keys, which the server destroys by itself. A personal computer answers 400
 `personal_server`: the phone forgets the pairing and erases its own data.
 
 ## Stream and state model

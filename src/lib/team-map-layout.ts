@@ -131,7 +131,8 @@ export function orderTeamBots<T extends OrgBot>(members: T[], pairs: TeamMapPair
 }
 
 function blockHeight(shown: number, more: boolean): number {
-  if (shown === 0) return HEAD_H + CARD_H + PAD;
+  // Leave room for four lines of translated instructions and the dashed border.
+  if (shown === 0) return HEAD_H + 4 * 16 + 8 + PAD;
   return HEAD_H + shown * CARD_H + (shown - 1) * CARD_GAP + PAD + (more ? CARD_GAP + MORE_H : 0);
 }
 

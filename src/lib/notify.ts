@@ -9,6 +9,8 @@ import {
   notificationGroupKey,
   type NotificationTypeSettings,
 } from "./native-notification-payload";
+import { t } from "./i18n";
+import { bannerDeny, canDenyFromBanner } from "./approval-appearance";
 import { attentionSettings } from "./notification-preferences";
 import { notificationSoundPlan, playNotificationSound, toneReady } from "./notification-sound";
 
@@ -80,6 +82,9 @@ const pendingClicks = createNotificationTargets<PendingClick>();
 /** Pending banner counts per chat group key (replaced, not stacked). */
 const pendingCounts = new Map<string, number>();
 let clicksWired = false;
+/** Who waits for the shell's word on a notification, by its id. */
+const pendingReceipts = new Map<string, (shown: boolean) => void>();
+let receiptsWiredTo: unknown;
 /** Opens a target the shell sent back when the page no longer holds the
  * notification id (the page reloaded while the banner waited). */
 let openByTarget: ((target: NotificationTarget) => void) | null = null;
@@ -142,6 +147,57 @@ function wireDesktopClicks(): void {
       openByTarget?.(resolved);
       replyByTarget?.(resolved, reply);
     }
+  });
+}
+
+function wireDesktopReceipts(): void {
+  const listen = window.ogb?.onNotificationReceipt;
+  if (!listen || receiptsWiredTo === listen) return;
+  receiptsWiredTo = listen;
+  listen((id, shown) => {
+    const heard = pendingReceipts.get(id);
+    pendingReceipts.delete(id);
+    heard?.(shown);
+  });
+}
+
+// Subscribe at store startup so an adopted notification works before the
+// first live frame. Shell ids can repeat after a restart. Use the saved target.
+export function listenForBannerDenials(
+  deny: (target: NotificationTarget) => void,
+  open: (target: NotificationTarget) => void,
+) {
+  openByTarget = open;
+  wireDesktopClicks();
+  const handled = new Set<string>();
+  const stop = window.ogb?.onNotificationAction?.((id, action, raw) => {
+    if (action !== "deny") return;
+    const target = targetFromShell(raw);
+    if (!target?.requestId || !target.threadId) return;
+    const key = JSON.stringify([id, target.threadId, target.requestId]);
+    if (handled.has(key)) return;
+    handled.add(key);
+    if (handled.size > 100) handled.delete(handled.keys().next().value!);
+    pendingClicks.take(id);
+    clearPendingForTarget(target);
+    deny(target);
+  });
+  return () => {
+    stop?.();
+    if (openByTarget === open) openByTarget = null;
+  };
+}
+
+/** A failed action can belong to a hidden account. Keep the same click
+ * destination without repeating the request or offering another decision. */
+export function notifyDenyFailure(target: NotificationTarget) {
+  if (bannerDeny.get() !== "on") return;
+  presentNotification({
+    target,
+    title: "Sagax",
+    body: t("approval.bannerDenyFailed"),
+    attention: { sound: false, persistent: attentionSettings().persistent, bounce: null, flash: false },
+    open: () => openByTarget?.(target),
   });
 }
 
@@ -214,6 +270,11 @@ export function presentNotification(input: {
   replyPlaceholder?: string;
   icon?: string;
   onReply?: (text: string) => void;
+  /** One button. The shell keeps the first and treats it as Deny. */
+  actions?: Array<{ type: "button"; text: string }>;
+  /** Hears whether the system showed it. Some systems and older shells
+   * never say: the caller decides what silence means. */
+  onReceipt?: (shown: boolean) => void;
 }): boolean {
   // Settings > Notifications > Notification sound: a chosen tone is played
   // here and the notification itself is sent silent.
@@ -224,6 +285,10 @@ export function presentNotification(input: {
       open: input.open,
       ...(input.onReply ? { reply: input.onReply } : {}),
     });
+    if (input.onReceipt) {
+      wireDesktopReceipts();
+      pendingReceipts.set(id, input.onReceipt);
+    }
     window.ogb.notify({
       id,
       title: input.title,
@@ -238,7 +303,9 @@ export function presentNotification(input: {
       ...(input.replaceId ? { replaceId: input.replaceId } : {}),
       ...(input.groupKey ? { groupKey: input.groupKey } : {}),
       ...(input.hasReply ? { hasReply: true, replyPlaceholder: input.replyPlaceholder ?? "Reply" } : {}),
+      ...(input.actions?.length ? { actions: input.actions } : {}),
       ...(input.icon ? { icon: input.icon } : {}),
+      ...(input.onReceipt ? { receipt: true as const } : {}),
     });
     if (plan.tone) playNotificationSound(plan.tone);
     return true;
@@ -254,6 +321,10 @@ export function presentNotification(input: {
     ...(plan.platformSound || (plan.tone && !toneReady()) ? {} : { silent: true }),
   };
   const note = new Notification(input.title, options);
+  if (input.onReceipt) {
+    note.onshow = () => input.onReceipt!(true);
+    note.onerror = () => input.onReceipt!(false);
+  }
   if (plan.tone) playNotificationSound(plan.tone);
   note.onclick = () => {
     window.focus();
@@ -290,6 +361,8 @@ export interface ShowNotificationContext {
   groupName?: string | null;
   /** When set, an inline reply is posted through this callback. */
   onReply?: (target: NotificationTarget, text: string) => void;
+  /** Label of that one button. The shell shows no second button. */
+  denyLabel?: string;
 }
 
 /** Show one unless the exact destination conversation is already visible
@@ -352,8 +425,12 @@ export function showNotification(
   });
   if (!attention.show) return;
 
-  openByTarget = onOpen;
+  // A live frame can have a special destination (such as the reports list).
+  // Keep the store's conversation router for targets restored by the shell.
+  if (frame.kind !== "report") openByTarget = onOpen;
   if (context?.onReply) replyByTarget = context.onReply;
+  const offerDeny = frame.kind === "approval" && frame.requestId && frame.threadId
+    && bannerDeny.get() === "on" && canDenyFromBanner();
   const target: NotificationTarget = {
     botId: frame.botId,
     threadId: frame.threadId,
@@ -378,6 +455,9 @@ export function showNotification(
     groupKey: payload.groupKey,
     hasReply: payload.hasReply,
     replyPlaceholder: "Reply",
+    ...(offerDeny ? {
+      actions: [{ type: "button" as const, text: context?.denyLabel || "Deny" }],
+    } : {}),
     ...(icon ? { icon } : {}),
     attention: frame.silent ? { ...attention, sound: false } : attention,
     open: () => {

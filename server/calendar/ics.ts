@@ -4,11 +4,12 @@
 // (by month day) and YEARLY with INTERVAL, COUNT, UNTIL and EXDATE, plus
 // overridden instances (RECURRENCE-ID). Time zones by IANA TZID, a few
 // Windows names, else UTC. All-day events have no start time to warn about
-// and are left out. Input is untrusted: sizes are capped, nothing is
+// and are left out unless a schedule zone is supplied. Input is untrusted: sizes are capped, nothing is
 // evaluated.
 
+import { DAYS, RecurrenceBudget } from "./ics-recurrence.ts";
+
 const MAX_EVENTS = 5_000;
-const MAX_INSTANCES_SCANNED = 5_000;
 const MAX_TEXT = 1_000;
 
 const WINDOWS_ZONES: Record<string, string> = {
@@ -54,13 +55,27 @@ export interface IcsEvent {
   exdates: number[];
   /** Set on an overridden instance: the original start it replaces. */
   recurrenceId?: number;
+  /** Every property as written, when asked for (server/calendar/ics-invitations.ts). */
+  source?: IcsSource;
 }
 
-interface WallClock { year: number; month: number; day: number; hour: number; minute: number; second: number }
+export interface IcsSource {
+  properties: Property[];
+  /** Someone on the guest list could not be read. */
+  incompleteRoster: boolean;
+}
 
-interface Property { name: string; params: Record<string, string>; value: string }
+export interface WallClock { year: number; month: number; day: number; hour: number; minute: number; second: number }
 
-function unfold(text: string): string[] {
+export interface Property {
+  name: string;
+  params: Record<string, string>;
+  value: string;
+  /** A parameter has no value, or is written twice and only the last one is in `params`. */
+  unclear?: true;
+}
+
+export function unfold(text: string): string[] {
   return text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n[ \t]/g, "").split("\n");
 }
 
@@ -80,28 +95,46 @@ function parseLine(line: string): Property | null {
   const name = (parts.shift() ?? "").toUpperCase();
   if (!name) return null;
   const params: Record<string, string> = {};
+  let unclear = false;
   for (const part of parts) {
     const eq = part.indexOf("=");
-    if (eq > 0) params[part.slice(0, eq).toUpperCase()] = part.slice(eq + 1).replace(/^"|"$/g, "");
+    const key = part.slice(0, Math.max(eq, 0)).toUpperCase();
+    if (!key || Object.hasOwn(params, key)) unclear = true;
+    if (key) params[key] = part.slice(eq + 1).replace(/^"|"$/g, "");
   }
-  return { name, params, value };
+  return { name, params, value, ...(unclear ? { unclear } : {}) };
 }
 
-function unescapeText(value: string): string {
-  return value.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1").slice(0, MAX_TEXT);
+export function unescapeText(value: string, limit = MAX_TEXT): string {
+  return value.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1").slice(0, limit);
 }
 
-export function zoneFor(tzid: string | undefined): string {
-  if (!tzid) return "UTC";
+const knownZones = new Map<string, string | undefined>();
+
+/** The zone a TZID names, or undefined when this server does not know it. */
+export function knownZone(tzid: string): string | undefined {
   const clean = tzid.replace(/^\//, "").trim();
-  const windows = WINDOWS_ZONES[clean.toLowerCase()];
-  if (windows) return windows;
+  const windows = clean.toLowerCase();
+  if (Object.hasOwn(WINDOWS_ZONES, windows)) return WINDOWS_ZONES[windows];
+  if (knownZones.has(clean)) return knownZones.get(clean);
+  if (knownZones.size >= 256) knownZones.clear();
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: clean });
+    knownZones.set(clean, clean);
     return clean;
   } catch {
-    return "UTC";
+    // Calendar vendors prefix IANA names with a domain and a version.
+    // Keep multi-part names intact, without accepting arbitrary city aliases.
+    const suffix = clean.match(/\/(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific|Etc)\/[A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)?$/)?.[0];
+    const zone = suffix ? knownZone(suffix.slice(1)) : undefined;
+    knownZones.set(clean, zone);
+    return zone;
   }
+}
+
+/** The same, for display and triggers: a time in an unknown zone is read as UTC. */
+export function zoneFor(tzid: string | undefined): string {
+  return (tzid && knownZone(tzid)) || "UTC";
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -109,13 +142,15 @@ function zoneOffset(utc: number, zone: string): number {
   if (zone === "UTC") return 0;
   let format = formatters.get(zone);
   if (!format) {
-    format = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    format = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", timeZoneName: "longOffset" });
     formatters.set(zone, format);
   }
-  const parts: Record<string, number> = {};
-  for (const part of format.formatToParts(new Date(utc))) if (part.type !== "literal") parts[part.type] = Number(part.value);
-  const asUtc = Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour! % 24, parts.minute!, parts.second!);
-  return asUtc - Math.floor(utc / 1000) * 1000;
+  // Read the offset directly, including historical offsets with seconds.
+  const match = /GMT(?:([+-])(\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(format.format(utc));
+  if (!match) throw new Error("Unknown time zone offset");
+  if (!match[1]) return 0;
+  const seconds = Number(match[2]) * 3600 + Number(match[3]) * 60 + Number(match[4] ?? 0);
+  return seconds * (match[1] === "-" ? -1000 : 1000);
 }
 
 /** UTC milliseconds of a wall-clock time in a zone. */
@@ -126,14 +161,22 @@ export function wallToUtc(wall: WallClock, zone: string): number {
   return second;
 }
 
-function parseDateValue(prop: Property): { utc?: number; wall?: WallClock; zone: string; allDay: boolean } | null {
+export function parseWallTime(prop: Property) {
   const value = prop.value.trim();
   const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(value);
   if (!match) return null;
   const wall: WallClock = { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]), hour: Number(match[4] ?? 0), minute: Number(match[5] ?? 0), second: Number(match[6] ?? 0) };
-  if (match[4] === undefined || prop.params.VALUE === "DATE") return { wall, zone: "UTC", allDay: true };
-  const zone = match[7] ? "UTC" : zoneFor(prop.params.TZID);
-  return { utc: wallToUtc(wall, zone), wall, zone, allDay: false };
+  return { wall, allDay: match[4] === undefined || prop.params.VALUE === "DATE", zulu: !!match[7] };
+}
+
+export function parseDateValue(prop: Property, scheduleZone?: string): { utc?: number; wall?: WallClock; zone: string; allDay: boolean } | null {
+  const parsed = parseWallTime(prop);
+  if (!parsed) return null;
+  const { wall, allDay, zulu } = parsed;
+  if (allDay && !scheduleZone) return { wall, zone: "UTC", allDay };
+  // A schedule reads a time in an unknown zone as its person's own, and says so (icloud-schedule.ts).
+  const zone = zulu ? "UTC" : scheduleZone ? (prop.params.TZID && knownZone(prop.params.TZID)) || zoneFor(scheduleZone) : zoneFor(prop.params.TZID);
+  return { utc: wallToUtc(wall, zone), wall, zone, allDay };
 }
 
 function organizerOf(prop: Property): string {
@@ -142,46 +185,60 @@ function organizerOf(prop: Property): string {
   return name && email ? `${name} <${email}>` : name || email;
 }
 
-export function parseIcs(text: string): IcsEvent[] {
+export function parseIcs(text: string, withSource = false, scheduleZone?: string): IcsEvent[] {
   const events: IcsEvent[] = [];
   let current: Property[] | null = null;
   let depth = 0;
+  let incompleteRoster = false;
   for (const line of unfold(text)) {
     const upper = line.toUpperCase();
-    if (upper === "BEGIN:VEVENT") { current = []; depth = 0; continue; }
+    if (upper === "BEGIN:VEVENT") { current = []; depth = 0; incompleteRoster = false; continue; }
     if (!current) continue;
-    if (upper.startsWith("BEGIN:")) { depth += 1; continue; }
+    if (upper.startsWith("BEGIN:")) {
+      // A person listed in a component of their own (RFC 9073) is not read.
+      if (upper.trim() === "BEGIN:PARTICIPANT") incompleteRoster = true;
+      depth += 1;
+      continue;
+    }
     if (upper.startsWith("END:") && depth > 0) { depth -= 1; continue; }
     if (upper === "END:VEVENT") {
-      const event = buildEvent(current);
-      if (event) events.push(event);
+      const event = buildEvent(current, scheduleZone);
+      if (event) events.push(withSource ? { ...event, source: { properties: current, incompleteRoster } } : event);
       current = null;
       if (events.length >= MAX_EVENTS) break;
       continue;
     }
     if (depth > 0) continue; // VALARM and friends
     const prop = parseLine(line);
+    // A malformed guest must not disappear from a seemingly internal roster.
+    if (/^(ATTENDEE|ORGANIZER)\b/i.test(line) && prop?.name !== "ATTENDEE" && prop?.name !== "ORGANIZER") incompleteRoster = true;
     if (prop) current.push(prop);
   }
   return events;
 }
 
-function buildEvent(props: Property[]): IcsEvent | null {
+function buildEvent(props: Property[], scheduleZone?: string): IcsEvent | null {
   const get = (name: string) => props.find((prop) => prop.name === name);
   const uid = get("UID")?.value.trim();
-  const start = get("DTSTART");
+  // A cancelled exception can carry just the original start. Only schedule
+  // reads use it as a tombstone. Invitation evidence still requires DTSTART.
+  const cancelled = scheduleZone && get("STATUS")?.value.trim().toUpperCase() === "CANCELLED";
+  const start = get("DTSTART") ?? (cancelled ? get("RECURRENCE-ID") : undefined);
   if (!uid || !start) return null;
-  const parsed = parseDateValue(start);
+  const parsed = parseDateValue(start, scheduleZone);
   if (!parsed) return null;
   const exdates: number[] = [];
   for (const prop of props.filter((entry) => entry.name === "EXDATE")) {
+    let previous: string | undefined;
+    let utc: number | undefined;
     for (const value of prop.value.split(",")) {
-      const date = parseDateValue({ ...prop, value });
-      if (date?.utc !== undefined) exdates.push(date.utc);
+      if (value !== previous) utc = parseDateValue({ ...prop, value }, scheduleZone)?.utc;
+      previous = value;
+      if (utc !== undefined) exdates.push(utc);
     }
   }
   const recurrence = get("RECURRENCE-ID");
-  const recurrenceId = recurrence ? parseDateValue(recurrence)?.utc : undefined;
+  const recurrenceId = recurrence ? parseDateValue(recurrence, scheduleZone)?.utc : undefined;
   const organizer = get("ORGANIZER");
   return {
     uid: uid.slice(0, 500),
@@ -194,13 +251,11 @@ function buildEvent(props: Property[]): IcsEvent | null {
     ...(parsed.utc !== undefined ? { start: parsed.utc } : {}),
     allDay: parsed.allDay,
     ...(get("RRULE") ? { rrule: get("RRULE")!.value.trim() } : {}),
-    ...(parsed.wall && !parsed.allDay ? { local: { parts: parsed.wall, zone: parsed.zone } } : {}),
+    ...(parsed.wall && parsed.utc !== undefined ? { local: { parts: parsed.wall, zone: parsed.zone } } : {}),
     exdates,
     ...(recurrenceId !== undefined ? { recurrenceId } : {}),
   };
 }
-
-const DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
 function addDays(wall: WallClock, days: number): WallClock {
   const date = new Date(Date.UTC(wall.year, wall.month - 1, wall.day + days));
@@ -212,28 +267,70 @@ function weekday(wall: WallClock): number {
 }
 
 function daysInMonth(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (month === 2) return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
+}
+
+// Month ends and leap days can skip periods. The Gregorian pattern repeats
+// every 400 years, even when the interval skips months.
+function countMonths(base: WallClock, stride: number, periods: number): number {
+  if (base.day <= 28) return periods;
+  let total = 0;
+  for (let i = 0; i < Math.min(periods, 4800); i++) {
+    const months = base.month - 1 + i * stride;
+    if (base.day <= daysInMonth(base.year + Math.floor(months / 12), months % 12 + 1)) {
+      total += 1 + Math.floor((periods - i - 1) / 4800);
+    }
+  }
+  return total;
 }
 
 /** Start times (UTC ms) of a master event's instances in [from, to]. */
-function expand(event: IcsEvent, from: number, to: number): number[] {
+function expand(event: IcsEvent, from: number, to: number, budget: RecurrenceBudget): number[] | undefined {
   if (event.start === undefined || !event.local) return [];
   if (!event.rrule) return event.start >= from && event.start <= to ? [event.start] : [];
-  const rule: Record<string, string> = {};
-  for (const part of event.rrule.split(";")) {
+  // Reminders accept partial rules. Only invitation evidence requires a strict parse.
+  if (event.rrule.length > 16_384) return;
+  const rule = new Map<string, string>();
+  for (const part of event.rrule.toUpperCase().split(";")) {
     const [key, value] = part.split("=");
-    if (key && value) rule[key.toUpperCase()] = value.toUpperCase();
+    if (key && value) rule.set(key, value);
   }
-  const freq = rule.FREQ;
-  const interval = Math.max(1, Math.min(1_000, Number(rule.INTERVAL) || 1));
-  const count = rule.COUNT ? Math.max(1, Number(rule.COUNT) || 1) : Infinity;
-  const until = rule.UNTIL ? parseDateValue({ name: "UNTIL", params: {}, value: rule.UNTIL }) : null;
+  const spend = budget.forEvent();
+  const freq = rule.get("FREQ");
+  const interval = Math.max(1, Math.min(1_000, Number(rule.get("INTERVAL")) || 1));
+  const count = rule.get("COUNT") ? Math.max(1, Number(rule.get("COUNT")) || 1) : Infinity;
+  const until = rule.get("UNTIL") ? parseDateValue({ name: "UNTIL", params: {}, value: rule.get("UNTIL")! }) : null;
   const untilMs = until ? until.utc ?? Date.UTC(until.wall!.year, until.wall!.month - 1, until.wall!.day, 23, 59, 59) : Infinity;
   const zone = event.local.zone;
   const base = event.local.parts;
-  const byDay = (rule.BYDAY ?? "").split(",").map((day) => DAYS.indexOf(day.replace(/^[+-]?\d+/, ""))).filter((day) => day >= 0);
+  const firstDay = weekday(base);
+  const byDay = (rule.get("BYDAY") ?? "").split(",")
+    .map((day) => DAYS.indexOf(day.replace(/^[+-]?\d+/, ""))).filter((day) => day >= 0);
+  const days = byDay.length ? [...new Set(byDay)].sort((a, b) => a - b) : [firstDay];
   const out: number[] = [];
+  // Leave a full period for the partial first week and time zone transitions.
+  // COUNT includes skipped occurrences, even those suppressed by EXDATE.
+  let initial = 0;
   let produced = 0;
+  if ((freq === "DAILY" || freq === "WEEKLY") && Number.isInteger(interval)) {
+    const period = interval * (freq === "WEEKLY" ? 7 : 1) * 86_400_000;
+    initial = Math.max(0, Math.floor((from - event.start) / period) - 1);
+    if (initial && rule.has("COUNT")) {
+      produced = freq === "DAILY" ? initial : initial * days.length - days.filter((day) => day < firstDay).length;
+      if (produced >= count) return [];
+    }
+  }
+  if ((freq === "MONTHLY" || freq === "YEARLY") && Number.isInteger(interval)) {
+    const window = new Date(from);
+    const months = (window.getUTCFullYear() - base.year) * 12 + window.getUTCMonth() + 1 - base.month;
+    const stride = interval * (freq === "YEARLY" ? 12 : 1);
+    initial = Math.max(0, Math.floor(months / stride) - 1);
+    if (initial && rule.has("COUNT")) {
+      produced = countMonths(base, stride, initial);
+      if (produced >= count) return [];
+    }
+  }
   const exdates = new Set(event.exdates);
   const emit = (wall: WallClock): boolean => {
     const utc = wallToUtc(wall, zone);
@@ -241,16 +338,17 @@ function expand(event: IcsEvent, from: number, to: number): number[] {
     if (utc > untilMs || produced >= count || utc > to) return false;
     produced += 1;
     if (utc >= from && !exdates.has(utc)) out.push(utc);
-    return true;
+    return produced < count && utc < to && utc < untilMs;
   };
-  for (let step = 0; step < MAX_INSTANCES_SCANNED; step += 1) {
+  for (let step = initial; ; step += 1) {
+    if (freq !== "WEEKLY" && !spend()) return;
     if (freq === "DAILY") {
       if (!emit(addDays(base, step * interval))) break;
     } else if (freq === "WEEKLY") {
-      const days = byDay.length ? byDay : [weekday(base)];
-      const weekStart = addDays(base, step * 7 * interval - weekday(base));
+      const weekStart = addDays(base, step * 7 * interval - firstDay);
       let going = true;
-      for (const day of [...days].sort((a, b) => a - b)) {
+      for (const day of days) {
+        if (!spend()) return;
         if (!emit(addDays(weekStart, day))) { going = false; break; }
       }
       if (!going) break;
@@ -280,6 +378,8 @@ export interface IcsInstance {
 
 /** Every timed, non-cancelled instance starting in [from, to]. */
 export function instancesBetween(events: IcsEvent[], from: number, to: number): IcsInstance[] {
+  const budget = new RecurrenceBudget();
+  let skipped = 0;
   const overrides = new Map<string, Set<number>>();
   for (const event of events) {
     if (event.recurrenceId === undefined) continue;
@@ -288,15 +388,18 @@ export function instancesBetween(events: IcsEvent[], from: number, to: number): 
   }
   const out: IcsInstance[] = [];
   for (const event of events) {
-    if (event.allDay || event.status === "CANCELLED") continue;
+    if (event.start === undefined || event.status === "CANCELLED") continue;
     if (event.recurrenceId !== undefined) {
       if (event.start !== undefined && event.start >= from && event.start <= to) out.push({ event, start: event.start });
       continue;
     }
     const replaced = overrides.get(event.uid);
-    for (const start of expand(event, from, to)) {
+    const starts = expand(event, from, to, budget);
+    if (!starts) { skipped += 1; continue; }
+    for (const start of starts) {
       if (!replaced?.has(start)) out.push({ event, start });
     }
   }
+  if (skipped) console.warn("[calendar] Skipped recurring events outside supported limits:", skipped);
   return out.sort((a, b) => a.start - b.start);
 }

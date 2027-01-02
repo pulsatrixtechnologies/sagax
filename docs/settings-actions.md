@@ -358,6 +358,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Glyph ripple | Settings > General > Appearance > More appearance > Background | `sagax_settings` get, set `appearance.glyphRipple` | simple |
 | Hibou 98 | Settings > General > Appearance | `sagax_settings` get, set `appearance.retro98` | simple |
 | Reduce motion (follow the system, or always) | Settings > General > Appearance > More appearance > Accessibility | `sagax_settings` get, set `appearance.reduceMotion` | simple |
+| Keep the arrow pointer on buttons and menus (off, the default: the hand) | Settings > General > Appearance > More appearance > Accessibility | `sagax_settings` get, set `appearance.arrowPointer` | simple |
 | Contrast (standard, or high; under the Dots theme: system follows the device, medium, high is increased) | Settings > General > Appearance > More appearance > Accessibility | `sagax_settings` get, set `appearance.highContrast` | simple |
 | HD mascots (painted art for the characters that have it, or the classic look) | Settings > General > Appearance > More appearance > Mascots | `sagax_settings` get, set `appearance.hdMascots` | simple |
 | Text size (default, large, extra large; small under the Dots theme) | Settings > General > Appearance > More appearance > Accessibility | `sagax_settings` get, set `appearance.textSize` | simple |
@@ -378,6 +379,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Primary Bot in the sidebar (tile, the large tile; row, a regular row) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.primaryBotStyle` | simple |
 | Routines badge | Settings > General > Appearance | `sagax_settings` get, set `appearance.routinesBadge` | simple |
 | Sidebar density | Settings > General > Appearance | `sagax_settings` get, set `appearance.sidebarDensity` | simple |
+| Show waiting questions in the conversation by default (off) or dock them above the message bar (on) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.dockQuestions` | simple |
 | Show follow-up suggestions after bot replies (on by default) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.followUpSuggestions` | simple |
 | Keep the avatar when a step fails | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.keepAvatarOnFailure` | simple |
 | Fresh topic after | Settings > General > Appearance | `sagax_settings` get, set `appearance.freshTopicAfter` | simple |
@@ -508,6 +510,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Show tool calls | Settings > General > Appearance | `sagax_settings` get, set `server.showToolCalls` | simple; organisation : organisation |
 | Experimental features ({skillAuthoring, browser, connectedApps, decisionModel, dataWindow, meetingNotetaker, llmThreadTitles}) | Settings > General > Advanced > Experimental | `sagax_settings` get, set `server.feature` | simple; organisation : organisation |
 | Routines in conversation | Settings > Organization > Bots | `sagax_settings` get, set `server.routinesInConversation` | simple; organisation : organisation |
+| Automatic replies per message | Settings > General > Advanced > Bots | `sagax_settings` get, set `server.roomAutomaticReplies` | simple; organisation : organisation |
 | Room turn limit | Settings > Organization > Rooms | `sagax_settings` get, set `server.roomTurnTimeout` | simple; organisation : organisation |
 | MCP call time limit | Settings > Organization | `sagax_settings` get, set `server.mcpCallTimeout` | simple; organisation : organisation |
 | VPS computer SSH alias | Settings > Providers > Models > Integrations > VPS | `sagax_settings` get, set `server.vpsAlias` | simple; organisation : organisation |
@@ -572,7 +575,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Install a downloaded update while the person is away and no bot works (desktop app) | Settings > Updates | `sagax_settings` get, set `device.updateWhenAway` | simple |
 | App icon of the desktop app (an icon's id: sagax for the default, sagax-owl, owl:<skin>, primary...; get gives the one shown) | Settings > General > Appearance > More appearance > App icon | `sagax_settings` get, set `device.appIcon` | simple |
 | Microphone used for voice on this device (get lists them; set an id, a name, or default) | Settings > Providers > Voice > Microphone | `sagax_settings` get, set `device.microphone` | simple |
-| Keep this computer awake for scheduled routines (desktop app) | Settings > Routines > Keep awake | `sagax_settings` get, set `device.keepAwake` | simple |
+| Keep this computer awake for bots and routines (desktop app) | Settings > Routines > Keep awake | `sagax_settings` get, set `device.keepAwake` | simple |
 | Phone access to this computer (the desktop app's companion: on or off; get lists the paired devices) | Settings > Computer > Devices > Remote access | `sagax_settings` get, set `device.remoteAccess` | simple |
 | Open or close pairing for a new phone (the code stays on the person's screen; get says whether it is open) | Settings > Phone > Pair a phone | `sagax_settings` get, set `device.pairing` | simple |
 | Remove a paired phone (its id, from device.remoteAccess) | Settings > Phone > paired device > Remove | `sagax_settings` get, set `device.pairedDeviceRemove` | simple + suppression |

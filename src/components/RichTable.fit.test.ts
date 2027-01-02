@@ -151,11 +151,11 @@ describe("a table in a reply", () => {
   });
 
   it("keeps a filtered table's rows clear of the tools that stay shown (#10175)", () => {
-    expect(mouse()).toMatch(/\[data-filtered\][^{]*\[data-block-head\]::after \{[^}]*display: table-row/);
+    expect(mouse()).toMatch(/\[data-filtered\]\) \{\s*& \[data-block-head\]::after \{[^}]*display: table-row/);
   });
 
   it("keeps the first row clickable when an empty filter or keyboard tool holds focus (#10175)", () => {
-    expect(mouse()).toMatch(/\[data-tools-pinned\][^{]*\[data-block-head\]::after \{[^}]*display: table-row/);
+    expect(mouse()).toMatch(/:is\(\[data-tools-pinned\][^{]*\{\s*& \[data-block-head\]::after \{[^}]*display: table-row/);
   });
 
   it("shrinks the filter, not the row count, in a narrow table (#10175)", () => {
@@ -191,6 +191,14 @@ describe("a table in a reply", () => {
 
   it("keeps prose beside a chat table at reading width", () => {
     const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
-    expect(css).toMatch(/\.chat-wide \.chat-md > :not\(\.chat-table\) \{\s*max-width: var\(--chat-prose-max\);/);
+    expect(css).toMatch(/\.chat-wide \.chat-md > :not\(\.chat-table, \.chat-chart\) \{\s*max-width: var\(--chat-prose-max\);/);
   });
+});
+
+it("keeps the chart outside the prose cap before and after a table arrives", () => {
+  const chart = "```chart\nTeam,Closed\nNorth,3\n```";
+  for (const text of [chart, chart + "\n\n" + markdown, markdown + "\n\n" + chart]) {
+    const doc = parse(renderToStaticMarkup(createElement(ChatMarkdown, { text })));
+    expect(doc.querySelector(".chat-md > .chat-chart")).not.toBeNull();
+  }
 });

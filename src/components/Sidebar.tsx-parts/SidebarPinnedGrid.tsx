@@ -26,6 +26,9 @@ function commitTileName(botId: string, name: string, dispatch: (action: { type: 
   dispatch({ type: "updateBot", botId, patch: { name } });
 }
 
+/** The rows' hover wash, also handed to the star's cut-out. */
+const TILE_HOVER = "hover:bg-sidebar-hover hover:[--avatar-wash:var(--color-sidebar-hover)]";
+
 export function SidebarPinnedGrid({
   pinnedBots,
   density,
@@ -62,15 +65,15 @@ export function SidebarPinnedGrid({
         const renaming = renameBotId === bot.id;
         const tileClass = cn(
           density === "icons"
-            ? "mx-auto flex w-full min-w-0 flex-col items-center gap-1.5 rounded-xl px-1 pb-1 pt-1.5"
+            ? "ui-press mx-auto flex w-full min-w-0 flex-col items-center gap-1.5 rounded-xl px-1 pb-1 pt-1.5"
             // Grok Bot's pinned tile: 95px wide, 12px corners (the
             // owner's configuration, #4093),
             // 6px over a 60px portrait, 6px to the name, 4px
             // between name and role, 4px under, 8px aside
-            : "flex w-[95px] shrink-0 flex-col items-center gap-1.5 rounded-[12px] px-2 pb-1 pt-1.5",
+            : "ui-press flex w-[95px] shrink-0 flex-col items-center gap-1.5 rounded-[12px] px-2 pb-1 pt-1.5",
           density === "icons"
-            ? selected ? "bg-sidebar-selected" : "hover:bg-sidebar-hover"
-            : selected ? "bg-sidebar-card" : "hover:bg-sidebar-hover/60",
+            ? selected ? "bg-sidebar-selected [--avatar-wash:var(--color-sidebar-selected)]" : TILE_HOVER
+            : selected ? "bg-sidebar-card" : TILE_HOVER,
         );
         const visible = keepAvatar ? visibleMessages(bot) : undefined;
         const avatar = (

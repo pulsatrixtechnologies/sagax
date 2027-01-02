@@ -16,6 +16,8 @@ import { join } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
 import { describeHandle, holdPlain, isAtRestRefusal, noteAtRestWrite, plainSizeFor, readAllFromHandle, readAtRest, readAtRestTextSync, registerAtRestRoot } from "../encryption/content-at-rest.ts";
 import { alwaysCore, isExpired, isMemoryDate, memoryLineCount, parseMemoryEntries, undatedLines, untilMark, withoutExpired, withoutSuperseded, type MemoryEntryLine } from "../memory/memory-entries.ts";
+import { cleanSource } from "../memory/memory-source.ts";
+export { memorySourceLabel, memorySourceText } from "../memory/memory-source.ts";
 import { readersToken, withoutWiderAudience, type MemoryDestination, type MemoryReaders } from "../memory/memory-audience.ts";
 import { parseTopicHeader, readTopicHead, renderTopicIndex } from "../memory/memory-topics.ts";
 import { indexMemoryFile, indexedMemoryFiles, recallMemory, removeMemoryFile, type MemoryHit, type SearchMode } from "../messages/message-db.ts";
@@ -482,12 +484,6 @@ const UPDATED_MARK = / · updated \d{4}-\d{2}-\d{2}$/;
 const TYPED_PREFIX = /^\s*- \d{4}-\d{2}-\d{2} · (?:from [^·\n]* · )?(?:readers (?:person|group:[A-Za-z0-9_-]{1,64}|room:[A-Za-z0-9_-]{1,64}) · )?/;
 const BULLET = /^(?:[-*•]|\d+[.)])\s+/;
 
-/** A thread title can hold anything; keep it to one short line with no
- * separator in it, so the prefix stays unambiguous when read back. */
-function cleanSource(source: string | undefined): string {
-  return (source ?? "").replace(/·/g, "-").replace(/\s+/g, " ").trim().slice(0, 80);
-}
-
 /** Text as one entry: the model's own bullet marker is dropped (the entry
  * gets one), and everything folds onto a single line unless it holds a
  * fenced block, which keeps its lines, indented under the entry so they
@@ -497,21 +493,6 @@ function normaliseEntryText(text: string): string {
   if (trimmed.includes("```")) return trimmed.replace(/\n/g, "\n  ");
   return trimmed.replace(/\s*\n\s*/g, " ").replace(/[ \t]+/g, " ");
 }
-
-/** Where an entry came from, as the person will read it in MEMORY.md:
- * the room's name, else the thread's title, else the bare thread id when
- * nothing names the conversation. */
-export function memorySourceLabel(from: { room?: { name: string }; task?: { title: string }; threadId: string }): string {
-  // Shortened BEFORE quoting, so a long title never leaves an unclosed
-  // quote in the entry when the source is capped.
-  const short = (name: string) => JSON.stringify(name.length > SOURCE_NAME_MAX ? `${name.slice(0, SOURCE_NAME_MAX)}…` : name);
-  if (from.room) return `room ${short(from.room.name)}`;
-  if (from.task?.title) return `chat ${short(from.task.title)}`;
-  return `thread ${from.threadId}`;
-}
-
-/** Enough of a title to recognise the conversation; titles can be 80. */
-const SOURCE_NAME_MAX = 60;
 
 /** One dated, sourced entry line. `- 2026-09-10 · from chat "Follow-up" · text` */
 export function memoryEntry(text: string, opts: MemoryUpdateOptions = {}): string {
@@ -915,12 +896,16 @@ export const SESSION_SEARCH_SYSTEM_PROMPT =
 /** What goes where. MEMORY.md is read into every session, so it holds only
  * what is true in every session, written as facts: an imperative in it
  * ("always run the tests first") is re-read next session as a directive,
- * which is how one bad note becomes standing policy. Procedures and
- * anything short-lived go elsewhere. `<topicDir>` is filled in per bot. */
+ * which is how one bad note becomes standing policy. A rule for how the bot
+ * works goes to rules_update, and a ban on one AI also has to leave that
+ * model off the backup the server switches to. Procedures and anything
+ * short-lived go elsewhere. `<topicDir>` is filled in per bot. */
 export const MEMORY_ROUTING_GUIDANCE =
   " MEMORY.md is for facts that hold in every session: the person's preferences, standing decisions, corrections," +
   " and pointers to files in <topicDir> for anything longer. Write each one as a plain statement of fact, never as an" +
-  " instruction to yourself: an imperative is read back as a directive next session. A procedure for one kind of task" +
+  " instruction to yourself: an imperative is read back as a directive next session. A rule for how you work goes to" +
+  " rules_update, not here. A ban on one AI also leaves that model off this bot and off its backup, or the server can" +
+  " still switch to it. A procedure for one kind of task" +
   " belongs in a memory/<topic>.md file or a skill, not here. Anything that will be stale within a week belongs in the" +
   " conversation, not in memory. When a fact applies only from a date, or stops applying on one, say so in the entry" +
   " (a fact that stops being true on a known day, such as an exam this weekend or a trip next week, gets that day as its until date," +

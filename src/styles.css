@@ -366,7 +366,7 @@
   min-height: 30px;
   border-radius: 6px;
   color: var(--color-ink-secondary);
-  cursor: pointer;
+  cursor: var(--control-cursor, pointer);
 }
 .table-action:hover, .table-action[aria-pressed="true"] { background: var(--color-raised); color: var(--color-ink); }
 .table-action:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
@@ -480,6 +480,14 @@
   /* menus and popovers (MenuMotion.tsx): in at `fast`, out at `instant` */
   --animate-pop-in: pop-in var(--transition-duration-fast) var(--ease-out-quint);
   --animate-pop-out: pop-out var(--transition-duration-instant) var(--ease-exit) forwards;
+  /* "Jump to latest" (JumpToLatestPill.tsx): rises into place, sinks as it leaves */
+  --animate-jump-pill-in: jump-pill-in var(--transition-duration-ui) var(--ease-out-quint);
+  --animate-jump-pill-out: jump-pill-out var(--transition-duration-micro) var(--ease-exit) forwards;
+  /* dictation (ComposerControls.tsx DictationChip): the circle opens into the
+     capsule, each leg of its light spring on `ease-spring-out`; the stop square
+     grows in it and the time and the levels fade in */
+  --animate-dictation-open: dictation-open var(--transition-duration-enter) var(--ease-spring-out);
+  --animate-dictation-glyph: dictation-glyph var(--transition-duration-ui) var(--ease-out-quint);
   --animate-caret: caret-blink 1s step-end infinite;
   --animate-msg-in: msg-in var(--transition-duration-ui) var(--ease-out-quint);
   --animate-call-dock-in: call-dock-in var(--transition-duration-ui) var(--ease-out-quint);
@@ -634,6 +642,7 @@
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-in-out-soft: cubic-bezier(0.42, 0, 0.58, 1);
   --ease-spring-out: cubic-bezier(0.25, 0.9, 0.35, 1);
 }
 
@@ -819,6 +828,8 @@
   /* A small lightness step on the same hairline, including in high contrast.
      More light ink brightens the edge on dark skins. */
   --composer-focus-alpha-step: 0.10;
+  /* Under the pointer the same edge moves half as far as on focus (#11694). */
+  --composer-hover-edge: rgb(from var(--menu-hairline) r g b / calc(alpha + var(--composer-focus-alpha-step) / 2));
   --composer-focus-edge: rgb(from var(--menu-hairline) r g b / calc(alpha + var(--composer-focus-alpha-step)));
   /* A card that floats over the conversation (the record card, #4572): the
      reference's popup shadow (three layers, `0 3px 8px`, `0 2px 5px`,
@@ -835,6 +846,8 @@
   --menu-hairline: color-mix(in srgb, var(--color-ink) 12%, transparent);
   /* Less dark ink brightens the edge on light skins. */
   --composer-focus-alpha-step: -0.07;
+  /* A light skin keeps its resting edge under the pointer (#11694). */
+  --composer-hover-edge: var(--menu-hairline);
   --menu-glyph: color-mix(in srgb, var(--color-ink) 66%, transparent);
   --menu-shadow: 0 3px 8px 0 color-mix(in srgb, var(--color-ink) 7%, transparent), 0 2px 5px 0 color-mix(in srgb, var(--color-ink) 7%, transparent), 0 1px 1px 0 color-mix(in srgb, var(--color-ink) 7%, transparent);
   /* a light page takes the shadow alone: the fill stays the menus' */
@@ -2802,8 +2815,8 @@
   --identity-cream: #827653;
 }
 
-/* A reply with a table is as wide as the message; its prose keeps the reading width. */
-.chat-wide .chat-md > :not(.chat-table) {
+/* Charts keep their full measure when a later table arrives. Only prose narrows. */
+.chat-wide .chat-md > :not(.chat-table, .chat-chart) {
   max-width: var(--chat-prose-max);
 }
 
@@ -3084,6 +3097,11 @@
   position: relative;
   flex: none;
   background: var(--color-sidebar);
+}
+/* A header on the light page ground keeps the page's inks: one on several
+   rows in Customize (#9989), and the Claude layout's, whose bar is light
+   (layout-claude.css) except on a page header (#11450). */
+[data-skin="pulsatrix-light"] .content-topbar:where([data-page-header], :not([data-title-second-row], [data-interface-layout="claude"] *)) {
   --color-ink: var(--color-sidebar-ink);
   --color-ink-secondary: var(--color-sidebar-ink-secondary);
   --color-ink-tertiary: var(--color-sidebar-ink-secondary);
@@ -3091,10 +3109,20 @@
   --color-hairline: var(--color-sidebar-hairline);
   --color-raised: var(--color-sidebar-hover);
   --color-raised-hover: var(--color-sidebar-selected);
+  /* Keep the primary pill opaque on hover over the navy band. */
+  & [data-projects-new].ui-button-primary {
+    background: var(--color-sidebar-ink);
+    color: var(--color-sidebar);
+  }
   /* the round controls and the pill on the navy band (#4163) */
   --circle-fill: var(--sidebar-circle-fill);
   --circle-ring: var(--sidebar-circle-ring);
   --circle-glyph: var(--sidebar-circle-glyph);
+}
+/* Grok's light page uses dark ink for the pill. The usual 60% fill
+   drops its light label below 4.5:1 on hover. */
+[data-skin="pulsatrix-light"][data-interface-layout="grok"] [data-projects-new].ui-button-primary:enabled:hover {
+  background: color-mix(in srgb, var(--color-ink) 80%, transparent);
 }
 /* The chat header's top fade (ChatEdgeFade) belongs to skins where the
    header floats over the transcript. Here the header is the flat navy band,
@@ -3479,9 +3507,6 @@ body {
   /* The reference design's pill button: 30px, fully round, no border. Secondary is a
      translucent gray; .ui-button-primary is the white pill. */
   .ui-button {
-    transition-property: background-color, color, scale;
-    transition-duration: var(--transition-duration-micro);
-    transition-timing-function: var(--ease-out-quint);
     height: 30px;
     padding: 0 13px;
     border-radius: 9999px;
@@ -3497,7 +3522,6 @@ body {
     height: 28px;
     border-radius: 6px;
     color: var(--color-ink-secondary);
-    transition: background-color var(--transition-duration-micro) var(--ease-standard), color var(--transition-duration-micro) var(--ease-standard);
   }
   /* Control scale (from upstream): `.ui-button` stays the 30px pill above;
      the size classes step it down for dense rows and inline actions. */
@@ -3534,7 +3558,6 @@ body {
     font-size: 13px;
     font-weight: 500;
     line-height: 1.25rem;
-    transition: background-color var(--transition-duration-micro) var(--ease-standard), color var(--transition-duration-micro) var(--ease-standard);
   }
   button.ui-pill:enabled:hover,
   a.ui-pill:hover {
@@ -3618,9 +3641,23 @@ body {
     cursor: not-allowed;
     opacity: 0.56;
   }
-  .ui-circle-button {
-    transition: background-color var(--transition-duration-micro) var(--ease-out-quint),
-      scale var(--transition-duration-micro) var(--ease-out-quint);
+  /* Pointer feedback (#11694): the colours ease in on `micro`, the press
+     (scale 0.98) lands and leaves on `instant`. `.ui-press` is the same
+     feedback for a control drawn with its own classes: a pill, a round or
+     icon button, a tile, a menu row. Do not pair it with a `transition-*`
+     utility, which would replace this list. */
+  :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-menu-row, .ui-press) {
+    transition-property: background-color, color, border-color, opacity, scale;
+    transition-duration: var(--transition-duration-micro), var(--transition-duration-micro), var(--transition-duration-micro), var(--transition-duration-micro), var(--transition-duration-instant);
+    transition-timing-function: var(--ease-out-quint);
+  }
+  /* A badge cut out of an avatar (the Primary Bot star, the sharer's face):
+     its ring is the ground (`ring-*` gives the colour) with the row's or the
+     tile's wash laid over it, so it follows the fill under the pointer. The
+     row sets `--avatar-wash` beside its own fill. */
+  .avatar-cutout {
+    box-shadow: 0 0 0 var(--cutout-width, 2px) var(--avatar-wash, transparent), 0 0 0 var(--cutout-width, 2px) var(--tw-ring-color);
+    transition: box-shadow var(--transition-duration-micro) var(--ease-out-quint);
   }
   .ui-switch {
     transition: background-color var(--transition-duration-ui) var(--ease-out-quint);
@@ -3628,18 +3665,20 @@ body {
   .ui-switch-thumb {
     transition: translate var(--transition-duration-ui) var(--ease-out-quint);
   }
-  /* Press feedback is available only when both motion preferences allow it. */
+  /* Press feedback is available only when both motion preferences allow it.
+     A menu row that opens a submenu keeps still: the submenu is placed from
+     the row's own box. */
   @media (prefers-reduced-motion: no-preference) {
-    :where(:root:not([data-reduced-motion="true"])) :is(.ui-button, .ui-circle-button):enabled:active {
+    :where(:root:not([data-reduced-motion="true"])) :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-menu-row, .ui-press):is(button, a, summary, [role]):not(:disabled, [aria-disabled="true"], [role="menuitem"][aria-haspopup]):active {
       scale: 0.98;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-switch, .ui-switch-thumb) {
+    :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-menu-row, .ui-press, .avatar-cutout, .ui-switch, .ui-switch-thumb) {
       transition: none;
     }
   }
-  :where(:root[data-reduced-motion="true"]) :is(.ui-button, .ui-circle-button, .ui-switch, .ui-switch-thumb) {
+  :where(:root[data-reduced-motion="true"]) :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-menu-row, .ui-press, .avatar-cutout, .ui-switch, .ui-switch-thumb) {
     transition: none;
   }
 }
@@ -4096,11 +4135,52 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   0%, 100% { transform: rotate(-1.1deg) translateY(-0.5px); }
   50% { transform: rotate(1.1deg) translateY(0.5px); }
 }
-/* #10232: while customizing, the floating trays (search, hidden, save bar)
-   reserve their measured height at the foot of the app shell, so they cover
-   no row of the app: the shell lifts instead (UiCustomizeChrome measures). */
-[data-ui-customize-active] #root > :first-child {
-  padding-bottom: var(--ui-customize-chrome, 0px);
+/* The trays float over the app. The two trays scroll and Save stays put. */
+[data-ui-customize-chrome] {
+  --customize-budget: min(40dvh, max(12rem, 50dvh - 7rem));
+  max-height: var(--customize-budget);
+}
+/* The open phone drawer owns the viewport. Closing it brings back the
+   same trays, including Restore for any item just hidden in the drawer. */
+:root:has([data-drawer-scrim]) [data-ui-customize-chrome] { display: none; }
+/* Keep the first Restore and the first open setting in view. At the
+   12rem floor, leave 2.5rem for Save and .75rem for gaps and padding. */
+@media (min-height: 500px) {
+  [data-ui-customize-chrome] [data-ui-customize-hidden] {
+    min-height: 5rem;
+  }
+  [data-ui-customize-chrome]:has(details[open]):has([data-ui-customize-hidden]) {
+    --customize-extra: max(0px, var(--customize-budget) - 12rem);
+    gap: min(0.5rem, 0.25rem + var(--customize-extra) / 4);
+    padding-bottom: min(0.75rem, 0.25rem + var(--customize-extra) / 2);
+  }
+  [data-ui-customize-chrome] details[open]:has(+ [data-ui-customize-hidden]) {
+    /* Restore the usual padding once the gaps reach their normal size. */
+    --row-padding: clamp(0.125rem, (var(--customize-extra) - 1rem) / 2, 0.5rem);
+    min-height: calc(3.5rem + 2 * var(--row-padding));
+    padding-block: var(--row-padding);
+  }
+}
+/* Empty targets float beside the editor. An occupied target keeps the
+   natural size of the row that was already there before Customize. */
+[data-composer-customize="1"] [data-composer-drop] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-height: 0;
+  outline: 1px dashed var(--color-hairline);
+}
+[data-composer-customize="1"] [data-composer-drop]:has(> span:only-child) {
+  position: absolute;
+  inset-inline: 0;
+  min-height: 1.75rem;
+  padding-inline: 0.5rem;
+  background: var(--color-app);
+  &[data-composer-drop="above"] { bottom: calc(100% + 0.25rem); }
+  &[data-composer-drop="below"] { top: calc(100% + 0.25rem); }
+}
+[data-composer-customize="1"] [data-composer-backdrop] {
+  bottom: 0;
 }
 [data-composer-customize="1"] .composer-movable,
 [data-ui-customize="1"] .ui-movable {
@@ -4130,6 +4210,12 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   transform: scale(1.04);
   box-shadow: var(--jiggle-hold-shadow);
   z-index: 2;
+}
+/* Hide holds still under the pointer. On a wide element the tremble or the
+   lift would carry the button away between the press and the release. */
+[data-ui-customize="1"] .ui-movable:has(.ui-movable-hide:is(:hover, :active)) {
+  animation: none;
+  transform: none;
 }
 [data-composer-customize="1"] .composer-movable[data-composer-movable="plus"],
 [data-ui-customize="1"] .ui-movable[data-ui-movable="plus"] { --jiggle-phase: 0; }
@@ -4241,15 +4327,34 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 }
 
 /* #9989: in Customize mode, a conversation header with no readable room for
-   its title beside the controls gives the title a row of its own, on the chat
-   ground so no bubble passes under it (ChatViewHeader measures). */
-[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] {
+   its title beside the controls gives the title a row of its own. A header
+   whose title is hidden wraps its controls the same way. The extra rows
+   float over the thread, on the bar's ground (ChatViewHeader measures). */
+:root[data-ui-customize="1"] .content-topbar[data-chat-header-bar]:is([data-title-second-row], :not(:has([data-ui-movable="title"]))) {
   flex-wrap: wrap;
   /* Each row's outline stands 3px outside its box. 4px let the two edges
      cross; 10px leaves a few pixels between them. */
   row-gap: 10px;
   height: auto;
+}
+/* The ground is opaque, so no bubble shows through. A layout's own ground
+   wins over it, and so does a skin's own band when the title is hidden. */
+[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row],
+[data-chat-header-bar]:where([data-ui-customize="1"] :not(:has([data-ui-movable="title"]))) {
   background: var(--color-app);
+}
+/* Reduced motion gives every property a brief transition: the bar's rows and
+   the margin that takes them back must change in the same frame. */
+.content-topbar[data-chat-header-bar] {
+  transition-property: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-ui-customize="1"] [data-chat-header-bar] * { transition-property: none; }
+}
+[data-ui-customize="1"] [data-transcript-viewport] > [role="log"] {
+  min-height: calc(100% + var(--header-extra-rows, 0px));
+  border-top: var(--header-extra-rows, 0px) solid transparent;
+  transition-property: none;
 }
 /* The Dots mascot is drawn 8px above its title, so the shared gap still
    lands it on the controls' outline. */
@@ -4268,10 +4373,25 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 [data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chat-header-align="start"] {
   justify-content: flex-start;
 }
-[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chathead-controls] {
+[data-ui-customize="1"] [data-chat-header-bar]:is([data-title-second-row], :not(:has([data-ui-movable="title"]))) > [data-chathead-controls] {
   margin-left: auto;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  min-width: 0;
+  flex-shrink: 1;
+  &, & > [data-dots-bar] {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+/* A long name ends in dots before its Hide button. */
+[data-ui-customize="1"] [data-dots-thread-head] {
+  max-width: 100%;
+  & [data-ui-movable="dotsName"] { min-width: 0; }
+}
+/* The column has no room for three grips: each takes the button's own
+   empty edge, so the last button stays inside the column. */
+[data-ui-customize="1"] [data-sidebar-head-row] > span > .ui-movable > .ui-movable-handle {
+  position: absolute;
+  left: -2px;
 }
 /* In the mode the crumb's thread title gives way first, then the name. */
 [data-ui-customize="1"] [data-chat-breadcrumb] > [data-crumb-name] {
@@ -4284,6 +4404,24 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 [data-ui-customize="1"] [data-chat-breadcrumb] > [data-crumb-title] {
   flex-shrink: 1000;
   min-width: 3em;
+}
+
+/* A narrow row folds the model's name away: its icon says what Hide acts on. */
+@container composer (width < 35rem) {
+  [data-composer-customize="1"] [data-composer-actions] { gap: 4px; }
+  [data-composer-customize="1"] [data-composer-row] [data-composer-movable="model"] {
+    & [data-composer-model-chip] { display: contents; }
+    & [data-composer-model-icon] { display: block; }
+    & :is([data-composer-model-chevron], button > .truncate) { display: none; }
+  }
+}
+/* On the narrowest phones the row's grips and Hide buttons need its last pixels. */
+@container composer (width < 21rem) {
+  [data-composer-customize="1"] [data-composer-actions] {
+    gap: 1px;
+    & .ui-movable { outline-offset: 0; }
+    & .ui-movable-handle { margin-inline-end: 0; }
+  }
 }
 
 /* Drop zones above/below while rearranging the usage pill. */
@@ -4375,6 +4513,31 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   from { transform: none; opacity: 1; }
   to { transform: scale(0.98); opacity: 0; }
 }
+@keyframes jump-pill-in {
+  from { transform: translateY(6px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes jump-pill-out {
+  from { transform: none; opacity: 1; }
+  to { transform: translateY(6px); opacity: 0; }
+}
+/* From a circle as wide as the capsule is tall (28px) at its end, where the
+   mic was, to the whole capsule. The start edge travels and the end edge holds:
+   the clip gives back what the move takes, so no width changes and the draft
+   beside it never wraps again on the way. `--dictation-side` is the writing
+   direction (ComposerControls.tsx). */
+@keyframes dictation-open {
+  from {
+    transform: translateX(calc(var(--dictation-side, 1) * (100% - 28px)));
+    clip-path: inset(0 calc((1 + var(--dictation-side, 1)) / 2 * (100% - 28px)) 0 calc((1 - var(--dictation-side, 1)) / 2 * (100% - 28px)) round 14px);
+  }
+  62% { transform: translateX(calc(var(--dictation-side, 1) * -3px)); clip-path: inset(0 0 0 0 round 14px); }
+  to { transform: none; clip-path: inset(0 0 0 0 round 14px); }
+}
+@keyframes dictation-glyph {
+  from { transform: scale(0.5); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
 /* A pinned record card's scrolling pane (RecordCard.tsx Pane): a partial row
    shows only under a real 16px fade at an edge, and only while there is more
    in that direction; rows snap softly, so a rest lands on a row boundary. */
@@ -4447,10 +4610,10 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 @keyframes motion-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes motion-fade-out { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  :is(.animate-pop-in, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
+  :is(.animate-pop-in, .animate-jump-pill-in, .animate-dictation-open, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
     animation: motion-fade-in var(--transition-duration-fade) linear both !important;
   }
-  :is(.animate-pop-out, .animate-panel-out, .animate-card-fade-out, .hover-card-out) {
+  :is(.animate-pop-out, .animate-jump-pill-out, .animate-panel-out, .animate-card-fade-out, .hover-card-out) {
     animation: motion-fade-out var(--transition-duration-fade) linear forwards !important;
   }
   :is([data-dialog-layer], [data-dialog-layer] [role="dialog"], [data-dialog-layer] [role="alertdialog"]) {
@@ -4924,7 +5087,7 @@ html[data-morph]::view-transition-new(.morph-resting) {
   .sidebar-working-text { display: inline; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .animate-caret, .animate-msg-in, .animate-shimmer, .animate-pop-in, .animate-pop-out, .animate-call-dock-in, .animate-card-fade-in, .animate-card-fade-out { animation: none; }
+  .animate-caret, .animate-msg-in, .animate-shimmer, .animate-pop-in, .animate-pop-out, .animate-jump-pill-in, .animate-jump-pill-out, .animate-dictation-open, .animate-dictation-glyph, .animate-call-dock-in, .animate-card-fade-in, .animate-card-fade-out { animation: none; }
   .animate-status-pulse { animation: none; opacity: 0.6; }
   .thinking-sheen { display: none; }
   .thinking-shimmer { color: var(--color-ink-secondary); }
@@ -5016,10 +5179,10 @@ html[data-animations-paused] *::after {
   transition: none !important;
 }
 /* The in-app switch keeps the short fades of reduced motion (above). */
-:root[data-reduced-motion="true"] :is(.animate-pop-in, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
+:root[data-reduced-motion="true"] :is(.animate-pop-in, .animate-jump-pill-in, .animate-dictation-open, .animate-panel-in, .animate-msg-in, .animate-spot-in, .animate-card-fade-in, .hover-card-in, .hover-card-warm, .approval-row-enter, .turn-answer) {
   animation: motion-fade-in var(--transition-duration-fade) linear both !important;
 }
-:root[data-reduced-motion="true"] :is(.animate-pop-out, .animate-panel-out, .animate-card-fade-out, .hover-card-out) {
+:root[data-reduced-motion="true"] :is(.animate-pop-out, .animate-jump-pill-out, .animate-panel-out, .animate-card-fade-out, .hover-card-out) {
   animation: motion-fade-out var(--transition-duration-fade) linear forwards !important;
 }
 :root[data-reduced-motion="true"] :is([data-dialog-layer], [data-dialog-layer] [role="dialog"], [data-dialog-layer] [role="alertdialog"]) {
@@ -5736,13 +5899,34 @@ select optgroup {
 
 @layer base {
   :where(
-    button:not(:disabled, [aria-disabled="true"], [aria-busy="true"]),
-    [role="button"]:not(:disabled, [aria-disabled="true"], [aria-busy="true"]),
-    [role="link"]:not([aria-disabled="true"], [aria-busy="true"]),
-    summary:not([aria-disabled="true"], [aria-busy="true"])
-  ) {
-    cursor: pointer;
+    button, summary, select,
+    input:is([type="checkbox"], [type="radio"], [type="color"], [type="file"]),
+    label:has(input:is([type="checkbox"], [type="radio"]):enabled),
+    :is([role="button"], [role="link"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"],
+      [role="option"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"])
+  ):where(:not(:disabled, [aria-disabled="true"], [aria-busy="true"])) {
+    cursor: var(--control-cursor, pointer);
   }
+  /* A hover that changes a colour eases it, on every control (#11694). A
+     component's own transition wins: this is the floor, never the ceiling. */
+  :where(
+    button, summary, a[href],
+    :is([role="button"], [role="link"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"],
+      [role="option"], [role="tab"])
+  ) {
+    transition: background-color var(--transition-duration-micro) var(--ease-out-quint),
+      color var(--transition-duration-micro) var(--ease-out-quint),
+      border-color var(--transition-duration-micro) var(--ease-out-quint);
+  }
+}
+/* Settings > Appearance > Accessibility, Arrow pointer on controls: the arrow
+   over every control, the hand kept for links. Unlayered, so it also wins over
+   the `cursor-pointer` utility. */
+:root[data-pointer="arrow"] {
+  --control-cursor: default;
+}
+:root[data-pointer="arrow"] .cursor-pointer:not(a) {
+  cursor: default;
 }
 
 /* An owl's steady motions in CSS (src/lib/owl/owl-loop.ts sets data-owl-motion,
@@ -6714,9 +6898,29 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 /* Text size: the whole interface scales, so fixed pixel sizes follow. The
    desktop app zooms the window itself (data-zoom-native); this is the
-   browser's fallback. */
-:root[data-text-size="large"]:not([data-zoom-native]) { zoom: 1.1; }
-:root[data-text-size="xlarge"]:not([data-zoom-native]) { zoom: 1.25; }
+   browser's fallback. It also multiplies window units (vw, dvh): what must
+   fit the window divides them by --page-zoom (#11527). */
+:root[data-text-size="large"]:not([data-zoom-native]) { zoom: 1.1; --page-zoom: 1.1; }
+:root[data-text-size="xlarge"]:not([data-zoom-native]) { zoom: 1.25; --page-zoom: 1.25; }
+
+:root {
+  --dialog-width: calc(100vw / var(--page-zoom, 1));
+  --dialog-height: calc(100dvh / var(--page-zoom, 1));
+}
+
+/* Anchored dialogs also have a preferred width. Keep that width until
+   the zoomed page has less space than the dialog and its gutters. */
+:root:is([data-text-size="large"], [data-text-size="xlarge"]):not([data-zoom-native])
+  [data-anchored-popover]:is([role="dialog"], [role="region"]) {
+  max-width: calc(var(--dialog-width) - 24px);
+}
+
+
+/* Let the shared tabs wrap before their labels cover the tray controls. */
+:root:is([data-text-size="large"], [data-text-size="xlarge"]):not([data-zoom-native])
+  [data-inbox-tray-head] [role="tablist"] {
+  flex-wrap: wrap;
+}
 
 /* A message's time is painted, not a text node. A right-to-left drag on
    one's own message reaches the bar that sits before the bubble, and
@@ -7075,7 +7279,9 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
    and square where the skin is square), a hairline between the rows of a card inset by the rows' text
    margin, 14px row text in rows about 60px tall, 14px section labels, the dropdown and button pills 32px
    tall, the switch 40 x 24. Scoped to the window ([data-settings-window], SettingsModal.tsx): the bot
-   panel and the other dialogs that share SettingsPrimitives keep their own measures. */
+   panel and the other dialogs that share SettingsPrimitives keep their own measures.
+   #11365: the rows of General > Appearance are movable blocks in the Grok Bot layout, so their hairline goes
+   between the blocks. Longhands only: a background shorthand would erase the search highlight. */
 :root {
   --settings-card-radius: calc(var(--radius-xl) * 1.5);
 }
@@ -7083,11 +7289,32 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   border-radius: var(--settings-card-radius);
 }
 [data-settings-window] [data-settings-surface] > :not(:empty):not(:nth-child(1 of :not(:empty))),
-[data-settings-window] [data-settings-surface] [data-settings-rowkind] + [data-settings-rowkind] {
+[data-settings-window] [data-settings-surface] [data-settings-rowkind] + [data-settings-rowkind],
+[data-settings-window] [data-settings-group="developerBots"] [data-settings-surface] > [data-ui-movable]:not(:empty) ~ [data-ui-movable] [data-settings-rowkind],
+[data-settings-window] [data-settings-card="appearance.skin"] > [data-ui-movable]:not(:empty) ~ [data-ui-movable] > [data-settings-rowkind] {
   background-image: linear-gradient(var(--settings-card-line), var(--settings-card-line));
   background-repeat: no-repeat;
   background-position: center top;
   background-size: calc(100% - 28px) 1px;
+}
+/* #11365: in the Grok Bot layout a compact row's label and control sit in the
+   middle of the row, as in the reference: the line inside fills the row. No
+   display on the row itself, it would beat the search that hides it. */
+[data-interface-layout="grok"] [data-settings-window] [data-settings-surface] [data-settings-rowkind="compact"] > div {
+  min-height: inherit;
+}
+/* The reference's rows here are 56px tall (1.17.0) and never stack: in a narrow window the label wraps beside its control. */
+[data-interface-layout="grok"] [data-settings-window] [data-settings-group="generalAppearance"] [data-settings-surface] [data-settings-rowkind="compact"] {
+  min-height: 56px;
+}
+[data-interface-layout="grok"] [data-settings-window] [data-settings-group="generalAppearance"] [data-settings-rowkind="compact"] > div {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+[data-interface-layout="grok"] [data-settings-window] [data-settings-group="generalAppearance"] [data-settings-rowkind="compact"] > div > :last-child {
+  flex-shrink: 0;
 }
 [data-settings-window] [data-settings-group] > div > h3 {
   font-size: 14px;
@@ -7352,15 +7579,18 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 [data-desktop-strip] ~ .app-shell-row [data-dots-thread-head][aria-expanded=true] {
   outline: 2px solid var(--color-focus);
 }
-/* A floating web profile would cover the active call even in its own row. */
+/* Keep the floating profile below the call controls. Dock it only when
+   the sidebar, conversation and profile fit side by side. */
 [data-desktop-strip] ~ .app-shell-row [data-panel-card],
 .app-shell-row[data-shell-call] > [data-panel-card] {
-  position: relative;
-  top: auto !important;
-  align-self: flex-start;
-  margin: 12px 0 0 12px;
-  max-width: min(340px, 42vw);
-  flex-shrink: 0;
+  bottom: 12px;
+  max-width: min(340px, 100% - 16px);
+  @media (width >= 1024px) {
+    position: relative;
+    inset: auto;
+    align-self: flex-start;
+    margin: 12px 0 0 12px;
+  }
 }
 [data-desktop-strip] ~ .app-shell-row [data-chat-breadcrumb] > span {
   min-width: 0;
@@ -7433,6 +7663,36 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     }
   }
 }
+
+/* Keyboard focus clears the sticky titles. A title already in view must
+   cancel the same inset when its sort button takes focus. Leave room for
+   the focus outline even at fractional row positions (#11269). */
+.rich-table { --table-focus-inset: calc(var(--table-head-height, 0px) + 2px); }
+/* The frame clips the scroll box and may reserve space beside it for tools.
+   Draw keyboard focus on the frame, clear of the column markers. */
+.rich-table:has([data-table-scroll]:focus-visible:not([data-pointer-focus])) {
+  position: relative;
+  isolation: isolate;
+  /* Paint above sticky headings and the hidden-column marks. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    border-radius: inherit;
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
+  }
+  /* Nested, to win over the high contrast outline of every focused element. */
+  & [data-table-scroll]:focus-visible { outline: none; }
+}
+/* A scroll key after a click can trigger the browser's own outline.
+   Only the frame above draws focus, and only for keyboard navigation. */
+.rich-table [data-table-scroll]:focus-visible { outline: none; }
+.rich-table [data-table-more] { padding-inline: 2px; }
+.rich-table [data-table-scroll] { scroll-padding-top: var(--table-focus-inset); }
+.rich-table [data-block-sort] { scroll-margin-top: calc(-1 * var(--table-focus-inset)); }
 
 /* The tools a layout reveals. A mouse opens them over the content from a
    button where there is no text, with no band kept above the block; touch and
@@ -7533,12 +7793,31 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
       }
     }
     &:not(:hover) > [data-block-reveal] > svg { opacity: 0; }
-    /* When tools stay open for filtering or focus, keep the rows clickable. */
-    &:not(:has(.ui-movable))[data-tools-pinned] [data-block-head]::after,
-    &[data-filtered] [data-block-head]::after {
-      content: "";
-      display: table-row;
-      height: 38px;
+    /* When tools stay open for filtering or focus, keep the rows clickable.
+       In Customize the tools have their own row and need no room here. */
+    &:not(:has(.ui-movable)):is([data-tools-pinned], [data-filtered]) {
+      & [data-block-head]::after {
+        content: "";
+        display: table-row;
+        height: 38px;
+      }
+      /* A long table scrolls under its sticky titles: the same room hangs
+         from them, so no row ever passes under the tools. Its top edge
+         redraws the titles' own line, which it covers (#11005). */
+      & [data-block-title]::after {
+        content: "";
+        position: absolute;
+        top: 100%;
+        inset-inline: 0;
+        height: 38px;
+        border-top: 1px solid var(--color-hairline);
+        background: var(--color-panel);
+      }
+      /* A focused link scrolls to below that room, not under it. */
+      & [data-table-scroll] { scroll-padding-top: calc(var(--block-tools-top) + 38px); }
+      /* The sticky titles sit inside that padding: cancel it for their sort
+         buttons, or focusing one scrolls the table up to "reveal" it. */
+      & [data-block-sort] { scroll-margin-top: calc(-1 * (var(--block-tools-top) + 38px)); }
     }
     &:not(:has(.ui-movable)):not([data-filtered]):not([data-tools-pinned]):not(:has([data-block-reveal]:hover, [data-block-tools] [data-block-part]:hover, [data-code-actions]:hover, [data-block-tools] :focus-visible, [data-block-tools] [aria-expanded="true"])) > [data-block-tools] {
       /* Copy stays available in the corner of the code. */
@@ -7579,6 +7858,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   @media (hover: hover) and (pointer: fine) {
     &:not(:has(.ui-movable)) {
       & [data-table-scroll] { margin-inline-end: 28px; }
+      & [data-table-more="right"] { right: 28px; }
       & > [data-block-reveal] {
         right: 0;
         background: linear-gradient(var(--color-raised), var(--color-raised)) top / 100% var(--block-tools-top) no-repeat;

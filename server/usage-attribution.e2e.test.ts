@@ -100,10 +100,16 @@ posixOnly("usage attribution e2e", () => {
       JSON.stringify({
         instances: {
           claude: { driver: "claudeAgent", config: { cli: FAKE_CLAUDE, permissionMode: "bypassPermissions" } },
-          // restores a session's running cost on --resume, like the real CLI
+          // Both pricing fixtures must end with a reply. A trailing tool
+          // schedules an unfinished-turn continuation with its own charge.
           claudeResumed: {
             driver: "claudeAgent",
-            environment: { FAKE_CLAUDE_COST_STATE: costState },
+            environment: {
+              FAKE_CLAUDE_COST_STATE: costState,
+              FAKE_CLAUDE_TOOL_CALLS: "[]",
+              FAKE_CLAUDE_EXIT_AFTER_TURN: "1",
+              FAKE_CLAUDE_LAUNCH_LOG: join(costState, "launches.jsonl"),
+            },
             config: { cli: FAKE_CLAUDE, permissionMode: "bypassPermissions" },
           },
           claudeSlow: {
@@ -114,7 +120,7 @@ posixOnly("usage attribution e2e", () => {
           // no live session: a message while busy waits in the server-side queue
           acp: { driver: "geminiAgent", environment: { GEMINI_API_KEY: "gemini-test-key", FAKE_ACP_MODE: "hang", FAKE_ACP_RPC_APPEND_FILE: acpRpcLog }, config: { cli: FAKE_ACP, fullAuto: true } },
           // reports tokens (10 in, 5 out) but no price, like every engine but Claude
-          acpHappy: { driver: "geminiAgent", environment: { GEMINI_API_KEY: "gemini-test-key" }, config: { cli: FAKE_ACP, fullAuto: true } },
+          acpHappy: { driver: "geminiAgent", environment: { FAKE_ACP_MODE: "interleave", GEMINI_API_KEY: "gemini-test-key" }, config: { cli: FAKE_ACP, fullAuto: true } },
           codexRace: {
             driver: "codex",
             environment: { FAKE_CODEX_MODE: "question", FAKE_CODEX_ASK_HOLD: "1", FAKE_CODEX_STEER_ERROR_FILE: codexSteerGate },
@@ -219,8 +225,8 @@ posixOnly("usage attribution e2e", () => {
   }, 40_000);
 
   it("books each Claude turn at its own cost when the next turn resumes the session in a new process", async () => {
-    // Every turn gets a fresh comms token, so the next one relaunches the CLI
-    // with --resume, and the CLI's first total then counts the earlier turn.
+    // The fake exits after each turn. Only --resume restores the first
+    // turn's cost in the second process.
     const bot = await newBot("claudeResumed", "claude-fake");
     expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "first turn" })).status).toBe(202);
     // A saturated CI shard can take well over the 30 s default to relaunch the
@@ -229,10 +235,12 @@ posixOnly("usage attribution e2e", () => {
     await waitFor(async () => (await getBot(bot.id)).busy === false, "the first turn to settle", 60_000);
     expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "second turn" })).status).toBe(202);
     await waitFor(() => ledger(bot.id).length >= 2, "the second turn to be booked", 60_000);
+    await waitFor(async () => (await getBot(bot.id)).busy === false, "the second turn to settle", 60_000);
+    const launches = readFileSync(join(costState, "launches.jsonl"), "utf8").trim().split("\n");
+    expect(launches).toHaveLength(2);
     const [session] = readdirSync(costState).filter((name) => name.endsWith(".json"));
     expect(JSON.parse(readFileSync(join(costState, session!), "utf8")).total).toBe(0.02);
     expect(ledger(bot.id).map((row) => [row.costUsd, row.costSource])).toEqual([[0.01, "reported"], [0.01, "reported"]]);
-    await waitFor(async () => (await getBot(bot.id)).busy === false, "the second turn to settle", 60_000);
   }, 150_000);
 
   it("pressing Steer on a queued message does not re-book the running turn", async () => {

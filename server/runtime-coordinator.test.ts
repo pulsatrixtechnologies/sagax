@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, vi } from "vitest";
 
+import { touchPlaceWaits } from "./index-leaves/noteSandboxClusterWait.ts";
 import type { CoordinatorHost, HandoffView } from "./coordinator.ts";
 import type { RoomAddress } from "./coordinator.ts";
 import { briefTitle, handoffQuestion, handoffReply, needsInputQuestion, RuntimeCoordinator, view } from "./runtime-coordinator.ts";
@@ -125,6 +126,32 @@ it("reports available answers and outstanding teammates once when a peer never a
   }
 });
 
+it.each([["in line for a place", true], ["silent at work", false]])("a teammate's turn %s for five hours: the work it belongs to goes on only for the first", async (_what, inLine) => {
+  let now = 1_000;
+  const coordinator = new RuntimeCoordinator({ dataDir: ":memory:", host: fakeHost(hold), now: () => now });
+  const line = { waitingFor: "capacity", since: now } as const;
+  const host = { coordinator, awaitedAsks: new Set(), sandboxWakeNoted: new Map(inLine ? [[builder.threadId, { generation: "g", messageId: "row", line }]] : []) };
+  const look = (hours: number) => { now += hours * 60 * 60_000; touchPlaceWaits(host); coordinator.tick(); };
+  const status = () => coordinator.children("batch")[0]?.status;
+  try {
+    coordinator.enqueue(chief, "batch", undefined, builder, builder.botId, "Build it", false, false, "Ask for it", undefined, userOrigin, "work");
+    coordinator.sourceSettled("batch", true);
+    coordinator.tick();
+    await flush();
+    for (let hour = 0; hour < 5; hour += 1) look(1);
+    expect(status()).toBe(inLine ? "running" : "failed");
+    if (!inLine) return;
+    // Its place given, the same silence counts again, from there.
+    host.sandboxWakeNoted.clear();
+    look(3);
+    expect(status()).toBe("running");
+    look(2);
+    expect(status()).toBe("failed");
+  } finally {
+    coordinator.close();
+  }
+});
+
 const base: Assignment = {
   id: "as_1", rootId: "gen-1", parentId: "gen-1", depth: 1,
   origin: { kind: "person", source: "chat", ref: "chief-chat", quote: "Ship the CSV export" },
@@ -146,6 +173,8 @@ describe("view: an Assignment as the legacy node", () => {
     });
     const plain = view(base);
     expect(view(row({ request: "human-room-message" })).request).toBe("human-room-message");
+    expect(view(row({ askedIn: "line" })).askedIn).toBe("line");
+    expect(view(row({ askedUnder: "handed" })).askedUnder).toBe("handed");
     expect(plain).toMatchObject({ reported: false, approvalGranted: false, restarts: 0, lastProgressAt: 2_000 });
     for (const absent of ["startedAt", "restart", "requestBatchKey", "groupId"]) expect(absent in plain).toBe(false);
   });

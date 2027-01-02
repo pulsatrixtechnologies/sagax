@@ -287,7 +287,7 @@ export function ChartPlot({ spec, colors, title }: { spec: ChartSpec; colors: re
         aria-label={t("rich.chart.aria", { title, count })}
         onKeyDown={(event) => { if (move(event.key)) event.preventDefault(); }}
         onBlur={() => setActive(null)}
-        className="block h-auto w-full rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+        className="block h-auto min-h-[200px] w-full rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
       >
         {pie
           ? <DonutChart spec={spec} size={size} colors={colors} active={active} setActive={setActive} />
@@ -367,7 +367,7 @@ function ChartBlockComponent({ code, pending = false }: { code: string; pending?
   const title = spec?.title ?? t("rich.chart.title");
 
   return (
-    <BlockFrame frameRef={frameRef} label={title}>
+    <BlockFrame frameRef={frameRef} label={title} className="chat-chart">
       <BlockHeader icon={<ChartColumn size={13} aria-hidden="true" className="text-ink-secondary" />} title={title}>
         <ToolButton onClick={() => setView(view === "table" ? "chart" : "table")} pressed={view === "table"} label={t("rich.chart.table")} disabled={!spec}>
           <Table2 size={12} aria-hidden="true" />

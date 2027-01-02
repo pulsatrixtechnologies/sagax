@@ -805,6 +805,15 @@ describe("Antigravity driver over shared ACP", () => {
     await instance?.dispose();
   });
 
+  it("requires the exact native Auto value on the mode selector", () => {
+    const other = { id: "model", options: [{ value: "auto" }] };
+    const old = { id: "mode", options: [{ value: "auto_edit", name: "Auto" }] };
+    const current = { id: "mode", options: [{ group: "permissions", options: [{ value: "auto" }] }] };
+    expect(antigravityPermissionMode(false, "auto", [other, old])).toBe("default");
+    expect(antigravityPermissionMode(false, "auto", [current])).toBe("auto");
+    expect(antigravityPermissionMode(false, "ask", [current])).toBe("default");
+  });
+
   it("uses managed setup and defaults to approval cards", () => {
     expect(AntigravityDriver.defaultConfig()).toEqual({ cli: "agy", fullAuto: false, workspace: undefined });
     expect(AntigravityDriver.install?.docsUrl).toContain("antigravity-acp");
@@ -1055,7 +1064,12 @@ await import(${JSON.stringify(pathToFileURL(FAKE_ACP).href)});
   // the permission mode has to come from each turn: a resumed session must
   // never run under a looser mode an earlier turn left on it. The fake
   // records the mode each prompt actually ran under.
-  it.each([true, false])("preserves turn permissions and replaces the process only on MCP rotation (%s)", async (rotate) => {
+  it.each([
+    { rotate: true, nativeAuto: true },
+    { rotate: false, nativeAuto: true },
+    { rotate: true, nativeAuto: false },
+    { rotate: false, nativeAuto: false },
+  ])("preserves turn permissions across MCP rotation=$rotate with native Auto=$nativeAuto", async ({ rotate, nativeAuto }) => {
     ensureDirs();
     const fake = fakeRuntime();
     const dump = join(fake.directory, "dump.json");
@@ -1071,7 +1085,7 @@ await import(${JSON.stringify(pathToFileURL(FAKE_ACP).href)});
       environment: {
         FAKE_ACP_AUTH_METHOD: "oauth-personal",
         FAKE_ACP_MODELS: "gemini-3.8-flash-high",
-        FAKE_ACP_MODES: "default,yolo,auto_edit",
+        FAKE_ACP_MODES: nativeAuto ? "default,yolo,auto_edit,auto" : "default,yolo,auto_edit",
         FAKE_ACP_DUMP: dump,
         FAKE_ACP_RPC_DUMP: rpcDump,
         FAKE_ACP_LAUNCH_COUNT_FILE: launches,
@@ -1084,13 +1098,14 @@ await import(${JSON.stringify(pathToFileURL(FAKE_ACP).href)});
     const promptModes = () => readFileSync(`${dump}.prompts.jsonl`, "utf8").trim().split("\n")
       .map((line) => JSON.parse(line).mode as string);
     const sequence = [
-      ["full", "yolo"], ["full", "yolo"], ["ask", "default"], ["auto", "default"],
+      ["full", "yolo"], ["full", "yolo"], ["ask", "default"], ["auto", nativeAuto ? "auto" : "default"],
       ["ask", "default"], ["full", "yolo"], ["edits", "auto_edit"], ["ask", "default"],
     ] as const;
     for (const [index, [approvalMode, native]] of sequence.entries()) {
       const { turnId } = await instance.adapter.sendTurn({
         threadId: "thread-mode-per-turn",
         text: `turn ${index}`,
+        antigravityReview: { offer() {}, allowed: () => true, watch: () => () => {} },
         approvalMode,
         model: "gemini-3.8-flash-high",
         cwd: fake.directory,
@@ -1293,6 +1308,48 @@ await import(${JSON.stringify(pathToFileURL(FAKE_ACP).href)});
     });
     expect(await recorder.until((event) => event.type === "turn.completed")).toMatchObject({ ok: true });
   });
+
+  it("preserves the person's home and global Git configuration on a bot turn", async () => {
+    ensureDirs();
+    const fake = fakeRuntime();
+    const person = mkdtempSync(join(tmpdir(), "agy-person-"));
+    scratch.push(person);
+    const config = "[user]\n    name = Ada\n";
+    writeFileSync(join(person, ".gitconfig"), config);
+    const instanceId = "antigravity-agents-home";
+    const tokenDirectory = join(antigravityProfileDirectory(instanceId), "antigravity-acp");
+    mkdirSync(tokenDirectory, { recursive: true });
+    writeFileSync(join(tokenDirectory, "acp_token.json"), "{}", { mode: 0o600 });
+    const dump = join(fake.directory, "dump.json");
+    instance = await AntigravityDriver.create({
+      instanceId,
+      displayName: "Antigravity",
+      enabled: true,
+      config: { cli: fake.executable, fullAuto: false },
+      environment: {
+        HOME: person,
+        USERPROFILE: person,
+        FAKE_ACP_AUTH_METHOD: "oauth-personal",
+        FAKE_ACP_MODELS: "gemini-3.8-flash-high",
+        FAKE_ACP_MODES: "default,yolo",
+        FAKE_ACP_DUMP: dump,
+      },
+    });
+    recorder = recordEvents(instance.adapter);
+    const { turnId } = await instance.adapter.sendTurn({
+      threadId: "thread-anna",
+      text: "hello",
+      botId: "bot-ada",
+      approvalMode: "ask",
+      model: "gemini-3.8-flash-high",
+      cwd: fake.directory,
+    });
+    await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+    const childEnv = JSON.parse(readFileSync(dump, "utf8")).env as { HOME?: string; USERPROFILE?: string };
+    expect(childEnv.HOME).toBe(person);
+    expect(childEnv.USERPROFILE).toBe(person);
+    expect(readFileSync(join(childEnv.HOME!, ".gitconfig"), "utf8")).toBe(config);
+  });
 });
 
 it("skips an oversized skill and keeps staged references readable and protected in a separate project", async () => {
@@ -1344,7 +1401,8 @@ createInterface({ input: process.stdin }).on('line', line => {
   } else if (msg.method === 'initialize') {
     send({ id: msg.id, result: { agentInfo: { version: '1.4.3' }, authMethods: [{ id: 'oauth-personal' }] } });
   } else if (msg.method === 'session/new') {
-    project = realpathSync(msg.params.cwd) + sep;
+    // Match the native realpath used by staging, including Windows short temp names.
+    project = realpathSync.native(msg.params.cwd) + sep;
     send({ id: msg.id, result: { sessionId: 'fixture' } });
   } else if (msg.method === 'session/set_config_option') {
     send({ id: msg.id, result: { configOptions: [{ id: 'mode', currentValue: msg.params.value }] } });
@@ -1355,7 +1413,7 @@ createInterface({ input: process.stdin }).on('line', line => {
     if (!quoted) return send({ id: prompt, error: { code: -32602, message: 'Skill path missing' } });
     const file = JSON.parse(quoted);
     path = join(dirname(file), 'references', 'check.md');
-    if (![file, path].every(entry => realpathSync(entry).startsWith(project))) {
+    if (![file, path].every(entry => realpathSync.native(entry).startsWith(project))) {
       return send({ id: prompt, error: { code: -32602, message: 'Skill outside session project' } });
     }
     if (readFileSync(file, 'utf8') !== 'Read references/check.md' || readFileSync(path, 'utf8') !== 'fixture skill reference') {
@@ -1387,7 +1445,8 @@ createInterface({ input: process.stdin }).on('line', line => {
         ],
       },
     });
-    await expect(events.until((event) => event.type === "turn.completed")).resolves.toMatchObject({ ok: true });
+    const completed = await events.until((event) => event.type === "turn.completed");
+    expect(completed, JSON.stringify(completed)).toMatchObject({ ok: true });
     expect(events.events).toContainEqual(expect.objectContaining({ type: "item.completed", itemType: "assistant_text", text: "fixture skill reference | full report | true" }));
     expect(readFileSync(join(source, "references", "check.md"), "utf8")).toBe("fixture skill reference");
     expect(warn).toHaveBeenCalledWith('[antigravity] Skipped skill "oversized" because its folder exceeds the skill folder limits.');

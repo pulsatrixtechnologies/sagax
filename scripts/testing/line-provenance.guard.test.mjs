@@ -132,7 +132,7 @@ it("a run that an event starts says which of its words are the person's, and whe
  * others go on with the turn before them, with the work of a bot of the person's, or with nobody's words at all. */
 const CONTINUES = {
   outside: ["server/index-leaves/startMeetingSummary.ts", "server/mail/inbound-area.ts"],
-  else: ["server/index-leaves/agentReplyWakes.ts", "server/index-leaves/dispatchComputerResume.ts", "server/index-leaves/dispatchDelegationWake.ts",
+  else: ["server/host/automation-wiring.ts", "server/index-leaves/agentReplyWakes.ts", "server/index-leaves/dispatchComputerResume.ts", "server/index-leaves/dispatchDelegationWake.ts",
     "server/index-leaves/dispatchSecretResume.ts", // a call that ended says it to this one (createWakeFromOutbound)
     "server/index-leaves/deliverMcpResult.ts", "server/index-leaves/dispatchTeamSetupResume.ts", "server/index-leaves/prewarmNamedTeammates.ts", "server/index-leaves/prewarmThread.ts",
     "server/index-leaves/resumeHeldSteersAfterCrash.ts", "server/index-leaves/resumeTurnsCutByRestart.ts", "server/index-leaves/runRootTurn.ts", "server/index-leaves/scheduleFinishUntilRound.ts",

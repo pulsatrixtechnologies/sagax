@@ -49,6 +49,13 @@ export interface MeetingTranscriber {
   transcribe(audio: Uint8Array, mime: string): Promise<string>;
 }
 
+export interface MeetingOccurrence {
+  meeting: string;
+  principalId: string;
+  startedAt: number;
+  endedAt: number;
+}
+
 export interface MeetingServiceDeps {
   store: MeetingStore;
   dataDir: string;
@@ -61,7 +68,7 @@ export interface MeetingServiceDeps {
   transcriber(args: { botId: string; threadId: string; principalId: string; speaker?: unknown }): Promise<MeetingTranscriber | { error: string }>;
   /** Start the bot's summary turn in the conversation. `heard`: the meeting, and what was said there; nothing tells whose
    * voice each line is. */
-  summarize(botId: string, threadId: string, prompt: string, heard: { meeting: string; transcript: string }): void;
+  summarize(botId: string, threadId: string, prompt: string, heard: MeetingOccurrence & { transcript: string }): void;
   /** One audit line per state change that matters (requested, approved, ended). */
   audit?(event: { kind: string; botId: string; threadId: string; requestId: string; principalId?: string; detail?: string }): void;
   /** Settings > Developer > Experimental > Meeting notetaker (off by default). While
@@ -128,7 +135,7 @@ export function createMeetingService(deps: MeetingServiceDeps) {
     return busyBots.has(botId);
   }
 
-  async function finished(data: MeetingRequestCardData, outcome: MeetingOutcome, started: number): Promise<void> {
+  async function finished(data: MeetingRequestCardData, outcome: MeetingOutcome, started: number, principalId: string): Promise<void> {
     const endedAt = now();
     sessions.delete(keyOf(data.threadId, data.requestId));
     busyBots.delete(data.botId);
@@ -161,7 +168,7 @@ export function createMeetingService(deps: MeetingServiceDeps) {
         endedAt,
         lines,
         ended: outcome.detail,
-      }), { meeting: `${data.provider}:${data.code}`, transcript: transcriptText(lines, started) });
+      }), { principalId, startedAt: started, endedAt, meeting: `${data.provider}:${data.code}`, transcript: transcriptText(lines, started) });
     }
   }
 
@@ -312,8 +319,8 @@ export function createMeetingService(deps: MeetingServiceDeps) {
       handedOff = true;
       try { writeLive(); } catch { /* recovery aid only */ }
       void session.run()
-        .then((outcome) => finished(data, outcome, started))
-        .catch((error) => finished(data, { status: "failed", detail: error instanceof Error ? error.message : String(error), lines: [], recorded: false }, started));
+        .then((outcome) => finished(data, outcome, started, args.principalId))
+        .catch((error) => finished(data, { status: "failed", detail: error instanceof Error ? error.message : String(error), lines: [], recorded: false }, started, args.principalId));
       return { claimed: true, outcome: "allowed-once" };
       } finally {
         if (!handedOff) release();

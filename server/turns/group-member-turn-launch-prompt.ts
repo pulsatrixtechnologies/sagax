@@ -1,5 +1,6 @@
 // @ts-nocheck
 // #1383: room-member launch, system prompt. Never imports server/index.ts.
+import { deferredContext } from "./context-command.ts";
 import { followUpPromptPart } from "../messages/follow-up-suggestions.ts";
 import { followUpCarrier } from "../../shared/summary-choice.ts";
 import { picturesNotAttached } from "../media/office-media.ts";
@@ -232,7 +233,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     const drift = checkSoulDrift(bot.id, bot.soul ?? "", bot.soulHash ?? "");
     if (drift.drift !== Boolean(bot.soulDrift)) store.patchBot(bot.id, { soulDrift: drift.drift });
   }
-  const roomMemory = memoryPromptFor(bot, { managedWrites: Boolean(integrations.agents), fileTools: worksInWorkspace, withholdHostTools: withholdHostToolsFor(instance), audience: { kind: "room", id: readyGroup.id } });
+  const roomMemory = memoryPromptFor(bot, { threadId, managedWrites: Boolean(integrations.agents), fileTools: worksInWorkspace, withholdHostTools: withholdHostToolsFor(instance), audience: { kind: "room", id: readyGroup.id } });
   // The same brief a 1:1 turn gets: what this member said lately in its
   // other conversations, so a standup is answered from what happened. A
   // brief can carry a private chat into the room; as with session_search
@@ -294,7 +295,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     ...mcpPromptParts(Object.keys(integrations.custom ?? {}), { off: mcpServersOff(bot), leftOut: roomMcpLeftOut ?? [], starting: roomMcpStarting, notes: githubWithheldPrompt(roomGithubWithheld) + mcpStartingPrompt(roomMcpStarting) }),
     { id: "perspicax", label: "Perspicax", text: roomPerspicaxPrompt },
     // #3351: the one connector list, the same text as the person's direct turn
-    { id: "claude-ai", label: "Connectors", text: engineConnectorsPromptFor(readyBot, instance, roomSpeakerId ? { origin: "person", principalId: roomSpeakerId, groupId } : roomRoutineSpeaker(threadId) ?? { origin: "operator" }, { level: roomPromptLevel, perspicaxConventions: hasPerspicaxConventions(roomPerspicaxPrompt), agents: Boolean(integrations.agents), toolScope: roomToolScope, ...(ctx.roomConnectorPlan ? { plan: ctx.roomConnectorPlan } : {}) }) },
+    { id: "claude-ai", label: "Connectors", text: engineConnectorsPromptFor(readyBot, instance, ctx.roomAccessSpeaker, { level: roomPromptLevel, perspicaxConventions: hasPerspicaxConventions(roomPerspicaxPrompt), agents: Boolean(integrations.agents), toolScope: roomToolScope, ...(ctx.roomConnectorPlan ? { plan: ctx.roomConnectorPlan } : {}) }) },
     { id: "approval-level", label: "Approval level", text: approvalLevelPrompt(roomPromptLevel) },
     // #10416: what the server says of security.triage for the person this room turn acts for
     securityTriagePart(misuseTurnTriage(threadId), IDENTITY.kind === "perspicax"),
@@ -363,7 +364,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
   const { leftOut: roomLeftOut, ...roomCompactForBot } = compactPromptFor(readyBot, roomToolKeepPerson, {
     threadId,
     compaction: roomCompaction,
-    routine: Boolean(roomRoutineSpeaker(threadId)),
+    routine: ctx.roomRoutine || Boolean(roomRoutineSpeaker(threadId)),
     prompt: true,
     context: { named: namedByToolScope(roomToolScope), namedText: toolKeepNamedText(roomSystem, text, ruleTextsFor(readyBot.id, roomToolKeepPerson)) },
   });
@@ -377,6 +378,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
   if (integrations.custom) integrations.connectorsKept = keptConnectors(readyBot.id, roomToolKeepPerson, Object.keys(integrations.custom), roomLeftOut ?? [], roomListingEngine);
   offerAgentsCatalog(readyBot.id, roomToolKeepPerson, threadId, integrations.agents);
   offerConnectorCatalogs(readyBot.id, roomToolKeepPerson, threadId, integrations.connectorsKept);
+    ctx.commandContext = deferredContext(DATA_DIR, bot.id, "");
     ctx.text = text;
     ctx.cwd = cwd;
     ctx.roomCompactPrompt = roomCompactPrompt;

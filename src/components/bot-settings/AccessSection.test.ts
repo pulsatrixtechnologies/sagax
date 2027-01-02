@@ -1,3 +1,10 @@
+import { peerAllowKey } from "../../../server/peers/peer-approval-key";
+import { myChromeAllowKey } from "../../../server/browser/my-chrome/pilot";
+import { providerToolAllowKey } from "../../../server/provider-tool-allow";
+import { mcpAllowKey } from "../../../shared/approval-describe";
+import { ARTIFACT_DATA_TOOL } from "../../../shared/artifact-data-consent";
+import { pluginAgentToolScope } from "../../../shared/plugin-team-tools";
+import { loadLocale, setLocale } from "@/lib/i18n";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +15,7 @@ import type { useBotSettingsDerived } from "./useBotSettingsDerived";
 const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), mcpError: false, servers: null as null | Array<{ name: string; enabled: boolean }>, config: null as unknown, organization: false }));
 vi.mock("@/lib/perspicax-org", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/perspicax-org")>(),
+  useOrgPeople: () => new Map(people.map(person => [person.principalId, person])),
   usePerspicaxOrg: () => (fixture.organization ? { org: { identity: { kind: "perspicax" } } } : null),
 }));
 function FixtureStore({ children }: { children: React.ReactNode }) {
@@ -31,7 +39,7 @@ vi.mock("../DesktopCapabilities", () => ({
   useDesktopCapabilities: () => ({ capabilities: { host: { homeDir: undefined } } }),
 }));
 
-const { AccessSection, WorkingFolder } = await import("./AccessSection");
+const { AccessSection, WorkingFolder, AlwaysAllowedCard } = await import("./AccessSection");
 const { SettingsSurfaceProvider } = await import("../SettingsPrimitives");
 
 // WorkingFolder (moved into this file) reads window.ogb?.pickFolder directly
@@ -236,5 +244,126 @@ describe("AccessSection on the profile page (plain surface)", () => {
     fixture.servers = [{ name: "notes", enabled: true }];
     const markup = renderPlain(makeBot({ mcpServers: ["notes"] }));
     expect(markup.match(/Manage in Connections/g)).toHaveLength(1);
+  });
+});
+
+const people = ["ada", "ada2"].map((login, i) => ({
+  principalId: `pr_12345678-1234-4567-890a-00000000000${i}`, name: "Ada", login,
+}));
+vi.mock("@/lib/desktop-bridge", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/desktop-bridge")>(),
+  useDesktopBridgeStatus: () => ({ devices: [{ kind: "computer", key: "studio pc", name: "Studio PC" }] }),
+}));
+const hostId = "h_" + "a".repeat(32);
+vi.mock("@/lib/host-computers", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/host-computers")>(),
+  useHostComputers: () => ({ hosts: [{ hostId, name: "Lab\u202e" + "x".repeat(100) }] }),
+}));
+
+describe("lasting bot permissions", () => {
+  const id = "12345678-1234-4567-890a-000000000001";
+  const grants = people.map(person => peerAllowKey("message_person", person.principalId));
+  const desktop = peerAllowKey("use_computer", people[0].principalId + "/studio mac");
+  const host = peerAllowKey("use_computer", "host:" + hostId);
+  const missing = peerAllowKey("message_person", "pr_abcdef01-1234-4567-890a-000000000002");
+  const absentHost = peerAllowKey("use_computer", "host:h_" + "b".repeat(32));
+  const keys = [
+    mcpAllowKey("mcp__notes__read_notes")!,
+    providerToolAllowKey("office", "mcp__docs__list_issues", {})!, ARTIFACT_DATA_TOOL,
+    peerAllowKey("ask_bot", id), peerAllowKey("delegate_bot", id), peerAllowKey("post_to_room", id),
+    ...grants, desktop, host, absentHost, missing,
+    ...(["payment", "send", "delete", "step"] as const).map(kind => myChromeAllowKey(kind, "https://example.org:8443/page")!),
+  ];
+  const renderGrants = (alwaysAllow: string[]) => renderToStaticMarkup(createElement(FixtureStore, null,
+    createElement(AlwaysAllowedCard, { bot: makeBot({ alwaysAllow }), patch: vi.fn() })));
+  afterEach(() => { setLocale("en"); });
+
+  const visibleLabel = (key: string) => renderGrants([key]).replace(/<details.*?<\/details>/gs, "").replace(/<[^>]+>/g, "");
+  it("distinguishes namesakes and missing recipients", () => {
+    expect(visibleLabel(grants[0])).toContain("Ada");
+    expect(visibleLabel(grants[1])).toContain("ada2");
+    expect(visibleLabel(grants[0])).not.toEqual(visibleLabel(grants[1]));
+    expect(visibleLabel(missing)).toMatch(/no longer in the directory.*abcdef01/);
+  });
+  it("distinguishes missing people even when their identifiers differ only at the end", () => {
+    const pair = ["1", "2"].map(end => peerAllowKey("message_person", "pr_abcdef01-1234-4567-890a-00000000000" + end));
+    const labels = Array.from(renderGrants(pair).matchAll(/<bdi>(.*?)<\/bdi>/g), match => match[1]);
+    expect(new Set(labels).size).toBe(2);
+  });
+
+  it("keeps the same desktop label when a similar grant is removed", () => {
+    const keys = ["alpha", "beta", "gamma"].map(end => peerAllowKey("use_computer", "local-owner/" + "x".repeat(48) + end));
+    const labels = (entries: string[]) => Array.from(renderGrants(entries).matchAll(/<bdi>(.*?)<\/bdi>/g), match => match[1]);
+    expect(labels(keys.slice(1))).toEqual(labels(keys).slice(1));
+    expect(labels(keys.slice(2))).toEqual(labels(keys).slice(2));
+  });
+
+  it("distinguishes the same computer key under different owners", () => {
+    const keys = ["pr_abcdef01-a", "pr_abcdef01-b", "pr_abcdef01-cc", "pr_abcdef01-ddd"].map(owner => `use_computer:${owner}/studio`);
+    const labels = Array.from(renderGrants(keys).matchAll(/<bdi>(.*?)<\/bdi>/g), match => match[1]);
+    expect(new Set(labels).size).toBe(keys.length);
+  });
+
+  it("keeps a computer's label when the rule of its twin is removed", () => {
+    const labels = (keys: string[]) => Array.from(renderGrants(keys).matchAll(/<bdi>(.*?)<\/bdi>/g), match => match[1]);
+    const keys = ["pr_abcdef01-a", "pr_12345678-b"].map(owner => `use_computer:${owner}/studio`);
+    expect(labels(keys.slice(0, 1))[0]).toBe(labels(keys)[0]);
+  });
+
+  it("uses the registered spelling for the viewer's computer only", () => {
+    expect(visibleLabel("use_computer:local-owner/studio pc")).toContain("Studio PC");
+    expect(visibleLabel("use_computer:other/studio pc")).not.toContain("Studio PC");
+  });
+
+  it("pairs inner quotation marks without changing apostrophes", () => {
+    expect(visibleLabel('use_computer:local-owner/Ada’s "Lab"')).toContain("Ada’s ‘Lab’");
+  });
+
+  it("distinguishes desktops even with identical truncated names and different lengths", () => {
+    const keys = ["a", "bb"].map(end => peerAllowKey("use_computer", people[0].principalId + "/" + "x".repeat(47) + end + "z"));
+    const labels = Array.from(renderGrants(keys).matchAll(/<bdi>(.*?)<\/bdi>/g), match => match[1]);
+    expect(new Set(labels).size).toBe(2);
+  });
+
+  it("names the desktop and isolates a bounded host name", () => {
+    expect(visibleLabel(desktop)).toContain("studio mac");
+    expect(visibleLabel(host)).toContain("Lab");
+    expect(visibleLabel(host)).not.toMatch(/\u202e|x{50}/);
+    expect(visibleLabel(absentHost)).toContain("bbbbbbbb");
+  });
+  it("does not infer deletion from invisible bots or rooms", () => {
+    expect(visibleLabel(peerAllowKey("ask_bot", id))).toMatch(/Name unavailable .*12345678/);
+    expect(visibleLabel(peerAllowKey("post_to_room", id))).toMatch(/Name unavailable .*12345678/);
+  });
+
+  it("keeps ambiguous MCP names whole and supports older tool selectors", () => {
+    const ambiguous = mcpAllowKey("mcp__my__notes__read_notes")!;
+    expect(visibleLabel(ambiguous)).toContain(ambiguous);
+    const selectors = pluginAgentToolScope(["Read", "mcp__mail__send_message"], "grok").scope!.allow!;
+    const legacy = selectors.filter(k => k.startsWith("native:") || k.startsWith("mcp:mail:"));
+    expect(legacy).toHaveLength(2);
+    for (const key of legacy) {
+      expect(visibleLabel(key)).toContain("any inputs");
+    }
+  });
+
+  it.each(["en", "fr"])("describes every writer and keeps the exact key on demand in %s", async lang => {
+    await loadLocale(lang);
+    expect(visibleLabel(desktop)).toContain(lang === "fr" ? "« \u2068studio mac\u2069 »" : "“\u2068studio mac\u2069”");
+    if (lang === "fr") expect(visibleLabel(missing)).toContain("une personne qui ne figure plus dans le répertoire");
+    for (const key of keys) {
+      const html = renderGrants([key]);
+      expect(html, key).toContain(`>${key}</code>`);
+      const visible = html.replace(/<details.*?<\/details>/gs, "").replace(/<[^>]+>/g, "");
+      if (key === "ArtifactData") expect(visible).toMatch(/(Write to|Écrire dans).*ArtifactData.*routines/i);
+      else expect(visible, key).not.toContain(key);
+      expect(visible, key).not.toMatch(/unknown|inconnue/i);
+      if (key.startsWith("my_chrome:")) expect(visible).toContain("https://example.org:8443");
+      if (key.startsWith("provider-tool:")) expect(visible).toMatch(/Office.*config|config.*Office/i);
+      if (key.startsWith("mcp:")) expect(visible).toMatch(lang === "fr" ? /tous les paramètres/i : /any inputs/i);
+    }
+    const future = renderGrants(["future:example"]).replace(/<details.*?<\/details>/gs, "");
+    expect(future).toContain("future:example");
+    expect(future).toMatch(lang === "fr" ? /inconnue/i : /unknown/i);
   });
 });

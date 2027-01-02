@@ -34,7 +34,13 @@ Open **Settings → Backups → Export full backup**. Choose a password of at le
 12 characters and save the encrypted `.sagaxbackup` file. An older `.ombbackup` file still imports. Keep the password
 separately: there is no password recovery.
 
-The backup contains this server workspace's bots, threads and complete message
+Full is the default. For a smaller archive, send `"scope": "essentials"` to
+`/api/workspace-backup/export` or its export job. Essentials omits conversation
+work folders and virtual desktop files. Restore leaves those on the destination
+untouched. On an empty destination they stay absent. Update Sagax before
+importing if the server does not recognize this scope.
+
+The full backup contains this server workspace's bots, threads and complete message
 records, attachments, custom avatars, instructions, memory, skills and supporting
 files, routines and run logs, and non-secret settings. Drafts and preferences
 from the browser performing the export are included too. It does not collect
@@ -68,7 +74,7 @@ Validation shows its date, version, contents and exclusions before anything is
 replaced. Type **REPLACE** to confirm, then fully quit and reopen the desktop app,
 or restart the hosted server process. Closing a desktop window is not enough.
 
-Restore **replaces**, rather than combines, workspace data. The previous data is
+Restore **replaces** the included workspace data. The replaced data is
 kept under `.openmausbot/.backups/safety-<restore-id>/`. A failed or interrupted
 replacement recovers the previous files before the server loads them. Keep that
 safety directory until you have checked the restored workspace. It contains

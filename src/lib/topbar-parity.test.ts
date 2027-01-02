@@ -4,7 +4,7 @@
 // values, in the owner's configuration (its own typeface, 15px chat prose):
 //
 // - round control: 36px, the reference's elevated fill (#1f1f1f dark,
-//   #ffffff light), a 1px ring of the ink at 6% (dark) or 8% (light), a 6%
+//   #ffffff light), a half pixel ring of the ink at 6% (dark) or 8% (light), a 6%
 //   ink wash on hover, the glyph in the ink at 90% (dark) or 92% (light);
 //   one style for the frame and the rail, no dimmer glyph on the rail;
 // - pill: 40px (a 24px mascot, 7.5px around it, a 0.5px ring), 7.5px
@@ -35,13 +35,13 @@ const block = (selector: string) => {
 describe("round controls, as the reference measures them (#4163)", () => {
   it("one style: the reference's fill, ring, glyph and hover wash, 36px", () => {
     const list = classes(CIRCLE_BUTTON);
-    expect(list).toEqual(expect.arrayContaining(["size-9", "rounded-full", "border", "border-circle-ring", "bg-circle", "text-circle-glyph", "hover:bg-circle-hover"]));
+    expect(list).toEqual(expect.arrayContaining(["size-9", "rounded-full", "border-[0.5px]", "border-circle-ring", "bg-circle", "text-circle-glyph", "hover:bg-circle-hover"]));
     for (const old of ["bg-elevated", "border-hairline-weak", "text-ink", "hover:bg-elevated-hover"]) expect(list).not.toContain(old);
   });
 
   it("the sidebar's head draws the same control from the rail's ink, its glyph as bright as the frame's", () => {
     const list = classes(SIDEBAR_CIRCLE_BUTTON);
-    expect(list).toEqual(expect.arrayContaining(["size-9", "rounded-full", "border", "border-sidebar-circle-ring", "bg-sidebar-circle", "text-sidebar-circle-glyph", "hover:bg-sidebar-circle-hover"]));
+    expect(list).toEqual(expect.arrayContaining(["size-9", "rounded-full", "border-[0.5px]", "border-sidebar-circle-ring", "bg-sidebar-circle", "text-sidebar-circle-glyph", "hover:bg-sidebar-circle-hover"]));
     for (const old of ["bg-sidebar-elevated", "border-sidebar-hairline-weak", "text-sidebar-ink-secondary", "hover:text-sidebar-ink"]) expect(list).not.toContain(old);
     const sidebar = read("../components/Sidebar.tsx");
     // the wide head draws Collapse sidebar, then search, then New (#5017). The panel toggle is at the chat header's right end.

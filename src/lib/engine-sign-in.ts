@@ -17,6 +17,7 @@ export function needsSignIn(instance: InstanceInfo | undefined): boolean {
 export function deviceSignInProvider(driverKind: string): DeviceSignInProvider {
   if (driverKind === "grokAgent") return "grok";
   if (driverKind === "kimiAgent") return "kimi";
+  if (driverKind === "minimaxCodeAgent") return "minimax";
   return "codex";
 }
 

@@ -33,6 +33,12 @@ function dispatchComputerResume(entry: ComputerResumeEntry): void {
         () => operation.cancelled,
         () => host.groupProviderHandshakeStarted(operation),
         () => host.groupProviderHandshakeSettled(operation),
+        undefined,
+        undefined,
+        undefined,
+        0,
+        undefined,
+        entry.work,
       );
     });
     const tracked = next.finally(() => host.finishGroupTurnOperation(groupId, operation));

@@ -89,6 +89,8 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     expect(INTERFACE_LAYOUTS.claude).toEqual({
       ...SAGAX,
       id: "claude",
+      chords: "claude",
+      jumpToLatest: "round",
       runEnd: "hover",
       quickEntry: true,
       left: "places",
@@ -117,9 +119,11 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     expect(INTERFACE_LAYOUTS.grok).toEqual({
       ...SAGAX,
       id: "grok",
+      projectPages: "conversation",
+      questionBubble: true,
       runEnd: "hover",
       pinnedAs: "rows",
-      settingsChoices: "tiles",
+      settingsChoices: "rows",
       confirmActions: "equal",
       // #9889: the floating approval is one compact line
       floatingApproval: "line",
@@ -149,8 +153,8 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
   });
 
   // #8717: dots joined grok, each with the list its own reference app publishes (was: grok alone)
-  it("only grok and dots wear another list of chords, each its own (#8697, #8717)", () => {
-    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].chords, id).toBe(id === "grok" || id === "dots" ? id : "sagax");
+  it("each layout wears its own chords", () => {
+    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].chords, id).toBe(id);
   });
 
   it("dots: the rail, the bot at the head of its thread, the profile card, a new bot's first screen", () => {

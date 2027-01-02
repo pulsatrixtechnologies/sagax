@@ -22,6 +22,7 @@
 // those bots; they then follow the team again (teamInherit).
 import { t } from "@/lib/i18n";
 import { threadApprovalModes, type Bot, type InstanceInfo } from "@/state/store";
+import { viewerOwnsBot } from "@/lib/primary-bot";
 import type { BotUpdatePatch } from "@/state/bot-patch-queue";
 import { approvalModeFor, supportsApprovalMode, type ApprovalMode } from "../../shared/approval-mode";
 import { modelEffortLevels } from "../../shared/model-capabilities";
@@ -52,6 +53,8 @@ export type TeamSetting = "model" | "computer";
 export interface TeamPlanOptions {
   /** Also move the bots that set this themselves; they follow the team again. */
   includeOwn?: boolean;
+  /** Who applies it: only a bot's owner may pick Antigravity's native Auto. */
+  viewerId?: string;
 }
 
 /** The team flag each bot's PATCH carries: a bot that follows the team keeps
@@ -80,9 +83,9 @@ const engineOf = (bot: Bot, instances: readonly InstanceInfo[]) =>
   instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId);
 
 /** Whether this engine's own picker offers the level (approvalModeOptionsFor):
- * Antigravity's explicit grant replaces Auto there, so Auto is not offered. */
-export function teamModeOffered(driverKind: string | undefined, mode: TeamApprovalMode): boolean {
-  return supportsApprovalMode(driverKind, mode) && !(driverKind === "antigravityAgent" && mode === "auto");
+ * Antigravity's has Auto only for the bot's owner, on a session that offers it. */
+export function teamModeOffered(driverKind: string | undefined, mode: TeamApprovalMode, nativeAuto = false): boolean {
+  return supportsApprovalMode(driverKind, mode) && (driverKind !== "antigravityAgent" || mode !== "auto" || nativeAuto);
 }
 
 /** Every model any of these bots' engines offers, each once, with the
@@ -137,12 +140,14 @@ export function planTeamChange(bots: readonly Bot[], instances: readonly Instanc
     }
     if (change.kind === "approval") {
       // Already set only when the bot and every one of its threads are.
-      if ([approvalModeFor(bot), ...threadApprovalModes(bot)].every((mode) => mode === change.mode)) return { bot, status: "unchanged" };
+      const native = change.mode === "auto" && engine?.driverKind === "antigravityAgent" && Boolean(bot.antigravityAuto)
+        && options.viewerId !== undefined && viewerOwnsBot(bot, options.viewerId);
+      if (!(native && bot.antigravityAuto === "offered") && [approvalModeFor(bot), ...threadApprovalModes(bot)].every((mode) => mode === change.mode)) return { bot, status: "unchanged" };
       if (bot.busy || bot.tasks?.some((task) => task.busy)) return { bot, status: "skip", reason: t("teamSettings.skip.busy") };
-      if (!teamModeOffered(engine?.driverKind, change.mode)) {
+      if (!teamModeOffered(engine?.driverKind, change.mode, native)) {
         return { bot, status: "skip", reason: t("teamSettings.skip.modeUnsupported", { engine: engineName }) };
       }
-      return { bot, status: "apply", patch: { approvalMode: change.mode, applyToAllThreads: true } };
+      return { bot, status: "apply", patch: { approvalMode: change.mode, applyToAllThreads: true, ...(native ? { chooseAntigravityAuto: true } : {}) } };
     }
     const current = bot.modelSelection;
     if (!engine) return { bot, status: "skip", reason: t("teamSettings.skip.engineMissing") };

@@ -49,6 +49,8 @@ export interface MascotLife {
   hitTest: MutableRefObject<((x: number, y: number) => boolean) | null>;
   stageRef: MutableRefObject<HTMLDivElement | null>;
   owlHoverRef: MutableRefObject<boolean>;
+  /** The pointer is over the character (it grows, hover-controls.ts). */
+  owlHover: boolean;
   setOwlHover: (on: boolean) => void;
   pet: MutableRefObject<StrokeState>;
   lastClick: MutableRefObject<number | null>;
@@ -76,7 +78,7 @@ export function useMascotLife({
   const [activity, setActivity] = useState<MascotActivity>("idle");
   const [prowling, setProwling] = useState(false);
   const [away, setAway] = useState(false);
-  const [, setOwlHover] = useState(false);
+  const [owlHover, setOwlHover] = useState(false);
   const owlHoverRef = useRef(false);
   const [burst, setBurst] = useState<{ kind: "hearts" | "sparkles"; key: number } | null>(null);
   const hitTest = useRef<((x: number, y: number) => boolean) | null>(null);
@@ -285,6 +287,7 @@ export function useMascotLife({
     hitTest,
     stageRef,
     owlHoverRef,
+    owlHover,
     setOwlHover,
     pet,
     lastClick,

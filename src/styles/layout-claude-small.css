@@ -157,8 +157,11 @@
       border: 0;
       border-radius: 8px;
       background: var(--color-app);
-      box-shadow: none;
       color: var(--color-ink);
+    }
+    /* flat at rest only: the keyboard's focus ring is a shadow too */
+    & [data-drawer-button]:not(:focus-visible) {
+      box-shadow: none;
     }
     & [data-drawer-button]::after {
       content: "";
@@ -176,7 +179,7 @@
   :root[data-interface-layout="claude"] {
     /* the column */
     & nav[data-places-list="places"] :is([data-sidebar-place], [data-places-more]),
-    & [data-sidebar] :is([data-sidebar-thread-row], [data-show-library]),
+    & [data-sidebar] :is([data-sidebar-thread-row], [data-show-library], [data-show-more]),
     & [data-library-conversations] [data-sidebar-thread-row] {
       height: 44px;
     }
@@ -289,7 +292,7 @@
     & [data-dialog-frame] [data-dialog-body] :is(input:not([type="radio"], [type="checkbox"]), select),
     & [data-projects-new],
     & [data-project-page] button,
-    & [data-plugins-as-page] :is(button, [data-plugins-search-box]),
+    & [data-plugins-as-page] :is(button:not(.ui-switch), [data-plugins-search-box]),
     & [data-profile-view="routines"] :is([data-page-segment], [data-page-segment] > button, .ui-button, [data-page-menu] button) {
       min-height: 44px;
     }

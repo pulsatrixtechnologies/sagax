@@ -10,7 +10,7 @@
 //
 // POSIX-gated like the other CLI e2es (the fakes are shebang scripts).
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -72,7 +72,7 @@ posixOnly("messages read mid-turn e2e", () => {
       instances: {
         claude: {
           driver: "claudeAgent",
-          environment: { FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_GATE_DIR: join(home, "gates"), FAKE_CLAUDE_STEER_RECEIVED: join(home, "steer-received") },
+          environment: { FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_PROMPTS: join(home, "prompts"), FAKE_CLAUDE_GATE_DIR: join(home, "gates"), FAKE_CLAUDE_STEER_RECEIVED: join(home, "steer-received") },
           config: { cli: FAKE_CLAUDE, permissionMode: "bypassPermissions" },
         },
         gemini: {
@@ -126,6 +126,27 @@ posixOnly("messages read mid-turn e2e", () => {
     await waitFor(async () => (await getBot(bot.id)).busy === false, "the turn to end");
   }, 60_000);
 
+  it("queues /setup even on a live engine and expands it in its own turn", async () => {
+    const { id, threadId } = await busyBot("claude", "[gate:setup] first job");
+    const path = `/api/bots/${id}/messages`;
+    const first = (await messages(threadId)).find((row) => row.role === "user");
+    try {
+      const sent = await api("POST", path, { text: "/setup x", threadId, replyToId: first.id });
+      expect(sent.body.queued).toBe(true);
+      const joined = await api("POST", `/api/bots/${id}/queue/${sent.body.queueId}/steer`, { threadId });
+      expect(joined.body.queued).toBe(true);
+      await api("POST", path, { text: "next job", threadId, busyMode: "after" });
+    } finally {
+      writeFileSync(join(home, "gates", "setup"), "go");
+    }
+    const prompts = () => readFileSync(join(home, "prompts"), "utf8").split("\n");
+    await waitFor(async () => prompts().some((line) => line.includes("next job")), "the following turn");
+    const setup = prompts().filter((line) => line.includes("Set yourself up for this job: x"));
+    expect(setup).toHaveLength(1);
+    expect(setup[0]).toContain("first job");
+    expect(setup[0]).not.toContain("next job");
+  }, 60_000);
+
   it.each([
     ["a send that names no mode", false],
     ["an app send (auto)", true],
@@ -150,5 +171,23 @@ posixOnly("messages read mid-turn e2e", () => {
     const rows = await messages(bot.threadId);
     expect(rows.filter((m) => m.role === "user" && m.text === text)).toHaveLength(1);
     await waitFor(async () => (await getBot(bot.id)).busy === false, "the turn to end");
+  }, 60_000);
+
+  it("two messages in a row to an engine that cannot steer: the turn the second one cut leaves no words unread (#11607)", async () => {
+    writeFileSync(join(home, "acp-gate"), "go");
+    const bot = await busyBot("gemini", "hello");
+    const idle = (what: string) => waitFor(async () => (await getBot(bot.id)).busy === false, what);
+    await idle("the first turn to end");
+    rmSync(join(home, "acp-gate"), { force: true });
+    const path = `/api/bots/${bot.id}/messages`;
+    expect((await api("POST", path, { text: "make the export UTF-8", threadId: bot.threadId })).status).toBe(202);
+    const second = await api("POST", path, { text: "and add a header row", threadId: bot.threadId });
+    expect(second.body.preempting, JSON.stringify(second.body)).toBe(true);
+    writeFileSync(join(home, "acp-gate"), "go");
+    // the fake answers with the prompt it was given
+    const answer = async () => (await messages(bot.threadId)).findLast((m) => m.role === "bot" && m.kind === "text" && m.text?.includes("and add a header row"))?.text;
+    await waitFor(async () => Boolean(await answer()), "the answer to the second message");
+    expect(await answer()).toContain("make the export UTF-8");
+    await idle("the second turn to end");
   }, 60_000);
 });

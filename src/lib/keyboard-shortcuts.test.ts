@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  ariaKeyShortcuts,
   SHORTCUT_GROUPS,
+  shortcutForAriaKeys,
   shortcutGroupsFor,
   shouldOpenKeyboardShortcuts,
   shortcutKeysForPlatform,
@@ -37,6 +39,13 @@ describe("keyboard-shortcuts", () => {
 
     expect(shortcutKeysForPlatform(sampleItem, true)).toEqual(["⌘", "K"]);
     expect(shortcutKeysForPlatform(sampleItem, false)).toEqual(["Ctrl", "K"]);
+  });
+
+  it("writes a row's keys for aria-keyshortcuts and reads them back (#11696)", () => {
+    expect([ariaKeyShortcuts("toggle-sidebar", true), ariaKeyShortcuts("toggle-sidebar", false)]).toEqual(["Meta+B", "Control+B"]);
+    expect([shortcutForAriaKeys("Meta+Shift+M", true), shortcutForAriaKeys("Control+Shift+M", false)]).toEqual(["⌘ ⇧ M", "Ctrl Shift M"]);
+    // no chord on this platform, a chord the catalog does not hold, none at all
+    expect([ariaKeyShortcuts("settings", false), shortcutForAriaKeys("S", true), shortcutForAriaKeys("", true), shortcutForAriaKeys(null, true)]).toEqual([undefined, null, null, null]);
   });
 
   it("orders the groups the reference's way, Essentials first (#4097)", () => {
@@ -217,7 +226,7 @@ describe("the reference design's app-wide chords", () => {
       read("../App.tsx-parts/ShellLayout.tsx"),
       read("../App.tsx-parts/useShellEffects.ts"),
     ].join("\n");
-    expect(shell).toMatch(/chord === "toggle-sidebar"\) \{\s*e\.preventDefault\(\);\s*toggleSidebarCollapsed\(\);/);
+    expect(shell).toMatch(/chord === "toggle-sidebar"\) \{\s*e\.preventDefault\(\);\s*const dialog = document\.activeElement\?\.closest\('\[role="dialog"\], \[role="alertdialog"\]'\);\s*const covered = document\.querySelector\("dialog\[open\], \[aria-modal=true\]"\) !== null\s*\|\| \(dialog != null && !dialog\.matches\("\.app-docked-panel, \[data-panel-page\], \[data-dots-profile-card\], \[data-dots-work-card\]"\)\);\s*if \(!covered\) toggleSidebarCollapsed\(\);/);
     expect(shell).toMatch(/chord === "focus-composer"\) \{\s*if \(focusComposer\(\)\) e\.preventDefault\(\);/);
     // #8696: the chord calls openSearchChord, which opens the palette as
     // openCommandPalette did, or the bots search where the layout splits the

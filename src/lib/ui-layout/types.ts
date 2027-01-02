@@ -8,7 +8,7 @@ export { UI_LAYOUT_KEY } from "../../../shared/ui-layout";
 export const ZONE_IDS = [
   "tableTools", "codeTools", "widgetTools",
   // the tools of a message and of what it holds (#10177)
-  "messageActions", "messageExtras", "videoTools", "diagramTools",
+  "messageActions", "messageExtras", "videoTools", "diagramTools", "pdfTools",
   "keptParts",
   "keptTools",
   "keptBulk",
@@ -21,16 +21,26 @@ export const ZONE_IDS = [
   "botPage",
   "botPanelSections",
   "botPanelButtons",
+  "teamMenu",
   "routineNotice",
   // the direct action on a conversation's only open request (#9817)
   "waitingActions", "appForm", "inbox",
+  // the desktop mascot's point and chat (#11705), shown and hidden from its settings
+  "mascotPoint",
+  // the floating mascot's field and count (#11704), shown and hidden from its settings
+  "mascotHover",
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
-  "appearanceChoices",
+  "desktopFolderControls", "appearanceChoices",
+  "backupOptions",
   "reviewChoices",
   "drawing",
   "projectTabs", "creationTools", "creationFilters", "creationRow",
-  "accountEmail", "usageBreakdown", "appAccess", "applicationGrant",
+  // the project pages of the Grok Bot layout (#11368)
+  "projectHead", "projectPage", "projectFacts", "projectDetails", "projectList",
+  "achievementJournal", "achievementFilters", "achievementCategories",
+  "emailApproval", "planFigures", "botLimits", "accountEmail", "usageBreakdown", "appAccess", "applicationGrant",
+  "permissionRow",
   "appConnections",
 ] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
@@ -64,12 +74,18 @@ export const SIDEBAR_KNOWN_COMPONENT_IDS = [
   "search",
   "new",
   "pinnedTiles",
+  "unreadFilter",
   "projects",
   "dots-work",
+  "dots-work-date",
   "dots-roster",
   "library",
   "accountUsage",
   "placesInbox",
+  "placesPinned",
+  "placesRecents",
+  "placesMore",
+  "placesAll",
   "create-project",
   "create-markdown",
   "create-presentation",
@@ -137,6 +153,7 @@ export const BOT_PANEL_SECTION_IDS = [
   "routines",
   "suggestions",
   "computer",
+  "desktopFolders",
   "voiceChat",
   "taskList",
   "unfinishedWork",
@@ -155,9 +172,15 @@ export type BotPanelSectionId = (typeof PANEL_SECTIONS)[number];
  * hidden flag. */
 export const BOT_PANEL_OWN_SWITCH_SECTIONS = ["suggestions", "permissions"] as const;
 
+/** Point and chat's own pieces: its row in the mascot's menu, the mascot beside the pointer, the app and window label. */
+export const MASCOT_POINT_IDS = ["menu", "mascot", "label"] as const;
+export type MascotPointId = (typeof MASCOT_POINT_IDS)[number];
+/** What the floating mascot brings out: the prompt field under the pointer, the count of what waits. */
+export const MASCOT_HOVER_IDS = ["field", "badge"] as const;
+
 /** The round buttons at the top right of the bot panel, left to right. */
 export const BOT_PANEL_BUTTON_IDS = ["gear", "share", "close"] as const;
-export const PANEL_BUTTONS = [...BOT_PANEL_BUTTON_IDS, "dotsCall", "dotsAvatar", "dotsMenu", "dotsChannels", "dotsWork", "dotsName", "dotsWrite", "dotsRead", "dotsDictate", "dotsRetry", "dotsPause", "dotsResume", "dotsPlan", "dotsVisit"] as const;
+export const PANEL_BUTTONS = [...BOT_PANEL_BUTTON_IDS, "dotsCall", "dotsAvatar", "dotsMenu", "dotsChannels", "dotsWork", "dotsName", "dotsWrite", "dotsRead", "dotsDictate", "dotsRetry", "dotsPause", "dotsResume", "dotsDeleteTask", "dotsPlan", "dotsVisit"] as const;
 export type BotPanelButtonId = (typeof PANEL_BUTTONS)[number];
 
 /** composerBar: what the person saw of the context's ring and the plan's that

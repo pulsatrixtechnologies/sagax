@@ -7,6 +7,7 @@ import type { ConfinedBy } from "../../shared/confined-by.ts";
 export type StartTurnHost = {
   AUTO_COMPUTER_RULES: any,
   proactiveAskForTurn: any,
+  getLeafHost?: () => Record<string, any>,
   BOTMAIL_ENGINE_REFUSAL: any,
   BUILT_IN_BROWSER_SYSTEM_PROMPT: any,
   BUILT_IN_DATA_SYSTEM_PROMPT: any,
@@ -19,6 +20,7 @@ export type StartTurnHost = {
   DESKTOP_BRIDGE_MCP_NAME: any,
   DirectTurnSetupCancelled: any,
   forgetThreadEngineSessions: any,
+  turnAudience?: any,
   EngineAccessLost: any,
   HOSTED_WORKSPACE: any,
   HOST_COMPUTER_RESOURCE: any,
@@ -115,6 +117,7 @@ export type StartTurnHost = {
   clearDirectTurnDispatch: any,
   clearFailedAutoPin: any,
   clearInternalTurn: any,
+  clearThreadStopping: any,
   clearTurnDigestState: any,
   clearUnattended: any,
   cloudEngine: any,

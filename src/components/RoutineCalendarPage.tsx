@@ -235,14 +235,23 @@ export function QuickComposer({
       // A day column anchors by both edges: the other side when this one has no room.
       if (left + rect.width > window.innerWidth - gap) left = (seed.anchor!.left ?? seed.anchor!.x) - rect.width - gap;
       if (top + rect.height > window.innerHeight - gap) top = seed.anchor!.y - rect.height - gap;
+      const zoom = dialog.currentCSSZoom ?? 1;
       setDialogPosition({
-        left: Math.max(gap, Math.min(left, window.innerWidth - rect.width - gap)),
-        top: Math.max(gap, Math.min(top, window.innerHeight - rect.height - gap)),
+        left: Math.max(gap, Math.min(left, window.innerWidth - rect.width - gap)) / zoom,
+        top: Math.max(gap, Math.min(top, window.innerHeight - rect.height - gap)) / zoom,
       });
     };
     place();
     window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
+    // A text size change can resize the dialog without resizing the window.
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
+      if ((dialog.currentCSSZoom ?? 1) !== 1) place();
+    }) : null;
+    observer?.observe(dialog);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", place);
+    };
   }, [kind, seed.anchor]);
 
   const save = async () => {
@@ -309,7 +318,7 @@ export function QuickComposer({
 
   const valid = Boolean(name.trim() && botIds.length && (kind === "call" || description.trim()));
   return (
-    <div ref={dialogRef} role="dialog" aria-modal="false" aria-label={t("routineCalendar.quickCreate")} data-quick-create="" data-quick-create-anchored={seed.anchor ? "" : undefined} style={dialogPosition ?? undefined} className={cn("animate-pop-in fixed z-50 max-h-[calc(100vh-24px)] w-[min(400px,calc(100vw-24px))] overflow-y-auto rounded-[14px] border border-popover-hairline popover-surface bg-popover shadow-xl", !dialogPosition && "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2")}>
+    <div ref={dialogRef} role="dialog" aria-modal="false" aria-label={t("routineCalendar.quickCreate")} data-quick-create="" data-quick-create-anchored={seed.anchor ? "" : undefined} style={dialogPosition ?? undefined} className={cn("animate-pop-in fixed z-50 max-h-[calc(100vh/var(--page-zoom,1)-24px)] w-[min(400px,calc(var(--dialog-width)-24px))] overflow-y-auto rounded-[14px] border border-popover-hairline popover-surface bg-popover shadow-xl", !dialogPosition && "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2")}>
       <div className="flex items-center justify-between px-4 pb-1 pt-3">
         <div className="text-[12px] font-medium text-popover-ink-secondary">{t("routineCalendar.newCalendarEvent")}</div>
         <button type="button" onClick={requestClose} className="rounded-full p-1.5 text-popover-ink-secondary hover:bg-popover-hover hover:text-popover-ink" aria-label={t("common.close")}><X size={16} /></button>

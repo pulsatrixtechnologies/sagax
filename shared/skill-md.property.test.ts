@@ -1,10 +1,7 @@
 // #6173, family "parsing what a person stated": a SKILL.md is text a person
 // pastes or imports, so the rules in shared/skill-md.ts are checked on
-// generated text, not only on the one input that broke before. Every
-// property below passes on main as written; the three shapes main gets wrong
-// (a description with a quote at either end, and the two quoted or
-// backslash-escaped values below) are kept as it.fails with their shrunk
-// counterexamples, named in the test.
+// generated text, not only on the one input that broke before.
+// The composeSkillMd boundary-quote counterexample remains an it.fails.
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
@@ -265,10 +262,22 @@ describe("yamlFrontmatterValue round-trips through readSkillFrontmatter (#6173)"
     .filter((value) => !/^[\s]|[\s]$/.test(value));
 
   const quotedValue = fc
-    .constantFrom('say "hi"', 'a"b"c', 'mixed\\"quote', 'x"')
+    .constantFrom('say "hi"', 'a"b"c', 'mixed\\"quote', 'a\\nb"c', 'a\r\nb', 'x"')
     .filter((value) => yamlFrontmatterValue(value).startsWith('"'));
 
   const backslashValue = fc.constantFrom('say "hi"', "a\\b", 'trail\\');
+
+  it("round-trips a description containing a carriage return", () => {
+    const description = "a\r\nb";
+    const written = yamlFrontmatterValue(description);
+    expect(written).toBe('"a\\r\\nb"');
+    expect(written).not.toContain("\r");
+    const raw = `---\nname: round-trip\ndescription: ${written}\n---\n`;
+    expect(readSkillFrontmatter(raw)?.fields.description).toBe(description);
+    // A description is one line wherever it is shown: the carriage return
+    // survives the file, and the reader folds it to a space.
+    expect(parseSkillMd(raw)).toMatchObject({ name: "round-trip", description: "a b" });
+  });
 
   it("reads a plain-written value back unchanged", () => {
     fc.assert(
@@ -286,7 +295,7 @@ describe("yamlFrontmatterValue round-trips through readSkillFrontmatter (#6173)"
     );
   });
 
-  it.fails('reads a double-quoted value back unchanged: "say \\"hi\\""', () => {
+  it('reads a double-quoted value back unchanged: "say \\"hi\\""', () => {
     fc.assert(
       fc.property(quotedValue, (value) => {
         const written = yamlFrontmatterValue(value);
@@ -300,7 +309,7 @@ describe("yamlFrontmatterValue round-trips through readSkillFrontmatter (#6173)"
     );
   });
 
-  it.fails('reads a backslash-escaped quote back unchanged: "say \\"hi\\"" through a \\ quote', () => {
+  it('reads a backslash-escaped quote back unchanged: "say \\"hi\\"" through a \\ quote', () => {
     fc.assert(
       fc.property(backslashValue, (value) => {
         const written = yamlFrontmatterValue(value);

@@ -4,6 +4,8 @@
 // ProviderSessionDirectory, recipe step 6, persisted from day one). Once
 // those rows hold the roster, bots.json is only a marker that no release
 // reads as bots (#8007). messages.db holds the transcripts.
+import { revokeStaleAuto } from "./approvals/antigravity-auto.ts";
+import { watchBotWork } from "./bot-wake.ts";
 import { advanceActivity, firstTaskIn, forgetOwners, ownerOf, taskIn } from "./thread-lookup.ts";
 import { createHash } from "node:crypto";
 import { redactSkillBatch } from "./skills/skill-batch.ts";
@@ -11,17 +13,20 @@ import { existsSync, readFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { tightenOwnerOnlyFile } from "./owner-only-acl.ts";
-import { lastAutoCompactMark, type BotRecord, type TaskRecord, type TaskWireDerivedKeys } from "./store-records.ts";
+import type { BotRecord, TaskRecord, TaskWireDerivedKeys } from "./store-records.ts";
 export type { BotRecord, TaskRecord, TaskWireDerivedKeys } from "./store-records.ts";
 import { ConversationSaveNames, persistedBotTask, persistedPin } from "./conversation-save-names.ts";
 import { botRegistry } from "./bots/bot-registry.ts";
 import { OwnedFile, writeFileAtomic } from "./atomic.ts";
 import { PROACTIVE_MODE_DEFAULT, normalizeProactiveMode } from "../shared/proactive-mode.ts";
+import { earlierLeftOut, forgetDeletedCarried, setCarriedAside, withCarried } from "./threads/carried-threads.ts";
 import { commitBotChange, keptRevocation, saveBotsFor, touchesPermissions } from "./bots/bots-save.ts";
 import { discardNativeLog } from "./drivers/native.ts";
 import { applyHumanIds } from "./rooms/channel-membership.ts";
 import { narrowToolScope, parseToolScope, toolScopeWidens, type ToolScope } from "../shared/tool-scope.ts";
 import { isForcedModelMode } from "../shared/model-mode.ts";
+import { isProposingRoom } from "./team/department-plan.ts";
+import { SoloDepartments } from "./team/solo-departments.ts";
 import { ensureSections, readSections, changeEmptySection } from "./rooms/section-context.ts";
 import { isSectionId, migrateSectionLinks, sameTeamLink } from "./rooms/section-link.ts";
 import type { TeamComputers } from "./computer/team-computers.ts";
@@ -39,6 +44,7 @@ import { peerAllowKey, type PeerAction } from "./peers/peer-approval-key.ts";
 import { DATA_DIR, loadBrowserProfileIdAliases } from "./config.ts";
 import { forgetConversationSendReceipts, runCommand, type Command } from "./commands.ts";
 import { settleCopiedRunRequest } from "./routines/routine-notices.ts";
+import { branchPath, newestBranchLeaf } from "./messages/branch-path.ts";
 import * as mdb from "./messages/message-db.ts";
 import { applyProjectPatch, type FolderProjectPatch } from "./threads/folder-project.ts";
 import { ThreadCache, type ThreadState } from "./threads/thread-cache.ts";
@@ -79,9 +85,9 @@ import type { WireBotGrant, WireTurnTiming } from "../shared/wire.ts";
 import { sameModelSelection } from "../shared/thread-model.ts";
 import { nextOpenThread } from "../shared/wire.ts";
 import { namesEngine } from "./bots/bot-engine.ts";
-import { introTaskCard } from "./intro-tour.ts";
+import type { Welcome } from "./bots/welcome.ts";
 import { isFirstRunQuizCard } from "../shared/options-card.ts";
-import { newBotGreeting } from "./bots/new-bot-greeting.ts";
+import { welcomeMessages } from "./bots/new-bot-greeting.ts";
 // Re-exported under their historical names so server-side importers keep working.
 export type {
   BotActivity, GroupDefaultResponder, OptionCardData,
@@ -139,7 +145,7 @@ export const ENGINE_SESSIONS_KEPT = 64;
 /** TaskRecord fields no client may see. Everything else must be on WireTask:
  * the exactness assertion below fails to compile when either side drifts,
  * so a new server field forces a decision — wire-visible or private here. */
-export type TaskWirePrivateKeys = "resumeCursors" | "lastInstanceId" | "handedMessages" | "appliedCompactionId" | "contextSummaries" | "contextFloor" | "engineCompactAt" | "lastContextModel" | "surfaceSource" | "askedAt" | "autoWorkspace" | "streamSegment" | "segmentDigest" | "engineSessions" | "carriedThreads" | "forgetSessionsAtNextTurn" | "speaker" | "stagedFiles" | "toolScope" | "heavyExpert" | "progress" | "remoteCwd";
+export type TaskWirePrivateKeys = "resumeCursors" | "lastInstanceId" | "handedMessages" | "withdrawnIds" | "appliedCompactionId" | "contextSummaries" | "contextFloor" | "engineCompactAt" | "lastContextModel" | "surfaceSource" | "askedAt" | "autoWorkspace" | "streamSegment" | "segmentDigest" | "engineSessions" | "carriedThreads" | "carriedEarlier" | "forgetSessionsAtNextTurn" | "speaker" | "stagedFiles" | "toolScope" | "heavyExpert" | "progress" | "remoteCwd";
 export type TaskWireProjection = Pick<TaskRecord, Exclude<keyof TaskRecord, TaskWirePrivateKeys>> & Pick<WireTask, TaskWireDerivedKeys>;
 type AssertExact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 type AssertSameKeys<A, B> = [keyof A] extends [keyof B] ? ([keyof B] extends [keyof A] ? true : never) : never;
@@ -148,23 +154,7 @@ type AssertSameKeys<A, B> = [keyof A] extends [keyof B] ? ([keyof B] extends [ke
 export type TaskWireProjectionIsExact = AssertExact<WireTask, TaskWireProjection> & AssertSameKeys<WireTask, TaskWireProjection>;
 export const taskWireProjectionIsExact: TaskWireProjectionIsExact = true;
 
-/** The typed wire projection for one task. Pairs with the assertion above:
- * returning WireTask means an undeclared server field cannot ride silently.
- * A thread with no model of its own follows its bot: the wire carries the
- * model it runs on either way, so every client reads one effective model. */
-export function toWireTask(task: TaskRecord, botModel: ModelSelection): WireTask {
-  const { resumeCursors: _resumeCursors, lastInstanceId: _lastInstanceId, handedMessages: _handedMessages,
-    appliedCompactionId: _appliedCompactionId, contextSummaries: _contextSummaries, contextFloor: _contextFloor, lastContextModel: _lastContextModel,
-    surfaceSource, askedAt: _askedAt, autoWorkspace: _autoWorkspace, streamSegment: _streamSegment, segmentDigest: _segmentDigest,
-    engineSessions: _engineSessions, carriedThreads: _carriedThreads, forgetSessionsAtNextTurn: _forgetSessionsAtNextTurn, speaker: _speaker,
-    stagedFiles: _stagedFiles, toolScope: _toolScope, heavyExpert: _heavyExpert, progress: _progress, engineCompactAt: _engineCompactAt, remoteCwd, ...stored } = task;
-  const wire: WireTask = { ...stored, ...lastAutoCompactMark(task), ...(remoteCwd ? { cwd: remoteCwd } : {}), modelSelection: structuredClone(task.modelSelection ?? botModel), followsBotModel: task.modelSelection === undefined,
-    // only the fact, never when (shared/background-threads.ts)
-    ...(task.askedAt !== undefined ? { personWrote: true as const } : {}) };
-  // Who pinned stays private. A client learns only whether the pin is the
-  // machine's own record, so it never presents one as the person's choice.
-  return surfaceSource === "auto" && wire.surface !== undefined ? { ...wire, surfaceAuto: true } : wire;
-}
+export { toWireTask } from "./store-records.ts";
 
 const TASK_PATCH_FIELDS = [
   "title", "projectId", "modelSelection", "approvalMode", "autoApprove", "alwaysAllow", "approvalOwn",
@@ -404,7 +394,7 @@ export { UNTITLED_TASK, UNTITLED_THREAD, threadTitleFrom, titleFromMessage, titl
  * WireTask[], avatarUrl is coerced to always-present). The exactness
  * assertion fails to compile when either side drifts, so a new server
  * field forces a decision — wire-visible or private here. */
-export type BotWirePrivateKeys = "resumeCursors" | "tasks" | "avatarUrl" | "approvalGrant" | "approvalModeFallback" | "lastProfileRequestId" | "lastTeamSetupReceipt" | "packageBase" | "perspicax" | "perspicaxActAs" | "assignedSkills" | "temporary" | "createdByBot" | "remoteCwd";
+export type BotWirePrivateKeys = "resumeCursors" | "tasks" | "avatarUrl" | "approvalGrant" | "antigravityAutoGrant" | "approvalModeFallback" | "lastProfileRequestId" | "lastTeamSetupReceipt" | "packageBase" | "perspicax" | "perspicaxActAs" | "assignedSkills" | "temporary" | "createdByBot" | "remoteCwd";
 export type BotWireProjection = Pick<BotRecord, Exclude<keyof BotRecord, BotWirePrivateKeys>>;
 export type BotWireProjectionIsExact = AssertExact<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection> & AssertSameKeys<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection>;
 export const botWireProjectionIsExact: BotWireProjectionIsExact = true;
@@ -622,6 +612,7 @@ export class Store {
   /** The approval level every new bot and its first thread start on. */
   private newBotApprovalMode: () => "ask" | "auto" | "full";
   private readonly inheritNewBotApproval: boolean;
+  private readonly welcome: Welcome;
   private greetingLanguage: (ownerUserId: string | undefined) => "fr" | "en";
   private listeners = new Set<(change: StoreChange) => void>();
   /** #5019: every soul write, so what it added is filed out of the soul
@@ -657,10 +648,12 @@ export class Store {
      * it (#1075, server/bots/new-bot-greeting.ts). English when not given. */
     greetingLanguage: (ownerUserId: string | undefined) => "fr" | "en" = () => "en",
     inheritNewBotApproval = false,
+    welcome: Welcome = {},
   ) {
     this.defaultSelection = defaultSelection;
     this.completeNewBotSelection = completeNewBotSelection;
     this.newBotApprovalMode = newBotApprovalMode;
+    this.welcome = welcome;
     this.greetingLanguage = greetingLanguage;
     this.inheritNewBotApproval = inheritNewBotApproval;
     const boot: StoreBootState = {
@@ -682,11 +675,7 @@ export class Store {
     // as "every member was deleted".
     boot.botsLoaded = false;
     try {
-      const text = this.botsFile.read();
-      const raw: unknown = JSON.parse(text);
-      if (!Array.isArray(raw)) throw new Error("bots.json must be an array");
-      this.bots = raw;
-      this.botsFile.loaded(text);
+      this.bots = this.botsFile.loadBots();
       boot.botsLoaded = true;
     } catch (error) {
       this.bots = [];
@@ -1477,6 +1466,26 @@ export class Store {
     })));
   }
 
+  private departmentStore() {
+    return new SoloDepartments({
+      bots: this.bots, groups: this.groups, sectionKey,
+      saveBots: bots => this.saveBots(bots, false),
+      saveGroups: groups => this.saveGroups(groups, false),
+      changeEmptySection: (name, next) => this.changeEmptySection(name, next),
+      emit: event => this.emit(event),
+    });
+  }
+
+  soloDepartments(computers: TeamComputers) {
+    return this.departmentStore().read(computers);
+  }
+
+  saveSoloDepartments(next: import("./team/department-plan.ts").DepartmentState,
+    renames: import("../shared/team-setup.ts").DepartmentPlan["renameTeams"], computers: TeamComputers,
+    proposing?: import("./team/department-plan.ts").ProposingTurn) {
+    this.departmentStore().write(next, renames, computers, proposing);
+  }
+
   get sections(): string[] { return readSections(); }
 
   private rememberSections(names: (string | undefined)[]) {
@@ -1488,48 +1497,8 @@ export class Store {
     }
   }
 
-  /** Rename the same team, preserving its members and existing access grants. */
   renameSection(name: string, nextName: string, computers?: TeamComputers): string | undefined {
-    if (!name || !this.sections.includes(name)) return "No such team";
-    nextName = nextName.trim();
-    if (!nextName || nextName.length > 60 || [...nextName].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) return "Team name must be 1 to 60 characters without control characters";
-    if (name === nextName) return undefined;
-    if (this.sections.includes(nextName) || computers?.forSection(nextName)) return "A team with that name already exists";
-    const members = this.bots.filter(bot => sectionKey(bot.section) === name);
-    const rooms = this.groups.filter(group => sectionKey(group.section) === name);
-    const affected = this.bots.filter(bot => members.includes(bot) || bot.managedSections?.some(section => sectionKey(section) === name));
-    if (affected.some(bot => bot.busy || bot.tasks?.some(task => task.busy)) || rooms.some(group => group.busyBotId)) {
-      return "Stop this team's active work before renaming the team";
-    }
-    // Keep the established empty-team lifecycle: old grants are revoked when
-    // an empty identity is removed, so recreating it cannot restore access.
-    if (!members.length && !rooms.length && !computers?.forSection(name)) return this.changeEmptySection(name, nextName);
-    const nextBots = this.bots.map(bot => ({ ...bot,
-      ...(members.includes(bot) ? { section: nextName } : {}),
-      ...(bot.managedSections ? { managedSections: [...new Set(bot.managedSections.map(section => sectionKey(section) === name ? nextName : section))] } : {}),
-    }));
-    const nextGroups = this.groups.map(group => rooms.includes(group) ? { ...group, section: nextName } : group);
-    let computerChanged = false;
-    try {
-      // Register the new name only after saving the records; otherwise the
-      // registry's duplicate-name check would reject this same rename.
-      this.saveBots(nextBots, false);
-      this.saveGroups(nextGroups, false);
-      computerChanged = computers?.renameSection(name, nextName) ?? false;
-      changeEmptySection(name, nextName);
-    } catch (error) {
-      this.saveBots(this.bots, false);
-      this.saveGroups(this.groups, false);
-      if (computerChanged) computers!.renameSection(nextName, name);
-      throw error;
-    }
-    // Preserve identities held by the schedulers and other store consumers.
-    for (let i = 0; i < nextBots.length; i++) Object.assign(this.bots[i], nextBots[i]);
-    for (let i = 0; i < nextGroups.length; i++) Object.assign(this.groups[i], nextGroups[i]);
-    for (const bot of affected) this.emit({ type: "bot", botId: bot.id });
-    for (const room of rooms) this.emit({ type: "group", groupId: room.id });
-    this.emit({ type: "sections" });
-    return undefined;
+    return this.departmentStore().renameSection(name, nextName, computers);
   }
 
   /** Empty-only changes cannot merge teams or silently change anybody's access. */
@@ -1587,6 +1556,8 @@ export class Store {
     return undefined;
   }
 
+  private readonly notifySections = () => this.emit({ type: "sections" });
+
   /** #2045: rename one person's team without touching another person's bots
    * that share the same display name. When `sectionId` is set, membership
    * follows that id so a rename only rewrites the displayed name. */
@@ -1596,6 +1567,8 @@ export class Store {
     ownerKey: string,
     computers?: TeamComputers,
     sectionId?: string,
+    proposing?: import("./team/department-plan.ts").ProposingTurn,
+    defer: (notify: () => void) => void = notify => notify(),
   ): string | undefined {
     if (!name) return "No such team";
     const wanted = nextName.trim();
@@ -1603,16 +1576,10 @@ export class Store {
       return "Team name must be 1 to 60 characters without control characters";
     }
     if (name === wanted) return undefined;
-    // #2045: another person's same display name (or their computer) is fine.
-    // Only refuse when this team's own rename would collide with a different
-    // computer already labeled `wanted` without a distinct section id.
-    const computerConflict = computers?.list().some((entry) => {
-      if (entry.section === null || entry.section !== wanted) return false;
-      if (sectionId && entry.sectionId === sectionId) return false;
-      if (sectionId && entry.sectionId) return false;
-      return true;
-    });
-    if (computerConflict) return "A team with that name already exists";
+    // A name collision is ambiguous only when one of the placements lacks a stable id.
+    if (computers?.list().some(entry => entry.section === wanted && !(sectionId && entry.sectionId))) {
+      return "A team with that name already exists";
+    }
     const owner = ownerKey.trim().toLowerCase();
     const link = { name, id: sectionId };
     const members = this.bots.filter((bot) => sameTeamLink(bot, link) && this.botOwnerKey(bot) === owner);
@@ -1629,7 +1596,8 @@ export class Store {
     const affected = this.bots.filter((bot) => this.botOwnerKey(bot) === owner && (
       members.includes(bot) || managedHit(bot)
     ));
-    if (affected.some((bot) => bot.busy || bot.tasks?.some((task) => task.busy)) || rooms.some((group) => group.busyBotId)) {
+    if (affected.some((bot) => bot.id !== proposing?.botId && (bot.busy || bot.tasks?.some((task) => task.busy)))
+      || rooms.some(group => group.busyBotId && !isProposingRoom(group, proposing))) {
       return "Stop this team's active work before renaming the team";
     }
     const nextBots = this.bots.map((bot) => ({
@@ -1654,12 +1622,12 @@ export class Store {
       this.saveBots(nextBots, false);
       this.saveGroups(nextGroups, false);
       computers?.renameSection(name, wanted, sectionId);
-      this.rememberSections([wanted]);
+      ensureSections([wanted]);
       // Name-only leftovers (another person's same display name) keep the registry entry.
       const nameStillHeld = nextBots.some((bot) => sectionKey(bot.section) === name)
         || nextGroups.some((group) => sectionKey(group.section) === name)
         || Boolean(computers?.forSection(name, sectionId));
-      if (!nameStillHeld && this.sections.includes(name)) changeEmptySection(name, null);
+      if (!nameStillHeld && this.sections.includes(name)) changeEmptySection(name, null, { keepPublished: Boolean(sectionId) });
     } catch (error) {
       this.saveBots(this.bots, false);
       this.saveGroups(this.groups, false);
@@ -1667,9 +1635,11 @@ export class Store {
     }
     for (let i = 0; i < nextBots.length; i++) Object.assign(this.bots[i], nextBots[i]);
     for (let i = 0; i < nextGroups.length; i++) Object.assign(this.groups[i], nextGroups[i]);
-    for (const bot of affected) this.emit({ type: "bot", botId: bot.id });
-    for (const room of rooms) this.emit({ type: "group", groupId: room.id });
-    this.emit({ type: "sections" });
+    defer(() => {
+      for (const bot of affected) this.emit({ type: "bot", botId: bot.id });
+      for (const room of rooms) this.emit({ type: "group", groupId: room.id });
+    });
+    defer(this.notifySections);
     return undefined;
   }
 
@@ -1930,6 +1900,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       }
       this.emit({ type: "thread.deleted", threadId });
     }
+    forgetDeletedCarried(this.bots, gone, (task, change) => this.changeCarried(task, change));
     this.emit({ type: "threads.deleted", threadIds: [...gone.keys()] });
   }
 
@@ -2284,14 +2255,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** The visible conversation: root → activeLeafId. */
   activePath(threadId: string): Message[] {
     const t = this.thread(threadId);
-    const byId = new Map(t.messages.map((m) => [m.id, m]));
-    const path: Message[] = [];
-    let cur = t.activeLeafId ? byId.get(t.activeLeafId) : undefined;
-    while (cur) {
-      path.push(cur);
-      cur = cur.parentId ? byId.get(cur.parentId) : undefined;
-    }
-    return path.reverse();
+    return branchPath(t.messages, t.activeLeafId);
   }
 
   /** Mark the last assistant text on the active branch as this turn's final
@@ -2382,6 +2346,8 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       mdb.setActiveLeaf(threadId, t.activeLeafId);
       if (t.activeLeafId) this.emit({ type: "thread", threadId, activeLeafId: t.activeLeafId });
     }
+    const stopped = this.botByThread(threadId)?.tasks?.find((task) => task.threadId === threadId)?.withdrawnIds;
+    if (stopped?.includes(messageId)) this.setWithdrawnIds(threadId, stopped.filter(id => id !== messageId));
     this.emit({ type: "message.removed", threadId, messageId });
     return true;
   }
@@ -2459,14 +2425,14 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   setActiveLeaf(threadId: string, messageId: string): string | null {
     const t = this.thread(threadId);
     if (!t.messages.some((m) => m.id === messageId)) return null;
-    let cur = messageId;
-    for (;;) {
-      const children = t.messages.filter((m) => m.parentId === cur);
-      if (!children.length) break;
-      cur = children.reduce((a, b) => (b.at >= a.at ? b : a)).id;
-    }
+    const cur = newestBranchLeaf(t.messages, messageId);
+    const stopped = this.botByThread(threadId)?.tasks?.find((task) => task.threadId === threadId)?.withdrawnIds;
+    const was = new Set(stopped && this.activePath(threadId).map((m) => m.id));
     mdb.setActiveLeaf(threadId, cur); // #10558: durable before shown, like appendMessage.
     t.activeLeafId = cur;
+    // Going back to a version that was stopped brings its words back.
+    const shown = new Set(stopped && this.activePath(threadId).map((m) => m.id));
+    if (stopped?.some((id) => shown.has(id) && !was.has(id))) this.setWithdrawnIds(threadId, stopped.filter((id) => was.has(id) || !shown.has(id)));
     this.emit({ type: "thread", threadId, activeLeafId: cur });
     return cur;
   }
@@ -2532,22 +2498,26 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   }
 
   /** Add the other threads whose words this thread's prompt, its recalled
-   * passages or a tool result carried (TaskRecord.carriedThreads). Written
-   * only when the set grows, and once empty so a thread with a session is
-   * known to carry nothing. A thread already holding a session with no
-   * record stays unknown: what that session took in before is not known. */
+   * passages or a tool result carried (threads/carried-threads.ts withCarried). */
   noteCarriedThreads(botId: string, threadId: string, carried: Iterable<string>): void {
     const task = this.taskByThread(botId, threadId);
-    if (!task) return;
-    if (task.carriedThreads === undefined && (Object.keys(task.resumeCursors ?? {}).length > 0 || (task.engineSessions?.length ?? 0) > 0)) return;
-    const known = new Set(task.carriedThreads ?? []);
-    const before = task.carriedThreads === undefined ? -1 : known.size;
-    for (const id of carried) if (id && id !== threadId) known.add(id);
-    if (known.size === before) return;
+    const known = task && withCarried(task, carried);
+    if (known) this.changeCarried(task, () => { task.carriedThreads = known; });
+  }
+
+  /** One change to what a conversation's record says it was told of. */
+  private changeCarried(task: TaskRecord, change: () => void): void {
     const tasksBefore = this.saveNames.botTaskDigest([task]);
-    task.carriedThreads = [...known];
+    change();
     this.saveNames.noteBotTasks(tasksBefore, [task]);
     saveBotsFor("the threads a conversation's prompt carried", () => this.saveBotsSoon());
+  }
+
+  /** Whether the next session is given the bot's words of the earlier ones (TaskRecord.carriedEarlier). */
+  setEarlierLeftOut(botId: string, threadId: string, leftOut: boolean): void {
+    const task = this.taskByThread(botId, threadId);
+    if (!task?.carriedEarlier || Boolean(task.carriedEarlier.leftOut) === leftOut) return;
+    this.changeCarried(task, () => { task.carriedEarlier = earlierLeftOut(task.carriedEarlier!, leftOut); });
   }
 
   /** #4407: forget this thread's engine sessions again before its next turn
@@ -2576,11 +2546,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     task.resumeCursors = {};
     delete task.handedMessages;
     delete task.engineSessions;
-    delete task.carriedThreads;
-    // a session that took in a confidential thread while its turn ran is
-    // rebuilt even when no cursor of it was kept
-    if (hadAny || task.forgetSessionsAtNextTurn) task.rewound = true;
-    delete task.forgetSessionsAtNextTurn;
+    setCarriedAside(task, hadAny);
     for (const [instanceId, cursor] of Object.entries(bot.resumeCursors ?? {})) {
       if (bot.threadId === threadId || (typeof cursor === "string" && held.includes(cursor))) delete bot.resumeCursors[instanceId];
     }
@@ -2697,13 +2663,9 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     // Keep the greeting valid for configured bots and every engine.
     if (opts.seedMessages !== false) {
       const language = opts.language ?? this.greetingLanguage(bot.ownerUserId);
-      this.appendMessage(bot.threadId, {
-        role: "bot",
-        kind: "text",
-        text: newBotGreeting(name, language),
-      });
-      // The first real question, not only the greeting line.
-      this.appendMessage(bot.threadId, introTaskCard(language));
+      for (const message of welcomeMessages(name, language, this.welcome)) {
+        this.appendMessage(bot.threadId, message);
+      }
     }
     return bot;
   }
@@ -2711,7 +2673,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** All setup fields and the Primary Bot's receipt commit before publishing any
    * mutation. A new model moves the threads that follow the bot, never a
    * thread's own model. */
-  applyTeamSetup(request: TeamSetupRequest): TeamSetupResult {
+  applyTeamSetup(request: TeamSetupRequest, undo?: import("./team/department-plan.ts").DepartmentUndo): TeamSetupResult {
     const chief = this.bot(request.botId);
     if (!chief) throw new Error("The requesting Primary Bot no longer exists");
     if (chief.lastTeamSetupReceipt?.requestId === request.requestId) return chief.lastTeamSetupReceipt.result;
@@ -2770,7 +2732,9 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       action: request.operations[index].action === "create" ? "created" : "updated",
     })) };
     const chiefAt = nextBots.findIndex((bot) => bot.id === chief.id);
-    const nextChief = { ...nextBots[chiefAt], lastTeamSetupReceipt: { requestId: request.requestId, result } };
+    const nextChief = { ...nextBots[chiefAt], lastTeamSetupReceipt: { requestId: request.requestId, result,
+      // Another team plan leaves the last department plan undoable (its revision still guards it).
+      undo: undo ?? (request.departments ? undefined : chief.lastTeamSetupReceipt?.undo) } };
     // Only the newly-created teams explicitly named in the human review may
     // extend this Primary Bot's reach. Existing teams require owner settings.
     if (request.newTeams.length && nextChief.chiefOfStaff) {
@@ -2869,7 +2833,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       if (!chief || chief.id === id || setupRequest.deletion?.botId !== id) throw new Error("The reviewed deletion no longer has a valid owner");
       const lastTeamSetupReceipt: NonNullable<BotRecord["lastTeamSetupReceipt"]> = { requestId: setupRequest.requestId, result: { state: "applied", newTeams: [], bots: [
         { id: bot.id, name: bot.name, action: "deleted" },
-      ] } };
+      ] }, undo: chief.lastTeamSetupReceipt?.undo };
       nextBots = nextBots.map((candidate) => candidate.id === chief.id ? { ...candidate, lastTeamSetupReceipt } : candidate);
     }
     const threadIds = [...new Set([bot.threadId, ...(bot.tasks ?? []).map((t) => t.threadId)])]; // every task's, not just the open one
@@ -2945,6 +2909,9 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     // Runtime revocations must become effective in memory even when disk is
     // unavailable. Profile edits use the separate atomic path below.
     if ("tasks" in patch) forgetOwners(this);
+    revokeStaleAuto(bot, patch);
+    const grant = patch.antigravityAutoGrant;
+    if (grant) patch = { ...patch, antigravityAutoGrant: undefined };
     Object.assign(bot, oneFolder(patch));
     if (levelChanged) {
       // #4200: one level per bot. It reaches every conversation of the bot,
@@ -2967,11 +2934,14 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       bot.unread = botHasPersonUnread(bot);
     }
     this.saveNames.noteBotTasks(tasksBefore, bot.tasks);
-    if (wideningToolScope) {
-      // New authority becomes live only after its durable save succeeds.
-      // Other runtime revocations above still take effect on a failed write.
-      this.saveBots(this.bots.map((candidate) => candidate === bot ? { ...bot, toolScope: nextToolScope } : candidate));
-      bot.toolScope = nextToolScope;
+    if (wideningToolScope || grant) {
+      // Publish grants after saving. Revocations above stay live even on failure.
+      const grants = {
+        ...(wideningToolScope ? { toolScope: nextToolScope } : {}),
+        ...(grant ? { antigravityAutoGrant: grant } : {}),
+      };
+      this.saveBots(this.bots.map((candidate) => candidate === bot ? { ...bot, ...grants } : candidate));
+      Object.assign(bot, grants);
     } else this.saveBots();
     this.emit({ type: "bot", botId: id });
     if (typeof patch.soul === "string") {
@@ -3010,6 +2980,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const bot = this.bot(id);
     if (!bot) return null;
     const soulBefore = bot.soul ?? "";
+    revokeStaleAuto(bot, patch as Partial<BotRecord>);
     const next = { ...bot, ...oneFolder(patch) };
     if (patch.soul !== undefined) {
       // soul write: noted after the save below
@@ -3152,20 +3123,19 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     return bot;
   }
 
+  watchBotWork(report: (active: boolean) => void): () => void {
+    return watchBotWork(this, this.legacyActivities, ACTIVITY_BUSY, report);
+  }
+
   private refreshBotActivity(bot: BotRecord) {
     const { activity, busy } = this.activityOf(bot.id, () => true);
     bot.activity = activity;
     bot.busy = busy;
   }
 
-  /** #2382: whether a room must wait for this bot before its turn. A room
-   * turn already holding it (the room slot) does, and so does a
-   * conversation of its own where a turn is at work. A conversation that
-   * only waits on a person's answer does not: nothing runs there, and that
-   * answer can take hours (or never come), so the whole-bot `bot.busy` fold
-   * left every room the bot was in saying it was finishing another
-   * conversation until the wait cap skipped it. Routine runs stay out, as in
-   * the fold. */
+  /** #2382: A room waits for the room slot or a working conversation.
+   * The whole-bot badge also counts conversations waiting for an answer,
+   * which could block every room indefinitely. Routine turns stay out. */
   busyForRoom(botId: string): boolean {
     const bot = this.bot(botId);
     if (!bot) return false;
@@ -3350,7 +3320,12 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     for (const bot of this.bots) {
       let dirty = false;
       const selected = movedSelection(bot.modelSelection);
-      if (selected) { bot.modelSelection = selected; dirty = true; }
+      if (selected) {
+        const patch = { modelSelection: selected };
+        revokeStaleAuto(bot, patch);
+        Object.assign(bot, patch);
+        dirty = true;
+      }
       if (touches(bot.resumeCursors)) { bot.resumeCursors = rename(bot.resumeCursors); dirty = true; }
       for (const task of bot.tasks ?? []) {
         const taskSelected = task.modelSelection && movedSelection(task.modelSelection);
@@ -3474,6 +3449,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       if (Object.keys(patch).length || tasks.some(taskPatch => Object.keys(taskPatch).length)) changes.push({ bot, patch, tasks });
     }
     if (!changes.length) return moves;
+    for (const { bot, patch } of changes) revokeStaleAuto(bot, patch);
     const next = new Map(changes.map(({ bot, patch, tasks }) => [bot, {
       ...bot, ...patch, tasks: bot.tasks?.map((task, index) => ({ ...task, ...tasks[index] })),
     }]));
@@ -3530,6 +3506,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       if (Object.keys(patch).length || tasks.some((taskPatch) => Object.keys(taskPatch).length)) changes.push({ bot, patch, tasks });
     }
     if (!changes.length) return 0;
+    for (const { bot, patch } of changes) revokeStaleAuto(bot, patch);
     const next = new Map(changes.map(({ bot, patch, tasks }) => [bot, {
       ...bot, ...patch, tasks: bot.tasks?.map((task, index) => ({ ...task, ...tasks[index] })),
     }]));
@@ -3612,6 +3589,17 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** #5089: whether this conversation is a Heavy expert's (read-only). */
   isHeavyExpert(botId: string, threadId: string): boolean {
     return this.taskByThread(botId, threadId)?.heavyExpert === true;
+  }
+
+  /** A Stop or explicit retry must survive a restart before the next turn. */
+  setWithdrawnIds(threadId: string, ids: string[]) {
+    const bot = this.botByThread(threadId);
+    const task = bot && this.taskByThread(bot.id, threadId);
+    if (!bot || !task) return;
+    this.commitBotChange(bot, "stopped input", () => {
+      if (ids.length) task.withdrawnIds = ids;
+      else delete task.withdrawnIds;
+    });
   }
 
   /** Narrow one conversation's tools (the member API's `toolScope`): what it
@@ -3925,12 +3913,13 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** The thread `fromBotId` opened on this bot from its conversation
    * `fromThreadId` with coordinate_bots: one per conversation and teammate,
    * so whatever that conversation sends later continues it. A thread the
-   * person archived is left alone. `confined`: a text's turn has its own, not to confine the ordinary work after it. */
-  workThread(botId: string, fromBotId: string, fromThreadId: string, confined?: TaskOpenedBy["confined"]): TaskRecord | undefined {
+   * person archived is left alone. `confined`: a text's turn has its own, not to confine the ordinary work after it.
+   * `mine`: a room has one per person it works for (turns/room-work-asker.ts). */
+  workThread(botId: string, fromBotId: string, fromThreadId: string, confined?: TaskOpenedBy["confined"], mine?: (threadId: string) => boolean): TaskRecord | undefined {
     // A work thread its person made confidential takes no more work: the
     // next request opens a new one (docs/confidential-threads.md).
     return this.tasks(botId).find((t) => t.openedBy?.kind === "work" && t.openedBy.botId === fromBotId &&
-      t.openedBy.threadId === fromThreadId && t.openedBy.confined === confined && t.archivedAt === undefined && t.confidential !== true);
+      t.openedBy.threadId === fromThreadId && t.openedBy.confined === confined && t.archivedAt === undefined && t.confidential !== true && (!mine || mine(t.threadId)));
   }
 
   /** A turn gets an independent snapshot without changing the selected task
@@ -4124,6 +4113,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const others = updateBotDefault ? bot.tasks!.map(withoutModel) : bot.tasks!;
     const nextTasks = bot.tasks!.map((candidate, index) => candidate === task ? nextTask : others[index]!);
     const botPatch = updateBotDefault ? { modelSelection: structuredClone(selection) } : {};
+    revokeStaleAuto(bot, botPatch);
     this.saveNames.noteBotTasks(this.saveNames.botTaskDigest(bot.tasks), nextTasks);
     this.saveBots(this.bots.map((candidate) => candidate === bot ? { ...bot, ...botPatch, tasks: nextTasks } : candidate));
     bot.tasks!.forEach((candidate, index) => {
@@ -4175,6 +4165,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const patch = { approvalMode: mode, autoApprove: mode === "auto", ...(mode === undefined ? {} : { alwaysAllow: [] }) };
     // Every thread follows the bot again: no copy, no exception left.
     const tasks = (bot.tasks ?? []).map(task => followingBot(mode === undefined ? task : { ...task, alwaysAllow: [] }));
+    revokeStaleAuto(bot, patch);
     const next = { ...bot, ...patch, approvalGrant: undefined, tasks };
     this.saveNames.noteBotTasks(this.saveNames.botTaskDigest(bot.tasks), tasks);
     this.saveBots(this.bots.map(candidate => candidate === bot ? next : candidate));

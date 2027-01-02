@@ -1,3 +1,4 @@
+import { hostSource, serverSource } from "../testing/host-source.ts";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -381,8 +382,8 @@ describe("one person's connected Grok account, for the voice and the image alike
   it("the server wires the voice and the image on this one function", () => {
     const index = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
     const images = readFileSync(new URL("../index-leaves/imageProviders.ts", import.meta.url), "utf8");
-    const sources = [index, images].join("\n");
-    expect(index).toMatch(/grokAccount: grokAccountTokenOf,/);
+    const sources = [serverSource(), images].join("\n");
+    expect(hostSource("voice-wiring.ts")).toMatch(/grokAccount: grokAccountTokenOf,/);
     expect(index).toMatch(/get grokAccountTokenOf\(\) \{ return grokAccountTokenOf; \}/);
     expect(index).toContain("createImageProviders(getLeafHost)");
     expect(images).toMatch(/person: imagePersonOf,/);

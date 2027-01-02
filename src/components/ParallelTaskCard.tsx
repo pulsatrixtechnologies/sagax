@@ -21,7 +21,7 @@ import { openThread, type Message } from "@/state/store";
 import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { pendingQuestions } from "@/lib/pending-question";
 import { threadHeadPage } from "@/lib/thread-head-page";
-import { usePinnedHeld } from "@/lib/pinned-waiting";
+import { useInlineWaitingQuestions, usePinnedHeld } from "@/lib/pinned-waiting";
 import { QuestionCard } from "./QuestionCard";
 import { StepRow } from "./StepRow";
 import { t } from "@/lib/i18n";
@@ -98,7 +98,9 @@ export function ParallelTaskCard({ message, botId }: { message: Message; botId: 
   const asked = useInlineQuestions(ref?.threadId, status === "waiting", task?.updatedAt);
   // #3681: a question the pinned card over the box holds is drawn there only
   const held = usePinnedHeld();
-  const questions = showThreads ? [] : asked.filter((question) => !held.has(question.id));
+  const inline = useInlineWaitingQuestions();
+  const questions = showThreads ? [] : asked.filter((question) =>
+    !held.has(question.id) && !inline.some(item => item.message.id === question.id));
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!live) return;

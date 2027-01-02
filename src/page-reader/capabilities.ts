@@ -1,3 +1,4 @@
+import { CARD_GUARD_MS } from "../lib/card-guard";
 import { PAGE_ACTION_REQUEST_ID, type PageActionResult } from "../../shared/page-actions";
 import { sendPageAction } from "./action-queue";
 import { bytesToBase64, capFailure, createCapCalls } from "./capabilities-calls";
@@ -101,9 +102,6 @@ export function parseConnectorEvent(data: unknown): string | null {
   return typeof name === "string" && name.length > 0 && name.length <= 200 && ![...name].some((char) => char.charCodeAt(0) < 32) ? name : null;
 }
 
-/** A card ignores the clicks that follow its appearance by this long: the
- * page chooses when a card appears and could put a decoy under the cursor. */
-export const CARD_GUARD_MS = 600;
 /** An address longer than this shows its middle cut, with a way to see it all. */
 export const LINK_SHOWN_CHARS = 120;
 

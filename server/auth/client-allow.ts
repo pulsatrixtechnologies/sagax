@@ -13,7 +13,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // in-app feedback (#2618, #3299, server/routes/feedback.ts): the session
   // person's own reports, started from /feedback in a chat. Token config stays admin.
   { methods: ["GET"], path: /^\/api\/feedback$/ },
-  { methods: ["POST"], path: /^\/api\/insights\/events$/ },
+  { methods: ["POST"], path: /^\/api\/insights\/(?:events|notice-shown)$/ },
   // own preferences (organization server; the handler answers the session's person only)
   { methods: ["GET", "PUT", "PATCH"], path: /^\/api\/me\/preferences$/ },
   // Content between people (server/routes/moderation.ts, App Store 1.2): the
@@ -436,7 +436,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET", "PATCH", "DELETE"], path: /^\/api\/pages\/[\w-]+$/ },
   { methods: ["PUT"], path: /^\/api\/pages\/(?:look|sync)$/, feature: "orgDirectory" },
   { methods: ["PATCH"], path: /^\/api\/pages\/sync\/[\w-]+$/, feature: "orgDirectory" },
-  { methods: ["POST"], path: /^\/api\/pages\/sync\/(?:all|[\w-]+\/resolve)$/, feature: "orgDirectory" },
+  { methods: ["POST"], path: /^\/api\/pages\/sync\/(?:all|retry|[\w-]+\/resolve)$/, feature: "orgDirectory" },
   { methods: ["GET"], path: /^\/api\/pages\/[\w-]+\/versions\/\d+$/ },
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/(?:publish|decline|revoke)$/ },
   { methods: ["POST"], path: /^\/api\/pages\/samples\/[a-z0-9-]+\/copy$/ }, // #6381: a starter app copied as the person's own private draft

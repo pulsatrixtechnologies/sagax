@@ -246,7 +246,7 @@ function rowsOf(item: AnyItem): Message[] {
  * bot's line nor a relayed card) or a step of that turn. A card, a question,
  * a failure and a row another line's turn wrote are not. */
 function phoneLineAnswerRow(row: Message, line: Message): boolean {
-  if (row.role !== "bot" || row.from || row.attention || row.relayVia || row.threadRef || row.inputRequest || row.state) return false;
+  if (row.role !== "bot" || row.from || row.attention || row.relayVia || row.webhookPost || row.threadRef || row.inputRequest || row.state) return false;
   if (row.requestMessageId && row.requestMessageId !== line.id) return false;
   return row.kind === "text" || row.kind === "digest" || isToolStep(row);
 }

@@ -6,6 +6,7 @@ import {
   cloudComputerActionPlan,
   computerInventoryRequest,
   confirmComputerAction,
+  desktopCreated,
   perBotLocalVmDeletePlan,
   reconcileCloudInventoryPayload,
   reconcileCloudInventorySnapshot,
@@ -196,7 +197,7 @@ export function useComputerInventories({
 
   const shareBotFolder = async (instance: LocalVmInventoryInstance, folder: string | null) => {
     const request = await confirmComputerAction(
-      sharedFolderPlan(instance.botId, folder, { exists: instance.container !== "missing", folder: instance.sharedFolder ?? null }),
+      sharedFolderPlan(instance.botId, folder, { exists: desktopCreated(instance.container), folder: instance.sharedFolder ?? null }),
       confirmDanger,
     );
     if (!request) return;

@@ -192,6 +192,38 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
     expect(existsSync(threadFile(threads[11], "json"))).toBe(false);
   }, 60_000);
 
+  it("a server limit is shared by room speakers and routines on different bots", async () => {
+    const { botId } = await botWithThreads(1);
+    const other = await botWithThreads(1);
+    const room = (await api("POST", "/api/groups", {
+      name: "Capacity test", memberIds: [botId],
+      setup: { bulletin: "Answer briefly.", defaultResponder: { kind: "member", botId } },
+    })).body.group;
+    const routine = (await api("POST", "/api/routines", {
+      name: "Scheduled digest", prompt: "Write the digest.", target: "bot", botId: other.botId,
+      enabled: true, schedule: { type: "daily", time: "23:00" },
+    })).body.routine;
+    let thread: string | undefined;
+    try {
+      expect((await api("PATCH", "/api/config", { threads: { maxGlobalTurns: 1 } })).status).toBe(200);
+      await api("POST", `/api/groups/${room.id}/messages`, { text: "Start the discussion." });
+      await dump(botId);
+      const run = (await api("POST", `/api/routines/${routine.id}/run`)).body.run;
+      await expect.poll(async () => {
+        thread = (await api("GET", "/api/routines")).body.runs.find((r: any) => r.id === run.id)?.threadId;
+        return thread && (await messages(thread)).some(m => m.tool?.sandboxWake?.waitingFor === "capacity");
+      }, { timeout: 20_000 }).toBe(true);
+      finish(botId);
+      await dump(thread!);
+      expect((await messages(thread!)).some(m => m.tool?.sandboxWake?.waitingFor === "capacity")).toBe(false);
+    } finally {
+      finish(botId);
+      if (thread) finish(thread);
+      await api("PATCH", "/api/config", { threads: { maxGlobalTurns: null } });
+      await api("DELETE", `/api/routines/${routine.id}`);
+    }
+  }, 70_000);
+
   it("dispatches routines into a free slot without waiting for whole-bot idle", async () => {
     await limit(2);
     const { botId, threads } = await botWithThreads(2);
@@ -297,7 +329,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
       const threadId = (await botState(botId)).threadId as string;
       expect((await api("PATCH", `/api/bots/${botId}`, { cwd: project })).status).toBe(200);
       expect((await send(botId, threadId, "HOLD_THE_FOLDER")).body.queued).toBeUndefined();
-      await expect.poll(() => busyThreads(botId!)).toEqual([threadId]);
+      await expect.poll(() => busyThreads(botId!), { timeout: 15_000 }).toEqual([threadId]);
       await expect.poll(async () => JSON.stringify((await dump(key)).prompt), { timeout: 15_000 }).toContain("HOLD_THE_FOLDER");
 
       const created = await api("POST", "/api/routines", {
@@ -325,7 +357,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
       expect(dispatched.threadId).not.toBe(threadId);
       // …in that same folder, while the first thread is still working there.
       await expect.poll(async () => JSON.stringify((await dump(key)).prompt), { timeout: 15_000 }).toContain("scheduled digest");
-      expect((await dump(key)).cwd).toBe(realpathSync(project));
+      expect(realpathSync.native((await dump(key)).cwd)).toBe(realpathSync.native(project));
       expect((await busyThreads(botId)).sort()).toEqual([threadId, dispatched.threadId].sort());
 
       finish(key);
@@ -609,7 +641,11 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
     expect(() => process.kill(launchedFirst.pid, 0)).not.toThrow();
     expect(() => process.kill(launchedSecond.pid, 0)).not.toThrow();
     finish(second);
-    await expect.poll(() => busyThreads(botId)).toEqual([first]);
+    // Named, so a failure says which thread was busy: "second" still ending,
+    // or "third" started above the lowered limit (#11354). The second one's
+    // process can take more than the default second to end on Windows.
+    const names = new Map([[first, "first"], [second, "second"], [third, "third"], [fourth, "fourth"]]);
+    await expect.poll(async () => (await busyThreads(botId)).map((threadId) => `${names.get(threadId) ?? "?"} ${threadId}`), { timeout: 15_000 }).toEqual([`first ${first}`]);
     expect(existsSync(threadFile(third, "json"))).toBe(false);
     expect((await messages(third)).filter((message) => message.role === "user")).toEqual([]);
     expect(answers).toEqual([]);

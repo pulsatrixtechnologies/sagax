@@ -9,7 +9,7 @@ import { projectList } from "@/lib/projects";
 import { useProjectsOn } from "@/lib/project-view";
 import { userSectionId } from "@/lib/sidebar-layout";
 import { useUiLayout } from "@/lib/ui-layout/preference";
-import { orderedSidebarSections } from "@/lib/ui-layout/sidebar-order";
+import { orderedOf } from "@/lib/ui-layout/ordered-of";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { useRecentDays } from "./RecentThreads";
@@ -41,7 +41,7 @@ function read(key: string): Arrangement {
   return { names: [], pins: [], membership: {} };
 }
 
-function useArrangement(viewer: string) {
+function useArrangement(viewer: string, onNavigate?: () => void) {
   const key = "sagax.places.v1:" + viewer;
   const [saved, setSaved] = useState(() => read(key));
   const [editing, edit] = useState<string | null>(null);
@@ -71,25 +71,29 @@ function useArrangement(viewer: string) {
     setSaved(next);
     try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* keep this session usable */ }
   };
+  const navigate = (openShortcut: () => void) => () => {
+    onNavigate?.();
+    openShortcut();
+  };
   const shortcuts: Shortcut[] = [
     ...apps.map(app => ({
       key: "app:" + app.key, label: app.name, icon: AppWindow, pinned: saved.pins.includes(app.key),
-      onSelect: () => dispatch({ type: "togglePlugins", open: true, page: "manage", focusApps: [app.key] }),
+      onSelect: navigate(() => dispatch({ type: "togglePlugins", open: true, page: "manage", focusApps: [app.key] })),
     })),
     ...panels.map(panel => ({
       key: "page:" + panel.id, label: panel.name, icon: AppWindow, pinned: true,
       active: open?.pageId === panel.page.pageId,
-      onSelect: () => void openPage({ ...panel.page, title: panel.name }),
+      onSelect: navigate(() => void openPage({ ...panel.page, title: panel.name })),
     })),
     ...catalog.filter(page => !panels.some(panel => panel.page.pageId === page.id)).map(page => ({
       key: "file:" + page.id, label: page.title, icon: AppWindow, pinned: false,
-      onSelect: () => setLibraryPage(page.artifact
+      onSelect: navigate(() => setLibraryPage(page.artifact
         ? { kind: "artifact", artifactId: page.artifact.id, botId: page.botId, threadId: page.threadId, title: page.title }
-        : { kind: "page", pageId: page.id, botId: page.botId, threadId: page.threadId, title: page.title }),
+        : { kind: "page", pageId: page.id, botId: page.botId, threadId: page.threadId, title: page.title })),
     })),
     ...(projects ? projectList(bots, viewer).map(({ bot, project }) => ({
       key: "project:" + bot.id + ":" + project.id, label: project.name, icon: Folder, pinned: false,
-      onSelect: () => dispatch({ type: "showProjects", botId: bot.id, projectId: project.id }),
+      onSelect: navigate(() => dispatch({ type: "showProjects", botId: bot.id, projectId: project.id })),
     })) : []),
   ];
   const move = (id: string, name: string) => {
@@ -122,14 +126,14 @@ function useArrangement(viewer: string) {
       key: item.key, label: item.label, subtitle: t("sidebar.places.move"), icon: <item.icon size={16} />, onSelect: () => edit(item.key),
     })),
   ];
-  return { shortcuts, names: saved.names, assigned: (id: string) => saved.membership[id], menu, move, edit, editing, remove };
+  return { onNavigate, shortcuts, names: saved.names, assigned: (id: string) => saved.membership[id], menu, move, edit, editing, remove };
 }
 
 const Organizer = createContext<ReturnType<typeof useArrangement> | null>(null);
 export function useOrganizer() { return useContext(Organizer)!; }
 
-export function PlacesOrganizer({ viewer, children }: { viewer: string; children: ReactNode }) {
-  const value = useArrangement(viewer);
+export function PlacesOrganizer({ viewer, onNavigate, children }: { viewer: string; onNavigate?: () => void; children: ReactNode }) {
+  const value = useArrangement(viewer, onNavigate);
   return <Organizer.Provider value={value}>
     {children}
     {value.editing !== null && <SectionDialog id={value.editing} />}
@@ -149,7 +153,7 @@ function SectionDialog({ id }: { id: string }) {
     onCancel={close} onConfirm={save} confirmDisabled={!clean || exists} confirmLabel={t("common.save")}
     extra={<form className="flex flex-col gap-2" onSubmit={event => { event.preventDefault(); save(); }}>
       {id && names.length > 0 && <div className="flex max-h-[35dvh] flex-col gap-1 overflow-y-auto">
-        {names.map(value => <button type="button" key={value} className="ui-button shrink-0 truncate" onClick={() => move(id, value)}>{value}</button>)}
+        {names.map(value => <button type="button" key={value} className="ui-button min-w-0 shrink-0" onClick={() => move(id, value)}><span className="min-w-0 truncate" title={value}>{value}</span></button>)}
       </div>}
       {assigned(id) && <button type="button" className="ui-button" onClick={() => move(id, "")}>{t("sidebar.places.remove")}</button>}
       <input ref={input} data-places-name="" className={FIELD} aria-label={t("sidebar.places.namePlaceholder")} placeholder={t("sidebar.places.namePlaceholder")}
@@ -160,14 +164,17 @@ function SectionDialog({ id }: { id: string }) {
 
 export function OrganizeMenu({ create = [] }: { create?: SidebarPlace[] }) {
   const { menu } = useOrganizer();
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const items: SidebarMenuItem[] = [
     ...create.map((choice, index) => ({ key: "create-" + choice.key, label: choice.label, icon: <choice.icon size={16} />, onSelect: choice.onSelect, ...(index === 0 ? { heading: t("sidebar.places.create") } : {}) })),
     ...menu.map((item, index) => index === 0 && create.length ? { ...item, separatorBefore: true } : item),
   ];
-  return <span data-places-organize="" className="opacity-0 touch:opacity-100 group-hover/library:opacity-100 focus-within:opacity-100">
-    <SidebarPopoverMenu placement="below-start" restoreOnSelect ariaLabel={t("sidebar.places.organize")} items={items}
+  return <><span data-places-organize="" className="opacity-0 touch:opacity-100 group-hover/library:opacity-100 focus-within:opacity-100">
+    <SidebarPopoverMenu placement="below-start" inlineTarget={slot} restoreOnSelect ariaLabel={t("sidebar.places.organize")} items={items}
       renderTrigger={() => <span className="flex size-7 items-center justify-center rounded-md hover:bg-sidebar-hover"><Plus size={16} /></span>} />
-  </span>;
+  </span>
+    <div ref={setSlot} data-places-create-menu="" className="mt-1 empty:hidden" />
+  </>;
 }
 
 export function PlaceItem(props: { item: Shortcut } | { id: string; children: ReactNode }) {
@@ -185,17 +192,34 @@ export function PlaceItem(props: { item: Shortcut } | { id: string; children: Re
 
 const sectionId = (name: string) => userSectionId("places:" + name);
 
-export function PlacesSections({ renderThread }: { renderThread: (entry: AttentionThread) => ReactNode }) {
+export function PlacesSections({ unreadFilter, pinned, recents, renderThread }: { unreadFilter?: ReactNode; pinned: ReactNode; recents: ReactNode; renderThread: (entry: AttentionThread) => ReactNode }) {
   const { names } = useOrganizer();
   const layout = useUiLayout();
   const customize = useUiCustomize();
   const zone = (customize.active ? customize.draft : layout).zones.sidebar;
-  const ids = orderedSidebarSections(zone, names.map(sectionId));
-  if (!ids.length) return null;
-  return <SectionRows ids={ids} renderThread={renderThread} />;
+  const ids = orderedOf(zone, ["placesPinned", ...(unreadFilter ? ["unreadFilter"] : []), ...names.map(sectionId), "placesRecents"]);
+  const { active, ensureSidebarSections } = customize;
+  useEffect(() => {
+    if (active) ensureSidebarSections(["placesPinned", ...names.map(sectionId), "placesRecents", "placesMore", "placesAll"]);
+  }, [active, ensureSidebarSections, names]);
+  const builtIn = (id: string) => {
+    if (id === "unreadFilter") return <UiMovableBlock key={id} zoneId="sidebar" id={id} list={ids} label={t("ui.customize.item.unreadFilter")}>
+      {unreadFilter}
+    </UiMovableBlock>;
+    const pins = id === "placesPinned";
+    return <UiMovableBlock key={id} zoneId="sidebar" id={id} list={ids} nestedControls={!pins} label={t(pins ? "sidebar.section.pinned" : "sidebar.recents.title")}>
+      {pins ? pinned : recents}
+    </UiMovableBlock>;
+  };
+  if (!names.length) return ids.map(builtIn);
+  return <SectionRows ids={ids} renderThread={renderThread} builtIn={builtIn} />;
 }
 
-function SectionRows({ ids, renderThread }: { ids: string[]; renderThread: (entry: AttentionThread) => ReactNode }) {
+function SectionRows({ ids, renderThread, builtIn }: {
+  ids: string[];
+  renderThread: (entry: AttentionThread) => ReactNode;
+  builtIn: (id: string) => ReactNode;
+}) {
   const { names, shortcuts, assigned, move, remove } = useOrganizer();
   const bots = useStoreSelector(state => state.bots);
   const groups = useStoreSelector(state => state.groups);
@@ -203,6 +227,7 @@ function SectionRows({ ids, renderThread }: { ids: string[]; renderThread: (entr
   const recent = useRecentDays();
   const threads = [...crossBotPinnedThreads(bots, groups, queued), ...recent.flatMap(day => day.entries)];
   return ids.map(id => {
+    if (id === "unreadFilter" || id === "placesPinned" || id === "placesRecents") return builtIn(id);
     const name = names.find(value => sectionId(value) === id)!;
     return <UiMovableBlock key={id} zoneId="sidebar" id={id} list={ids} label={name}>
       <section data-places-section="" aria-label={name} className="mb-2"

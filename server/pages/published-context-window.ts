@@ -10,7 +10,9 @@ function positive(value: unknown): number | undefined {
 const object = (value: unknown) => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 
 /** The window a model object published, including a nested provider block. llama.cpp's server lists the window each
- * slot runs at as meta.n_ctx (meta.n_ctx_train is the model's training length, never the server's). */
+ * slot runs at as meta.n_ctx (meta.n_ctx_train is the model's training length, never the server's). A row that
+ * publishes no other window uses max_input_tokens, on the row or under model_info. max_tokens is an output budget
+ * and is ignored. */
 export function publishedContextWindow(row: unknown): number | undefined {
   if (!row || typeof row !== "object") return undefined;
   const record = row as Record<string, unknown>;
@@ -24,7 +26,7 @@ export function publishedContextWindow(row: unknown): number | undefined {
       if (found) return found;
     }
   }
-  return undefined;
+  return positive(record.max_input_tokens) ?? positive(object(record.model_info)?.max_input_tokens);
 }
 
 /** #6574: the window of the one model a llama.cpp server runs, from its properties (GET /props,

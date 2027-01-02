@@ -15,6 +15,7 @@ export type BotPatchState = {
   body: any;
   copyStillValid?: () => boolean;
   patchStepUp: any;
+  chooseAntigravityAuto?: boolean;
   existingBot: any;
   selectedTask: any;
   beforeProfile: any;

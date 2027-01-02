@@ -374,4 +374,5 @@
    app-wide ones (styles.css). The desktop app zooms the window itself. */
 :is([data-skin="dots-light"], [data-skin="dots-dark"])[data-text-size="small"]:not([data-zoom-native]) {
   zoom: 0.9;
+  --page-zoom: 0.9;
 }

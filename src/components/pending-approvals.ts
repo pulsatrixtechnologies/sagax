@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import type { Message } from "@/state/store";
 import { isPersistentQuestionCard } from "../../shared/ask-question";
 
@@ -49,4 +50,37 @@ export function pendingApprovals(messages: Message[]): Pending[] {
       heldCode: m.card!.heldCode,
       ...(m.card!.approvalOrigin ? { threadId: m.card!.approvalOrigin.threadId, askedBy: m.from?.name ?? "" } : {}),
     }));
+}
+
+/** The place a request is asked from. Another sender gives a waiting email a
+ * new request id on the same message, so what remembers the request the person
+ * is on remembers this, never the id alone (#9799). */
+export function approvalPlace(pending: Pending): string {
+  return JSON.stringify([pending.threadId, pending.message.id]);
+}
+
+export function stepperKey(pending: Pending): string {
+  return pending.threadId === undefined ? pending.requestId : JSON.stringify([pending.threadId, pending.requestId]);
+}
+
+const stepperAt = (approvals: readonly Pending[], picked: string | undefined) =>
+  picked === undefined ? -1 : approvals.findIndex((pending) => approvalPlace(pending) === picked || stepperKey(pending) === picked);
+
+/** Which of several pending approvals is on screen: the one picked, else the
+ * oldest. Following the request (not a number) keeps the same one in view
+ * when another is answered and leaves the list. */
+export function stepperIndex(approvals: readonly Pending[], picked: string | undefined): number {
+  return Math.max(0, stepperAt(approvals, picked));
+}
+
+/** The stepper's position. While the request on screen still waits it stays on
+ * screen, picked or not: no other request takes its place under the pointer. */
+export function useStepper(approvals: readonly Pending[], initial?: string): [number, (place: string) => void] {
+  const [picked, pick] = useState(initial);
+  const shown = useRef<string | undefined>(undefined);
+  const at = stepperAt(approvals, picked);
+  const index = at >= 0 ? at : stepperIndex(approvals, shown.current);
+  const current = approvals[index];
+  useLayoutEffect(() => { shown.current = current && approvalPlace(current); });
+  return [index, pick];
 }

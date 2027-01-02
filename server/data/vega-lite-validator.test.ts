@@ -35,6 +35,20 @@ describe("validateVegaLite", () => {
     expect(concat.width).toBeUndefined();
   });
 
+  it("keeps the app's own chart options: a spec carries none", async () => {
+    for (const spec of [
+      { ...bar, usermeta: { embedOptions: { actions: true } } },
+      { ...bar, usermeta: { embedOptions: "https://example.com/options.json" } },
+      { layer: [{ ...bar, usermeta: { embedOptions: { actions: true } } }] },
+    ]) {
+      const error = await refused(spec);
+      expect(error.error.code).toBe("spec_invalid");
+      expect(error.error.message).toContain("usermeta.embedOptions");
+      expect(error.error.hint).toBeTruthy();
+    }
+    expect((await validateVegaLite({ ...bar, usermeta: { author: "a bot" } })).usermeta).toEqual({ author: "a bot" });
+  });
+
   it("refuses inline values, URLs and generators wherever they sit", async () => {
     for (const spec of [
       { ...bar, data: { values: [{ region: "a", amount: 1 }] } },

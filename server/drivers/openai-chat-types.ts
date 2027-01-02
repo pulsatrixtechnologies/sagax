@@ -115,6 +115,11 @@ export interface RuntimeOptions<Config> {
    * text-only model keeps the computer and browser tools, whose snapshots
    * and page reads are text, but never receives a screenshot or attachment. */
   imageInput?: (model: string) => boolean;
+  /** Whether a model listens (takes the recording in). Default: none does,
+   * so a model whose row says nothing keeps the transcript it had. When
+   * set, a turn's `audios` ride as structured audio parts to the models
+   * that answer true (openai-compat reads the row's modalities). */
+  audioInput?: (model: string) => boolean;
   /** Smaller models sometimes announce a step ("Checking the page first —")
    * and end the turn without calling a tool. When set, such a reply gets one
    * nudge per turn to act; a question, or anything longer, ends the turn. */
@@ -124,7 +129,8 @@ export interface RuntimeOptions<Config> {
    * ending the turn on it, end its reply on its chat template's end markers
    * (CHAT_STOP_SEQUENCES), and watch its wait from the first byte of the
    * answer, inside `localFirstByteTimeoutMs` before that byte (#5915). Hosted
-   * models stay unchanged. */
+   * models stay unchanged. Such a model also gets the one announced-action
+   * retry (`nudgeAnnouncedAction`), even when its driver left that flag unset. */
   localModel?: boolean;
   /** How long a local server may take to start its answer: its own queue and a
    * cold prompt run inside this bound, while `timeoutMs` only watches the

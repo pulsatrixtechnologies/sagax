@@ -4,8 +4,9 @@
 import { createElement, useEffect } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { bannerDeny } from "@/lib/approval-appearance";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { hideInZone, placeComposerResearch } from "@/lib/ui-layout/draft";
 import { defaultUiLayout, getUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
@@ -29,11 +30,15 @@ function mount() {
     createElement(UiCustomizeProvider, null, createElement(Probe), createElement(UiCustomizeChrome)))));
   flushSync(() => undefined);
 }
+/** The desktop app's bridge; a browser has none. */
+const desktop = () => vi.stubGlobal("ogb", { onNotificationAction: () => () => undefined });
 const restorable = () => [...document.querySelectorAll("[data-ui-customize-restore]")].map((node) => node.getAttribute("data-ui-customize-restore"));
 
 afterEach(() => {
   flushSync(() => root.unmount());
   document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+  bannerDeny.set("on");
   interfaceLayoutChoice.set("sagax");
   resetUiLayoutStoreForTests();
 });
@@ -66,12 +71,13 @@ describe("a saved Research in the Customize mode", () => {
   });
 });
 
-it("offers every movable piece in the split layout, the suggestions in the others, and saves positions on Save", async () => {
+it("offers every movable piece in the split layout, suggestions and calendar entries in the others, and saves positions on Save", async () => {
+  desktop();
   interfaceLayoutChoice.set("grok");
   mount();
   await new Promise(resolve => setTimeout(resolve));
   const positions = () => document.querySelectorAll<HTMLSelectElement>("[data-piece-position]");
-  expect(positions()).toHaveLength(8);
+  expect(positions()).toHaveLength(14);
   const select = positions()[0]!;
   select.value = "end";
   flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })));
@@ -79,15 +85,64 @@ it("offers every movable piece in the split layout, the suggestions in the other
   flushSync(() => api.begin());
   expect(positions()[0]?.value).toBe("end");
   flushSync(() => interfaceLayoutChoice.set("dots"));
-  expect([...positions()].map(select => select.dataset.piecePosition)).toEqual(["followUpSuggestions"]);
+  expect([...positions()].map(select => select.dataset.piecePosition)).toEqual(["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions", "bannerDeny", "triggerFolders"]);
+  expect([...positions()[6]!.options].map(option => option.value)).toEqual(["start", "end", "hidden"]);
+  for (const control of [...positions()].slice(1, 6)) {
+    expect([...control.options].map(option => option.value)).toEqual(["start", "hidden"]);
+  }
+  expect(positions()[1]?.value).toBe("hidden");
+  flushSync(() => api.position("routineCalendarView", "start"));
+  flushSync(() => api.position("calendarWaits", "hidden"));
+  flushSync(() => api.position("bannerDeny", "hidden"));
+  flushSync(() => api.save());
+  flushSync(() => api.begin());
+  expect([...positions()].slice(1).map(control => control.value)).toEqual(["start", "hidden", "start", "hidden", "hidden", "start"]);
+  flushSync(() => api.position("routineCalendarView", "hidden"));
+  flushSync(() => api.position("calendarWaits", "start"));
+  flushSync(() => api.position("bannerDeny", "start"));
+  flushSync(() => api.save());
+});
+
+it.each([["grok", 13], ["dots", 6]] as const)("offers Deny from the notification only with the desktop bridge, and keeps the stored choice in a browser: %s (#11263)", async (layout, count) => {
+  interfaceLayoutChoice.set(layout);
+  bannerDeny.set("off");
+  mount();
+  await new Promise(resolve => setTimeout(resolve));
+  const row = () => document.querySelector<HTMLSelectElement>("[data-piece-position=bannerDeny]");
+  expect(document.querySelectorAll("[data-piece-position]")).toHaveLength(count);
+  expect(row()).toBeNull();
+  // Another piece is changed and saved.
+  flushSync(() => api.position("calendarWaits", "hidden"));
+  flushSync(() => api.save());
+  expect(bannerDeny.get()).toBe("off");
+  // Reset, confirmed then saved, and the immediate reset: neither touches a row this window does not offer.
+  flushSync(() => api.begin());
+  click("[data-ui-customize-reset]");
+  click("[data-confirm-action]");
+  await new Promise(resolve => setTimeout(resolve));
+  expect(api.positions.calendarWaits).toBe("start");
+  flushSync(() => api.save());
+  expect(bannerDeny.get()).toBe("off");
+  flushSync(() => api.resetAndLeave());
+  expect(bannerDeny.get()).toBe("off");
+  // Back on the desktop: the row returns with the choice, and Reset covers it.
+  flushSync(() => root.unmount());
+  desktop();
+  mount();
+  await new Promise(resolve => setTimeout(resolve));
+  expect(document.querySelectorAll("[data-piece-position]")).toHaveLength(count + 1);
+  expect(row()?.value).toBe("hidden");
+  flushSync(() => api.resetAndLeave());
+  expect(bannerDeny.get()).toBe("on");
 });
 
 it("shows keyboard focus on each position choice (#10096)", async () => {
+  desktop();
   interfaceLayoutChoice.set("grok");
   mount();
   await new Promise(resolve => setTimeout(resolve));
   const selects = [...document.querySelectorAll("[data-piece-position]")];
-  expect(selects).toHaveLength(8);
+  expect(selects).toHaveLength(14);
   for (const select of selects) {
     expect([...select.classList]).toEqual(expect.arrayContaining(["focus-visible:ring-2", "focus-visible:ring-focus"]));
     // `inset` is also a theme colour here: ring-inset would paint the ring in it, unseen
@@ -171,4 +226,25 @@ it.each(["sagax", "grok", "claude", "dots"] as const)("offers hidden palette and
   mount();
   await new Promise(resolve => setTimeout(resolve));
   expect(restorable()).toEqual(expect.arrayContaining(["classicPalette", "interfacePresets"]));
+});
+
+it("moves the active toolbar into a new dialog and back when it closes", async () => {
+  mount();
+  const dialog = document.body.appendChild(document.createElement("dialog"));
+  dialog.showModal();
+  const toolbar = "[data-ui-customize-toolbar]";
+  await vi.waitFor(() => expect(dialog.querySelector(toolbar)).toBeTruthy());
+  dialog.close();
+  await vi.waitFor(() => expect(document.querySelector(toolbar)?.closest("dialog")).toBeNull());
+  expect(document.querySelector(toolbar)).toBeTruthy();
+});
+
+it("names the hidden controls independently of the move handles", async () => {
+  mount();
+  await new Promise(resolve => setTimeout(resolve));
+  for (const [id, label] of [["context", "Context"], ["usage", "Plan's limits"]] as const) {
+    flushSync(() => api.hide("composerBar", id));
+    const row = document.querySelector(`[data-ui-customize-restore="${id}"]`)?.closest("li");
+    expect.soft(row?.querySelector("span")?.firstChild?.textContent).toBe(label);
+  }
 });

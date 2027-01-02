@@ -97,6 +97,7 @@ afterEach(() => vi.useRealTimers());
 
 describe("live events URL", () => {
   it("builds cold and resumable stream URLs", () => {
+    expect(liveEventsUrl({ insightsNotice: true })).toBe("/api/events?insightsNotice=1");
     expect(liveEventsUrl()).toBe("/api/events");
     expect(liveEventsUrl({ since: "ab12cd34:9" })).toBe("/api/events?since=ab12cd34%3A9");
     expect(liveEventsUrl({ since: "ab12cd34:9", screens: false })).toBe("/api/events?since=ab12cd34%3A9&screens=off");
@@ -105,6 +106,34 @@ describe("live events URL", () => {
 });
 
 describe("live events supervisor", () => {
+  it.each([false, true])("wakes a hidden desktop stream with page timers paused (stop=%s)", async (stopped) => {
+    const { sources, platform } = harness();
+    let wake!: () => void;
+    const retryDelay = vi.fn(() => new Promise<void>((resolve) => { wake = resolve; }));
+    const ogb = { platform: "linux", retryDelay };
+    vi.stubGlobal("ogb", ogb);
+    vi.stubGlobal("window", { ogb });
+    vi.stubGlobal("document", { visibilityState: "hidden" });
+    const stop = openLiveEvents(
+      { onFrame: vi.fn(), onSnapshotRequired: async () => true },
+      { ...platform, isVisible: undefined },
+    );
+    try {
+      sources[0].open();
+      sources[0].error();
+      expect(retryDelay).toHaveBeenCalledWith(500);
+      if (stopped) stop();
+      wake();
+      await Promise.resolve();
+      expect(sources).toHaveLength(stopped ? 1 : 2);
+      vi.advanceTimersByTime(500);
+      expect(sources).toHaveLength(stopped ? 1 : 2);
+    } finally {
+      stop();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("uses data pings as liveness without forwarding them", () => {
     const test = harness();
     const onFrame = vi.fn();
@@ -425,5 +454,39 @@ describe("live screens", () => {
     expect(test.sources[2].url).toBe("/api/events?since=run00000%3A4&screens=off");
     quiet();
     stop();
+  });
+});
+
+describe("a page whose server is on this computer", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // The browser reports the computer offline once only loopback is left.
+  // Loopback still reaches the server that served this page, so the stream stays up.
+  it.each(["127.0.0.1", "localhost", "[::1]"])("keeps streaming when the browser says %s is offline", (hostname) => {
+    const test = harness();
+    vi.stubGlobal("navigator", { onLine: false });
+    vi.stubGlobal("window", { location: { hostname } });
+    const { isOnline: _online, ...platform } = test.platform;
+    const stop = openLiveEvents({ onFrame: vi.fn(), onSnapshotRequired: async () => true }, platform);
+    try {
+      expect(test.sources).toHaveLength(1);
+    } finally {
+      stop();
+    }
+  });
+
+  it("waits when another computer's page is offline", () => {
+    const test = harness();
+    vi.stubGlobal("navigator", { onLine: false });
+    vi.stubGlobal("window", { location: { hostname: "office.example" } });
+    const { isOnline: _online, ...platform } = test.platform;
+    const stop = openLiveEvents({ onFrame: vi.fn(), onSnapshotRequired: async () => true }, platform);
+    try {
+      expect(test.sources).toHaveLength(0);
+    } finally {
+      stop();
+    }
   });
 });

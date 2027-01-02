@@ -16,14 +16,14 @@ import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
 // working line, and the settled message keeps the bubble. A bot writing a
 // piece in phases it declared (show_widget presentation writing) adds those
 // phases at the top of the bubble (LiveWritingPhases); they go with the turn.
-import { useContext, useLayoutEffect, useMemo, type MutableRefObject } from "react";
+import { useContext, useLayoutEffect, useMemo, useRef, type MutableRefObject } from "react";
 import { cn } from "@/lib/cn";
 import { CHAT_BUBBLE_TEXT_CLASS, chatLiveFitClass, chatLiveRoomFitClass, chatLiveWideClass } from "@/lib/chat-bubble-width";
 import { useChatWidth } from "@/lib/chat-width-preference";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { splitLiveMarkdown } from "@/lib/live-markdown-blocks";
-import { prefersReducedMotion } from "@/lib/motion";
-import { prefersWideBubble } from "@/lib/rich-blocks";
+import { EASE, MOTION_MS, prefersReducedMotion } from "@/lib/motion";
+import { holdsTable, prefersWideBubble } from "@/lib/rich-blocks";
 import { usePacedLiveText } from "@/lib/stream-pacer";
 import { roomThreadWorking } from "@/lib/room-threads";
 import { useStreamReplies } from "@/lib/stream-replies-preference";
@@ -40,6 +40,34 @@ import { countWords, LiveWritingPhases } from "./LiveWritingPhases";
 /** What of a thread's in-flight text a reader sees: never a leaked harness line. */
 export function liveReplyText(raw: string | undefined): string {
   return raw ? stripLeakedSystemHarnessMessages(raw, { writing: true }) : "";
+}
+
+// If the first rich block arrives after prose has painted, reveal its
+// extra space without laying out the drawing at every intermediate width.
+function useLiveBubbleOpening(thread: string | undefined | null, shown: boolean, wide: boolean) {
+  const bubble = useRef<HTMLDivElement>(null);
+  const previous = useRef<ResizeObserverSize | undefined>(undefined);
+  useLayoutEffect(() => { previous.current = undefined; }, [thread, shown]);
+  useLayoutEffect(() => {
+    const node = bubble.current;
+    if (!shown || !node || prefersReducedMotion() || typeof ResizeObserver === "undefined") return;
+    if (!wide) {
+      const observer = new ResizeObserver(([entry]) => { previous.current = entry?.borderBoxSize?.[0]; });
+      observer.observe(node, { box: "border-box" });
+      return () => observer.disconnect();
+    }
+    const from = previous.current;
+    previous.current = undefined;
+    if (!from || typeof node.animate !== "function") return;
+    const extra = node.offsetWidth - from.inlineSize;
+    if (extra <= 0) return;
+    const animation = node.animate([
+      { clipPath: `inset(0 ${extra}px 0 0 round 18px)`, maxHeight: `${from.blockSize}px`, overflow: "clip" },
+      { clipPath: "inset(0 0px 0 0 round 18px)", maxHeight: `${node.offsetHeight}px`, overflow: "clip" },
+    ], { duration: MOTION_MS.enter, easing: EASE.standard });
+    return () => animation.cancel();
+  }, [thread, shown, wide]);
+  return bubble;
 }
 
 /** No store (a gallery, a test): the phases stay as declared. */
@@ -120,7 +148,13 @@ export function LiveReply({
     if (shown && shownRef) shownRef.current = true;
   }, [shown, shownRef]);
   const blocks = useMemo(() => (visible ? splitLiveMarkdown(text) : []), [visible, text]);
-  const wide = useMemo(() => visible && prefersWideBubble(text), [visible, text]);
+  // Pacing can hide a fence already received. Give it its width before the
+  // first displayed line wraps at the narrower prose measure (#10178).
+  const wide = useMemo(() => visible && prefersWideBubble(full), [visible, full]);
+  // Each block is its own Markdown here, one for the whole reply once settled:
+  // the width a table gives the others is set on all of them at once (#10845).
+  const besideTable = useMemo(() => wide && holdsTable(full), [wide, full]);
+  const bubble = useLiveBubbleOpening(threadId, shown, wide);
   const words = useMemo(() => (writing && visible ? countWords(text) : 0), [writing, visible, text]);
   const chatWidth = useChatWidth();
   const layout = useInterfaceLayout();
@@ -136,6 +170,7 @@ export function LiveReply({
     <div ref={replyRoot} data-live-reply="" data-live-thread={threadId} className="flex w-full flex-col items-start">
       {label && <div className="mb-1 ps-1 text-[12px] font-medium text-ink-secondary">{label}</div>}
       <div
+        ref={bubble}
         data-chat-bubble
         aria-busy="true"
         className={cn(
@@ -148,7 +183,7 @@ export function LiveReply({
         {visible && (
           // the settled reply's spacing: a block's margins fold into the one
           // before it, and a new section takes twice the gap (.chat-md in styles.css)
-          <div className="min-w-0 [&>:not(:first-child)]:mt-2">
+          <div className={cn("min-w-0 [&>:not(:first-child)]:mt-2", besideTable && "chat-wide")}>
             {blocks.map((block, index) => (
               // a block's index is its identity: finished blocks never change
               <ChatMarkdown key={index} text={block} botId={botId} mentionPeers={mentionPeers} pendingFileAccess={room} collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES} streaming />

@@ -34,13 +34,13 @@ async function readAcpWorkspaceFile(path: string): Promise<string> {
   return readFile(path, "utf8");
 }
 
-async function readAcpStagedFile(path: string, original: import("node:fs").Stats | undefined): Promise<string> {
+async function readAcpStagedFile(path: string, original: import("node:fs").BigIntStats | undefined): Promise<string> {
   if (!original) throw new Error("ACP file is not part of the staged skill.");
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
-    const info = await file.stat();
+    const info = await file.stat({ bigint: true });
     if (!info.isFile() || info.dev !== original.dev || info.ino !== original.ino || info.size !== original.size
-        || info.mtimeMs !== original.mtimeMs || info.size > CLIENT_FILE_MAX_BYTES) {
+        || info.mtimeNs !== original.mtimeNs || info.size > CLIENT_FILE_MAX_BYTES) {
       throw new Error("ACP staged skill file changed.");
     }
     return await file.readFile("utf8");

@@ -6,12 +6,13 @@ import { destructiveKindOf, wholeCallDigest } from "../approvals/owner-approval.
 import { openSafetyHold, safetyHoldOpen } from "../safety/safety-review.ts";
 import { HELD_NOTE } from "../approvals/auto-approve.ts";
 import { argumentRecordTexts } from "../../shared/card-record-texts.ts";
+import { awaitedPerson } from "../turns/global-turn-limit.ts";
 export type Host = Record<string, any>;
 
 export function createConfirmHeldCard(getHost: () => Host): any {
 async function confirmHeldCard(request: { threadId?: string; botId?: string; tool?: string; summary: string; allowKey?: string; fingerprint?: string; toolInput?: string; ruleDescription?: string; toolHints?: { product: string; productId: string };
   /** How long the card waits, when not the safety review's own time; all that is asked, for a rule that keeps it exactly; the card's plain words. */
-  waitMs?: number; proposed?: unknown; /** what is asked is not known whole: no rule can be kept for it, and none answers it */ once?: boolean; lidReturn?: true; /** where it is asked from, when the turn itself does not say it (keptCardRule.ts) */ source?: string; /** why it is held, when it is not the provider that asks */ heldCode?: keyof typeof HELD_NOTE; plain?: NonNullable<Message["card"]>["plain"] }) {
+  waitMs?: number; proposed?: unknown; /** what is asked is not known whole: no rule can be kept for it, and none answers it */ once?: boolean; lidReturn?: true; destinationAnswerer?: string; /** where it is asked from, when the turn itself does not say it (keptCardRule.ts) */ source?: string; /** why it is held, when it is not the provider that asks */ heldCode?: keyof typeof HELD_NOTE; plain?: NonNullable<Message["card"]>["plain"] }) {
   const host = getHost();
   const { DATA_DIR, appendDecision, deliverableNotification } = host;
 
@@ -53,12 +54,13 @@ async function confirmHeldCard(request: { threadId?: string; botId?: string; too
   const message = host.store.appendMessage(threadId, {
     role: "bot",
     kind: "options",
+    ...(request.lidReturn && bot ? { from: { botId: bot.id, name: bot.name, color: bot.color ?? "" } } : {}),
     card: {
       title: "Approval needed",
       subtitle: summary || "This action needs approval",
       options: ["Allow", "Deny"],
       requestId: held.requestId,
-      ...(request.lidReturn ? { lidReturn: true } : {}),
+      ...(request.lidReturn ? { lidReturn: true, destinationAnswerer: request.destinationAnswerer } : {}),
       ...(request.tool ? { tool: request.tool } : {}),
       ...(request.toolInput ? { toolInput: request.toolInput } : {}),
       // M-20261210-001: an argument that is the id of a record the turn's person read here
@@ -77,7 +79,8 @@ async function confirmHeldCard(request: { threadId?: string; botId?: string; too
     requestId: held.requestId,
     ...(holdNeedsKey ? { needsKey: true } : {})
   }));
-  const answer = await held.answer;
+  // The turn is held in the call that asked; a closing lid's card holds none.
+  const answer = await awaitedPerson(host.store, request.lidReturn ? undefined : threadId, held.answer);
   if (answer === "timeout") {
     const stale = host.store.messagesFor(threadId).find((row) => row.id === message.id);
     if (stale?.card && !stale.card.answered) {

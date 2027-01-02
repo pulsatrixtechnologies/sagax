@@ -69,6 +69,13 @@ async function draw(layout: import("@/lib/interface-layout").InterfaceLayoutId =
   await act(async () => { root.render(createElement(BotEditorStore, { value: { state, dispatch, ...commands } as never, children: palette ? createElement("div", null, sidebar, createElement(CommandPalette)) : createElement(UiCustomizeProvider, null, sidebar, createElement(Probe)) })); });
 }
 
+async function drawDrawer() {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
+  const drawer = vi.fn();
+  await draw("claude", false, drawer);
+  return drawer;
+}
+
 const q = <T extends Element = HTMLElement>(selector: string) => host.querySelector<T & HTMLElement>(selector);
 const all = (selector: string) => [...host.querySelectorAll<HTMLElement>(selector)];
 
@@ -116,6 +123,23 @@ afterEach(() => {
 });
 
 describe("the Claude layout's left column", () => {
+  it.each(["chat", "code"] as const)("closes the drawer on the active %s mode", async (mode) => {
+    state = { ...state, activeView: mode };
+    const drawer = await drawDrawer();
+    const button = q(`[data-places-mode='${mode}']`)!;
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => { button.click(); });
+    expect(drawer).toHaveBeenCalledWith(false);
+  });
+
+  it("closes the drawer on the current recent conversation", async () => {
+    const drawer = await drawDrawer();
+    const row = q("[data-recent-threads] [data-sidebar-thread-row='t-atlas']")!;
+    expect(row.getAttribute("aria-current")).toBe("page");
+    await act(async () => { row.click(); });
+    expect(drawer).toHaveBeenCalledWith(false);
+  });
+
   it("holds collapse, back, forward and the two modes in the title bar (#10941)", async () => {
     await draw();
     expect(q("[data-sidebar-window-dots]")).toBeNull();
@@ -351,6 +375,76 @@ describe("the Claude layout's left column", () => {
     expect(owners.map(owner => owner.textContent)).toEqual(["Atlas", "Nova", "Rune", "Atlas"]);
   });
 
+  it("moves and hides More among the Claude destinations", async () => {
+    await draw();
+    act(() => customize.begin());
+    const more = q('[data-places-list] [data-ui-movable="more"]');
+    expect(more).not.toBeNull();
+    act(() => { more!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
+    expect(all("[data-places-list] [data-ui-zone=places]").map(el => el.dataset.uiMovable).slice(-2)).toEqual(["more", "capabilities"]);
+    act(() => q('[data-places-list] [data-ui-movable-hide="more"]')!.click());
+    expect(q("[data-places-more]")).toBeNull();
+  });
+
+  it("moves Recents above Pinned and hides either section independently", async () => {
+    await draw();
+    act(() => customize.begin());
+    const up = q('[data-ui-movable="placesRecents"] > [data-ui-movable-bar] > [data-ui-movable-step="up"]');
+    expect(up).not.toBeNull();
+    act(() => up!.click());
+    expect(all("[data-places-pinned], [data-recent-threads]")[0]).toBe(q("[data-recent-threads]"));
+    act(() => q('[data-ui-movable-hide="placesPinned"]')!.click());
+    expect(q("[data-places-pinned]")).toBeNull();
+    expect(q("[data-recent-threads]")).not.toBeNull();
+    act(() => q('[data-ui-movable-hide="placesRecents"]')!.click());
+    expect(q("[data-recent-threads]")).toBeNull();
+  });
+
+  it("drags a history action without dragging its parent section", async () => {
+    await draw();
+    act(() => customize.begin());
+    const dataTransfer = new DataTransfer();
+    const drag = (id: string, type: string) => act(() => {
+      q(`[data-ui-movable="${id}"]`)!.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { dataTransfer }));
+    });
+    drag("placesAll", "dragstart");
+    expect(dataTransfer.getData("text/sagax-ui-item")).toBe("sidebar:placesAll");
+    drag("placesMore", "drop");
+    expect(all("[data-show-more], [data-show-library]")[0]).toBe(q("[data-show-library]"));
+    expect(all("[data-places-pinned], [data-recent-threads]")[0]).toBe(q("[data-places-pinned]"));
+  });
+
+  it("orders and hides the history actions in Customize even with a short history", async () => {
+    await draw();
+    act(() => customize.begin());
+    const actions = () => all("[data-show-more], [data-show-library]");
+    expect(actions()).toHaveLength(2);
+    act(() => q('[data-ui-movable="placesAll"] [data-ui-movable-step="up"]')!.click());
+    expect(actions()[0]).toBe(q("[data-show-library]"));
+    act(() => q('[data-ui-movable-hide="placesMore"]')!.click());
+    expect(q("[data-show-more]")).toBeNull();
+    expect(q("[data-recent-threads]")).not.toBeNull();
+  });
+
+  it("expands recent conversations in place before opening the full history", async () => {
+    state.bots = [bot("atlas", "Atlas", { tasks: Array.from({ length: 75 }, (_, i) => ({
+      threadId: "item-" + i, createdAt: at(17) - i * 60000, title: "Report " + i,
+    })) as Bot["tasks"] })];
+    state.groups = [];
+    const drawer = await drawDrawer();
+    const count = () => all("[data-recent-threads] [data-virtual-row]").length;
+    expect(count()).toBe(30);
+    expect(q("[data-show-more]")?.textContent).toContain(t("sidebar.places.more"));
+    await act(async () => q("[data-show-more]")!.click());
+    expect(count()).toBe(60);
+    expect(q("[data-show-library]")).not.toBeNull();
+    await act(async () => q("[data-show-more]")!.click());
+    expect(count()).toBe(30);
+    expect(drawer).not.toHaveBeenCalled();
+    await act(async () => q("[data-show-library]")!.click());
+    expect(drawer).toHaveBeenCalledWith(false);
+  });
+
   it("opens an older conversation in chat from another page, and leaves the rest to the library's Conversations tab (#10941)", async () => {
     state.bots.push(bot("archive", "Archive", { tasks: Array.from({ length: 40 }, (_, i) => ({
       threadId: "report-" + i, createdAt: at(14) - i * 60_000, title: "Weekly report",
@@ -441,16 +535,49 @@ describe("the Claude layout's left column", () => {
     expect(interfaceLayoutChoice.get()).toBe("sagax");
   });
 
+  it("keeps the drawer open when Escape belongs to the Create menu or section dialog", async () => {
+    const drawer = await drawDrawer();
+    await act(async () => q("[data-places-organize] button")!.click());
+    expect(q("[data-places-create-menu] [role=menu]")).not.toBeNull();
+    expect(q("[data-places-create-menu] [role=menu]")!.classList.contains("overflow-y-auto")).toBe(false);
+    const escape = async () => act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    await escape();
+    expect(drawer).not.toHaveBeenCalled();
+    const { moveToSection } = await import("./PlacesOrganizer");
+    await act(async () => moveToSection("file:report"));
+    await escape();
+    expect(drawer).not.toHaveBeenCalled();
+  });
+
+  it("ellipsizes section names inside their flex buttons", async () => {
+    await drawDrawer();
+    const { moveToSection } = await import("./PlacesOrganizer");
+    await act(async () => moveToSection("file:report"));
+    await createSection();
+    await act(async () => moveToSection("file:report"));
+    expect(document.querySelector("[role=alertdialog] button > .truncate")?.textContent).toBe("Weekly");
+  });
+
   it("puts a library page in a section from its own menu", async () => {
     vi.stubGlobal("fetch", async (path: string) => new Response(JSON.stringify(String(path).includes("/api/pages?")
       ? { catalog: true, pages: [{ id: "report", title: "Weekly report", botId: "atlas", threadId: "t-atlas" }] }
       : {}), { headers: { "Content-Type": "application/json" } }));
-    await draw();
+    const drawer = await drawDrawer();
     // the library page's own "Move to section" (PublishedPagesPage.tsx)
     const { moveToSection } = await import("./PlacesOrganizer");
     await act(async () => moveToSection("file:report"));
     await createSection();
     expect(q("[data-places-section]")?.textContent).toContain("Weekly report");
+    expect(drawer).not.toHaveBeenCalled();
+    const { setLibraryPage } = await import("@/lib/library-page");
+    try {
+      await act(async () => q("[data-sidebar-place='file:report']")!.click());
+      expect(drawer).toHaveBeenCalledWith(false);
+    } finally {
+      setLibraryPage(null);
+    }
   });
 
   it("opens the sections' window from a page's menu while the column is folded (#10941)", async () => {
@@ -474,10 +601,11 @@ describe("the Claude layout's left column", () => {
     await draw();
     await toggle();
     await draw("dots");
-    await draw();
+    const drawer = await drawDrawer();
     const pin = "[data-places-pinned] [data-sidebar-place='app:account:Sample']";
     await act(async () => q(pin)!.click());
     expect(actions.at(-1)).toMatchObject({ type: "togglePlugins", page: "manage", focusApps: ["account:Sample"] });
+    expect(drawer).toHaveBeenCalledWith(false);
     await toggle();
     expect(q(pin)).toBeNull();
   });
@@ -557,6 +685,39 @@ describe("the Claude layout's left column", () => {
     expect(q("[data-sidebar-thread-row='t-blank']")).not.toBeNull();
     await act(async () => { q("[data-sidebar-place='new']")!.click(); });
     expect(actions.at(-1)).toEqual({ type: "newTask", botId: "atlas" });
+  });
+
+  it.each(["markdown", "presentation", "design"])("dismisses the drawer when starting a %s draft", async kind => {
+    const drawer = await drawDrawer();
+    await act(async () => q("[data-places-organize] button")!.click());
+    expect(drawer).not.toHaveBeenCalled();
+    await act(async () => document.querySelector<HTMLElement>(`[data-menu-key='create-${kind}']`)!.click());
+    expect(actions.at(-1)?.type).toBe("newTask");
+    expect(drawer).toHaveBeenCalledWith(false);
+  });
+
+  it("keeps the drawer through project setup and closes it on successful navigation", async () => {
+    projectsSwitch.set("on");
+    const drawer = await drawDrawer();
+    await act(async () => q("[data-places-organize] button")!.click());
+    await act(async () => document.querySelector<HTMLElement>("[data-menu-key='create-project']")!.click());
+    const input = document.querySelector<HTMLInputElement>("[data-project-name-field]")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Plans");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => document.querySelector<HTMLElement>("[data-project-dialog-submit]")!.click());
+    const create = actions.at(-1)!;
+    if (create.type !== "createProject") throw Error("Missing project creation");
+    await act(async () => create.onCreated!({ id: "plans", name: "Plans" }));
+    const update = actions.at(-1)!;
+    if (update.type !== "updateProject") throw Error("Missing project update");
+    expect(drawer).not.toHaveBeenCalled();
+    await act(async () => update.onSaved!());
+    expect(actions.at(-1)).toMatchObject({ type: "showProjects", projectId: "plans" });
+    expect(drawer).toHaveBeenCalledWith(false);
+    // The drawer is gone: focus is not pulled back onto its "+".
+    expect(document.activeElement).not.toBe(q("[data-places-organize] button"));
   });
 
   it("closes a phone's drawer on the place already on screen too (#10941)", async () => {
@@ -703,4 +864,52 @@ describe("the Claude layout's left column", () => {
     expect(q("[data-sidebar-bot-row='rune']")).not.toBeNull();
     expect(q("[data-sidebar-connect-apps]")).not.toBeNull();
   });
+});
+
+it("opens More on hover without taking focus and stays open across the portal", async () => {
+  await draw();
+  const trigger = q("[data-places-more]")!.closest("button")!;
+  const previous = document.activeElement;
+  vi.useRealTimers();
+  vi.useFakeTimers();
+  const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  trigger.parentElement!.dispatchEvent(new Event("pointerenter"));
+  await wait(119);
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  await wait(1);
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  expect(document.activeElement).toBe(previous);
+  trigger.parentElement!.dispatchEvent(new Event("pointerleave"));
+  const panel = document.getElementById(trigger.getAttribute("aria-controls")!)!;
+  panel.dispatchEvent(new Event("pointerenter"));
+  await wait(300);
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  panel.dispatchEvent(new Event("pointerleave"));
+  await wait(180);
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+});
+
+it("keeps More open while crossing slowly toward the bottom of the flyout", async () => {
+  await draw();
+  vi.useRealTimers();
+  vi.useFakeTimers();
+  const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const trigger = q("[data-places-more]")!.closest("button")!;
+  const root = trigger.parentElement!;
+  root.dispatchEvent(new Event("pointerenter"));
+  await wait(120);
+  const panel = document.getElementById(trigger.getAttribute("aria-controls")!)!;
+  vi.spyOn(panel, "getBoundingClientRect").mockReturnValue(new DOMRect(300, 100, 160, 200));
+  root.dispatchEvent(new PointerEvent("pointerleave", { clientX: 150, clientY: 130 }));
+  for (let i = 1; i <= 5; i++) {
+    await wait(100);
+    document.dispatchEvent(new PointerEvent("pointermove", { clientX: 150 + 25 * i, clientY: 130 + 24 * i }));
+  }
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  panel.dispatchEvent(new Event("pointerenter"));
+  await wait(300);
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  panel.dispatchEvent(new Event("pointerleave"));
+  await wait(180);
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
 });

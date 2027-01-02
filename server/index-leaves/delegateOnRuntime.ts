@@ -4,6 +4,7 @@ import { requestPeerApproval, peerApprovalFailure } from "../peers/peer-approval
 import { ownPlaceRefusal, receiptName, peerDeliveryReceipt } from "../peers/peer-delivery.ts";
 import { canReachPeer } from "../peers/peer-roster.ts";
 import { peerRefusalError } from "../../shared/refused-call-notes.ts";
+import { roomWorkThreads } from "../turns/room-work-asker.ts";
 export type Host = Record<string, any>;
 
 /** An external runtime's idempotency key for one delegate_bot or ask_bot
@@ -60,9 +61,10 @@ async function delegateOnRuntime(from: BotRecord, target: BotRecord, message: st
   }
   // work a text's turn hands on asks the person before each action too (botmailConfined.verdict)
   const confined = host.botmailConfined?.verdict?.(address.threadId);
-  const continued = host.store.workThread(target.id, from.id, address.threadId, confined);
+  const theirs = roomWorkThreads(host, from, address.threadId, target);
+  const continued = host.store.workThread(target.id, from.id, address.threadId, confined, theirs?.mine);
   const task = continued ?? host.store.createTask(target.id, `@${from.name} · work`, false, undefined,
-    { botId: from.id, name: from.name, kind: "work", threadId: address.threadId, at: Date.now(), ...(confined ? { confined } : {}) });
+    { botId: from.id, name: from.name, kind: "work", threadId: address.threadId, at: Date.now(), ...(confined ? { confined } : {}) }, undefined, theirs?.owner);
   if (!task) return refused("no such bot", 404);
   if (continued) host.adoptReservedWorkThread(target.id, task.threadId);
   host.applyDelegatedLevel(

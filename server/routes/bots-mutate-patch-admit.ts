@@ -16,6 +16,9 @@ export async function admitBotPatch(env: BotsMutateEnv, state: BotPatchState): P
   // never a bot field.
   const patchStepUp = body.stepUp;
   delete body.stepUp;
+  // A control on an approvalMode write, never a writable bot field.
+  state.chooseAntigravityAuto = body.chooseAntigravityAuto === true && body.approvalMode === "auto";
+  delete body.chooseAntigravityAuto;
   // Expand before admission so normal ownership, field, session and busy
   // checks see every change. Revalidate after asynchronous patch preparation.
   if (Object.hasOwn(body, "copyMcpAccess")) {

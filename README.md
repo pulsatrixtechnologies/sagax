@@ -94,18 +94,18 @@
 
 ## What is on the roadmap?
 
-The latest stable release is [0.8.216](docs/releases/0.8.216.md). It fixes
-how you confirm routine changes and how Sagax handles calls and texts.
-[0.8.215](docs/releases/0.8.215.md) made the Sagax theme the default,
-added Apple Watch support and put each project next to its bot.
+The latest stable release is [0.8.223](docs/releases/0.8.223.md). It repairs
+a defect present since 0.8.11: the first of two messages sent one right after
+the other could get no answer. It also lets your bots read the iCloud
+calendars you select, signs in to MiniMax Code from Settings and limits the
+automatic replies between bots in a room.
+[0.8.221](docs/releases/0.8.221.md) repairs two defects delivered in 0.8.220,
+in rooms with several bots and after a Stop.
 
-**[Merged since 0.8.216](ROADMAP.md#shipping-now), still unreleased.**
-On `main`, you can draw together on a page's Shared board, review a bot's
-edits to selected strokes and sync selected pages with GitHub. The inbox
-keeps sign-in requests in view until you handle them. You can also pin a
-bot's comparison as a widget on iPhone or Mac. On iPhone, the Duet layout
-keeps your primary bot at the top. On iPhone and iPad, you can control a
-remote computer from the app.
+**[Waiting for the next app build](ROADMAP.md#shipping-now).** No new iPhone,
+iPad or Apple Watch build comes with releases 0.8.220 to 0.8.223. The Duet
+layout on iPhone, remote control from iPhone and iPad and the pinned
+comparison widget arrive with a later build.
 
 The [full roadmap](ROADMAP.md) shows what is in progress and what comes next.
 
@@ -125,7 +125,7 @@ The [full roadmap](ROADMAP.md) shows what is in progress and what comes next.
 | 9 | [Identities and administration](ROADMAP.md#9-identities-and-administration) | Next |
 | 10 | [Quotas and spending](ROADMAP.md#10-quotas-and-spending) | Next |
 | 11 | [Activity and logs](ROADMAP.md#11-activity-and-logs) | Next |
-| 12 | [Machines and places](ROADMAP.md#12-machines-and-places) | Being built |
+| 12 | [Machines and places](ROADMAP.md#12-machines-and-places) | Next |
 | 13 | [Routines and tasks](ROADMAP.md#13-routines-and-tasks) | Next |
 | 14 | [Delegation and the work queue](ROADMAP.md#14-delegation-and-the-work-queue) | Next |
 | 15 | [Library, projects and long histories](ROADMAP.md#15-library-projects-and-long-histories) | Being built |

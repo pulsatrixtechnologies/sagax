@@ -2,6 +2,7 @@
 // zoom (around the pointer), Fit to screen, copy the source, export SVG or
 // PNG. It shows the same SVG the message drew (mermaid, securityLevel
 // "strict", without its outside addresses); nothing else is injected.
+import { pageZoom } from "@/lib/popover-placement";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from "react";
 import { Check, Copy, FileImage, FileCode2, Maximize, Minus, Plus } from "lucide-react";
 
@@ -46,7 +47,8 @@ export function DiagramViewer({ svg, full, code, title, background, renderForExp
 
   const fit = useCallback(() => {
     const box = stage.current?.getBoundingClientRect();
-    if (box) setView(fitTransform(natural, { width: box.width, height: box.height }));
+    const zoom = stage.current ? pageZoom(stage.current) : 1;
+    if (box) setView(fitTransform(natural, { width: box.width / zoom, height: box.height / zoom }));
   }, [natural]);
   // The view opens fitted to the screen.
   useLayoutEffect(() => { fit(); }, [fit]);
@@ -58,12 +60,14 @@ export function DiagramViewer({ svg, full, code, title, background, renderForExp
 
   const zoomBy = (factor: number, point?: { x: number; y: number }) => {
     const box = stage.current?.getBoundingClientRect();
-    const center = point ?? { x: (box?.width ?? 0) / 2, y: (box?.height ?? 0) / 2 };
+    const zoom = stage.current ? pageZoom(stage.current) : 1;
+    const center = point ?? { x: (box?.width ?? 0) / zoom / 2, y: (box?.height ?? 0) / zoom / 2 };
     setView((current) => zoomAt(current, factor, center));
   };
   const onWheel = (event: WheelEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
-    const point = { x: event.clientX - box.left, y: event.clientY - box.top };
+    const zoom = pageZoom(event.currentTarget);
+    const point = { x: (event.clientX - box.left) / zoom, y: (event.clientY - box.top) / zoom };
     // A trackpad pinch arrives as a wheel with ctrlKey; a plain wheel zooms too.
     const factor = Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0015));
     setView((current) => zoomAt(current, factor, point));
@@ -76,7 +80,8 @@ export function DiagramViewer({ svg, full, code, title, background, renderForExp
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const start = drag.current;
     if (!start || start.id !== event.pointerId) return;
-    setView({ ...start.view, x: start.view.x + event.clientX - start.x, y: start.view.y + event.clientY - start.y });
+    const zoom = pageZoom(event.currentTarget);
+    setView({ ...start.view, x: start.view.x + (event.clientX - start.x) / zoom, y: start.view.y + (event.clientY - start.y) / zoom });
   };
   const endDrag = (event: PointerEvent<HTMLDivElement>) => {
     if (drag.current?.id === event.pointerId) drag.current = null;

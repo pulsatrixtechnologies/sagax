@@ -156,6 +156,7 @@ function FoldedBody({
       <PendingApprovalPanel
         key={`${item.key}-panel`}
         pending={item.pending}
+        threadId={askedIn}
         count={1}
         index={0}
         bot={botFor(item.pending)}

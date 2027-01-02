@@ -273,6 +273,8 @@ describe("enrolled hosts at Perspicax", () => {
       closeById,
       audit,
       ownerSub: () => TECH_SUB,
+      // The fixture host expires on a real date: the test reads its own clock, never the machine's.
+      now: () => NOW.getTime(),
       statusEveryMs: 0,
       statusTries: 1,
       sleep: async () => {},

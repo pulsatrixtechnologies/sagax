@@ -81,6 +81,9 @@ export type RuntimeEvent = RuntimeEventBase &
         type: "turn.completed";
         ok: boolean;
         stopReason?: string | null;
+        /** The turn ended before its prompt went to the engine, so the session
+         * holds nothing of it (#11653). Only a driver that can tell says so. */
+        promptUnsent?: true;
         cost?: number | null;
         denials?: string[];
         /** With `stopReason: "tool_error"`: every call that failed was refused by the turn's own gate (the person's

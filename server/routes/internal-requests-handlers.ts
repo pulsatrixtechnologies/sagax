@@ -208,6 +208,7 @@ export interface InternalRequestsDeps {
   ): { result: { claimed: boolean; state?: string; targetBotId?: string } } | undefined;
   safetyArm(requestId: string, row: { principalId?: string; threadId: string; fingerprint: string; classKey?: string }): void;
   appendDecision(row: Record<string, unknown>): void;
+  postRoutineNotice(threadId: string, botId: string, group: boolean): void;
   submitRoutine(input: Record<string, unknown>): Promise<InternalRequestsProposed> | InternalRequestsProposed;
   resolveRoutine(args: { botId: string; threadId: string; requestId: string; behavior: "allow" }): { claimed: boolean; state?: string };
   submitProfile(input: Record<string, unknown>): Promise<InternalRequestsProposed> | InternalRequestsProposed;
@@ -246,6 +247,7 @@ export interface InternalRequestsDeps {
   peerAllowed(from: InternalRequestsBot, target: InternalRequestsBot): boolean;
   peerInScope(from: InternalRequestsBot, target: InternalRequestsBot): boolean;
   archivedAgent(bot: InternalRequestsBot): boolean;
+  departmentCatalog?(botId: string): Array<{ name: string; empty: boolean }> | undefined;
   /** #2045: display names of this owner's teams only. */
   teamSetupTeams(ownerKey: string): string[];
   canAccessTeam(bot: InternalRequestsBot, name: string, sectionId?: string): boolean;
@@ -558,9 +560,7 @@ export async function handleInternalRequestsEarly(deps: InternalRequestsDeps, ct
       routineSafety?.kind === "hold" ? "safety hold" : askedProof,
       { botId: from.id, threadId: fromThreadId, targetBotId: routineTarget, kind: `routine.${proposedInput.action}` },
       (primaryAsked) => deps.submitRoutine({
-        primaryAsked,
-        botId: from.id,
-        threadId: fromThreadId,
+        primaryAsked, botId: from.id, threadId: fromThreadId,
         proposal: proposedInput,
         from: owner.group ? { botId: from.id, name: from.name, color: from.color } : undefined,
         canCommit: () => deps.isActive(capability),
@@ -587,6 +587,7 @@ export async function handleInternalRequestsEarly(deps: InternalRequestsDeps, ct
       ? deps.messagesFor(fromThreadId).find((message) => message.id === proposed.messageId)?.card
       : undefined;
     if (byRule) {
+      if ("notice" in byRule.result && byRule.result.notice && byRule.result.state === "applied") deps.postRoutineNotice(fromThreadId, from.id, Boolean(owner.group));
       return json(res, 201, {
         ...proposed,
         ...("notice" in byRule.result && proposedCard?.subtitle ? { detail: proposedCard.subtitle } : {}),
@@ -900,17 +901,16 @@ export async function handleInternalRequestsLate(deps: InternalRequestsDeps, ctx
     if (!chief || !chief.chiefOfStaff || chief.hidden) return json(res, 403, { error: "Only an active Primary Bot may plan team setup" });
     const covered = deps.bots().filter((bot) => !bot.hidden && !deps.archivedAgent(bot) && (bot.id === chief!.id || (deps.canAccessBot(chief!, bot) && deps.peerAllowed(chief!, bot) && deps.peerInScope(chief!, bot))));
     const setupBots = covered.map((bot) => ({
-      id: bot.id,
-      name: bot.name,
-      title: bot.title,
+      id: bot.id, name: bot.name, title: bot.title,
       section: bot.section ?? "",
-      modelSelection: bot.modelSelection,
+      modelSelection: bot.modelSelection, fallback: bot.fallback ?? [],
       chiefOfStaff: Boolean(bot.chiefOfStaff),
       ...(bot.temporary ? { temporary: true } : {}),
     }));
     const coveredTeams = new Set(covered.map((bot) => bot.section?.trim() || ""));
     const ownerId = deps.effectiveBotOwner(chief);
     return json(res, 200, {
+      departments: deps.departmentCatalog?.(chief.id),
       teams: deps.teamSetupTeams(ownerId).filter((name) => deps.canAccessTeam(chief!, name) || coveredTeams.has(name.trim())),
       // 2026-10-20: every bot of the person (canAccessBot), whatever its
       // team; an archived bot or temporary agent is not listed

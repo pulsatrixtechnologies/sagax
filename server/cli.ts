@@ -37,8 +37,9 @@ import { fileURLToPath } from "node:url";
 import { phonePairingLink } from "../shared/pairing-link.ts";
 import { reportableServerVersion } from "./environment.ts";
 import { parseAllowList, signInFromEnv } from "./auth/account-signin.ts";
-import { appendAdminAction, flushAdminActivity, sharedSignIn } from "./activity/admin-activity.ts";
-import { bindDecisionRetention, decisionRetentionDays } from "./decision-log.ts";
+// Settings fix their folder on first load. Admin activity, the decision log,
+// backups and headless commands import settings, so they load after --data-dir
+// is applied (main).
 import { hostedWorkspaceConfigured } from "./enterprise.ts";
 import { resolveLoopbackTrust } from "./auth/request-auth.ts";
 import { restartPolicy } from "./process/restart.ts";
@@ -49,6 +50,7 @@ import { runFleetCommand, type FleetInput } from "./fleet/fleet-cli.ts";
 import { startFleetAgent } from "./fleet/fleet-agent.ts";
 import { fleetLayout } from "./fleet/fleet.ts";
 import { browserSignInLines, desktopOwnedRefusal, pairingBlock } from "./cli/cli-pairing.ts";
+import { serveNotReadyWithin, serveReadyTimeoutMs } from "./cli/serve-ready-timeout.ts";
 import { explainTailscaleFailure, tailscaleServe, tailscaleServeOff, tailscaleStatus, type TailscaleStatus } from "./tailscale.ts";
 import { defaultSetupIo, SetupCancelled, type SetupIo } from "./cli/cli-prompts.ts";
 import { normalizePhoneOrigin, phonePairingInstructions, runPhoneSetup } from "./phone/cli-phone-setup.ts";
@@ -74,8 +76,6 @@ import {
   type TunnelAccount,
   type TunnelRecovery,
 } from "./tunnel.ts";
-import { createDataArchive, restoreDataArchive, verifyDataArchive } from "./data-dir-archive.ts";
-import { runSchedules, runTaskGive, runTaskWait, runTeamApply } from "./cli/headless-commands.ts";
 import { reportBackgroundError } from "./background-error.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -644,6 +644,8 @@ export async function runAccess(options: CliOptions, io: CliIo = defaultIo()): P
     // The same row Settings → People writes, named for the command line,
     // pruned by the same window the server would use — kept, like the
     // server's, only where more than one person signs in.
+    const { appendAdminAction, flushAdminActivity, sharedSignIn } = await import("./activity/admin-activity.ts");
+    const { bindDecisionRetention, decisionRetentionDays } = await import("./decision-log.ts");
     if (!sharedSignIn({ admins, members }) && !sharedSignIn(next) && !hostedWorkspaceConfigured()) return;
     const decisions = raw.decisions && typeof raw.decisions === "object" ? (raw.decisions as { retentionDays?: unknown }).retentionDays : undefined;
     bindDecisionRetention(() => decisionRetentionDays(typeof decisions === "number" ? decisions : undefined));
@@ -1006,7 +1008,10 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
   process.on("SIGTERM", onSignal);
 
   try {
-    const deadline = Date.now() + 60_000;
+    // A restore runs before the server listens. A minute is not long enough:
+    // stopping it makes the next launch start that restore over.
+    const readyForMs = serveReadyTimeoutMs(env);
+    const deadline = Date.now() + readyForMs;
     while (Date.now() < deadline && exited === null && !stopping) {
       if (await serverUp(options.port, child.pid)) break;
       await new Promise((r) => setTimeout(r, 250));
@@ -1017,7 +1022,7 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
     }
     if (stopping) return await childExit;
     if (!(await serverUp(options.port, child.pid))) {
-      console.error(`Sagax did not become ready within a minute.${logPath ? ` Details: ${logPath}` : " See its output above."}`);
+      console.error(`Sagax did not become ready within ${serveNotReadyWithin(readyForMs)}.${logPath ? ` Details: ${logPath}` : " See its output above."}`);
       await stop();
       return 1;
     }
@@ -1185,6 +1190,7 @@ export async function runOnboardingCommand(
 async function runBackup(options: CliOptions): Promise<number> {
   const archive = options.archive;
   if (!archive) return 2;
+  const { createDataArchive } = await import("./data-dir-archive.ts");
   try {
     const report = await createDataArchive(options.dataDir, archive);
     const line = options.json ? JSON.stringify({ ok: true, archive, ...report }) : `Backup written: ${archive} (${report.files} files)`;
@@ -1196,9 +1202,10 @@ async function runBackup(options: CliOptions): Promise<number> {
   }
 }
 
-function runRestore(options: CliOptions): number {
+async function runRestore(options: CliOptions): Promise<number> {
   const archive = options.archive;
   if (!archive) return 2;
+  const { restoreDataArchive, verifyDataArchive } = await import("./data-dir-archive.ts");
   // --verify never writes. --apply is the only way the data folder changes.
   const checked = options.apply && !options.verify
     ? restoreDataArchive(archive, options.dataDir, true)
@@ -1220,6 +1227,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     console.error(`${options.error}\n\n${USAGE}`);
     return 2;
   }
+  // Do this before any import of settings. The folder is fixed on first load.
   process.env.SAGAX_DATA_DIR = options.dataDir;
   switch (options.command) {
     case "setup":
@@ -1250,11 +1258,13 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
         node: process.execPath,
       }, { log: (line) => console.log(line), error: (line) => console.error(line) });
     case "team":
-      return runTeamApply(options);
+      return (await import("./cli/headless-commands.ts")).runTeamApply(options);
     case "schedules":
-      return runSchedules(options, { up: serverUp, api, refusedAsService, serviceTrustHelp: SERVICE_TRUST_HELP });
-    case "task":
-      return options.taskAction === "wait" ? runTaskWait(options) : runTaskGive(options);
+      return (await import("./cli/headless-commands.ts")).runSchedules(options, { up: serverUp, api, refusedAsService, serviceTrustHelp: SERVICE_TRUST_HELP });
+    case "task": {
+      const headless = await import("./cli/headless-commands.ts");
+      return options.taskAction === "wait" ? headless.runTaskWait(options) : headless.runTaskGive(options);
+    }
     case "fleet":
       // Sagax needs no license key: every workspace runs the
       // source-available edition with every feature on. SAGAX_LICENSE_KEY, when the operator's

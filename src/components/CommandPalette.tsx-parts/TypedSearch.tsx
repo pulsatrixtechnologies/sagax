@@ -113,7 +113,7 @@ const LEAD = 18;
 function Found({ hit }: { hit: SearchHit }) {
   const before = hit.snippet.slice(0, hit.matchStart);
   const words = before.length > LEAD ? "\u2026" + before.slice(-LEAD).replace(/^\S*\s/, "") : before;
-  return <>{words}<mark className="rounded-sm bg-accent/20 px-0.5 text-ink">{hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)}</mark>{hit.snippet.slice(hit.matchStart + hit.matchLength)}</>;
+  return <>{words}{hit.matchLength > 0 && <mark className="rounded-sm bg-accent/20 px-0.5 text-ink">{hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)}</mark>}{hit.snippet.slice(hit.matchStart + hit.matchLength)}</>;
 }
 
 function Key({ children }: { children: ReactNode }) {

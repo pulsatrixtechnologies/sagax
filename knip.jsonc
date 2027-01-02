@@ -49,6 +49,7 @@
     "electron/*main*.mjs",
     "electron/*.node-test.mjs",
     "companion/src/**/*.ts",
+    "companion/vitest.config.ts",
     "scripts/**/*.{mjs,ts,js}",
     "evals/**/*.{ts,mjs}"
   ],

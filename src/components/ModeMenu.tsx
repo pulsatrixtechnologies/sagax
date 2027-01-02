@@ -20,6 +20,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent 
 import { createPortal } from "react-dom";
 import { Brain, Check, ChevronRight, Gauge, Layers, SlidersHorizontal, Sparkles, Zap, type LucideIcon } from "lucide-react";
 
+import { pageZoom } from "@/lib/popover-placement";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { accountHoldReasonKey } from "../../shared/account-hold";
@@ -114,9 +115,10 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
     if (!row || !box) return;
     const rowRect = row.getBoundingClientRect();
     const boxRect = box.getBoundingClientRect();
-    const width = typeof window === "undefined" ? 1024 : window.innerWidth;
-    const right = width - boxRect.right >= TIP_WIDTH + TIP_GAP + 8;
-    setTipAt(right ? { side: "right", x: boxRect.right + TIP_GAP, top: rowRect.top } : { side: "left", x: width - boxRect.left + TIP_GAP, top: rowRect.top });
+    const zoom = pageZoom(row);
+    const width = (typeof window === "undefined" ? 1024 : window.innerWidth) / zoom;
+    const right = width - boxRect.right / zoom >= TIP_WIDTH + TIP_GAP + 8;
+    setTipAt(right ? { side: "right", x: boxRect.right / zoom + TIP_GAP, top: rowRect.top / zoom } : { side: "left", x: width - boxRect.left / zoom + TIP_GAP, top: rowRect.top / zoom });
   }, [tipFor]);
 
   const tipModels = tipFor ? modeModelsLine(tipFor, resolutions?.[tipFor]) : null;
@@ -212,8 +214,18 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
         </>
       )}
       {tipFor && tipAt && typeof document !== "undefined" && createPortal(
-        <div id={tipId} role="tooltip" data-mode-tooltip={tipFor}
-          style={{ ...(tipAt.side === "right" ? { left: tipAt.x } : { right: tipAt.x }), top: tipAt.top, maxWidth: TIP_WIDTH }}
+        <div key={`${tipFor}:${tipAt.side}:${tipAt.x}:${tipAt.top}`} id={tipId} role="tooltip" data-mode-tooltip={tipFor}
+          ref={(tip) => {
+            const row = rootRef.current?.querySelector<HTMLElement>(`[data-mode-row="${tipFor}"]`);
+            if (!tip || !row || tip.getBoundingClientRect().left >= 0) return;
+            // neither side has room: above the row, across the window
+            const zoom = pageZoom(tip);
+            tip.style.right = "auto";
+            tip.style.left = "8px";
+            tip.style.maxWidth = `${Math.min(TIP_WIDTH, window.innerWidth / zoom - 16)}px`;
+            tip.style.top = `${Math.max(8, row.getBoundingClientRect().top / zoom - tip.offsetHeight - TIP_GAP)}px`;
+          }}
+          style={{ ...(tipAt.side === "right" ? { left: tipAt.x } : { right: tipAt.x }), top: tipAt.top, maxWidth: TIP_WIDTH, transitionProperty: "none" }}
           className={cn("pointer-events-none fixed w-max px-3 py-1.5 text-[13px] leading-5 text-ink", POPOVER_LAYER, MENU_BOX, "popover-surface")}>
           {resolutions?.[tipFor]?.held
             ? <span data-mode-held-reason="">{t(accountHoldReasonKey(resolutions[tipFor].held.kind))}</span>

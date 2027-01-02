@@ -65,13 +65,13 @@ export function createMountRoomMemberTurn(host: GroupMemberTurnHost) {
 
   function defineScreens(ctx: GroupMemberTurnCtx) {
     const {
-      roomSetupIsCurrent, readyGroup, readyBot, threadId, internalGeneration, roomSpeaker,
+      roomSetupIsCurrent, readyBot, threadId, internalGeneration, roomSpeaker,
       resourceOwner, bot, onDispatchError, instance, orchestration,
     } = ctx;
   // A lazily claimed desktop (the VPS, the member's Boat) shows in the room
   // from the moment its first computer call claims it.
   const showClaimedScreen = (capture: () => Promise<{ png: string; format: string }>) => {
-    if (roomSetupIsCurrent() && store.group(readyGroup.id)?.busyBotId === readyBot.id) {
+    if (roomSetupIsCurrent()) {
       ctx.roomScreenBotId = readyBot.id;
       startScreenPoller(readyBot.id, threadId, { computer: capture });
     }
@@ -88,7 +88,8 @@ export function createMountRoomMemberTurn(host: GroupMemberTurnHost) {
         threadId,
         resource: resourceOwner.computerParkedOn,
         generation: internalGeneration,
-        afterMessageId: store.activePath(threadId).findLast((entry) => entry.role === "user")?.id
+        afterMessageId: store.activePath(threadId).findLast((entry) => entry.role === "user")?.id,
+        work: ctx.roomWork
       });
       ctx.roomClaimFailure = { parked: true };
       if (orchestration) orchestration.result.stopReason = `${bot.name} parked waiting for the computer`;

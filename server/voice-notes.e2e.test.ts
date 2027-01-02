@@ -102,6 +102,24 @@ async function withVoiceFixture(
   }
 }
 
+it("uses the changed default only for notes from a bot without its own voice (#9675)", async () => withVoiceFixture(async (f) => {
+  const baseUrl = await f.serveTts();
+  const setDefault = (voice: string) => f.api("/api/config", { tts: { provider: "chatterbox", baseUrl, voice } }, "PUT");
+  await setDefault("voice-a");
+  const own = (await f.cli("new-bot", "--name", "Keeper")).bot;
+  const plain = (await f.cli("new-bot", "--name", "Follower")).bot;
+  await f.api("/api/bots/" + own.id, { voice: "voice-c" }, "PATCH");
+  const plan = { steps: [{ tool: "send_voice_note", arguments: { text: "Voice check." } }], reply: "Done." };
+  f.savePlan({ [own.id]: plan, [plain.id]: plan });
+  await setDefault("voice-b");
+  for (const bot of [own, plain]) {
+    const target = ["--bot", bot.id, "--task", bot.activeTaskId];
+    await f.cli("send", ...target, "--text", "Send a voice note.");
+    expect((await f.cli("wait", ...target, "--timeout", "45")).status, bot.name).toBe("settled");
+  }
+  expect(f.seen.map((note: { voice: string }) => note.voice)).toEqual(["voice-c", "voice-b"]);
+}), 120_000);
+
 it("advertises send_voice_note to a ready bot and attaches the clip to the settling reply", async () => withVoiceFixture(async (f) => {
   const baseUrl = await f.serveTts();
   await f.api("/api/config", { tts: { provider: "chatterbox", baseUrl, voice: "voice-a" } }, "PUT");

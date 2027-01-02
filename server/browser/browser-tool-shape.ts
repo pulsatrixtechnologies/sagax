@@ -157,6 +157,15 @@ export const OBSERVE_PAGE_SCRIPT =
   "password: Array.from(document.querySelectorAll('input[type=password]')).some((field) => field.getClientRects().length > 0), " +
   `challenge: Array.from(document.querySelectorAll(${JSON.stringify(CHALLENGE_SELECTOR)})).some(shown) }); })()`;
 
+/** A completed MCP exchange can still leave the daemon action unconfirmed. */
+export function lostDaemonCall(result: unknown): boolean {
+  if (!isRecord(result) || result.isError !== true || !isRecord(result.structuredContent)) return false;
+  const { response } = result.structuredContent;
+  if (!isRecord(response) || response.success !== false) return false;
+  return response.code === "outcome_unknown" ||
+    (typeof response.error === "string" && /^Failed to (?:read|send|connect): .*\(os error 10060\)/u.test(response.error));
+}
+
 /** Parse an eval result of OBSERVE_PAGE_SCRIPT: a JSON string inside the
  * result text. Null when the result is anything else. */
 export function parsePageState(result: unknown): PageState | null {

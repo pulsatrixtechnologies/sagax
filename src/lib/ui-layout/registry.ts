@@ -3,6 +3,7 @@
 // the bot panel's sections and head buttons (M-20261203-037); a layout's
 // list of places (#8300).
 
+import { ACHIEVEMENT_CATEGORIES } from "../../../shared/achievements";
 import {
   BOT_CHATS_SECTION_ID,
   BOTS_SECTION_ID,
@@ -32,7 +33,7 @@ const composerComponents: ComponentSpec[] = COMPOSER_BAR_KNOWN_IDS.map((id) => (
   id,
   hideable: true,
   fixed: false,
-  labelKey: `composer.customize.item.${id}`,
+  labelKey: `settings.messageBarLayout.item.${id === "usage" ? "plan" : id}`,
 }));
 
 const sidebarKnown: ComponentSpec[] = SIDEBAR_KNOWN_COMPONENT_IDS.map((id) => ({
@@ -43,6 +44,11 @@ const sidebarKnown: ComponentSpec[] = SIDEBAR_KNOWN_COMPONENT_IDS.map((id) => ({
     : id === "create-markdown" ? "botPanel.library.kind.document"
     : id === "create-presentation" ? "pages.kind.presentation"
     : id === "create-design" ? "pages.kind.design"
+    : id === "placesPinned" ? "sidebar.section.pinned"
+    : id === "placesMore" ? "sidebar.places.more"
+    : id === "placesAll" ? "sidebar.places.showAll"
+    : id === "placesRecents" ? "sidebar.recents.title"
+    : id === "dots-work-date" ? "approval.fact.date"
     : id === "placesInbox" ? "sidebar.account.inbox" : id === "dots-work" ? "ui.customize.item.dotsWork" : id === "dots-roster" ? "sidebar.dots.roster" : id === "projects" ? "projects.title" : id === "library" ? "botPanel.tab.library" : `ui.customize.item.${id}`,
 }));
 
@@ -87,6 +93,7 @@ export const BOT_PANEL_SECTION_LABEL_KEYS: Record<BotPanelSectionId, string> = {
   routines: "routines.upcoming.title",
   suggestions: "botPanel.suggestions.title",
   computer: "botPanel.tab.computer",
+  desktopFolders: "desktopFolders.title",
   voiceChat: "botPanel.voiceChat.title",
   taskList: "botTasks.title",
   unfinishedWork: "botWork.title",
@@ -110,6 +117,7 @@ export const BOT_PANEL_BUTTON_LABEL_KEYS: Record<BotPanelButtonId, string> = {
   dotsRetry: "botProfile.retry",
   dotsPause: "botPanel.routines.pause",
   dotsResume: "botPanel.routines.resume",
+  dotsDeleteTask: "task.deleteAria",
   dotsPlan: "dots.checkPlan",
   dotsVisit: "dots.visit",
   gear: "botPanel.editPersona",
@@ -166,8 +174,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     ].map(item => ({ ...item, hideable: true, fixed: false })),
   },
   // Claude's library (LibraryView.tsx, #10941): its tools, the first beside the
-  // title and the others at the end of the tabs, then the tabs. "Make
-  // something new" has one place: it hides, it does not move.
+  // title and the others at the end of the tabs, then the tabs and My apps.
   library: {
     id: "library",
     labelKey: "botPanel.tab.library",
@@ -179,6 +186,13 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "pages", labelKey: "palette.typed.pages" },
       { id: "chats", labelKey: "sidebar.places.conversations" },
       { id: "scheduled", labelKey: "sidebar.places.scheduled" },
+      { id: "syncEntry", labelKey: "pageSync.title" },
+      { id: "syncRepo", labelKey: "pageSync.repository" },
+      { id: "syncList", labelKey: "pageSync.mine" },
+      { id: "syncDetail", labelKey: "pageSync.compare" },
+      { id: "syncOptions", labelKey: "pageSync.menu" },
+      { id: "syncPage", labelKey: "pageSync.sync" },
+      { id: "syncRecords", labelKey: "pageSync.records" },
       { id: "make", labelKey: "library.makeNew" },
     ].map(item => ({ ...item, hideable: true, fixed: false })),
   },
@@ -207,6 +221,17 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     labelKey: "ui.customize.zone.botPanelButtons",
     components: Object.freeze(botPanelButtonComponents),
   },
+  teamMenu: {
+    id: "teamMenu",
+    labelKey: "teamMap.addAria",
+    components: [
+      { id: "create", labelKey: "team.create", hideable: true, fixed: false },
+      { id: "import", labelKey: "pluginTeam.menu", hideable: true, fixed: false },
+      { id: "computer", labelKey: "teamMap.unattendedComputer", hideable: true, fixed: false },
+      { id: "vm", labelKey: "teamMap.localVm", hideable: true, fixed: false },
+      { id: "removeEmpty", labelKey: "team.removeEmpty", hideable: true, fixed: false },
+    ],
+  },
   routineNotice: {
     id: "routineNotice",
     labelKey: "routines.status.missed",
@@ -233,6 +258,23 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     labelKey: "task.sheet.waiting",
     components: [{ id: "done", labelKey: "approvals.attention.handled", hideable: true, fixed: false }],
   },
+  mascotPoint: {
+    id: "mascotPoint",
+    labelKey: "floatingBots.menu.point",
+    components: [
+      { id: "menu", labelKey: "settings.mascotPoint.menu", hideable: true, fixed: false },
+      { id: "mascot", labelKey: "settings.mascotPoint.mascot", hideable: true, fixed: false },
+      { id: "label", labelKey: "settings.mascotPoint.label", hideable: true, fixed: false },
+    ],
+  },
+  mascotHover: {
+    id: "mascotHover",
+    labelKey: "settings.mascotsCard.title",
+    components: [
+      { id: "field", labelKey: "settings.mascotHover.field", hideable: true, fixed: false },
+      { id: "badge", labelKey: "settings.mascotHover.badge", hideable: true, fixed: false },
+    ],
+  },
   inbox: {
     id: "inbox",
     labelKey: "sidebar.account.inbox",
@@ -243,13 +285,25 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "empty", labelKey: "inbox.tray.current", hideable: true, fixed: false },
     ],
   },
+  desktopFolderControls: {
+    id: "desktopFolderControls",
+    labelKey: "desktopFolders.title",
+    components: [
+      { id: "heading", labelKey: "desktopFolders.title", fixed: false, hideable: true },
+      { id: "desktop", labelKey: "place.view.vm.short", fixed: false, hideable: true },
+      { id: "folders", labelKey: "vm.sharedFolder.title", fixed: false, hideable: true },
+      { id: "permission", labelKey: "desktopFolders.edit", fixed: false, hideable: true },
+      { id: "revoke", labelKey: "botProfile.share.remove", fixed: false, hideable: true },
+      { id: "shareFolder", labelKey: "desktopFolders.add", fixed: false, hideable: true },
+    ],
+  },
   appearanceChoices: {
     id: "appearanceChoices",
     labelKey: "settings.group.appearance",
     components: [
-      { id: "skinMode", labelKey: "settings.theme.mode", fixed: false, hideable: true },
+      { id: "skinMode", labelKey: "settings.theme.title", fixed: false, hideable: true },
       { id: "chatAccent", labelKey: "settings.chatAccent.title", fixed: false, hideable: true },
-      { id: "botAccent", labelKey: "settings.botAccent.title", fixed: false, hideable: true },
+      { id: "botAccent", labelKey: "settings.accent.app", fixed: false, hideable: true },
       { id: "interfacePresets", labelKey: "settings.group.themeColors", fixed: false, hideable: true },
       { id: "classicPalette", labelKey: "settings.presets.classic", fixed: false, hideable: true },
     ],
@@ -287,6 +341,62 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     components: [
       { id: "open", labelKey: "projects.creations", fixed: false, hideable: true },
       { id: "source", labelKey: "projects.conversations", fixed: false, hideable: true },
+    ],
+  },
+  // the project pages of the Grok Bot layout (#11368)
+  projectHead: {
+    id: "projectHead",
+    labelKey: "projects.title",
+    components: [
+      { id: "back", labelKey: "projects.back", fixed: false, hideable: true },
+      { id: "bot", labelKey: "projects.field.bot", fixed: false, hideable: true },
+      { id: "details", labelKey: "projects.details", fixed: false, hideable: true },
+      { id: "more", labelKey: "chat.moreMenu.aria", fixed: false, hideable: true },
+    ],
+  },
+  projectPage: {
+    id: "projectPage",
+    labelKey: "projects.title",
+    components: [
+      { id: "identity", labelKey: "projects.field.name", fixed: false, hideable: true },
+      { id: "facts", labelKey: "projects.facts", fixed: false, hideable: true },
+      { id: "content", labelKey: "projects.conversations", fixed: false, hideable: true },
+      { id: "start", labelKey: "projects.startSend", fixed: false, hideable: true },
+    ],
+  },
+  projectFacts: {
+    id: "projectFacts",
+    labelKey: "projects.facts",
+    components: [
+      { id: "place", labelKey: "projects.place.title", fixed: false, hideable: true },
+      { id: "instructions", labelKey: "projects.instructions", fixed: false, hideable: true },
+      { id: "files", labelKey: "projects.files", fixed: false, hideable: true },
+      { id: "edit", labelKey: "projects.edit", fixed: false, hideable: true },
+    ],
+  },
+  projectDetails: {
+    id: "projectDetails",
+    labelKey: "projects.details",
+    components: [
+      { id: "instructions", labelKey: "projects.instructions", fixed: false, hideable: true },
+      { id: "files", labelKey: "projects.files", fixed: false, hideable: true },
+    ],
+  },
+  projectList: {
+    id: "projectList",
+    labelKey: "projects.all",
+    components: [
+      { id: "title", labelKey: "projects.title", fixed: false, hideable: true },
+      { id: "search", labelKey: "projects.search", fixed: false, hideable: true },
+      { id: "sort", labelKey: "projects.sort", fixed: false, hideable: true },
+      { id: "new", labelKey: "projects.new", fixed: false, hideable: true },
+    ],
+  },
+  emailApproval: {
+    id: "emailApproval",
+    labelKey: "rich.email.title",
+    components: [
+      { id: "sender", labelKey: "rich.email.from", fixed: false, hideable: true },
     ],
   },
   applicationGrant: {
@@ -333,12 +443,38 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "confirm", labelKey: "common.confirm", fixed: false, hideable: true },
     ],
   },
+  planFigures: {
+    id: "planFigures",
+    labelKey: "usage.limits.title",
+    components: [
+      { id: "windows", labelKey: "composer.meter.planLimits", fixed: false, hideable: true },
+      { id: "credits", labelKey: "usage.limits.credits", fixed: false, hideable: true },
+    ],
+  },
+  botLimits: {
+    id: "botLimits",
+    labelKey: "settings.developer.bots",
+    components: [
+      { id: "global", labelKey: "settings.globalTurns", fixed: false, hideable: true },
+      { id: "turns", labelKey: "settings.roomTurns.title", fixed: false, hideable: true },
+      { id: "replies", labelKey: "settings.roomReplies.title", fixed: false, hideable: true },
+      { id: "calls", labelKey: "settings.mcpCalls.title", fixed: false, hideable: true },
+    ],
+  },
   accountEmail: {
     id: "accountEmail",
     labelKey: "settings.section.account",
     components: [
       { id: "email", labelKey: "phone.signIn.email", fixed: false, hideable: true },
       { id: "copy", labelKey: "settings.account.copyEmail", fixed: false, hideable: true },
+    ],
+  },
+  permissionRow: {
+    id: "permissionRow",
+    labelKey: "botPanel.access.always",
+    components: [
+      { id: "description", labelKey: "botPanel.access.always", fixed: false, hideable: true },
+      { id: "key", labelKey: "botAccess.permission.fullKey", fixed: false, hideable: true },
     ],
   },
   appConnections: {
@@ -360,6 +496,8 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "link", labelKey: "appConnections.link", fixed: false, hideable: true },
       { id: "refresh", labelKey: "people.refresh", fixed: false, hideable: true },
       { id: "calendarActive", labelKey: "appConnections.calendarActive", fixed: false, hideable: true },
+      { id: "calendarStatus", labelKey: "appConnections.unavailable", fixed: false, hideable: true },
+      { id: "calendarList", labelKey: "appConnections.calendarList", fixed: false, hideable: true },
       { id: "manage", labelKey: "appConnections.manage", fixed: false, hideable: true },
       { id: "disconnect", labelKey: "engineConnect.disconnect", fixed: false, hideable: true },
       { id: "groupActive", labelKey: "appConnections.groupActive", fixed: false, hideable: true },
@@ -407,12 +545,48 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "boardretry", labelKey: "pages.panel.retry", fixed: false, hideable: true },
     ],
   },
+  achievementJournal: {
+    id: "achievementJournal",
+    labelKey: "achievements.menu",
+    components: [
+      { id: "filters", labelKey: "routineCalendar.filters", fixed: false, hideable: true },
+      { id: "recent", labelKey: "achievements.recent", fixed: false, hideable: true },
+      { id: "categories", labelKey: "achievements.categories", fixed: false, hideable: true },
+    ],
+  },
+  achievementCategories: {
+    id: "achievementCategories",
+    labelKey: "achievements.categories",
+    components: [
+      { id: "summary", labelKey: "achievements.journal.summary", fixed: false, hideable: true },
+      ...ACHIEVEMENT_CATEGORIES.map(id => ({ id, labelKey: `achievements.category.${id}`, fixed: false, hideable: true })),
+    ],
+  },
+  achievementFilters: {
+    id: "achievementFilters",
+    labelKey: "routineCalendar.filters",
+    components: [
+      { id: "search", labelKey: "achievements.searchLabel", fixed: false, hideable: true },
+      { id: "status", labelKey: "achievements.filter.status", fixed: false, hideable: true },
+      { id: "reward", labelKey: "achievements.rewardFilter", fixed: false, hideable: true },
+      { id: "reset", labelKey: "routines.scope.reset", fixed: false, hideable: true },
+      { id: "cardSettings", labelKey: "achievements.cardUnlockSettings", fixed: false, hideable: true },
+    ],
+  },
   usageBreakdown: {
     id: "usageBreakdown",
     labelKey: "settings.section.usage",
     components: [
       { id: "segments", labelKey: "usage.breakdown.segmentAria", fixed: false, hideable: true },
       { id: "figures", labelKey: "usage.group.breakdown", fixed: false, hideable: true },
+    ],
+  },
+  backupOptions: {
+    id: "backupOptions",
+    labelKey: "backup.exportAction",
+    components: [
+      { id: "scope", labelKey: "backup.only", fixed: false, hideable: true },
+      { id: "password", labelKey: "backup.exportPassword", fixed: false, hideable: false },
     ],
   },
   reviewChoices: {
@@ -506,6 +680,15 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     id: "keptRow", labelKey: "kept.keptRow",
     components: ["name", "cause"].map(id => ({ id, labelKey: `kept.${id}`, hideable: true, fixed: false })),
   },
+  pdfTools: {
+    id: "pdfTools",
+    labelKey: "attach.pdfDocument",
+    components: [
+      { id: "print", labelKey: "pdf.print" },
+      { id: "open", labelKey: "pdf.openDefault" },
+      { id: "save", labelKey: "pdf.save" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
   diagramTools: {
     id: "diagramTools",
     labelKey: "diagram.title",
@@ -519,7 +702,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
   places: {
     id: "places",
     labelKey: "ui.customize.zone.places",
-    components: Object.freeze(placeComponents),
+    components: Object.freeze([...placeComponents, { id: "more", labelKey: "chat.more" as const, hideable: true, fixed: false }]),
   },
 };
 
@@ -551,7 +734,10 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
       "new",
       "pinnedTiles",
       "projects",
+      "placesPinned",
+      "unreadFilter",
       "dots-work",
+      "dots-work-date",
       "dots-roster",
       "library",
       GENERAL_SECTION_ID,
@@ -564,7 +750,7 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
   if (zoneId === "botPage") return [...BOT_PAGE_COMPONENT_IDS];
   if (zoneId === "botPanelSections") return [...PANEL_SECTIONS];
   if (zoneId === "botPanelButtons") return [...PANEL_BUTTONS];
+  if (zoneId === "teamMenu") return ZONE_REGISTRY.teamMenu.components.map(item => item.id);
   if (zoneId === "routineNotice") return ZONE_REGISTRY.routineNotice.components.map(item => item.id);
-  if (zoneId === "places") return [...LISTED_PLACE_IDS];
   return ZONE_REGISTRY[zoneId].components.map(item => item.id);
 }

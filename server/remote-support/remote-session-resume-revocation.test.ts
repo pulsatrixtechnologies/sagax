@@ -16,7 +16,7 @@
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { HELPER_FRAME_JPEG } from "../../shared/remote-control.ts";
 import type { Message, Store } from "../store.ts";
@@ -34,6 +34,7 @@ import type { ControlAuditEvent, ControlProcess } from "./remote-control-session
 
 /** The enrolled computer and the person on the screen (the technician). */
 const HOST = `h_${"ab".repeat(16)}`;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const INSTALLED_BY = "sub-installer";
 const PRINCIPAL = "tech";
 const BOT = "bot-1";
@@ -44,7 +45,12 @@ const CODE = "K7QMNP";
 const HOUR = 60 * 60_000;
 
 const roots: string[] = [];
+beforeEach(() => {
+  // Keep session dates fixed across restarts while the opening loop uses real timers.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-21T12:00:00Z") });
+});
 afterEach(() => {
+  vi.useRealTimers();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
   delete process.env.SAGAX_TAILCAT_PATH;
 });
@@ -76,7 +82,7 @@ function fakeGateway() {
   const seatCall: PerspicaxSeat["call"] = async (tool, args) => {
     calls.push({ tool, args });
     if (tool === HOSTS_LIST_TOOL) {
-      return answer({ hosts: [{ host_id: HOST, hostname: "PC-A", scope: "full-control", created_at: "2026-12-20T00:00:00Z", expires_at: "2027-01-20T00:00:00Z", installed_by: INSTALLED_BY }] });
+      return answer({ hosts: [{ host_id: HOST, hostname: "PC-A", scope: "full-control", created_at: new Date(Date.now() - DAY_MS).toISOString(), expires_at: new Date(Date.now() + 30 * DAY_MS).toISOString(), installed_by: INSTALLED_BY }] });
     }
     if (tool === "remote_support_open") {
       // Perspicax refuses a revoked or expired computer, and never one unknown to Sagax here.

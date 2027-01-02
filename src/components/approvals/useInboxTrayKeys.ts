@@ -61,6 +61,8 @@ export function useInboxTrayKeys({ active, root, list, menuOpen, overlay, closeM
           if (current && bulkable(current)) { event.preventDefault(); now.list.bulk.toggle(current.key); }
           return;
         }
+        // the open email is changing its sender: its answers are locked, for the keys too
+        if (!now.list.bulk.checked.size && tray.querySelector("[data-inbox-open] [data-email-answers]")) return;
         if (action === "skip") {
           if (current && inboxSkipAction(current)) { event.preventDefault(); now.list.skip(current); }
           return;

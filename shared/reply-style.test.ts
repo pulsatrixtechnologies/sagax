@@ -34,6 +34,24 @@ describe("cleanReplyStyle", () => {
     const chart = '```chart\n  {"type":"bar","labels":["A"],"series":[{"name":"One","values":[1]}]}\n  ```';
     for (const text of [`- First\n\n  ${chart}\n\n- Second`, `1. First\n\n   ${chart}\n\n2. Second`, "- One\n  - Inside\n    - Deeper\n- Two"]) expect(cleanReplyStyle(text)).toBe(text);
     expect(cleanReplyStyle("- One\n  - Inside  twice")).toBe("- One\n  - Inside twice");
+    // an item's own paragraph and its indented code stay too
+    const item = "- One\n\n  A paragraph of the item.\n\n      code in the item\n- Two";
+    expect(cleanReplyStyle(item)).toBe(item);
+    // a removal's gap after the indent is closed
+    expect(cleanReplyStyle("- First\n  ❤️ thanks a lot\n- Second")).toBe("- First\n  thanks a lot\n- Second");
+  });
+
+  it("never makes a code block out of spaces outside a list (#11817)", () => {
+    // outside a list, the spaces that open a line become one, as they always did:
+    // four of them, written by the engine or left by a removal, would be a code block
+    for (const [text, cleaned] of [
+      ["❤️ ❤️ ❤️ ❤️ Thank you for the report.\nSecond line.", " Thank you for the report.\nSecond line."],
+      ["Here:\n    - One\n    - Two", "Here:\n - One\n - Two"],
+      ["Intro.\n\n    | A | B |\n    | --- | --- |\n    | 1 | 2 |", "Intro.\n\n | A | B |\n | --- | --- |\n | 1 | 2 |"],
+      ["Intro.\n\n    > a quote\n\n    # A heading\n\n    A sentence.", "Intro.\n\n > a quote\n\n # A heading\n\n A sentence."],
+      ["Carte c16f208c    done\nNext line", "Carte done\nNext line"],
+      ["- One\n- Two\n\nAfter the list.\n    indented after the list", "- One\n- Two\n\nAfter the list.\n indented after the list"],
+    ] as const) expect(cleanReplyStyle(text), text).toBe(cleaned);
   });
 
   it("leaves code, inline code and ordinary words alone", () => {

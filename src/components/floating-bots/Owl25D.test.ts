@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lidTransform, rigTransform } from "@/lib/owl/owl-art";
-import { mascotMotion } from "./behavior";
+import { createFrameSmoother, mascotMotion } from "./behavior";
 import { REST as REST_FRAME } from "./clips";
 import { FLAT_MIN_WIDTH, flatTurn, owl25dTransforms } from "./Owl25D";
 
@@ -35,6 +35,34 @@ describe("the desktop owl in 2.5D: owl-art's own rig, driven by the mascot", () 
     expect(flatTurn(1)).toEqual({ sx: 1, sy: 1, lift: 0 });
     expect(flatTurn(-1).sx).toBe(-1);
     expect(flatTurn(0.05).sy).toBeLessThan(0.9);
+  });
+
+  // where the pupil and the head land on the screen: their own shift, through the turn's mirror
+  const across = (frame: ReturnType<typeof mascotMotion>) => {
+    const { turn, pupil, rig } = owl25dTransforms(frame);
+    const mirror = Number(/scale\((-?[\d.]+)/.exec(turn)![1]);
+    const shift = (transform: string) => Number(/translate\((-?[\d.]+)px/.exec(transform)![1]) * mirror;
+    return { pupil: shift(pupil), head: shift(rig) };
+  };
+
+  it("looks at the pointer whichever way it faces (#11701)", () => {
+    for (const facing of [1, -1] as const) {
+      for (const x of [-1, -0.4, 0.4, 1]) {
+        const looking = across(mascotMotion({ activity: "idle", since: 0, facing }, { now: 5000, pose: "idle", reduced: false, gaze: { x, y: 0.2 } }));
+        expect(Math.sign(looking.pupil), `facing ${facing}, pointer ${x}`).toBe(Math.sign(x));
+        expect(Math.sign(looking.head), `facing ${facing}, pointer ${x}`).toBe(Math.sign(x));
+      }
+    }
+  });
+
+  it("never looks away from the pointer while it turns round (#11701)", () => {
+    const smooth = createFrameSmoother();
+    const context = { pose: "idle" as const, reduced: false, gaze: { x: 1, y: 0 } };
+    smooth(mascotMotion({ activity: "idle", since: 0, facing: 1 }, { ...context, now: 5000 }), 5000);
+    for (let now = 5016; now < 6000; now += 16) {
+      const state = { activity: "idle" as const, since: 5000, facing: -1 as const, prev: { activity: "idle" as const, since: 0, facing: 1 as const, variant: 0, moveMs: 0 } };
+      expect(across(smooth(mascotMotion(state, { ...context, now }), now)).pupil, `${now}`).toBeGreaterThanOrEqual(0);
+    }
   });
 
   it("shuts its eyes asleep", () => {

@@ -89,6 +89,7 @@ export class SidebarRowMotion extends Component<Props> {
 
   override componentDidMount(): void {
     window.addEventListener("pointerup", this.onPointerUp, true);
+    window.addEventListener("pointerdown", this.forget, true);
     for (const type of NO_CLICK) window.addEventListener(type, this.forget, true);
   }
 
@@ -161,6 +162,7 @@ export class SidebarRowMotion extends Component<Props> {
 
   override componentWillUnmount(): void {
     window.removeEventListener("pointerup", this.onPointerUp, true);
+    window.removeEventListener("pointerdown", this.forget, true);
     for (const type of NO_CLICK) window.removeEventListener(type, this.forget, true);
     this.forget();
     this.stop();

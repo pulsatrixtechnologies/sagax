@@ -285,6 +285,18 @@ describe("a press while the rows travel (#11736)", () => {
       expect(opened).toEqual([]);
     });
 
+    it("forgets a tap that got no click at the next press, wherever it is", async () => {
+      await draw(before);
+      down(button("a"));
+      await draw(after);
+      up(button("new"), 20, { pointerType: "touch" });
+      await settled();
+      down(document.body);
+      up(document.body);
+      await settled();
+      expect(opened).toEqual([]);
+    });
+
     it.each(["dragstart", "contextmenu", "pointercancel"])("opens nothing after a %s", async (type) => {
       await draw(before);
       down(button("a"));
@@ -327,10 +339,10 @@ describe("a press while the rows travel (#11736)", () => {
   it("listens once for the whole list, and no more once it is gone", async () => {
     const on = vi.spyOn(window, "addEventListener");
     const off = vi.spyOn(window, "removeEventListener");
-    const ours = (spy: typeof on | typeof off) => spy.mock.calls.map(([type]) => type).filter((type) => ["pointerup", "pointercancel", "dragstart", "contextmenu"].includes(type)).sort();
+    const ours = (spy: typeof on | typeof off) => spy.mock.calls.map(([type]) => type).filter((type) => ["pointerdown", "pointerup", "pointercancel", "dragstart", "contextmenu"].includes(type)).sort();
     await draw(["a", "b", "c"]);
     await draw(["c", "a", "b"]);
-    expect(ours(on)).toEqual(["contextmenu", "dragstart", "pointercancel", "pointerup"]);
+    expect(ours(on)).toEqual(["contextmenu", "dragstart", "pointercancel", "pointerdown", "pointerup"]);
     await act(async () => root.render(null));
     expect(ours(off)).toEqual(ours(on));
   });

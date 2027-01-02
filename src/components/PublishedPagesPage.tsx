@@ -27,7 +27,8 @@ import { AppWindow, CopyPlus, FolderInput, Loader2, Maximize2, MonitorDown, Moni
 
 import { isBackShortcut } from "@/lib/back-shortcut";
 import { historyTakesBack } from "@/lib/place-history";
-import { activeLocale, t } from "@/lib/i18n";
+import { cachedDateFormat } from "@/lib/schedule-label";
+import { t } from "@/lib/i18n";
 import { installApp, useBrowserInstall, useInstallState } from "@/lib/browser-app-install";
 import { syncInstalledAppName } from "@/lib/installed-apps";
 import { fetchPageCatalog, formerArtifactThumbnail, patchFormerArtifact } from "@/lib/page-catalog";
@@ -60,7 +61,7 @@ const GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))] gap
 
 /** A card's day, without the hour. Pure. */
 export function pageDay(at: number): string {
-  return new Date(at).toLocaleDateString(activeLocale(), { dateStyle: "medium" });
+  return cachedDateFormat({ dateStyle: "medium" }).format(at);
 }
 
 /** The one line under a page's name: who made it (the person who shared it,

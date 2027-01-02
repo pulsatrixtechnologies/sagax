@@ -1025,16 +1025,19 @@ export function AccountMenuUpdateBanner({ onInstall }: { onInstall: () => void }
 
 /** Opens Achievements; its own tab stop, name and tooltip. */
 export function GamertagButton({ points, label, size, slot, root, onOpen, trophy = true }: { points: string; label: string; size: number; slot: HTMLElement | null; root: HTMLElement | null; onOpen: () => void; trophy?: boolean }) {
-  const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const ref = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
-    if (!slot || !root) { setBox(null); return; }
+    const button = ref.current;
+    if (!slot || !root || !button) return;
+    // Resize delivery runs before paint. Position the button there directly,
+    // without forcing a layout and a second render during a layout switch.
     const measure = () => {
       const a = slot.getBoundingClientRect();
       const b = root.getBoundingClientRect();
-      setBox({ left: a.left - b.left, top: a.top - b.top, width: a.width, height: a.height });
+      Object.assign(button.style, { left: `${a.left - b.left}px`, top: `${a.top - b.top}px`,
+        width: `${a.width}px`, height: `${a.height}px`, visibility: "" });
     };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
+    if (typeof ResizeObserver === "undefined") return measure();
     const observer = new ResizeObserver(measure);
     observer.observe(slot);
     observer.observe(root);
@@ -1042,9 +1045,9 @@ export function GamertagButton({ points, label, size, slot, root, onOpen, trophy
     for (const beside of slot.parentElement?.children ?? []) if (beside !== slot) observer.observe(beside);
     return () => observer.disconnect();
   }, [slot, root, points]);
-  if (!box) return null;
+  if (!slot || !root) return null;
   return (
-    <button
+    <button ref={ref}
       type="button"
       data-gamertag=""
       data-footer=""
@@ -1052,7 +1055,7 @@ export function GamertagButton({ points, label, size, slot, root, onOpen, trophy
       title={label}
       aria-label={label}
       onClick={onOpen}
-      style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
+      style={{ visibility: "hidden" }}
       className="achievement-gamertag absolute z-10 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
     >
       {trophy && <Trophy size={size} strokeWidth={2.4} aria-hidden="true" />}

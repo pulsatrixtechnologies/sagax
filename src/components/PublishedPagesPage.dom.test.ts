@@ -1097,3 +1097,15 @@ describe("Connections > Pages", () => {
     expect(dispatch).toHaveBeenCalledWith({ type: "showPublishedPages" });
   });
 });
+
+it("shares date formatting across library cards", () => {
+  const format = vi.spyOn(Date.prototype, "toLocaleDateString");
+  try {
+    for (let day = 1; day <= 30; day++) {
+      pageTileLine({ status: "draft", expired: false, updatedAt: Date.UTC(2025, 5, day) }, null);
+    }
+    expect(format).not.toHaveBeenCalled();
+  } finally {
+    format.mockRestore();
+  }
+});

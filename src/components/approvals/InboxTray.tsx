@@ -9,7 +9,6 @@
 // and moved by the shared menu motion: a closing tray takes no key, no click
 // and no focus. The data, who sees what and the routes are the Inbox's own
 // (useInboxTrayList.ts); the keys are in useInboxTrayKeys.ts.
-import { pageZoom } from "@/lib/popover-placement";
 import { Maximize2, MoreHorizontal, SlidersHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 
@@ -79,24 +78,6 @@ export function useKeepFocus(root: RefObject<HTMLElement | null>, active: boolea
     if (!active || !inside.current) return;
     const focused = document.activeElement;
     if (!focused || focused === document.body) root.current?.focus({ preventScroll: true });
-  });
-}
-
-/** The tray hangs over its anchor: when its content grows or folds, its
- * bottom edge stays where it is and its top moves, in the same frame. */
-function useBottomAnchored(root: RefObject<HTMLElement | null>, anchor: RefObject<HTMLElement | null>): void {
-  useLayoutEffect(() => {
-    const node = root.current;
-    if (!node) return;
-    const hang = () => {
-      const below = anchor.current;
-      if (!below || node.dataset.side !== "top") return;
-      node.style.top = `${Math.round((below.getBoundingClientRect().top - TRAY_GAP) / pageZoom(node) - node.offsetHeight)}px`;
-    };
-    hang();
-    const watch = typeof ResizeObserver === "function" ? new ResizeObserver(hang) : null;
-    watch?.observe(node);
-    return () => watch?.disconnect();
   });
 }
 
@@ -182,7 +163,6 @@ export function InboxTray({ request, open, motion }: {
   const [journalFilter, setJournalFilter] = useState<JournalFilter>({ outcome: "", bot: "" });
   const overlay = useStoreSelector((state) => Boolean(state.appSettingsOpen || state.settingsOpen));
   useKeepFocus(root, open);
-  useBottomAnchored(root, anchor);
   const tab = list.filters.tab;
 
   /** Escape, the X: the keyboard goes back to the bell when it was in the tray. */
@@ -245,6 +225,7 @@ export function InboxTray({ request, open, motion }: {
       <AnchoredPopover
         anchorRef={anchor}
         popoverRef={root}
+        keepBottom
         side="top"
         align="start"
         gap={TRAY_GAP}

@@ -594,3 +594,20 @@ it("shows the room avatar and the direction of messages in French", async () => 
     setLocale("en");
   }
 });
+
+it("reuses date formatters across search results without losing the year", async () => {
+  const { SearchDate } = await import("./CommandPalette.tsx-parts/SearchFilters");
+  const { activeLocale } = await import("@/lib/i18n");
+  const year = new Date().getFullYear();
+  const dates = [new Date(year, 0, 1), new Date(year, 0, 2), new Date(year - 1, 0, 3)];
+  const expected = dates.map(date => date.toLocaleDateString(activeLocale(), {
+    month: "short", day: "numeric", year: date.getFullYear() === year ? undefined : "numeric",
+  }));
+  const format = vi.spyOn(Date.prototype, "toLocaleDateString");
+  try {
+    expect(dates.map(date => SearchDate({ at: date.getTime() })?.props.children)).toEqual(expected);
+    expect(format).not.toHaveBeenCalled();
+  } finally {
+    format.mockRestore();
+  }
+});

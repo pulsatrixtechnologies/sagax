@@ -43,7 +43,7 @@ describe("the header's conversation menu (ThreadMenu)", () => {
   it("draws the menu family's surface, rows, glyphs and dividers", () => {
     act(() => root.render(createElement(ThreadMenu, {
       task: { threadId: "t1", title: "Weekly report" },
-      actions: { onRename: vi.fn(), onDelete: vi.fn(), onPin: vi.fn(), onArchive: vi.fn() },
+      actions: { onRename: vi.fn(), onDelete: vi.fn(), onPin: vi.fn(), onArchive: vi.fn(), onCreateTeamBot: vi.fn() },
       position: { left: 10, top: 10 },
       onClose: () => {},
       tone: "popover",
@@ -52,12 +52,15 @@ describe("the header's conversation menu (ThreadMenu)", () => {
     expect(classes(menu)).toEqual(expect.arrayContaining(SURFACE));
     for (const old of ["rounded-lg", "border", "shadow-xl", "bg-card", "bg-popover", "border-popover-hairline", "p-1"]) expect(classes(menu)).not.toContain(old);
     const rename = document.querySelector('[data-thread-menu-item="rename"]');
-    expect(classes(rename)).toEqual(expect.arrayContaining(ROW));
+    expect(classes(rename)).toEqual(expect.arrayContaining(ROW.filter(value => value !== "h-8")));
+    const team = document.querySelector('[data-thread-menu-item="create-team-bot"]');
+    expect(classes(team)).toEqual(expect.arrayContaining(["min-h-8", "h-auto", "py-1.5"]));
+    expect(classes(team?.querySelector("span:last-child") ?? null)).toContain("wrap-anywhere");
     for (const old of ["text-[12px]", "py-2", "px-2.5", "hover:bg-raised"]) expect(classes(rename)).not.toContain(old);
     expect(rename?.querySelector("[data-menu-glyph]")?.classList.contains("menu-glyph")).toBe(true);
     // its labels are never cut: the menu sizes to them, as the account menu
     // does, over a 228px floor (a French "Déplacer vers un dossier" fits)
-    expect(classes(menu)).toEqual(expect.arrayContaining(["w-max", "min-w-[min(228px,calc(100vw-16px))]", "max-w-[min(400px,calc(100vw-16px))]"]));
+    expect(classes(menu)).toEqual(expect.arrayContaining(["w-max", "min-w-[min(228px,calc(100vw-16px))]", "max-w-[min(400px,calc(var(--dialog-width)-16px))]"]));
     expect(classes(menu)).not.toContain("w-[228px]");
     const remove = document.querySelector('[data-thread-menu-item="delete"]');
     expect(classes(remove)).toEqual(expect.arrayContaining(["text-danger", "hover:bg-menu-hover"]));

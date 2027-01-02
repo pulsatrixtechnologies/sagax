@@ -5,6 +5,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThreadMenu, ThreadMenuItems, type ThreadMenuActions } from "./ThreadMenu";
+import { POPOVER_LAYER } from "./AnchoredPopover";
 import { pickerRowActions } from "./TaskPicker";
 
 let root: Root;
@@ -26,6 +27,15 @@ const item = (id: string) => document.querySelector<HTMLButtonElement>(`[data-th
 function Menu({ task, actions }: { task: Parameters<typeof ThreadMenu>[0]["task"]; actions: ThreadMenuActions }) {
   return createElement(ThreadMenu, { task, actions, position: { left: 10, top: 10 }, onClose: () => {} });
 }
+
+it.each(["popover", "sidebar"] as const)("keeps thread actions on the %s layer of their opener", tone => {
+  act(() => root.render(createElement(ThreadMenu, {
+    task: { threadId: "t1", title: "Plans" }, actions: base(), tone,
+    position: { left: 10, top: 10 }, onClose: () => {},
+  })));
+  const menu = document.querySelector("[data-thread-menu]")!;
+  expect(menu.classList.contains(tone === "popover" ? POPOVER_LAYER : "z-50")).toBe(true);
+});
 
 describe("make a thread confidential from its menu", () => {
   it("asks for confirmation, then makes it confidential once", () => {

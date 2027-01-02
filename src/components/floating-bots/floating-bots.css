@@ -493,7 +493,7 @@ html[data-floating-bot] #root {
    around its transparent canvas (the toon outline does that job) */
 .fb-root .fb-stage[data-3d] .fb-body {
   animation: none;
-  filter: drop-shadow(0 8px 8px rgb(0 0 0 / 0.22));
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.28));
 }
 .fb-root .fb-stage[data-3d] .fb-art {
   border-radius: 0;
@@ -1668,7 +1668,7 @@ html[data-floating-bot] #root {
    side by side, and the character keeps its sleeping face with no bob. */
 .fb-root .fb-stage[data-asleep] .fb-body,
 .fb-root .fb-stage[data-3d][data-asleep] .fb-body {
-  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.22)) brightness(0.8) saturate(0.7);
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.28)) brightness(0.8) saturate(0.7);
   transition: filter 0.6s ease-out;
 }
 .fb-root .fb-stage[data-asleep] .fb-zzz {

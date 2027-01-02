@@ -78,7 +78,8 @@ fi
 
 # Both devices are played even when the first one fails.
 status=0
-for kind in iphone ipad; do
+for kind in ${IOS_UI_DEVICES:-iphone ipad}; do
+  case "$kind" in iphone|ipad) ;; *) echo "Unknown device: $kind" >&2; exit 1 ;; esac
   simulator_id=$(xcrun simctl create "omb-ios-threads-${kind}-${GITHUB_RUN_ID}" "$(device_type "$kind")" "$runtime_id")
   created_ids+=("$simulator_id")
   xcodebuild "${common[@]}" \

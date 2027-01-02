@@ -6895,7 +6895,8 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 :root[data-contrast="high"] aside[data-sidebar-surface] {
   border-color: var(--color-sidebar-hairline);
-  background-color: color-mix(in srgb, var(--color-sidebar) 90%, var(--color-sidebar-ink));
+  --sidebar-row-ground: color-mix(in srgb, var(--color-sidebar) 90%, var(--color-sidebar-ink));
+  background-color: var(--sidebar-row-ground);
 }
 :root[data-contrast="high"] :focus-visible:not([data-pointer-focus]) { outline: 2px solid var(--color-ink); outline-offset: 2px; }
 /* The composer pill draws focus on its own border. A send puts the caret

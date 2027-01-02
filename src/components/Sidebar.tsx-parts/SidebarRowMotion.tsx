@@ -133,7 +133,7 @@ export class SidebarRowMotion extends Component<Props> {
       }
       const moved = was.top - now.top - section;
       if (Math.abs(moved) < 0.5 || Math.max(was.top, now.top) < -now.height || Math.min(was.top, now.top) > window.innerHeight) continue;
-      const ground = reordering ? { backgroundColor: "var(--color-sidebar)", zIndex: Math.ceil(Math.abs(moved)) } : {};
+      const ground = reordering ? { backgroundColor: "var(--sidebar-row-ground, var(--color-sidebar))", zIndex: Math.ceil(Math.abs(moved)) } : {};
       this.play(node, [{ ...ground, transform: `translateY(${moved}px)` }, { ...ground, transform: "translateY(0px)" }], timing);
     }
     for (const { copy, top, left, width, height } of before.leaving) {

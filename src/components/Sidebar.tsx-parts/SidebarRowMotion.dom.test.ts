@@ -66,7 +66,7 @@ describe("SidebarRowMotion (#11695)", () => {
     await draw(["a", "b", "c"]);
     await draw(["c", "a", "b"]);
     const travel = played.find(({ row }) => row === "c")!;
-    expect(travel.frames.map((frame) => frame.backgroundColor)).toEqual(["var(--color-sidebar)", "var(--color-sidebar)"]);
+    expect(travel.frames.map((frame) => frame.backgroundColor)).toEqual(Array(2).fill("var(--sidebar-row-ground, var(--color-sidebar))"));
   });
 
   it("slides both rows of a swap", async () => {

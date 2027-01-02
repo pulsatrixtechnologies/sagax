@@ -922,6 +922,19 @@ final class Session: ObservableObject {
                let pagesData = try? Data(contentsOf: pagesURL),
                let pages = try? JSONDecoder().decode([String: ThreadPage].self, from: pagesData) {
                 for (threadID, page) in pages { state.merge(page, intoThread: threadID) }
+                // Keep iCloud live. Weekend is normally outside the stream.
+                if let count = UserDefaults.standard.string(forKey: "previewEarlierTopics"),
+                   let pepper = state.bots.firstIndex(where: { $0.id == "preview-pepper" }),
+                   var tasks = state.bots[pepper].tasks {
+                    if count == "0" {
+                        tasks.removeAll { $0.threadId == "preview-gmail" }
+                    } else if count == "2", let weekend = tasks.firstIndex(where: { $0.threadId == "preview-weekend" }),
+                              let gmail = tasks.first(where: { $0.threadId == "preview-gmail" }) {
+                        tasks[weekend].openedBy = nil
+                        tasks[weekend].createdAt = gmail.createdAt - 60_000
+                    }
+                    state.bots[pepper].tasks = tasks
+                }
             }
             if arguments.contains("-reset-list-density") {
                 // The fresh-install default is checked in UI tests; an
@@ -4063,7 +4076,8 @@ final class Session: ObservableObject {
             return .apple(reason: VoiceWords.refusalLines(cause: status.refusal?.cause ?? "no_credentials", admin: status.refusal?.admin == true).joined(separator: " "))
         }
         let threadId = chat.threadId
-        let language = VoiceModeSettings.decode(UserDefaults.standard.string(forKey: VoiceModeSettings.storageKey)).language
+        let settings = VoiceModeSettings.decode(UserDefaults.standard.string(forKey: VoiceModeSettings.storageKey))
+        let language = settings.language
         let botId = bot.id
         return .xai(SpeechDictation.ServerEars(key: status.key) {
             LiveDictation(
@@ -4073,8 +4087,9 @@ final class Session: ObservableObject {
                     return (socket, socket.events)
                 },
                 upload: { samples in
-                    try await client.voiceModeTranscription(botId: botId, wav: CallWav.encode(samples), language: language, threadId: threadId)
-                }
+                    try await client.voiceModeTranscription(botId: botId, wav: CallWav.encode(samples), language: language, threadId: threadId, removeFillers: settings.removeFillers)
+                },
+                settings: settings
             )
         })
     }
@@ -4094,7 +4109,8 @@ final class Session: ObservableObject {
     func transcribeVoiceNote(pcm: Data, sampleRate: Int, botId: String, threadId: String?) async -> String? {
         guard let client else { return nil }
         guard let status = await voiceModeStatus(botId: botId), status.available else { return nil }
-        return (try? await client.transcribeRecording(pcm: pcm, sampleRate: sampleRate, botId: botId, threadId: threadId)) ?? ""
+        let settings = VoiceModeSettings.decode(UserDefaults.standard.string(forKey: VoiceModeSettings.storageKey))
+        return (try? await client.transcribeRecording(pcm: pcm, sampleRate: sampleRate, botId: botId, threadId: threadId, removeFillers: settings.removeFillers)) ?? ""
     }
 
     /// Switch the workspace's voice engine. The fresh status comes back so

@@ -955,7 +955,7 @@ struct ChatView: View {
                                     )
                                 }
                             }
-                            if !topicsAbove.isEmpty, let live = bot.tasks?.first(where: { $0.threadId == threadId }) {
+                            if topicDividerShown, let live = bot.tasks?.first(where: { $0.threadId == threadId }) {
                                 // the time of its first message, which then
                                 // carries no line of its own right under it
                                 TopicDividerLine(date: transcript.first?.head.date ?? Date(timeIntervalSince1970: live.createdAt / 1000), title: live.title)
@@ -1527,8 +1527,9 @@ struct ChatView: View {
                     if let desktop = desktopChatText {
                         // ChatView.tsx DaySeparator: a new calendar
                         // day, 13 pt ink-secondary, 12 above and below
-                        if desktopStartsANewDay(at: index, in: transcript) {
+                        if desktopStartsANewDay(at: index, in: transcript), index > 0 || !topicDividerShown {
                             Text(verbatim: DesktopChatMetrics.dayLabel(row.head.date))
+                                .accessibilityIdentifier("chat.liveDate.\(index)")
                                 .font(desktop.font(13))
                                 .frame(minHeight: 19.5)
                                 .foregroundStyle(desktop.inkSecondary)
@@ -1550,6 +1551,7 @@ struct ChatView: View {
                         // under the previous bubble and 17.6 pt
                         // above the next one (reference 02).
                         TranscriptStamp(date: row.head.date)
+                            .accessibilityIdentifier("chat.liveDate.\(index)")
                             .frame(maxWidth: .infinity)
                             .padding(.top, index == 0 ? 8 : 22.6)
                             .padding(.bottom, 17.6)
@@ -1648,8 +1650,10 @@ struct ChatView: View {
     /// The live topic opens under a line that already says when it started.
     var topicDividerShown: Bool {
         guard case let .bot(bot) = current else { return false }
-        return currentTopicIsSegment && session.state.hasMore[threadId] == false && earlierTopicsShown > 0 && !earlierTopics.isEmpty
-            && bot.tasks?.contains { $0.threadId == threadId } == true
+        return SingleStream.showsLiveDivider(
+            readBack: streamReadBackKey, earlierShown: earlierTopicsShown, earlierAvailable: !earlierTopics.isEmpty,
+            hasLiveTopic: bot.tasks?.contains { $0.threadId == threadId } == true
+        )
     }
 
     func startsANewStretch(at index: Int, in rows: [TranscriptRow]) -> Bool {

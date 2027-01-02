@@ -23,7 +23,7 @@ const MOBILE_PATHS = /^(?:ios\/|android\/|\.github\/workflows\/ci\.yml$|scripts\
 // test reads a path this list misses. Markdown never counts (the one note a
 // test reads, docs/releases/0.4.14.md, is fixed). The workflow counts too, so
 // a change to the job runs it once.
-const SWIFT_PACKAGE_PATHS = /^(?:ios\/|shared\/|src\/locales\/|src\/assets\/mascots\/|src\/components\/shape-stills\/|src\/styles\.css$|electron\/os-permissions\.vectors\.json$|server\/auth\/client-allow\.ts$|server\/decider\/index\.ts$|\.github\/workflows\/ci\.yml$)/;
+const SWIFT_PACKAGE_PATHS = /^(?:ios\/|shared\/|src\/locales\/|src\/assets\/mascots\/|src\/components\/shape-stills\/|src\/styles\.css$|electron\/os-permissions\.vectors\.json$|server\/auth\/client-allow\.ts$|server\/decider\/index\.ts$|server\/messages\/typed-search\.vectors\.json$|\.github\/workflows\/ci\.yml$)/;
 
 /** Whether a push's changed paths can move the Swift package tests' result.
  * An empty or malformed list counts, as everything does for selectCiScope. */

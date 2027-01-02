@@ -5,22 +5,40 @@ name: iOS thread UI
 # change's CI. macOS jobs run only by hand from the Actions tab.
 on:
   workflow_dispatch:
+    inputs:
+      tests:
+        description: "UI test classes to play instead of the thread suite, separated by spaces (CallUITests HomeUITests)"
+        required: false
+        type: string
+        default: ""
+      runner:
+        description: "The hosted Mac: an Intel one is often free when no Apple silicon one is"
+        required: false
+        type: choice
+        options: [macos-latest, macos-26-intel]
+        default: macos-latest
+      devices:
+        description: "The devices to play: an Intel Mac has time for one of them"
+        required: false
+        type: choice
+        options: ["iphone ipad", iphone, ipad]
+        default: "iphone ipad"
 
 permissions:
   contents: read
 
 concurrency:
-  # One suite at a time; a newer main push replaces a run still waiting.
-  group: ios-thread-ui
+  # One run per branch and choice of devices; a newer one replaces it.
+  group: ios-thread-ui-${{ github.ref }}-${{ inputs.devices }}
   cancel-in-progress: true
 
 jobs:
   thread-ui:
     name: iOS thread UI (iPhone + iPad simulators)
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     # The iPhone suite and the iPad roster suite finished inside 60 minutes
     # with the iPad UI suite still running; the whole matrix needs about 85.
-    timeout-minutes: 100
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,9 +48,20 @@ jobs:
           brew install xcodegen
           cd ios
           xcodegen generate
+      # Node and the packages serve the parity fixture server alone.
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+        if: contains(inputs.tests, 'CallUITests') || contains(inputs.tests, 'ParityChatUITests')
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        if: contains(inputs.tests, 'CallUITests') || contains(inputs.tests, 'ParityChatUITests')
+        with:
+          node-version: 24
+      - name: Install the locked packages
+        if: contains(inputs.tests, 'CallUITests') || contains(inputs.tests, 'ParityChatUITests')
+        run: pnpm install --frozen-lockfile || pnpm install --frozen-lockfile
       - name: Verify thread navigation on disposable iPhone and iPad simulators
-        # `xcodebuild test` builds the app itself, so there is no separate
-        # simulator build step here.
+        env:
+          IOS_UI_TESTS: ${{ inputs.tests }}
+          IOS_UI_DEVICES: ${{ inputs.devices }}
         run: bash scripts/verify/release/verify-ios-thread-navigation-ci.sh
       - name: Keep native thread test results and screenshots
         if: always()

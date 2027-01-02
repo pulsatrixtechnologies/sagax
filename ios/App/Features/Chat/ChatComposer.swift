@@ -210,6 +210,8 @@ extension ChatView {
                         )
                         .lineLimit(1...5)
                         .focused($composerFocused)
+                        .composerLinkPaste(composerFocused)
+                        .accessibilityLabel(Text(verbatim: prompt))
                         .accessibilityIdentifier("message-input")
                     }
                         .font(Theme.isDuet ? Theme.font(16.5) : Theme.font(Theme.Font.bodySize * ChatTextScale.of(typeSize, most: 1.8)))
@@ -283,7 +285,7 @@ extension ChatView {
     }
 
     private func barItems(beforeField: Bool) -> [String] {
-        sidebarPrefs.uiLayout.composerItems(beforeField: beforeField, in: UILayout.composerZone)
+        sidebarPrefs.uiLayout.seatedItems(beforeField: beforeField, in: UILayout.composerZone, two: Theme.isDuet)
     }
 
     private var trailingVoice: Bool {
@@ -360,6 +362,15 @@ extension ChatView {
             case "model":
                 // centred in Duet's taller row
                 composerModelButton.frame(height: composerRow)
+            case "context":
+                if case let .bot(bot) = current {
+                    ComposerContextRing(bot: bot, paired: sidebarPrefs.uiLayout.pairedMeters(two: Theme.isDuet))
+                        .frame(height: composerRow)
+                }
+            case "usage":
+                if !Theme.isGrok, case let .bot(bot) = current {
+                    PhonePlanRing(bot: bot).frame(height: composerRow)
+                }
             case "dictation":
                 // the reference layout alone: a button like the others
                 composerMic.padding(.leading, beforeField ? GrokLook.inset : 0)

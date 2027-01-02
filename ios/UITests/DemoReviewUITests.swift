@@ -59,17 +59,6 @@ final class DemoReviewUITests: XCTestCase {
         XCTAssertTrue(app.buttons["chat-name"].waitForExistence(timeout: 10), "chat \(id)")
     }
 
-    /// Microphone and speech recognition prompts, if the system asks.
-    @MainActor
-    private func allowSystemPrompts() {
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for _ in 0..<3 {
-            let allow = springboard.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "OK", "Autoriser"])).firstMatch
-            guard allow.waitForExistence(timeout: 3) else { return }
-            allow.tap()
-        }
-    }
-
     // MARK: Voice call
 
     @MainActor

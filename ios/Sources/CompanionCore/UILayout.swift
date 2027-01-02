@@ -44,7 +44,7 @@ public struct UILayout {
             // working line, so the native zone never lists it. A saved order
             // that still holds it loses it on read and on write, the same way
             // src/lib/ui-layout/preference.ts drops it on the web.
-            case .composerBar: ["plus", "model", "usage", "voice"]
+            case .composerBar: ["plus", "model", "context", "usage", "voice"]
             case .duetHeader: ["menu", "threads", "pods", "bot", "apps", "account"]
             case .duetPlaces: ["conversation", "tasks", "pages", "computer"]
             case .duetCall: ["callMute", "callEnd"]
@@ -65,6 +65,7 @@ public struct UILayout {
         public var ordered: Bool { self != .duetParts && self != .grokParts }
 
         fileprivate var defaults: [String] {
+            if self == .composerBar { return items.filter { $0 != "context" } }
             guard self == .botPage else { return items }
             return ["tab:general", "tab:outcomes", "tab:knowledge", "tab:stats",
                     "card:settings", "card:notifications", "card:channels", "card:accounts",
@@ -167,6 +168,52 @@ public struct UILayout {
         return beforeField ? Array(composer.order.prefix(left)) : Array(composer.order.dropFirst(left))
     }
 
+    private static let seats = ComposerRules("seats")
+
+    private func savedBar() -> [String: Any] {
+        let raw = state(.composerBar)
+        var record = raw.fields
+        record["order"] = raw.order
+        record["hidden"] = raw.hidden
+        record["left"] = raw.left
+        return record
+    }
+
+    private func drawnBar(two: Bool) -> [String: Any] {
+        let saved = savedBar()
+        return Self.seats.call("read", [saved, two ? "two" : "one"]) as? [String: Any] ?? saved
+    }
+
+    /// The legacy mirror keeps the saved order. Views and editors read seats.
+    public func seatedItems(beforeField: Bool, in zone: Zone, two: Bool, editing: Bool = false) -> [String] {
+        guard zone == .composerBar else { return composerItems(beforeField: beforeField, in: zone) }
+        let bar = drawnBar(two: two)
+        let order = Self.ids(bar["order"])
+        let left = bar["left"] as? Int ?? 0
+        let side = beforeField ? Array(order.prefix(left)) : Array(order.dropFirst(left))
+        return !editing && bar["paired"] as? Bool == true ? side.filter { $0 != "usage" } : side
+    }
+
+    public func pairedMeters(two: Bool) -> Bool { drawnBar(two: two)["paired"] as? Bool == true }
+
+    public func hiddenSeats(_ zone: Zone, two: Bool) -> [String] {
+        zone == .composerBar ? Self.ids(drawnBar(two: two)["hidden"]) : hidden(zone)
+    }
+
+    private mutating func editBar(_ id: String, two: Bool, change: (inout State) -> Void) {
+        let bar = drawnBar(two: two)
+        var next = State(fields: bar, order: Self.ids(bar["order"]), hidden: Self.ids(bar["hidden"]), left: bar["left"] as? Int)
+        change(&next)
+        var record = next.fields
+        record.removeValue(forKey: "paired")
+        record["order"] = next.order
+        record["hidden"] = next.hidden
+        record["left"] = next.left
+        if let result = Self.seats.call("edit", [savedBar(), two ? "two" : "one", id, record]) as? [String: Any] {
+            zones[Zone.composerBar.rawValue] = result
+        }
+    }
+
     // MARK: - Duet's ways back to Customize
 
     /// The parts of Duet that always lead to Customize: touch and hold on the
@@ -213,46 +260,64 @@ public struct UILayout {
 
     /// Hides or shows `id`. With `keepingDuetWay`, the last way to Customize
     /// on screen in Duet stays shown.
-    public mutating func toggle(_ zone: Zone, _ id: String, keepingDuetWay: Bool = false) {
+    public mutating func toggle(_ zone: Zone, _ id: String, keepingDuetWay: Bool = false, two: Bool = false) {
         // The Stop is not listed in the message bar, so it is never hidden or
         // shown here; the bar's other buttons hide and come back like the web.
         guard zone.items.contains(id), !["suggestions", "permissions"].contains(id) else { return }
         if keepingDuetWay, isLastDuetWay(zone, id) { return }
-        var current = state(zone)
-        if let offset = current.hidden.firstIndex(of: id) {
-            current.hidden.remove(at: offset)
-            current.order.append(id)
-        } else if let offset = current.order.firstIndex(of: id) {
-            current.order.remove(at: offset)
-            current.hidden.append(id)
-            if let left = current.left, offset < left { current.left = left - 1 }
+        func change(_ current: inout State) {
+            if let offset = current.hidden.firstIndex(of: id) {
+                current.hidden.remove(at: offset)
+                current.order.append(id)
+            } else if let offset = current.order.firstIndex(of: id) {
+                current.order.remove(at: offset)
+                current.hidden.append(id)
+                if let left = current.left, offset < left { current.left = left - 1 }
+            }
         }
+        if zone == .composerBar {
+            editBar(id, two: two, change: change)
+            return
+        }
+        var current = state(zone)
+        change(&current)
         store(zone, current)
     }
 
-    public mutating func move(_ zone: Zone, _ id: String, beside neighbour: String) {
-        var current = state(zone)
-        guard zone.items.contains(id), let from = current.order.firstIndex(of: id) else { return }
-        if zone.hasField, neighbour == "field", let left = current.left {
-            // past a button this device does not list (the usage pill on a
-            // phone), too: it lands on the other side, against the field
-            current.order.remove(at: from)
-            current.order.insert(id, at: from >= left ? left : left - 1)
-            current.left = from >= left ? left + 1 : left - 1
-        } else {
-            guard let to = current.order.firstIndex(of: neighbour), from != to else { return }
-            current.order.remove(at: from)
-            current.order.insert(id, at: to)
-            if let left = current.left {
-                if from < left && to >= left { current.left = left - 1 }
-                if from >= left && to < left { current.left = left + 1 }
+    public mutating func move(_ zone: Zone, _ id: String, beside neighbour: String, two: Bool = false) {
+        func change(_ current: inout State) {
+            guard zone.items.contains(id), let from = current.order.firstIndex(of: id) else { return }
+            if zone.hasField, neighbour == "field", let left = current.left {
+                // past a button this device does not list (the usage pill on a
+                // phone), too: it lands on the other side, against the field
+                current.order.remove(at: from)
+                current.order.insert(id, at: from >= left ? left : left - 1)
+                current.left = from >= left ? left + 1 : left - 1
+            } else {
+                guard let to = current.order.firstIndex(of: neighbour), from != to else { return }
+                current.order.remove(at: from)
+                current.order.insert(id, at: to)
+                if let left = current.left {
+                    if from < left && to >= left { current.left = left - 1 }
+                    if from >= left && to < left { current.left = left + 1 }
+                }
             }
         }
+        if zone == .composerBar {
+            editBar(id, two: two, change: change)
+            return
+        }
+        var current = state(zone)
+        change(&current)
         store(zone, current)
     }
 
     public mutating func reset(_ zone: Zone) {
         var current = state(zone)
+        if zone == .composerBar {
+            current.fields["ringPins"] = NSNull()
+            current.fields["contextKept"] = NSNull()
+        }
         current.hidden.removeAll(where: zone.items.contains)
         current.order.removeAll(where: zone.items.contains)
         current.order = Self.filled(current.order, hidden: current.hidden, defaults: zone.defaults)

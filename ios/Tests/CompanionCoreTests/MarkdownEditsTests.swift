@@ -71,6 +71,30 @@ final class MarkdownEditsTests: XCTestCase {
         XCTAssertNil(E.indentList(at("text|"), direction: 1))
     }
 
+    func testBothMessageFieldsUseChatPaste() throws {
+        let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        for file in ["App/Features/Chat/ChatComposer.swift", "App/Desktop/DesktopComposer.swift"] {
+            let source = try String(contentsOf: app.appendingPathComponent(file), encoding: .utf8)
+            XCTAssertTrue(source.contains(".composerLinkPaste("), file)
+        }
+    }
+
+    func testChatPasteUsesUTF16AndRelinksWithoutNesting() throws {
+        for (draft, expected) in [
+            ("👋 docs ", "👋 [docs](<https://example.org/(a)>) "),
+            ("[docs](https://example.org)", "[docs](<https://example.org/(a)>)")
+        ] {
+            let text = draft as NSString
+            let edit = try XCTUnwrap(E.linkFromPaste(draft: draft, selection: text.range(of: "docs"), pasted: "https://example.org/(a)"))
+            XCTAssertEqual(text.replacingCharacters(in: edit.range, with: edit.text), expected)
+        }
+        for url in ["mailto:a@example.org", "javascript:alert(1)", "https://user@example.org"] {
+            XCTAssertNil(E.linkFromPaste(draft: "docs", selection: NSRange(location: 0, length: 4), pasted: url))
+        }
+        XCTAssertNil(E.linkFromPaste(draft: "`docs`", selection: NSRange(location: 1, length: 4), pasted: "https://example.org"))
+    }
+
     func testPaste() {
         XCTAssertEqual(E.linkFromPaste(selected: "the docs", pasted: "https://example.com/a"), "[the docs](https://example.com/a)")
         XCTAssertEqual(E.linkFromPaste(selected: "the docs", pasted: " https://example.com/a \n"), "[the docs](https://example.com/a)")

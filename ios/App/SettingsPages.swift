@@ -23,11 +23,25 @@ struct AccountSettingsView: View {
     @State private var deleting = false
     @State private var notice: Notice?
 
-    private struct Notice: Identifiable {
+    struct Notice: Identifiable {
         let id = UUID()
         let title: LocalizedStringKey
         let message: String
         var afterwards: (() -> Void)?
+
+        static func cleanupPending(afterwards: @escaping () -> Void) -> Notice {
+            Notice(
+                title: "Account deleted",
+                message: String(localized: "Your account is deleted in Perspicax. Deleting your data here did not finish; it finishes automatically within a few minutes."),
+                afterwards: afterwards
+            )
+        }
+
+        var alert: Alert {
+            Alert(title: Text(title), message: Text(verbatim: message), dismissButton: .default(Text("OK")) {
+                afterwards?()
+            })
+        }
     }
 
     var body: some View {
@@ -119,11 +133,7 @@ struct AccountSettingsView: View {
             }
             Button("Cancel", role: .cancel) { renaming = nil }
         }
-        .alert(item: $notice) { notice in
-            Alert(title: Text(notice.title), message: Text(verbatim: notice.message), dismissButton: .default(Text("OK")) {
-                notice.afterwards?()
-            })
-        }
+        .alert(item: $notice) { $0.alert }
     }
 
     private func switchPhoto(for connection: Connection, current: Bool) -> UIImage? {
@@ -153,6 +163,11 @@ struct AccountSettingsView: View {
             case .deleted:
                 closeSheet?()
                 session.forgetConnection(id: connection.id)
+            case .cleanupPending:
+                notice = .cleanupPending {
+                    closeSheet?()
+                    session.forgetConnection(id: connection.id)
+                }
             case .personalServer:
                 // A personal computer has no account: forget it and erase
                 // what this phone keeps for it.

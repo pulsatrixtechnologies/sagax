@@ -32,6 +32,7 @@ final class CallMotionUITests: XCTestCase {
             continueAfterFailure = true
             XCTExpectFailure("a cold simulator", options: options) {
                 for _ in 0..<3 { _ = app.buttons.firstMatch.waitForExistence(timeout: 20) }
+                _ = XCUIScreen.main.screenshot()
             }
             continueAfterFailure = false
             app.terminate()
@@ -63,6 +64,20 @@ final class CallMotionUITests: XCTestCase {
             let expectsPage = skin.hasPrefix("duet") && (device == "iphone" || app.frame.width < 768)
             XCTAssertEqual(pill.exists, !expectsPage)
             let surface = expectsPage ? avatar : pill
+            if expectsPage {
+                // the bot stands in the middle of the screen, not in the header
+                let opened = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    avatar.frame.midY > app.frame.height * 0.35
+                }, object: nil)
+                let result = XCTWaiter.wait(for: [opened], timeout: 40)
+                if result != .completed {
+                    let closed = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                    closed.name = "\(device)-\(skin)-call-\(sample)-closed"
+                    closed.lifetime = .keepAlways
+                    add(closed)
+                }
+                XCTAssertEqual(result, .completed, "The call page did not open on \(skin)")
+            }
             // the page is still coming in on a slow simulator
             let reachable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in end.isHittable }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [reachable], timeout: 30), .completed, "End cannot be pressed on \(skin)")

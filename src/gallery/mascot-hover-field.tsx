@@ -4,7 +4,7 @@
  * through window.__mascot. What crosses Electron main goes through its real
  * sanitizer. Invented names and requests only.
  * ?skin=<id> the app skin, &reduced=1 the reduced motion the app would send,
- * &card=head the card above the head, &edge=left|right a screen's edge. */
+ * &edge=left|right|top a screen's edge. */
 import { createRoot } from "react-dom/client";
 import { applySkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { activeLocale, t } from "../lib/i18n";
@@ -82,7 +82,7 @@ function bridge(): FloatingWindowBridge {
   const edge = params.get("edge");
   const size = { width: innerWidth, height: innerHeight };
   const workArea = { x: 0, y: 0, width: 1920, height: 1200 };
-  const body = { x: edge === "left" ? 0 : edge === "right" ? workArea.width - 120 : 900, y: 735, width: 120, height: 120 };
+  const body = { x: edge === "left" ? 0 : edge === "right" ? workArea.width - 120 : 900, y: edge === "top" ? 0 : 735, width: 120, height: 120 };
   return {
     onState: (listener: (value: FloatingSnapshot) => void) => { listeners.add(listener); listener(snapshot()); return () => listeners.delete(listener); },
     ready: () => undefined, send: handle, setInteractive: (on: boolean) => { driver.interactive.push(on); }, setFocusable: () => undefined, setBody: () => undefined,
@@ -95,6 +95,6 @@ function bridge(): FloatingWindowBridge {
 applySkin(skin);
 createRoot(document.getElementById("root")!).render(
   <div style={{ position: "fixed", inset: 0, background: "linear-gradient(160deg, color-mix(in srgb, var(--color-accent) 16%, var(--color-app)), var(--color-app) 70%)" }}>
-    <FloatingBotWindow bridge={bridge()} cardPlace={params.get("card") === "head" ? "head" : undefined} />
+    <FloatingBotWindow bridge={bridge()} />
   </div>,
 );

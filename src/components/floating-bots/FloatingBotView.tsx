@@ -19,7 +19,7 @@ import { MascotCallCardView, type MascotCallCard } from "./MascotCall";
 import { MascotTray } from "./MascotControls";
 import { mascotFields, type FloatingSnapshot } from "./protocol";
 import { dockedWindowSize } from "./window-frame";
-import { CARD_PLACE, cardPlacement, effectSide, pillTop, type EffectSide, type PillSide } from "./placement";
+import { CARD_PLACE, cardListRoom, cardPlacement, effectSide, pillTop, type EffectSide, type PillSide } from "./placement";
 import { mascotAsleep } from "./sleep";
 import { FloatingBotStage, type FieldHover } from "./FloatingBotStage";
 import { useMascotLife, type DragState } from "./use-mascot-life";
@@ -95,12 +95,14 @@ export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, 
     if (!call) setCallCard(null);
   }, [call]);
   const callCardShown = Boolean(call && (callCard || call.note || call.notice));
-  // the activity card (the mascot's count, the field's bell) opens in place of the mascot, and plays its way out
+  // the activity card (the mascot's count, the field's bell) opens above the mascot's head, and plays its way out
   const tray = away ? null : snapshot.tray ?? null;
   const trayMotion = useMenuMotion(Boolean(tray), MOTION_MS.micro, 0);
   const lastTray = useRef(tray);
   if (tray) lastTray.current = tray;
   const drawnTray = away || !trayMotion.shown ? null : tray ?? lastTray.current;
+  // with no room above it opens under the feet, past the call's pill when that is there
+  const cardUnder = pillShown && !pillAbove ? 0 : STAGE.height - STAGE.top - OWL_SIZE - CARD_GAP;
   const panelOpen = balloonOpen || callCardShown || Boolean(tray);
   chattingRef.current = balloonOpen || Boolean(call);
   useLayoutEffect(() => {
@@ -243,7 +245,8 @@ export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, 
           onEvent={onEvent}
           hover={hover}
           closing={trayMotion.closing}
-          style={cardPlacement({ place: cardPlace, side: { below: side.below, right: desk ? side.right : style?.left !== undefined }, stage: STAGE, owl: OWL_BOX, overlap: cardOverlap })}
+          room={cardPlace === "head" ? cardListRoom(room.h, side.below ? cardUnder : cardOverlap) : undefined}
+          style={cardPlacement({ place: cardPlace, side: { below: side.below, right: desk ? side.right : style?.left !== undefined }, stage: STAGE, owl: OWL_BOX, overlap: cardOverlap, under: cardUnder, shift })}
         />
       )}
       {menuOpen && (

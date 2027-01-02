@@ -230,7 +230,7 @@ export function FloatingBotStage({
     // only as it goes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fieldDrawn]);
-  // the card comes over the mascot: the pointer's stay on what it covers ends here, no event says so
+  // the card opens: the count it came from and the field go, and the pointer's stay on them ends here, no event says so
   const trayOpen = Boolean(tray);
   useLayoutEffect(() => {
     if (!trayOpen) return;

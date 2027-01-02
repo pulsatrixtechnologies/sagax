@@ -13,8 +13,8 @@ import type { FloatingCall, FloatingEvent, FloatingTray } from "./protocol";
 
 type Rect = { x: number; y: number; width: number; height: number };
 
-/** This bot's running work and its approvals, in place of the mascot while it is open (placement.ts CARD_PLACE): Allow / Stop, and a row opens its thread in the app. */
-export function MascotTray({ tray, name, onEvent, hover, style, closing = false }: { tray: FloatingTray; name: string; onEvent: (event: FloatingEvent) => void; hover: (on: boolean) => void; style?: React.CSSProperties; /** Closed, and playing its way out: a picture of the card. */ closing?: boolean }) {
+/** This bot's running work and its approvals, above the mascot's head while it is open (placement.ts CARD_PLACE): Allow / Stop, and a row opens its thread in the app. */
+export function MascotTray({ tray, name, onEvent, hover, style, room, closing = false }: { tray: FloatingTray; name: string; onEvent: (event: FloatingEvent) => void; hover: (on: boolean) => void; style?: React.CSSProperties; /** The tallest its list may be on this display, px. */ room?: number; /** Closed, and playing its way out: a picture of the card. */ closing?: boolean }) {
   const root = useRef<HTMLElement>(null);
   const onEventRef = useRef(onEvent);
   onEventRef.current = onEvent;
@@ -76,7 +76,7 @@ export function MascotTray({ tray, name, onEvent, hover, style, closing = false 
           <X size={13} />
         </button>
       </header>
-      <div className="max-h-[min(55vh,300px)] overflow-y-auto px-2 pb-2">
+      <div className="max-h-[min(55vh,300px)] overflow-y-auto px-2 pb-2" data-tray-list="" style={room === undefined ? undefined : { maxHeight: `min(55vh, 300px, ${room}px)` }}>
         {tray.items.length === 0 ? (
           <p className="flex items-center gap-2 px-1.5 py-2 text-[12.5px] text-ink-tertiary" role="status" data-tray-empty>
             {tray.loading && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}

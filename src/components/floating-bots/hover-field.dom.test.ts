@@ -10,6 +10,7 @@ import { FloatingBotView } from "./FloatingBotView";
 import { keepRectIn } from "./FloatingBotWindow";
 import { HOVER_IN_MS, HOVER_OUT_MS } from "./hover-controls";
 import { ANNOUNCE_MS } from "./MascotWaiting";
+import { MASCOT_STAGE } from "./stage-size";
 import { mascotFields, type FloatingEvent, type FloatingSnapshot } from "./protocol";
 
 const field = { label: "Message to Orion", placeholder: "Ask Orion…", send: "Send" };
@@ -364,7 +365,7 @@ describe("what waits on the person", () => {
     expect(interactive).toHaveBeenLastCalledWith(false);
   });
 
-  it("pressed, it opens the card over the mascot, which is back at its own size", async () => {
+  it("pressed, it opens the card above the mascot, which is back at its own size", async () => {
     await show({ waiting: { count: 1, latest: "", at: 1 } });
     await pointer(badge()!, "pointerover");
     await wait(HOVER_IN_MS + 10);
@@ -375,7 +376,11 @@ describe("what waits on the person", () => {
     expect(stage().hasAttribute("data-hover")).toBe(false);
     expect(out()).toBe(false);
     expect(interactive).toHaveBeenLastCalledWith(false);
-    // it did not leave the page under the pointer: the card stands over it
+    // above the head (#11704): down into the stage's empty room, never as far as the character
+    const down = -Number.parseFloat(one("[data-tray]")!.style.marginBottom);
+    expect(down).toBeGreaterThan(0);
+    expect(down - 8).toBeLessThan(MASCOT_STAGE.top);
+    // the count gives its place to the card it opened
     expect(badge()!.hasAttribute("data-open")).toBe(true);
   });
 

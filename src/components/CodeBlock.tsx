@@ -215,13 +215,19 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
     };
     // On screen or close to it: now. Mounted ahead of the scroll: while the page is idle, or the moment it comes near.
     const block = frame.current;
-    if (!block || nearScreenNow(block)) {
+    // Transcript rows mount in batches during scrolling. Let the shared
+    // observer deliver proximity after layout instead of forcing it per row.
+    const observe = block?.closest("[data-transcript-viewport]") && typeof IntersectionObserver !== "undefined";
+    if (!block || (!observe && nearScreenNow(block))) {
       colourNow();
       return () => {
         alive = false;
       };
     }
-    const cancelIdle = colourWhenIdle(key, code, lang || "text", show);
+    const cancelIdle = colourWhenIdle(key, code, lang || "text", (out) => {
+      cancelNear();
+      show(out);
+    });
     const cancelNear = whenNearScreen(block, () => {
       cancelIdle();
       colourNow();

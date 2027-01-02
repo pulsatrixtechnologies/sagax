@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  ariaKeyShortcuts,
   SHORTCUT_GROUPS,
+  shortcutForAriaKeys,
   shortcutGroupsFor,
   shouldOpenKeyboardShortcuts,
   shortcutKeysForPlatform,
@@ -37,6 +39,13 @@ describe("keyboard-shortcuts", () => {
 
     expect(shortcutKeysForPlatform(sampleItem, true)).toEqual(["⌘", "K"]);
     expect(shortcutKeysForPlatform(sampleItem, false)).toEqual(["Ctrl", "K"]);
+  });
+
+  it("writes a row's keys for aria-keyshortcuts and reads them back (#11696)", () => {
+    expect([ariaKeyShortcuts("toggle-sidebar", true), ariaKeyShortcuts("toggle-sidebar", false)]).toEqual(["Meta+B", "Control+B"]);
+    expect([shortcutForAriaKeys("Meta+Shift+M", true), shortcutForAriaKeys("Control+Shift+M", false)]).toEqual(["⌘ ⇧ M", "Ctrl Shift M"]);
+    // no chord on this platform, a chord the catalog does not hold, none at all
+    expect([ariaKeyShortcuts("settings", false), shortcutForAriaKeys("S", true), shortcutForAriaKeys("", true), shortcutForAriaKeys(null, true)]).toEqual([undefined, null, null, null]);
   });
 
   it("orders the groups the reference's way, Essentials first (#4097)", () => {

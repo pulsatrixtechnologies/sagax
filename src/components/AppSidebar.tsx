@@ -16,6 +16,7 @@ import { cn } from "@/lib/cn";
 import { CIRCLE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import { ariaKeyShortcuts } from "@/lib/keyboard-shortcuts";
 import { viewerActorId } from "@/lib/viewer";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { toggleSidebarCollapsed, useSidebarDensity, useSidebarViewport } from "@/lib/sidebar-preferences";
@@ -148,7 +149,7 @@ function ExpandPlaces() {
     : customize.active ? "[&~*_.app-content-frame_.content-topbar]:pl-24!" : "[&~*_.app-content-frame_.content-topbar]:pl-14!";
   return <>
     {!sidebarInStrip && (
-      <button type="button" data-places-expand="" aria-expanded={false} aria-label={t("sidebar.expand")} title={t("sidebar.expand")}
+      <button type="button" data-places-expand="" aria-expanded={false} aria-keyshortcuts={ariaKeyShortcuts("toggle-sidebar")} aria-label={t("sidebar.expand")} title={t("sidebar.expand")}
         onClick={() => toggleSidebarCollapsed()}
         className={cn("focus-visible:ring-2 focus-visible:ring-focus window-no-drag absolute z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink",
           inboxFirst ? "bottom-4 left-3" : inset ? "top-3 left-20 [&~*_.app-content-frame_.content-topbar]:pl-32!" : "top-3 left-3 [&~*_.app-content-frame_.content-topbar]:pl-12!")}>

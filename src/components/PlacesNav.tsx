@@ -7,6 +7,7 @@ import { useLayoutEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Code2, Ellipsis, MessagesSquare, PanelLeft } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { ariaKeyShortcuts } from "@/lib/keyboard-shortcuts";
 import { layOutPlaces, openPlace, type Place } from "@/lib/places";
 import { useProjectsOn } from "@/lib/project-view";
 import { isRoutineProblemRun } from "@/lib/routines";
@@ -59,7 +60,7 @@ export function PlacesTitleBar({ onCollapse, onNavigate }: { onNavigate?: () => 
       {/* room for the window's own buttons, and for the one the Mac strip draws beside them */}
       {capabilities.windowChrome === "mac-inset" && <span aria-hidden="true" className={cn("shrink-0", !sidebarInStrip ? "w-[68px]" : customizing ? "w-[140px]" : "w-[98px]")} />}
       {onCollapse && (
-        <button type="button" data-places-collapse="" aria-expanded onClick={onCollapse} aria-label={t("sidebar.collapse")} title={t("sidebar.collapse")} className={BAR_BUTTON}>
+        <button type="button" data-places-collapse="" aria-expanded aria-keyshortcuts={ariaKeyShortcuts("toggle-sidebar")} onClick={onCollapse} aria-label={t("sidebar.collapse")} title={t("sidebar.collapse")} className={BAR_BUTTON}>
           <PanelLeft size={18} strokeWidth={1.6} aria-hidden="true" />
         </button>
       )}

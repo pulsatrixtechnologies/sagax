@@ -128,9 +128,12 @@ export function InboxPage() {
   const [picked, setPicked] = useState<string | null>(request.filters.tab === "pending" ? null : request.key);
   const lastTab = useRef(tab);
   const answered = useRef(request.nonce);
+  // the last ask the page has taken: the address is written again after each, even when nothing else moved
+  const [taken, setTaken] = useState(request.nonce);
   useEffect(() => {
     if (answered.current === request.nonce) return;
     answered.current = request.nonce;
+    setTaken(request.nonce);
     // the list takes the tab in this same pass: its row is this one, not a leftover to forget
     lastTab.current = request.filters.tab;
     setMenu(null);
@@ -182,8 +185,9 @@ export function InboxPage() {
   // a link or a reload names a request the list has not brought yet: the address waits for it
   const awaited = opened !== null && !loaded;
   useEffect(() => {
+    // Forward onto a request answered since shows the list on the request's step: it goes back over it
     if (!awaited) writeInboxAddress({ list: listHash, request: requestHash, stacked });
-  }, [awaited, listHash, requestHash, stacked]);
+  }, [awaited, listHash, requestHash, stacked, taken]);
   const place = useRef({ paired, listHash, requestHash });
   place.current = { paired, listHash, requestHash };
   const onRequest = useRef(false);

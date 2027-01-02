@@ -82,8 +82,8 @@ describe("the Inbox page in a browser", () => {
     await fixture?.close();
   });
 
-  async function open({ width = 390, height = 844, lang = "en", layout = "sagax", hash = "", hidden = [] as string[], touch = false, hold }: {
-    width?: number; height?: number; lang?: string; layout?: string; hash?: string; hidden?: string[]; touch?: boolean; hold?: Promise<void>;
+  async function open({ width = 390, height = 844, lang = "en", layout = "sagax", hash = "", hidden = [] as string[], touch = false, hold, gone = new Set<string>() }: {
+    width?: number; height?: number; lang?: string; layout?: string; hash?: string; hidden?: string[]; touch?: boolean; hold?: Promise<void>; gone?: Set<string>;
   } = {}): Promise<Page> {
     const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", hasTouch: touch, isMobile: touch });
     await serveFiles(context, new URL(ui.previewUrl).origin, files);
@@ -95,9 +95,9 @@ describe("the Inbox page in a browser", () => {
       if ((hidden as string[]).length) localStorage.setItem("sagax.uiLayout.v1", JSON.stringify({ version: 1, zones: { inboxPanes: { order: ["list"], hidden } } }));
     }, [lang, layout, hidden] as const);
     const at = ANSWERED;
-    const pending = requests(botId);
     await page.route("**/api/approvals**", async (route) => {
       const url = new URL(route.request().url());
+      const pending = requests(botId).filter((entry) => !gone.has(entry.key));
       if (route.request().method() !== "GET") return route.continue();
       if (url.pathname === "/api/approvals/journal") {
         return route.fulfill({ json: { days: Number(url.searchParams.get("days")), entries: ["pnpm lint", "pnpm test"].map((summary, i) => ({ key: `e${i}`, at, botId, botName: LONG, threadId: "t-report", tool: "Bash", summary, outcome: i ? "failed" : "allowed", decider: "no-card" })) } });
@@ -177,6 +177,25 @@ describe("the Inbox page in a browser", () => {
         await page.waitForSelector(DETAIL);
         await page.keyboard.press("Escape");
         await atList(page, "journal");
+        await page.goBack();
+        await chat(page);
+      } finally { await close(page); }
+    }, 90_000);
+
+    it("Forward onto a request answered since shows the list, and the next Back leaves", async () => {
+      const gone = new Set<string>();
+      const page = await open({ gone });
+      try {
+        await page.evaluate(() => { location.hash = "#inbox/page"; });
+        await row(page).click();
+        await page.waitForSelector(DETAIL);
+        gone.add("t-report:r-report");
+        await page.click(`${DETAIL} [data-ask-choice]`);
+        await atList(page, "pending");
+        await page.goForward();
+        await page.waitForTimeout(600);
+        await atList(page, "pending");
+        expect(await page.evaluate(() => location.hash), "the list's own address").not.toContain("open=");
         await page.goBack();
         await chat(page);
       } finally { await close(page); }

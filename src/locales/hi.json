@@ -2030,5 +2030,7 @@
   "planUsage.reason.permission": "अनुमति नहीं है",
   "planUsage.reason.throttled": "बहुत अधिक अनुरोध",
   "planUsage.reason.service": "सेवा उपलब्ध नहीं है",
-  "planUsage.reason.request": "अनुरोध अस्वीकार हुआ"
+  "planUsage.reason.request": "अनुरोध अस्वीकार हुआ",
+  "usage.favorite.add": "समान उपयोग पर {name} को प्राथमिकता दें",
+  "usage.favorite.remove": "समान उपयोग पर {name} को प्राथमिकता देना बंद करें"
 }

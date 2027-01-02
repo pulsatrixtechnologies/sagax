@@ -764,7 +764,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remise à zéro à %@"
+            "value": "Remise à zéro : %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reinicia às %@"
           }
         }
       }

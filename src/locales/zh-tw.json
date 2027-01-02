@@ -3682,5 +3682,7 @@
   "planUsage.reason.permission": "權限不足",
   "planUsage.reason.throttled": "請求過多",
   "planUsage.reason.service": "服務無法使用",
-  "planUsage.reason.request": "請求遭拒"
+  "planUsage.reason.request": "請求遭拒",
+  "usage.favorite.add": "用量相同時優先顯示{name}",
+  "usage.favorite.remove": "用量相同時不再優先顯示{name}"
 }

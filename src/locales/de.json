@@ -2058,5 +2058,7 @@
   "planUsage.reason.permission": "Berechtigung fehlt",
   "planUsage.reason.throttled": "zu viele Anfragen",
   "planUsage.reason.service": "Dienst nicht verfügbar",
-  "planUsage.reason.request": "Anfrage abgelehnt"
+  "planUsage.reason.request": "Anfrage abgelehnt",
+  "usage.favorite.add": "Bei gleicher Nutzung {name} bevorzugen",
+  "usage.favorite.remove": "Bei gleicher Nutzung {name} nicht mehr bevorzugen"
 }

@@ -2766,5 +2766,7 @@
   "planUsage.reason.permission": "权限不足",
   "planUsage.reason.throttled": "请求过多",
   "planUsage.reason.service": "服务不可用",
-  "planUsage.reason.request": "请求被拒绝"
+  "planUsage.reason.request": "请求被拒绝",
+  "usage.favorite.add": "用量相同时优先显示{name}",
+  "usage.favorite.remove": "用量相同时不再优先显示{name}"
 }

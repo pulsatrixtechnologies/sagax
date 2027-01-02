@@ -3799,5 +3799,7 @@
   "planUsage.reason.permission": "権限がありません",
   "planUsage.reason.throttled": "リクエストが多すぎます",
   "planUsage.reason.service": "サービスを利用できません",
-  "planUsage.reason.request": "リクエストが拒否されました"
+  "planUsage.reason.request": "リクエストが拒否されました",
+  "usage.favorite.add": "使用率が同じ場合は{name}を優先",
+  "usage.favorite.remove": "使用率が同じ場合の{name}の優先を解除"
 }

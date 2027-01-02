@@ -1,3 +1,4 @@
+import { writeUsageFavorite } from "./usage-favorite";
 import { describe, expect, it, vi } from "vitest";
 import { installMenuBarUsage, menuBarUsage, menuBarUsageDetail } from "./menu-bar-usage";
 import { connectedPlanRows, PLAN_USAGE_REFRESH_MS, type PlanProvider, type PlanUsageReport } from "./plan-usage";
@@ -30,12 +31,21 @@ describe("the menu bar's usage figures", () => {
     expect(menuBarUsageDetail(usage, 3)).toBe("Claude · ada@acme.example · 5-hour session");
   });
 
-  it("does not invent a reading for a blocked account", () => {
+  it("uses the favorite for equal figures", () => {
+    writeUsageFavorite("nimbus");
+    try {
+      expect(menuBarUsage(connectedPlanRows(report(account("ada", 44, 12), account("nimbus", 44, 20)))).session).toBe(20);
+    } finally {
+      writeUsageFavorite(null);
+    }
+  });
+
+  it("counts the reported blocked window as full", () => {
     const usage = menuBarUsage(
       connectedPlanRows(report(account("ada", 0, 0), account("nimbus", 40, 20))),
       [{ engine: "ada", name: "Ada", driver: "claude", window: "weekly", usedPercent: 100, blocked: true, resetsAt: null, held: false }],
     );
-    expect(usage).toEqual({ week: 40, session: 20, text: "40%", tooltip: "Claude · nimbus@acme.example · Week" });
+    expect(usage).toEqual({ week: 100, session: 0, text: "100%", tooltip: "Claude · ada@acme.example · Week" });
   });
 });
 

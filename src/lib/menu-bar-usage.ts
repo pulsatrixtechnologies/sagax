@@ -17,6 +17,7 @@ import type { EngineLimit } from "../../shared/limit-reset";
 import { usageMenuBarChoice } from "./desktop-shell-preferences";
 import { t } from "./i18n";
 import { connectedPlanRows, PLAN_USAGE_REFRESH_MS, type PlanRow, type PlanUsageReport } from "./plan-usage";
+import { readUsageFavorite, subscribeUsageFavorite } from "./usage-favorite";
 import { accountsUsage } from "./usage-pill";
 
 /** What the icon shows. `week` and `session` are used percents (0 to 100),
@@ -32,7 +33,7 @@ export interface MenuBarUsage {
 /** The icon's figures from the plan rows: every signed-in account together,
  * the same scale as the chat pill (M-20261126-104, #5421). */
 export function menuBarUsage(rows: readonly PlanRow[], limits: readonly EngineLimit[] = []): MenuBarUsage {
-  const values = accountsUsage(rows, limits);
+  const values = accountsUsage(rows, limits, Date.now(), readUsageFavorite());
   return {
     tooltip: values.detail,
     week: values.week,
@@ -94,9 +95,11 @@ export function installMenuBarUsage(deps: MenuBarUsageDeps = {}): () => void {
   // this page just loaded: the icon may already be waiting for its figures
   void answer();
   const timer = (deps.setIntervalImpl ?? setInterval)(() => void answer(), PLAN_USAGE_REFRESH_MS);
+  const unstar = subscribeUsageFavorite(() => void answer());
   const unlisten = bridge.onRefresh(() => void answer());
   return () => {
     (deps.clearIntervalImpl ?? clearInterval)(timer as never);
+    unstar();
     unlisten();
   };
 }

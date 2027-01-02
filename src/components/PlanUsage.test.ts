@@ -263,8 +263,8 @@ describe("Plan usage stars (2026-11-03)", () => {
     const html = renderCompact(report, { id: "grok", onToggle: () => {} });
     expect(html.match(/data-usage-favorite="on"/g)).toHaveLength(1);
     expect(html.match(/data-usage-favorite="off"/g)).toHaveLength(1);
-    expect(html).toContain("Stop showing Grok Ultra in the Usage menu");
-    expect(html).toContain("Show Codex Business in the Usage menu");
+    expect(html).toContain("Stop preferring Grok Ultra when usage is tied");
+    expect(html).toContain("Prefer Codex Business when usage is tied");
     expect(html).not.toContain("self_serve");
   });
 
@@ -300,9 +300,9 @@ describe("Usage limits: each account row names its provider (#5342)", () => {
 
   it("the star says which provider's account it shows", () => {
     const html = renderCompact(shared, { id: "codex", onToggle: () => {} });
-    expect(html).toContain("Stop showing Codex · ada@acme.example Business in the Usage menu");
-    expect(html).toContain("Show Claude · ada@acme.example Max 20x in the Usage menu");
-    expect(html).toContain("Show ada@nimbus.example in the Usage menu");
+    expect(html).toContain("Stop preferring Codex · ada@acme.example Business when usage is tied");
+    expect(html).toContain("Prefer Claude · ada@acme.example Max 20x when usage is tied");
+    expect(html).toContain("Prefer ada@nimbus.example when usage is tied");
   });
 });
 

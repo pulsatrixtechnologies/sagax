@@ -51,6 +51,8 @@ export function trackInputModality(): void {
     if (event.key !== "Tab" && event.key !== "Home" && event.key !== "End" && !event.key.startsWith("Arrow")) return;
     lastInput = "keyboard";
     const focused = document.activeElement;
+    // Home and End only scroll a table that was clicked: no ring comes with them.
+    if ((event.key === "Home" || event.key === "End") && isElement(focused) && focused.matches("[data-table-scroll]")) return;
     if (isElement(focused)) delete focused.dataset[MARK];
   }, true);
   document.addEventListener("focusin", (event) => {

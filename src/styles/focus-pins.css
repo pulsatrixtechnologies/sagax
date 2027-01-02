@@ -40,3 +40,16 @@
     display: none;
   }
 }
+
+/* At large text sizes the sidebar can leave less space than a phone.
+   Keep both actions and their accessible names beside the bot's name. */
+@container chathead (width < 30rem) {
+  [data-chat-header-bar]:has([data-bot-header-pill]) [data-chathead-controls] {
+    gap: 4px;
+    & [data-chat-share-pill] { gap: 0; padding-inline: 10px; }
+    & [data-share-pill-label] { display: none; }
+    @container chathead (width < 22rem) {
+      & [data-pin-toggle] { font-size: 0; gap: 0; }
+    }
+  }
+}

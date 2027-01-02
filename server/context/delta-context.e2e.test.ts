@@ -835,6 +835,35 @@ it.each(["2.1.232", "2.1.270"])("accepts a third message during the turn after S
   expect(f.prompt(f.turns().at(-1))).not.toMatch(/FIRST_WORDS|SECOND_WORDS|THIRD_WORDS/);
 }, { env: { FAKE_CLAUDE_VERSION: version } }), hostTimeout(90_000));
 
+it("queues the second line after a call stops during setup (#11721)", () => fixture(async (f) => {
+  await warmUp(f);
+  const held = f.gate("engine-read");
+  await f.restart(() => {}, "SIGTERM", { FAKE_CLAUDE_HOLD_VERSION: held });
+  f.plan[f.chief.id] = { reply: "Both noted" };
+  f.save();
+  const callId = "call-setup-stop-01";
+  await f.api(`/api/bots/${f.chief.id}/voice/call`, { threadId: f.thread, callId, state: "start" });
+  const say = (text: string, turn: number) => f.api(`/api/bots/${f.chief.id}/messages`,
+    { text, threadId: f.thread, sendId: `send-setup-stop-${turn}`, voiceCall: { callId, utteranceId: `utt-setup-${turn}` } });
+  try {
+    await say("FIRST_WORDS look at the calendar", 1);
+    await f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread, expectedUtteranceId: "utt-setup-1" });
+    await say("SECOND_WORDS the weather in Montreal", 2);
+    const next = await say("THIRD_WORDS find the number of the bakery", 3);
+    expect(next.parallel).toBeUndefined();
+    expect(next.queued).toBe(true);
+  } finally {
+    f.open(held);
+  }
+  await expect.poll(() => f.turns().length, { timeout: hostTimeout(30_000) }).toBe(3);
+  await f.wait();
+  const lines = f.turns().slice(1).map((turn: unknown) => {
+    const prompt = f.prompt(turn);
+    return ["FIRST_WORDS", "SECOND_WORDS", "THIRD_WORDS"].map(word => count(prompt, word));
+  });
+  expect(lines).toEqual([[0, 1, 0], [0, 0, 1]]);
+}), hostTimeout(90_000));
+
 // #11607: a second message that lands while the first one's turn is still being
 // set up cuts that turn (the safe-point preempt), and the first message was
 // given to no one when the engine keeps no record of its session. The held
@@ -1934,3 +1963,31 @@ for (const version of ["2.1.232", "2.1.270"]) {
     expect(["FIRST_WORDS", "SECOND_WORDS", "THIRD_WORDS"].map(word => count(f.prompt(f.turns().at(-1)), word))).toEqual([0, 1, 1]);
   }, env), 150_000);
 }
+
+it.each([true, false])("keeps only unstopped words across a capacity wait, restart and engine switch (stop=%s, #11730)", stop => fixture(async f => {
+  await warmUp(f);
+  await f.api("/api/config", { threads: { maxGlobalTurns: 1 } }, "PATCH");
+  f.plan[f.qa.id] = { reply: "Done", readyFile: f.gate("ready"), gateFile: f.gate("release") };
+  f.save();
+  await f.api(`/api/bots/${f.qa.id}/messages`, { text: "Hold the slot", threadId: f.qa.activeTaskId });
+  try {
+    await expect.poll(() => existsSync(f.gate("ready")), { timeout: 30_000 }).toBe(true);
+    await f.send("FIRST_WORDS a");
+    await expect.poll(async () => (await f.messages()).some((m: any) =>
+      m.tool?.sandboxWake?.waitingFor === "capacity" && !m.tool.sandboxWake.endedAt), { timeout: 30_000 }).toBe(true);
+    if (stop) { await interrupt(f); await f.idle(); }
+  } finally {
+    f.open(f.gate("release"));
+  }
+  if (!stop) {
+    await f.wait();
+    expect(count(f.prompt(f.turns().at(-1)), "FIRST_WORDS")).toBe(1);
+  }
+  await f.send("SECOND_WORDS b"); await f.wait();
+  expect(count(f.prompt(f.turns().at(-1)), "FIRST_WORDS")).toBe(0);
+  await f.restart(() => {});
+  await f.useModel("codex");
+  await f.send("THIRD_WORDS c"); await f.wait();
+  expect(["FIRST_WORDS", "SECOND_WORDS", "THIRD_WORDS"].map(word =>
+    count(f.prompt(f.turns().at(-1)), word))).toEqual([stop ? 0 : 1, 1, 1]);
+}, { env: { FAKE_CLAUDE_VERSION: "2.1.270" }, codex: {} }), 150_000);

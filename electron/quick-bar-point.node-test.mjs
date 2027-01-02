@@ -18,7 +18,7 @@ function contents() {
   return page;
 }
 
-function fixture(t, { platform = "darwin", answer = found, mascots } = {}) {
+function fixture(t, { platform = "darwin", answer = found, mascots, broken = false } = {}) {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
   const ipc = new EventEmitter();
   const source = contents();
@@ -37,7 +37,10 @@ function fixture(t, { platform = "darwin", answer = found, mascots } = {}) {
     setBounds(bounds) { this.bounds = bounds; }
     isDestroyed() { return this.calls.includes("destroy"); }
     destroy() { this.calls.push("destroy"); this.emit("closed"); }
-    async loadURL(url) { this.url = url; }
+    async loadURL(url) {
+      this.url = url;
+      if (broken) throw new Error("ERR_FAILED");
+    }
   }
   for (const name of ["show", "hide", "focus", "moveTop", "setAlwaysOnTop", "setVisibleOnAllWorkspaces"]) {
     Win.prototype[name] = function (...args) { this.calls.push(args.length ? [name, ...args] : name); };
@@ -415,12 +418,75 @@ test("a press where there is nothing to take ends it; a press on something keeps
   press({ kind: "pickAt" });
   await settle();
   assert.ok(!overlay.isDestroyed());
+  // Off every outline, with no word typed: a press elsewhere.
   state.answer = "null";
+  state.cursor = { x: 700, y: 700 };
+  await tick();
   press({ kind: "pickAt" });
   await settle();
   assert.ok(overlay.isDestroyed());
   assert.deepEqual(panel.calls, ["hide", "destroy"]);
   assert.equal(calls.at(-1), "show wren");
+});
+
+test("a press on something that cannot be read keeps the earlier picks, and says so until the pointer is elsewhere", async t => {
+  const { ready, press, overlay, source, state, tick, settle } = withMascot(t);
+  const picking = () => overlay.webContents.sent.at(-1)[1].picking;
+  ready();
+  await tick();
+  press({ kind: "pickAt" });
+  await settle();
+  // An outline is there, but nothing in it can be read.
+  state.answer = JSON.stringify({ ...found, title: "", frame: { x: 300, y: 400, width: 120, height: 30 } });
+  state.cursor = { x: 310, y: 410 };
+  await tick();
+  press({ kind: "pickAt" });
+  await settle();
+  assert.ok(!overlay.isDestroyed());
+  assert.deepEqual(reasonOf(source), []);
+  assert.equal(picking().missed, true);
+  assert.deepEqual(picking().picked, [{ x: 40, y: 60, width: 300, height: 40 }]);
+  // Another try works: the same layer goes on, and no longer says it.
+  state.answer = JSON.stringify({ ...found, title: "Closed tickets", frame: { x: 140, y: 500, width: 300, height: 40 } });
+  state.cursor = { x: 160, y: 520 };
+  await tick();
+  assert.equal(picking().missed, undefined);
+  press({ kind: "pickAt", more: true });
+  await settle();
+  assert.equal(source.sent.filter(([, action]) => action.kind === "picked").length, 2);
+});
+
+test("a press that reads nothing never drops the words being written, on an outline or off it", async t => {
+  const { ready, press, overlay, state, settle } = withMascot(t, { answer: null });
+  ready();
+  press({ kind: "typing", on: true });
+  press({ kind: "pickAt" });
+  await settle();
+  assert.ok(!overlay.isDestroyed());
+  assert.equal(overlay.webContents.sent.at(-1)[1].picking.missed, true);
+  // The words gone, the same press is a press elsewhere again.
+  press({ kind: "typing", on: false });
+  press({ kind: "pickAt" });
+  await settle();
+  assert.ok(overlay.isDestroyed());
+  assert.equal(state.reads.length, 2);
+});
+
+test("a layer whose page does not load, or dies, brings the bar back with the reason", async t => {
+  for (const how of ["load", "gone"]) {
+    await t.test(how, async t => {
+      const { ready, overlay, panel, source, calls, settle } = withMascot(t, how === "load" ? { broken: true } : {});
+      if (how === "gone") {
+        ready();
+        overlay.webContents.emit("render-process-gone");
+      }
+      await settle();
+      assert.ok(overlay.isDestroyed());
+      assert.deepEqual(reasonOf(source), ["layer"]);
+      assert.deepEqual(panel.calls, ["hide", "show", "focus"]);
+      assert.equal(calls.at(-1), "show wren");
+    });
+  }
 });
 
 test("a send reaches the page, ends the mode and leaves the bar for the answer", t => {

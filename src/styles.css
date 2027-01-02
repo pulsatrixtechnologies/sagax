@@ -2815,8 +2815,8 @@
   --identity-cream: #827653;
 }
 
-/* A reply with a table is as wide as the message; its prose keeps the reading width. */
-.chat-wide .chat-md > :not(.chat-table) {
+/* Charts keep their full measure when a later table arrives. Only prose narrows. */
+.chat-wide .chat-md > :not(.chat-table, .chat-chart) {
   max-width: var(--chat-prose-max);
 }
 
@@ -4348,6 +4348,10 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 /* The opened card's one scroller (#5053): the fade at its foot only (its tab
    row sticks at the top), and a long read never snaps to a row. */
 .record-scroll[data-record-scroll] { --fade-top: 0px; scroll-snap-type: none; }
+/* How much of a new sidebar row is still folded, animated by SidebarRowMotion.
+   Registered, so that it runs as a length. */
+@property --row-fold { syntax: "<length>"; inherits: false; initial-value: 0px; }
+
 /* A row of tabs that scrolls sideways (src/lib/tab-wheel-scroll.ts TAB_ROW):
    a 24px fade at an edge only while that edge hides something. It follows the
    scroll itself; a row that fits has no scroll, so no fade. A browser without
@@ -7400,16 +7404,6 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
       margin: 0;
       right: auto;
     }
-  }
-}
-
-/* A wide row of controls in a narrow bar: the title stands in the room left
-   beside it instead of the middle of the bar (ChatViewHeader measures, #11523). */
-@container chathead (width >= 30rem) {
-  [data-title-beside] > [data-chat-header-align="center"]:has([data-bot-header-name]):not(:has([data-voice-pill])) {
-    position: static;
-    max-width: none !important;
-    min-width: 0;
   }
 }
 

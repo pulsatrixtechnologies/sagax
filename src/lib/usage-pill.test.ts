@@ -121,9 +121,9 @@ describe("the sum of every account that can serve the bot (M-20261126-096)", () 
     expect(resetClock(Date.parse("2026-11-28T05:00:00Z"), now, "fr-CA", "America/Toronto").replace(/\s/g, " ")).toBe("sam. 00 h");
   });
 
-  it("every signed-in account together, for the account menu and the menu bar", () => {
+  it("keeps the fullest account’s actual readings even when blocked", () => {
     const values = accountsUsage([row("a", 12, 100), row("b", 0, 18)], [blockedAt("a", SAT)], NOW);
-    expect(values).toMatchObject({ week: 59, fiveHour: 50, blocked: false, text: "wk 59%" });
+    expect(values).toMatchObject({ week: 100, fiveHour: 12, named: { percent: 100 } });
   });
 });
 
@@ -413,4 +413,20 @@ describe("the usage table lists one line per account (D-20261208-033, M-20261209
     expect(ids(lines)).toEqual(["a", "w"]);
     expect(lines[1]!.row?.message).toBe("Could not reach Claude: network error");
   });
+});
+
+it("keeps the fullest account's own window, hours and reset together (#11712)", () => {
+  const rows = [row("a", 69, 9), row("b", null, 87), row("c", 94, 2, { fiveHour: { ...window(94), hours: 3 } })];
+  const values = accountsUsage(rows, [], NOW);
+  expect(values).toMatchObject({ week: 2, fiveHour: 94, named: { percent: 94, hours: 3, window: "five-hour" } });
+  expect(values.detail).toContain("Claude · c@acme.test");
+  expect(values.detail).toContain("3-hour session");
+  expect(values.detail).toContain("Resets");
+  expect(accountsUsage(rows.slice(0, 2), [], NOW).named?.percent).toBe(87);
+});
+
+it("lets the star win when two accounts show the same rounded figure (#11712)", () => {
+  const rows = [row("a", 50.4, 1), row("b", 50.1, 1)];
+  expect(accountsUsage(rows, [], NOW, "b").detail).toContain("b@acme.test");
+  expect(accountsUsage(rows, [], NOW).detail).toContain("a@acme.test");
 });

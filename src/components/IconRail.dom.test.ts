@@ -195,7 +195,7 @@ describe("the Dots layout's left column", () => {
     iris.unread = iris.tasks![0].unread = unread;
     await draw();
     act(() => customize.begin());
-    const drawn = ["projects", "unreadFilter", "dots-work"].filter(id => unread || id !== "unreadFilter");
+    const drawn = ["unreadFilter", "projects", "dots-work"].filter(id => unread || id !== "unreadFilter");
     const blocks = () => [...host.querySelectorAll<HTMLElement>("[data-ui-zone=sidebar][data-ui-edit]")]
       .map(node => node.dataset.uiMovable!).filter(id => ["projects", "unreadFilter", "dots-work"].includes(id));
     const moveWorkUp = () => press("dots-work", "up");
@@ -203,7 +203,7 @@ describe("the Dots layout's left column", () => {
     // One press passes one drawn neighbour, the Unread row included.
     if (unread) {
       moveWorkUp();
-      expect(blocks()).toEqual(["projects", "dots-work", "unreadFilter"]);
+      expect(blocks()).toEqual(["unreadFilter", "dots-work", "projects"]);
     }
     moveWorkUp();
     expect(blocks()).toEqual(["dots-work", ...drawn.filter(id => id !== "dots-work")]);

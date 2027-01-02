@@ -54,12 +54,20 @@ export function useConversationHeaderZone() {
   return uiCustomize.active ? uiCustomize.draft.zones.conversationHeader : storedLayout.zones.conversationHeader;
 }
 
-/** Under this, a centred title has no room for its owl and 100 px of name. */
-const TITLE_ROOM_PX = 200;
+/** Under this, a centred title takes the free interval beside the controls (#11523). */
+const TITLE_MIN_PX = 240;
+
+function clearTitleInsets(center: HTMLElement) {
+  if (!center.style.left) return;
+  center.style.removeProperty("left");
+  center.style.removeProperty("right");
+  center.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
+  center.style.removeProperty("--header-title-inset");
+}
 
 /** The header's measuring effect, kept out of ChatViewHeader to hold the
- * function-size guard: publishes the call-bar column width and the controls'
- * reserve as the bar resizes. */
+ * function-size guard: publishes the call-bar column width, the controls'
+ * reserve and the title's insets as the bar resizes. */
 function useChatHeaderFit({
   headerRef,
   controlsRef,
@@ -85,21 +93,35 @@ function useChatHeaderFit({
       // (the "Private" chip hid under it). The bar carries the controls'
       // width so the pill's max width stops before them.
       const controls = controlsRef.current;
-      const reserve = controls ? Math.ceil(controls.getBoundingClientRect().width) + HEADER_CONTROLS_RESERVE_PAD_PX : 0;
+      const zoom = element.currentCSSZoom || 1;
+      const reserve = controls ? Math.ceil(controls.getBoundingClientRect().width / zoom) + HEADER_CONTROLS_RESERVE_PAD_PX : 0;
       // Match ChatHeaderBar's centered 60% cap and reserve both edges
       // symmetrically. Keep measuring the same controls in either row.
-      const left = Math.ceil(start?.getBoundingClientRect().width ?? 0) + HEADER_CONTROLS_RESERVE_PAD_PX;
+      const left = Math.ceil((start?.getBoundingClientRect().width ?? 0) / zoom) + HEADER_CONTROLS_RESERVE_PAD_PX;
       if (width > 0) {
         const center = Math.min(width * 0.6, width - 2 * Math.max(left, reserve));
         setCallBarColumnPx(width, center);
       }
-      // Centred between two equal reserves, a wide row of controls leaves the
-      // name nothing while there is room at its left: the title then takes
-      // that room, in the bar's flow (#11523, styles.css).
-      element.toggleAttribute("data-title-beside", width > 0 && width - 2 * Math.max(left, reserve) < TITLE_ROOM_PX);
       const value = width > 0 && reserve > HEADER_CONTROLS_RESERVE_PAD_PX ? `${reserve}px` : "";
       if (element.style.getPropertyValue(HEADER_CONTROLS_RESERVE_VAR) !== value) {
         element.style.setProperty(HEADER_CONTROLS_RESERVE_VAR, value);
+      }
+      // Use the free interval when a symmetric reserve would squeeze the
+      // name. A pill already in the flex row shares that space naturally.
+      const centerEl = element.querySelector<HTMLElement>("[data-chat-header-center]");
+      if (!centerEl) return;
+      if (width > 0 && !hideName && width - 2 * Math.max(left, reserve) < TITLE_MIN_PX
+        && centerEl.querySelector("[data-bot-header-pill]") && getComputedStyle(centerEl).position === "absolute") {
+        const edge = element.getBoundingClientRect().left;
+        const from = start ? Math.ceil((start.getBoundingClientRect().right - edge) / zoom) + 8 : left;
+        centerEl.style.left = `${from}px`;
+        centerEl.style.right = `${reserve}px`;
+        // The symmetric reserve term would go negative here; the insets
+        // carry the real room, so the centered cap reads a zero reserve.
+        centerEl.style.setProperty(HEADER_CONTROLS_RESERVE_VAR, "0px");
+        centerEl.style.setProperty("--header-title-inset", `${from + reserve}px`);
+      } else {
+        clearTitleInsets(centerEl);
       }
     };
     publish();
@@ -119,7 +141,8 @@ function useChatHeaderFit({
       cancelAnimationFrame(frame);
       observer.disconnect();
       element.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
-      element.removeAttribute("data-title-beside");
+      const center = element.querySelector<HTMLElement>("[data-chat-header-center]");
+      if (center) clearTitleInsets(center);
     };
     // A title hidden or restored, or another layout, may not resize anything.
   }, [side, hideName, titleVisible, breadcrumb]);

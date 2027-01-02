@@ -102,7 +102,7 @@ export function ChatHeaderBar({
         // Reserve the same width on both sides to keep the title centered.
         // The second term keeps the pill off the right controls (#8498).
         style={align === "start" ? centerStyle : {
-          maxWidth: "min(60%, calc(100% - 2 * var(--pinned-trigger-reserve, 0px)), calc(100% - 2 * var(--header-controls-reserve, 0px)))",
+          maxWidth: "min(60%, calc(100% - 2 * var(--pinned-trigger-reserve, 0px)), calc(100% - 2 * var(--header-controls-reserve, 0px)), calc(100% - var(--header-title-inset, 0px)))",
           ...centerStyle,
         }}
       >

@@ -950,8 +950,8 @@ function errorRow(account: PlanAccount, failure: PlanFailure, timeoutMs = PROVID
   return { ...baseRow(account), plan: null, ok: false, error: planErrorMessage(account.driver, stored, timeoutMs), state: "error", failure: stored };
 }
 
-function signedOutRow(account: PlanAccount): PlanProviderRow {
-  return { ...baseRow(account), plan: null, ok: false, error: NOT_SIGNED_IN, state: "signed-out", failure: null };
+function signedOutRow(account: PlanAccount, failure?: PlanFailure): PlanProviderRow {
+  return { ...baseRow(account), plan: null, ok: false, error: NOT_SIGNED_IN, state: "signed-out", failure: failure ?? null };
 }
 
 function apiKeyResultRow(account: PlanAccount): PlanProviderRow {
@@ -1020,8 +1020,8 @@ async function fetchClaude(account: PlanAccount, token: string, deps: PlanUsageD
     Authorization: `Bearer ${token}`,
     Accept: "application/json",
     "anthropic-beta": "oauth-2025-04-20",
-  }, timeout);
-  if (signInRefused(result.status)) return signedOutRow(account);
+  }, timeout, "Claude");
+  if (signInRefused(result.status)) return signedOutRow(account, result.failure);
   if (!result.ok || result.body === null || typeof result.body !== "object") {
     return errorRow(account, resultFailure(result), timeout);
   }
@@ -1040,8 +1040,8 @@ async function fetchCodex(
     Accept: "application/json",
   };
   if (accountId) headers["ChatGPT-Account-Id"] = accountId;
-  const result = await fetchJson(deps.fetch, CODEX_USAGE_URL, headers, timeout);
-  if (signInRefused(result.status)) return signedOutRow(account);
+  const result = await fetchJson(deps.fetch, CODEX_USAGE_URL, headers, timeout, "Codex");
+  if (signInRefused(result.status)) return signedOutRow(account, result.failure);
   if (!result.ok || result.body === null || typeof result.body !== "object") {
     return errorRow(account, resultFailure(result), timeout);
   }
@@ -1056,11 +1056,12 @@ async function fetchGrok(account: PlanAccount, token: string, deps: PlanUsageDep
   };
   const timeout = deps.timeoutMs ?? PROVIDER_TIMEOUT_MS;
   const [credits, billing, settings] = await Promise.all([
-    fetchJson(deps.fetch, GROK_CREDITS_URL, headers, timeout),
-    fetchJson(deps.fetch, GROK_BILLING_URL, headers, timeout),
-    fetchJson(deps.fetch, GROK_SETTINGS_URL, headers, timeout),
+    fetchJson(deps.fetch, GROK_CREDITS_URL, headers, timeout, "Grok"),
+    fetchJson(deps.fetch, GROK_BILLING_URL, headers, timeout, "Grok"),
+    fetchJson(deps.fetch, GROK_SETTINGS_URL, headers, timeout, "Grok"),
   ]);
-  if (signInRefused(credits.status) || (signInRefused(billing.status) && !credits.ok)) return signedOutRow(account);
+  if (signInRefused(credits.status)) return signedOutRow(account, credits.failure);
+  if (signInRefused(billing.status) && !credits.ok) return signedOutRow(account, billing.failure);
   const creditsBody = credits.ok ? credits.body : null;
   const billingBody = billing.ok ? billing.body : null;
   if (creditsBody === null && billingBody === null) {

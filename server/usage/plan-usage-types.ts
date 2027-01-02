@@ -115,7 +115,7 @@ export interface PlanUsageReport {
 export type PlanFailure =
   | { kind: "network"; code?: string }
   | { kind: "timeout"; seconds?: number }
-  | { kind: "http"; status: number }
+  | { kind: "http"; code?: import("../../shared/plan-refusal.ts").RefusalCode; reconnect?: boolean; status: number }
   | { kind: "unexpected" }
   | { kind: "renewing" }
   | { kind: "unreadable" };

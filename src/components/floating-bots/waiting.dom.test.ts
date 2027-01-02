@@ -79,6 +79,24 @@ describe("the requests of a floated bot, with the card closed", () => {
     expect(fetched).toHaveBeenCalledTimes(calls);
   });
 
+  it("reads four of them at a time at most, each in its turn, and a changed one first (#11704)", async () => {
+    const ids = ["a", "b", "c", "d", "e", "f"];
+    for (const id of ids) pages[id] = [ask(`m-${id}`, 1, `Ask ${id}`)];
+    const tasks = (changed: Record<string, number> = {}) => bot({ tasks: ids.map((threadId) => ({ threadId, activity: "waiting-on-you", updatedAt: changed[threadId] ?? 1 })) as Bot["tasks"] });
+    const read = () => fetched.mock.calls.splice(0).map(([thread]) => thread);
+    await draw([tasks()]);
+    await settle(10);
+    expect(read()).toEqual(["a", "b", "c", "d"]);
+    await settle(4000);
+    expect(read()).toEqual(["e", "f", "a", "b"]);
+    // none is left out of the count
+    expect(seen.ada).toHaveLength(6);
+    await draw([tasks({ b: 2 })]);
+    await settle(10);
+    expect(read()[0]).toBe("b");
+    expect(seen.ada).toHaveLength(6);
+  });
+
   it("asks for the conversation on screen only when the store holds none of it", () => {
     expect(threadsToAsk(bot({ activity: "waiting-on-you" }))).toEqual(["home"]);
     expect(threadsToAsk(bot({ activity: "waiting-on-you", messages: [ask("m1", 1, "x")] }))).toEqual([]);

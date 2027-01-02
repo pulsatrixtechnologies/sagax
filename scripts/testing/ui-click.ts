@@ -197,6 +197,30 @@ export function dismissTopOverlayJs(): string {
   })()`;
 }
 
+/** Whether nothing moves the element: no finite animation or transition is
+ * under way on it or around it. A mascot's endless loop does not count. False
+ * while the element is not there. */
+export function stillJs(selector: string): string {
+  return `(() => {
+    let node = document.querySelector(${jsLiteral(selector)});
+    if (!node) return false;
+    for (; node; node = node.parentElement) {
+      if (node.getAnimations().some((animation) => animation.playState !== "finished" && Number.isFinite(animation.effect?.getComputedTiming().endTime))) return false;
+    }
+    return true;
+  })()`;
+}
+
+/** Wait until an element is still. A real click is refused when its point is
+ * covered, and a sidebar row is for the 320 ms its list takes to settle. */
+export async function waitForStill(flow: { evaluate: (js: string) => Promise<unknown> }, selector: string, timeoutMs = 5_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await flow.evaluate(stillJs(selector)))) {
+    if (Date.now() > deadline) throw new Error(`${selector} was not still within ${timeoutMs}ms`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
 export async function clickAccessible(flow: {
   click: (name: string) => Promise<unknown>;
   evaluate: (js: string) => Promise<unknown>;

@@ -5673,6 +5673,8 @@ app.whenReady().then(async () => {
   // Sweep the previous run's bot folders in the background (#2828).
   void sweepBotTmpRoot().catch(() => {});
   // screen is only safe after ready; keep the secondary cursor in sync with layout changes.
+  usageTray.watchDisplays(screen);
+  if (process.platform === "darwin") { environmentsState = readEnvironments(); applyUsageTray(); } // its menu lists and saves the servers
   screen.on("display-added", resyncAgentCursorOverlay);
   screen.on("display-removed", resyncAgentCursorOverlay);
   screen.on("display-metrics-changed", resyncAgentCursorOverlay);
@@ -6019,8 +6021,9 @@ app.whenReady().then(async () => {
   // in-app auto-update (packaged only) — checks GitHub releases and downloads
   // by itself; only "Restart to update", the person's click, installs
   if (!PERF_BENCH) startUpdater();
+  if (process.platform === "darwin") usageTray.refresh();
+  else applyUsageTray();
   refreshApplicationMenu();
-  applyUsageTray();
   // the window the red button hid (macOS) comes back as it was, on a link or
   // on activate: the Dock icon, or the app opened again (windowless-launch.mjs)
   openWindowForLink = installWindowReopen({ app, mainWindow: () => mainWindow, allWindows: () => BrowserWindow.getAllWindows(), createWindow });

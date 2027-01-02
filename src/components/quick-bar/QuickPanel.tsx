@@ -168,7 +168,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
       press: () => input(call.botAudible ? { kind: "call", botId: bot.id, action: "interrupt" } : { kind: "fold" }) }
     : { label: t("floatingBots.menu.switch"), expanded: menu, press: () => { if (!dictating) setMenu(!menu); } };
   const under = Boolean(menu || call || view.picks?.length || view.pickNote || voice?.error || answer);
-  const chips = view.picks && <PickChips picks={view.picks} color={color} remove={id => input({ kind: "unpick", id })} />;
+  const chips = view.picks && <PickChips picks={view.picks} color={color} windows={view.pointParts?.includes("window") !== false} remove={id => input({ kind: "unpick", id })} />;
   return (
     <div ref={root} {...grab} data-quick-place tabIndex={-1} className="w-full p-6 text-ink outline-none"
       style={{ ...grabStyle, "--bot": color } as React.CSSProperties} onKeyDown={event => {

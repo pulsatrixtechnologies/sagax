@@ -31,10 +31,10 @@ const read = () => switches().map((one) => [one.getAttribute("aria-label"), one.
 
 it("hides and shows each piece of point and chat, and a hidden one keeps its row", () => {
   act(() => root.render(createElement(MascotPointRows)));
-  const names = ["Point and chat in its menu", "Mascot beside the pointer", "App and window under the pointer"];
+  const names = ["Point and chat in its menu", "Mascot beside the pointer", "App and window under the pointer", "Window title on what you picked"];
   expect(read()).toEqual(names.map((name) => [name, "true"]));
   act(() => switches()[1]!.click());
-  expect(read()).toEqual([[names[0], "true"], [names[1], "false"], [names[2], "true"]]);
+  expect(read()).toEqual([[names[0], "true"], [names[1], "false"], [names[2], "true"], [names[3], "true"]]);
   act(() => switches()[1]!.click());
   expect(read()).toEqual(names.map((name) => [name, "true"]));
 });
@@ -42,7 +42,7 @@ it("hides and shows each piece of point and chat, and a hidden one keeps its row
 it("in Customize, each piece is an element of its zone that can be hidden", () => {
   Object.assign(mode, { active: true, draft: hideInZone(defaultUiLayout(), "mascotPoint", "label") });
   act(() => root.render(createElement(MascotPointRows)));
-  expect([...host.querySelectorAll('[data-ui-zone="mascotPoint"]')].map((node) => node.getAttribute("data-ui-movable"))).toEqual(["menu", "mascot"]);
+  expect([...host.querySelectorAll('[data-ui-zone="mascotPoint"]')].map((node) => node.getAttribute("data-ui-movable"))).toEqual(["menu", "mascot", "window"]);
   const set = [...host.querySelectorAll("[data-ui-edit]")].map(specOf);
-  expect(set.map((spec) => [spec?.id, canHide(spec!)])).toEqual([["menu", true], ["mascot", true]]);
+  expect(set.map((spec) => [spec?.id, canHide(spec!)])).toEqual([["menu", true], ["mascot", true], ["window", true]]);
 });

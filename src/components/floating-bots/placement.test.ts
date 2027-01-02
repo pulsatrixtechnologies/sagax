@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mascotStage } from "./fit";
-import { BALLOON_SCREEN_SHARE, CARD_PLACE, cardPlacement, fieldShift, wordsShift, effectLane, effectSide, EFFECT_LANE, pillSide, pillTop, PILL, placeChat, sideWithin } from "./placement";
+import { BALLOON_SCREEN_SHARE, CARD_PLACE, cardListRoom, cardPlacement, fieldShift, wordsShift, effectLane, effectSide, EFFECT_LANE, pillSide, pillTop, PILL, placeChat, sideWithin } from "./placement";
 import { homeBody } from "./window-frame";
 import { balloonSize, BALLOON_MIN } from "./Balloon";
 import { CHAT_BALLOON } from "./window-frame";
@@ -172,16 +172,47 @@ describe("held at a seam", () => {
 describe("the activity card's place (#11704)", () => {
   const at = (place: "over" | "head", below = false, right = false) => cardPlacement({ place, side: { below, right }, stage: STAGE, owl: OWL, overlap: 40 });
 
-  it("covers the mascot by default: down to its feet from above, up to its head from below", () => {
-    expect(CARD_PLACE).toBe("over");
+  it("stands above the head by default, the mascot in sight under it", () => {
+    expect(CARD_PLACE).toBe("head");
+    // 8 px (the root's gap) above the stage's top, then down into its empty room, never onto the character's box
+    expect(at("head").marginBottom).toBe(-40);
+    expect(-8 + 40).toBeLessThan(OWL.top);
+  });
+
+  it("with no room above it opens under the feet, as near as its caller lets it", () => {
+    expect(at("head", true).marginTop).toBe(0);
+    const under = STAGE.height - OWL.top - OWL.size - 6;
+    const { marginTop } = cardPlacement({ place: "head", side: { below: true, right: false }, stage: STAGE, owl: OWL, overlap: 40, under });
+    expect(STAGE.height + 8 + marginTop!).toBe(OWL.top + OWL.size + 14);
+  });
+
+  it("slides in with the chat where the stage hangs off the screen, and still grows out of the count", () => {
+    const atRight = placeChat({ body: body(right - 120, 600), workArea: AREA, stage: STAGE, owl: OWL });
+    expect(atRight.shift).toBeLessThan(0);
+    const slid = cardPlacement({ place: "head", side: atRight.side, stage: STAGE, owl: OWL, overlap: 40, shift: atRight.shift });
+    expect(slid.translate).toBe(`${atRight.shift}px 0`);
+    // its right side, at the stage's, is back on the display
+    expect(right - 120 - OWL.left + STAGE.width + atRight.shift).toBeLessThanOrEqual(right);
+    expect(slid.transformOrigin.startsWith(`calc(100% - ${STAGE.width - OWL.left - OWL.size + 33 + atRight.shift}px)`)).toBe(true);
+    expect(at("head").translate).toBeUndefined();
+  });
+
+  it("is never taller than the room its side leaves, wherever the mascot stands on a small screen", () => {
+    const small = { x: 0, y: 25, width: 1024, height: 640 };
+    for (let y = small.y; y <= small.y + small.height - 120; y += 5) {
+      const chat = placeChat({ body: body(400, y), workArea: small, stage: STAGE, owl: OWL });
+      const into = chat.side.below ? STAGE.height - OWL.top - OWL.size - 6 : OWL.top + 2;
+      const list = Math.min(300, cardListRoom(chat.room.h, into));
+      const height = list + 46;
+      if (chat.side.below) expect(y + OWL.size + 14 + height, `y ${y}`).toBeLessThanOrEqual(small.y + small.height);
+      else expect(y - 6 - height, `y ${y}`).toBeGreaterThanOrEqual(small.y);
+    }
+  });
+
+  it("covering the mascot stays one constant away: down to its feet from above, up to its head from below", () => {
     // the card's foot is 8 px (the root's gap) above the stage's top, moved by the margin
     expect(-8 - at("over").marginBottom!).toBe(OWL.top + OWL.size);
     expect(STAGE.height + 8 + at("over", true).marginTop!).toBe(OWL.top);
-  });
-
-  it("one constant puts it above the head, where it was", () => {
-    expect(at("head").marginBottom).toBe(-40);
-    expect(at("head", true).marginTop).toBe(0);
   });
 
   it("grows out of the count, on the shoulder the count stands on", () => {

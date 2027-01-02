@@ -243,9 +243,11 @@ export function ChatViewShell(m: Record<string, any>) {
           )}
           {/* Reverse infinite scroll sentinel and smooth loading indicator */}
           {olderPending ? (
-            <div className="flex items-center justify-center gap-2 py-3 text-xs text-ink-tertiary">
-              <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
-              <span>{t("chat.loadingEarlier")}</span>
+            <div className="relative h-2">
+              <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 text-xs text-ink-tertiary">
+                <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+                <span>{t("chat.loadingEarlier")}</span>
+              </div>
             </div>
           ) : hiddenCount > 0 || bot.hasMore ? (
             <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />

@@ -481,6 +481,23 @@ describe("Handoffs", () => {
     expect(handedStateUsable(f.records.get("claude")!, "surprise", order)).toBe(false);
   });
 
+  it.each([true, false])("keeps setup cuts distinct from a person's Stop (stop=%s)", stop => {
+    const { handoffs } = setup(["first", "second", "steer"]);
+    handoffs.unread.begin("t", "claim", "claude", ["first"]);
+    handoffs.begin("t", "claim", {
+      botId: "b", instanceId: "claude", config: "c", resumeCursor: "s", started: { sent: [] },
+      recovery: { sent: [] }, resumed: { sent: [] }, placed: [], carried: ["first"], own: ["first"],
+    });
+    if (stop) handoffs.stoppedByPerson("t");
+    else handoffs.cutByServer("t");
+    handoffs.abandon("t", "claim");
+    expect([...handoffs.withdrawnFrom("t")]).toEqual(stop ? ["first"] : []);
+    handoffs.unread.begin("t", "next", "other", ["second", "steer"]);
+    handoffs.cutByServer("t");
+    handoffs.abandon("t", "next");
+    expect([...handoffs.unread.of("t").keys()]).toEqual(stop ? ["second", "steer"] : ["first", "second", "steer"]);
+  });
+
   it.each(["stop", "answer", "error"])("scripted strict resume after a second message cuts the first: %s", (ending) => {
     const order = ["seed"];
     const f = setup(order, { session: "s", through: "seed", ids: [] });

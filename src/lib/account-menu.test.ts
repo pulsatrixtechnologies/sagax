@@ -26,25 +26,14 @@ describe("the avatar menu's starred subscription (2026-11-03)", () => {
   const grok = row({ id: "grok", name: "Grok", plan: "Ultra", weekly: open(87) });
   const codex = row({ id: "codex", name: "Codex", plan: "Business", fiveHour: open(100) });
 
-  it("shows the starred plan's own percent and its short name, not the highest", () => {
-    expect(usageSummary([codex, grok], "grok")).toEqual({ percent: 87, name: "Grok", account: "Grok" });
-    expect(usageSummary([codex, grok], "codex")).toEqual({ percent: 100, name: "Codex", account: "Codex" });
-  });
-
-  it("with no favorite, every account together, the usage pill's sum (#5421 review M5)", () => {
-    // one account full and another nearly empty: the person's usage is not 100%
-    const full = row({ id: "claude", name: "Claude", weekly: open(100), fiveHour: open(12) });
-    const spare = row({ id: "claude-2", name: "Claude (work)", weekly: open(18), fiveHour: open(0) });
-    expect(usageSummary([full, spare], null)).toEqual({ percent: 59, name: null, account: null, figure: "wk 59%" });
-    // the limit report blocks the full one: it brings no room in either window
-    const held = [{ engine: "claude", name: "Claude", driver: "claude" as const, window: "weekly" as const, usedPercent: 100, resetsAt: null, blocked: true }];
-    expect(usageSummary([{ ...full, instanceIds: ["claude"] }, spare], null, held)).toEqual({ percent: 59, name: null, account: null, figure: "wk 59%" });
+  it("uses the star only to break a tie", () => {
+    expect(usageSummary([codex, grok], "grok")).toMatchObject({ percent: 100, account: "Claude · Codex" });
+    expect(usageSummary([codex, { ...grok, weekly: open(100) }], "grok")).toMatchObject({ account: "Claude · Grok" });
     expect(usageSummary([], null)).toEqual({ percent: null, name: null, account: null, figure: null });
   });
 
-  it("falls back to the sum once the favorite is gone or reports no window", () => {
-    // signed out: connectedPlanRows leaves the row out
-    const sum = { percent: 100, name: null, account: null, figure: "5h 100%" };
+  it("keeps the closest account when a favorite is gone or reports no window", () => {
+    const sum = { percent: 100, name: "Claude · Codex", account: "Claude · Codex", figure: "Claude · Codex · 5-hour session" };
     expect(usageSummary([codex], "grok")).toEqual(sum);
     expect(usageSummary([codex, row({ id: "grok", name: "Grok", state: "no-windows" })], "grok")).toEqual(sum);
     expect(usageSummary([codex, row({ id: "grok", name: "Grok" })], "grok")).toEqual(sum);

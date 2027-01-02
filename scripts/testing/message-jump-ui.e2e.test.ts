@@ -44,6 +44,23 @@ suite("a jump lands on its message (#11475)", () => {
     return page;
   }
 
+  it("holds a scrolled reader still while search loads a page (#11721)", async () => {
+    const page = await open(1280, "sagax", "reduce", { paging: "1" });
+    try {
+      const viewport = page.locator("[data-transcript-viewport]").first();
+      await viewport.hover();
+      await page.mouse.wheel(0, -250);
+      await page.waitForTimeout(300);
+      const row = page.locator('[data-mid="a11"] [data-chat-bubble]').first();
+      const before = await row.evaluate(el => el.getBoundingClientRect().top);
+      await page.evaluate(() => (window as unknown as { __loadOlder(): void }).__loadOlder());
+      await page.getByText("Loading earlier messages…").first().waitFor({ state: "attached" });
+      expect(await row.evaluate(el => el.getBoundingClientRect().top)).toBeCloseTo(before, 0);
+    } finally {
+      await page.close();
+    }
+  }, 120_000);
+
   /** Once the thread is at rest: the pixels of the message hidden above the thread's top or under
    * the message box, and how far its middle is from the middle of what shows. */
   async function landed(page: Page, id: string) {

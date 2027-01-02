@@ -153,6 +153,21 @@ it("marks the review mode that applies until one is chosen", async () => {
   } finally { store.config = null; act(() => root.unmount()); }
 });
 
+it("names the review mode that applies on the closed select too, with no option chosen", async () => {
+  vi.mocked(api).mockImplementation(async (path) => path.endsWith("/default") ? { mode: null } : { rules: [] });
+  const root = mount();
+  interfaceLayoutChoice.set("sagax");
+  try {
+    await act(async () => root.render(createElement(ApprovalRulesSections)));
+    const select = () => host.querySelector("[data-approval-mode] button")!;
+    expect(select().textContent).toBe("Choose a default");
+    store.config = { membership: { authority: "local", pairingCodes: true }, signIn: { admins: [], members: [] } };
+    await act(async () => root.render(createElement(ApprovalRulesSections, { key: "known" })));
+    expect(select().textContent).toBe("Full access · Default");
+    expect(host.querySelector("[data-approval-mode] p")!.textContent).toContain("can act without asking");
+  } finally { store.config = null; act(() => root.unmount()); }
+});
+
 it("reads the unset review mode from the kind of server", () => {
   const local = { authority: "local" as const, pairingCodes: false };
   expect(unsetApprovalMode(null)).toBeUndefined();

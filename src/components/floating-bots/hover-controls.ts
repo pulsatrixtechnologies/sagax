@@ -65,6 +65,18 @@ export function grownPoint(point: { x: number; y: number }, box: { left: number;
   return { x: x + (point.x - x) * scale, y: y + (point.y - y) * scale };
 }
 
+/** Whether a point lies on a circle (the round area around the character that answers the pointer, stage-size.ts HIT_CIRCLE). */
+export const onCircle = (point: { x: number; y: number }, circle: { x: number; y: number; r: number }) => Math.hypot(point.x - circle.x, point.y - circle.y) <= circle.r;
+
+/** A two-finger scroll over the character carries it; the fingers off the pad this long, it is put down, ms. */
+export const SCROLL_END_MS = 160;
+
+/** How far a scroll carries the character: with the fingers. Null for a pinch, a line-by-line wheel and nothing at all. */
+export function scrollMove(event: Pick<WheelEvent, "deltaX" | "deltaY" | "deltaMode" | "ctrlKey">): { dx: number; dy: number } | null {
+  if (event.ctrlKey || event.deltaMode !== 0 || (!event.deltaX && !event.deltaY)) return null;
+  return { dx: 0 - event.deltaX, dy: 0 - event.deltaY };
+}
+
 /** How far the pointer must travel before a press on the character becomes a drag (FloatingBotView's slop). */
 export const DRAG_SLOP = 4;
 

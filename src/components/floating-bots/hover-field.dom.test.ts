@@ -8,9 +8,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FloatingBotView } from "./FloatingBotView";
 import { keepRectIn } from "./FloatingBotWindow";
-import { HOVER_IN_MS, HOVER_OUT_MS } from "./hover-controls";
+import { HOVER_IN_MS, HOVER_OUT_MS, SCROLL_END_MS } from "./hover-controls";
 import { ANNOUNCE_MS } from "./MascotWaiting";
-import { MASCOT_STAGE } from "./stage-size";
+import { HIT_CIRCLE, MASCOT_STAGE } from "./stage-size";
 import { mascotFields, type FloatingEvent, type FloatingSnapshot } from "./protocol";
 
 const field = { label: "Message to Orion", placeholder: "Ask Orion…", send: "Send" };
@@ -315,6 +315,73 @@ describe("with point and chat, where a press starts it (#11705)", () => {
     expect(badge()!.querySelector(".fb-badge-count")!.textContent).toBe("2");
     await act(async () => badge()!.click());
     expect(one("[data-tray]")).not.toBeNull();
+  });
+});
+
+describe("where the mascot answers, and the scroll that carries it (#11701)", () => {
+  const at = (dx: number, dy = 0) => ({ clientX: HIT_CIRCLE.x + dx, clientY: HIT_CIRCLE.y + dy });
+  const scroll = (deltaX: number, deltaY: number, more: WheelEventInit = {}) => act(async () => {
+    const { clientX, clientY } = { ...at(0), ...more };
+    // happy-dom's wheel event carries no place
+    art().dispatchEvent(Object.defineProperties(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX, deltaY, ...more }), { clientX: { value: clientX }, clientY: { value: clientY }, ctrlKey: { value: more.ctrlKey === true } }));
+  });
+  // nothing painted anywhere: only the circle answers
+  beforeEach(() => { document.elementFromPoint = () => null; });
+
+  it("answers anywhere on the circle around it, between its shapes too, and nowhere past it", async () => {
+    await pointer(art(), "pointermove", at(HIT_CIRCLE.r - 1));
+    expect(stage().hasAttribute("data-hover")).toBe(true);
+    expect(interactive).toHaveBeenLastCalledWith(true);
+    await pointer(art(), "pointermove", at(HIT_CIRCLE.r + 1));
+    expect(stage().hasAttribute("data-hover")).toBe(false);
+    expect(interactive).toHaveBeenLastCalledWith(false);
+    await pointer(art(), "pointerdown", at(0, HIT_CIRCLE.r + 1));
+    await pointer(art(), "pointerup", at(0, HIT_CIRCLE.r + 1));
+    expect(events).toEqual([]);
+    await pointer(art(), "pointerdown", at(0, -HIT_CIRCLE.r + 1));
+    await pointer(art(), "pointerup", at(0, -HIT_CIRCLE.r + 1));
+    expect(events).toEqual([{ type: "click" }]);
+  });
+
+  it("is the reference's circle at our mascot's size", () => {
+    // 80 px around a 56 px mark there, ours is about 61 px wide
+    expect(HIT_CIRCLE.r * 2).toBeCloseTo((80 / 56) * 60.8, 0);
+  });
+
+  it("two fingers carry it with them, and put it down once they stop", async () => {
+    await scroll(-12, 5);
+    await scroll(-8, 0);
+    expect(mover.moveBy.mock.calls).toEqual([[12, -5], [8, 0]]);
+    expect(stage().dataset.activity).toBe("drag");
+    expect(interactive).toHaveBeenLastCalledWith(true);
+    // it left the pointer behind: still the same scroll
+    await scroll(-20, 0, at(400));
+    await pointer(art(), "pointermove", at(400));
+    expect(mover.moveBy).toHaveBeenLastCalledWith(20, 0);
+    expect(mover.moved).not.toHaveBeenCalled();
+    await wait(SCROLL_END_MS + 10);
+    expect(mover.moved).toHaveBeenCalledTimes(1);
+    expect(stage().dataset.activity).not.toBe("drag");
+    expect(interactive).toHaveBeenLastCalledWith(false);
+    expect(events).toEqual([]);
+  });
+
+  it("does not move for a scroll beside it, a pinch, or a wheel that turns by lines", async () => {
+    await scroll(0, 10, at(HIT_CIRCLE.r + 5));
+    await scroll(0, 10, { ctrlKey: true });
+    await scroll(0, 3, { deltaMode: 1 });
+    await scroll(0, 0);
+    expect(mover.moveBy).not.toHaveBeenCalled();
+  });
+
+  it("a press during the scroll puts it down first, and is a press like any other", async () => {
+    await scroll(-12, 0);
+    await pointer(art(), "pointerdown", at(0));
+    expect(mover.moved).toHaveBeenCalledTimes(1);
+    await pointer(art(), "pointerup", at(0));
+    expect(events).toEqual([{ type: "click" }]);
+    await wait(SCROLL_END_MS + 10);
+    expect(mover.moved).toHaveBeenCalledTimes(1);
   });
 });
 

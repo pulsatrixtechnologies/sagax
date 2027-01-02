@@ -132,6 +132,64 @@ afterEach(() => {
 });
 
 describe("Settings split: navigation", () => {
+  it("returns to the drawer button if the sidebar that opened Settings is now folded away", async () => {
+    const sidebar = document.createElement("div");
+    sidebar.dataset.focusSidebar = "";
+    const drawer = document.createElement("button");
+    drawer.dataset.drawerButton = "";
+    drawer.setAttribute("aria-expanded", "false");
+    const account = document.createElement("button");
+    sidebar.append(drawer, account);
+    document.body.append(sidebar);
+    try {
+      account.focus();
+      await settings("account");
+      await render(null);
+      expect(document.activeElement === drawer).toBe(true);
+    } finally {
+      sidebar.remove();
+    }
+  });
+
+  it("hands keyboard focus between the settings rail and the narrow page selector when one disappears", async () => {
+    await settings("account");
+    const search = rail().querySelector<HTMLInputElement>("[data-settings-search]")!;
+    const selector = host.querySelector<HTMLSelectElement>("select")!;
+    act(() => search.focus());
+    search.checkVisibility = () => false;
+    act(() => search.blur());
+    expect(document.activeElement === selector).toBe(true);
+    selector.checkVisibility = () => false;
+    search.checkVisibility = () => true;
+    act(() => selector.blur());
+    expect(document.activeElement === search).toBe(true);
+    act(() => search.blur());
+    expect(document.activeElement === selector).toBe(false);
+  });
+
+  it("focuses Back when the row that opened Advanced leaves the page", async () => {
+    await settings("account");
+    const row = host.querySelector<HTMLButtonElement>("[data-models-page-open]")!;
+    act(() => { row.focus(); row.click(); });
+    fixture.subPage = "providers.models";
+    await settings("account");
+    const back = host.querySelector<HTMLButtonElement>("[data-settings-subpage] button")!;
+    expect(back.getAttribute("aria-label")).toBe("Back to Account");
+    expect(document.activeElement === back).toBe(true);
+  });
+
+  it("leaves Advanced open while the model menu handles Escape", async () => {
+    await settings("engines");
+    const menu = document.createElement("div");
+    menu.dataset.modelMenu = "";
+    pane().append(menu);
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    menu.addEventListener("keydown", event => event.preventDefault());
+    fixture.dispatch.mockClear();
+    act(() => { menu.dispatchEvent(escape); });
+    expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "toggleAppSettings" }));
+  });
+
   // #4457: the reference app's rail with no group title. Updated for D-20261211-004: its six entries.
   it("lists General, Account, Usage, Bot, Permissions and Vault", async () => {
     await settings("account");

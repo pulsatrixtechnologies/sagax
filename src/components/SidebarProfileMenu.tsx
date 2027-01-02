@@ -595,7 +595,7 @@ function footerPoints(points: number | undefined, trophy: boolean) {
   return trophy ? formatted : t("achievements.panel.points", { points: formatted });
 }
 
-export function SidebarProfileMenu({ avatarOnly = false, withName = false, line = false, places = [], memberLine = true, noticesInStack = false }: {
+type SidebarProfileMenuProps = {
   /** just the avatar, for the collapsed (icons) rail; the name moves to the
    * tooltip and the menu keeps its width */
   avatarOnly?: boolean;
@@ -609,7 +609,9 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, line 
   /** the title and points line under the name; false while the sidebar
    * shortcuts take the room above the row */
   memberLine?: boolean;
-}) {
+};
+
+export function SidebarProfileMenu({ avatarOnly = false, withName = false, line = false, places = [], memberLine = true, noticesInStack = false }: SidebarProfileMenuProps) {
   const dispatch = useStoreDispatch();
   const state = useStoreSelector((current) => ({ config: current.config, activeView: current.activeView, memoryManagerOpen: current.memoryManagerOpen, ownProfile: ownProfileShown(current) }), shallowEqual);
   const update = useUpdateItem();
@@ -617,6 +619,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, line 
   // Settings > Appearance "Show the account menu above my name": the wide
   // foot keeps the menu open above the name (SidebarPopoverMenu `docked`)
   const menuAbove = useAccountMenuAbove();
+  const docked = avatarOnly && withName && menuAbove;
   // the menu's figures (plan, cost, saved servers) are read the first time
   // it opens, not with every sidebar; a menu kept open above the name reads them with the row
   const [menuOpened, setMenuOpened] = useState(withName && menuAbove);
@@ -751,7 +754,10 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, line 
     },
     onRenameCancel: () => setRenaming(null),
     handlers: {
-      onSettings: () => dispatch({ type: "toggleAppSettings" }),
+      onSettings: () => {
+        if (!docked) triggerRef.current?.closest("button")?.focus();
+        dispatch({ type: "toggleAppSettings" });
+      },
       onShortcuts: () => {
         // The menu item unmounts; let the dialog restore the profile button.
         triggerRef.current?.closest("button")?.focus();
@@ -824,7 +830,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, line 
       ariaLabel={name}
       banner={updateWaits ? (close) => <AccountMenuUpdateBanner onInstall={() => { close(); openUpdatePrompt(); }} /> : undefined}
       menuClassName={avatarOnly ? "left-0" : undefined}
-      docked={avatarOnly && withName && menuAbove}
+      docked={docked}
       renderTrigger={({ open }) => avatarOnly && withName ? (
         // The foot's profile (reference design): the avatar and the full
         // name, 14/20 medium as the reference's (#4093), no background pill;

@@ -94,6 +94,10 @@ describe("bot panel header and tabs", () => {
     return renderToStaticMarkup(createElement(DesktopCapabilitiesProvider, null, createElement(BotSettingsDialog, { bot })));
   };
 
+  it("names the separator like the other docked panels", () => {
+    expect(panel().includes('aria-label="Resize panel"')).toBe(true);
+  });
+
   it("edits the name where it shows, with no Name or Label field, and shows the label only when there is one", () => {
     const html = panel();
     expect(html).toMatch(/<button[^>]*id="bot-settings-title"[^>]*data-inline-edit="text"/);

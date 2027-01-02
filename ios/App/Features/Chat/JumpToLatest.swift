@@ -132,6 +132,11 @@ final class BottomFollow: ObservableObject {
         landOnceStill(view)
     }
 
+    /// A rotation gave every row a new height since the end was last landed.
+    private var reflowed = false
+    /// Set by the transcript: scrolls to its newest row.
+    var toNewest: (() -> Void)?
+
     private var viewport: CGSize = .zero
 
     /// A layer's bounds also change with every scrolled point: only a new
@@ -139,6 +144,7 @@ final class BottomFollow: ObservableObject {
     private func viewportChanged(_ scroll: UIScrollView) {
         let old = viewport, size = scroll.bounds.size
         guard size != old else { return }
+        if old.width > 0, old.width != size.width { reflowed = true }
         viewport = size
         TrialTrace.note("viewport \(old) -> \(size) \(Self.trial(scroll)) follow=\(following)")
         landOnceStill(scroll)
@@ -254,7 +260,17 @@ final class BottomFollow: ObservableObject {
                 let now = Self.geometry(scroll)
                 if now == seen {
                     TrialTrace.note("still \(Self.trial(scroll)) left=\(self.distance(scroll)) moves=\(moves)")
-                    guard !FormCardStore.shared.isEditing, self.distance(scroll) > Self.threshold,
+                    if self.reflowed, !FormCardStore.shared.isEditing, !Self.userScrolling(scroll), let toNewest = self.toNewest {
+                        // every row has a new height: the stack's own way to
+                        // its newest row, then the end is checked as usual
+                        self.reflowed = false
+                        TrialTrace.note("to newest")
+                        toNewest()
+                        seen = nil
+                        try? await Task.sleep(nanoseconds: 150_000_000)
+                        continue
+                    }
+                    guard !FormCardStore.shared.isEditing, abs(self.distance(scroll)) > Self.threshold,
                           let y = TranscriptScrollPin.followOffset(now, userScrolling: Self.userScrolling(scroll))
                     else { break }
                     scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)

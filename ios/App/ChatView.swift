@@ -1212,6 +1212,7 @@ struct ChatView: View {
                 // across a text size change (#4490)
                 .onPreferenceChange(FormPieceFrames.self) { FormCardStore.shared.frames = $0 }
                 .onAppear {
+                    follow.toNewest = { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                     follow.textSizeAnchor = { edge in
                         guard let id = FormCardStore.shared.pieceAtTop(of: edge) else { return false }
                         // a shrinking transcript clamps the offset to its end, which is

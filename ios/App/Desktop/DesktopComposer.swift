@@ -355,6 +355,7 @@ struct DesktopComposerPill: View {
             .focused(focused)
             .composerLinkPaste(focused.wrappedValue)
             .allowsHitTesting(!inputLocked)
+            .accessibilityLabel(Text(prompt))
             .accessibilityIdentifier("message-input")
             .onValueChangePair(of: draft) { old, new in draftChanged(old, new) }
             .onHardwareReturn(hardwareReturn)

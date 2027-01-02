@@ -57,7 +57,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Perspicax n’a pas confirmé la suppression. Si le compte a été supprimé, vos données ici le seront automatiquement dans quelques minutes. Sinon, réessayez."
+            "value": "Perspicax n’a pas confirmé la suppression. Si le compte a été supprimé, tes données ici le seront automatiquement dans quelques minutes. Sinon, réessaie."
           }
         },
         "pt-BR": {
@@ -79,7 +79,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Votre compte a été supprimé dans Perspicax. La suppression de vos données ici se terminera automatiquement dans quelques minutes."
+            "value": "Ton compte a été supprimé dans Perspicax. La suppression de tes données ici se terminera automatiquement dans quelques minutes."
           }
         },
         "pt-BR": {

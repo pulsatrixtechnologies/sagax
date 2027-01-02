@@ -37,9 +37,13 @@ private final class ComposerLinkPaste: NSObject, UITextPasteDelegate {
                                           performPasteOf original: NSAttributedString,
                                           to range: UITextRange) -> UITextRange {
         guard let input = control as? UITextInput, original.length > 0 else { return range }
-        // A drop can have a destination independent of the current selection.
+        // A paste can come with an empty range at the selection, which it replaces. A drop comes
+        // with one where the words were let go, and touches nothing else.
         let selected = input.selectedTextRange
-        let destination = range.isEmpty ? selected ?? range : range
+        var destination = range
+        if range.isEmpty, let selected,
+           input.compare(range.start, to: selected.start) != .orderedAscending,
+           input.compare(range.start, to: selected.end) != .orderedDescending { destination = selected }
         guard original.attribute(singleItem, at: 0, effectiveRange: nil) != nil,
               let selected, !selected.isEmpty,
               input.compare(destination.start, to: selected.start) == .orderedSame,

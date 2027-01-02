@@ -106,7 +106,19 @@ it.skipIf(!built && process.env.SAGAX_UI_E2E !== "1")("keeps Tab in New bot and 
       const page = await browser.newPage({ locale: "fr" });
       await page.addInitScript(() => localStorage.setItem("omb-language", "fr"));
       await page.goto(url);
-      await page.locator("[data-terms-accept]").click();
+      // refused once: the keyboard stays in the terms, for a second try
+      const terms = page.locator("[data-terms-gate]");
+      const accept = page.locator("[data-terms-accept]");
+      await accept.waitFor();
+      await expect.poll(() => accept.evaluate(el => el === document.activeElement)).toBe(true);
+      await page.route("**/api/me/terms", (route) => route.request().method() === "GET" ? route.continue() : route.abort());
+      await page.keyboard.press("Enter");
+      await terms.getByRole("alert").waitFor();
+      await expect.poll(() => accept.evaluate(el => el === document.activeElement), { message: "after a refusal" }).toBe(true);
+      await page.keyboard.press("Tab");
+      expect.soft(await terms.evaluate(el => el.contains(document.activeElement))).toBe(true);
+      await page.unroute("**/api/me/terms");
+      await accept.click();
       const card = page.locator("[data-first-run-guide]");
       const advanced = card.getByRole("button", { name: "Plus d'options", exact: true });
       await card.waitFor();
@@ -139,6 +151,16 @@ it.skipIf(!built && process.env.SAGAX_UI_E2E !== "1")("keeps Tab in New bot and 
       await page.keyboard.press("Escape");
       await expect.poll(() => inFront("[data-first-run-guide]")).toBe(true);
       await expect.poll(() => card.evaluate(el => el.contains(document.activeElement))).toBe(true);
+
+      // and closed by a press beside it
+      await advanced.click();
+      await wizard.locator("[data-wizard-other=browse]").click();
+      const catalogue = page.locator("[data-bot-catalog-modal]");
+      await catalogue.waitFor();
+      await page.mouse.click(5, 5);
+      await catalogue.waitFor({ state: "detached" });
+      await page.waitForTimeout(200);
+      expect(await card.evaluate(el => el.contains(document.activeElement)), "after a press outside").toBe(true);
     } finally { await browser.close(); }
   } finally { await fixture.close(); }
 }, 120_000);

@@ -269,9 +269,10 @@ suite("the sidebar's shape mascots are sharp and alive", () => {
     } finally {
       await usual.context.close();
     }
-    // a closed drawer (under 640 px) slides the sidebar off the left edge: no mascot of it lives, its loop stops
-    const narrow = await open({ width: 500, painted: false });
+    // a closed drawer (under 420 px) slides the sidebar off the left edge: no mascot of it lives, its loop stops
+    const narrow = await open({ width: 390, painted: false });
     try {
+      expect(await narrow.page.locator("[data-sidebar]").getAttribute("data-sidebar-layout")).toBe("drawer");
       const tile = await narrow.page.evaluate((selector) => document.querySelector(`${selector} .shape-mascot`)!.getBoundingClientRect().right, TILE);
       expect(tile).toBeLessThan(0);
       expect(await narrow.page.locator(".shape-mascot[data-shape-alive]").count()).toBe(0);

@@ -238,16 +238,10 @@ export function ComposerAttachments({
                   }}
                   disabled={!attachmentImageUrl(a.path) && !a.previewUrl}
                   aria-busy={a.uploading || undefined}
-                  className="relative flex h-[76px] w-full items-center justify-center overflow-hidden rounded-lg bg-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-default"
+                  className="group/image relative flex h-[76px] w-full items-center justify-center overflow-hidden rounded-lg bg-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-default"
                   aria-label={t("attach.previewAria", { name: a.name })}
                 >
-                  <img
-                    src={attachmentImageUrl(a.path) ?? a.previewUrl}
-                    alt={a.name}
-                    loading="eager"
-                    fetchPriority="high"
-                    className="max-h-[76px] max-w-full object-contain"
-                  />
+                  <ChipImage src={attachmentImageUrl(a.path) ?? a.previewUrl} alt={a.name} />
                   {a.uploading && (
                     <span className="absolute bottom-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-black/65 text-white shadow-sm">
                       <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
@@ -296,6 +290,31 @@ export function ComposerAttachments({
           onClose={() => setPreviewId(null)}
         />
       )}
+    </>
+  );
+}
+
+/** An attached image: a still ground until its first pixels, which fade in
+ * once, then a light wash over it under the pointer. The uploaded copy that
+ * replaces the local one does not fade again. */
+function ChipImage({ src, alt }: { src: string | undefined; alt: string }) {
+  const [drawn, setDrawn] = useState(false);
+  const show = () => setDrawn(true);
+  return (
+    <>
+      <img
+        // an image already decoded says so before React listens
+        ref={(node) => { if (node?.complete && node.naturalWidth > 0) show(); }}
+        src={src}
+        alt={alt}
+        loading="eager"
+        fetchPriority="high"
+        onLoad={show}
+        onError={show}
+        data-chip-image={drawn ? "drawn" : "loading"}
+        className={cn("max-h-[76px] max-w-full object-contain transition-opacity duration-ui ease-out-quint", !drawn && "opacity-0")}
+      />
+      <span aria-hidden="true" data-chip-image-wash="" className="pointer-events-none absolute inset-0 bg-white opacity-0 transition-opacity duration-micro ease-out-quint group-hover/image:opacity-[0.04]" />
     </>
   );
 }

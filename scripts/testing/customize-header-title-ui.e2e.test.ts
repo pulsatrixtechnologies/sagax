@@ -69,7 +69,8 @@ suite("conversation header title in Customize mode (#9989)", () => {
           for (const expanded of [false, true]) {
             const panel = page.locator("[data-chat-bot-panel]");
             if (expanded) await panel.click();
-            await page.waitForSelector(`[data-chat-bot-panel][aria-expanded="${expanded}"]`);
+            // attached: the grok layout hides its gear while the panel, which has its own, is open
+            await page.waitForSelector(`[data-chat-bot-panel][aria-expanded="${expanded}"]`, { state: "attached" });
             for (const width of [900, 1024, 700, 768, 800, 840, 880, 960, 1100]) {
               await page.setViewportSize({ width, height: 700 });
               await page.waitForTimeout(150);

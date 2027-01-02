@@ -7202,6 +7202,12 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 [data-interface-layout="grok"] [data-settings-window] [data-settings-group="generalAppearance"] [data-settings-rowkind="compact"] > div > :last-child {
   flex-shrink: 0;
 }
+/* The bot panel has its own gear at its head: while it is open the header
+   drops the one that opened it, as the reference does. The name pill still
+   closes the panel. Customize keeps it drawn, so it can be hidden or moved. */
+[data-interface-layout="grok"]:not([data-ui-customize="1"]) [data-ui-id="chat.header.botPanel"]:has(> [aria-expanded="true"]) {
+  display: none;
+}
 [data-settings-window] [data-settings-group] > div > h3 {
   font-size: 14px;
   line-height: 20px;

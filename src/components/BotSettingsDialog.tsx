@@ -281,7 +281,10 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      previousFocus?.focus({ preventScroll: true });
+      // The grok layout hides the header's gear while the panel is open, so a
+      // gear that opened it had already lost the focus: it is back now.
+      const opener = previousFocus === document.body ? document.querySelector<HTMLElement>("[data-chat-bot-panel]") : previousFocus;
+      opener?.focus({ preventScroll: true });
     };
   }, [dispatch]);
 

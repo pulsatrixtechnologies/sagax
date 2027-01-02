@@ -20,6 +20,7 @@ import { MascotTray } from "./MascotControls";
 import { mascotFields, type FloatingSnapshot } from "./protocol";
 import { dockedWindowSize } from "./window-frame";
 import { CARD_PLACE, cardListRoom, cardPlacement, effectSide, pillTop, type EffectSide, type PillSide } from "./placement";
+import { waitsOnPerson } from "./awake";
 import { mascotAsleep } from "./sleep";
 import { FloatingBotStage, type FieldHover } from "./FloatingBotStage";
 import { useMascotLife, type DragState } from "./use-mascot-life";
@@ -81,7 +82,7 @@ export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, 
   const room = desk?.chat ? chatRoomFor(desk.chat) : ownRoom;
   const shift = desk?.chat?.shift ?? 0;
   const balloonOpen = Boolean(balloon);
-  const asleep = !away && mascotAsleep(activity, snapshot.pose);
+  const asleep = !away && !waitsOnPerson(snapshot) && mascotAsleep(activity, snapshot.pose);
   // the pill under the feet, or over the head near the Dock: the card above then sits over the pill
   const pillSideNow: PillSide = desk?.pill ?? "below";
   const pillShown = Boolean(call) || Boolean(balloon && usesReplyBubble(balloon, retro));

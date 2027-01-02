@@ -11,6 +11,7 @@ import {
   type MascotInput,
   type MascotState,
 } from "./behavior";
+import { awakePose, waitsOnPerson } from "./awake";
 import { newStroke, type StrokeState } from "./gestures";
 import { cueClipFor } from "./mascots";
 import { characterMoves, isMoveClip } from "./moves";
@@ -107,8 +108,10 @@ export function useMascotLife({
   options.current = mascotOptions();
   const moodRef = useRef(snapshot.mood);
   moodRef.current = snapshot.mood;
-  const poseRef = useRef(snapshot.pose);
-  poseRef.current = snapshot.pose;
+  const waits = waitsOnPerson(snapshot);
+  const pose = waits ? awakePose(snapshot.pose, snapshot.mascot?.character ?? "owl") : snapshot.pose;
+  const poseRef = useRef({ pose, waits });
+  poseRef.current = { pose, waits };
   const pilotRef = useRef(pilot);
   pilotRef.current = pilot;
 
@@ -266,7 +269,7 @@ export function useMascotLife({
   // frame it draws repaints the whole (larger) transparent window
   const chattingRef = useRef(false);
   const mascot = useRef({
-    frame: (at: number) => mascotMotion(mascotRef.current, { now: at, pose: poseRef.current, reduced: options.current.reduced, gaze: gaze.current, mood: moodRef.current }),
+    frame: (at: number) => mascotMotion(mascotRef.current, { now: at, pose: poseRef.current.pose, waiting: poseRef.current.waits, reduced: options.current.reduced, gaze: gaze.current, mood: moodRef.current }),
     fps: () => chatFrameRate(mascotFrameRate(mascotRef.current.activity, owlHoverRef.current, options.current.reduced), chattingRef.current && !drag.current?.moved),
     onHitTest: (test: ((x: number, y: number) => boolean) | null) => {
       hitTest.current = test;

@@ -1,6 +1,7 @@
 // The floating bot's stage: the character (or away badge), its effects, the
 // count of what waits, the prompt field, captions and the call's pill. Owns pointer drag, stroke and click.
 import { useCallback, useEffect, useLayoutEffect, useRef, type Dispatch, type MutableRefObject, type PointerEvent as ReactPointerEvent, type RefObject, type SetStateAction } from "react";
+import { waitsOnPerson } from "./awake";
 import type { MascotActivity, MascotInput } from "./behavior";
 import { mascotMotion } from "./behavior";
 import { clickGesture, eventsForClick, strokeLeave, strokeStep, type StrokeState } from "./gestures";
@@ -423,6 +424,7 @@ export function FloatingBotStage({
                   activity={activity}
                   prowling={prowling}
                   task={task}
+                  waits={waitsOnPerson(snapshot)}
                   mascot={mascot}
                 />
               </span>

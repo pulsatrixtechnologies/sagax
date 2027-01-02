@@ -52,11 +52,11 @@ export function mascotCallSnapshot(live: LiveCallData, panel: MascotCallPanel, s
  * thinks while the answer is written, dozes on hold, and listens otherwise.
  * A celebration or an alert of its own wins while it lasts.
  */
-export function callPose(phase: CallPhase, own: FloatingPose): FloatingPose {
+export function callPose(phase: CallPhase, own: FloatingPose, waits = own === "alert"): FloatingPose {
   if (phase === "speaking") return "speak";
   if (phase === "thinking") return "think";
-  // on hold it dozes, unless it waits for the person (#11390)
-  if (phase === "held") return own === "alert" ? own : "sleep";
+  // on hold it dozes, unless it waits for the person (#11390); an alert of another kind (a failed send) dozes too
+  if (phase === "held") return waits ? "alert" : "sleep";
   return own === "celebrate" || own === "alert" ? own : "idle";
 }
 

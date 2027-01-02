@@ -297,9 +297,9 @@ function thinkFrame(t: number): OgreFrame {
   };
 }
 
-/** Waiting for an approval: arms crossed over the chest, a boot taps, the head tilts now and then, one brow up. */
+/** Waiting for an approval: arms crossed over the chest, a boot taps, the head tilts now and then, the eyes open (#11747). */
 function crossArmsFrame(t: number): OgreFrame {
-  const base = restFrame("stand", "suspicious");
+  const base = restFrame("stand", "attentive");
   const loop = OGRE_MOVE_TIMING.crossArms.duration;
   const on = clamp01(t / 0.4);
   const p = (t % loop) / loop;
@@ -313,7 +313,6 @@ function crossArmsFrame(t: number): OgreFrame {
   ]);
   return {
     ...base,
-    expression: p > 0.62 && p < 0.92 ? "bored" : "suspicious",
     mouth: "flat",
     bodyY: 0.3 * tap,
     head: { x: 0, y: 0, rot: tilt * on, scale: 1 },

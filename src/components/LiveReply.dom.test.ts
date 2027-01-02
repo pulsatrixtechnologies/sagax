@@ -128,6 +128,16 @@ describe("LiveReply", () => {
     resetLivePace();
   });
 
+  it("opens the bubble with a table, not after its rule is written (#10845)", () => {
+    resetLivePace();
+    streaming = { [THREAD]: "| Team | Open | Closed |\n| --- " };
+    draw();
+    expect(bubble()!.querySelector("table")).not.toBeNull();
+    expect(bubble()!.querySelector("[data-chat-bubble]")!.className).toContain("w-full");
+    expect(bubble()!.querySelector(".chat-md")!.parentElement!.parentElement!.closest(".chat-wide")).not.toBeNull();
+    resetLivePace();
+  });
+
   it("reserves the speak control's width so the reply does not narrow when it lands (#10178)", () => {
     resetLivePace();
     act(() => interfaceLayoutChoice.set("sagax"));

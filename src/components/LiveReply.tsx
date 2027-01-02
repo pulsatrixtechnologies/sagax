@@ -23,7 +23,7 @@ import { useChatWidth } from "@/lib/chat-width-preference";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { splitLiveMarkdown } from "@/lib/live-markdown-blocks";
 import { EASE, MOTION_MS, prefersReducedMotion } from "@/lib/motion";
-import { keepsReadingWidth, prefersWideBubble } from "@/lib/rich-blocks";
+import { keepsReadingWidth, prefersWideBubble, startsTable } from "@/lib/rich-blocks";
 import { usePacedLiveText } from "@/lib/stream-pacer";
 import { roomThreadWorking } from "@/lib/room-threads";
 import { useStreamReplies } from "@/lib/stream-replies-preference";
@@ -150,10 +150,10 @@ export function LiveReply({
   const blocks = useMemo(() => (visible ? splitLiveMarkdown(text) : []), [visible, text]);
   // Pacing can hide a fence already received. Give it its width before the
   // first displayed line wraps at the narrower prose measure (#10178).
-  const wide = useMemo(() => visible && prefersWideBubble(full), [visible, full]);
+  const wide = useMemo(() => visible && (prefersWideBubble(full) || startsTable(full)), [visible, full]);
   // Each block is its own Markdown here, one for the whole reply once settled:
   // the width a table or a chart gives the others is set on all of them at once (#10845).
-  const readingWidth = useMemo(() => wide && keepsReadingWidth(full), [wide, full]);
+  const readingWidth = useMemo(() => wide && (keepsReadingWidth(full) || startsTable(full)), [wide, full]);
   const bubble = useLiveBubbleOpening(threadId, shown, wide);
   const words = useMemo(() => (writing && visible ? countWords(text) : 0), [writing, visible, text]);
   const chatWidth = useChatWidth();

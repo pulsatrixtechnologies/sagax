@@ -21,6 +21,7 @@ import {
   parseNumeric,
   keepsReadingWidth,
   prefersWideBubble,
+  startsTable,
   richFenceKind,
   clipMarkdownPreservingFences,
   fenceCloseOffset,
@@ -385,6 +386,11 @@ describe("markdown extras", () => {
     expect(keepsReadingWidth("~~~ chart\na,b")).toBe(true);
     expect(keepsReadingWidth("```mermaid\nflowchart LR\n```")).toBe(false);
     expect(keepsReadingWidth("A chart of the week.")).toBe(false);
+  });
+
+  it("knows a table from the first cell of its rule, while it is written (#10845)", () => {
+    for (const written of ["| A | B |\n| ---", "Here.\n\n| A | B |\n|---|", "| A | B | C |\n| :--- | "]) expect(startsTable(written), written).toBe(true);
+    for (const other of ["| A | B |\n| ", "| A |\n| ---", "| A | B |\n| - ", "Title\n---", "a | b\n\n---", "| A | B |\n| --- |\nEnd."]) expect(startsTable(other), other).toBe(false);
   });
 
   it("accepts raster data URLs only", () => {

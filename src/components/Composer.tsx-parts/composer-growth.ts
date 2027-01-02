@@ -116,11 +116,25 @@ export function useComposerGrowth(boxRef: RefObject<HTMLElement | null>, rowRef:
         running.push(child.animate(child === field() ? frames.field : frames.controls, timing));
       }
     };
-    const observer = new ResizeObserver(change);
+    // Cancelling an unfinished height animation resizes the dock. Do that
+    // before the next delivery, outside the row's resize notification.
+    let restart = 0;
+    const observer = new ResizeObserver(() => {
+      if (restart) return;
+      if (!running.some(({ playState }) => playState === "running" || playState === "paused")) {
+        change();
+        return;
+      }
+      restart = requestAnimationFrame(() => {
+        restart = 0;
+        change();
+      });
+    });
     observer.observe(row);
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(restart);
       stop();
     };
   }, [boxRef, rowRef, draftId]);

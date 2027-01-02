@@ -66,6 +66,7 @@ export type EventEditorSaveCtx = {
   requiresComputer: boolean;
   repeatsOnClock: boolean;
   continuity: boolean;
+  runOnStartup: boolean;
   onlyWhenPresent: boolean;
   postResults: boolean;
   deleteWhenFinished: boolean;
@@ -113,7 +114,7 @@ export async function runEventEditorSave(ctx: EventEditorSaveCtx): Promise<void>
     weekdays, selectedIntervalWeekdays, selectedIntervalWindow, triggered, timingMode, earlyMinutes,
     lateMinutes, name, description, routineTarget, groupId, runOn, durationMinutes, timeoutMinutes,
     overlap, autoPauseAfter, requiredSkills, requiredMcp, requiresComputer, repeatsOnClock, continuity,
-    onlyWhenPresent, postResults, deleteWhenFinished, phoneLine, mailAlias, routineModel, routineSubagentModel,
+    runOnStartup, onlyWhenPresent, postResults, deleteWhenFinished, phoneLine, mailAlias, routineModel, routineSubagentModel,
     actAs, roleCoverageAnswer, routineEffort, goalDraft, watchAllowed, watchBuilt, existingWatch, attachments,
     runAs, runAsOptions, seed, editorRequest, dispatch, onSavedRoutine, existingCall, onSavedCall, onClose,
   } = ctx;
@@ -175,6 +176,7 @@ export async function runEventEditorSave(ctx: EventEditorSaveCtx): Promise<void>
         } : null,
         // Room goals can't carry a report yet, and a one-time run has no next run.
         continuity: routineTarget === "bot" && repeatsOnClock && continuity,
+        runOnStartup: repeatsOnClock ? runOnStartup : undefined,
         onlyWhenPresent,
         postResults: routineTarget === "bot" ? postResults : undefined,
         deleteWhenFinished: (recurrence === "none" || (recurrence === "interval" && intervalEndsAt != null)) && deleteWhenFinished,

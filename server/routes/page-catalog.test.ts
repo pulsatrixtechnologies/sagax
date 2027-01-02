@@ -43,7 +43,7 @@ type Answer = { status: number; headers: Record<string, unknown>; raw: Buffer; b
  * the catalogue ahead of the page routes, then the artifact routes. Ada and
  * Bo both use `shared-bot`; only Ada uses `ada-bot`. An artifact with an
  * owner is its owner's (private threads on), as on that server. */
-function server(over: { captures?: string[]; thumbnail?: ArtifactRouteDeps["thumbnail"]; migrated?: boolean } = {}) {
+function server(over: { captures?: string[]; thumbnail?: ArtifactRouteDeps["thumbnail"]; migrated?: boolean; solo?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "sagax-page-catalog-"));
   dirs.push(dir);
   const pages = new PublishedPages(dir, () => now);
@@ -66,9 +66,9 @@ function server(over: { captures?: string[]; thumbnail?: ArtifactRouteDeps["thum
   };
   const pageDeps: PublishedPageRouteDeps = {
     pages,
-    owner: (auth) => who(auth),
-    isPerson: (auth) => Boolean(who(auth)),
-    reader: (auth) => who(auth) ? { principalId: who(auth)!, computerOwner: false } : null,
+    owner: (auth) => over.solo ? undefined : who(auth),
+    isPerson: (auth) => over.solo || Boolean(who(auth)),
+    reader: (auth) => over.solo ? { computerOwner: true } : who(auth) ? { principalId: who(auth)!, computerOwner: false } : null,
     mayUseBot: (principalId, botId) => uses(principalId, botId),
     personName: (id) => id === "pr_ada" ? "Ada" : id === "pr_bo" ? "Bo" : "",
     origin: () => "https://sagax.example.com",
@@ -160,6 +160,17 @@ describe("a former artifact in the one catalogue", () => {
     expect(entry.versions.at(-1)).toMatchObject({ kind: "html", state: "proposed", bytes: Buffer.byteLength(live.html), botId: "shared-bot" });
     // by id: the same entry
     expect((await s.call(ada, "GET", `/api/pages/${saved.id}`)).body).toEqual({ page: entry });
+  });
+
+  it("uses the artifact reader for a visible source with an owner id on a solo server", async () => {
+    const s = server({ migrated: true, solo: true });
+    const reader = session(undefined, ["client", "admin"]);
+    const saved = s.save("shared-bot", "Weekly figures", "pr_ada");
+    const own = s.save("shared-bot", "Local figures");
+    const joined = (await s.call(reader, "GET", "/api/pages?catalog=1")).body!;
+    expect(joined.pages.find((page: { id: string }) => page.id === saved.id)?.artifactPreview).toBe(true);
+    expect((await s.call(reader, "GET", `/api/pages/${own.id}`)).body!.page.artifactPreview).toBeUndefined();
+    expect((await s.call(reader, "GET", `/api/pages/${saved.id}`)).body!.page.artifactPreview).toBe(true);
   });
 
   it("identifies preview fallback only for callers allowed to read the artifact", async () => {

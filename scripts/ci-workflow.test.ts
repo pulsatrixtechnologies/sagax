@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { browserSlice } from "./testing/nightly-browser.mjs";
 
 const workflow = parse(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
 const requiredRuntimeJobs = ["vitest", "vitest-macos", "known-failures", "behavior-evals", "packaged-server", "windows-cua", "electron-smokes", "voice-acceptance"];
@@ -26,6 +27,34 @@ function gateNeeds(runtime: string) {
     ...Object.fromEntries(requiredRuntimeJobs.map((job) => [job, { result: runtime === "true" ? "success" : "skipped" }])),
   };
 }
+
+describe("nightly browser coverage", () => {
+  it("builds and plays every remaining browser file once on Linux, even if another slice fails", () => {
+    const job = workflow.jobs["nightly-browser"];
+    expect(job.needs).toBe("static");
+    expect(job.if).toBe("needs.static.outputs.runtime == 'true' && github.event_name == 'schedule' && github.ref == 'refs/heads/main'");
+    expect(job["runs-on"]).toBe("ubuntu-latest");
+    expect(job.strategy["fail-fast"]).toBe(false);
+    const slices: number[] = job.strategy.matrix.slice;
+    expect(slices.length).toBeGreaterThan(1);
+    const steps = job.steps as { run?: string; env?: Record<string, string> }[];
+    const play = steps.find(step => step.env?.SAGAX_UI_E2E === "1")!;
+    expect(steps.slice(0, steps.indexOf(play)).some(step => step.run === "pnpm exec vite build")).toBe(true);
+    expect(play.run).toContain("xvfb-run");
+    expect(play.run).toContain("--maxWorkers=1");
+    const smoke = workflow.jobs["ui-smoke"].steps.find((step: { id?: string }) => step.id === "renderer").run;
+    expect(play.run).toContain('node scripts/testing/nightly-browser.mjs "$SLICE"');
+    const files = ["a-ui.e2e.test.ts", "b.browser-check.ts", ...smoke.split(/\s+/).filter((file: string) => file.endsWith(".test.ts"))];
+    const covered = slices.flatMap(slice => browserSlice(workflow, files, slice));
+    expect(covered.sort()).toEqual(["a-ui.e2e.test.ts", "b.browser-check.ts"]);
+    const report = workflow.jobs["nightly-browser-report"];
+    expect(report.permissions).toEqual({ contents: "read", issues: "write" });
+    expect(report.needs).toBe("nightly-browser");
+    expect(report.if).toContain("!cancelled()");
+    expect(JSON.stringify(report)).toContain("renderer-smoke --nightly");
+    expect(JSON.stringify([job, report])).not.toContain("secrets.");
+  });
+});
 
 describe("CI concurrency", () => {
   it("runs every test after each merge to main and nightly, never on a PR or the merge queue (Owner 2026-11-09, #3482)", () => {
@@ -216,11 +245,11 @@ describe("CI concurrency", () => {
     expect(scope.env).toEqual({ GH_TOKEN: "${{ github.token }}" });
     // known-failures reads the previous main run's sightings and opens the
     // regression issues; ui-smoke's tracking step does the same for renderer
-    // smoke results; nothing else gets more than the workflow's read.
+    // smoke results, as does the nightly browser report; nothing else gets more than the workflow's read.
     expect(workflow.jobs["known-failures"].permissions).toEqual({ contents: "read", actions: "read", issues: "write" });
     expect(workflow.jobs["ui-smoke"].permissions).toEqual({ contents: "read", issues: "write" });
     for (const [name, job] of Object.entries(workflow.jobs) as [string, { permissions?: unknown }][]) {
-      if (name !== "static" && name !== "known-failures" && name !== "ui-smoke") expect(job.permissions, name).toBeUndefined();
+      if (name !== "static" && name !== "known-failures" && name !== "ui-smoke" && name !== "nightly-browser-report") expect(job.permissions, name).toBeUndefined();
     }
   });
 
@@ -294,7 +323,7 @@ describe("CI concurrency", () => {
       step.run === "pnpm exec vitest run scripts/ci-scope.test.ts scripts/ci-workflow.test.ts scripts/testing/verification-docs.test.ts",
     )).toBe(true);
     for (const [name, job] of Object.entries(workflow.jobs) as [string, { needs?: string | string[]; if?: string }][]) {
-      if (["static", "gate", "known-failures", "vitest", "vitest-macos", "swift-package"].includes(name)) continue;
+      if (["static", "gate", "known-failures", "vitest", "vitest-macos", "swift-package", "nightly-browser", "nightly-browser-report"].includes(name)) continue;
       expect(job.needs).toBe("static");
       const selector = `needs.static.outputs.${["ios", "android"].includes(name) ? "mobile" : "runtime"} == 'true'`;
       // Windows, macOS and iOS jobs run on main pushes and merge groups only.

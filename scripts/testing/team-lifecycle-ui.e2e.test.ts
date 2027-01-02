@@ -173,6 +173,9 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set SAGAX_UI_E2E=1 to
     expect((await api("/api/bots?messages=0")).bots.find((bot: any) => bot.id === created!.id)?.section).toBe("Delivery");
     await manage("Delivery");
     await click("Edit Delivery shared instructions");
+    // A snapshot of the loading textarea goes stale as soon as the
+    // Markdown editor takes its place. Resolve the textbox after that swap.
+    await expect.poll(() => evaluate(`document.querySelector('[data-markdown-field="team-instructions"]')?.isContentEditable`), { timeout: 10_000 }).toBe(true);
     await type("Delivery shared instructions", "Research first, then build and review.");
     await click("Save shared instructions");
     expect((await api("/api/section-context?section=Delivery")).text).toBe("Research first, then build and review.");

@@ -599,6 +599,84 @@ jobs:
           grep -q 'no enterprise layer exists' /tmp/omb-foss/edition.json
           kill %1; wait %1 || true
 
+  nightly-browser:
+    needs: static
+    if: needs.static.outputs.runtime == 'true' && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        slice: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vite build
+      - name: Prepare the desktop fixture and Chrome sandbox
+        run: |
+          node --input-type=commonjs -e "require('electron')"
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          chrome=$(command -v google-chrome)
+          echo "SAGAX_CAPTURE_CHROME=$chrome" >> "$GITHUB_ENV"
+      - name: Play browser suites outside the regular renderer smoke
+        env:
+          SAGAX_UI_E2E: "1"
+          SLICE: ${{ matrix.slice }}
+          SAGAX_DIAGRAM_UI_OUT: ${{ runner.temp }}/diagram-captures
+        run: |
+          node scripts/testing/nightly-browser.mjs "$SLICE" > "$RUNNER_TEMP/browser-files"
+          mapfile -t files < "$RUNNER_TEMP/browser-files"
+          test "${#files[@]}" -gt 0
+          xvfb-run -a pnpm exec vitest run --maxWorkers=1 --reporter=default --reporter=json \
+            --outputFile.json="$RUNNER_TEMP/browser-$SLICE.json" "${files[@]}"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          name: browser-slice-${{ matrix.slice }}
+          path: ${{ runner.temp }}/browser-${{ matrix.slice }}.json
+          if-no-files-found: error
+          retention-days: 3
+
+  nightly-browser-report:
+    needs: nightly-browser
+    if: ${{ !cancelled() && needs.nightly-browser.result != 'skipped' && github.event_name == 'schedule' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: browser-slice-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/browser-results
+      - name: Track all slices in one nightly regression checklist
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUTCOME: ${{ job.status == 'success' && needs.nightly-browser.result || 'failure' }}
+        run: |
+          # A missing report must never close the checklist. Keep failure details in the logs.
+          jq -s -e '{testResults: [.[].testResults[] | {name, status, assertionResults: [.assertionResults[] | {title, ancestorTitles, status}]}]} | select(.testResults | length > 0)' \
+            "$RUNNER_TEMP"/browser-results/*.json > "$RUNNER_TEMP/nightly.json" || OUTCOME=failure
+          node scripts/testing/known-failures.mjs renderer-smoke --nightly \
+            --report "$RUNNER_TEMP/nightly.json" --outcome "$OUTCOME" --sha "$GITHUB_SHA" --run-url "$RUN_URL"
+
   ui-smoke:
     permissions:
       contents: read

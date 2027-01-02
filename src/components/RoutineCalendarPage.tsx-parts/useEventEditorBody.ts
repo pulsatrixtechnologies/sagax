@@ -119,6 +119,7 @@ export function useEventEditorBody({
   const [autoPauseAfter, setAutoPauseAfter] = useState(() => template ? routineAutoPauseAfter(template) : ROUTINE_AUTO_PAUSE_DEFAULT);
   const [continuity, setContinuity] = useState(Boolean(template?.continuity));
   // Only when I'm here (server/routines/routine-away.ts): off unless chosen.
+  const [runOnStartup, setRunOnStartup] = useState(template?.runOnStartup === true);
   const [onlyWhenPresent, setOnlyWhenPresent] = useState(template?.onlyWhenPresent === true);
   // #1648: delete once the finite schedule ends (once, or interval with endsAt).
   const [deleteWhenFinished, setDeleteWhenFinished] = useState(template?.deleteWhenFinished === true);
@@ -336,7 +337,7 @@ export function useEventEditorBody({
       weekdays, selectedIntervalWeekdays, selectedIntervalWindow, triggered, timingMode, earlyMinutes,
       lateMinutes, name, description, routineTarget, groupId, runOn, durationMinutes, timeoutMinutes,
       overlap, autoPauseAfter, requiredSkills, requiredMcp, requiresComputer, repeatsOnClock, continuity,
-      onlyWhenPresent, postResults, deleteWhenFinished, phoneLine, mailAlias, routineModel, routineSubagentModel,
+      runOnStartup, onlyWhenPresent, postResults, deleteWhenFinished, phoneLine, mailAlias, routineModel, routineSubagentModel,
       actAs, roleCoverageAnswer: roleCoverage.answer, routineEffort, goalDraft, watchAllowed, watchBuilt, existingWatch,
       attachments, runAs, runAsOptions, seed, persisted: !botDraft, editorRequest, dispatch, onSavedRoutine, existingCall,
       onSavedCall, onClose,
@@ -378,13 +379,13 @@ export function useEventEditorBody({
     attachmentsLength: attachments.length, recurrence, scheduleDraft, repeatsOnClock, timingMode,
     intervalDays, intervalWindow, intervalEnd, intervalEndDate, watchAllowed, watchOn: watchDraft.on,
     requiredSkills, requiredMcp, requiresComputer, timeoutMinutes, overlap, autoPauseAfter, continuity,
-    onlyWhenPresent, deleteWhenFinished, mailAlias,
+    runOnStartup, onlyWhenPresent, deleteWhenFinished, mailAlias,
   });
   // #2272: Advanced is always folded when a routine opens. Nothing persisted
   // reopens it; a toggle only holds while this editor stays open.
   const [moreOpen, setMoreOpen] = useState(false);
   const toggleMore = (open: boolean) => setMoreOpen(open);
-  const editorSnapshot = JSON.stringify([requiredSkills, requiredMcp, requiresComputer, kind, name, description, recurrence, limitReset, githubDraft, productDraft, scheduleDraft, date, startTime, weekdays, durationMinutes, timeoutMinutes, overlap, autoPauseAfter, continuity, onlyWhenPresent, deleteWhenFinished, watchDraft, postResults, phoneLine, mailAlias, routineModel, routineSubagentModel, actAs, routineEffort, goalDraft, timingMode, earlyMinutes, lateMinutes, intervalMinutes, intervalDays, intervalWeekdays, intervalWindow, intervalWindowStart, intervalWindowEnd, intervalEnd, intervalEndDate, botIds, routineTarget, groupId, runOn, attachments.map((attachment) => attachment.id), runAs]);
+  const editorSnapshot = JSON.stringify([requiredSkills, requiredMcp, requiresComputer, kind, name, description, recurrence, limitReset, githubDraft, productDraft, scheduleDraft, date, startTime, weekdays, durationMinutes, timeoutMinutes, overlap, autoPauseAfter, continuity, runOnStartup, onlyWhenPresent, deleteWhenFinished, watchDraft, postResults, phoneLine, mailAlias, routineModel, routineSubagentModel, actAs, routineEffort, goalDraft, timingMode, earlyMinutes, lateMinutes, intervalMinutes, intervalDays, intervalWeekdays, intervalWindow, intervalWindowStart, intervalWindowEnd, intervalEnd, intervalEndDate, botIds, routineTarget, groupId, runOn, attachments.map((attachment) => attachment.id), runAs]);
   const dirty = useEditorDirty(editorSnapshot, onDirtyChange);
   const requestClose = async () => {
     if (dirty && !saving && !(await confirm(discardConfirmRequest(t("routineEditor.discard"))))) return;
@@ -436,7 +437,7 @@ export function useEventEditorBody({
     intervalInvalid, intervalMinutes, intervalWeekdays, intervalWindow, intervalWindowEnd, intervalWindowInvalid,
     intervalWindowStart, isCallKind, isRoomGoal, isRoutineKind, kind, lateMinutes,
     limitReset, githubDraft, setGithubDraft, productDraft, setProductDraft, liveEnabled, phoneLine, setPhoneLine, mailAlias, moreOpen, name, onlyWhenPresent,
-    otherOwner, overlap, panel, pattern, pickFiles, postResults,
+    otherOwner, overlap, runOnStartup, setRunOnStartup, panel, pattern, pickFiles, postResults,
     readOnly, recurrence, repeatsOnClock, requestCancelEdit, requestClose, requestDismiss,
     requiredSkills, requiredMcp, requiresComputer, roleCoverage, roleReadiness,
     roomMembers, rooms, routineTarget, routineModel, routineSubagentModel, routineEffort, goalDraft, actAs,

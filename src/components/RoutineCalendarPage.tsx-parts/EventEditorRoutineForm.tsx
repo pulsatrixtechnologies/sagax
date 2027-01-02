@@ -52,7 +52,7 @@ export function EventEditorRoutineForm({ m }: { m: EventEditorModel }) {
     groupId, intervalDays, intervalDaysInvalid, intervalEnd, intervalEndDate, intervalEndInvalid,
     intervalEndMinimumAt, intervalInvalid, intervalMinutes, intervalWeekdays, intervalWindow,
     intervalWindowEnd, intervalWindowInvalid, intervalWindowStart, isRoomGoal, kind: _kind, lateMinutes,
-    limitReset, githubDraft, setGithubDraft, productDraft, setProductDraft, lockedBotId, phoneLine, setPhoneLine, mailAlias, moreOpen, name: _name, onlyWhenPresent, otherOwner, overlap, pattern,
+    limitReset, githubDraft, setGithubDraft, productDraft, setProductDraft, lockedBotId, phoneLine, setPhoneLine, mailAlias, moreOpen, name: _name, onlyWhenPresent, otherOwner, overlap, runOnStartup, setRunOnStartup, pattern,
     pickFiles, postResults, readOnly, recurrence, repeatsOnClock, requiredSkills, requiredMcp, requiresComputer,
     roleCoverage, roleReadiness, roomMembers, rooms, routineTarget: _routineTarget, routineModel, routineSubagentModel,
     routineEffort, goalDraft, setGoalDraft, actAs, runAs, runAsOptions, runOn, scheduleDraft, selectBots, selectFrequency, selectIntervalDays,
@@ -240,6 +240,7 @@ export function EventEditorRoutineForm({ m }: { m: EventEditorModel }) {
   const timeLimitRow = <PanelSelect data-routine-time-limit="" label={t("routineCalendar.stopIfStillRunning")} ariaLabel={t("routineCalendar.safetyLimit")} hint={t("routineEditor.hint.timeLimit")} help={t("routineCalendar.safetyLimitHelp")} viewing={viewing}
               value={timeoutMinutes == null ? "" : String(timeoutMinutes)} onChange={(value) => setTimeoutMinutes(value ? Number(value) : null)}
               options={[{ value: "", label: t("settings.card.noLimit") }, ...EVENT_DURATION_OPTIONS.map((minutes) => ({ value: String(minutes), label: durationLabel(minutes) })), ...(timeoutMinutes != null && !EVENT_DURATION_OPTIONS.includes(timeoutMinutes) ? [{ value: String(timeoutMinutes), label: durationLabel(timeoutMinutes) }] : [])]} />;
+  const startupRow = repeatsOnClock && <PanelToggle data-routine-startup="" label={t("routines.runOnStartupLabel")} help={t("routines.runOnStartupHelp")} viewing={viewing} checked={runOnStartup} onChange={setRunOnStartup} />;
   const overlapRow = repeatsOnClock && <PanelSelect<"skip" | "queue"> data-routine-overlap="" label={t("routines.overlapLabel")} hint={t("routineEditor.hint.overlap")} help={t(overlap === "queue" ? "routines.overlapQueueHelp" : "routines.overlapSkipHelp")} viewing={viewing} value={overlap} onChange={setOverlap}
               options={[{ value: "skip", label: t("routines.overlapSkip") }, { value: "queue", label: t("routines.overlapQueue") }]} />;
   const computerRow = <PanelToggle data-routine-requires-computer="" label={t("routineReadiness.requiresComputer")} viewing={viewing} checked={requiresComputer} onChange={setRequiresComputer} />;
@@ -443,7 +444,7 @@ export function EventEditorRoutineForm({ m }: { m: EventEditorModel }) {
     const groups: { id: string; label: string; rows: ReactNode[] }[] = [
       { id: "who", label: t("routinePage.group.who"), rows: [runAsRow, runOnRow, modelRows, actAsRow] },
       { id: "conditions", label: t("routinePage.group.conditions"), rows: [watchRow, onlyPresentRow, computerRow, requiredRows] },
-      { id: "limits", label: t("routinePage.group.limits"), rows: [overlapRow, timeLimitRow, autoPauseRow] },
+      { id: "limits", label: t("routinePage.group.limits"), rows: [startupRow, overlapRow, timeLimitRow, autoPauseRow] },
       { id: "timing", label: t("routinePage.group.timing"), rows: [scheduleMoreRow, timingRow, intervalRows, deleteWhenFinishedRow] },
       { id: "results", label: t("routinePage.group.results"), rows: [postResultsRow, continuityRow, attachmentsRow] },
       { id: "more", label: t("routineEditor.more"), rows: [shareRow, phoneRow, mailAliasRow, duplicateRow, scheduleNote] },
@@ -543,6 +544,7 @@ export function EventEditorRoutineForm({ m }: { m: EventEditorModel }) {
             {intervalRows}
             {watchRow}
             {timeLimitRow}
+            {startupRow}
             {overlapRow}
             {requiredRows}
             {computerRow}

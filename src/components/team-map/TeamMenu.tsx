@@ -34,7 +34,7 @@ export function TeamMenu({ sectionKey, label, onEditTeam, onInstructions, onMemo
   };
   if (profile) return (
     <span className="shrink-0 [&_[data-team-map-team-more]]:size-7 [&_[data-team-map-team-more]_svg]:size-4">
-      <RowMenu kind="team-map-team" menu={{ name, items }} />
+      <RowMenu manageFocus kind="team-map-team" menu={{ name, items }} />
     </span>
   );
   return (

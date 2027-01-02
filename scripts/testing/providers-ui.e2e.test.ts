@@ -10,8 +10,8 @@
 //     page, its hover covers the whole row, no button overlaps another;
 //   - an account is renamed in place and its name shows in the model menu;
 //   - the API key section saves, replaces and removes a key;
-//   - the models unfold in place, and a switch there is the switch Active
-//     models shows.
+//   - the models unfold in place, and the choice survives reopening
+//     the provider.
 //
 // Needs a Chromium for Playwright: its own download, or SAGAX_CAPTURE_CHROME
 // (a Chrome binary, run headless). Without one it is skipped with a notice;
@@ -260,7 +260,7 @@ suite("Settings > Providers on the real renderer (#4376)", () => {
   }, 120_000);
 
   for (const mode of MODES) {
-    it(`the models unfold in place and a switch there is Active models' switch (${mode.name})`, async () => {
+    it(`the models unfold in place and a disabled model stays off across visits (${mode.name})`, async () => {
       const page = await open(`${mode.query}&subPage=providers.provider:anthropic`);
       try {
         const models = page.locator('[data-provider-models="anthropic"]');
@@ -271,9 +271,12 @@ suite("Settings > Providers on the real renderer (#4376)", () => {
         await expect.poll(() => first.getAttribute("data-model-offer")).toBe("on");
         await first.locator("button[role=switch]").click();
         await expect.poll(() => first.getAttribute("data-model-offer")).toBe("personOff");
-        // Settings > Models > Active models shows the same switch off
-        await page.locator("nav button, [role=navigation] button, aside button").filter({ hasText: /^Models$/ }).first().click();
-        const same = page.locator(`[data-model-switches="anthropic"] [data-model-switch="${id}"]`);
+        // Active models is hidden (M-20261208-087). Remount the shared
+        // switches so their optimistic state cannot satisfy the second check.
+        await page.keyboard.press("Escape");
+        await page.click('[data-providers-active] > [data-provider="anthropic"] [data-provider-open]');
+        const same = models.locator(`[data-model-switch="${id}"]`);
+        if (!await same.count()) await models.locator("button[aria-expanded]").click();
         await expect.poll(() => same.getAttribute("data-model-offer"), { timeout: 30_000 }).toBe("personOff");
       } finally {
         await page.close();

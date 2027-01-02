@@ -81,6 +81,7 @@ type AdvancedArgs = {
   overlap: "skip" | "queue";
   autoPauseAfter: number;
   continuity: boolean;
+  runOnStartup: boolean;
   onlyWhenPresent: boolean;
   deleteWhenFinished: boolean;
   mailAlias: string;
@@ -91,7 +92,7 @@ export function eventEditorAdvancedSummary(args: AdvancedArgs): string {
     kind, runAs, runAsOptions, runAsName, isRoomGoal, runOn, postResults, config, attachmentsLength,
     recurrence, scheduleDraft, repeatsOnClock, timingMode, intervalDays, intervalWindow, intervalEnd,
     intervalEndDate, watchAllowed, watchOn, requiredSkills, requiredMcp, requiresComputer, timeoutMinutes,
-    overlap, autoPauseAfter, continuity, onlyWhenPresent, deleteWhenFinished, mailAlias,
+    overlap, autoPauseAfter, continuity, runOnStartup, onlyWhenPresent, deleteWhenFinished, mailAlias,
   } = args;
   const extraTimes = recurrence === "pattern" && scheduleDraft.model.frequency !== "hourly" ? scheduleDraft.model.times.length - 1 : 0;
   const advancedItems = kind === "routine" ? [
@@ -112,6 +113,7 @@ export function eventEditorAdvancedSummary(args: AdvancedArgs): string {
     requiredMcp.trim() ? t("routineReadiness.requiresMcp") : null,
     requiresComputer ? t("routineReadiness.requiresComputer") : null,
     timeoutMinutes != null ? t("routineCalendar.stopsAfter", { duration: durationLabel(timeoutMinutes) }) : null,
+    repeatsOnClock && runOnStartup ? t("routines.runOnStartupLabel") : null,
     repeatsOnClock && overlap === "queue" ? t("routines.overlapQueue") : null,
     repeatsOnClock && autoPauseAfter !== ROUTINE_AUTO_PAUSE_DEFAULT ? routineAutoPauseOption(autoPauseAfter) : null,
     !isRoomGoal && repeatsOnClock && continuity ? t("routines.continuityLabel") : null,

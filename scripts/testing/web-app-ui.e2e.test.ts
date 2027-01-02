@@ -131,7 +131,7 @@ async function connect(url: string) {
     // offline. It used to expect zero workers and an empty cache, which was true
     // before that shell. API requests are not cached.
     await expect.poll(() => evaluate("navigator.serviceWorker.getRegistrations().then(items=>items.length)"), { timeout: 15_000 }).toBe(1);
-    await expect.poll(() => evaluate("caches.keys().then(keys => keys.includes('sagax-shell-v1'))"), { timeout: 15_000 }).toBe(true);
+    await expect.poll(() => evaluate("caches.keys().then(keys => keys.includes('sagax-shell-v2') && !keys.includes('sagax-shell-v1'))"), { timeout: 15_000 }).toBe(true);
     writeFileSync(`${logPath}.web-app.json`, JSON.stringify({ installability, platform: process.platform }, null, 2));
     console.log(`Web app evidence: ${logPath}.web-app.json`);
   } finally {

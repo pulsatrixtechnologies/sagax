@@ -10836,6 +10836,8 @@
   "shortcuts.group.management": "Barre latérale et groupes",
   "shortcuts.item.commandPalette": "Rechercher",
   "shortcuts.item.newBot": "Nouveau bot",
+  "shortcuts.item.jumpConversation": "Aller à la conversation",
+  "shortcuts.item.switchConversation": "Conversation précédente ou suivante",
   "shortcuts.item.jumpBot": "Aller au bot",
   "shortcuts.item.switchBot": "Bot précédent ou suivant",
   "shortcuts.item.findConversation": "Chercher dans la conversation",

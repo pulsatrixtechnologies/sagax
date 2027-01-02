@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { historyStepFor } from "@/lib/layout-chords";
+import { historyStepFor, type ChordSet } from "@/lib/layout-chords";
 import { answerPageBack, openPlace, placeBeforeThread, placeExists, placeKey } from "@/lib/place-history";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { navigate } from "@/lib/view-transitions";
@@ -71,7 +71,7 @@ function useConsumedUnderWindow(holds: () => boolean): void {
  * thread and page (#9858, src/lib/place-history.ts). */
 export function usePlaceHistory({ chords, arrows, setDrawerOpen }: {
   arrows: boolean;
-  chords: "sagax" | "grok" | "dots";
+  chords: ChordSet;
   setDrawerOpen: (open: boolean) => void;
 }): {
   /** One step, for the grok layout, which reads its chords in its own list. */

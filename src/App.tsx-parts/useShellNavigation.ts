@@ -1,3 +1,6 @@
+import { useNewConversation } from "@/hooks/use-new-conversation";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
+import { windowOver } from "./layout-chord-modal";
 import { useBotListDrawer } from "@/hooks/use-bot-list-drawer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -20,6 +23,33 @@ import { toggleSidebarCollapsed } from "@/lib/sidebar-preferences";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { navigate } from "@/lib/view-transitions";
 import { useLayoutChords } from "./useLayoutChords";
+
+/** Reuse the displayed order and each row's own handling of bots, rooms
+ * and routine runs. Without a list, keep the usual bot shortcuts. */
+function selectRecent(event: KeyboardEvent, closeDrawer: () => void): boolean {
+  const { key, code, shiftKey, ctrlKey, metaKey, altKey } = event;
+  if (altKey || ctrlKey === metaKey) return false;
+  const index = !shiftKey && /^[1-9]$/.test(key) ? Number(key) - 1 : -1;
+  const delta = ctrlKey && key === "Tab" ? (shiftKey ? -1 : 1)
+    : !shiftKey ? 0
+    : key === "[" || code === "BracketLeft" ? -1
+    : key === "]" || code === "BracketRight" ? 1 : 0;
+  if (index < 0 && !delta) return false;
+  if (windowOver()) return true;
+  const rows = Array.from(document.querySelectorAll<HTMLButtonElement>(
+    ":is([data-places-pinned], [data-places-section], [data-recent-threads]) button[data-sidebar-thread-row]:not(:disabled)",
+  )).filter(row => !row.closest("[inert], [hidden]"));
+  if (!rows.length) return false;
+  const current = rows.findIndex(row => row.getAttribute("aria-current") === "page");
+  const start = current < 0 && delta < 0 ? 0 : current;
+  const target = rows[index >= 0 ? index : (start + delta + rows.length) % rows.length];
+  if (target) {
+    event.preventDefault();
+    target.click();
+    closeDrawer();
+  }
+  return true;
+}
 
 /** Drawer, compose, calendar, panel and keyboard navigation for Shell. */
 export function useShellNavigation() {
@@ -79,6 +109,7 @@ export function useShellNavigation() {
   const uiLocale = activeLocale();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
+  const startNew = useNewConversation(() => setComposeOpen(true));
   const openCompose = useCallback(() => setComposeOpen(true), []);
   const toggleCompose = useCallback(() => setComposeOpen((open) => !open), []);
   // ⌘⇧N opens the compose picker straight on "Create group chat".
@@ -222,10 +253,15 @@ export function useShellNavigation() {
 
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
+      if (!composeOpen && interfaceLayoutChoice.get() === "claude" && selectRecent(e, () => setDrawerOpen(false))) return;
       const bots = getState().bots.filter((b) => !b.hidden);
       if (e.key === "n" && !e.shiftKey) {
         e.preventDefault();
-        setComposeOpen((open) => !open);
+        if (interfaceLayoutChoice.get() === "claude" && !composeOpen) {
+          if (e.repeat || windowOver()) return;
+          setDrawerOpen(false);
+          startNew();
+        } else setComposeOpen((open) => !open);
       } else if (composeOpen && /^[1-9]$/.test(e.key)) {
         return;
       } else if (/^[1-9]$/.test(e.key)) {
@@ -241,7 +277,7 @@ export function useShellNavigation() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [getState, state.shortcutsOpen, state.settingsOpen, state.appSettingsOpen, drawerOpen, composeOpen, showThreads, dispatch, setDrawerOpen, stepBot, layoutChord]);
+  }, [getState, state.shortcutsOpen, state.settingsOpen, state.appSettingsOpen, drawerOpen, composeOpen, showThreads, dispatch, setDrawerOpen, stepBot, layoutChord, startNew]);
 
   useEffect(() => {
     setComposeOpen(false);

@@ -13,7 +13,7 @@ import { createPortal } from "react-dom";
 import { Check, ChevronRight, Pencil, Star } from "lucide-react";
 import { pageZoom } from "@/lib/popover-placement";
 import { cn } from "@/lib/cn";
-import { bindHoverIntent, createHoverIntent } from "./sidebar-hover-intent";
+import { bindHoverIntent, createHoverIntent, trackFlyoutCrossing } from "./sidebar-hover-intent";
 import { useMenuMotion } from "./MenuMotion";
 import { useAnchoredPopover } from "@/hooks/use-anchored-popover";
 import { focusFirstMenuItem, moveMenuFocus } from "@/lib/menu-keys";
@@ -473,8 +473,8 @@ export function SidebarPopoverMenu({
   const motion = useMenuMotion(open);
   useAnchoredPopover(!inlineTarget && floating && motion.shown, rootRef, panelRef, { prefer: "below", align: "start", beside: placement === "beside" });
   useLayoutEffect(() => {
-    if (floating && open) focusFirstMenuItem(panelRef.current);
-  }, [floating, open]);
+    if (floating && open && (!openOnHover || pinned)) focusFirstMenuItem(panelRef.current);
+  }, [floating, open, openOnHover, pinned]);
   // A click leaves the trigger focused, and a key pressed afterwards
   // (Escape) would make that focus :focus-visible and draw the ring: the
   // app's one rule marks a pointer focus and keeps the ring for the
@@ -483,8 +483,8 @@ export function SidebarPopoverMenu({
 
   const [hover] = useState(() =>
     createHoverIntent({
-      openDelayMs: OPEN_DELAY_MS,
-      closeDelayMs: CLOSE_DELAY_MS,
+      openDelayMs: placement === "beside" ? 120 : OPEN_DELAY_MS,
+      closeDelayMs: placement === "beside" ? 180 : CLOSE_DELAY_MS,
       active: () => openOnHoverRef.current && !pinnedRef.current && !dockedRef.current,
       setOpen,
     }),
@@ -494,6 +494,22 @@ export function SidebarPopoverMenu({
     const root = rootRef.current;
     return root ? bindHoverIntent(root, hover) : undefined;
   }, [hover]);
+
+  // A portaled flyout is outside the trigger. Crossing the gap must
+  // cancel the pending close without moving focus out of the editor.
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!floating || !openOnHover || !open || !panel) return;
+    const root = rootRef.current;
+    const stopTracking = placement === "beside" && root && !pinned ? trackFlyoutCrossing(root, panel, hover) : undefined;
+    panel.addEventListener("pointerenter", clearTimers);
+    panel.addEventListener("pointerleave", hover.leave);
+    return () => {
+      stopTracking?.();
+      panel.removeEventListener("pointerenter", clearTimers);
+      panel.removeEventListener("pointerleave", hover.leave);
+    };
+  }, [floating, openOnHover, open, clearTimers, hover, placement, pinned]);
 
   const dismiss = () => {
     clearTimers();
@@ -676,13 +692,13 @@ export function SidebarPopoverMenu({
       // hover is bound natively in the effect above (see sidebar-hover-intent)
       // a keyboard user tabbing in gets the same menu a pointer gets
       onFocus={() => {
-        if (!openOnHover) return;
+        if (!openOnHover || floating) return;
         clearTimers();
         setOpen(true);
       }}
       onBlur={(event) => {
         if (pinnedRef.current || dockedRef.current) return;
-        if (!event.relatedTarget || !rootRef.current?.contains(event.relatedTarget as Node)) setOpen(false);
+        if (!event.relatedTarget || !dismissRef.current.contains(event.relatedTarget)) setOpen(false);
       }}
     >
       {docked && panel}
@@ -691,6 +707,7 @@ export function SidebarPopoverMenu({
         data-tour={tourId}
         aria-haspopup={docked ? undefined : "menu"}
         aria-expanded={open}
+        data-hover-open={open && openOnHover && !pinned ? "" : undefined}
         aria-controls={open ? menuId : undefined}
         aria-label={ariaLabel}
         onClick={() => {

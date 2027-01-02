@@ -81,3 +81,28 @@ export function bindHoverIntent(target: EventTarget, intent: HoverIntent): () =>
     intent.cancel();
   };
 }
+
+/** Extend the grace period only while crossing toward a portaled flyout.
+ * A pause or a turn away still closes it at the usual speed. */
+export function trackFlyoutCrossing(root: HTMLElement, panel: HTMLElement, hover: HoverIntent): () => void {
+  let lastX: number | undefined;
+  const start = (event: PointerEvent) => { lastX = event.clientX; };
+  const stop = () => { lastX = undefined; };
+  const follow = ({ clientX: x, clientY: y }: PointerEvent) => {
+    if (lastX === undefined) return;
+    const { left, right, top, bottom } = panel.getBoundingClientRect();
+    if (y < top || y > bottom || (x >= left && x <= right)) return;
+    if (x < left ? x > lastX : x < lastX) hover.leave();
+    lastX = x;
+  };
+  root.addEventListener("pointerleave", start);
+  root.addEventListener("pointerenter", stop);
+  panel.addEventListener("pointerenter", stop);
+  document.addEventListener("pointermove", follow);
+  return () => {
+    root.removeEventListener("pointerleave", start);
+    root.removeEventListener("pointerenter", stop);
+    panel.removeEventListener("pointerenter", stop);
+    document.removeEventListener("pointermove", follow);
+  };
+}

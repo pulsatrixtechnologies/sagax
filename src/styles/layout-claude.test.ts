@@ -120,7 +120,7 @@ it.each([
   ["match the empty action to the header control", "[data-projects-page] [data-page-empty] [data-projects-new]", "height: 28px"],
   ["constrain the creation window", '[data-project-dialog="new"]', "max-width: 512px"],
   ["leave space for a multiline project description", '[data-project-dialog="new"] [data-project-description-field]', "min-height: 76px"],
-  ["outline the expanded More row", 'button[aria-expanded="true"] > [data-places-more]', "outline: 1px solid var(--places-unread)"],
+  ["outline More only when pinned open", 'button[aria-expanded="true"]:not([data-hover-open]) > [data-places-more]', "outline: 1px solid var(--places-unread)"],
   ["size the More menu to its labels", '[role="menu"]:has([data-menu-key="edit-sidebar"])', "min-width: min(168px, calc(100vw - 16px))"],
   ["show the Library plus on the selected destination", '[data-sidebar-place="library"][aria-current="page"] + [data-places-organize]', "opacity: 1"],
   ["stack plugin results in one list", "[data-plugins-as-page] .grid:has([data-discover-card])", "grid-template-columns: minmax(0, 1fr)"],
@@ -134,4 +134,19 @@ it("keeps the keyboard's focus ring on the phone's drawer button", () => {
   const rule = small.match(/& \[data-drawer-button\] \{[^}]*\}/)![0];
   expect(rule).not.toContain("box-shadow");
   expect(small).toMatch(/\[data-drawer-button\]:not\(:focus-visible\) \{\s*box-shadow: none;/);
+});
+
+it("delays hover alone, fades the actions out quickly and leaves keyboard focus immediate", () => {
+  expect(sheet).toContain("[data-message-bar][data-time-at-rest] > [data-hover-actions]");
+  expect(sheet).toContain("transition: opacity var(--transition-duration-instant)");
+  expect(sheet).toContain(".group:hover:not(:focus-within)");
+  expect(sheet).toContain("transition-delay: calc(var(--transition-duration-ui) / 2)");
+  expect(sheet).toContain("transition-duration: var(--transition-duration-micro)");
+  expect(sheet).toContain("&:focus-within { transition: none; }");
+});
+
+it("unfolds the attachment strip and moves each newly mounted chip only with motion enabled", () => {
+  expect(read("../components/ComposerAttachments.tsx")).toContain("data-composer-attachments");
+  expect(sheet).toMatch(/\[data-composer-attachments\] \{[^}]*animation: attachment-reveal var\(--transition-duration-ui\)/);
+  expect(sheet).toContain("& > * { animation: msg-in var(--transition-duration-ui)");
 });

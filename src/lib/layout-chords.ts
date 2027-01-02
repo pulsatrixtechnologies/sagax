@@ -75,6 +75,20 @@ function dotsRows(item: ShortcutItem): ShortcutItem[] {
   }
 }
 
+function claudeRows(item: ShortcutItem): ShortcutItem[] {
+  const keys = chord(item.macKeys, item.winKeys);
+  switch (item.id) {
+    case "new-bot": return [added(item.id, "projects.conversation.untitled", keys)];
+    case "jump-bot": return [added(item.id, "shortcuts.item.jumpConversation", keys)];
+    case "switch-bot": return [
+      added(item.id, "shortcuts.item.switchConversation", keys),
+      added("cycle-conversations", "sidebar.places.latest", chord(["⌃", "Tab"], ["Ctrl", "Tab"]),
+        { alt: chord(["⌃", "⇧", "Tab"], ["Ctrl", "Shift", "Tab"]) }),
+    ];
+    default: return [item];
+  }
+}
+
 /** What one row of Sagax's catalog becomes in the published list. */
 function grokRows(item: ShortcutItem, sendKey: SendKey): ShortcutItem[] {
   switch (item.id) {
@@ -156,7 +170,7 @@ export function shortcutGroupsForChords(sendKey: SendKey, chords: ChordSet = act
   if (chords === "sagax") return groups;
   return groups.map((group) => ({
     ...group,
-    items: group.items.flatMap((item) => (chords === "dots" ? dotsRows(item) : grokRows(item, sendKey))),
+    items: group.items.flatMap((item) => (chords === "claude" ? claudeRows(item) : chords === "dots" ? dotsRows(item) : grokRows(item, sendKey))),
   }));
 }
 

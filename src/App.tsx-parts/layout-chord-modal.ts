@@ -18,7 +18,10 @@ const TEXT_FIELD = "input, textarea, select, [role=textbox], [contenteditable]:n
 /** Alt+Left and Alt+Right move a caret by a word: they are the person's while
  * the key goes to a field, empty or not, and while anything is open over the page. */
 export const sidewaysChordHeld = (target: EventTarget | null): boolean =>
-  (target instanceof Element && target.closest(TEXT_FIELD) !== null) || windowOver() || document.querySelector(OPEN_LAYER) !== null;
+  (target instanceof Element && target.closest(TEXT_FIELD) !== null) || layerOver();
 
 /** A window over the conversation; the bot panel and the profile card stand beside it. */
 export const windowOver = () => Array.from(document.querySelectorAll(MODAL)).some((element) => !element.matches(SIDE_PANEL));
+
+/** A window, a menu, a list of choices or a popover is open over the page. */
+export const layerOver = () => windowOver() || document.querySelector(OPEN_LAYER) !== null;

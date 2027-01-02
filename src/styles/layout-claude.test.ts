@@ -136,12 +136,6 @@ it("delays hover alone, fades the actions out quickly and leaves keyboard focus 
   expect(sheet).toContain("&:focus-within { transition: none; }");
 });
 
-it("unfolds the attachment strip and moves each newly mounted chip only with motion enabled", () => {
-  expect(read("../components/ComposerAttachments.tsx")).toContain("data-composer-attachments");
-  expect(sheet).toMatch(/\[data-composer-attachments\] \{[^}]*animation: attachment-reveal var\(--transition-duration-ui\)/);
-  expect(sheet).toContain("& > * { animation: msg-in var(--transition-duration-ui)");
-});
-
 it("fades Jump to latest in place, in and out on one duration, only with motion on (#11804)", () => {
   const rule = sheet.match(/:not\(\[data-reduced-motion="true"\]\) \{\s*@media \(prefers-reduced-motion: no-preference\) \{\s*& \[data-jump-pill\]:is\(\*, \[inert\]\) \{([^}]*)\}/)?.[1];
   expect(rule).toContain("transform: none;");

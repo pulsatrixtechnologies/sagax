@@ -68,7 +68,7 @@
      and give the space of the trailing arrow back to the breadcrumb. */
   [data-chat-header-bar]:has([data-chat-breadcrumb]) [data-chathead-controls] [data-pin-toggle]:has(> span) {
     padding-inline: 2px;
-    & > svg { display: none; }
+    & > [data-pin-arrow] { display: none; }
   }
   [data-chat-header-bar]:has(button[data-crumb-name]) [data-chathead-controls]:has([data-pin-toggle]) > [data-ui-movable="botPanel"] {
     display: none;

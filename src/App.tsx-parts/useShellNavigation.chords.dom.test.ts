@@ -326,6 +326,35 @@ it("walks conversation rows in order with digits, brackets and Control+Tab in Cl
   expect(state.selectedId).toBe("atlas");
 });
 
+// #11827: the chords wait while anything is open over the page, and answer from the message box, where each switch puts the keyboard
+it.each([
+  ["nothing", "", true],
+  ["a dialog", '<div role="dialog" aria-modal="true"></div>', false],
+  ["a menu", '<div role="menu"></div>', false],
+  ["a list of choices", '<ul role="listbox"></ul>', false],
+  ["a popover", '<div data-anchored-popover=""></div>', false],
+  ["the bot panel, which stands beside the page", '<aside class="app-docked-panel" role="dialog"></aside>', true],
+])("with %s open in Claude, the conversation chords walk or wait", async (_name, html, walks) => {
+  await mount("claude");
+  const select = vi.fn();
+  const list = container.appendChild(document.createElement("section"));
+  list.dataset.recentThreads = "";
+  for (const id of ["first", "second"]) {
+    const row = list.appendChild(document.createElement("button"));
+    row.dataset.sidebarThreadRow = id;
+    row.onclick = () => select(id);
+  }
+  const host = container.appendChild(document.createElement("div"));
+  host.innerHTML = html;
+  const box = container.appendChild(document.createElement("textarea"));
+  for (const [key, mods] of [["2", { metaKey: true }], ["]", { metaKey: true, shiftKey: true }], ["Tab", { ctrlKey: true }]] as const) {
+    select.mockClear();
+    await act(async () => { box.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...mods })); });
+    expect(select, key).toHaveBeenCalledTimes(walks ? 1 : 0);
+  }
+  expect(state.selectedId).toBe("atlas");
+});
+
 it.each(INTERFACE_LAYOUT_IDS)("does not redraw the %s shell as messages arrive", async (layout) => {
   interfaceLayoutChoice.set(layout);
   const source = createStoreSource<AppState, never>({

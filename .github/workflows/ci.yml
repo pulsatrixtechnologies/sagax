@@ -31,10 +31,12 @@ concurrency:
   # other in October 2026). The running one always finishes. A release runs
   # CI on its own commit in a release-ci/v<version> lane when main's run for
   # it was replaced (scripts/release-ci.mjs). Merge-queue runs stay on their
-  # own refs. A PR's group is named by its number, never by github.ref: a
+  # own refs. The nightly run has a lane of its own: its twenty-four macOS
+  # shards wait hours for a machine, and in main's lane every merge waited
+  # behind them (2027-01-02). A PR's group is named by its number, never by github.ref: a
   # merged PR's closed event reports the base branch as github.ref, so a
   # ref-named group let every merge cancel main's run (ci-stop-closed.yml).
-  group: ci-${{ github.event_name == 'merge_group' && github.event.merge_group.head_ref || github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  group: ci-${{ github.event_name == 'merge_group' && github.event.merge_group.head_ref || github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'schedule' && 'nightly' || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -468,8 +470,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/sightings-previous"
+          # The last run to finish, not the last to start: a push that starts
+          # after the nightly run ends before it, and would hide its sightings.
           for id in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --limit 30 \
-              --json databaseId,status,event --jq '.[] | select(.status == "completed" and (.event == "push" or .event == "schedule")) | .databaseId'); do
+              --json databaseId,status,event,updatedAt --jq '[.[] | select(.status == "completed" and (.event == "push" or .event == "schedule"))] | sort_by(.updatedAt) | reverse | .[] | .databaseId'); do
             [ "$id" = "$GITHUB_RUN_ID" ] && continue
             if gh run download "$id" --repo "$GITHUB_REPOSITORY" --name known-failures-sightings --dir "$RUNNER_TEMP/sightings-previous" 2>/dev/null; then
               echo "Sightings from run $id."

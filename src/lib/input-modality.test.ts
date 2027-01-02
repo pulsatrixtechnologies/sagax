@@ -56,6 +56,21 @@ describe("the click mark and text entry", () => {
     expect(box.hasAttribute("data-pointer-focus")).toBe(true);
   });
 
+  it.each(["Home", "End"])("keeps the mark when %s scrolls a clicked table, and drops it on any control", (key) => {
+    const press = (element: HTMLElement) => {
+      element.tabIndex = 0;
+      clickFocus(element);
+      element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      return element.hasAttribute("data-pointer-focus");
+    };
+    const table = document.createElement("div");
+    table.setAttribute("data-table-scroll", "");
+    expect(press(table)).toBe(true);
+    // the first row of a menu, a slider: the ring says where one is
+    expect(press(document.createElement("button"))).toBe(false);
+    expect(press(input("range"))).toBe(false);
+  });
+
   it("tells text entry from controls", () => {
     expect(isTextEntry(input("text"))).toBe(true);
     expect(isTextEntry(input("range"))).toBe(false);

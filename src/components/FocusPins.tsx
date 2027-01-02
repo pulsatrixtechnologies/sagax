@@ -39,7 +39,7 @@ export function FocusToggle({ closeMenu }: { closeMenu?: () => void } = {}) {
   return <button type="button" data-pin-toggle="" title={label} aria-pressed={focused} role={closeMenu ? "menuitem" : undefined} className={closeMenu ? MENU_ROW : pill} onClick={() => { changeFocus(!focused); closeMenu?.(); }}>
     {focused ? <><ArrowLeft size={14} />{label}</> : <>
       {first && <Face bot={first.kind === "bot" ? bots.find(bot => bot.id === first.botId) : undefined} unread={first.task.unread} />}
-      {label}<ArrowUpRight size={14} />
+      {label}<ArrowUpRight size={14} data-pin-arrow="" />
     </>}
   </button>;
 }

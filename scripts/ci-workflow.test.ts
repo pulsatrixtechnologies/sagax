@@ -74,8 +74,14 @@ describe("CI concurrency", () => {
     // One group for every main push: GitHub keeps the running run and only
     // the newest waiting one, so a burst of merges cannot pile up full runs.
     expect(workflow.concurrency.group).toBe(
-      "ci-${{ github.event_name == 'merge_group' && github.event.merge_group.head_ref || github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}",
+      "ci-${{ github.event_name == 'merge_group' && github.event.merge_group.head_ref || github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'schedule' && 'nightly' || github.ref }}",
     );
+  });
+
+  it("keeps the nightly run out of main's lane, where its macOS shards held every merge for hours", () => {
+    const [before, after] = workflow.concurrency.group.split("github.event_name == 'schedule' && 'nightly'");
+    expect(before).toContain("'pull_request'");
+    expect(after).toBe(" || github.ref }}");
   });
 
   it("stops a closed PR's run by joining ci.yml's PR group", () => {
@@ -485,6 +491,19 @@ describe("known failures after each merge (#3482)", () => {
     const shrink = job.steps.find((step) => step.run?.includes("check-shrink"))!;
     expect(shrink.if).toBe("github.event_name == 'push'");
     expect(shrink.env).toEqual({ BEFORE: "${{ github.event.before }}" });
+  });
+
+  it("reads the sightings of the last run to finish, which the nightly run is when a push started after it", () => {
+    const step = workflow.jobs["known-failures"].steps.find((entry: { name?: string }) => entry.name === "Read the previous main run's sightings");
+    const program = /--jq '([^']+)'/.exec(step.run)![1];
+    const runs = [
+      { databaseId: 3, status: "in_progress", event: "push", updatedAt: "2027-01-02T12:30:00Z" },
+      { databaseId: 2, status: "completed", event: "push", updatedAt: "2027-01-02T10:00:00Z" },
+      { databaseId: 9, status: "completed", event: "workflow_dispatch", updatedAt: "2027-01-02T12:00:00Z" },
+      { databaseId: 1, status: "completed", event: "schedule", updatedAt: "2027-01-02T11:00:00Z" },
+    ];
+    const out = spawnSync("jq", ["-r", program], { input: JSON.stringify(runs), encoding: "utf8" });
+    expect(out.stdout.trim().split("\n")).toEqual(["1", "2"]);
   });
 
   it("opens regression issues and keeps sightings only for main's pushes and nightly runs", () => {

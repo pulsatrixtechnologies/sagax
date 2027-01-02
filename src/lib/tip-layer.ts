@@ -13,7 +13,7 @@
 // - It sits in the top layer, so over any dialog, menu or popover, takes no
 //   pointer and is hidden from screen readers, which hear the control itself.
 import { tooltips } from "./tooltip-preference";
-import { shortcutForAriaKeys } from "./keyboard-shortcuts";
+import { tipChordFor } from "./layout-chords";
 import { EASE, MOTION_MS, prefersReducedMotion } from "./motion";
 import { placeAnchored } from "./anchored-placement";
 import { pageZoom, placeBeside } from "./popover-placement";
@@ -264,7 +264,7 @@ export function installTipLayer(doc: Document = document): () => void {
     motion?.cancel();
     motion = null;
     text.textContent = title.trim();
-    const chord = shortcutForAriaKeys(element.getAttribute("aria-keyshortcuts"));
+    const chord = tipChordFor(element.getAttribute("aria-keyshortcuts"));
     const told = chord && title.replace(/[\s+]/g, "").includes(chord.replace(/[\s+]/g, ""));
     keys.textContent = chord && !told ? chord : "";
     keys.hidden = !keys.textContent;

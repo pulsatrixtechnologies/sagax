@@ -12,7 +12,9 @@ import { waitingOnPersonCount } from "@/lib/bot-unread";
 import { inboxBadgeText, inboxWaitingTotal, useInboxNotices } from "@/lib/inbox-notices";
 import { openInboxPage, toggleInboxTray, useInboxTrayCount, useInboxTrayOpen } from "@/lib/inbox-tray";
 import { t } from "@/lib/i18n";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { isMacPlatform } from "@/lib/is-mac-platform";
+import { claudeControlAriaKeys } from "@/lib/layout-chords";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { RollingNumber } from "./RollingNumber";
 import { FootRoundButton } from "./SidebarFootButton";
@@ -38,6 +40,7 @@ export function SidebarInboxBell({ bare = false, pendingOnly = false }: { bare?:
   const page = useStoreSelector((current) => current.activeView === "inbox");
   const open = tray || page;
   const dispatch = useStoreDispatch();
+  const { chords } = useInterfaceLayout();
   const person = useStoreSelector((current) => current.config?.viewer?.principalId);
   const waitingSignal = useStoreSelector((current) => waitingOnPersonCount(current.bots));
   const waiting = useInboxCount(person, waitingSignal);
@@ -56,6 +59,7 @@ export function SidebarInboxBell({ bare = false, pendingOnly = false }: { bare?:
       aria-label={label}
       aria-haspopup="true"
       aria-expanded={open}
+      aria-keyshortcuts={claudeControlAriaKeys("open-inbox", chords)}
       title={`${label}\n${t("sidebar.inbox.fullPage", { key: isMacPlatform() ? "⌘" : "Ctrl" })}`}
       // Cmd or Ctrl and a click opens the page, as it opens any link wide
       onClick={(event) => { if (event.metaKey || event.ctrlKey) openInboxPage(dispatch); else toggleInboxTray(); }}

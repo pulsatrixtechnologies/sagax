@@ -163,6 +163,21 @@ describe("the Claude layout's left column", () => {
     expect(q("[data-places-titlebar]")).not.toBeNull();
   });
 
+  // #11827: the one tooltip reads the chord from the control (src/lib/tip-layer.ts)
+  it("names its chord on every control that has one, and the same bell names none in another layout", async () => {
+    vi.stubGlobal("ogb", { platform: "darwin" });
+    await draw();
+    const chords = () => Object.fromEntries(["[data-places-collapse]", "[data-history-back]", "[data-history-forward]", "[data-sidebar-inbox-bell]", "[data-places-mode='chat']"]
+      .map((control) => [control, q(control)?.getAttribute("aria-keyshortcuts") ?? null]));
+    expect(chords()).toEqual({
+      "[data-places-collapse]": "Meta+B", "[data-history-back]": "Meta+[", "[data-history-forward]": "Meta+]", "[data-sidebar-inbox-bell]": "Meta+Shift+E", "[data-places-mode='chat']": null,
+    });
+    for (const layout of ["sagax", "grok", "dots"] as const) {
+      await draw(layout);
+      expect(chords()["[data-sidebar-inbox-bell]"], layout).toBeNull();
+    }
+  });
+
   it("lists the places, then Pinned with an icon per row, then the latest conversations", async () => {
     await draw();
     expect(q("[data-places-list='places']")).not.toBeNull();

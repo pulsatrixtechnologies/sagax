@@ -73,7 +73,6 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
     await expect.poll(() => evaluate("Boolean(document.querySelector('[data-routine-when-row]'))")).toBe(true);
     await evaluate("document.querySelector('[data-routine-when-row][aria-expanded=false]')?.click()");
   };
-  const startupBox = `document.querySelector('[role=switch][aria-label="Also run when Sagax starts"]')`;
 
   const snapshot = async () => (await ui("snapshot")).snapshot as string;
   await expect.poll(snapshot, { timeout: 30_000 }).toContain("You");
@@ -99,7 +98,6 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
     "Once", "Every hour", "Every day", "Weekdays", "Certain days", "Every month", "Every year", "Every few minutes or hours",
     "When my AI limit resets", "When a webhook arrives", "When something happens on GitHub",
   ]);
-  expect(await evaluate(`${startupBox} === null`)).toBe(true);
   await select("Repeat", "Every month");
   expect(await openOverlap()).toBe(true);
   const panel = await evaluate("document.querySelector('[data-routine-editor-more]').innerText");
@@ -108,9 +106,6 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
   expect(await evaluate("[...document.querySelectorAll('[role=listbox] [role=option]')].map(option => option.textContent)")).toEqual(["Bot's current setup", "Boat-hosted agent"]);
   await evaluate("document.querySelector('[role=listbox] [aria-selected=true]').click()");
   expect(panel).toContain("including a self-hosted VPS");
-  expect(await evaluate(`${startupBox}?.getAttribute("aria-checked")`), "Also run when Sagax starts").toBe("false");
-  await evaluate(`${startupBox}.click()`);
-  await expect.poll(() => evaluate(`${startupBox}.getAttribute("aria-checked")`)).toBe("true");
   expect(await evaluate(`document.querySelector('${pill(overlap)}').textContent`)).toBe("Skip this occurrence");
   await select(overlap, "Queue one run");
   await select("Day of the month", "Last day");
@@ -135,13 +130,12 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
   await click("Schedule routine");
   await expect.poll(routines).toHaveLength(1);
   const monthly = (await routines())[0];
-  expect(monthly).toMatchObject({ name: "Monthly close", overlap: "queue", runOnStartup: true, prompt: "Summarize this fixture only.", schedule: { type: "cron", expression: "15 14 L * *", timeZone: "UTC" } });
+  expect(monthly).toMatchObject({ name: "Monthly close", overlap: "queue", prompt: "Summarize this fixture only.", schedule: { type: "cron", expression: "15 14 L * *", timeZone: "UTC" } });
   await openRow(monthly.id);
   expect(await evaluate("document.querySelector('[data-schedule-frequency]').dataset.scheduleFrequency")).toBe("monthly");
   await evaluate("document.querySelector('[data-routine-page-tab=settings]').click()");
   expect(await openOverlap()).toBe(true);
   expect(await evaluate(`document.querySelector('${pill(overlap)}').textContent`)).toBe("Queue one run");
-  expect(await evaluate(`${startupBox}?.getAttribute("aria-checked")`)).toBe("true");
   await select(overlap, "Skip this occurrence");
   await evaluate("document.querySelector('[data-routine-page-tab=overview]').click()");
   await select("Repeat", "Every year");
@@ -149,7 +143,6 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
   await click("Save");
   await expect.poll(async () => (await routines()).find(routine => routine.id === monthly.id)?.schedule).toEqual({ type: "cron", expression: "15 14 29 2 *", timeZone: "UTC" });
   expect((await routines()).find(routine => routine.id === monthly.id)?.overlap).toBeUndefined();
-  expect((await routines()).find(routine => routine.id === monthly.id)?.runOnStartup).toBe(true);
 
   await evaluate("document.querySelector('[data-editor-back]')?.click()");
 

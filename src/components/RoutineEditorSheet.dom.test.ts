@@ -621,7 +621,7 @@ describe("the routine page: three tabs, Overview, Runs, Settings (#4357, the own
     const settings = panel();
     const headings = [...settings.querySelectorAll("[data-routine-settings-group] > h3")].map((heading) => heading.textContent);
     expect(headings).toEqual(["Who runs it", "Conditions", "Limits", "Timing", "Results", "More"]);
-    const options = ["[data-test-run-as]", "[data-routine-model]", "[data-routine-effort]", "[data-routine-only-present]", "[data-routine-requires-computer]", "[data-routine-startup]", "[data-routine-overlap]", "[data-routine-time-limit]", "[data-routine-auto-pause]", "[data-routine-timing]", "[data-routine-post-results]", "[data-routine-continuity]", "[data-routine-attachments]", "[data-routine-mail-alias]", "[data-routine-duplicate]"];
+    const options = ["[data-test-run-as]", "[data-routine-model]", "[data-routine-effort]", "[data-routine-only-present]", "[data-routine-requires-computer]", "[data-routine-overlap]", "[data-routine-time-limit]", "[data-routine-auto-pause]", "[data-routine-timing]", "[data-routine-post-results]", "[data-routine-continuity]", "[data-routine-attachments]", "[data-routine-mail-alias]", "[data-routine-duplicate]"];
     for (const option of options) expect(host.querySelectorAll(option).length, option).toBe(1);
     for (const option of options) expect(settings.contains(host.querySelector(option)), option).toBe(true);
     expect(settings.textContent).toContain("Required skills");
@@ -641,7 +641,7 @@ describe("the routine page: three tabs, Overview, Runs, Settings (#4357, the own
   it("hides an option that cannot apply: a one-time routine has no overlap, no auto pause, no Remember the last run", () => {
     mountPage(routine({ type: "once", at: Date.now() + 86_400_000 }));
     openTab("settings");
-    for (const option of ["[data-routine-startup]", "[data-routine-overlap]", "[data-routine-auto-pause]", "[data-routine-continuity]"]) expect(host.querySelector(option), option).toBeNull();
+    for (const option of ["[data-routine-overlap]", "[data-routine-auto-pause]", "[data-routine-continuity]"]) expect(host.querySelector(option), option).toBeNull();
     expect(host.querySelector("[data-routine-delete-when-finished]")).not.toBeNull();
   });
 

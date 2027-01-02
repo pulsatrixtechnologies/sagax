@@ -401,6 +401,8 @@ routines.results.dedicated
 routines.results.help
 routines.results.new
 routines.results.showReport
+routines.runOnStartupHelp
+routines.runOnStartupLabel
 routines.scheduleNote.addCloud
 routines.scheduleNote.cloud
 routines.scheduleNote.leave

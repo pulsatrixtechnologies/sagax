@@ -75,6 +75,16 @@ final class RepairScreensUITests: XCTestCase {
     }
 
     @MainActor
+    private func waitForSelection(_ words: String, in app: XCUIApplication) {
+        // Copy observes the actual selection without changing the draft or undo history.
+        UIPasteboard.general.string = ""
+        app.typeKey("c", modifierFlags: .command)
+        let copied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "string == %@", words),
+                                               object: UIPasteboard.general)
+        XCTAssertEqual(XCTWaiter.wait(for: [copied], timeout: 10), .completed)
+    }
+
+    @MainActor
     func testPasteLinkAndUndo() {
         play("paste") { app, name in
             openOfflineChat("demo-scout", in: app)
@@ -82,8 +92,11 @@ final class RepairScreensUITests: XCTestCase {
             field.tap()
             let words = "voir la page"
             field.typeText(words)
+            let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", words), object: field)
+            XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 10), .completed)
             app.typeKey("a", modifierFlags: .command)
             let address = "https://example.org/guide"
+            waitForSelection(words, in: app)
             UIPasteboard.general.string = address
             app.typeKey("v", modifierFlags: .command)
             let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons.matching(

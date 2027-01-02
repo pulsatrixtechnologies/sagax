@@ -58,8 +58,17 @@ struct PhonePlanRing: View {
         }
         .task(id: bot.currentTaskModelSelection.instanceId) {
             window = nil
-            guard let report = try? await session.settingsClient?.planUsage(), !Task.isCancelled else { return }
-            window = PlanUsageRules.menuWindow(PlanUsageRules.rows(for: bot.currentTaskModelSelection.instanceId, in: report.providers))
+            // Match usePlanRead with the detail closed. Keep the last reading on network failure.
+            while !Task.isCancelled {
+                guard let client = session.settingsClient else { return }
+                if let report = try? await client.planUsage(), !Task.isCancelled {
+                    let rows = PlanUsageRules.rows(for: bot.currentTaskModelSelection.instanceId, in: report.providers)
+                    if !rows.contains(where: { $0.rowState == "error" }) {
+                        window = PlanUsageRules.menuWindow(rows)
+                    }
+                }
+                do { try await Task.sleep(for: .seconds(10 * 60)) } catch { return }
+            }
         }
     }
 

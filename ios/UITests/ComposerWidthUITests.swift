@@ -106,9 +106,8 @@ final class ComposerWidthUITests: XCTestCase {
             ], chips: false, row: "preview-scout")
             let input = app.descendants(matching: .any).matching(identifier: "message-input").firstMatch
             XCTAssertTrue(input.waitForExistence(timeout: 10))
-            // The wrapping field uses its title as the accessible name
-            // and draws a separate multiline Text over an empty prompt.
-            XCTAssertTrue(input.placeholderValue == "Message" || input.label == "Message",
+            // A visible placeholder alone does not give the wrapping field a name.
+            XCTAssertTrue(input.label == "Message",
                           "Expected Message, got \(input.debugDescription)")
             ParityShots.save("large-prompt-\(skin)", app)
         }

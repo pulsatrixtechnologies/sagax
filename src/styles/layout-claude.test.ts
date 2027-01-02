@@ -147,3 +147,14 @@ it("fades Jump to latest in place, in and out on one duration, only with motion 
   expect(rule).toContain("transform: none;");
   expect(rule).toContain("transition: opacity var(--transition-duration-ui)");
 });
+
+it("lifts the message box softly, and deepens its line and shade on focus, a dragged file's edge still over both (#11804)", () => {
+  const box = (state: string) => sheet.split(`& [data-composer-box]${state} {`)[1]?.split("}")[0];
+  expect(box("")).toContain("box-shadow: 0 4px 20px rgb(0 0 0 / 0.035);");
+  expect(box("")).toMatch(/transition: border-color var\(--transition-duration-ui\)[^;]*, box-shadow var\(--transition-duration-ui\)/);
+  expect(box(":focus-within")).toContain("box-shadow: 0 4px 20px rgb(0 0 0 / 0.075);");
+  expect(box(":focus-within")).toContain("border-color: var(--composer-edge-focus,");
+  expect(sheet.indexOf("[data-drop-taking]")).toBeGreaterThan(sheet.indexOf("& [data-composer-box]:focus-within {"));
+  const edge = (name: string) => dark.match(new RegExp(`--${name}: (#[0-9a-f]{6})`))![1]!;
+  expect(contrast(edge("composer-edge-focus"), "#181818")).toBeGreaterThan(contrast(edge("composer-edge"), "#181818"));
+});

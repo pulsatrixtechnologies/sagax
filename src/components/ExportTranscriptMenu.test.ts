@@ -247,7 +247,8 @@ describe("Markdown from a paged conversation", () => {
   });
 
   it.each(["loading", "failed"])("leaves %s with the previous thread", async status => {
-    historyPage.mockReset().mockImplementationOnce(() => status === "loading" ? new Promise(() => {}) : Promise.reject(new Error("offline")));
+    let finish = (_value: unknown) => {};
+    historyPage.mockReset().mockImplementationOnce(() => status === "loading" ? new Promise(resolve => { finish = resolve; }) : Promise.reject(new Error("offline")));
     save.mockClear();
     select(true);
     await vi.waitFor(() => expect(document.querySelector('[role="status"]')?.textContent).toBe(en[status === "loading" ? "botPanel.loading" : "sideThread.loadFailed"]));
@@ -257,6 +258,10 @@ describe("Markdown from a paged conversation", () => {
     expect(document.querySelector('[role="status"]')).toBeNull();
     flushSync(() => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent === en["chat.export.download"])!.click());
     expect(save.mock.calls[0]?.[1]).toContain("next");
+    if (status !== "loading") return;
+    // the first read ends by itself, and leaves nothing behind for its conversation
+    finish({ messages: [line("older")], hasMore: false });
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
   });
 
   it("shares a read with another view without closing a different thread on completion", async () => {
@@ -281,6 +286,33 @@ describe("Markdown from a paged conversation", () => {
     finish({ messages: [line("older")], hasMore: false });
     await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(host.querySelector("[data-conversation-menu]")?.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("finds its read again after a visit to another conversation, and saves one file", async () => {
+    let finish!: (value: unknown) => void;
+    historyPage.mockReset().mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    save.mockClear();
+    const messages = [line("tail")];
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    const show = (threadId: string) => flushSync(() => root!.render(createElement(ExportTranscriptMenu, {
+      title: threadId, messages, source: { threadId, messages, activeLeafId: "tail", hasMore: true },
+    })));
+    const download = () => {
+      if (!document.querySelector('[role="menuitem"]')) flushSync(() => host.querySelector<HTMLButtonElement>("[data-conversation-menu]")!.click());
+      flushSync(() => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent === en["chat.export.download"])!.click());
+    };
+    show("long");
+    download();
+    show("elsewhere");
+    expect(document.querySelector('[role="status"]')).toBeNull();
+    show("long");
+    expect(document.querySelector('[role="status"]')?.textContent).toBe(en["botPanel.loading"]);
+    download();
+    expect(historyPage).toHaveBeenCalledTimes(1);
+    finish({ messages: [line("older")], hasMore: false });
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   });
 
   it("starts the WebKit clipboard write during the press and supplies the complete text later", async () => {

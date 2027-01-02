@@ -15,6 +15,8 @@ const threads = new Map<string, Progress>();
 function publish(progress: Progress, status: Status) {
   progress.status = status;
   for (const notify of progress.listeners) notify();
+  // Finished while nobody looked: nothing to tell. A failure stays, to be said on the way back.
+  if (status === null && !progress.listeners.size) for (const [key, kept] of threads) if (kept === progress) threads.delete(key);
 }
 
 // WebKit requires the write itself during the press. The blob can arrive
@@ -43,7 +45,8 @@ export function useTranscriptExport(source: TranscriptSource | undefined, option
     return () => {
       active.current = null;
       progress.listeners.delete(notify);
-      if (!progress.listeners.size) threads.delete(key);
+      // a read that still runs is found again when the person comes back
+      if (!progress.listeners.size && progress.status !== "loading") threads.delete(key);
     };
   }, [key]);
   const status = useSyncExternalStore(subscribe, () => threads.get(key)?.status ?? null, () => null);

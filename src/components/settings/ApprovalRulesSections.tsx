@@ -2,6 +2,7 @@ import { SettingsChoiceBlocks } from "./SettingsChoiceBlocks";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useEffect, useId, useState } from "react";
 import { Check, Minus, Pause, Plus, Trash2 } from "lucide-react";
+import { cn } from "@/lib/cn";
 import { botLabel } from "@/lib/human-label";
 import { t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
@@ -176,11 +177,11 @@ export function ApprovalRulesSections() {
               const rows = ordered.filter((rule) => rule.behavior === behavior);
               return (
                 <SettingsGroup key={behavior} groupId={`approval-rules-${behavior}`}>
-                  <div data-exception-head={behavior} className="flex min-w-0 items-center gap-3 px-3.5 py-3">
+                  <div data-exception-head={behavior} className={cn("flex min-w-0 items-center gap-3 px-3.5 py-3", inlineAdd && "flex-wrap")}>
                     {!inlineAdd && <span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded-full text-app ${dot}`}>
                       <Glyph size={11} strokeWidth={3} />
                     </span>}
-                    <div className="min-w-0">
+                    <div className={cn("min-w-0", inlineAdd && "flex-1 basis-[240px]")}>
                       <h4 id={`${headingId}-${behavior}`} className="text-[14px] leading-5 text-ink">{t(title)}</h4>
                       <p className="text-[13px] leading-[18px] text-ink-secondary">{t(hint)}</p>
                     </div>

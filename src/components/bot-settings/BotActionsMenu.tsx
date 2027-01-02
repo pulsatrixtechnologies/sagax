@@ -14,6 +14,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { createPortal } from "react-dom";
 import { Archive, Bug, Check, Copy, Database, Download, Link2, MoreHorizontal, Pencil, PictureInPicture2, RotateCcw, Star, UserRoundPen } from "lucide-react";
 
+import { transcriptHistory } from "@/lib/transcript-history";
 import { visibleMessages, type Bot } from "@/state/store";
 import { useStoreDispatch, useStoreGetter, useStoreSelector } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
@@ -120,9 +121,13 @@ export function BotActionsMenu({ bot, anchor, onAnchor, onRename, data, trigger 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchor]);
 
-  const markdown = () => formatTranscriptMarkdown({ title: bot.name, messages, botName: bot.name, isGroup: false });
-  const copy = async () => {
-    const success = await copyTranscriptToClipboard(markdown());
+  const exportMarkdown = async (download: boolean) => {
+    setCopied(false);
+    setCopyFailed(false);
+    const rows = bot.hasMore ? await transcriptHistory(bot) : messages;
+    const markdown = formatTranscriptMarkdown({ title: bot.name, messages: rows, botName: bot.name, isGroup: false });
+    if (download) return downloadMarkdownTranscript(slugifyTranscriptFilename(bot.name), markdown);
+    const success = await copyTranscriptToClipboard(markdown);
     setCopyFailed(!success);
     setCopied(success);
   };
@@ -217,9 +222,9 @@ export function BotActionsMenu({ bot, anchor, onAnchor, onRename, data, trigger 
     ...(messages.length === 0
       ? [<div key="export-empty" className="px-2 py-1.5 text-[12px] text-ink-secondary">{t("chat.export.empty")}</div>]
       : [
-        item("copy-markdown", copied ? <Check className="text-success" /> : <Copy />, copied ? t("chat.export.copied") : t("chat.export.copy"), () => void copy(), { keepOpen: true }),
+        item("copy-markdown", copied ? <Check className="text-success" /> : <Copy />, copied ? t("chat.export.copied") : t("chat.export.copy"), () => void exportMarkdown(false).catch(fail), { keepOpen: true }),
         copyFailed && <div key="copy-failed" role="status" className="px-2 py-1.5 text-[12px] text-ink-secondary">{t("chat.export.copyFailed")}</div>,
-        item("download-markdown", <Download />, t("chat.export.download"), () => downloadMarkdownTranscript(slugifyTranscriptFilename(bot.name), markdown())),
+        item("download-markdown", <Download />, t("chat.export.download"), () => void exportMarkdown(true).catch(fail)),
       ]),
     (archiveAllowed || advanced || data) && divider("more"),
     archiveAllowed && item("archive", <Archive />, `${t("sidebar.bot.archive")}…`, () => setArchiveOpen(true), {

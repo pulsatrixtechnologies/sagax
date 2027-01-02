@@ -15,6 +15,7 @@ import {
   formatTranscriptMarkdown,
   slugifyTranscriptFilename,
 } from "@/lib/export-transcript";
+import { transcriptHistory, type TranscriptSource } from "@/lib/transcript-history";
 import type { Bot, Message } from "@/state/store";
 import { MENU_ROW, MENU_ROW_ACTIVE, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider, MENU_FIT_ROW, SUBMENU_SIDE_OFFSET, useMenuInWindow } from "./menu-look";
 
@@ -29,6 +30,7 @@ export interface ExportTranscriptMenuProps {
   title: string;
   /** Messages to export. */
   messages: readonly Message[];
+  source?: TranscriptSource;
   /** Optional fallback bot name for 1:1 chats. */
   botName?: string;
   /** Whether this is a group room / channel. */
@@ -81,6 +83,7 @@ export interface ExportTranscriptMenuProps {
 export function ExportTranscriptMenu({
   title,
   messages,
+  source,
   botName,
   isGroup = false,
   className,
@@ -169,16 +172,32 @@ export function ExportTranscriptMenu({
   );
   const hasMessages = messages && messages.length > 0;
 
-  /** Copy formatted Markdown transcript to clipboard with visual feedback. */
-  const handleCopy = async () => {
-    if (!hasMessages) return;
+  const [historyStatus, setHistoryStatus] = useState<"loading" | "failed" | null>(null);
+  const exportMarkdown = async (download: boolean) => {
+    if (!hasMessages || historyStatus === "loading") return;
+    setCopied(false);
+    setCopyFailed(false);
+    setSub(false);
+    let rows = messages;
+    if (source?.hasMore) {
+      setHistoryStatus("loading");
+      try {
+        rows = await transcriptHistory(source);
+      } catch {
+        setHistoryStatus("failed");
+        return;
+      }
+    }
+    setHistoryStatus(null);
     const markdown = formatTranscriptMarkdown({
-      title,
-      messages,
-      botName,
-      isGroup,
+      title, messages: rows, botName, isGroup,
       ...(confidential ? { confidentialMark: t("confidential.mark") } : {}),
     });
+    if (download) {
+      downloadMarkdownTranscript(slugifyTranscriptFilename(title), markdown);
+      setOpen(false);
+      return;
+    }
     const success = await copyTranscriptToClipboard(markdown);
     setCopyFailed(!success);
     if (success) {
@@ -188,26 +207,11 @@ export function ExportTranscriptMenu({
     }
   };
 
-  /** Trigger browser download for the formatted Markdown transcript file. */
-  const handleDownload = () => {
-    if (!hasMessages) return;
-    const markdown = formatTranscriptMarkdown({
-      title,
-      messages,
-      botName,
-      isGroup,
-      ...(confidential ? { confidentialMark: t("confidential.mark") } : {}),
-    });
-    const filename = slugifyTranscriptFilename(title);
-    downloadMarkdownTranscript(filename, markdown);
-    setOpen(false);
-  };
-
   // The reference design's sections, Cursor's rule (2026-10-16): Copy, then the
   // exports (a submenu once there are two), then the tools. Nothing here
   // deletes, so the only red last section is Leave group (#1480).
   const exports: Array<{ key: string; label: string; icon: ReactNode; onSelect: () => void; attr?: Record<string, string> }> = [];
-  if (hasMessages) exports.push({ key: "download", label: t("chat.export.download"), icon: <Download size={16} />, onSelect: handleDownload });
+  if (hasMessages) exports.push({ key: "download", label: t("chat.export.download"), icon: <Download size={16} />, onSelect: () => void exportMarkdown(true) });
   if (onExportBot) exports.push({ key: "bot-zip", label: t("chat.export.botZip"), icon: <Package size={16} />, onSelect: () => { setOpen(false); onExportBot(); }, attr: { "data-export-bot-zip": "" } });
   const tools = Boolean(onToggleInspector || data || watch || followUp || history);
 
@@ -310,7 +314,7 @@ export function ExportTranscriptMenu({
               <button
                 type="button"
                 role="menuitem"
-                onClick={() => void handleCopy()}
+                onClick={() => void exportMarkdown(false)}
                 onPointerOver={() => hoverSub(false)}
                 className={ROW}
               >
@@ -324,9 +328,9 @@ export function ExportTranscriptMenu({
                 </span>
               </button>
 
-              {copyFailed && (
+              {(copyFailed || historyStatus) && (
                 <div role="status" className="px-2 py-1.5 text-[12px] text-ink-secondary">
-                  {t("chat.export.copyFailed")}
+                  {historyStatus === "loading" ? t("botPanel.loading") : historyStatus === "failed" ? t("sideThread.loadFailed") : t("chat.export.copyFailed")}
                 </div>
               )}
             </>

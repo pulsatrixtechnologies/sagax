@@ -594,3 +594,12 @@ it("shows the room avatar and the direction of messages in French", async () => 
     setLocale("en");
   }
 });
+
+it("keeps one height while the person types in the split search alone", async () => {
+  for (const [layout, fixed] of [["grok", true], ["sagax", false]] as const) {
+    await mount(layout);
+    await act(async () => { openCommandPalette(); });
+    await settle();
+    expect(dialog()!.classList.contains("sm:h-[min(560px,78vh)]")).toBe(fixed);
+  }
+});

@@ -3906,7 +3906,8 @@ body {
 [data-inbox-page]:focus-visible,
 [data-inbox-page-detail-pane]:focus-visible,
 [data-shortcut-columns]:focus-visible,
-[data-work-review]:focus-visible {
+[data-work-review]:focus-visible,
+[data-first-run-guide]:focus-visible {
   outline: none;
 }
 

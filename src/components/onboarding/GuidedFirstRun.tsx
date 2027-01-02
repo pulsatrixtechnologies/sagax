@@ -121,6 +121,13 @@ export function GuidedFirstRun({
 
   const goTo = useCallback((target: FirstRunStep) => setStep(target), []);
 
+  // Changing steps removes the pressed button. The guide itself takes the
+  // keyboard, for Escape and Tab: its next button would be pressed by a held or
+  // doubled Enter. A surviving control or the terms dialog keeps it.
+  useEffect(() => {
+    if (document.activeElement === document.body) cardRef.current?.focus({ preventScroll: true });
+  }, [step]);
+
   const createFirstBot = useCallback(async () => {
     if (creating) return;
     setCreating(true);
@@ -159,7 +166,7 @@ export function GuidedFirstRun({
     if (!focusable.length) return;
     const first = focusable[0]!;
     const last = focusable[focusable.length - 1]!;
-    if (event.shiftKey && document.activeElement === first) {
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === cardRef.current)) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && document.activeElement === last) {
@@ -182,19 +189,21 @@ export function GuidedFirstRun({
         aria-modal="true"
         aria-label={t("onboarding.firstRun.dialog")}
         tabIndex={-1}
+        data-first-run-guide=""
         onKeyDown={onKeyDown}
         className="welcome-card relative flex max-h-full w-full flex-col overflow-y-auto rounded-2xl border border-hairline/40 bg-panel p-5 sm:p-8 shadow-[0_30px_80px_-28px_rgba(0,0,0,0.45),0_8px_24px_-12px_rgba(0,0,0,0.25)] outline-none"
         style={{ maxWidth: width }}
       >
-        <QuietButton onClick={() => void finish("skipped")} className="absolute right-4 top-4">
-          {t("onboarding.skipTour")}
-        </QuietButton>
-
-        <div className="flex shrink-0 items-center gap-3">
-          <span className="flex shrink-0">
-            <PulsatrixMark size={40} ground="app" />
-          </span>
-          <h1 className="font-semibold text-ink text-[18px]">{stepTitle(step)}</h1>
+        <div className="flex shrink-0 flex-row-reverse flex-wrap items-start gap-2">
+          <QuietButton onClick={() => void finish("skipped")} className="shrink-0">
+            {t("onboarding.skipTour")}
+          </QuietButton>
+          <div className="flex min-w-0 grow items-center gap-3">
+            <span className="flex shrink-0">
+              <PulsatrixMark size={40} ground="app" />
+            </span>
+            <h1 className="font-semibold text-ink text-[18px]">{stepTitle(step)}</h1>
+          </div>
         </div>
         <WelcomeLanguage />
 

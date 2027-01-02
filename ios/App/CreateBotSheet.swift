@@ -643,7 +643,7 @@ struct NewBotOptionsForm: View {
     }
 
     private var roleButtons: some View {
-        ForEach(NewBotRules.builtInRoles) { role in
+        ForEach(NewBotRules.builtInRoles(bundle: AppStrings.bundle)) { role in
             Button(role.title) { options.choose(role: role, name: &name, look: &draft) }
         }
     }

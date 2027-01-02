@@ -80,6 +80,9 @@ export function TabIndicator({ className }: { className?: string }) {
     const slide = () => {
       if (phase === "disposed") return;
       phase = "measured";
+      // The first pill has no starting position. Its cleanup captures
+      // the current box when a second tab actually replaces it.
+      if (!scope.last.current) return;
       const rect = node.getBoundingClientRect();
       const to = { left: rect.left, width: rect.width };
       const frames = indicatorSlide(scope.last.current, to);

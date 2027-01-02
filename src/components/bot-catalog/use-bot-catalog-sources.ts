@@ -6,7 +6,7 @@
 // Bots' own window reads them itself.
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { t } from "@/lib/i18n";
+import { activeLocale, t } from "@/lib/i18n";
 import type { OrgLibraryListing } from "@/lib/org-library";
 import type { BotPreset } from "@/lib/bot-presets";
 import { api, type ApiError } from "@/state/store";
@@ -101,9 +101,10 @@ export function useBotCatalogSources({ enabled = true, remoteClient }: { enabled
     return () => { alive = false; };
   }, [enabled]);
 
+  const locale = activeLocale();
   const templates = useMemo(
     () => catalogTemplates(presets, undefined, { community: community?.teams ?? [], orgPackages: orgListing?.organization ? orgListing.packages : [], xai: xai?.bots ?? [] }),
-    [presets, community, orgListing, xai],
+    [presets, community, orgListing, xai, locale],
   );
   const reload = useCallback(() => setReloadCount((value) => value + 1), []);
   const refreshXai = useCallback(() => setXaiRefresh((value) => value + 1), []);

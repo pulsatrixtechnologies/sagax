@@ -288,13 +288,15 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
           data-plugins-manage={shown}
           data-plugins-results={results ? "" : undefined}
         >
-          <header className={cn(PLUGINS.gutter, "flex min-h-8 items-center gap-2 pr-14 pt-[58px]")} data-plugins-head="" data-plugins-title-row="">
+          <header className={cn(PLUGINS.gutter, "flex min-h-8 flex-wrap items-center gap-2 pr-14 pt-[58px]")} data-plugins-head="" data-plugins-title-row="">
             {onBack && <BackButton onBack={onBack} data={{ "data-apps-back": "" }} />}
-            <h2 id="plugins-title" className={cn(PLUGINS.title, "min-w-0 flex-1 break-words")}>
+            <h2 id="plugins-title" className={cn(PLUGINS.title, "min-w-0 flex-auto break-words")}>
               {botName ? t("connectApps.titleForBot", { name: botName }) : t(asPage ? "sidebar.places.plugins" : "connectApps.title")}
             </h2>
-            <ConnectedStack count={connectedCount} icons={connected?.icons ?? []} onOpen={() => onTab("installed")} />
-            <MoreViewsMenu views={moreViews.filter((view) => view.id !== "bots")} onPick={onTab} onRefresh={onRefresh} refreshing={refreshing} />
+            <div className="flex max-w-full flex-wrap items-center gap-2">
+              <ConnectedStack count={connectedCount} icons={connected?.icons ?? []} onOpen={() => onTab("installed")} />
+              <MoreViewsMenu views={moreViews.filter((view) => view.id !== "bots")} onPick={onTab} onRefresh={onRefresh} refreshing={refreshing} />
+            </div>
           </header>
           {/* the search row stays on top of the scrolled catalog, beside the window's X */}
           <div

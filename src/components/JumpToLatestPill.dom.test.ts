@@ -159,6 +159,17 @@ describe("JumpToLatestPill", () => {
     });
   });
 
+  it("does not read the offset parent on a clear transcript scroll", async () => {
+    const { pill } = await mount(null);
+    const read = vi.fn(() => pane);
+    Object.defineProperty(pill, "offsetParent", { configurable: true, get: read });
+    await act(async () => {
+      scroller.dispatchEvent(new Event("scroll"));
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    });
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("keeps measuring moving obstacles without scanning the transcript on each scroll", async () => {
     const scan = vi.spyOn(scroller, "querySelectorAll");
     const { pill } = await mount(null);

@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import { Archive, ExternalLink, FileUp, FolderOpen, GitBranch, LayoutGrid, Link, RefreshCw, Share2, Star, Users } from "lucide-react";
 
-import { catalogCategoryLabel, itemCreator, itemName, itemTitle, SECTION_LABEL, type CatalogSection, type CatalogSectionId } from "@/lib/bot-catalog";
+import { catalogCategoryLabel, itemCreator, itemDescription, itemName, itemTitle, SECTION_LABEL, type CatalogSection, type CatalogSectionId } from "@/lib/bot-catalog";
 import { t } from "@/lib/i18n";
 import { XAI_MARKETPLACE_URL } from "../../../shared/xai-marketplace";
 import {
@@ -103,6 +103,9 @@ function CatalogCard({ item, creatorAvatar, onOpen, action, menu }: CatalogCardP
         </button>
         <RowMenu kind="catalog-card" menu={menu} />
       </div>
+      {item.kind === "template" && item.template.role && (
+        <p className="break-words text-[13px] leading-5 text-ink-secondary">{itemDescription(item)}</p>
+      )}
       {item.kind === "template" && item.template.apps.length > 0 && <TemplateAppChips apps={item.template.apps} />}
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1"><CatalogBadges item={item} /></div>

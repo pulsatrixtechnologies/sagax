@@ -386,6 +386,8 @@ export function usePluginsPanelState() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (imeComposing(event)) return;
       if (event.key === "Escape" || isBackShortcut(event)) {
+        // The catalog menu handles Escape on window after the panel.
+        if (event.key === "Escape" && dialog?.querySelector('[data-plugins-more-button][aria-expanded="true"]')) return;
         // A dialog opened inside this one (Browse Bots' confirmations) owns its keys.
         const nested = dialog?.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"]');
         if (event.defaultPrevented || (nested && nested.getClientRects().length > 0)) return;

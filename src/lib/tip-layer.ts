@@ -324,6 +324,7 @@ export function installTipLayer(doc: Document = document): () => void {
 
   const due = (element: Element, source: Source) => {
     pending = null;
+    if (source === "pointer" && hovered?.dismissed) return take();
     const target = source === "pointer" ? hovered!.target : element;
     // a tall block of words (a message): whatever is drawn by the pointer lands on what is being read
     if (source === "pointer" && tallText(element)) { hide(); return; }
@@ -357,7 +358,7 @@ export function installTipLayer(doc: Document = document): () => void {
   /** The person acted: nothing more for this control until they come back to it. */
   const dismiss = () => {
     drop();
-    if (hovered && !hovered.dismissed) {
+    if (hovered) {
       hovered.dismissed = true;
       take();
     }
@@ -412,7 +413,12 @@ export function installTipLayer(doc: Document = document): () => void {
     if (!moved || !(event.target instanceof Node) || !event.target.contains(moved)) return;
     if (pending?.source === "focus") arm(pending.element, "focus");
     else if (shown?.source === "focus" && now() - shown.since < FOCUS_SCROLL_MS) place(shown.element, "focus");
-    else dismiss();
+    else if (pending?.source === "pointer" && hovered && !shown) {
+      // A wheel can move dozens of titled rows under a stationary pointer.
+      // Suppress the native title only on the row that stays there. Leaving
+      // cancels the read of its accessible name along with the title swap.
+      hovered.dismissed = true;
+    } else dismiss();
   };
   const onHidden = () => { leave(); onBlur(); };
 

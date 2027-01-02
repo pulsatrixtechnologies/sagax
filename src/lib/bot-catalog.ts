@@ -8,7 +8,7 @@
 // /api/team-library/xai, its own section). Pure helpers, for tests.
 import type { LocaleKey } from "@/locales";
 import { t } from "@/lib/i18n";
-import { BOT_ROLES, type BotRole } from "@/lib/bot-roles";
+import { BOT_ROLES, roleWords, type BotRole } from "@/lib/bot-roles";
 import type { BotPreset } from "@/lib/bot-presets";
 import { orgCardAction, orgCardNotes, orgContentsLine, orgModeBadge, type OrgLibraryPackage } from "@/lib/org-library";
 import {
@@ -303,10 +303,12 @@ export function matchesCatalogQuery(item: CatalogItem, query: string): boolean {
   const needle = fold(query.trim());
   if (!needle) return true;
   const title = item.kind === "bot" ? item.entry.title : item.template.title;
+  const role = item.kind === "template" ? item.template.role : undefined;
+  const english = role ? ` ${roleWords(role, "title").join(" ")} ${roleWords(role, "description").join(" ")}` : "";
   const extra = item.kind === "template"
     ? ` ${item.template.description} ${item.template.skills.map((skill) => skill.name).join(" ")} ${item.template.apps.join(" ")}`
     : "";
-  return fold(`${itemName(item)} ${title} ${itemCreator(item)}${extra}`).includes(needle);
+  return fold(`${itemName(item)} ${title} ${itemCreator(item)}${extra}${english}`).includes(needle);
 }
 
 export interface CatalogFilter {

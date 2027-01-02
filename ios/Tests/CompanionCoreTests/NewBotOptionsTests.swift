@@ -33,6 +33,24 @@ final class NewBotOptionsTests: XCTestCase {
         XCTAssertNil(fill.mascotExpression)
     }
 
+    func testRoleWordsFollowTheSelectedBundleInTheMenuAndWizard() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".bundle")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let words = ["General assistant": "Assistant général", "Researcher": "Recherche",
+                     "Digs through the web and your files, and comes back with a sourced brief.": "Résumé avec sources"]
+        try (words as NSDictionary).write(to: folder.appendingPathComponent("Localizable.strings"))
+        let bundle = try XCTUnwrap(Bundle(url: folder))
+        let roles = NewBotRules.builtInRoles(bundle: bundle)
+        XCTAssertEqual(roles.first?.title, "Assistant général")
+        XCTAssertEqual(roles.map(\.id), WizardRole.allCases.map(\.rawValue))
+        let scout = WizardRole.research.template(bundle: bundle)
+        XCTAssertEqual(scout.title, "Recherche")
+        XCTAssertEqual(scout.description, "Résumé avec sources")
+        XCTAssertEqual(scout.soul, NewBotRules.builtInRoles[2].soul)
+        XCTAssertEqual(scout, roles[2])
+    }
+
     func testBuiltInRolesAreTheDesktops() {
         XCTAssertEqual(NewBotRules.builtInRoles.map(\.id), ["assistant", "inbox", "research", "coder", "community", "ops", "subscriptions"])
         let scout = NewBotRules.fill(NewBotRules.builtInRoles[2])

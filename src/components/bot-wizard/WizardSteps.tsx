@@ -9,7 +9,7 @@ import { Loader2, Sparkles, Wand2 } from "lucide-react";
 
 import { api, type Bot } from "@/state/store";
 import { useStoreDispatch, useStoreFields } from "@/state/store-selector";
-import { BOT_ROLES, botRole } from "@/lib/bot-roles";
+import { BOT_ROLES, botRole, roleWords } from "@/lib/bot-roles";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -78,11 +78,11 @@ export function IdentityStep({ bot, draft, patch }: StepProps) {
     // person's own words stay.
     if (!role) return;
     const previous = botRole(draft.roleId);
-    const replaceable = (value: string | undefined, before: string | undefined) => !value?.trim() || value === before;
+    const replaceable = (value: string | undefined, before: string[]) => !value?.trim() || before.includes(value);
     derived.patch({
-      ...(replaceable(bot.title, previous?.title) ? { title: role.title } : {}),
-      ...(replaceable(bot.description, previous?.description) ? { description: role.description } : {}),
-      ...(replaceable(bot.soul, previous?.soul) ? { soul: role.soul } : {}),
+      ...(replaceable(bot.title, previous ? roleWords(previous, "title") : []) ? { title: role.title } : {}),
+      ...(replaceable(bot.description, previous ? roleWords(previous, "description") : []) ? { description: role.description } : {}),
+      ...(replaceable(bot.soul, previous ? [previous.soul] : []) ? { soul: role.soul } : {}),
     });
   };
   const togglePrimary = () => {

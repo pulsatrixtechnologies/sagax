@@ -59,20 +59,21 @@ export function transcriptScrollHandlers({
   const onScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
+    const scrollTop = el.scrollTop;
+    const height = el.scrollHeight;
+    const distanceFromBottom = height - scrollTop - el.clientHeight;
     // The content got shorter and the browser pulled the reader to its end.
     // The rows are measured later in this frame and give the place back: only
     // an end still there afterwards is one where the reader rests.
-    if (!followRef.current && !landingRef.current && pulledToEnd(el)) {
+    if (!followRef.current && !landingRef.current && pulledToEnd(el, scrollTop, distanceFromBottom)) {
       requestAnimationFrame(() => requestAnimationFrame(() => {
         settleReadingPlace(el);
         if (scrollRef.current === el) onScroll();
       }));
       return;
     }
-    settleReadingPlace(el);
-    const scrollTop = el.scrollTop;
+    settleReadingPlace(el, scrollTop);
     const prevScrollTop = previousScrollTop.current;
-    const height = el.scrollHeight;
     // Rows replacing their estimate change the scroll height and the
     // browser then reports a different scrollTop. That is not the reader
     // leaving the bottom: follow stays, and the resize pin catches the end.
@@ -87,7 +88,6 @@ export function transcriptScrollHandlers({
     const keptEnd = keptEndRef.current === scrollTop;
     keptEndRef.current = null;
     previousScrollHeight.current = height;
-    const distanceFromBottom = height - scrollTop - el.clientHeight;
     const resume = shouldResumeBottomFollow({
       following: followRef.current,
       previousScrollTop: prevScrollTop,

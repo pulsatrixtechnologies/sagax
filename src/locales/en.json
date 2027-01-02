@@ -18795,5 +18795,14 @@
   "planUsage.reason.permission": "missing permission",
   "planUsage.reason.throttled": "too many requests",
   "planUsage.reason.service": "service unavailable",
-  "planUsage.reason.request": "request rejected"
+  "planUsage.reason.request": "request rejected",
+  "botRole.description.assistant": "Answers questions, drafts text, and takes on whatever you hand it.",
+  "botRole.description.inbox": "Reads your inbox, flags what needs you, and drafts replies for approval.",
+  "botRole.description.research": "Digs through the web and your files, and comes back with a sourced brief.",
+  "botRole.description.coder": "Works inside a project folder: reads, edits, runs tests, explains changes.",
+  "botRole.description.community": "Watches Discord, Slack, or forums and reports what matters, on a schedule.",
+  "botRole.description.ops": "Keeps calendars, tasks, and follow-ups moving; nudges you before things slip.",
+  "botRole.description.subscriptions": "Watches your free trials and subscriptions, flags the unused ones and price rises, and cancels the ones you say.",
+  "botRole.description.prompt-writer": "Turns your idea into a prompt with a clear objective, context, and output format.",
+  "botRole.description.social-video": "Plans a short Instagram or Facebook video with timed scenes and captions, without publishing it."
 }

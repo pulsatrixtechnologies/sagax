@@ -257,3 +257,22 @@ describe("the chord in the tooltip", () => {
     expect([shown(), caps()]).toEqual(["Record a note", []]);
   });
 });
+
+it("skips visibility reads for titles that scroll past the pointer", async () => {
+  const child = $("in-row");
+  const visible = vi.fn(() => true);
+  Object.defineProperty(child, "checkVisibility", { value: visible });
+  over(child);
+  document.body.dispatchEvent(new Event("scroll"));
+  over($("else"));
+  await wait(TIP_DELAY_MS);
+  expect(visible).not.toHaveBeenCalled();
+  expect($("row").title).toBe("Two tickets");
+
+  over(child);
+  document.body.dispatchEvent(new Event("scroll"));
+  await wait(TIP_DELAY_MS);
+  expect(shown()).toBeNull();
+  expect($("row").title).toBe("");
+  expect($("row").getAttribute("aria-description")).toBe("Two tickets");
+});

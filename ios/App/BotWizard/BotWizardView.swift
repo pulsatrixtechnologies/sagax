@@ -555,8 +555,9 @@ struct BotWizardView: View {
         await patch(WizardPatch(roleId: WizardRole.inbox.rawValue))
         if let bot {
             var change = BotProfilePatch()
-            change.title = WizardRole.inbox.defaults.title
-            change.description = WizardRole.inbox.defaults.description
+            let role = WizardRole.inbox.template(bundle: AppStrings.bundle)
+            change.title = role.title
+            change.description = role.description
             _ = await session.updateProfile(change, for: bot)
         }
         if step == "rules" || step == "recap", let client, let id = botId {

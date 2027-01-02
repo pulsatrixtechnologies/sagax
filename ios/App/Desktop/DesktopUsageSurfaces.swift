@@ -81,7 +81,10 @@ struct DesktopComposerUsageSlot: View {
     private var engine: String { bot?.currentTaskModelSelection.instanceId ?? "" }
 
     private var accounts: [PlanUsageReport.Provider] {
-        PlanUsageRules.rows(for: engine, in: shell.planReport?.providers ?? []).filter { $0.rowState == "windows" }
+        #if DEBUG
+        if let report = DemoMeters.report { return PlanUsageRules.rows(for: engine, in: report.providers) }
+        #endif
+        return PlanUsageRules.rows(for: engine, in: shell.planReport?.providers ?? []).filter { $0.rowState == "windows" }
     }
 
     var body: some View {

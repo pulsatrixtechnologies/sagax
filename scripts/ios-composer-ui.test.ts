@@ -15,3 +15,9 @@ it("waits for the selected words before sending paste", () => {
 it("reads the plan again while the same conversation stays open", () => {
   expect(chat("ComposerContextRing")).toMatch(/while !Task\.isCancelled[\s\S]*planUsage\(\)[\s\S]*Task.sleep\(for: .seconds\(10 \* 60\)\)/);
 });
+
+it("applies the link range during paste without changing selection during combination", () => {
+  const paste = chat("ComposerLinkPaste");
+  expect(paste).not.toContain("input.selectedTextRange =");
+  expect(paste).toMatch(/performPasteOf[\s\S]*input\.replace\(target, withText: edit.text\)/);
+});

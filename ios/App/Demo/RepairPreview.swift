@@ -2,6 +2,34 @@
 import CompanionCore
 import SwiftUI
 
+/// Seed the real conversation's data and shared layout, without saving preferences.
+enum DemoMeters {
+    static let layout: UILayout? = {
+        let args = ProcessInfo.processInfo.arguments
+        guard DemoLaunch.opensAtLaunch, let index = args.firstIndex(of: "-demo-meter-layout"),
+              args.indices.contains(index + 1) else { return nil }
+        var result = UILayout()
+        switch args[index + 1] {
+        case "bar-plan": result.move(.composerBar, "usage", beside: "field")
+        case "bar-context": result.move(.composerBar, "context", beside: "field")
+        case "bar-hidden":
+            result.toggle(.composerBar, "usage")
+            result.toggle(.composerBar, "context")
+        default: return nil
+        }
+        return result
+    }()
+
+    static let report: PlanUsageReport? = {
+        guard layout != nil else { return nil }
+        let json = #"""
+        {"providers":[{"id":"demo","instanceId":"demo","name":"Demo","ok":true,"extra":[],
+        "weekly":{"available":true,"usedPercent":82},"fiveHour":{"available":false}}]}
+        """#
+        return try? JSONDecoder().decode(PlanUsageReport.self, from: Data(json.utf8))
+    }()
+}
+
 /// Offline component fixtures. The app entry bypasses the live event stream.
 struct RepairPreview: View {
     static var requested: String? {

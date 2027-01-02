@@ -16,11 +16,12 @@ final class RepairScreensUITests: XCTestCase {
             if let earlier {
                 app.launchArguments += ["-store-preview", "-threads-preview", "-threads-hidden",
                                         "-previewEarlierTopics", String(earlier)]
-            } else if screen == "call" || screen == "paste" {
+            } else if screen == "call" || screen.hasPrefix("paste") || screen.hasPrefix("bar-") {
                 app.launchArguments += ["-reset-pairings", "-demo", "-demo-skip-terms"]
             } else {
                 app.launchArguments += ["-store-preview", "-repair-preview", screen]
             }
+            if screen.hasPrefix("bar-") { app.launchArguments += ["-demo-meter-layout", screen] }
             app.launch()
             defer { app.terminate() }
             check(app, "\(device)-fr-\(mode)-\(screen)")
@@ -86,15 +87,32 @@ final class RepairScreensUITests: XCTestCase {
 
     @MainActor
     func testPasteLinkAndUndo() {
-        play("paste") { app, name in
+        pasteAndUndo(existing: false)
+    }
+
+    @MainActor
+    func testPasteOverExistingLinkAndUndo() {
+        pasteAndUndo(existing: true)
+    }
+
+    @MainActor
+    private func pasteAndUndo(existing: Bool) {
+        play(existing ? "paste-existing" : "paste") { app, name in
             openOfflineChat("demo-scout", in: app)
             let field = app.descendants(matching: .any)["message-input"].firstMatch
             field.tap()
-            let words = "voir la page"
-            field.typeText(words)
-            let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", words), object: field)
+            let words = existing ? "docs" : "voir la page"
+            let original = existing ? "[docs](https://a.example)" : words
+            field.typeText(original)
+            let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", original), object: field)
             XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 10), .completed)
             app.typeKey("a", modifierFlags: .command)
+            if existing {
+                // Collapse to the start, skip the bracket, then select only the label.
+                app.typeKey(.leftArrow, modifierFlags: [])
+                app.typeKey(.rightArrow, modifierFlags: [])
+                for _ in words { app.typeKey(.rightArrow, modifierFlags: .shift) }
+            }
             let address = "https://example.org/guide"
             waitForSelection(words, in: app)
             UIPasteboard.general.string = address
@@ -110,10 +128,37 @@ final class RepairScreensUITests: XCTestCase {
             expectDraft("[\(words)](\(address))")
             capture(name + "-linked")
             app.typeKey("z", modifierFlags: .command)
-            expectDraft(words)
+            expectDraft(original)
             capture(name + "-undo")
             app.typeKey("a", modifierFlags: .command)
             field.typeText(XCUIKeyboardKey.delete.rawValue)
+        }
+    }
+
+    @MainActor
+    func testConversationMetersOnEachSideAndHidden() {
+        for state in ["bar-plan", "bar-context", "bar-hidden"] {
+            play(state) { app, name in
+                openOfflineChat("demo-scout", in: app)
+                let elements = app.descendants(matching: .any)
+                let field = elements["message-input"].firstMatch
+                let plan = elements["desktop-composer.usage"].firstMatch
+                let context = elements["composer-context"].firstMatch
+                if state == "bar-hidden" {
+                    // First wait for both sides of the real bar to finish appearing.
+                    XCTAssertTrue(field.isHittable)
+                    XCTAssertFalse(plan.waitForExistence(timeout: 2))
+                    XCTAssertFalse(context.exists)
+                } else {
+                    XCTAssertTrue(plan.waitForExistence(timeout: 10))
+                    XCTAssertTrue(context.waitForExistence(timeout: 10))
+                    let left = state == "bar-plan" ? plan : context
+                    let right = state == "bar-plan" ? context : plan
+                    XCTAssertLessThanOrEqual(left.frame.maxX, field.frame.minX)
+                    XCTAssertGreaterThanOrEqual(right.frame.minX, field.frame.maxX)
+                }
+                capture(name)
+            }
         }
     }
 

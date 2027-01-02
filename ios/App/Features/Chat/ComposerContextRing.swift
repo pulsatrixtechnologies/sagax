@@ -28,6 +28,7 @@ struct ContextIndicator: View {
             .padding(.horizontal, 4)
             .accessibilityElement(children: .ignore)
             .accessibilityHidden(false)
+            .accessibilityIdentifier("composer-context")
             .accessibilityLabel(Text("devPods.context.title"))
             .accessibilityValue(Text(verbatim: "\(percent)%"))
     }
@@ -48,6 +49,7 @@ struct PhonePlanRing: View {
                     .padding(.horizontal, 4)
                     .accessibilityElement(children: .ignore)
                     .accessibilityHidden(false)
+                    .accessibilityIdentifier("desktop-composer.usage")
                     .accessibilityLabel(Text("Usage pill"))
                     .accessibilityValue(value(window))
             } else if let contextPercent {
@@ -57,6 +59,12 @@ struct PhonePlanRing: View {
             }
         }
         .task(id: bot.currentTaskModelSelection.instanceId) {
+            #if DEBUG
+            if let report = DemoMeters.report {
+                window = PlanUsageRules.menuWindow(PlanUsageRules.rows(for: bot.currentTaskModelSelection.instanceId, in: report.providers))
+                return
+            }
+            #endif
             window = nil
             // Match usePlanRead with the detail closed. Keep the last reading on network failure.
             while !Task.isCancelled {

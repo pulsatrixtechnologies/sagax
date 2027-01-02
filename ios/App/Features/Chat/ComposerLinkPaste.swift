@@ -20,23 +20,46 @@ extension View {
 @MainActor
 private final class ComposerLinkPaste: NSObject, UITextPasteDelegate {
     static let shared = ComposerLinkPaste()
+    private let singleItem = NSAttributedString.Key("composer.singleItem")
 
     func textPasteConfigurationSupporting(_ control: UITextPasteConfigurationSupporting,
                                           combineItemAttributedStrings items: [NSAttributedString],
                                           for range: UITextRange) -> NSAttributedString {
         let original = NSMutableAttributedString(string: "")
         for item in items { original.append(item) }
-        guard items.count == 1, let input = control as? UITextInput,
-              let selected = input.selectedTextRange, !selected.isEmpty,
+        if items.count == 1, original.length > 0 {
+            original.addAttribute(singleItem, value: true, range: NSRange(location: 0, length: original.length))
+        }
+        return original
+    }
+
+    func textPasteConfigurationSupporting(_ control: UITextPasteConfigurationSupporting,
+                                          performPasteOf original: NSAttributedString,
+                                          to range: UITextRange) -> UITextRange? {
+        guard let input = control as? UITextInput, original.length > 0 else { return nil }
+        // A drop can have a destination independent of the current selection.
+        let selected = input.selectedTextRange
+        let destination = range.isEmpty ? selected ?? range : range
+        guard original.attribute(singleItem, at: 0, effectiveRange: nil) != nil,
+              let selected, !selected.isEmpty,
+              input.compare(destination.start, to: selected.start) == .orderedSame,
+              input.compare(destination.end, to: selected.end) == .orderedSame,
               let all = input.textRange(from: input.beginningOfDocument, to: input.endOfDocument),
-              let draft = input.text(in: all) else { return original }
+              let draft = input.text(in: all) else {
+            input.replace(destination, withText: original.string)
+            return nil
+        }
         let start = input.offset(from: all.start, to: selected.start)
         let selection = NSRange(location: start, length: input.offset(from: selected.start, to: selected.end))
         guard let edit = MarkdownEdits.linkFromPaste(draft: draft, selection: selection, pasted: original.string),
               let first = input.position(from: all.start, offset: edit.range.location),
               let end = input.position(from: first, offset: edit.range.length),
-              let target = input.textRange(from: first, to: end) else { return original }
-        if edit.range != selection { input.selectedTextRange = target }
-        return NSAttributedString(string: edit.text)
+              let target = input.textRange(from: first, to: end) else {
+            input.replace(destination, withText: original.string)
+            return nil
+        }
+        // One text-input edit, including when only the label was selected.
+        input.replace(target, withText: edit.text)
+        return nil
     }
 }

@@ -51,7 +51,8 @@ describe("sagax.uiLayout.v1 (D-20261127-004)", () => {
     old.zones.sidebar.order = ["pinnedTiles", "builtin:general", "section:Team"];
     const initial = parseUiLayout(serializeUiLayout(old));
     const order = initial.zones.sidebar.order;
-    expect(order[order.indexOf("pinnedTiles") + 1]).toBe("projects");
+    const pins = order.indexOf("pinnedTiles");
+    expect(order.slice(pins, pins + 4)).toEqual(["pinnedTiles", "placesPinned", "unreadFilter", "projects"]);
     const moved = moveInZone(initial, "sidebar", "projects", order.indexOf("section:Team"));
     setUiLayout(moved);
     resetUiLayoutStoreForTests();

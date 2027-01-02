@@ -377,7 +377,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
         onFocus={onPrefetch && !current ? (event) => { if (event.currentTarget.matches(":focus-visible")) onPrefetch(task, "focus"); } : undefined}
         onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); openMenu(event.clientX, event.clientY); }}
         onKeyDown={(event) => { if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") { event.preventDefault(); const rect = event.currentTarget.getBoundingClientRect(); openMenu(rect.left, rect.bottom); } }}
-        className={cn("flex min-w-0 flex-1 items-center gap-2 rounded-lg pr-1 text-left", ownerBot || ownerMark ? "pl-2.5" : "pl-6", "outline-none focus-visible:ring-1 focus-visible:ring-accent/60", bubble ? "h-8 text-[14px] leading-5 text-sidebar-ink" : cn("text-[13px] font-medium", compact ? "min-h-7 py-1" : "min-h-8 py-1.5", current ? "font-semibold text-sidebar-ink" : "text-sidebar-ink-secondary hover:text-sidebar-ink"))}>
+        className={cn("flex min-w-0 flex-1 items-center gap-2 rounded-lg pr-1 text-left", ownerBot || ownerMark ? "pl-2.5" : "pl-6", "outline-none", bubble ? "h-8 text-[14px] leading-5 text-sidebar-ink" : cn("text-[13px] font-medium", compact ? "min-h-7 py-1" : "min-h-8 py-1.5", current ? "font-semibold text-sidebar-ink" : "text-sidebar-ink-secondary hover:text-sidebar-ink"))}>
         <span className={cn("flex min-w-0 flex-1 items-baseline gap-1.5", bubble && "overflow-hidden [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)] rtl:[mask-image:linear-gradient(to_left,black_calc(100%-24px),transparent)]")}>
           {/* dir=auto keeps an Arabic title's start and ellipsizes its end.
               max-w-max keeps flex-auto from pushing a byline off a short English title.
@@ -394,7 +394,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
         {task.unread && <span className="sr-only">{t("task.unread")}</span>}
       </button>}
       {task.link && <a href={task.link} target="_blank" rel="noreferrer" dir="ltr" title={task.link} aria-label={t("task.openLink", { link: threadLinkLabel(task.link) ?? task.link })}
-        className="shrink-0 rounded px-1 font-mono text-[11px] text-sidebar-ink-secondary hover:bg-sidebar-hover hover:text-sidebar-ink outline-none focus-visible:ring-1 focus-visible:ring-accent/60 [unicode-bidi:isolate]">{threadLinkLabel(task.link) ?? t("task.link")}</a>}
+        className="shrink-0 rounded px-1 font-mono text-[11px] text-sidebar-ink-secondary hover:bg-sidebar-hover hover:text-sidebar-ink outline-none [unicode-bidi:isolate]">{threadLinkLabel(task.link) ?? t("task.link")}</a>}
       {!renaming && <span data-thread-trailing="" className={cn("flex shrink-0 items-center gap-2", bubble ? "pr-2" : "px-1")} onClick={() => onSelect(task)} onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); openMenu(event.clientX, event.clientY); }}>
         {!bubble && updatedLabel && <time dateTime={new Date(updatedAt).toISOString()} className="shrink-0 tabular-nums text-[10px] text-sidebar-ink-secondary">{updatedLabel}</time>}
         {task.confidential === true && <ConfidentialBadge compact={compact} />}

@@ -10,6 +10,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import { PrimaryBotBadge } from "@/components/Avatar";
 import { CHAT_PILL_HOVER } from "@/components/BotHeaderPill";
 import { COMPOSER_PILL } from "@/components/Composer.tsx-parts/ComposerEditor";
+import { CopyButton } from "@/components/ChatView.tsx-parts/actions";
+import { ComposerAttachments } from "@/components/ComposerAttachments";
+import { QueuedComposerMessages } from "@/components/ComposerQueuedMessages";
+import { ComposerReplyStrip } from "@/components/ReplyQuote";
+import { TurnStopButton } from "@/components/TurnPresence";
+import type { Message } from "@/state/store";
 import { MENU_ROW, MENU_ROW_ACTIVE, MENU_ROW_DANGER } from "@/components/menu-look";
 import { HOVER_ACTION_BUTTON } from "@/components/MessageHoverActions";
 import { applyAccessibility, arrowPointerChoice } from "./accessibility-preferences";
@@ -25,6 +31,28 @@ describe("press and hover feedback", () => {
   }))("%s takes the shared press, with no transition utility to replace it", (_name, value) => {
     expect(classes(value)).toContain("ui-press");
     expect(value).not.toMatch(/(^|\s)transition/);
+  });
+
+  const nothing = () => {};
+  const quoted = { id: "m1", role: "bot", kind: "text", at: 1, text: "Done", from: { botId: "w", name: "Willow", color: "green" } } as Message;
+  it.each(Object.entries({
+    "the small Stop": createElement(TurnStopButton, { onStop: nothing }),
+    "the copy button": createElement(CopyButton, { text: "Done" }),
+    "a queued message": createElement(QueuedComposerMessages, { items: [{ queueId: "q1", text: "Then this" }], onSteer: nothing, onEdit: nothing, onCancel: nothing }),
+    "the reply strip": createElement(ComposerReplyStrip, { message: quoted, onClear: nothing }),
+    "an attached file": createElement(ComposerAttachments, {
+      items: [{ kind: "file", id: "f1", name: "notes.txt", path: "/notes.txt", size: 12 }], notice: null, uploadImage: async () => null,
+      onAdd: nothing, onRemove: nothing, onNotice: nothing, onChangeCitation: nothing, onDisplayInChatBox: nothing,
+    }),
+  }))("the buttons of %s take it too", (_name, element) => {
+    const host = document.createElement("div");
+    host.innerHTML = renderToStaticMarkup(element);
+    const buttons = [...host.querySelectorAll("button")];
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const button of buttons) {
+      expect([...button.classList], button.outerHTML).toContain("ui-press");
+      expect(button.className).not.toMatch(/(^|\s)transition/);
+    }
   });
 
   it("round buttons draw a half pixel hairline", () => {

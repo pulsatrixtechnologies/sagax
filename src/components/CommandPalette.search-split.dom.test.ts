@@ -325,7 +325,7 @@ describe("⌘K goes on into older messages (grok layout)", () => {
       expect(sent!.textContent).toContain("You to Scout · Reviewer");
       expect(received!.textContent).toContain("Scout to you");
       const avatar = sent!.querySelector<HTMLElement>("[data-bot-avatar]")!;
-      expect(avatar.dataset.size).toBe("47");
+      expect(avatar.dataset.size).toBe("32");
       expect(avatar.parentElement!.className).not.toContain("bg-ink/");
       // the icon size rule must not shrink a mascot drawn as an svg
       expect(avatar.parentElement!.className).not.toContain("[&_svg]:size-5");

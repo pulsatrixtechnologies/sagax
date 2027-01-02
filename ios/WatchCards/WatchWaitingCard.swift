@@ -6,6 +6,7 @@ struct WatchWaitingCard: View {
     let entry: PinnedWaitingEntry
     @ObservedObject var session: WatchSession
     var rememberOnly = false
+    var choiceInk = WatchCardTokens.ink
     let onAnswered: () async -> Void
     @State private var showPreview = false
     @State private var working = false
@@ -29,12 +30,13 @@ struct WatchWaitingCard: View {
             if sent || card?.answered != nil || card?.dismissed == true || card?.expired == true {
                 Text(card?.answeredText ?? String(localized: "Closed")).foregroundStyle(.secondary)
             } else if let card, !card.questions.isEmpty {
-                WatchQuestionChoices(card: card) { answer($0) }
+                WatchQuestionChoices(card: card, choiceInk: choiceInk) { answer($0) }
             } else if let pending = entry.approval, card?.phoneCallConsent == nil {
                 approvalButtons(pending)
             } else {
                 ForEach(item.options, id: \.self) { choice in
                     Button { answer(choice) } label: { Text(choice) }
+                        .buttonStyle(WatchCardControlStyle(fill: WatchCardTokens.surface, ink: choiceInk))
                 }
                 if item.freeText || (item.kind == "question" && card?.proactiveProposal == nil && card?.phoneCallConsent == nil) {
                     TextField("Type your answer", text: $words)

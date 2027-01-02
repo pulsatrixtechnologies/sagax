@@ -216,7 +216,7 @@ struct CardView: View {
                                     answering = false
                                 }
                             } label: {
-                                Text(option)
+                                Text(CardStyle.title(for: option, on: card))
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundStyle(Self.isRefusal(option) ? Theme.attentionText : .white)
                                     .frame(maxWidth: .infinity)

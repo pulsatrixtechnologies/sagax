@@ -5,7 +5,12 @@ enum WatchCardTokens {
     static let canvas = Color.black
     static let ink = Color.white
     static let inkMuted = Color(SkinColor(0x8E8E93))
-    static let surface = Color(SkinColor(0x222222))
+    private static let surfaceColor = SkinColor(0x222222)
+    static let surface = Color(surfaceColor)
+
+    static func choiceInk(_ palette: SkinPalette) -> Color {
+        Color(palette.accentText.readable(on: surfaceColor, minimum: 5))
+    }
     static let received = Color.white
     static let receivedInk = Color.black
     static let receivedMuted = Color(SkinColor(0x58585D))
@@ -39,16 +44,23 @@ extension Color {
 }
 
 struct WatchCardControlStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
     let fill: Color
     var ink = WatchCardTokens.ink
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        // Cap the radius so multiline choices keep their inset at every height.
+        let shape = RoundedRectangle(cornerRadius: WatchCardTokens.radius, style: .circular)
+        return configuration.label
             .font(WatchCardTokens.caption)
             .foregroundStyle(ink)
             .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, WatchCardTokens.space)
+            .padding(.vertical, WatchCardTokens.smallSpace)
             .frame(maxWidth: .infinity, minHeight: WatchCardTokens.controlTarget)
-            .background(fill.opacity(configuration.isPressed ? 0.75 : 1), in: Capsule())
-            .contentShape(Capsule())
+            .background(fill.opacity(configuration.isPressed ? 0.75 : 1), in: shape)
+            .contentShape(shape)
+            .opacity(isEnabled ? 1 : 0.5)
     }
 }

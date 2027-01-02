@@ -1675,20 +1675,26 @@ extension ChatListView {
 
     private var standardHome: some View {
         let headerClearance = HomeMetrics.headerTop + HomeMetrics.headerHeight + 8
-        // One structure whatever the switches say: the bottom bar is always
-        // the scroll's bottom safe-area inset, never a row of the header, so
-        // the Updates pill cannot migrate to the top or float mid-screen
-        // (owner, 2026-10-16). With search and + at the top, the bar keeps the
-        // pill alone; with neither, it is empty and takes no height.
-        return standardHomeScroll(headerClearance: headerClearance)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                // Hidden, not removed, under an overlay: the inset
-                // keeps its height, so nothing under it moves.
-                AnyView(standardBottomBar)
-                    .opacity(homeOverlayOpen ? 0 : 1)
-                    .allowsHitTesting(!homeOverlayOpen)
-                    .accessibilityHidden(homeOverlayOpen)
+        let bar = AnyView(standardBottomBar)
+            .opacity(homeOverlayOpen ? 0 : 1)
+            .allowsHitTesting(!homeOverlayOpen)
+            .accessibilityHidden(homeOverlayOpen)
+        let roster = standardHomeScroll(headerClearance: headerClearance)
+        return Group {
+            if rosterTypeSize.isAccessibilitySize {
+                // Give large rows a viewport that ends above Search, even
+                // mid-scroll, while retaining the bar under overlays.
+                VStack(spacing: 0) {
+                    roster.clipped()
+                    bar.fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                roster.safeAreaInset(edge: .bottom, spacing: 0) { bar }
             }
+        }
+        .background {
+            Theme.bg.skinTexture(Theme.palette.texture, ink: Theme.palette.textPrimary.uiColor).ignoresSafeArea()
+        }
         // Search and New bot focus a field as they open. They ignore the
         // keyboard themselves, but the home under them did not: its bottom
         // bar (Updates pill, search, +) rode the keyboard up the screen
@@ -1706,7 +1712,6 @@ extension ChatListView {
 
     private func standardHomeScroll(headerClearance: CGFloat) -> some View {
         ZStack(alignment: .top) {
-            Theme.bg.skinTexture(Theme.palette.texture, ink: Theme.palette.textPrimary.uiColor).ignoresSafeArea()
             ScrollViewReader { proxy in
             ScrollView {
                 // Lazy (#3029): an eager stack built and measured every row of
@@ -1896,7 +1901,7 @@ extension ChatListView {
             // a phone with a Home button has no band to sit into
             .padding(.bottom, avatarAtTrailingCorner ? 8 : Self.hasHomeIndicator ? 1 : 12)
             .offset(y: avatarAtTrailingCorner || !Self.hasHomeIndicator ? 0 : 6)
-            .bottomBarScrim()
+            .bottomBarScrim(enabled: !rosterTypeSize.isAccessibilitySize)
         }
     }
 

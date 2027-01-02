@@ -11,6 +11,16 @@ import CompanionCore
 import SwiftUI
 import UIKit
 
+/// Trial only: what moves the transcript, in order, in the app's own output.
+enum TrialTrace {
+    nonisolated(unsafe) static var count = 0
+    static func note(_ line: @autoclosure () -> String) {
+        count += 1
+        guard count <= 1500 || count % 500 == 0 else { return }
+        NSLog("TRIAL %d %@", count, line())
+    }
+}
+
 @MainActor
 final class BottomFollow: ObservableObject {
     /// True while the transcript follows its end (`follow`).
@@ -86,6 +96,7 @@ final class BottomFollow: ObservableObject {
         view.panGestureRecognizer.addTarget(self, action: #selector(dragged(_:)))
         observations.append(view.observe(\.contentOffset, options: [.new]) { [weak self] scroll, _ in
             MainActor.assumeIsolated {
+                TrialTrace.note("offset \(Self.trial(scroll)) follow=\(self?.following ?? false)")
                 self?.check(scroll)
                 self?.rescueBlank(scroll)
                 self?.settleAtEnd(scroll)
@@ -96,6 +107,7 @@ final class BottomFollow: ObservableObject {
         // unless SwiftUI already keeps the end there (`endAnchored`).
         observations.append(view.observe(\.contentSize, options: [.new]) { [weak self] scroll, _ in
             MainActor.assumeIsolated {
+                TrialTrace.note("height \(Self.trial(scroll)) follow=\(self?.following ?? false)")
                 if self?.endAnchored == false { self?.pinToBottomIfFollowing(scroll) }
                 self?.restoreAfterSizeChange(scroll)
                 // drawn rows shorter than their estimates can leave the
@@ -128,6 +140,7 @@ final class BottomFollow: ObservableObject {
         let old = viewport, size = scroll.bounds.size
         guard size != old else { return }
         viewport = size
+        TrialTrace.note("viewport \(old) -> \(size) \(Self.trial(scroll)) follow=\(following)")
         landOnceStill(scroll)
         guard old.height > 0, !FormCardStore.shared.isEditing else { return }
         if let y = TranscriptScrollPin.resizeOffset(
@@ -240,6 +253,7 @@ final class BottomFollow: ObservableObject {
                   self.following, !self.held, moves < Self.landings {
                 let now = Self.geometry(scroll)
                 if now == seen {
+                    TrialTrace.note("still \(Self.trial(scroll)) left=\(self.distance(scroll)) moves=\(moves)")
                     guard !FormCardStore.shared.isEditing, self.distance(scroll) > Self.threshold,
                           let y = TranscriptScrollPin.followOffset(now, userScrolling: Self.userScrolling(scroll))
                     else { break }
@@ -312,6 +326,11 @@ final class BottomFollow: ObservableObject {
     private static func bringBack(_ scroll: UIScrollView) {
         guard let y = blankRescue(scroll) else { return }
         scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
+    }
+
+    private static func trial(_ scroll: UIScrollView) -> String {
+        let g = geometry(scroll)
+        return "y=\(g.offsetY) content=\(g.contentHeight) bounds=\(scroll.bounds.width)x\(g.boundsHeight) top=\(g.insetTop) bottom=\(g.insetBottom) end=\(g.endOffset)"
     }
 
     private static func geometry(_ scroll: UIScrollView) -> TranscriptScrollGeometry {

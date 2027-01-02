@@ -28,8 +28,8 @@ struct UILayoutEditor: View {
         func apply(to layout: inout UILayout, keepingDuetWay: Bool) {
             switch self {
             case let .visibility(zone, id, hidden):
-                if layout.hidden(zone).contains(id) != hidden { layout.toggle(zone, id, keepingDuetWay: keepingDuetWay) }
-            case let .move(zone, id, neighbour): layout.move(zone, id, beside: neighbour)
+                if layout.hiddenSeats(zone, two: keepingDuetWay).contains(id) != hidden { layout.toggle(zone, id, keepingDuetWay: keepingDuetWay, two: keepingDuetWay) }
+            case let .move(zone, id, neighbour): layout.move(zone, id, beside: neighbour, two: keepingDuetWay)
             case let .reset(zone): layout.reset(zone)
             }
         }
@@ -117,10 +117,10 @@ struct UILayoutEditor: View {
 
     private func section(_ zone: UILayout.Zone, layout: UILayout) -> some View {
         let listed = zone.hasField
-            ? layout.composerItems(beforeField: true, in: zone) + ["field"] + layout.composerItems(beforeField: false, in: zone)
+            ? layout.seatedItems(beforeField: true, in: zone, two: keepsDuetWay, editing: true) + ["field"] + layout.seatedItems(beforeField: false, in: zone, two: keepsDuetWay, editing: true)
             : layout.visible(zone)
         let shown = listed.filter { !skips(zone, $0) }
-        let hidden = layout.hidden(zone).filter { !skips(zone, $0) }
+        let hidden = layout.hiddenSeats(zone, two: keepsDuetWay).filter { !skips(zone, $0) }
         return Section {
             ForEach(shown, id: \.self) { id in
                 row(zone, id: id, order: shown)
@@ -235,7 +235,7 @@ struct UILayoutEditor: View {
         switch id {
         case "suggestions": prefs.setShowSuggestions(session, !prefs.showSuggestions)
         case "permissions": prefs.setShowPanelPermissions(session, !prefs.showPanelPermissions)
-        default: apply(.visibility(zone, id, hidden: !layout.hidden(zone).contains(id)))
+        default: apply(.visibility(zone, id, hidden: !layout.hiddenSeats(zone, two: keepsDuetWay).contains(id)))
         }
     }
 
@@ -285,6 +285,7 @@ struct UILayoutEditor: View {
         case "close": "Close"
         case "plus": "Plus button"
         case "model": "Model choice"
+        case "context": "devPods.context.title"
         case "usage": "Usage pill"
         case "voice": "Voice button"
         case "menu": "Bots and groups"

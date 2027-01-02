@@ -50,6 +50,12 @@ struct DemoFixture {
                 "activeLeafId": messages.last?["id"] ?? NSNull(),
                 "ownerUserId": "demo-alex",
             ]
+            #if DEBUG
+            if id == "scout", ProcessInfo.processInfo.arguments.contains("-demo-meter-layout") {
+                let usage: [String: Any] = ["input": 480, "output": 0, "turns": 1, "context": ["tokens": 480, "window": 1000]]
+                value["tasks"] = [["threadId": "demo-thread-scout", "title": task, "createdAt": ago(60 * 24), "usage": usage]]
+            }
+            #endif
             if let look { value["mascotLook"] = look }
             if let skin { value["mascotSkin"] = skin }
             for (key, item) in extra { value[key] = item }

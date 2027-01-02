@@ -834,8 +834,11 @@ extension CompanionClient {
     /// One whole turn uploaded (compressed 16 kHz mono, WAV fallback): a speech to text of the
     /// person's on the server, the words and the key that heard them. `stt`:
     /// the provider the call resolved (nil: the person's choice).
-    public func voiceModeTranscription(botId: String, wav: Data, language: String, threadId: String?, stt: String? = nil) async throws -> VoiceTranscription {
+    public func voiceModeTranscription(botId: String, wav: Data, language: String, threadId: String?, stt: String? = nil, removeFillers: Bool? = nil) async throws -> VoiceTranscription {
         var query = [URLQueryItem(name: "language", value: VoiceModeSettings.isLanguage(language) ? language : "auto")]
+        if let removeFillers {
+            query.append(URLQueryItem(name: "removeFillers", value: removeFillers ? "1" : "0"))
+        }
         if let stt {
             query.append(URLQueryItem(name: "stt", value: stt))
             if VoiceModeSettings.isCatalogVoiceProvider(stt) { query.append(URLQueryItem(name: "localCall", value: "1")) }
@@ -866,19 +869,19 @@ extension CompanionClient {
     }
 
     /// The words only (voiceModeTranscription).
-    public func voiceModeTranscribe(botId: String, wav: Data, language: String, threadId: String?) async throws -> String {
-        try await voiceModeTranscription(botId: botId, wav: wav, language: language, threadId: threadId).text
+    public func voiceModeTranscribe(botId: String, wav: Data, language: String, threadId: String?, removeFillers: Bool? = nil) async throws -> String {
+        try await voiceModeTranscription(botId: botId, wav: wav, language: language, threadId: threadId, removeFillers: removeFillers).text
     }
 
     /// A whole recording's words (a voice note on the phone, a held mic on
     /// the watch): 16-bit mono PCM cut into the route's WAV clips
     /// (VoiceNoteRecording.transcriptionClips), each heard in turn, joined.
     /// Throws when any clip could not be heard, or on cancellation.
-    public func transcribeRecording(pcm: Data, sampleRate: Int, botId: String, threadId: String?, language: String = "auto") async throws -> String {
+    public func transcribeRecording(pcm: Data, sampleRate: Int, botId: String, threadId: String?, language: String = "auto", removeFillers: Bool? = nil) async throws -> String {
         var parts: [String] = []
         for clip in VoiceNoteRecording.transcriptionClips(pcm: pcm, sampleRate: sampleRate) {
             try Task.checkCancellation()
-            let heard = try await voiceModeTranscribe(botId: botId, wav: clip, language: language, threadId: threadId)
+            let heard = try await voiceModeTranscribe(botId: botId, wav: clip, language: language, threadId: threadId, removeFillers: removeFillers)
             let trimmed = heard.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty { parts.append(trimmed) }
         }

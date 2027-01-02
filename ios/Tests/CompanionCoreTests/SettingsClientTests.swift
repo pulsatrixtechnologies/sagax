@@ -102,6 +102,10 @@ final class SettingsClientTests: XCTestCase {
         let personal = try await client().deleteAccount()
         XCTAssertEqual(personal, .personalServer)
 
+        respond(#"{"error":"Cleanup queued","code":"account_deletion_pending"}"#, status: 500)
+        let pending = try await client().deleteAccount()
+        XCTAssertEqual(pending, .cleanupPending)
+
         respond(#"{"error":"Ask your administrator.","code":"perspicax_deletion_unavailable"}"#, status: 501)
         let unavailable = try await client().deleteAccount()
         XCTAssertEqual(unavailable, .unavailable("Ask your administrator."))

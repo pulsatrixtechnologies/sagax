@@ -443,6 +443,8 @@ public enum PluginSignIn {
 public enum AccountDeletionOutcome: Equatable, Sendable {
     /// The account and its data are gone.
     case deleted
+    /// The provider deleted the account. Only local cleanup remains.
+    case cleanupPending
     /// 400 `personal_server`: nothing to delete there; forget the pairing.
     case personalServer
     /// 501 `perspicax_deletion_unavailable`: the organization must do it.

@@ -47,6 +47,25 @@ final class SingleStreamTests: XCTestCase {
             tasks: tasks)
     }
 
+    func testOnlyDrawnEarlierTopicsSupplyTheFirstDate() {
+        for count in 0...2 {
+            for readBack in [true, false] {
+                for live in [true, false] {
+                    let shown = SingleStream.showsLiveDivider(readBack: readBack, earlierShown: count,
+                                                              earlierAvailable: true, hasLiveTopic: live)
+                    XCTAssertEqual(shown, count > 0 && readBack && live)
+                }
+            }
+        }
+    }
+
+    func testDesktopLiveRowRespectsTheTopicDivider() throws {
+        let chat = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("App/ChatView.swift")
+        let source = try String(contentsOf: chat, encoding: .utf8)
+        XCTAssertTrue(source.contains("if desktopStartsANewDay(at: index, in: transcript), index > 0 || !topicDividerShown"))
+    }
+
     func testSharedVectors() throws {
         let vectors = try vectors()
         XCTAssertGreaterThan(vectors.cases.count, 4)

@@ -407,7 +407,12 @@ final class SidebarPrefsModel: ObservableObject {
 
     /// The person's layout. Duet never draws one with no way back to
     /// Customize: its + stays when every way was hidden [D-20261225-004].
-    var uiLayout: UILayout { Theme.isDuet ? prefs.uiLayout.drawnInDuet : prefs.uiLayout }
+    var uiLayout: UILayout {
+        #if DEBUG
+        if let layout = DemoMeters.layout { return layout }
+        #endif
+        return Theme.isDuet ? prefs.uiLayout.drawnInDuet : prefs.uiLayout
+    }
     var showPanelPermissions: Bool { prefs.values[PersonPrefKey.showPanelPermissions] == "1" }
 
     func setShowPanelPermissions(_ session: Session, _ on: Bool) {

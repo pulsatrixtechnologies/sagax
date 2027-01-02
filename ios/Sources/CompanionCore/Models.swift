@@ -1909,6 +1909,9 @@ public struct SearchHit: Codable, Hashable, Identifiable, Sendable {
     /// shows a message without drawing it. Kept between renders: a result
     /// list is redrawn on every keystroke.
     public var plainSnippet: String {
+        // User snippets are already display text, including link labels.
+        // Bypass the Markdown cache even for a reply with the same bytes.
+        if role == .user { return snippet }
         let key = snippet as NSString
         if let kept = Self.plainSnippets.object(forKey: key) { return kept as String }
         let plain = PlainText.fromExtract(snippet)

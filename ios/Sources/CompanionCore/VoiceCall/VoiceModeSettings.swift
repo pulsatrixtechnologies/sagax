@@ -57,6 +57,8 @@ public struct VoiceModeSettings: Codable, Equatable, Sendable {
         sttProviders.contains(provider) || isCatalogVoiceProvider(provider)
     }
 
+    public var removeFillers: Bool { extra["removeFillers"] as? Bool ?? true }
+
     /// The person's own picks (Settings > Voice), "auto" when none.
     public var personTts: String {
         guard let raw = extra["tts"] as? String, Self.keepsTts(raw) else { return "auto" }

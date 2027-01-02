@@ -38,7 +38,7 @@ final class UILayoutDuetWayTests: XCTestCase {
         XCTAssertTrue(layout.shows("drawerSettings"))
         // everything else is hidden, as asked
         XCTAssertEqual(layout.hidden(.duetHeader), ["menu", "threads", "pods", "bot", "apps", "account"])
-        XCTAssertEqual(layout.hidden(.composerBar), ["plus", "model", "usage", "voice"])
+        XCTAssertEqual(layout.hidden(.composerBar), ["plus", "model", "context", "usage", "voice"])
         XCTAssertEqual(layout.visible(.duetPlaces), [])
         XCTAssertEqual(layout.visible(.duetCall), [])
         XCTAssertEqual(layout.visible(.duetDrawer), [])
@@ -90,7 +90,7 @@ final class UILayoutDuetWayTests: XCTestCase {
         // read again, as after the app starts anew
         let read = SidebarPrefs().receiving([UILayout.key: saved], pending: []).uiLayout
         XCTAssertEqual(names(read.duetWaysShown), ["duetParts.drawerSettings"])
-        XCTAssertEqual(read.hidden(.composerBar), ["plus", "model", "usage", "voice"])
+        XCTAssertEqual(read.hidden(.composerBar), ["plus", "model", "context", "usage", "voice"])
         XCTAssertEqual(read.visible(.duetPlaces), [])
         XCTAssertEqual(read.drawnInDuet.encoded, read.encoded, "a layout with a way left is drawn as it is stored")
     }
@@ -114,7 +114,7 @@ final class UILayoutDuetWayTests: XCTestCase {
         XCTAssertTrue(layout.duetWaysShown.isEmpty, "what is stored is not changed by drawing it")
 
         // with every button of the message bar hidden as well
-        for id in ["model", "usage", "voice"] { layout.toggle(.composerBar, id) }
+        for id in ["model", "context", "usage", "voice"] { layout.toggle(.composerBar, id) }
         XCTAssertEqual(layout.drawnInDuet.composerItems(beforeField: true), ["plus"])
         XCTAssertEqual(layout.drawnInDuet.composerItems(beforeField: false), [])
     }

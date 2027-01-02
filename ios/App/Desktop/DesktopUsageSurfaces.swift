@@ -75,12 +75,16 @@ struct DesktopComposerUsageSlot: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var shell: DesktopShellModel
     var bot: Bot?
+    var contextPercent: Int?
     @State private var open = false
 
     private var engine: String { bot?.currentTaskModelSelection.instanceId ?? "" }
 
     private var accounts: [PlanUsageReport.Provider] {
-        PlanUsageRules.rows(for: engine, in: shell.planReport?.providers ?? []).filter { $0.rowState == "windows" }
+        #if DEBUG
+        if let report = DemoMeters.report { return PlanUsageRules.rows(for: engine, in: report.providers) }
+        #endif
+        return PlanUsageRules.rows(for: engine, in: shell.planReport?.providers ?? []).filter { $0.rowState == "windows" }
     }
 
     var body: some View {
@@ -98,7 +102,10 @@ struct DesktopComposerUsageSlot: View {
                 }
                 .task { await openForParity() }
         } else {
-            Color.clear.frame(width: 0, height: 28)
+            Group {
+                if let contextPercent { ContextIndicator(percent: contextPercent) }
+                else { Color.clear.frame(width: 0, height: 28) }
+            }
                 .task { await shell.refreshAccountUsage(session) }
         }
     }
@@ -108,7 +115,7 @@ struct DesktopComposerUsageSlot: View {
         return Button { open.toggle() } label: {
             HStack(spacing: 6) {
                 DesktopUsageCircles(
-                    week: weekShare, session: sessionShare, context: nil,
+                    week: weekShare, session: sessionShare, context: contextPercent.map { Double($0) },
                     weekTone: tone(weekShare), sessionTone: tone(sessionShare), contextTone: theme.inkSecondary
                 )
                 Text(verbatim: DesktopUsageCopy.windowFigure(window))

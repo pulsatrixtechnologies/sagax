@@ -4605,6 +4605,16 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
     animation-timeline: scroll(self inline) !important;
   }
 }
+/* The actions beside a message fade in under the pointer and leave quicker.
+   The keyboard gets them at once. The Claude layout adds its own wait
+   (layout-claude.css). */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :where(:root:not([data-reduced-motion="true"])) :where([data-message-bar]:not([data-time-at-rest]), [data-message-bar][data-time-at-rest] > [data-hover-actions], [data-room-message-bar] > [data-testid="message-actions"]) {
+    transition: opacity var(--transition-duration-instant) var(--ease-exit);
+    .group:hover & { transition: opacity var(--transition-duration-micro) var(--ease-out-quint); }
+    .group:focus-within & { transition: none; }
+  }
+}
 /* A hover preview fades in over `micro` (120ms) with a 4px rise and a scale
    from 0.98, and out over `instant` (50ms). A card that opens right after
    another closed only fades (`instant`). A pinned record window opens like

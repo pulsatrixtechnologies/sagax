@@ -10,6 +10,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PRIMARY_PILL, Switch } from "../../src/components/SettingsPrimitives";
 import { CIRCLE_CLOSE_BUTTON } from "../../src/lib/circle-button";
 import { MENU_ROW } from "../../src/components/menu-look";
+import { MessageActions } from "../../src/components/MessageActions";
+import { MessageBar } from "../../src/components/MessageBar";
 import { CTA_CIRCLE } from "../../src/lib/voice-cta";
 import { MOTION_MS } from "../../src/lib/motion";
 
@@ -51,6 +53,8 @@ suite("shared control transitions", () => {
       createElement("button", { disabled: true }, "Off"),
       createElement("a", { href: "#", className: "cursor-pointer" }, "Link"),
       createElement(Switch, { checked: false, "aria-label": "Notifications" }),
+      createElement("article", { className: "group w-40 p-4" }, "Message", createElement(MessageBar, { side: "bot", time: "1:54 PM", copy: "an answer", onReply: () => {} }),
+        createElement("div", { "data-room-message-bar": "bot" }, createElement(MessageActions, { side: "bot", onReply: () => {} }))),
     ));
     await page.route(`${base}/`, (route) => route.fulfill({
       contentType: "text/html",
@@ -128,5 +132,30 @@ suite("shared control transitions", () => {
     expect(await cursors()).toMatchObject({ Save: "pointer", Plain: "pointer", Hand: "pointer", Choice: "pointer", Off: "default", Link: "pointer" });
     await page.evaluate(() => { document.documentElement.dataset.pointer = "arrow"; });
     expect(await cursors()).toMatchObject({ Save: "default", Plain: "default", Hand: "default", Choice: "default", Off: "default", Link: "pointer" });
+  });
+
+  it("fades the actions beside a message in and out under the pointer, and gives them to the keyboard at once", async () => {
+    const bar = page.locator("[data-message-bar]");
+    const transition = async () => {
+      // the same answer beside a bot's message and in a group
+      const [bot, room] = await Promise.all([bar, page.locator("[data-room-message-bar] > *")].map((actions) => actions.evaluate((element) => {
+        const { transitionProperty, transitionDuration } = getComputedStyle(element);
+        return [transitionProperty, transitionDuration];
+      })));
+      expect(room).toEqual(bot);
+      return bot!;
+    };
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto(base);
+    await page.mouse.move(0, 0);
+    expect(await transition()).toEqual(["opacity", `${MOTION_MS.instant / 1000}s`]);
+    await page.locator("article").hover();
+    expect(await transition()).toEqual(["opacity", `${MOTION_MS.micro / 1000}s`]);
+    await expect.poll(() => bar.evaluate((element) => getComputedStyle(element).opacity)).toBe("1");
+    await bar.getByRole("button").first().focus();
+    expect((await transition())[0]).toBe("none");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(base);
+    expect((await transition())[1]).toMatch(/^0s$|e-05s$/);
   });
 });

@@ -413,6 +413,30 @@ describe("markdown extras", () => {
     for (const other of ["| A | B |\n| ", "| A |\n| ---", "| A | B |\n| - ", "Title\n---", "a | b\n\n---", "| A | B |\n| --- |\nEnd."]) expect(startsTable(other), other).toBe(false);
   });
 
+  it("keeps the bubble open through a table's rule, wherever the stream is cut (#10845)", () => {
+    const tables = [
+      "| A | B |\n| --- | --- |",
+      "| A | B | C |\n| :--- | :---: | ---: |",
+      "Here.\n\n|A|B|C|D|\n|---|---|---|---|",
+      "| Name | Count |\n|:---|---:|",
+      "  | A | B | C |\n  | ---- | ---------- | --- |",
+    ];
+    for (const table of tables) {
+      const closed: string[] = [];
+      let open = false;
+      for (let end = 1; end <= table.length; end += 1) {
+        const written = table.slice(0, end);
+        const wide = prefersWideBubble(written) || startsTable(written);
+        if (open && !wide) closed.push(written);
+        open ||= wide;
+      }
+      expect(open, table).toBe(true);
+      expect(closed, table).toEqual([]);
+      // and the rows that follow keep it open
+      expect(prefersWideBubble(`${table}\n| 1 | 2 |`), table).toBe(true);
+    }
+  });
+
   it("accepts raster data URLs only", () => {
     expect(isInlineRasterDataUrl("data:image/png;base64,iVBORw0KGgo=")).toBe(true);
     expect(isInlineRasterDataUrl("data:image/svg+xml;base64,PHN2Zz4=")).toBe(false);

@@ -825,11 +825,13 @@ export function keepsReadingWidth(source: string): boolean {
   return TABLE_RULE.test(source) || CHART_FENCE.test(source);
 }
 
-const TABLE_START = /(?:^|\n)[ \t]*\|[^|\n]+\|[ \t]*[^|\s][^\n]*\n[ \t]*\|[ \t]*:?-{3,}:?[ \t]*\|?[ \t]*$/;
+const TABLE_START = /(?:^|\n)[ \t]*\|[^|\n]+\|[ \t]*[^|\s][^\n]*\n[ \t]*\|[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t:|-]*)?$/;
 
-/** Whether the text being written has just begun a table's rule: its header row,
- * then the rule's first cell. The table is already drawn there, before
- * TABLE_RULE can tell, so the bubble opens with it and not after (#10845). */
+/** Whether the text being written is inside a table's rule: its header row,
+ * then the rule from its first whole cell to its end. The table is already
+ * drawn there, before TABLE_RULE can tell, so the bubble opens with it and not
+ * after; and it stays true through the rule's other cells, wherever the stream
+ * is cut, so the bubble does not close and open again (#10845). */
 export function startsTable(written: string): boolean {
   return TABLE_START.test(written);
 }

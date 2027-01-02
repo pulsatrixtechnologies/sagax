@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 import { CircleHelp } from "lucide-react";
-import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
+import { popoverClosesOnKey, usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { AnchoredPopover, enclosingWindowBounds, useAnchoredDismissRoot } from "./AnchoredPopover";
 
 /** The longer explanation behind a short setting line, on demand: a
@@ -16,7 +16,13 @@ export function HelpTip({ label, children }: { label: string; children: ReactNod
     if (disclosure.current) disclosure.current.open = false;
   });
   return (
-    <details ref={disclosure} className="inline-block align-middle" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details ref={disclosure} data-keeps-escape={open ? "" : undefined} className="inline-block align-middle" onToggle={(event) => setOpen(event.currentTarget.open)}
+      onKeyDown={(event) => {
+        // Open, it takes Escape for itself: the page of Settings, then Settings, would close first.
+        if (!open || !popoverClosesOnKey(event.nativeEvent)) return;
+        event.preventDefault();
+        if (disclosure.current) disclosure.current.open = false;
+      }}>
       <summary
         ref={anchor}
         aria-describedby={open ? id : undefined}

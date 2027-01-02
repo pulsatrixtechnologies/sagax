@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it } from "vitest";
 import { PLACE_POPOVER } from "./AnchoredPopover";
 import { HelpTip } from "./SettingsPrimitives";
+import { subPageKeyAction } from "./SettingsSubPage";
 
 it("shifts a help disclosure back inside a narrow settings pane", () => {
   const pane = document.createElement("div");
@@ -33,5 +34,33 @@ it("shifts a help disclosure back inside a narrow settings pane", () => {
   } finally {
     act(() => root.unmount());
     pane.remove();
+  }
+});
+
+it("keeps Escape for an open help, and gives it back to the page once closed", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    act(() => root.render(createElement(HelpTip, { label: "Voice help", children: "How voice works" })));
+    const disclosure = host.querySelector("details")!;
+    const press = () => subPageKeyAction({ key: "Escape", defaultPrevented: false, target: host.querySelector("summary") });
+    const toggle = (open: boolean) => act(() => {
+      disclosure.open = open;
+      disclosure.dispatchEvent(new Event("toggle"));
+    });
+    expect(press()).toBe("back");
+    toggle(true);
+    expect(press()).toBeNull();
+    // the key itself: taken by the help, before Settings hears it
+    const key = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    act(() => { host.querySelector("summary")!.dispatchEvent(key); });
+    expect(key.defaultPrevented).toBe(true);
+    expect(disclosure.open).toBe(false);
+    toggle(false);
+    expect(press()).toBe("back");
+  } finally {
+    act(() => root.unmount());
+    host.remove();
   }
 });

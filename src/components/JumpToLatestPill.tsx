@@ -124,7 +124,7 @@ function Pill({ onClick, bottom, scrollRef, room = false, motion }: JumpToLatest
     window.addEventListener("resize", schedule);
     // the first measure read the pill a few pixels under its place
     const pill = ref.current;
-    pill?.addEventListener("animationend", schedule);
+    pill?.addEventListener("transitionend", schedule);
     const mutations = typeof MutationObserver === "function" && scroller ? new MutationObserver(schedule) : null;
     // the pane, not the transcript alone: the dock's floating cards are
     // beside it, and grow by an inline style
@@ -135,7 +135,7 @@ function Pill({ onClick, bottom, scrollRef, room = false, motion }: JumpToLatest
       if (frame) window.cancelAnimationFrame(frame);
       scroller?.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
-      pill?.removeEventListener("animationend", schedule);
+      pill?.removeEventListener("transitionend", schedule);
       mutations?.disconnect();
     };
   }, [scrollRef, bottom, floor, home]);
@@ -153,7 +153,7 @@ function Pill({ onClick, bottom, scrollRef, room = false, motion }: JumpToLatest
       tabIndex={place.mode === "hidden" ? -1 : undefined}
       title={round ? t("chat.jumpToLatest") : undefined}
       className={cn(
-        motion.closing ? "animate-jump-pill-out pointer-events-none" : "animate-jump-pill-in",
+        "jump-pill-motion", motion.closing && "pointer-events-none",
         "absolute z-[2] flex items-center rounded-full border",
         round
           ? "size-8 touch:size-11 justify-center border-hairline bg-raised text-ink shadow-md hover:bg-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"

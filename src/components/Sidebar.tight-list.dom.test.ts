@@ -365,3 +365,17 @@ describe("nothing changes in the three other densities (D-20261214-015)", () => 
     expect(wrapper("ada").querySelector('button[aria-haspopup="menu"]')).toBeNull();
   });
 });
+
+it("keeps unrelated row wrappers idle when one bot changes status", async () => {
+  await draw("tight");
+  const reads = vi.spyOn(await import("./unread-notice"), "useBotUnread");
+  try {
+    state = { ...state, bots: state.bots.map((entry) => entry.id === "tide" ? { ...entry, busy: true } : entry) };
+    await draw("tight");
+    const ids = reads.mock.calls.map(([entry]) => entry.id);
+    expect(ids).toContain("tide");
+    expect(ids).not.toContain("ada");
+  } finally {
+    reads.mockRestore();
+  }
+});

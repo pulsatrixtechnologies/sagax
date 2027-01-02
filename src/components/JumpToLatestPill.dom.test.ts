@@ -61,15 +61,45 @@ describe("JumpToLatestPill", () => {
     return { pill, onClick };
   };
 
+  it("keeps the inert pill mounted for the short reduced-motion fade", async () => {
+    vi.useFakeTimers();
+    document.documentElement.dataset.reducedMotion = "true";
+    try {
+      const { pill, onClick } = await mount(null);
+      await act(async () => root.render(createElement(JumpToLatestPill, {
+        onClick, bottom: 70, scrollRef: { current: scroller }, shown: false,
+      })));
+      expect(pill.hasAttribute("inert")).toBe(true);
+      await act(async () => { vi.advanceTimersByTime(100); });
+      expect(pill.isConnected).toBe(true);
+      await act(async () => { vi.advanceTimersByTime(30); });
+      expect(pill.isConnected).toBe(false);
+    } finally {
+      delete document.documentElement.dataset.reducedMotion;
+      vi.useRealTimers();
+    }
+  });
+
+  it("reverses the same transition on recall without restarting a keyframe animation", async () => {
+    const { pill, onClick } = await mount(null);
+    const scrollRef = { current: scroller };
+    for (const shown of [false, true]) {
+      await act(async () => root.render(createElement(JumpToLatestPill, { onClick, bottom: 70, scrollRef, shown })));
+      expect(document.querySelector("[data-jump-pill]")).toBe(pill);
+      expect(pill.classList.contains("jump-pill-motion")).toBe(true);
+      expect(pill.hasAttribute("inert")).toBe(!shown);
+    }
+  });
+
   it("rises in, then sinks out inert before it goes (#11695)", async () => {
     vi.useFakeTimers();
     try {
       const { pill, onClick } = await mount(null);
-      expect(pill.className).toContain("animate-jump-pill-in");
+      expect(pill.hasAttribute("inert")).toBe(false);
       const scrollRef = { current: scroller };
       await act(async () => root.render(createElement(JumpToLatestPill, { onClick, bottom: 70, scrollRef, shown: false })));
       expect(pill.isConnected).toBe(true);
-      expect(pill.className).toContain("animate-jump-pill-out");
+      expect(pill.className).toContain("pointer-events-none");
       expect(pill.hasAttribute("inert")).toBe(true);
       expect(pill.getAttribute("aria-hidden")).toBe("true");
       await act(async () => { vi.advanceTimersByTime(200); });

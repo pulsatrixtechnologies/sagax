@@ -151,7 +151,8 @@
 [data-skin="retro98"] [data-sidebar] > div.flex-1 {
   margin: 0;
   padding: 2px !important;
-  background: #fff;
+  --sidebar-row-ground: #fff;
+  background: var(--sidebar-row-ground);
   box-shadow: var(--r98-field) !important;
   mask-image: none !important;
   -webkit-mask-image: none !important;

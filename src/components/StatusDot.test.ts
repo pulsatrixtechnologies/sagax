@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { customTokens } from "../lib/custom-colours";
 import { CUSTOM_DEFAULTS, parseCustomTint } from "../lib/custom-tint";
 import { SidebarBotRowAvatar, type BotRowSignals } from "./Sidebar.tsx-parts/SidebarBotRowAvatar";
-import { StatusDot } from "./StatusDot";
+import { SIDEBAR_DOT_RING, StatusDot } from "./StatusDot";
 
 const signals = (on: Partial<BotRowSignals>): BotRowSignals => ({
   working: false, waiting: false, teammateWait: false, teammateLabel: "Waiting on Ada", queued: false, failed: false, ...on,
@@ -43,6 +43,16 @@ describe("StatusDot: working and waiting differ by shape", () => {
     for (const token of ["grid", "place-items-center", "size-1/2"]) expect(hollow).toContain(token);
     for (const token of ["size-2.5", "border-2", "bg-warning"]) expect(hollow).toContain(token);
   });
+});
+
+// The row's fill eases under the pointer; the ring must not stay behind in the
+// resting ground. Measured in scripts/testing/shared-controls-motion-ui.e2e.test.ts.
+it("rings a dot on a sidebar avatar in the row's own fill, and leaves a dot beside a name or elsewhere alone", () => {
+  for (const on of [{ working: true }, { waiting: true }, { teammateWait: true }, { queued: true }]) {
+    expect(row(on, "size-3")).toContain(SIDEBAR_DOT_RING);
+  }
+  expect(SIDEBAR_DOT_RING).toContain("status-dot-cutout");
+  expect(renderToStaticMarkup(createElement(StatusDot, { tone: "success", ringClassName: "border-app" }))).not.toContain("status-dot-cutout");
 });
 
 // Pulsatrix Light keeps a navy sidebar under a light page: the page's dark

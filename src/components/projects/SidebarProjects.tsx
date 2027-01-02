@@ -174,7 +174,7 @@ function SidebarProjectRow({ cache, entry, bot, latest, waiting, current, onOpen
             : tight ? tightActionRoom(false)
             : nameDate ? nameDateRowPad(showThreads)
             : "group-hover:pr-9 group-focus-within:pr-9 max-drawer:pr-9 touch:pr-9",
-            current ? "bg-sidebar-selected" : "hover:bg-sidebar-hover")
+            current ? "bg-sidebar-selected [--avatar-wash:var(--color-sidebar-selected)]" : "hover:bg-sidebar-hover hover:[--avatar-wash:var(--color-sidebar-hover)]")
           : cn(ROW, current && "bg-sidebar-hover"))}>
         {roster ? (
           <span className={cn("relative flex shrink-0 items-center justify-center", sizing.slot)}>

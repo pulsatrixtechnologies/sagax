@@ -7,6 +7,11 @@
 // sidebar has no words and both tones are dark in several light themes.
 import { cn } from "@/lib/cn";
 
+/** The ring of a dot on a sidebar avatar: the sidebar's ground, with the wash
+ * of the row under the pointer or selected laid over it (styles.css), as the
+ * Primary Bot star's. The row gives the wash (`--avatar-wash`). */
+export const SIDEBAR_DOT_RING = "border-sidebar status-dot-cutout";
+
 export type StatusDotTone = "success" | "warning" | "accent" | "queued" | "offline";
 
 const TONE: Record<StatusDotTone, string> = {
@@ -17,7 +22,7 @@ const TONE: Record<StatusDotTone, string> = {
   offline: "bg-ink-secondary/55",
 };
 
-export function StatusDot({ tone, label, role, testId, className, ringClassName = "border-sidebar", sizeClassName = "size-2.5", hollow = false, data }: {
+export function StatusDot({ tone, label, role, testId, className, ringClassName = SIDEBAR_DOT_RING, sizeClassName = "size-2.5", hollow = false, data }: {
   tone: StatusDotTone;
   /** Accessible name and tooltip. Absent: a decorative dot. */
   label?: string;

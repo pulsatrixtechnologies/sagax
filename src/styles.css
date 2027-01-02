@@ -1172,6 +1172,12 @@
 :is([data-skin="sagax-light"], [data-skin="sagax-dark"]) [data-ask-choice] [class~="text-ink/45"] {
   color: var(--color-ink-secondary);
 }
+/* This skin's wells are the page's own colour, so the Inbox page's open card had
+   no ground of its own: on that page it takes the card's (#11701). The boxes in
+   it keep the page's. */
+[data-skin="sagax-dark"] [data-inbox-page-detail-pane] {
+  --color-inset: var(--color-card);
+}
 /* The theme's own tile in the picker: its sidebar is darker than its page. */
 :is([data-skin="sagax-light"], [data-skin="sagax-dark"]) > [data-mini-sidebar] {
   background-color: var(--color-sidebar);
@@ -3656,6 +3662,25 @@ body {
     box-shadow: 0 0 0 var(--cutout-width, 2px) var(--avatar-wash, transparent), 0 0 0 var(--cutout-width, 2px) var(--tw-ring-color);
     transition: box-shadow var(--transition-duration-micro) var(--ease-out-quint);
   }
+  /* A status dot on a sidebar avatar: the same wash, laid over its ring and
+     over the hole of a hollow one. */
+  .status-dot-cutout {
+    position: relative;
+  }
+  .status-dot-cutout::before {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+  }
+  .status-dot-cutout::before,
+  .status-dot-cutout > [data-dot-hole] {
+    box-shadow: inset 0 0 0 var(--dot-wash-width, 2px) var(--avatar-wash, transparent);
+    transition: box-shadow var(--transition-duration-micro) var(--ease-out-quint);
+  }
+  .status-dot-cutout > [data-dot-hole] {
+    --dot-wash-width: 1em;
+  }
   .ui-switch {
     transition: background-color var(--transition-duration-ui) var(--ease-out-quint);
   }
@@ -3666,7 +3691,7 @@ body {
      A menu row that opens a submenu keeps still: the submenu is placed from
      the row's own box. */
   @media (prefers-reduced-motion: no-preference) {
-    :where(:root:not([data-reduced-motion="true"])) :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-menu-row, .ui-press):is(button, a, summary, [role]):not(:disabled, [aria-disabled="true"], [role="menuitem"][aria-haspopup]):active {
+    :where(:root:not([data-reduced-motion="true"])) :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-menu-row, .ui-press):is(button, a, summary, [role]):not(:disabled, [aria-disabled="true"], :is([role="menuitem"], [data-mode-row])[aria-haspopup]):active {
       scale: 0.98;
     }
   }
@@ -3674,8 +3699,16 @@ body {
     :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-menu-row, .ui-press, .avatar-cutout, .ui-switch, .ui-switch-thumb) {
       transition: none;
     }
+    .status-dot-cutout::before,
+    .status-dot-cutout > [data-dot-hole] {
+      transition: none;
+    }
   }
   :where(:root[data-reduced-motion="true"]) :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-menu-row, .ui-press, .avatar-cutout, .ui-switch, .ui-switch-thumb) {
+    transition: none;
+  }
+  :where(:root[data-reduced-motion="true"]) .status-dot-cutout::before,
+  :where(:root[data-reduced-motion="true"]) .status-dot-cutout > [data-dot-hole] {
     transition: none;
   }
 }
@@ -3843,6 +3876,16 @@ body {
    outside it: the one ring is drawn 2px inside, never cut (#11692). */
 [data-sidebar] :is([data-sidebar-bot-row], [data-sidebar-group-row], [data-sidebar-thread-row], [data-sidebar-folder-label], [data-sidebar-section-header]):focus-visible:not([data-pointer-focus]) {
   outline-offset: -2px;
+}
+/* The same for the Inbox page's History and Journal rows: their group cuts what
+   leaves it. The corners keep clear of the group's own round ones (#11701). */
+[data-inbox-page-list] ol [data-inbox-page-row]:focus-visible:not([data-pointer-focus]) {
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+/* after a click, no ring at all: the browser's own thin one was cut too */
+[data-inbox-page-list] ol [data-inbox-page-row][data-pointer-focus] {
+  outline: none;
 }
 
 /* The bot profile page takes focus as a whole when it opens (so Escape and

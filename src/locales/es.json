@@ -2043,5 +2043,6 @@
   "planUsage.reason.service": "servicio no disponible",
   "planUsage.reason.request": "solicitud rechazada",
   "usage.favorite.add": "Preferir {name} en caso de empate de uso",
-  "usage.favorite.remove": "Dejar de preferir {name} en caso de empate de uso"
+  "usage.favorite.remove": "Dejar de preferir {name} en caso de empate de uso",
+  "shortcuts.item.switchBot": "Bot anterior / siguiente"
 }

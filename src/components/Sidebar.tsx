@@ -67,7 +67,7 @@ import { BotShareIcon, botShareLabel } from "@/components/BotShareIcon";
 import { presenceLabel, usePresence } from "@/lib/presence";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { WorkingDots } from "./WorkingIndicator";
-import { StatusDot } from "./StatusDot";
+import { SIDEBAR_DOT_RING, StatusDot } from "./StatusDot";
 import { SidebarBotRowAvatar } from "./Sidebar.tsx-parts/SidebarBotRowAvatar";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { openCommandPalette } from "@/lib/command-palette-open";
@@ -331,7 +331,7 @@ export function GroupListItem({
       data-people-dm={peer ? peer.id : undefined}
     >
       {peer
-        ? <span data-sidebar-row-avatar className={cn("flex shrink-0 items-center justify-center", density === "icons" ? "size-12" : density === "tight" ? "size-5" : density === "compact" ? "size-7" : "size-9")}><PersonAvatar avatarUrl={peer.avatarUrl} initials={peer.initials} size={density === "icons" ? 44 : density === "tight" ? TIGHT_AVATAR : density === "compact" ? 28 : 36} presenceId={peer.id} presenceRing="border-sidebar" /></span>
+        ? <span data-sidebar-row-avatar className={cn("flex shrink-0 items-center justify-center", density === "icons" ? "size-12" : density === "tight" ? "size-5" : density === "compact" ? "size-7" : "size-9")}><PersonAvatar avatarUrl={peer.avatarUrl} initials={peer.initials} size={density === "icons" ? 44 : density === "tight" ? TIGHT_AVATAR : density === "compact" ? 28 : 36} presenceId={peer.id} presenceRing={SIDEBAR_DOT_RING} /></span>
         : <span data-sidebar-row-avatar className="flex shrink-0"><StackedMauses members={members} density={density} viewerId={viewerActorId(state.config)} picture={group.avatarUrl} /></span>}
       <div data-sidebar-row-name className={cn("flex min-w-0 flex-1 flex-col gap-px", density === "icons" && "hidden", nameDate && NAME_DATE_COLUMN)}>
         <div className="flex items-baseline justify-between gap-2">

@@ -7,7 +7,7 @@ import { grokChordFor, isOwnSwitchBotChord, type LayoutChord } from "@/lib/layou
 import { useStoreDispatch, useStoreGetter } from "@/state/store-selector";
 import { useDotsChords } from "./useDotsChords";
 import { usePlaceHistory } from "./usePlaceHistory";
-import { MODAL } from "./layout-chord-modal";
+import { MODAL, sidewaysChordHeld } from "./layout-chord-modal";
 
 /** A window over the conversation holds the keyboard: the chords that act
  * on the conversation under it wait until it closes. */
@@ -55,6 +55,7 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
     }
     const modal = document.querySelector(MODAL) !== null;
     if (chord === "previous-bot" || chord === "next-bot") {
+      if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && sidewaysChordHeld(event.target)) return false;
       if (stepBot(chord === "next-bot" ? 1 : -1)) event.preventDefault();
       return true;
     }

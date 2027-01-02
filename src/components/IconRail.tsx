@@ -29,6 +29,9 @@ import { UiMovable } from "./ui-customize";
 
 /** A movable place of the rail: its handle above and its Hide below, the rail being one icon wide. */
 
+/** In a low window the places stand closer, then scroll: what is at the foot stays whole (#11778). */
+const RAIL_LOW = "[@media(max-height:540px)]:-mx-3 [@media(max-height:540px)]:min-h-0 [@media(max-height:540px)]:w-[calc(100%+24px)] [@media(max-height:540px)]:gap-0.5 [@media(max-height:540px)]:overflow-y-auto [@media(max-height:540px)]:px-3";
+
 /** The rail is this wide; the window's lights fit in it. */
 const ICON_RAIL_WIDTH = 68;
 
@@ -74,7 +77,7 @@ export function IconRail({ onCompose, listShown }: { onCompose: () => void; list
           </span>
         )}
       </div>
-      <nav aria-label={t("ui.customize.zone.places")} className="flex w-full flex-col items-center gap-1.5">
+      <nav aria-label={t("ui.customize.zone.places")} className={`flex w-full flex-col items-center gap-1.5 ${RAIL_LOW}`}>
         <SidebarPlaces places={rows} iconOnly divider={false}
           wrap={(place, row) => place.key === "home" && unread ? <span className="relative block w-full">{row}<span data-icon-rail-unread="" aria-hidden="true" className="pointer-events-none absolute right-1 top-1 size-2 rounded-full bg-unread" /></span> : movable(place, row)} />
         <SidebarInboxBell bare />
@@ -90,7 +93,7 @@ export function IconRail({ onCompose, listShown }: { onCompose: () => void; list
           </UiMovable>
         </>}
       </nav>
-      <div className="mt-auto flex flex-col items-center gap-1.5">
+      <div className="mt-auto flex shrink-0 flex-col items-center gap-1.5">
         {/* the notices ride in the list's foot while it shows */}
         {!listShown && <SidebarFootExtras density="icons" />}
         <SidebarUpdatePill layout="compact" />

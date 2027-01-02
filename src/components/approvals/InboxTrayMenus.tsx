@@ -5,7 +5,7 @@
 // They hang under their button in the tray's head and leave through the
 // shared menu motion.
 import { Check, CheckCheck, Keyboard, RotateCcw, ShieldAlert } from "lucide-react";
-import { useMemo, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import type { InboxApproval } from "../../../shared/approvals-inbox";
 import { JOURNAL_DAYS, journalCounts, type JournalEntry, type JournalOutcome, type JournalOutcomeFilter } from "../../../shared/action-journal";
@@ -16,6 +16,7 @@ import { OUTCOME_LABEL } from "@/lib/action-journal";
 import { withoutIds } from "@/lib/approvals-inbox";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { focusFirstMenuItem, moveMenuFocus, ownMenuItems } from "@/lib/menu-keys";
 import { InboxAvatar } from "./ApprovalRow";
 import type { InboxTrayList } from "./useInboxTrayList";
 
@@ -23,7 +24,9 @@ export type InboxTrayMenu = "filters" | "options" | "keys";
 
 export const JOURNAL_OUTCOMES: readonly JournalOutcome[] = ["allowed", "asked", "denied", "failed", "expired"];
 
-/** A menu under a head button of the tray. */
+/** A menu under a head button of the tray. It takes the keyboard as it opens:
+ * its first row, or the menu itself when it has none (the keys). Up, Down, Home
+ * and End move in it; Escape gives the keyboard back (useInboxTrayKeys). */
 export function TrayMenu({ anchor, menuRef, motion, label, name, children }: {
   anchor: RefObject<HTMLElement | null>;
   menuRef: RefObject<HTMLDivElement | null>;
@@ -32,11 +35,20 @@ export function TrayMenu({ anchor, menuRef, motion, label, name, children }: {
   name: InboxTrayMenu;
   children: ReactNode;
 }) {
+  useEffect(() => {
+    const menu = menuRef.current;
+    if (!menu) return;
+    if (ownMenuItems(menu).length) focusFirstMenuItem(menu);
+    else { menu.tabIndex = -1; menu.focus({ preventScroll: true }); }
+  }, [menuRef, name]);
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (menuRef.current && moveMenuFocus(menuRef.current, event.key, document.activeElement)) event.preventDefault();
+  };
   return (
     <AnchoredMenu anchor={anchor} menuRef={menuRef} align="end" role="menu" aria-label={label} data-item-menu={`inbox-${name}`}
-      className={cn(MENU_SURFACE, MENU_FIT_ROW, "max-h-[min(70dvh,560px)] overflow-y-auto", motion.className)}>
+      className={cn(MENU_SURFACE, MENU_FIT_ROW, "max-h-[min(70dvh,560px)] overflow-y-auto outline-none!", motion.className)}>
       {/* a closing menu is only a picture of one (MenuMotion): nothing in it can be reached */}
-      <div className="contents" {...motion.exitProps}>{children}</div>
+      <div className="contents" onKeyDown={onKeyDown} {...motion.exitProps}>{children}</div>
     </AnchoredMenu>
   );
 }

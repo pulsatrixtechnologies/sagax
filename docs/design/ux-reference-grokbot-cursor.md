@@ -2217,6 +2217,8 @@ and `sidebar-logo-preferences.test.ts`:
 - The Primary Bot star's ring and the sharer badge's (`.avatar-cutout`) take
   the fill under them: the row or tile sets `--avatar-wash` beside its own
   hover or selected fill (#11694). A tile's hover is the rows' full wash.
+  A status dot on a sidebar avatar (`.status-dot-cutout`) takes it too, ring and
+  hole (#11701).
 - The Primary Bot star (`PrimaryBotBadge`): a quarter of the avatar (16 on a
   tile), tucked into the corner of the avatar's box, ringed in what it sits
   on (the card colour on a selected tile), orange `#f48a29` in every skin

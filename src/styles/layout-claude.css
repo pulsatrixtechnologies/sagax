@@ -369,6 +369,10 @@
     padding: 7px 7px;
     box-shadow: none;
   }
+  /* the box that would take a dragged file (styles.css), over this layout's own edge */
+  & :is([data-drop-taking] ~ * [data-composer-box], [data-drop-taking] ~ [data-composer-box]) {
+    border-color: var(--color-accent);
+  }
   & [data-composer-box] textarea {
     font-size: 15px;
   }

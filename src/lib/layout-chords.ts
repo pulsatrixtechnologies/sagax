@@ -101,10 +101,10 @@ function grokRows(item: ShortcutItem, sendKey: SendKey): ShortcutItem[] {
     // the history holds chats alone here, and says so
     case "visit-history":
       return [added(item.id, "shortcuts.item.visitHistory", { macKeys: item.macKeys, winKeys: item.winKeys }, { hint: "shortcuts.hint.visitHistory" })];
-    // Alt+Up and Alt+Down; then cycling with Control on every platform
+    // Alt+Up and Alt+Down, or Alt+Left and Alt+Right; then cycling with Control on every platform
     case "switch-bot":
       return [
-        { ...item, macKeys: ["⌥", "↑ / ↓"], winKeys: ["Alt", "↑ / ↓"] },
+        { ...item, macKeys: ["⌥", "↑ / ↓"], winKeys: ["Alt", "↑ / ↓"], alt: { macKeys: ["⌥", "← / →"], winKeys: ["Alt", "← / →"] } },
         added("cycle-bots", "shortcuts.item.cycleBots", { macKeys: ["⌃", "Tab"], winKeys: ["Ctrl", "Tab"] }, { alt: { macKeys: ["⌃", "⇧", "Tab"], winKeys: ["Ctrl", "Shift", "Tab"] } }),
       ];
     // the bot panel (a second chord on macOS) and Connections, with the other panels
@@ -211,7 +211,8 @@ export function grokChordFor(event: ChordEvent, isMac: boolean = isMacPlatform()
   if (event.defaultPrevented || event.isComposing) return null;
   const { key, code } = event;
   if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
-    return key === "ArrowUp" ? "previous-bot" : key === "ArrowDown" ? "next-bot" : null;
+    if (key === "ArrowUp" || key === "ArrowLeft") return "previous-bot";
+    return key === "ArrowDown" || key === "ArrowRight" ? "next-bot" : null;
   }
   if (key === "Tab" && event.ctrlKey && !event.metaKey && !event.altKey) return event.shiftKey ? "previous-bot" : "next-bot";
   if (!(isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return null;

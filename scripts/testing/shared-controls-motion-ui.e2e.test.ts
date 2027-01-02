@@ -10,7 +10,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PRIMARY_PILL, Switch } from "../../src/components/SettingsPrimitives";
 import { CIRCLE_CLOSE_BUTTON } from "../../src/lib/circle-button";
 import { MENU_ROW } from "../../src/components/menu-look";
+import { ModeMenu } from "../../src/components/ModeMenu";
+import { COMPOSER_PILL } from "../../src/components/Composer.tsx-parts/ComposerEditor";
 import { MessageActions } from "../../src/components/MessageActions";
+import { StatusDot } from "../../src/components/StatusDot";
 import { MessageBar } from "../../src/components/MessageBar";
 import { CTA_CIRCLE } from "../../src/lib/voice-cta";
 import { MOTION_MS } from "../../src/lib/motion";
@@ -47,6 +50,9 @@ suite("shared control transitions", () => {
       createElement("button", { className: "ui-pill" }, "Pill"),
       createElement("button", { className: CTA_CIRCLE }, "Send"),
       createElement("button", { className: MENU_ROW }, "Row"),
+      createElement("section", { className: "w-64" }, createElement(ModeMenu, {
+        current: "fast", onPick: () => {}, custom: { onOpen: () => {} }, effort: { row: { shown: true, disabled: false, choices: [] }, label: () => "", onOpen: () => {} },
+      })),
       createElement("button", { className: "one-off" }, "Plain"),
       createElement("button", { className: "cursor-pointer" }, "Hand"),
       createElement("div", { role: "option", "aria-selected": false }, "Choice"),
@@ -115,6 +121,23 @@ suite("shared control transitions", () => {
     }
   });
 
+  it("presses a row of the mode menu whole, and keeps still a row that opens a level", async () => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto(base);
+    const held = async (name: string) => {
+      const row = page.locator(`[data-mode-row="${name}"]`);
+      await row.hover();
+      await page.mouse.down();
+      try {
+        await page.waitForTimeout(MOTION_MS.instant * 3);
+        return await row.evaluate((element) => [getComputedStyle(element).scale, getComputedStyle(element).backgroundColor !== "rgba(0, 0, 0, 0)"]);
+      } finally { await page.mouse.up(); }
+    };
+    expect(await held("heavy")).toEqual(["0.98", true]);
+    expect(await held("all")).toEqual(["none", true]);
+    expect(await held("reasoning")).toEqual(["none", true]);
+  });
+
   it("eases the colours of a button that says nothing about it", async () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto(base);
@@ -158,6 +181,54 @@ suite("shared control transitions", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(base);
     expect((await transition())[1]).toMatch(/^0s$|e-05s$/);
+  });
+
+  it.each([["claude", "claude-dark"], ["claude", "claude-light"], ["grok", "reference-dark"], ["dots", "dots-dark"]])("marks the message box that would take a dragged file: %s, %s", async (layout, skin) => {
+    await page.goto(base);
+    // the layout's own sheet comes with its frame (LayoutFrame.tsx)
+    await page.addStyleTag({ url: "/src/styles/layout-claude.css" });
+    await page.addStyleTag({ content: "* { transition: none !important; }" });
+    const [rest, marked, accent] = await page.evaluate(([layout, skin, pill]) => {
+      Object.assign(document.documentElement.dataset, { interfaceLayout: layout, skin });
+      const host = document.body.appendChild(document.createElement("div"));
+      host.innerHTML = `<span hidden></span><div><div data-composer-box class="${pill}">Message</div></div><i style="color: var(--color-accent)"></i>`;
+      const edge = () => getComputedStyle(host.querySelector("[data-composer-box]")!).borderTopColor;
+      const before = edge();
+      host.querySelector("span")!.dataset.dropTaking = "";
+      return [before, edge(), getComputedStyle(host.querySelector("i")!).color];
+    }, [layout, skin, COMPOSER_PILL]);
+    expect(rest).not.toBe(accent);
+    expect(marked).toBe(accent);
+  });
+
+  it("rings a sidebar avatar's status dot in the fill of the row under the pointer", async () => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(base);
+    // what the eye sees: the pixels of the ring and of the hole, against the row's own
+    const html = [false, true].map((hollow) => renderToStaticMarkup(createElement(StatusDot, { tone: "warning", hollow, sizeClassName: "size-10" }))).join("");
+    await page.evaluate((dots) => {
+      document.body.innerHTML = `<div style="background:var(--color-sidebar);position:fixed;inset:0"><button id="row" class="hover:bg-sidebar-hover hover:[--avatar-wash:var(--color-sidebar-hover)]" style="display:flex;gap:20px;padding:20px;border:0;width:200px">${dots}</button></div>`;
+    }, html);
+    const pixels = async () => {
+      const image = (await page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 80 } })).toString("base64");
+      return page.evaluate(async (data) => {
+        const picture = new Image();
+        picture.src = `data:image/png;base64,${data}`;
+        await picture.decode();
+        const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height }).getContext("2d")!;
+        canvas.drawImage(picture, 0, 0);
+        const at = (x: number, y: number) => canvas.getImageData(x, y, 1, 1).data.slice(0, 3).join();
+        // the row, the first dot's ring (its left edge), the second's ring, its hole
+        return [at(8, 40), at(21, 40), at(81, 40), at(100, 40)];
+      }, image);
+    };
+    await page.mouse.move(190, 200);
+    const [rest, ...restDots] = await pixels();
+    expect(restDots).toEqual([rest, rest, rest]);
+    await page.locator("#row").hover();
+    const [hover, ...hoverDots] = await pixels();
+    expect(hover).not.toBe(rest);
+    expect(hoverDots).toEqual([hover, hover, hover]);
   });
 
   it("draws the keyboard ring of a sidebar row inside it, where the list cannot cut it", async () => {

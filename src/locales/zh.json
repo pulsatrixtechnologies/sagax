@@ -2769,5 +2769,6 @@
   "planUsage.reason.service": "服务不可用",
   "planUsage.reason.request": "请求被拒绝",
   "usage.favorite.add": "用量相同时优先显示{name}",
-  "usage.favorite.remove": "用量相同时不再优先显示{name}"
+  "usage.favorite.remove": "用量相同时不再优先显示{name}",
+  "shortcuts.item.switchBot": "上一个 / 下一个机器人"
 }

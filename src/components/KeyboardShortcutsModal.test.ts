@@ -146,7 +146,7 @@ describe("KeyboardShortcutsModal", () => {
 
     it("shows the published chords on Windows and Linux", () => {
       const html = grok(false);
-      expect(keys(html, "switch-bot")).toEqual(["Alt", "↑", "↓"]);
+      expect(keys(html, "switch-bot")).toEqual(["Alt", "↑", "↓", "Alt", "←", "→"]);
       expect(keys(html, "cycle-bots")).toEqual(["Ctrl", "Tab", "Ctrl", "Shift", "Tab"]);
       expect(keys(html, "visit-history")).toEqual(["Ctrl", "[", "]"]);
       expect(hint(html, "visit-history")).toBe("Visited chats");
@@ -162,7 +162,7 @@ describe("KeyboardShortcutsModal", () => {
 
     it("shows the published chords on macOS, the bot panel's two", () => {
       const html = grok(true);
-      expect(keys(html, "switch-bot")).toEqual(["⌥", "↑", "↓"]);
+      expect(keys(html, "switch-bot")).toEqual(["⌥", "↑", "↓", "⌥", "←", "→"]);
       expect(keys(html, "cycle-bots")).toEqual(["⌃", "Tab", "⌃", "⇧", "Tab"]);
       expect(keys(html, "visit-history")).toEqual(["⌘", "[", "]"]);
       expect(keys(html, "conversation-details")).toEqual(["⌘", "⇧", "I", "⌘", "⌥", "B"]);

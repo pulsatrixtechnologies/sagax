@@ -340,6 +340,21 @@ describe("the Inbox tray's keys", () => {
     expect(inboxTrayOpen()).toBeNull();
   });
 
+  it("gives the keyboard to an opened menu, the list of keys too, and takes it back on Escape", async () => {
+    await mount();
+    await press("keyboard");
+    const button = tray()!.querySelector<HTMLElement>("[data-inbox-options]")!;
+    await click(button);
+    const menu = () => document.querySelector<HTMLElement>("[data-item-menu]");
+    expect(document.activeElement).toBe(menu()!.querySelector("button"));
+    await click(menu()!.querySelector("[data-inbox-keys]"));
+    expect(menu()!.querySelector("[data-approvals-keys]")).not.toBeNull();
+    expect(document.activeElement).toBe(menu());
+    await key("Escape");
+    expect(document.activeElement).toBe(button);
+    expect(inboxTrayOpen()).not.toBeNull();
+  });
+
   it("lists its keys under More options", async () => {
     await mount();
     await press("keyboard");

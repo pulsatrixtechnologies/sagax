@@ -17,7 +17,7 @@ import { isUltracodeEffort } from "../../shared/ultracode-effort";
 import type { ModelMenuRow, ModelMenuSection } from "@/lib/model-menu";
 import type { ReasoningRow } from "../../shared/mode-menu";
 import type { EffortLevel } from "../../shared/wire";
-import { MENU_SEPARATOR, ModeMenu, type ModeMenuProps } from "./ModeMenu";
+import { MODE_ROW, MODE_ROW_BUTTON, MENU_SEPARATOR, ModeMenu, type ModeMenuProps } from "./ModeMenu";
 import { SegmentedChoice } from "./SegmentedChoice";
 
 export interface LightModelMenuProps extends ModeMenuProps {
@@ -55,22 +55,20 @@ export function LightModelMenu(props: LightModelMenuProps) {
   const providerLabelOf = (row: ModelMenuRow) => sections.find((section) => section.key !== "favorites" && section.label && section.rows.some((candidate) => candidate.key === row.key))?.label;
   // without the modes, the keyboard still lands on a row: the model in use, else the first one
   const leads = Boolean(modelsOnly) && !favorites.some((row) => row.current);
-  const rowShape = "group flex h-9 items-center gap-1 rounded-lg hover:bg-popover-hover focus-within:bg-popover-hover";
-  const buttonShape = "flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pl-2 text-left text-[13px] text-popover-ink outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50";
   return (
     <>
       {/* the four modes, ModeMenu itself, its tooltip and hold rules intact */}
       {!modelsOnly && <ModeMenu current={menu.current} resolutions={menu.resolutions} disabled={menu.disabled} onPick={menu.onPick} onModeRest={menu.onModeRest} />}
       {!modelsOnly && <div role="separator" data-mode-separator="" className={MENU_SEPARATOR} />}
       {favorites.map((row, index) => (
-        <div key={row.key} className={rowShape}>
+        <div key={row.key} className={MODE_ROW}>
           <button type="button" role="radio" aria-checked={row.current} disabled={menu.disabled || Boolean(row.unavailable)}
             data-mode-favorite={row.key} data-model-panel-row={row.key} data-model-option={row.modelId}
             title={row.unavailable ?? [row.title ?? row.label, providerLabelOf(row)].filter(Boolean).join(" · ")}
             tabIndex={row.current || (leads && index === 0) ? 0 : -1}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onPickRow(row)}
-            className={buttonShape}>
+            className={MODE_ROW_BUTTON}>
             <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center text-popover-ink-secondary"><Star size={14} strokeWidth={1.75} /></span>
             <span className="min-w-0 flex-1 truncate">{row.label}</span>
             {providerLabelOf(row) && <span data-mode-favorite-provider="" className={LABEL_SLOT}>{providerLabelOf(row)}</span>}
@@ -79,13 +77,13 @@ export function LightModelMenu(props: LightModelMenuProps) {
         </div>
       ))}
       {providers.length > 0 && (
-        <div className={rowShape}>
+        <div className={MODE_ROW}>
           <button type="button" aria-haspopup="menu" aria-expanded={moreOpen}
             data-mode-row="more" data-light-more-models="" data-model-panel-row="mode:more"
             tabIndex={leads && favorites.length === 0 ? 0 : -1}
             onMouseDown={(event) => event.preventDefault()}
             onClick={onMoreModels}
-            className={buttonShape}>
+            className={MODE_ROW_BUTTON}>
             <span className="min-w-0 flex-1 truncate">{t("model.auto.rail")}</span>
             <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center"><ChevronRight size={14} className="text-popover-ink-secondary" /></span>
           </button>

@@ -21,6 +21,11 @@ it.skipIf(!built && process.env.SAGAX_UI_E2E !== "1")("keeps the first-run title
       const accept = page.locator("[data-terms-accept]");
       await accept.waitFor();
       await expect.poll(() => accept.evaluate(el => el === document.activeElement)).toBe(true);
+      for (let i = 0; i < 4; i++) {
+        await page.keyboard.press("Tab");
+        expect.soft(await page.locator("[data-terms-gate]").evaluate(el => el.contains(document.activeElement)), `terms tab ${i}`).toBe(true);
+      }
+      await accept.focus();
       await page.keyboard.press("Enter");
       await accept.waitFor({ state: "detached" });
       const card = page.locator(".welcome-card");
@@ -110,6 +115,10 @@ it.skipIf(!built && process.env.SAGAX_UI_E2E !== "1")("keeps Tab in New bot and 
       const wizard = page.locator("[data-bot-wizard]");
       await wizard.waitFor();
       await expect.poll(() => wizard.evaluate(el => el.contains(document.activeElement))).toBe(true);
+      // what a person sees in the middle of the screen, not only what is there
+      const inFront = (selector: string) => page.evaluate((window_) =>
+        Boolean(document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest(window_)), selector);
+      await expect.poll(() => inFront("[data-bot-wizard]"), { message: "New bot in front" }).toBe(true);
       await wizard.focus();
       for (const key of ["Shift+Tab", "Tab"]) {
         await page.keyboard.press(key);
@@ -119,6 +128,17 @@ it.skipIf(!built && process.env.SAGAX_UI_E2E !== "1")("keeps Tab in New bot and 
       await page.keyboard.press("Escape");
       await wizard.waitFor({ state: "detached" });
       expect(await advanced.evaluate(el => el === document.activeElement)).toBe(true);
+
+      // the same from New bot to the catalogue, and back to the guide
+      await advanced.click();
+      await wizard.locator("[data-wizard-other=browse]").click();
+      await wizard.waitFor({ state: "detached" });
+      await expect.poll(() => inFront("[role=dialog]:not([data-first-run-guide])"), { message: "catalogue in front" }).toBe(true);
+      // its templates are a page inside it: Escape goes back, then closes
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await expect.poll(() => inFront("[data-first-run-guide]")).toBe(true);
+      await expect.poll(() => card.evaluate(el => el.contains(document.activeElement))).toBe(true);
     } finally { await browser.close(); }
   } finally { await fixture.close(); }
 }, 120_000);

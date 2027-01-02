@@ -68,7 +68,9 @@ export function GuidedFirstRun({
   /** The engines step's server row opens the launch screen's server mode. */
   onOpenServer?: () => void;
 }) {
-  const state = useStoreFields("instances", "bots", "config", "selectedId", "botWizard");
+  const state = useStoreFields("instances", "bots", "config", "selectedId", "botWizard", "botCatalogOpen");
+  // a window the guide opened stands in front of it, whole
+  const behind = Boolean(state.botWizard) || state.botCatalogOpen;
   const dispatch = useStoreDispatch();
   const organisation = organisationSignIn(window.ogb, { hosted: false });
   const summary = engineSummary(state.instances ?? [], engineReady, { company: Boolean(organisation) });
@@ -128,20 +130,20 @@ export function GuidedFirstRun({
   // doubled Enter. A surviving control or the terms dialog keeps it.
   useEffect(() => {
     const card = cardRef.current;
-    if (!card || state.botWizard) return;
+    if (!card || behind) return;
     if (wizardOpener.current?.isConnected && document.activeElement === document.body) {
       wizardOpener.current.focus({ preventScroll: true });
     }
     wizardOpener.current = null;
     const keepFocus = () => {
       const active = document.activeElement;
-      if (card.contains(active) || active?.closest("[data-terms-gate], [data-agent-import-dialog], [data-bot-wizard]")) return;
+      if (card.contains(active) || active?.closest("[data-dialog-layer], [data-agent-import-dialog], [data-bot-wizard]")) return;
       card.focus({ preventScroll: true });
     };
     keepFocus();
     document.addEventListener("focusin", keepFocus);
     return () => document.removeEventListener("focusin", keepFocus);
-  }, [step, state.botWizard]);
+  }, [step, behind]);
 
   const createFirstBot = useCallback(async () => {
     if (creating) return;
@@ -182,7 +184,7 @@ export function GuidedFirstRun({
   const width = step === "engine" ? 680 : 480;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-app p-3 sm:p-8">
+    <div className={cn("fixed inset-0 flex items-center justify-center bg-app p-3 sm:p-8", behind ? "z-[49]" : "z-50")}>
       <div
         ref={cardRef}
         role="dialog"

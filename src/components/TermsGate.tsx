@@ -7,6 +7,7 @@
 // there is nobody else to report or block.
 import { useEffect, useRef, useState } from "react";
 import { openExternalLink } from "@/lib/app-links";
+import { keepTabInDialog } from "@/lib/dialog-tab";
 import { t } from "@/lib/i18n";
 import { acceptTerms, fetchTerms, TERMS_URL, type TermsStatus } from "@/lib/moderation";
 import { loadServerAlone } from "@/lib/server-alone";
@@ -60,23 +61,25 @@ export function TermsGate() {
   };
   return (
     <DialogLayer>
-      <DialogFrame
-        titleId="terms-gate-title"
-        title={t("moderation.terms.title")}
-        subtitle={t("moderation.terms.subtitle")}
-        width="md"
-        frameProps={{ "data-terms-gate": "" }}
-        footer={(
-          <>
-            <button type="button" className={PILL} onClick={() => void openExternalLink(terms.url || TERMS_URL)}>{t("moderation.terms.read")}</button>
-            <button ref={agree} type="button" className={PRIMARY_PILL} disabled={pending} onClick={() => void accept()} data-terms-accept="">{t("moderation.terms.accept")}</button>
-          </>
-        )}
-      >
-        <p className="text-[13px] leading-[19px] text-ink">{t("moderation.terms.body")}</p>
-        <p className="mt-2 text-[13px] leading-[19px] text-ink">{t(alone ? "moderation.terms.zeroToleranceSolo" : "moderation.terms.zeroTolerance")}</p>
-        {error && <p role="alert" className="mt-2 text-[12.5px] text-danger">{error}</p>}
-      </DialogFrame>
+      <div className="contents" onKeyDown={keepTabInDialog}>
+        <DialogFrame
+          titleId="terms-gate-title"
+          title={t("moderation.terms.title")}
+          subtitle={t("moderation.terms.subtitle")}
+          width="md"
+          frameProps={{ "data-terms-gate": "" }}
+          footer={(
+            <>
+              <button type="button" className={PILL} onClick={() => void openExternalLink(terms.url || TERMS_URL)}>{t("moderation.terms.read")}</button>
+              <button ref={agree} type="button" className={PRIMARY_PILL} disabled={pending} onClick={() => void accept()} data-terms-accept="">{t("moderation.terms.accept")}</button>
+            </>
+          )}
+        >
+          <p className="text-[13px] leading-[19px] text-ink">{t("moderation.terms.body")}</p>
+          <p className="mt-2 text-[13px] leading-[19px] text-ink">{t(alone ? "moderation.terms.zeroToleranceSolo" : "moderation.terms.zeroTolerance")}</p>
+          {error && <p role="alert" className="mt-2 text-[12.5px] text-danger">{error}</p>}
+        </DialogFrame>
+      </div>
     </DialogLayer>
   );
 }

@@ -466,6 +466,7 @@ export const UNMEASURED_RULES = new Map([
     '[data-chat-accent] :is([data-chat-card], [data-ask-card], [data-proposal-card], [data-inline-approval], [data-pinned-waiting], [data-approval-fallback]).bg-composer, [data-chat-accent] [data-approval-fallback].approval-float-fill',
     "only points composer at card; every ink is already measured on card",
   ],
+  ['[data-skin="sagax-dark"] [data-inbox-page-detail-pane]', "only points inset at card inside the Inbox page's open request; every ink is already measured on card"],
 ]);
 
 // Midnight faithfully keeps one upstream contrast gap (white on its accent

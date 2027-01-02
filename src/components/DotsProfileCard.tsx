@@ -84,7 +84,7 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
         // Portalled dialogs and the computer's menu handle Escape on window. Keep the panel behind them open.
         if (event.key === "Escape" && (confirmDelete || channel || document.querySelector('[role="menu"]'))) event.preventDefault();
       }}
-      className="relative flex min-h-0 w-[414px] max-w-full shrink-0 flex-col gap-4 overflow-y-auto border-l border-hairline bg-raised p-6 text-[15px] text-ink motion-safe:animate-rise [overflow-wrap:anywhere] [--bot-panel-bg:var(--color-raised)] max-xl:absolute max-xl:right-2 max-xl:bottom-[min(18dvh,150px)] max-xl:z-40 max-xl:max-h-[74dvh] max-xl:max-w-[calc(100%-16px)] max-xl:rounded-[21px] max-xl:border max-xl:p-4 max-xl:shadow-md [&>*]:shrink-0">
+      className="relative flex min-h-0 w-[414px] max-w-full shrink-0 flex-col gap-4 overflow-y-auto border-l border-hairline bg-raised p-6 text-[15px] text-ink motion-safe:animate-rise [overflow-wrap:anywhere] [--bot-panel-bg:var(--color-raised)] max-xl:absolute max-xl:right-2 max-xl:bottom-[min(calc(var(--dialog-height)*0.18),150px)] max-xl:z-40 max-xl:max-h-[calc(var(--dialog-height)*0.74)] max-xl:max-w-[calc(100%-16px)] max-xl:rounded-[21px] max-xl:border max-xl:p-4 max-xl:shadow-md [&>*]:shrink-0">
       <header className="flex items-center justify-between gap-2">
         <h2 className="text-xl font-semibold">{title}</h2>
         <BotPanelHeadButtons offered={{ close: (

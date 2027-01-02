@@ -39,11 +39,3 @@ it("reveals the second line only as it clears the new controls row", () => {
   expect(field[1]?.offset).toBeCloseTo(36 / 56);
   expect(field[1]?.clipPath).toContain(" 20px -8px)");
 });
-
-it("keeps the last message clear during a shrink without moving scrollback", async () => {
-  const { transcriptShift } = await import("./composer-growth");
-  expect(transcriptShift(116, { scrollTop: 500, scrollHeight: 1100, clientHeight: 600 })).toBe(-116);
-  expect(transcriptShift(116, { scrollTop: 250, scrollHeight: 1100, clientHeight: 600 })).toBe(0);
-  expect(transcriptShift(116, { scrollTop: 30, scrollHeight: 630, clientHeight: 600 })).toBe(-30);
-  expect(transcriptShift(-116, { scrollTop: 500, scrollHeight: 1100, clientHeight: 600 })).toBe(0);
-});

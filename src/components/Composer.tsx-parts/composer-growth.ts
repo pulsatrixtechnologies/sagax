@@ -49,13 +49,6 @@ export function growthFrames({ from, to, slide, cut, growsDown }: { from: number
   };
 }
 
-/** A shorter bottom pad clamps scrollTop. Offset just that displacement,
- * including a short conversation or a reader already above the end. */
-export function transcriptShift(shrink: number, view: Pick<HTMLElement, "scrollTop" | "scrollHeight" | "clientHeight">): number {
-  const end = Math.max(0, view.scrollHeight - view.clientHeight - Math.max(0, shrink));
-  return Math.min(0, end - view.scrollTop);
-}
-
 /** Under this the eye sees no travel, and a rounded line height is not a change. */
 const LEAST_PX = 2;
 
@@ -118,12 +111,6 @@ export function useComposerGrowth(boxRef: RefObject<HTMLElement | null>, rowRef:
       const frames = growthFrames({ from: shown.height, to: next.height, slide, cut, growsDown: Math.abs(before.top - next.top) < 0.5 });
       const timing = { duration: MOTION_MS.enter, easing: EASE.outQuint };
       running = [box.animate(frames.box, timing)];
-      if (shown.height > next.height) {
-        const view = box.closest("[data-composer-dock]")?.parentElement?.querySelector<HTMLElement>(":scope > [data-transcript-viewport]");
-        const log = view?.querySelector<HTMLElement>(':scope > [role="log"]');
-        const shift = view && transcriptShift(shown.height - next.height, view);
-        if (log && shift) running.push(log.animate([{ translate: `0 ${shift}px` }, { translate: "0 0" }], timing));
-      }
       for (const child of row.children) {
         if (child instanceof HTMLInputElement) continue;
         running.push(child.animate(child === field() ? frames.field : frames.controls, timing));

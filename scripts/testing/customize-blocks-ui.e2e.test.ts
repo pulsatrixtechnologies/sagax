@@ -11,6 +11,7 @@ import { build, preview, type PreviewServer } from "vite";
 import { afterAll, beforeAll, expect, it, describe } from "vitest";
 
 import { removeTempDir } from "../../server/testing/cleanup.ts";
+import { atRest, serveFiles, type PageFiles } from "./customize-page.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const out = process.env.SAGAX_CUSTOMIZE_OUT;
@@ -34,9 +35,10 @@ const SIZES = [[1440, 900], [768, 1024], [390, 844]] as const;
 
 /** The place of every element of the page, without what the mode draws over
  * it nor what draws no box: the empty marks of what the page does not draw
- * now, and the wrappers a message's tools only wear in the mode (#10747). */
+ * now, the wrappers a message's tools only wear in the mode (#10747), and the
+ * inside of a mascot, which blinks. */
 function everything() {
-  const own = "[data-ui-customize-chrome], [data-ui-customize-bar], [data-ui-customize-line], [data-ui-customize-menu], [data-ui-movable]:empty, script, style";
+  const own = "[data-ui-customize-chrome], [data-ui-customize-bar], [data-ui-customize-line], [data-ui-customize-menu], [data-ui-movable]:empty, [data-owl] svg *, script, style";
   return [...document.body.querySelectorAll("*")].filter((node) => !node.closest(own) && getComputedStyle(node).display !== "contents").map((node) => {
     const { x, y, width, height } = node.getBoundingClientRect();
     return `${node.tagName} ${node.closest("[data-ui-movable]")?.getAttribute("data-ui-movable") ?? ""} ${[x, y, width, height].map((value) => Math.round(value * 10) / 10)}`;
@@ -48,6 +50,7 @@ suite("Customize on the pages made of blocks", () => {
   let browser: Browser;
   let base: string;
   let cacheDir: string;
+  const files: PageFiles = new Map();
   beforeAll(async () => {
     cacheDir = mkdtempSync(join(tmpdir(), "customize-blocks-"));
     const config = {
@@ -70,12 +73,13 @@ suite("Customize on the pages made of blocks", () => {
   async function open(name: keyof typeof PAGES, layout: string, [width, height]: readonly [number, number], touch = false): Promise<Page> {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce", hasTouch: touch });
     page.setDefaultTimeout(15_000);
+    await serveFiles(page.context(), new URL(base).origin, files);
     await page.goto(`${base}${PAGES[name]}&layout=${layout}&lang=fr`);
     if (name === "sync") await page.locator("[data-sync-entry]").click();
     await page.locator(READY[name]).first().waitFor({ state: "attached" });
     await page.evaluate(() => document.fonts.ready);
     await page.waitForLoadState("networkidle");
-    await settle(page);
+    await atRest(page, everything);
     return page;
   }
   /** Right click on the first element that answers it, as a person does. */

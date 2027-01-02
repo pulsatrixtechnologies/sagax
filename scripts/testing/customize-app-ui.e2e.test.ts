@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb, type VerificationServer } from "../control-omb.ts";
 import { INTERFACE_LAYOUT_KEY } from "../../src/lib/interface-layout.ts";
 import { completionPatch } from "../../src/lib/onboarding.ts";
+import { serveFiles, type PageFiles } from "./customize-page.ts";
 import { fixtureApi } from "./preview-fixture.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -37,6 +38,7 @@ const SUMMARY = "[data-ui-customize-chrome] summary";
 suite("Customize in the whole app", () => {
   let fixture: VerificationServer | undefined;
   let browser: Browser | undefined;
+  const files: PageFiles = new Map();
 
   beforeAll(async () => {
     fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, [], undefined, dist);
@@ -73,6 +75,7 @@ suite("Customize in the whole app", () => {
         localStorage.setItem("omb-skin-mode", "auto");
         localStorage.setItem("sagax.projects.v1", "on");
       }, [INTERFACE_LAYOUT_KEY, layout, lang]);
+      await serveFiles(context, new URL(fixture!.info.url).origin, files);
       const page = await context.newPage();
       page.setDefaultTimeout(10_000);
       await page.goto(fixture!.info.url);

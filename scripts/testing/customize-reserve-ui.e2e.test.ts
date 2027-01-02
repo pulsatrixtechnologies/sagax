@@ -3,11 +3,12 @@ import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, type Browser, type Locator, type Page, type Request } from "playwright";
+import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { build, preview, type PreviewServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir } from "../../server/testing/cleanup.ts";
+import { atRest, serveFiles, type PageFiles } from "./customize-page.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const out = process.env.SAGAX_CUSTOMIZE_OUT;
@@ -25,27 +26,12 @@ const seven = {
   botPanelSections: { hidden: ["coding", "taskList"] },
 };
 
-// Chrome can lose a local script on a network change.
-// A completed navigation then leaves an empty document. Only repeat that
-// interrupted load, before any interaction or geometry assertions.
+/** The built gallery's files, read once for every page opened. */
+const files: PageFiles = new Map();
+
 async function loadGallery(page: Page, url: string) {
-  let interrupted = false;
-  const failed = (request: Request) => {
-    if (request.resourceType() === "script" && request.failure()?.errorText === "net::ERR_NETWORK_CHANGED") {
-      interrupted = true;
-    }
-  };
-  page.on("requestfailed", failed);
-  try {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      interrupted = false;
-      await page.goto(url);
-      if (!interrupted) break;
-      if (attempt === 2) throw new Error("Gallery module loading interrupted by network changes");
-    }
-  } finally {
-    page.off("requestfailed", failed);
-  }
+  await serveFiles(page.context(), new URL(url).origin, files);
+  await page.goto(url);
   await page.locator("[data-composer-box]").waitFor();
   await page.evaluate(() => document.fonts.ready);
 }
@@ -90,9 +76,9 @@ function expectStill(before: Geometry, after: Geometry, name: string) {
 }
 
 /** The place of every element of the app. What the mode draws over it is left out, and the
- * wrappers and marks that draw no box. */
+ * wrappers and marks that draw no box, and the inside of a mascot, which blinks. */
 function everything() {
-  const own = "[data-ui-customize-chrome], [data-ui-customize-bar], [data-ui-customize-line], [data-ui-customize-menu], [data-composer-drop], [data-ui-movable]:empty, script, style";
+  const own = "[data-ui-customize-chrome], [data-ui-customize-bar], [data-ui-customize-line], [data-ui-customize-menu], [data-composer-drop], [data-ui-movable]:empty, [data-owl] svg *, script, style";
   return [...document.body.querySelectorAll("*")].filter(node => !node.closest(own) && getComputedStyle(node).display !== "contents").map(node => {
     const { x, y, width, height } = node.getBoundingClientRect();
     return `${node.tagName} ${[x, y, width, height].map(value => Math.round(value * 10) / 10)}`;
@@ -163,6 +149,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
     }, seven);
     const skin = theme === "dark" ? "pulsatrix" : "pulsatrix-light";
     await loadGallery(page, `${base}&skin=${skin}&locale=${locale}${extra}`);
+    await atRest(page, geometry);
 
     const before = await page.evaluate(geometry);
     await page.locator('[data-ui-movable="focusPins"], [data-ui-movable="plus"]').filter({ visible: true }).first().click({ button: "right" });
@@ -294,7 +281,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
       const page = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion: "reduce" });
       try {
         await loadGallery(page, base + "&layout=claude&longName");
-        await nextPaint(page);
+        await atRest(page, geometry);
         const before = await page.evaluate(geometry);
         await page.locator('[data-ui-movable="plus"]').first().click({ button: "right" });
         await page.locator("[data-ui-customize-menu-action]").click();
@@ -661,7 +648,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
           await page.context().setOffline(true);
           const rows = page.locator(".chat-banners > *");
           await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(2);
-          await nextPaint(page);
+          await atRest(page, everything);
           const before = await page.evaluate(everything);
           await enter();
           expect(await page.evaluate(everything)).toEqual(before);
@@ -791,7 +778,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
               await page.waitForFunction(height =>
                 document.querySelector("[data-composer-box] textarea:not([aria-hidden])")!.clientHeight > height, empty);
             }
-            await nextPaint(page);
+            await atRest(page, geometry);
             const before = await page.evaluate(geometry);
             const enter = async () => {
               await page.locator('[data-ui-movable="plus"]').first().click({ button: "right" });
@@ -850,13 +837,7 @@ suite("Customize leaves the conversation and account usable (#11356)", () => {
               return { ...(await page.evaluate(geometry)), all: await page.evaluate(everything) };
             };
             // Rows and fonts can still settle after the first paint: start from a page at rest.
-            let last = "";
-            await expect.poll(async () => {
-              const now = (await page.evaluate(everything)).join();
-              const same = now === last;
-              last = now;
-              return same;
-            }, { interval: 200 }).toBe(true);
+            await atRest(page, everything);
             const before = await snapshot("before");
             await page.locator('[data-ui-movable="focusPins"], [data-ui-movable="plus"]').filter({ visible: true }).first().click({ button: "right" });
             await page.locator("[data-ui-customize-menu-action]").click();

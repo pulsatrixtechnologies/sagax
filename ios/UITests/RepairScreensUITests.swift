@@ -141,8 +141,8 @@ final class RepairScreensUITests: XCTestCase {
             capture(name + "-linked")
             // the key above the iPad's keyboard, which is Cut while something is selected; on
             // iPhone, the two taps of three fingers
-            let undo = app.buttons.matching(NSPredicate(format: "identifier == 'assistantUndo' AND label IN[c] %@",
-                                                        ["Annuler", "Undo"])).firstMatch
+            let undo = app.buttons.matching(NSPredicate(
+                format: "identifier == 'assistantUndo' AND (label ==[c] 'Annuler' OR label ==[c] 'Undo')")).firstMatch
             if UIDevice.current.userInterfaceIdiom == .pad {
                 XCTAssertTrue(undo.waitForExistence(timeout: 30), "no Undo above the keyboard after the paste")
             }
@@ -240,8 +240,9 @@ final class RepairScreensUITests: XCTestCase {
             let load = app.buttons["chat.earlierTopic.load"].firstMatch
             if count == 2 {
                 for _ in 0..<5 {
-                    // asking whether a row outside the window can be touched is an error
-                    if load.exists && app.windows.firstMatch.frame.insetBy(dx: 0, dy: 90).contains(load.frame) { break }
+                    // asking whether a row outside the window can be touched is an error;
+                    // inside it, the row must come out from under the header
+                    if load.exists && app.windows.firstMatch.frame.contains(load.frame) && load.isHittable { break }
                     app.swipeDown()
                 }
                 XCTAssertTrue(load.waitForExistence(timeout: 20))

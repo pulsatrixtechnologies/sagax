@@ -28,33 +28,27 @@ struct VoiceCallCard: View {
     }
 
     var body: some View {
-        Group {
-            if ticking {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    cardBody(now: context.date)
-                }
-            } else {
-                cardBody(now: Date())
+        cardBody
+            .onValueChange(of: forceOpen) { value in
+                if value { open = true }
             }
-        }
-        .onValueChange(of: forceOpen) { value in
-            if value { open = true }
-        }
     }
 
-    private var ticking: Bool {
-        guard call.active, call.callId == card.callId else { return false }
-        return call.callClocks[card.callId]?.endedAt == nil
+    private var heading: Text {
+        let title = Text("voiceCall.title") + Text(verbatim: " · ")
+        if call.active, call.callId == card.callId, let record = call.callClocks[card.callId], record.endedAt == nil {
+            return title + Text(record.startedAt, style: .timer)
+        }
+        return title + Text(verbatim: duration(now: Date()))
     }
 
-    private func cardBody(now: Date) -> some View {
-        let heading = "\(String(localized: "voiceCall.title")) · \(duration(now: now))"
-        return VStack(alignment: .leading, spacing: open ? 12 : 0) {
+    private var cardBody: some View {
+        VStack(alignment: .leading, spacing: open ? 12 : 0) {
             if open {
-                expandedBar(heading)
+                expandedBar
                 lines
             } else {
-                collapsedRow(heading)
+                collapsedRow
             }
         }
         .padding(.horizontal, open ? 12 : 0)
@@ -69,14 +63,14 @@ struct VoiceCallCard: View {
         }
     }
 
-    private func collapsedRow(_ heading: String) -> some View {
+    private var collapsedRow: some View {
         HStack(spacing: 8) {
             Image(systemName: "waveform")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.textSecondary)
                 .accessibilityHidden(true)
             Button { open = true } label: {
-                Text(heading)
+                heading
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(1)
@@ -88,7 +82,7 @@ struct VoiceCallCard: View {
         }
     }
 
-    private func expandedBar(_ heading: String) -> some View {
+    private var expandedBar: some View {
         HStack(spacing: 8) {
             // one action: a button, never a menu of one entry
             Button { copyTranscript() } label: {
@@ -97,7 +91,7 @@ struct VoiceCallCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(copied ? String(localized: "voiceCall.copied") : String(localized: "voiceCall.copy"))
-            Text(heading)
+            heading
                 .font(.system(size: 13))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)

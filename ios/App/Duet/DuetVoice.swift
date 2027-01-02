@@ -64,6 +64,7 @@ struct DuetCallPage: ViewModifier, Animatable {
     var progress: CGFloat
     let bot: Bot
     let mood: DuetMood
+    let animated: Bool
     let status: String
     let interrupt: (() -> Void)?
 
@@ -111,9 +112,13 @@ struct DuetCallPage: ViewModifier, Animatable {
         let heard = Double(duetSpan(progress, 0.7, 1))
         let radius = 27 + 72 * way, reach = 3 + 13 * way
         return ZStack {
-            DuetFace(bot: bot, size: 50 + 94 * way, mood: mood, animated: true)
-            DuetLive { phase in DuetRing(mood: mood == .idle ? .listening : mood, phase: phase, radius: radius, reach: reach) }
-                .opacity(heard)
+            DuetFace(bot: bot, size: 50 + 94 * way, mood: mood, animated: animated)
+                .id(bot.avatarUrl == nil && bot.resolvedMascotLook.character == .shiba && animated)
+                .environment(\.pauseAvatarPictures, !animated)
+            DuetLive(paused: !animated) { phase in
+                DuetRing(mood: mood == .idle ? .listening : mood, phase: phase, radius: radius, reach: reach)
+            }
+            .opacity(heard)
         }
         .frame(width: 240, height: 240)
         .contentShape(Circle())
@@ -197,7 +202,7 @@ struct DuetCallNotes: View {
     @ObservedObject private var prefs = SidebarPrefsModel.shared
     let name: String
     let status: String
-    @State private var shown: CallBarPanel?
+    @Binding var shown: CallBarPanel?
     @State private var list: CallSettingsPanel.List?
 
     var body: some View {
@@ -280,7 +285,9 @@ extension ChatView {
     @ViewBuilder
     var duetCall: some View {
         if case let .bot(bot) = current {
-            DuetCallStage(chat: current, bot: bot, call: call) { jumpToEnd += 1 }
+            CallDrawing(call: call, meter: call.meter, covered: callCovered) { mode in
+                DuetCallStage(chat: current, bot: bot, call: call, mode: mode) { jumpToEnd += 1 }
+            }
         }
     }
 }
@@ -291,6 +298,8 @@ struct DuetCallStage: View {
     let chat: Chat
     let bot: Bot
     @ObservedObject var call: CallController
+    let mode: CallMotion
+    @State private var shown: CallBarPanel?
     /// The call is over and the conversation is back.
     let ended: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -331,9 +340,10 @@ struct DuetCallStage: View {
     private func page(_ progress: CGFloat, status: String) -> some View {
         ZStack {
             Color.clear.modifier(DuetCallPage(
-                progress: progress, bot: bot, mood: DuetMood.of(call: call.state, busy: false, tool: false), status: status,
+                progress: progress, bot: bot, mood: DuetMood.of(call: call.state, busy: false, tool: false),
+                animated: mode.movesFace(call.state.phase) && shown == nil && leftAt == nil, status: status,
                 interrupt: call.state.botAudible ? { call.interrupt() } : nil))
-            DuetCallNotes(call: call, name: bot.name, status: status)
+            DuetCallNotes(call: call, name: bot.name, status: status, shown: $shown)
                 .opacity(Double(duetSpan(progress, 0.6, 1)))
         }
     }
@@ -365,6 +375,7 @@ struct DuetCallStage: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + DuetRules.callReturnDuration(still: reduceMotion)) {
                 guard leftAt == started else { return }
                 drawn = false
+                shown = nil
                 leftAt = nil
                 progress = 0
                 scene.landed(chat.id)

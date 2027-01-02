@@ -80,7 +80,7 @@ export function useBotProfileHero({ bot, derived, onOpenAppearance }: {
         )}
       </span>
       {(shown.title || canLabel) && (
-        <span data-bot-profile-label="" className="flex min-w-0 shrink justify-start font-normal text-ink-secondary sm:min-w-16 sm:shrink-[9999]">
+        <span data-bot-profile-label="" className="flex min-w-0 shrink justify-start font-normal text-ink-secondary sm:min-w-12 sm:shrink-[9999]">
           <InlineEditableText
             value={shown.title}
             maxLength={BOT_PROFILE_LIMITS.title}

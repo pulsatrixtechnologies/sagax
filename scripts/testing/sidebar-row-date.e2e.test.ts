@@ -42,12 +42,15 @@ it.skipIf(!ready && process.env.SAGAX_UI_E2E !== "1")("keeps the selected room d
       const date = row.locator("[data-sidebar-row-date]");
       const time = await date.innerText();
       expect(time).toBeTruthy();
+      // Opening a room moves the caret on the next frame. Start keyboard
+      // navigation after that move so it cannot interrupt the Tab round trip.
+      await page.locator('[data-tour="composer"] textarea[aria-label*="Studio"]:focus').waitFor({ timeout: 5000 });
       await row.focus();
       await page.keyboard.press("Tab");
       await page.keyboard.press("Shift+Tab");
       expect(await row.evaluate(el => el === document.activeElement)).toBe(true);
       expect(await row.ariaSnapshot()).toContain(time);
-      expect(await date.evaluate(el => getComputedStyle(el).opacity)).toBe(threads ? "0" : "1");
+      await expect.poll(() => date.evaluate(el => getComputedStyle(el).opacity)).toBe(threads ? "0" : "1");
       expect(await row.locator("..").locator(":scope > button").nth(1).count()).toBe(threads ? 1 : 0);
       await page.close();
     }

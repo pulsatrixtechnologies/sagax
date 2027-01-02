@@ -145,8 +145,9 @@ export function pinnedItemMessageId(item: PinnedItem, threadId: string): string 
 
 // #9817: with a direct action on the row, the title keeps a minimum and the
 // controls wrap under it on a card too narrow for both
-const HEAD_ROW = "@container/pinrow group/pinrow mb-2 flex min-w-0 items-center gap-2 has-[[data-report-done]]:flex-wrap";
-const HEAD_TITLE = "min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary group-has-[[data-report-done]]/pinrow:min-w-[7rem]";
+const HEAD_ROW = "@container/pinrow group/pinrow mb-2 flex min-w-0 items-center gap-2 has-[[data-report-done]]:flex-wrap has-[[data-approval-stepper]]:flex-wrap";
+// On a narrow card the title shares its line with the 20px mark and an 8px gap.
+const HEAD_TITLE = "min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary group-has-[[data-report-done]]/pinrow:min-w-[7rem] @max-[29rem]/pinrow:group-has-[[data-approval-stepper]]/pinrow:basis-[calc(100%-28px)]";
 
 export function PinnedWaitingCard({
   pinned,

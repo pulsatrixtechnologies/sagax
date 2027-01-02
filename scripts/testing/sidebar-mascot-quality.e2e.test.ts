@@ -152,6 +152,9 @@ suite("the sidebar's shape mascots are sharp and alive", () => {
   it("paints the tile's and a row's mascot with one pixel for each pixel of the screen", async () => {
     const { context, page } = await open();
     try {
+      // Freeze only the engine's breathing transform. Ancestor scaling must
+      // still be reflected in the measured rectangle.
+      await page.addStyleTag({ content: ".shape-mascot canvas { transform: none !important; }" });
       // nothing between the mascot and the sidebar enlarges it: the fill is its laid-out size
       const enlarged = await page.evaluate((selector) => {
         const found: string[] = [];

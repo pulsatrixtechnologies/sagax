@@ -3667,7 +3667,7 @@ body {
      A menu row that opens a submenu keeps still: the submenu is placed from
      the row's own box. */
   @media (prefers-reduced-motion: no-preference) {
-    :where(:root:not([data-reduced-motion="true"])) :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-menu-row, .ui-press):is(button, a, summary, [role]):not(:disabled, [aria-disabled="true"], [role="menuitem"][aria-haspopup]):active {
+    :where(:root:not([data-reduced-motion="true"])) :is(.ui-button, .ui-icon-button, .ui-pill, .ui-circle-button, .ui-menu-row, .ui-press):is(button, a, summary, [role]):not(:disabled, [aria-disabled="true"], :is([role="menuitem"], [data-mode-row])[aria-haspopup]):active {
       scale: 0.98;
     }
   }

@@ -50,6 +50,11 @@ export const EFFORT_GLYPH: LucideIcon = Gauge;
 export const MODE_MENU_WIDTH = 280;
 /** The hairline between the groups of the menu and of its levels. */
 export const MENU_SEPARATOR = "mx-2 my-1 border-t border-popover-hairline";
+/** A row of the menu, and the button that fills it: the fill and the shared
+ * press (`.ui-press`) are the button's, so the whole row answers the pointer.
+ * A row that opens a level keeps still: the level is placed from its box. */
+export const MODE_ROW = "group flex h-9 items-center gap-1 rounded-lg";
+export const MODE_ROW_BUTTON = "ui-press flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pl-2 text-left text-[13px] text-popover-ink outline-none hover:bg-popover-hover focus:bg-popover-hover focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50";
 /** A name longer than this may be cut in the middle (its start and its end stay). */
 const MIDDLE_CUT_FROM = 14;
 const MIDDLE_CUT_TAIL = 7;
@@ -122,8 +127,6 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
   }, [tipFor]);
 
   const tipModels = tipFor ? modeModelsLine(tipFor, resolutions?.[tipFor]) : null;
-  const rowShape = "group flex h-9 items-center gap-1 rounded-lg hover:bg-popover-hover focus-within:bg-popover-hover";
-  const buttonShape = "flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pl-2 text-left text-[13px] text-popover-ink outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50";
   const glyph = (Glyph: LucideIcon, on: boolean) => (
     <span aria-hidden="true" className={cn("flex size-4 shrink-0 items-center justify-center", on ? "text-popover-ink" : "text-popover-ink-secondary")}>
       <Glyph size={15} strokeWidth={1.75} />
@@ -142,7 +145,7 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
         const held = resolutions?.[mode]?.held;
         const heldReason = held ? t(accountHoldReasonKey(held.kind)) : undefined;
         return (
-          <div key={mode} className={rowShape}>
+          <div key={mode} className={MODE_ROW}>
             <button type="button" role="radio" aria-checked={on} disabled={disabled || Boolean(held)}
               data-mode-row={mode} data-model-panel-row={`mode:${mode}`} data-mode-current={on ? "" : undefined}
               data-mode-held={held ? held.kind : undefined}
@@ -156,7 +159,7 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
               onFocus={(event) => { if (keyboardFocus(event.currentTarget)) setTipFor(mode); }}
               onBlur={() => setTipFor((open) => (open === mode ? null : open))}
               onClick={() => { if (!held) onPick(mode); }}
-              className={buttonShape}>
+              className={MODE_ROW_BUTTON}>
               {glyph(MODE_GLYPHS[mode], on && !held)}
               <span className="min-w-0 flex-1 truncate">{modeName(mode)}</span>
               {heldReason && <span data-mode-held-reason="" className="min-w-0 max-w-[48%] truncate text-right text-[11px] text-popover-ink-secondary">{heldReason}</span>}
@@ -167,7 +170,7 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
       })}
       {custom && (
         // the row keeps the hook `all` (the cascade it opens was "All models"; the e2e suites read it)
-        <div className={cn(rowShape, custom.open && "bg-popover-hover")}>
+        <div className={MODE_ROW}>
           <button type="button" role="radio" aria-checked={pinned} aria-haspopup="menu" aria-expanded={Boolean(custom.open)} disabled={disabled}
             data-mode-row="all" data-model-panel-row="mode:all" data-mode-current={pinned ? "" : undefined}
             data-mode-held={custom.heldReason ? "custom" : undefined}
@@ -178,7 +181,7 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
             onPointerEnter={custom.onRest}
             onKeyDown={(event) => { if (event.key === "ArrowRight") { event.preventDefault(); event.stopPropagation(); custom.onOpen(); } }}
             onClick={() => custom.onOpen()}
-            className={buttonShape}>
+            className={cn(MODE_ROW_BUTTON, custom.open && "bg-popover-hover")}>
             {glyph(CUSTOM_GLYPH, pinned)}
             <span className="shrink-0">{t("model.mode.custom.name")}</span>
             {/* the model's name keeps every pixel "Custom" leaves; the check and the chevron follow it, never over it */}
@@ -194,7 +197,7 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
         <>
           <div role="separator" data-mode-separator="" className={MENU_SEPARATOR} />
           {/* the row keeps the hook `reasoning` (its state is shared/mode-menu.ts reasoningRow) */}
-          <div className={cn(rowShape, effort.open && "bg-popover-hover")}>
+          <div className={MODE_ROW}>
             <button type="button" aria-haspopup="menu" aria-expanded={Boolean(effort.open)} disabled={effort.row.disabled}
               data-mode-row="reasoning" data-model-panel-row="mode:reasoning" data-mode-reasoning-imposed={effort.row.disabled ? "" : undefined}
               title={effort.row.disabled ? t("model.mode.effort.imposed") : undefined}
@@ -203,7 +206,7 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
               onPointerEnter={effort.onRest}
               onKeyDown={(event) => { if (event.key === "ArrowRight") { event.preventDefault(); event.stopPropagation(); effort.onOpen(); } }}
               onClick={() => effort.onOpen()}
-              className={buttonShape}>
+              className={cn(MODE_ROW_BUTTON, effort.open && "bg-popover-hover")}>
               {glyph(EFFORT_GLYPH, false)}
               <span className="shrink-0">{t("model.effort")}</span>
               {/* D-20261126-017: no level beside Effort while Auto decides (the label is empty) */}

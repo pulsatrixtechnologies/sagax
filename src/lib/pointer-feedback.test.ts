@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { PrimaryBotBadge } from "@/components/Avatar";
 import { CHAT_PILL_HOVER } from "@/components/BotHeaderPill";
+import { MODE_ROW_BUTTON } from "@/components/ModeMenu";
 import { COMPOSER_PILL } from "@/components/Composer.tsx-parts/ComposerEditor";
 import { CopyButton } from "@/components/ChatView.tsx-parts/actions";
 import { ComposerAttachments } from "@/components/ComposerAttachments";
@@ -26,7 +27,7 @@ const classes = (value: string) => value.split(/\s+/);
 
 describe("press and hover feedback", () => {
   it.each(Object.entries({
-    MENU_ROW, MENU_ROW_ACTIVE, MENU_ROW_DANGER, CHAT_PILL_HOVER, HOVER_ACTION_BUTTON, CTA_CIRCLE,
+    MODE_ROW_BUTTON, MENU_ROW, MENU_ROW_ACTIVE, MENU_ROW_DANGER, CHAT_PILL_HOVER, HOVER_ACTION_BUTTON, CTA_CIRCLE,
     CIRCLE_LABEL_BUTTON, SIDEBAR_RAIL_BARE_BUTTON, SMALL_STOP_BUTTON,
   }))("%s takes the shared press, with no transition utility to replace it", (_name, value) => {
     expect(classes(value)).toContain("ui-press");

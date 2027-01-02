@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PRIMARY_PILL, Switch } from "../../src/components/SettingsPrimitives";
 import { CIRCLE_CLOSE_BUTTON } from "../../src/lib/circle-button";
 import { MENU_ROW } from "../../src/components/menu-look";
+import { ModeMenu } from "../../src/components/ModeMenu";
 import { COMPOSER_PILL } from "../../src/components/Composer.tsx-parts/ComposerEditor";
 import { MessageActions } from "../../src/components/MessageActions";
 import { MessageBar } from "../../src/components/MessageBar";
@@ -48,6 +49,9 @@ suite("shared control transitions", () => {
       createElement("button", { className: "ui-pill" }, "Pill"),
       createElement("button", { className: CTA_CIRCLE }, "Send"),
       createElement("button", { className: MENU_ROW }, "Row"),
+      createElement("section", { className: "w-64" }, createElement(ModeMenu, {
+        current: "fast", onPick: () => {}, custom: { onOpen: () => {} }, effort: { row: { shown: true, disabled: false, choices: [] }, label: () => "", onOpen: () => {} },
+      })),
       createElement("button", { className: "one-off" }, "Plain"),
       createElement("button", { className: "cursor-pointer" }, "Hand"),
       createElement("div", { role: "option", "aria-selected": false }, "Choice"),
@@ -114,6 +118,23 @@ suite("shared control transitions", () => {
         await page.mouse.up();
       }
     }
+  });
+
+  it("presses a row of the mode menu whole, and keeps still a row that opens a level", async () => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto(base);
+    const held = async (name: string) => {
+      const row = page.locator(`[data-mode-row="${name}"]`);
+      await row.hover();
+      await page.mouse.down();
+      try {
+        await page.waitForTimeout(MOTION_MS.instant * 3);
+        return await row.evaluate((element) => [getComputedStyle(element).scale, getComputedStyle(element).backgroundColor !== "rgba(0, 0, 0, 0)"]);
+      } finally { await page.mouse.up(); }
+    };
+    expect(await held("heavy")).toEqual(["0.98", true]);
+    expect(await held("all")).toEqual(["none", true]);
+    expect(await held("reasoning")).toEqual(["none", true]);
   });
 
   it("eases the colours of a button that says nothing about it", async () => {

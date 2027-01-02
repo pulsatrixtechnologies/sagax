@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -62,5 +63,13 @@ describe("the mascot's reply, drawn like voice mode", () => {
     expect(html).not.toContain(">Ouvrir dans Sagax<");
     expect(html).toContain('placeholder="Répondre…"');
     expect(html).toContain('aria-label="Appeler"');
+  });
+
+  it("keeps the same room to write once pinned: as much wider as the buttons it gains", () => {
+    const buttons = (peek: boolean) => renderToStaticMarkup(createElement(ReplyPill, { balloon: reply(), onEvent: noop, hover: noop, callLabel: "Appeler", peek })).match(/<button/g)!.length;
+    const css = readFileSync(new URL("./floating-bots.css", import.meta.url), "utf8");
+    const size = (rule: string, property: string) => Number(new RegExp(`\\.fb-root ${rule} \\{[^}]*?\\b${property}: (\\d+)px`).exec(css)![1]);
+    const wider = Number(/\.fb-reply-call:not\(\[data-peek\]\) \{[^}]*?width: calc\([^;]*?\+ (\d+)px\)/.exec(css)![1]);
+    expect(wider).toBe((buttons(false) - buttons(true)) * (size("\\.fb-reply-btn", "width") + size("\\.fb-reply-pill", "gap")));
   });
 });

@@ -1619,12 +1619,12 @@ html[data-floating-bot] #root {
   width: min(240px, 100%);
   translate: var(--fb-pill-x, 0) 0;
 }
-/* pinned it holds one button more: the field keeps its room to write, and takes
+/* pinned it holds two buttons more: the field keeps its room to write, and takes
    it on the side the window holds room on */
 .fb-root .fb-reply-call:not([data-peek]) {
   right: 0;
   left: auto;
-  width: calc(100% + 30px);
+  width: calc(100% + 60px);
   transform: none;
 }
 .fb-root.fb-left .fb-reply-call:not([data-peek]) {

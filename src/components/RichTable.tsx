@@ -233,11 +233,16 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   useEffect(() => {
     const row = headRow.current;
     if (!measureHead || !row) return;
-    const measure = () => setHeadHeight(row.offsetHeight);
-    measure();
+    // A newly mounted row gets an initial border-box notification. Reading
+    // offsetHeight before it arrives forces layout for every incoming table.
+    const borderBox = typeof ResizeObserverEntry !== "undefined" && "borderBoxSize" in ResizeObserverEntry.prototype;
+    if (!borderBox || typeof ResizeObserver === "undefined") setHeadHeight(row.offsetHeight);
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(row);
+    const observer = new ResizeObserver(([entry]) => {
+      const height = entry?.borderBoxSize?.[0]?.blockSize;
+      setHeadHeight(height === undefined ? row.offsetHeight : Math.round(height));
+    });
+    observer.observe(row, borderBox ? { box: "border-box" } : undefined);
     return () => observer.disconnect();
   }, [measureHead]);
   const width = model.header.length;

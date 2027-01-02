@@ -159,6 +159,42 @@ describe("JumpToLatestPill", () => {
     });
   });
 
+  it("keeps measuring moving obstacles without scanning the transcript on each scroll", async () => {
+    const scan = vi.spyOn(scroller, "querySelectorAll");
+    const { pill } = await mount(null);
+    Object.defineProperty(pill, "offsetParent", { configurable: true, value: pane });
+    pill.getBoundingClientRect = () => rect(340, 500, 120, 30);
+    const scroll = async () => {
+      await act(async () => {
+        scroller.dispatchEvent(new Event("scroll"));
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      });
+    };
+    const initial = scan.mock.calls.length;
+    await scroll();
+    await scroll();
+    expect(scan).toHaveBeenCalledTimes(initial);
+
+    const card = document.createElement("div");
+    const button = card.appendChild(document.createElement("button"));
+    button.getBoundingClientRect = () => rect(60, 505, 680, 24);
+    scroller.append(card);
+    await scroll();
+    expect(pill.dataset.jumpPill).toBe("center");
+    card.dataset.askCard = "pending";
+    await scroll();
+    expect(pill.dataset.jumpPill).toBe("hidden");
+    const pending = scan.mock.calls.length;
+    button.getBoundingClientRect = () => rect(60, 100, 680, 24);
+    await scroll();
+    expect(pill.dataset.jumpPill).toBe("center");
+    expect(scan).toHaveBeenCalledTimes(pending);
+    button.getBoundingClientRect = () => rect(60, 505, 680, 24);
+    card.remove();
+    await scroll();
+    expect(pill.dataset.jumpPill).toBe("center");
+  });
+
   it("stays centered and jumps when nothing is under it", async () => {
     const { pill, onClick } = await mount(null);
     expect(pill.dataset.jumpPill).toBe("center");

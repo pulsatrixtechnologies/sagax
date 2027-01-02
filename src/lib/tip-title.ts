@@ -28,15 +28,23 @@ function referenced(element: Element, attribute: string): boolean {
 }
 
 /** The words an element's own content gives its name (text, a picture's alt). */
-function contentName(element: Element): string {
+function contentName(element: Element, matchingTitle?: string): string {
   let name = "";
   for (const node of element.childNodes) {
-    if (node.nodeType === Node.TEXT_NODE) name += node.nodeValue ?? "";
+    let part: string;
+    if (node.nodeType === Node.TEXT_NODE) part = node.nodeValue ?? "";
     else if (node instanceof Element) {
       if (node.getAttribute("aria-hidden") === "true" || node.checkVisibility?.({ visibilityProperty: true }) === false) continue;
-      const own = [node.getAttribute("aria-label"), node.getAttribute("alt")].find(filled) ?? contentName(node);
-      name += ` ${filled(own) ? own : node.getAttribute("title") ?? ""} `;
+      const own = [node.getAttribute("aria-label"), node.getAttribute("alt")].find(filled) ?? contentName(node, matchingTitle);
+      part = ` ${filled(own) ? own : node.getAttribute("title") ?? ""} `;
+    } else continue;
+    // When testing a duplicate description, one visible fragment absent
+    // from the title rules out a match, even inside a nested message.
+    if (matchingTitle !== undefined) {
+      const fragment = part.replace(/\s+/g, " ").trim();
+      if (!matchingTitle.includes(fragment)) return fragment;
     }
+    name += part;
   }
   return name.replace(/\s+/g, " ").trim();
 }
@@ -73,7 +81,8 @@ function standInFor(element: Element, title: string): StandIn | null {
   if (!filled(title)) return null;
   const name = nameWithoutTitle(element);
   if (name === null) return "aria-label";
-  if (!(element instanceof HTMLImageElement) && (name || contentName(element)) === title.trim() && !filled(element.getAttribute("aria-label"))) return null;
+  if (!(element instanceof HTMLImageElement) && !filled(element.getAttribute("aria-label")) &&
+    (name || contentName(element, title)) === title.trim()) return null;
   return filled(element.getAttribute("aria-description")) || referenced(element, "aria-describedby") ? null : "aria-description";
 }
 

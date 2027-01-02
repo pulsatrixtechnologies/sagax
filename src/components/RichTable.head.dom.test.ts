@@ -111,3 +111,37 @@ it("indicates which side has more columns (#10746)", async () => {
     host.remove();
   }
 });
+
+it("uses the observed title border box without forcing layout as message tables mount", async () => {
+  const previous = interfaceLayoutChoice.get();
+  const height = vi.spyOn(HTMLTableRowElement.prototype, "offsetHeight", "get").mockReturnValue(52);
+  let deliver: ResizeObserverCallback | undefined;
+  vi.stubGlobal("ResizeObserverEntry", class {
+    get borderBoxSize() { return []; }
+  });
+  vi.stubGlobal("ResizeObserver", class {
+    callback: ResizeObserverCallback;
+    constructor(callback: ResizeObserverCallback) { this.callback = callback; }
+    observe(node: Element) { if (node.tagName === "TR") deliver = this.callback; }
+    disconnect() {}
+  });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    interfaceLayoutChoice.set("grok");
+    await act(async () => root.render(createElement(RichTable, { model: tableModelFromDelimited("Item,Count\nBolt,2")! })));
+    expect(height).not.toHaveBeenCalled();
+    const table = host.querySelector<HTMLElement>('[data-testid="rich-table"]')!;
+    for (const blockSize of [52, 64.8]) {
+      act(() => deliver!([{ target: host.querySelector("thead tr"), borderBoxSize: [{ blockSize }] } as unknown as ResizeObserverEntry], {} as ResizeObserver));
+      expect(table.style.getPropertyValue("--table-head-height")).toBe(Math.round(blockSize) + "px");
+    }
+    expect(height).not.toHaveBeenCalled();
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    height.mockRestore();
+    vi.unstubAllGlobals();
+    act(() => interfaceLayoutChoice.set(previous));
+  }
+});

@@ -90,7 +90,7 @@ for kind in $kinds; do
   sleep 60
   # Trial only: a busy computer, as the one the freeze was seen on.
   burners=()
-  for _ in 1 2; do yes >/dev/null & burners+=($!); done
+  sleep 0 & burners+=($!)
   sampler=
   for try in 1 2; do
     log="${RUNNER_TEMP}/omb-ios-threads-${kind}-${try}.log"

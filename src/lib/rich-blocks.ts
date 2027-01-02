@@ -672,6 +672,33 @@ export function parseChartSpec(code: string): ChartSpec | { error: string } {
   });
 }
 
+/** What a chart still being written already says: its text up to the last whole
+ * value, closed. Null until it holds a first number. */
+export function draftChartSpec(code: string): ChartSpec | null {
+  const text = code.trim();
+  let whole = text;
+  if (text.startsWith("{")) {
+    let open = "";
+    let quoted = false;
+    for (let at = 0; at < text.length; at += 1) {
+      const char = text[at]!;
+      if (quoted) {
+        if (char === "\\") at += 1;
+        else if (char === '"') quoted = false;
+      } else if (char === '"') quoted = true;
+      else if (char === "{" || char === "[") {
+        open = (char === "{" ? "}" : "]") + open;
+        whole = text.slice(0, at + 1) + open;
+      } else if (char === "}" || char === "]") {
+        open = open.slice(1);
+        whole = text.slice(0, at + 1) + open;
+      } else if (char === ",") whole = text.slice(0, at) + open;
+    }
+  }
+  const spec = parseChartSpec(whole);
+  return "error" in spec ? null : spec;
+}
+
 /** Round-number axis ticks covering [min, max], including zero for bars. */
 export function niceTicks(min: number, max: number, count = 5): number[] {
   if (!Number.isFinite(min) || !Number.isFinite(max)) return [0];

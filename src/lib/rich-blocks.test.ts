@@ -15,6 +15,7 @@ import {
   niceTicks,
   numericColumns,
   parseCalloutMarker,
+  draftChartSpec,
   parseChartSpec,
   parseDelimited,
   parseEmailBlock,
@@ -289,6 +290,25 @@ describe("charts", () => {
       sources: [{ piece: "Monday inbox", asOf: "2026-10-26" }],
       asOf: "2026-10-26",
     });
+  });
+
+  it("reads what a chart being written already says (#10845)", () => {
+    const code = '{"type":"bar","title":"A, \\"b\\" [c","labels":["x","y"],"series":[{"name":"One","values":[1,2]},{"name":"Two","values":[3,4]}]}';
+    const names = (upTo: string) => draftChartSpec(code.slice(0, code.indexOf(upTo) + upTo.length))?.series.map((series) => series.name) ?? null;
+    expect(names('"One"')).toBeNull();
+    expect(names("[1,")).toEqual(["One"]);
+    expect(names('"Two"')).toEqual(["One"]);
+    expect(names("[3,")).toEqual(["One", "Two"]);
+    expect(draftChartSpec(code)).toEqual(parseChartSpec(code));
+    // once read, no later letter takes a series back
+    let known = 0;
+    for (let end = 1; end <= code.length; end += 1) {
+      const count = draftChartSpec(code.slice(0, end))?.series.length ?? 0;
+      expect(count).toBeGreaterThanOrEqual(known);
+      known = count;
+    }
+    expect(draftChartSpec("Team,Closed,Open\nNorth,3,4\nSou")?.series).toHaveLength(2);
+    expect(draftChartSpec("")).toBeNull();
   });
 
   it("reads row-object JSON and Chart.js datasets", () => {

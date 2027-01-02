@@ -243,6 +243,8 @@ describe("the mascot's call pill", () => {
     expect(callPose("speaking", "idle")).toBe("speak");
     expect(callPose("thinking", "celebrate")).toBe("think");
     expect(callPose("held", "idle")).toBe("sleep");
+    // a bot that waits for the person does not doze on hold (#11390)
+    expect(callPose("held", "alert")).toBe("alert");
     expect(callPose("listening", "think")).toBe("idle");
     expect(callPose("hearing", "alert")).toBe("alert");
     expect(callPose("connecting", "celebrate")).toBe("celebrate");

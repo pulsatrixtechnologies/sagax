@@ -124,8 +124,13 @@ export interface SchedulerOptions {
   cat?: boolean;
   /** The character is a frog (Frog): its own actions join the pool. */
   frog?: boolean;
+  /** Its bot waits for the person: no yawn and no nap, its eyes stay open (#11390). */
+  waiting?: boolean;
   random: () => number;
 }
+
+/** The idle actions that shut the eyes (a yawn goes on into sleep). */
+const DOZING: ReadonlySet<string> = new Set(["yawn", "loaf", "lieDown"]);
 
 const ENERGY_SCALE: Record<Liveliness, [number, number, number]> = {
   calm: [1.3, 0.5, 0.15],
@@ -151,6 +156,7 @@ export function idleWeights(memory: SchedulerMemory, now: number, options: Sched
       (action.dog && !options.dog) ||
       (action.cat && !options.cat) ||
       (action.frog && !options.frog) ||
+      (options.waiting && DOZING.has(action.id)) ||
       (action.choice.kind === "move" && !options.canMove);
     return { action, weight: blocked ? 0 : weight };
   });

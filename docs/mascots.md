@@ -463,6 +463,11 @@ the bot's profile or of a pinned face:
 | A turn runs, a step is on screen | `working` | Bent over its work; ribbons sweep round it (live only) |
 | A finished turn is unread | `done` | Happy; live, it turns in a cage of ribbons |
 
+A bot that waits for the person is never drawn asleep (#11390): `BotAvatar`
+sets a chosen sleeping face (`ASLEEP_STATES`) aside while it waits, the desktop
+mascot picks no yawn and no nap and does not doze on a held call, and the phone
+follows the same rule (`Bot.waitsForPerson`).
+
 Nobody chooses a fixed state and none is stored (the look's schema refuses a
 `state` key). `BotAvatar` reads the bot's own live fields; a caller that
 holds the conversation passes `agentState` with its messages (the sidebar,

@@ -245,6 +245,9 @@ function liveSignals(bot: MascotLiveBot) {
   };
 }
 
+/** The app's states drawn asleep (closed eyes). */
+export const ASLEEP_STATES: ReadonlySet<MausState> = new Set<MausState>(["sleeping", "drowsy", "powering-down"]);
+
 /** The six states an agent moves through, as the open-bot-avatar engine draws them (#5276). */
 export const AGENT_STATES = ["idle", "thinking", "working", "waiting", "blocked", "done"] as const;
 export type AgentState = (typeof AGENT_STATES)[number];

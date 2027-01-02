@@ -9,7 +9,7 @@ import {
   type BotAvatarProps,
   type MausAvatarProps,
 } from "./Avatar";
-import { MAUS_COLORS } from "@/lib/mascot";
+import { MAUS_COLORS, type MausState } from "@/lib/mascot";
 import { OWL_WHITE_PALETTE, gazeToOffset, owlPose, poseTransforms } from "@/lib/owl/owl-art";
 import { runningOwlCount } from "@/lib/owl/owl-loop";
 
@@ -141,5 +141,20 @@ describe("resolveBotAvatarOutcome", () => {
     expect(
       resolveBotAvatarOutcome({ avatarCrop: "square", hasUrl: false, imageFailed: false }),
     ).toBe("gradientMascot");
+  });
+});
+
+describe("a bot that waits is never drawn asleep (#11390)", () => {
+  const draw = (character: "owl" | "bunbu" | "frog", activity: string, state: MausState) =>
+    renderToStaticMarkup(
+      createElement(BotAvatar, { bot: { color: "green", name: "Ada", activity, mascotLook: { character } }, state, animated: false }),
+    ).replace(/_r_[0-9a-z]+_|«r[0-9a-z]+»|:r[0-9a-z]+:/g, "id");
+
+  it.each(["owl", "bunbu", "frog"] as const)("%s: a chosen sleeping face opens its eyes while a card waits", (character) => {
+    for (const asleep of ["sleeping", "drowsy", "powering-down"] as const) {
+      expect(draw(character, "waiting-on-you", asleep)).toBe(draw(character, "waiting-on-you", "idle"));
+    }
+    // nothing waits: the chosen face stays
+    expect(draw(character, "idle", "sleeping")).not.toBe(draw(character, "idle", "idle"));
   });
 });

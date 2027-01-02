@@ -8,7 +8,7 @@ import { useReducedMotion } from "../skin-fx/skin-fx";
 import { VoiceAlert } from "./VoiceAlert";
 import { CompactBar } from "./CompactBar";
 import { PickNote } from "./PickChips";
-import { NAME_HOLD_MS, SEND_FADE_MS, SEND_FLIGHT_MS, MASCOT_LEAN, SEND_WAIT_MS, flightTo, overBar,
+import { NAME_HOLD_MS, SEND_FADE_MS, SEND_FLIGHT_MS, MASCOT_LEAN, SEND_WAIT_MS, flightTo, overBar, pillFlips,
   pointState, pointerHeading, roleKey, sendSeen, tagPlace, type SendSeen } from "./pointOverlay";
 import { barPlaceholder } from "./placeholder";
 import type { PickFrame, QuickView } from "./protocol";
@@ -37,7 +37,7 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   const still = useReducedMotion();
   const [held, setHeld] = useState(false);
   const [named, setNamed] = useState(true);
-  // The name pill shows only if it came in while the name was held: a late first pointer never flashes it.
+  // The pill that says what to do shows only if it came in while it was held: a late first pointer never flashes it.
   const nameSeen = useRef(false);
   const [draft, write] = useState("");
   const typing = useRef(false);
@@ -109,7 +109,7 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
       window.removeEventListener("blur", blur);
     };
   }, [input]);
-  // The bot's name shows by the pointer when the layer opens, then leaves.
+  // What to do shows by the pointer when the layer opens, then leaves; a screen reader hears the bot's name with it.
   useEffect(() => {
     const timer = window.setTimeout(() => setNamed(false), NAME_HOLD_MS);
     return () => window.clearTimeout(timer);
@@ -151,12 +151,16 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   const windowName = mascot ? view.picking?.window : undefined;
   if (at && named) nameSeen.current = true;
   // The mascot steps aside where the bar is, its voice button under it; written on the node, and only as it changes.
+  // The pill goes to the pointer's left where the screen's right edge would cut it.
   const stepAside = (to: { x: number; y: number }) => {
     const cursor = cursorRef.current;
-    const bar = mascot ? barRef.current?.getBoundingClientRect() : undefined;
-    if (!cursor || !bar) return;
+    if (!cursor) return;
     const name = named ? cursor.querySelector<HTMLElement>(".point-name")?.offsetWidth ?? 0 : 0;
-    const aside = overBar(to, bar, name);
+    const flips = named ? pillFlips(to.x, name, window.innerWidth, mascot) : cursor.hasAttribute("data-flip");
+    if (flips !== cursor.hasAttribute("data-flip")) cursor.toggleAttribute("data-flip", flips);
+    const bar = mascot ? barRef.current?.getBoundingClientRect() : undefined;
+    if (!bar) return;
+    const aside = overBar(to, bar, name, flips);
     if (aside !== cursor.hasAttribute("data-over-bar")) cursor.toggleAttribute("data-over-bar", aside);
   };
   useLayoutEffect(() => { if (at) stepAside(at); });
@@ -225,7 +229,7 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
         {mascot && kept("mascot") && <span ref={mascotRef} data-point-mascot className="point-mascot">
           <BotAvatar bot={bot} size={32} state="idle" animated={false} sidebarAlive={!still} mascotRef={avatarRef} />
         </span>}
-        {nameSeen.current && <span className="point-name" data-out={named ? undefined : ""}>{bot.name}</span>}
+        {nameSeen.current && <span className="point-name" data-out={named ? undefined : ""}><span className="sr-only">{bot.name}. </span>{t("quickBar.pick.how")}</span>}
       </div>}
       {/* Where the Quick bar's window is inside this layer: the same frame, so the bar stays put. */}
       <div data-quick-place className="point-place" style={place ? { left: place.x, top: place.y, width: place.width } : undefined}>

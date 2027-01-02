@@ -56,10 +56,10 @@ img.point-tag-icon { background: none; object-fit: contain; }
 .point-tag-app { font-weight: 600; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 .point-tag-label { color: var(--color-ink-secondary); overflow: hidden; text-overflow: ellipsis; }
 
-/* The pointer in the bot's colour, the + while the add key is held, and the bot's name beside it */
+/* The pointer in the bot's colour, the + while the add key is held, and what to do in words beside it */
 .point-cursor { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 2; }
 .point-arrow { position: absolute; left: -4px; top: -4px; overflow: visible; }
-/* Point and chat: the mascot that left the desktop, small, under the arrow; its name moves past it. It leans where the
+/* Point and chat: the mascot that left the desktop, small, under the arrow; the words move past it. It leans where the
    pointer goes (PickOverlay.tsx lookAhead). */
 .point-mascot { position: absolute; left: 18px; top: 18px; width: 32px; height: 32px; filter: drop-shadow(0 1px 3px #00000040);
   transition: rotate var(--transition-duration-ui) var(--ease-out-quint);
@@ -71,6 +71,7 @@ img.point-tag-icon { background: none; object-fit: contain; }
 .point-name { position: absolute; left: 22px; top: 24px; width: max-content; height: 22px; padding: 0 9px; border-radius: 11px;
   background: var(--bot); color: #fff; font-size: 13px; font-weight: 500; line-height: 22px; white-space: nowrap;
   box-shadow: 0 1px 3px #00000029; transform-origin: 0 0; animation: point-name-in var(--transition-duration-ui) var(--ease-out-quint) both; }
+.point-cursor[data-flip] .point-name { left: auto; right: 8px; transform-origin: 100% 0; }
 .point-name[data-out] { animation: point-name-out var(--transition-duration-ui) var(--ease-exit) both; }
 
 /* The Quick bar's frame inside the layer: the window's own place, sent by the main process

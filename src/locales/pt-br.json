@@ -60,6 +60,7 @@
   "quickBar.pick.remove": "Remover",
   "quickBar.pick.tag": "{kind}, {title}",
   "quickBar.pick.asking": "Perguntando a {name}…",
+  "quickBar.pick.how": "Aponte para qualquer coisa e clique para escolher",
   "quickBar.pick.role.button": "Botão",
   "quickBar.pick.role.link": "Link",
   "quickBar.pick.role.text": "Texto",

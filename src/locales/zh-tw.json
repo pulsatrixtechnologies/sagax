@@ -3576,6 +3576,7 @@
   "phone.code.otherComputer": "在另一台裝有 Sagax 的電腦上，請改為輸入此代碼：",
   "quickBar.pick.tag": "{kind}，{title}",
   "quickBar.pick.asking": "正在詢問 {name}…",
+  "quickBar.pick.how": "指向任何內容，按一下即可選取",
   "settings.mascotPoint.window": "在所選內容上顯示視窗標題",
   "quickBar.pick.layer": "無法開始在螢幕上指向。請再試一次。",
   "quickBar.pick.role.button": "按鈕",

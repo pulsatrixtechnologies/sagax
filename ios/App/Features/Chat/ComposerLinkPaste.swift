@@ -35,8 +35,8 @@ private final class ComposerLinkPaste: NSObject, UITextPasteDelegate {
 
     func textPasteConfigurationSupporting(_ control: UITextPasteConfigurationSupporting,
                                           performPasteOf original: NSAttributedString,
-                                          to range: UITextRange) -> UITextRange? {
-        guard let input = control as? UITextInput, original.length > 0 else { return nil }
+                                          to range: UITextRange) -> UITextRange {
+        guard let input = control as? UITextInput, original.length > 0 else { return range }
         // A drop can have a destination independent of the current selection.
         let selected = input.selectedTextRange
         let destination = range.isEmpty ? selected ?? range : range
@@ -47,7 +47,7 @@ private final class ComposerLinkPaste: NSObject, UITextPasteDelegate {
               let all = input.textRange(from: input.beginningOfDocument, to: input.endOfDocument),
               let draft = input.text(in: all) else {
             input.replace(destination, withText: original.string)
-            return nil
+            return input.selectedTextRange ?? range
         }
         let start = input.offset(from: all.start, to: selected.start)
         let selection = NSRange(location: start, length: input.offset(from: selected.start, to: selected.end))
@@ -56,10 +56,10 @@ private final class ComposerLinkPaste: NSObject, UITextPasteDelegate {
               let end = input.position(from: first, offset: edit.range.length),
               let target = input.textRange(from: first, to: end) else {
             input.replace(destination, withText: original.string)
-            return nil
+            return input.selectedTextRange ?? range
         }
         // One text-input edit, including when only the label was selected.
         input.replace(target, withText: edit.text)
-        return nil
+        return input.selectedTextRange ?? range
     }
 }

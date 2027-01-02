@@ -82,6 +82,8 @@ for kind in ${IOS_UI_DEVICES:-iphone ipad}; do
   case "$kind" in iphone|ipad) ;; *) echo "Unknown device: $kind" >&2; exit 1 ;; esac
   simulator_id=$(xcrun simctl create "omb-ios-threads-${kind}-${GITHUB_RUN_ID}" "$(device_type "$kind")" "$runtime_id")
   created_ids+=("$simulator_id")
+  # A slow Mac starts playing before the device answers otherwise.
+  xcrun simctl bootstatus "$simulator_id" -b
   xcodebuild "${common[@]}" \
     -destination "platform=iOS Simulator,id=${simulator_id}" \
     -resultBundlePath "${RUNNER_TEMP}/omb-ios-threads-${kind}.xcresult" \

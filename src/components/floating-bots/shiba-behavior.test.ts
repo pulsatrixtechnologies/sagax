@@ -102,3 +102,30 @@ describe("the desktop Shiba", () => {
     expect(stepMascot(newMascotState(0), { type: "move", now: 10, clip: "turnCircles" }, dog()).state.activity).toBe("turnCircles");
   });
 });
+
+// a yawn goes on into sleep, and a nap shuts the eyes: none of them while its bot waits (#11390)
+describe("a waiting mascot never dozes off by itself (#11390)", () => {
+  const base = { liveliness: "normal" as const, mood: 0.2, reduced: false, canMove: false, dog: true, cat: true, random: Math.random };
+
+  it("leaves the yawn, the cat's loaf and the dog's lie-down out while it waits", () => {
+    const weight = (waiting: boolean, id: string) => idleWeights(newSchedulerMemory(), 1e9, { ...base, waiting }).find((entry) => entry.action.id === id)!.weight;
+    for (const id of ["yawn", "loaf", "lieDown"]) {
+      expect(weight(false, id), id).toBeGreaterThan(0);
+      expect(weight(true, id), id).toBe(0);
+    }
+    expect(weight(true, "doubleBlink")).toBeGreaterThan(0);
+  });
+
+  it("stays up through a long wait", () => {
+    // a fixed sequence, so the hour always holds the same picks
+    let seed = 1;
+    const options = dog({ canMove: false, random: () => (seed = (seed * 16807) % 2147483647) / 2147483647 });
+    let state = stepMascot(newMascotState(0), { type: "task", now: 1, task: "waiting" }, options).state;
+    const seen = new Set<string>();
+    for (let now = 1000; now < 3_600_000; now += 1000) {
+      state = stepMascot(state, { type: "tick", now }, options).state;
+      seen.add(state.activity);
+    }
+    for (const activity of ["yawn", "sleep", "loaf", "lieDown"]) expect(seen.has(activity), activity).toBe(false);
+  });
+});

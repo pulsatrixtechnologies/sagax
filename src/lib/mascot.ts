@@ -245,6 +245,15 @@ function liveSignals(bot: MascotLiveBot) {
   };
 }
 
+/** The app's states drawn asleep (closed eyes). */
+export const ASLEEP_STATES: ReadonlySet<MausState> = new Set<MausState>(["sleeping", "drowsy", "powering-down"]);
+
+/** A card or a question waits for the person, read or not. */
+export function waitsForPerson(bot: MascotLiveBot): boolean {
+  const live = liveSignals(bot);
+  return live.waiting || live.question;
+}
+
 /** The six states an agent moves through, as the open-bot-avatar engine draws them (#5276). */
 export const AGENT_STATES = ["idle", "thinking", "working", "waiting", "blocked", "done"] as const;
 export type AgentState = (typeof AGENT_STATES)[number];
@@ -274,7 +283,9 @@ export function agentStateForBot(bot: MascotLiveBot, showStepFailure = true): Ag
  */
 export function stateForBot(bot: MascotBotProfile, showStepFailure = true): MausState {
   const pinned = normalizeState(bot.mascotExpression);
-  if (pinned && (showStepFailure || pinned !== "alerting")) return pinned;
+  // a chosen sleeping face is set aside while the bot waits for the person (#11390)
+  const napping = pinned !== null && ASLEEP_STATES.has(pinned) && waitsForPerson(bot);
+  if (pinned && !napping && (showStepFailure || pinned !== "alerting")) return pinned;
 
   const live = liveSignals(bot);
   if (showStepFailure && live.failed) return "alerting";

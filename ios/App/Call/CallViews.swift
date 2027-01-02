@@ -1137,6 +1137,7 @@ struct CallRoomFaces: View {
         if speakingId == member.id { return .sending }
         if workingId == member.id { return .working }
         if [.listening, .hearing].contains(call.state.phase) { return .listening }
-        return MausState.normalize(member.mascotExpression) ?? .happy
+        let pinned = MausState.normalize(member.mascotExpression) ?? .happy
+        return pinned.isAsleep && member.waitsForPerson(last: nil) ? .happy : pinned
     }
 }

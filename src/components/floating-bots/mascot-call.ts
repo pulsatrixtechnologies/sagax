@@ -55,7 +55,8 @@ export function mascotCallSnapshot(live: LiveCallData, panel: MascotCallPanel, s
 export function callPose(phase: CallPhase, own: FloatingPose): FloatingPose {
   if (phase === "speaking") return "speak";
   if (phase === "thinking") return "think";
-  if (phase === "held") return "sleep";
+  // on hold it dozes, unless it waits for the person (#11390)
+  if (phase === "held") return own === "alert" ? own : "sleep";
   return own === "celebrate" || own === "alert" ? own : "idle";
 }
 

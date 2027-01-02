@@ -85,12 +85,19 @@ for kind in ${IOS_UI_DEVICES:-iphone ipad}; do
   # A slow Mac starts playing before the device answers otherwise.
   xcrun simctl bootstatus "$simulator_id" -b
   sleep 60
-  # A test that hangs fails alone after eight minutes: the others are played.
-  xcodebuild "${common[@]}" \
-    -destination "platform=iOS Simulator,id=${simulator_id}" \
-    -resultBundlePath "${RUNNER_TEMP}/omb-ios-threads-${kind}.xcresult" \
-    -parallel-testing-enabled NO -test-timeouts-enabled YES \
-    -default-test-execution-time-allowance 480 -maximum-test-execution-time-allowance 480 \
-    "${only[@]}" test-without-building || status=1
+  for try in 1 2 3; do
+    log="${RUNNER_TEMP}/omb-ios-threads-${kind}-${try}.log"
+    result=0
+    # A test that hangs fails alone after eight minutes: the others are played.
+    xcodebuild "${common[@]}" \
+      -destination "platform=iOS Simulator,id=${simulator_id}" \
+      -resultBundlePath "${RUNNER_TEMP}/omb-ios-threads-${kind}-${try}.xcresult" \
+      -parallel-testing-enabled NO -test-timeouts-enabled YES \
+      -default-test-execution-time-allowance 480 -maximum-test-execution-time-allowance 480 \
+      "${only[@]}" test-without-building 2>&1 | tee "$log" || result=1
+    # Only a runner that never started is played again, never a failed test.
+    (( result )) && ! grep -q "Test Case .* started" "$log" && grep -q "test runner failed to initialize for UI testing" "$log" || break
+  done
+  (( result == 0 )) || status=1
 done
 exit "$status"

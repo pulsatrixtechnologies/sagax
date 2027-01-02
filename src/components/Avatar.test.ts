@@ -9,7 +9,7 @@ import {
   type BotAvatarProps,
   type MausAvatarProps,
 } from "./Avatar";
-import { MAUS_COLORS, type MausState } from "@/lib/mascot";
+import { MAUS_COLORS, stateForBot, type MausState } from "@/lib/mascot";
 import { OWL_WHITE_PALETTE, gazeToOffset, owlPose, poseTransforms } from "@/lib/owl/owl-art";
 import { runningOwlCount } from "@/lib/owl/owl-loop";
 
@@ -156,5 +156,14 @@ describe("a bot that waits is never drawn asleep (#11390)", () => {
     }
     // nothing waits: the chosen face stays
     expect(draw(character, "idle", "sleeping")).not.toBe(draw(character, "idle", "idle"));
+  });
+});
+
+describe("an unread question waits too (#11390)", () => {
+  const asked = { name: "Ada", mascotExpression: "sleeping", unread: true, messages: [{ kind: "options" }] };
+
+  it("sets the chosen sleeping face aside before the conversation is opened", () => {
+    expect(stateForBot(asked)).toBe("notifying");
+    expect(stateForBot({ ...asked, messages: [{ kind: "text" }] })).toBe("sleeping");
   });
 });

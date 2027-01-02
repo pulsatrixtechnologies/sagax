@@ -13,7 +13,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { agentStateForBot, ASLEEP_STATES, type AgentState, type MascotLiveBot, type MausColor, type MausMotion, type MausState } from "@/lib/mascot";
+import { agentStateForBot, ASLEEP_STATES, waitsForPerson, type AgentState, type MascotLiveBot, type MausColor, type MausMotion, type MausState } from "@/lib/mascot";
 import { t } from "@/lib/i18n";
 import { OWL_BEAT_MS, owlBeatForMotion, owlStateForMaus } from "@/lib/owl/owl-state";
 import { OwlAvatar, type OwlAvatarHandle } from "./OwlAvatar";
@@ -530,7 +530,7 @@ function BotAvatarImage({
   const drawn = drawSize ?? size;
   const doing = agentState ?? agentStateForBot(bot);
   // a bot that waits for the person is never drawn asleep, a chosen sleeping face included (#11390)
-  const state = doing === "waiting" && mascotProps.state && ASLEEP_STATES.has(mascotProps.state) ? "idle" : mascotProps.state;
+  const state = (doing === "waiting" || waitsForPerson(bot)) && mascotProps.state && ASLEEP_STATES.has(mascotProps.state) ? "idle" : mascotProps.state;
   if (outcome !== "flatImage" && look.character !== "owl") {
     return (
       <CharacterAvatar

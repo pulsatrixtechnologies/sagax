@@ -50,6 +50,7 @@ export function tableRowLabel(count: number): string {
 /** Horizontal edge fade while a table scrolls inside a bubble: left once
  * scrolled, right while more columns remain. */
 function useTableScrollFade() {
+  const [available, setAvailable] = useState<number | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
   const measure = useCallback(() => {
@@ -62,13 +63,21 @@ function useTableScrollFade() {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver((entries) => {
+      // The fit uses the bounding width: clientWidth can oscillate when
+      // fitting columns toggles a classic scrollbar. A child-only change
+      // affects the fades but leaves the width available to columns alone.
+      const resized = !entries?.length || entries.some(entry => entry.target === el);
+      const width = resized ? el.getBoundingClientRect().width : undefined;
+      measure();
+      if (width !== undefined) setAvailable(width || null);
+    });
     observer.observe(el);
     // Sorting or filtering can resize the table without resizing its container.
     for (const child of Array.from(el.children)) observer.observe(child);
     return () => observer.disconnect();
   }, [measure]);
-  return { ref, onScroll: measure, edges };
+  return { ref, onScroll: measure, edges, available };
 }
 
 export interface TableModel {
@@ -258,17 +267,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   const richHtml = () => `<meta charset="utf-8">${tableToHtml(headerText, shownText, model.align)}`;
   const filterable = model.rows.length > FILTER_THRESHOLD;
   const minimums = useMemo(() => columnMinimums(model.header.map((cell) => cell.text), texts), [model, texts]);
-  const [available, setAvailable] = useState<number | null>(null);
-  useEffect(() => {
-    const element = scroll.ref.current;
-    if (!element || typeof ResizeObserver === "undefined") return;
-    // The bounding width, not clientWidth: a classic scrollbar (Windows,
-    // Linux) comes and goes with the fit itself, and a fit that chases it
-    // jitters the table endlessly at the edge width.
-    const observer = new ResizeObserver(() => setAvailable(element.getBoundingClientRect().width || null));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [scroll.ref]);
+  const { available } = scroll;
   // A short message table shares the bubble when its columns can sit at their floors. A long one keeps a scroll box.
   const long = order.length > LONG_TABLE_ROWS;
   const fit = fitsColumns({ wrap: true, virtual: long, minimums, available });

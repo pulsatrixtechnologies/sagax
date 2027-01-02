@@ -145,3 +145,22 @@ it("uses the observed title border box without forcing layout as message tables 
     act(() => interfaceLayoutChoice.set(previous));
   }
 });
+
+it("uses one resize subscription for both the table fit and the edge fades", async () => {
+  const targets: Element[] = [];
+  vi.stubGlobal("ResizeObserver", class {
+    observe(target: Element) { targets.push(target); }
+    disconnect() {}
+  });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(createElement(RichTable, { model: tableModelFromDelimited("Item,Count\nBolt,2")! })));
+    const pane = host.querySelector("[data-table-scroll]")!;
+    expect(targets.filter(target => target === pane)).toHaveLength(1);
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});

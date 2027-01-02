@@ -27,11 +27,12 @@ const AVOID = `[data-jump-pill-avoid], ${PENDING_CARD} :is(button, input, select
 /** How far from the pane's bottom the pill must rest to stay above what the
  * composer dock, drawn over it, paints above its own measured height: a
  * floating approval (lifted over the lines it would cut) and the backdrop
- * band over a pinned card. 0 when neither is there. */
-function clearOfDock(pane: Element): number {
-  const floor = pane.getBoundingClientRect().bottom;
+ * band over a pinned card. Null when neither is there. */
+function clearOfDock(pane: Element): number | null {
   const approval = pane.querySelector("[data-approval-fallback]");
   const pinned = pane.querySelector("[data-pinned-waiting]")?.closest("[data-composer-waiting-overlay]");
+  if (!approval && !pinned) return null;
+  const floor = pane.getBoundingClientRect().bottom;
   return Math.max(
     0,
     approval ? floor - approval.getBoundingClientRect().top + 16 : 0,
@@ -78,6 +79,7 @@ function Pill({ onClick, bottom, scrollRef, room = false, motion }: JumpToLatest
     // Scroll changes the rectangles, not which controls the pill avoids.
     // Only reuse a scan while the observer covers the same transcript.
     const observed = scrollRef.current;
+    let clear = false;
     let obstacleNodes: NodeListOf<HTMLElement> | undefined;
     const mutations = typeof MutationObserver === "function" && observed ? new MutationObserver((records) => {
       if (records.some((record) => record.type === "childList" ||
@@ -92,7 +94,9 @@ function Pill({ onClick, bottom, scrollRef, room = false, motion }: JumpToLatest
       const scroller = scrollRef.current;
       if (!pill || !scroller) return;
       const pane = pill.offsetParent;
-      const lift = pane ? Math.round(clearOfDock(pane)) : 0;
+      const dock = pane ? clearOfDock(pane) : null;
+      clear = false;
+      const lift = Math.round(dock ?? 0);
       setFloor(lift);
       // a short pane: the dock reaches so high that the pill would leave the
       // view while staying focusable
@@ -104,6 +108,9 @@ function Pill({ onClick, bottom, scrollRef, room = false, motion }: JumpToLatest
         ? obstacleNodes ??= scroller.querySelectorAll<HTMLElement>(AVOID)
         : scroller.querySelectorAll<HTMLElement>(AVOID);
       if (!chips.length) {
+        // Scrolling alone cannot create a collision. The observer still
+        // schedules a measure for inserted controls and dock changes.
+        clear = !!mutations && scroller === observed && !!pane && dock === null;
         setPlace((current) => current.mode === "center" ? current : { mode: "center" });
         return;
       }
@@ -133,7 +140,10 @@ function Pill({ onClick, bottom, scrollRef, room = false, motion }: JumpToLatest
       if (!frame) frame = window.requestAnimationFrame(measure);
     };
     measure();
-    observed?.addEventListener("scroll", schedule, { passive: true });
+    const onScroll = () => {
+      if (!clear || observed !== scrollRef.current) schedule();
+    };
+    observed?.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", schedule);
     // the first measure read the pill a few pixels under its place
     const pill = ref.current;
@@ -144,14 +154,15 @@ function Pill({ onClick, bottom, scrollRef, room = false, motion }: JumpToLatest
       const root = ref.current?.offsetParent ?? observed;
       const options = {
         childList: true, characterData: true, subtree: true, attributes: true,
-        attributeFilter: ["style", "data-jump-pill-avoid", "data-inline-approval", "data-ask-card", "data-proposal-card"],
+        attributeFilter: ["style", "data-jump-pill-avoid", "data-inline-approval", "data-ask-card", "data-proposal-card",
+          "data-approval-fallback", "data-pinned-waiting", "data-composer-waiting-overlay"],
       };
       mutations.observe(root, options);
       if (!root.contains(observed)) mutations.observe(observed, options);
     }
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
-      observed?.removeEventListener("scroll", schedule);
+      observed?.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", schedule);
       pill?.removeEventListener("transitionend", schedule);
       mutations?.disconnect();

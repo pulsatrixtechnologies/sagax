@@ -124,7 +124,12 @@ export function BotCatalogModal() {
   }, []);
 
   return (
-    <div className={CATEGORY_MODAL.backdrop} onMouseDown={(event) => event.target === event.currentTarget && close()}>
+    <div className={CATEGORY_MODAL.backdrop} onMouseDown={(event) => {
+      if (event.target !== event.currentTarget) return;
+      // the press would move the keyboard to the page after the window gave it back
+      event.preventDefault();
+      close();
+    }}>
       <div
         ref={dialogRef}
         role="dialog"

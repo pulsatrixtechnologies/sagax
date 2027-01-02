@@ -38,7 +38,9 @@ const words = "The queue moved since this morning and the first answer time hold
 const table = "| Team | Open | Closed |\n| --- | --- | --- |\n| North | 12 | 30 |\n| South | 8 | 21 |\n| East | 5 | 17 |";
 const chart = "```chart\n" + JSON.stringify({
   type: "bar", title: "Tickets per team", xLabel: "Team", yLabel: "Tickets", labels: ["North", "South", "East", "West", "Night shift"],
-  series: [{ name: "Closed", values: [30, 21, 17, 26, 9] }, { name: "Open", values: [12, 8, 5, 11, 3] }],
+  // three names: the legend's row is held from the second one, well before the chart ends, so a slow
+  // frame that brings the last name together with the end of the chart adds no row at drawing
+  series: [{ name: "Closed", values: [30, 21, 17, 26, 9] }, { name: "Open", values: [12, 8, 5, 11, 3] }, { name: "New", values: [4, 6, 2, 7, 1] }],
 }, null, 1) + "\n```";
 const prose = words.repeat(3);
 const REPLIES = {

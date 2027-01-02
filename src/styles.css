@@ -4621,6 +4621,11 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
     .group:focus-within & { transition: none; }
   }
 }
+/* A file dragged over the window: the message box that would take it wears the
+   accent on its edge, seen through the veil, on the box's own colour ease. */
+[data-drop-taking] ~ * [data-composer-box], [data-drop-taking] ~ [data-composer-box] {
+  border-color: var(--color-accent);
+}
 /* A hover preview fades in over `micro` (120ms) with a 4px rise and a scale
    from 0.98, and out over `instant` (50ms). A card that opens right after
    another closed only fades (`instant`). A pinned record window opens like

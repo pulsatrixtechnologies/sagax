@@ -79,6 +79,8 @@ export function ComposerAttachments({
   onRetry?: (id: string) => void;
 }) {
   const [dragging, setDragging] = useState(false);
+  // the message box under the pointer: a drop here would land in it
+  const [taking, setTaking] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const imageQueue = composerImagePreviews(items);
   const preview = imageQueue.find((entry) => entry.id === previewId) ?? null;
@@ -107,7 +109,9 @@ export function ComposerAttachments({
     // without preventDefault the window navigates to the dropped file and
     // the app is simply gone
     const onOver = (e: DragEvent) => {
-      if (carriesFiles(e)) e.preventDefault();
+      if (!carriesFiles(e)) return;
+      e.preventDefault();
+      setTaking(dropComposer(e) === anchor.current);
     };
     const onDrop = async (e: DragEvent) => {
       if (!carriesFiles(e)) return;
@@ -166,9 +170,9 @@ export function ComposerAttachments({
 
   return (
     <>
-      <span hidden ref={anchor} data-drop-composer="" />
+      <span hidden ref={anchor} data-drop-composer="" data-drop-taking={dragging && taking ? "" : undefined} />
       {dragging && (
-        <div data-drop-veil="" className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-10">
+        <div data-drop-veil="" className="animate-card-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-10">
           <div className="rounded-2xl border-2 border-dashed border-accent/70 bg-panel/90 px-8 py-6 text-[14px] font-medium text-ink shadow-2xl">
             {t("composer.dropToAttach")}
           </div>

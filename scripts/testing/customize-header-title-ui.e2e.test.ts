@@ -62,6 +62,33 @@ suite("conversation header title in Customize mode (#9989)", () => {
     } finally { await page.close(); }
   }, 90_000);
 
+  for (const layout of ["sagax", "grok"]) {
+    for (const name of ["short", "long"] as const) {
+      it(`keeps the ${name} name clear of controls outside Customize in ${layout} (#11523)`, async () => {
+        const page = await open(900, layout, name, false);
+        try {
+          for (const expanded of [false, true]) {
+            const panel = page.locator("[data-chat-bot-panel]");
+            if (expanded) await panel.click();
+            await page.waitForSelector(`[data-chat-bot-panel][aria-expanded="${expanded}"]`);
+            for (const width of [900, 1024, 700, 768, 800, 840, 880, 960, 1100]) {
+              await page.setViewportSize({ width, height: 700 });
+              await page.waitForTimeout(150);
+              const [visible, full, gap] = await page.evaluate(() => {
+                const label = document.querySelector<HTMLElement>("[data-bot-header-name]")!;
+                const pill = label.closest("[data-bot-header-pill]")!;
+                const controls = document.querySelector("[data-chathead-controls]")!;
+                return [label.clientWidth, label.scrollWidth, controls.getBoundingClientRect().left - pill.getBoundingClientRect().right] as const;
+              });
+              expect(visible, String(width)).toBeGreaterThanOrEqual(name === "short" ? full : width === 900 || width === 1024 ? 100 : 1);
+              expect(gap).toBeGreaterThanOrEqual(0);
+            }
+          }
+        } finally { await page.close(); }
+      }, 90_000);
+    }
+  }
+
   for (const layout of ["sagax", "grok", "claude", "dots"]) {
     for (const width of [390, 768, 900]) {
       for (const name of ["short", "long"] as const) {

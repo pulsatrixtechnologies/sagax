@@ -128,11 +128,10 @@ struct DuetRing: View {
 /// A phase from 0 to 1 every 2.4 seconds; still under Reduce Motion.
 struct DuetLive<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var paused = false
     @ViewBuilder let content: (Double) -> Content
 
     var body: some View {
-        if paused || reduceMotion { content(0.3) } else {
+        if reduceMotion { content(0.3) } else {
             TimelineView(.animation(minimumInterval: 1 / 30)) { time in
                 content((time.date.timeIntervalSinceReferenceDate / 2.4).truncatingRemainder(dividingBy: 1))
             }

@@ -5674,7 +5674,7 @@ app.whenReady().then(async () => {
   void sweepBotTmpRoot().catch(() => {});
   // screen is only safe after ready; keep the secondary cursor in sync with layout changes.
   usageTray.watchDisplays(screen);
-  if (process.platform === "darwin") applyUsageTray();
+  if (process.platform === "darwin") { environmentsState = readEnvironments(); applyUsageTray(); } // its menu lists and saves the servers
   screen.on("display-added", resyncAgentCursorOverlay);
   screen.on("display-removed", resyncAgentCursorOverlay);
   screen.on("display-metrics-changed", resyncAgentCursorOverlay);

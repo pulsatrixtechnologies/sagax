@@ -61,7 +61,7 @@ img.point-tag-icon { background: none; object-fit: contain; }
 .point-arrow { position: absolute; left: -4px; top: -4px; overflow: visible; }
 /* Point and chat: the mascot that left the desktop, small, under the arrow; its name moves past it. */
 .point-mascot { position: absolute; left: 18px; top: 18px; width: 32px; height: 32px; filter: drop-shadow(0 1px 3px #00000040);
-  transform-origin: 0 0; animation: point-name-in var(--transition-duration-ui) var(--ease-out-quint) both; }
+  animation: point-mascot-in var(--transition-duration-ui) var(--ease-out-quint) both; }
 .point-mascot + .point-name { left: 56px; }
 /* Over the bar they step aside: its own buttons are under them (overBar, for a pointer still beside it). */
 [data-pick-overlay]:has(.point-bar:hover) :is(.point-mascot, .point-mascot + .point-name),
@@ -125,6 +125,7 @@ button.point-avatar:hover { box-shadow: 0 0 0 3px var(--composer-control-fill-ho
 @keyframes point-fill { from { background: color-mix(in srgb, var(--bot) var(--point-hover-fill), transparent); } }
 @keyframes point-sweep { from { stroke-dashoffset: .35; } to { stroke-dashoffset: -1; opacity: 0; } }
 @keyframes point-name-in { from { opacity: 0; transform: scale(.9); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes point-mascot-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 @keyframes point-name-out { to { opacity: 0; transform: scale(.97); filter: blur(3px); } }
 @keyframes point-flight { to { transform: translate(var(--fx), var(--fy)) scale(var(--sx), var(--sy)); } }
 @keyframes point-flight-fade { to { opacity: 0; } }
@@ -133,11 +134,12 @@ button.point-avatar:hover { box-shadow: 0 0 0 3px var(--composer-control-fill-ho
 @keyframes point-bloom { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
 @keyframes point-wave { from { transform: scaleY(.5); } to { transform: scaleY(1); } }
 
-/* Reduced motion: plain fades, no sweep, a still wave. */
+/* Reduced motion: plain fades, no sweep, a still wave; the mascot is there at once. */
 @media (prefers-reduced-motion: reduce) {
-  .point-tag, .point-name, .point-mascot, .point-line > [data-line], .point-bar, .point-picked { animation-name: point-fade; }
+  .point-tag, .point-name, .point-line > [data-line], .point-bar, .point-picked { animation-name: point-fade; }
   .point-line > [data-line-out] { animation: point-fade var(--transition-duration-enter) reverse both; }
   .point-bar { transition: none; }
+  .point-mascot { animation: none; }
   .point-name[data-out] { animation: none; opacity: 0; transition: opacity var(--transition-duration-micro); }
   .point-sweep, .point-flight { display: none; }
   .point-wave i { animation: none; }

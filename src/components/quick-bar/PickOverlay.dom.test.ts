@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { act, createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -317,6 +318,15 @@ it("point and chat: the mascot follows beside the arrow, and the label names the
   expect(overlay.querySelector("[data-pick-tag]")).toBeNull();
   expect(overlay.querySelector(".point-arrow")).not.toBeNull();
   expect(overlay.querySelector("[data-pick-outline]")).not.toBeNull();
+});
+
+it("the mascot at the pointer grows in from 0.6 with a fade and no blur, and is there at once under reduced motion", () => {
+  const css = readFileSync("src/components/quick-bar/point-overlay.css", "utf8");
+  expect(css).toMatch(/\.point-mascot \{[^}]*animation: point-mascot-in var\(--transition-duration-ui\)/);
+  const frames = /@keyframes point-mascot-in \{(.*)\}/.exec(css)![1]!;
+  expect(frames).toContain("from { opacity: 0; transform: scale(.6); }");
+  expect(frames).not.toContain("blur");
+  expect(css.slice(css.indexOf("prefers-reduced-motion"))).toContain(".point-mascot { animation: none; }");
 });
 
 it("the pointer moves by transform on the same node, with no render per move", () => {

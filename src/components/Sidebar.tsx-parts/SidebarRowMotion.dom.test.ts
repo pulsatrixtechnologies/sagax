@@ -77,6 +77,13 @@ describe("SidebarRowMotion (#11695)", () => {
     expect(readFileSync("src/styles.css", "utf8")).toMatch(/@property --row-fold \{ syntax: "<length>"; inherits: false; initial-value: 0px; \}/);
   });
 
+  it("paints a travelling row over the names it crosses", async () => {
+    await draw(["a", "b", "c"]);
+    await draw(["c", "a", "b"]);
+    const travel = played.find(({ row }) => row === "c")!;
+    expect(travel.frames.map((frame) => frame.backgroundColor)).toEqual(Array(2).fill("var(--sidebar-row-ground, var(--color-sidebar))"));
+  });
+
   it("slides both rows of a swap", async () => {
     await draw(["a", "b"]);
     await draw(["b", "a"]);
@@ -93,6 +100,29 @@ describe("SidebarRowMotion (#11695)", () => {
     expect(leaving().hasAttribute("inert")).toBe(true);
     expect(host.querySelectorAll(`[${ROW_MOTION_ATTR}="b"]`)).toHaveLength(0);
     played.find(({ frames }) => frames[1]?.opacity === 0)!.animation.onfinish!();
+    expect(leaving().childElementCount).toBe(0);
+  });
+
+  it("drops a leaving picture on the first palette input even with unchanged row order", async () => {
+    await draw(["a", "b"]);
+    await draw(["a"]);
+    const palette = document.body.appendChild(document.createElement("div"));
+    const input = palette.appendChild(document.createElement("input"));
+    try {
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(leaving().childElementCount).toBe(1);
+      palette.dataset.commandPalette = "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(leaving().childElementCount).toBe(0);
+    } finally {
+      palette.remove();
+    }
+  });
+
+  it("clears the picture when the scene changes without reordering", async () => {
+    await draw(["a", "b"]);
+    await draw(["a"]);
+    await draw(["a"], "search");
     expect(leaving().childElementCount).toBe(0);
   });
 

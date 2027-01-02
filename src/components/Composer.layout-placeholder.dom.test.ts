@@ -7,6 +7,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
+import { appendDraftAttachments, replaceDraftAttachment } from "@/lib/drafts";
 import { setLocale } from "@/lib/i18n";
 import { interfaceLayoutChoice, messageBar } from "@/lib/interface-layout";
 
@@ -140,4 +141,20 @@ describe("a long draft keeps each layout's own box", () => {
     expect([...box.classList].filter((rule) => rule.includes(">.order-first]"))).toEqual(rules);
     expect(row.hasAttribute("data-wrapped")).toBe(wrapped);
   });
+});
+
+it("stops announcing progress after an upload fails and keeps the failed file in the draft", () => {
+  const id = `bot:${bot.id}:${bot.threadId}`;
+  const file = { kind: "file" as const, id: "item", name: "plan.txt", size: 1, path: "" };
+  flushSync(() => root.render(createElement(Composer, { bot })));
+  const idle = placeholder();
+  try {
+    flushSync(() => appendDraftAttachments(id, [{ ...file, uploading: true }]));
+    expect(placeholder()).toBe("Attaching files…");
+    flushSync(() => { replaceDraftAttachment(id, file.id, { ...file, uploading: false, uploadError: "offline" }); });
+    expect(container.querySelector("[data-composer-attachments]")?.textContent).toContain("offline");
+    expect(placeholder()).toBe(idle);
+  } finally {
+    flushSync(() => { replaceDraftAttachment(id, file.id, null); });
+  }
 });

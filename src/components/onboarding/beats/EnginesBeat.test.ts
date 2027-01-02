@@ -2,7 +2,7 @@ import { Children, createElement, isValidElement, type EffectCallback, type Reac
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ManagedDesktopBridge } from "../../../../electron/managed-desktop.mjs";
-import { setLocale } from "@/lib/i18n";
+import { loadLocale, setLocale } from "@/lib/i18n";
 import type { InstanceInfo } from "@/state/store";
 
 const fixture = vi.hoisted(() => ({ values: [] as unknown[], index: 0, effects: [] as EffectCallback[] }));
@@ -80,6 +80,14 @@ afterEach(() => {
 const desktop = { environments: { state: vi.fn() }, orgJoin: { probe: vi.fn(), join: vi.fn() }, remoteClient: { active: false } };
 
 describe("server sign-in in the engines beat", () => {
+  it.each([1, 2])("labels each ready provider in the singular in French (%i available)", async (count) => {
+    await loadLocale("fr");
+    store.instances = [...Array.from({ length: count }, (_, i) => personal("provider" + i, true)), personal("other", false)];
+    const { html } = render();
+    expect(html).toContain(`Disponibles (${count})`);
+    expect(html.match(/>Prêt</g)).toHaveLength(count);
+  });
+
   it("is absent without the desktop bridge, and the counts are unchanged", () => {
     const { html, row } = render();
     expect(row).toBeUndefined();

@@ -209,3 +209,48 @@ it.each(["en", "fr"] as const)("sets and clears a thread follow-up in %s", (loca
   flushSync(() => menuRoot().querySelector<HTMLButtonElement>('form button[type="button"]')!.click());
   expect(save).toHaveBeenLastCalledWith(0);
 });
+
+const historyPage = vi.hoisted(() => vi.fn());
+const save = vi.hoisted(() => vi.fn());
+const copy = vi.hoisted(() => vi.fn(async (_text: string) => true));
+vi.mock("@/state/store/api", async (original) => ({
+  ...await original<typeof import("@/state/store/api")>(), api: historyPage,
+}));
+vi.mock("@/lib/export-transcript", async (original) => ({
+  ...await original<typeof import("@/lib/export-transcript")>(),
+  downloadMarkdownTranscript: save, copyTranscriptToClipboard: copy,
+}));
+
+describe("Markdown from a paged conversation", () => {
+  const line = (id: string, parentId?: string) => ({ id, parentId, role: "user", kind: "text", text: id, at: 1 } as Message);
+  function select(download: boolean) {
+    const messages = [line("tail", "middle")];
+    const source = { messages, activeLeafId: "tail", threadId: "selected", hasMore: true };
+    open(render({ messages, source, confidential: true }));
+    const label = download ? en["chat.export.download"] : en["chat.export.copy"];
+    const item = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(button => button.textContent === label);
+    flushSync(() => item!.click());
+  }
+
+  it.each([true, false])("reads back to the root of the selected branch, download=%s", async (download) => {
+    historyPage.mockReset().mockResolvedValueOnce({ messages: [line("other"), line("middle", "root")], hasMore: true })
+      .mockResolvedValueOnce({ messages: [line("root")], hasMore: false });
+    save.mockClear();
+    copy.mockClear();
+    select(download);
+    const output = () => download ? save.mock.calls[0]?.[1] : copy.mock.calls[0]?.[0];
+    await vi.waitFor(() => expect(output()).toBeDefined());
+    expect(output()).toMatch(/root[\s\S]*middle[\s\S]*tail/);
+    expect(output()).not.toContain("other");
+    expect(output()).toContain("🔒");
+    expect(historyPage.mock.calls.map(([url]) => new URL(url, "https://example.org").searchParams.get("before"))).toEqual(["tail", "other"]);
+  });
+
+  it("keeps a failed page visible and never downloads a partial file", async () => {
+    historyPage.mockReset().mockRejectedValueOnce(new Error("offline"));
+    save.mockClear();
+    select(true);
+    await vi.waitFor(() => expect(document.querySelector('[role="status"]')?.textContent).toBe(en["sideThread.loadFailed"]));
+    expect(save).not.toHaveBeenCalled();
+  });
+});

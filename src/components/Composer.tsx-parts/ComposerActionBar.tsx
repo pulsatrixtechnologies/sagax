@@ -1,6 +1,7 @@
 import { ComposerResearchChip } from "./ComposerPlusCluster";
 import type { ResearchToggle } from "./useLayoutPlusItems";
-import { useRef, type ReactNode, type RefObject } from "react";
+import { EASE, MOTION_MS, prefersReducedMotion } from "@/lib/motion";
+import { Component, createRef, useRef, type ReactNode, type RefObject } from "react";
 import { useDraftFilled } from "@/lib/drafts";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { ArrowUp, Clock } from "lucide-react";
@@ -271,7 +272,7 @@ export function ComposerActionBar({
   };
 
   return (
-    <div data-composer-actions className="composer-band flex items-center gap-2 ml-auto">
+    <DictationMeters dictating={dictating}>
     {/* D-20261204-015: no Stop here; the activity line above the bar holds
         it (TurnPresence), and Escape or a typed "stop" still end the turn. */}
     {trailingOrder.map((id) => <span key={id} className="contents">{slot(id)}</span>)}
@@ -304,6 +305,56 @@ export function ComposerActionBar({
   {!dictating && !voiceNoting && !retroSkin && !voiceIsLast && !locked ? liveSend() : null}
     {nudgePeer && <NudgeButton principalId={nudgePeer.id} name={nudgePeer.name} threadId={nudgePeer.threadId} />}
     {!nudgePeer && nudgeGroup && <NudgeButton groupId={nudgeGroup.id} name={nudgeGroup.name} />}
-    </div>
+    </DictationMeters>
   );
+}
+
+type BarProps = { dictating: boolean; children: ReactNode };
+type MeterPlaces = Map<HTMLElement, number>;
+
+/** Read the rings before React swaps the microphone and capsule. Only
+ * persistent rings travel, in either direction, with the capsule's spring. */
+export class DictationMeters extends Component<BarProps> {
+  private bar = createRef<HTMLDivElement>();
+  private running: Animation[] = [];
+
+  override getSnapshotBeforeUpdate(previous: BarProps): MeterPlaces | null {
+    const bar = this.bar.current;
+    if (!bar || previous.dictating === this.props.dictating) return null;
+    const places: MeterPlaces = new Map();
+    if (!prefersReducedMotion()) {
+      for (const meter of bar.querySelectorAll<HTMLElement>("[data-composer-meter]")) {
+        places.set(meter, meter.getBoundingClientRect().left);
+      }
+    }
+    return places;
+  }
+
+  override componentDidUpdate(_props: BarProps, _state: unknown, places: MeterPlaces | null): void {
+    if (!places) return;
+    this.stop();
+    for (const [meter, left] of places) {
+      if (!meter.isConnected || !meter.animate) continue;
+      const delta = left - meter.getBoundingClientRect().left;
+      if (!delta) continue;
+      this.running.push(meter.animate([
+        { translate: `${delta}px`, easing: EASE.springOut },
+        { translate: `${-Math.sign(delta) * 3}px`, offset: 0.62, easing: EASE.springOut },
+        { translate: "0px" },
+      ], { duration: MOTION_MS.enter }));
+    }
+  }
+
+  private stop(): void {
+    for (const animation of this.running) animation.cancel();
+    this.running = [];
+  }
+
+  override componentWillUnmount(): void {
+    this.stop();
+  }
+
+  override render(): ReactNode {
+    return <div ref={this.bar} data-composer-actions className="composer-band flex items-center gap-2 ml-auto">{this.props.children}</div>;
+  }
 }

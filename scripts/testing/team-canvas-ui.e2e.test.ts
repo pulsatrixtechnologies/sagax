@@ -58,7 +58,11 @@ type BotRecord = {
         matches = Object.entries(refs).filter(([, entry]) => (role ? entry.role === role : ["button", "menuitem"].includes(entry.role)) && entry.name === name);
         return matches.length;
       }, { timeout: 10_000, message: `one ${role ?? "button/menuitem"} named ${name}` }).toBe(1);
-      await ui("click", "--ref", `@${matches[0][0]}`);
+      try {
+        await ui("click", "--ref", `@${matches[0][0]}`);
+      } catch (error) {
+        throw new Error(`Click ${name}: ${error}`);
+      }
     };
     const control = (...args: string[]) => runControlOmb([...args, "--url", fixture.url]) as Promise<any>;
     const bots = async (): Promise<BotRecord[]> => (await api("GET", "/api/bots?messages=0")).bots;
@@ -80,7 +84,9 @@ type BotRecord = {
       const canvas = document.querySelector('[data-team-canvas]');
       const world = canvas.querySelector('[data-canvas-world]');
       if (!world) throw new Error('Missing transformed canvas world');
-      const matrix = new DOMMatrix(getComputedStyle(world).transform);
+      // CSS text rounds translations to six significant digits. Keep the
+      // numeric matrix so the 45px pan is checked at full precision.
+      const matrix = world.computedStyleMap().get("transform").toMatrix();
       return { x: matrix.m41, y: matrix.m42, scale: matrix.m11 };
     })()`);
     const drag = (selector: string, delta: { x: number; y: number }, destination?: string, cancel = false) => evaluate(`(async () => {
@@ -123,12 +129,11 @@ type BotRecord = {
       } finally { patched.forEach(restore => restore()); }
     })()`);
 
-    await api("PATCH", `/api/bots/${fixture.botId}`, { name: "Ada", section: "Engineering", chiefOfStaff: true });
+    await api("PATCH", `/api/bots/${fixture.botId}`, { name: "Ada", section: "Engineering" });
     const ben: BotRecord = (await api("POST", "/api/bots", { name: "Ben", title: "Build and review", section: "Engineering",
       modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).bot;
     const cleo: BotRecord = (await api("POST", "/api/bots", { name: "Cleo", title: "Research coordinator", section: "Research",
       modelSelection: { instanceId: "codex", model: "gpt-5.4" } })).bot;
-    await api("PATCH", `/api/bots/${cleo.id}`, { chiefOfStaff: true });
     const dana: BotRecord = (await api("POST", "/api/bots", { name: "Dana", title: "Find supporting evidence", section: "Research",
       modelSelection: { instanceId: "qwen", model: "qwen3-coder-plus" } })).bot;
     await api("POST", "/api/sidebar-sections", { name: "Delivery" });
@@ -151,8 +156,8 @@ type BotRecord = {
     expect(await evaluate("[...document.querySelectorAll('[data-team-key] [data-org-card]')].some(card => /\\bReady\\b/.test(card.textContent))")).toBe(false);
     expect(await evaluate("document.querySelectorAll('[data-team-canvas] [aria-label^=\"Computer for \"]').length")).toBe(0);
 
-    // The full-app fixture has no Boat credentials. The explicit + entry
-    // explains paid creation, but cannot allocate anything until connected.
+    // The map offers enrollment only (#3098). No paid creation control
+    // should be reachable here, even without provider credentials.
     const beforeComputers = await api("GET", "/api/team-computers");
     expect(beforeComputers.configured).toBe(false);
     // The Add menu is a native details: the pinned browser gives its summary
@@ -163,19 +168,15 @@ type BotRecord = {
       if (!menu.open) menu.querySelector("summary").click();
       return menu.open;
     })()`), { timeout: 10_000 }).toBe(true);
-    await click("Cloud computer");
-    await expect.poll(snapshot).toContain("Connect your Boat account before creating a cloud computer.");
-    await expect.poll(snapshot).toContain("Your Boat plan and usage charges apply.");
-    const inputRefs = (await ui("snapshot")).refs as Record<string, { role: string; name: string }>;
-    const nameInput = Object.entries(inputRefs).filter(([, entry]) => entry.role === "textbox" && entry.name === "New cloud computer");
-    expect(nameInput).toHaveLength(1);
-    await ui("type", "--ref", `@${nameInput[0][0]}`, "--text", "Fixture desktop");
-    expect(await evaluate("document.querySelector('[aria-label=\"Team computers\"] button[type=submit]').disabled")).toBe(true);
+    expect(await snapshot()).not.toContain('menuitem "Cloud computer"');
+    await click("Unattended computer", "menuitem");
+    await expect.poll(() => evaluate("Boolean(document.querySelector('[data-add-computer-os]'))")).toBe(true);
+    expect(await snapshot()).toContain("Add computer");
+    expect(await snapshot()).not.toContain("Create cloud computer");
+    await evaluate("document.querySelector('[role=dialog]:has([data-add-computer-os]) [data-dialog-close]').click(); true");
+    await expect.poll(() => evaluate("Boolean(document.querySelector('[data-add-computer-os]'))")).toBe(false);
     expect((await api("GET", "/api/team-computers")).computers).toEqual(beforeComputers.computers);
-    await click("Cancel");
-    await click("Close computers");
-    expect(await evaluate("Boolean(document.querySelector('[aria-label=\"Team computers\"]'))")).toBe(false);
-    receipts.unconfiguredComputerCreation = "Explicit Add entry shows cost disclosure and keeps Create cloud computer disabled without credentials.";
+    receipts.unconfiguredComputerCreation = "Enrollment only. No paid creation and no computer added.";
 
     await evaluate(`(() => {
       const card = document.querySelector(${jsLiteral(`[data-bot-id=${JSON.stringify(ben.id)}]`)});
@@ -189,25 +190,46 @@ type BotRecord = {
     // A click on a card selects it: its popover offers Open chat, Open page, the model and the computer.
     await click("Edit Ben");
     await expect.poll(() => evaluate("Boolean(document.querySelector('[data-team-map-popover]'))")).toBe(true);
+    const profile = "[data-bot-profile-page]";
+    const closeProfile = async () => {
+      await evaluate(`document.querySelector('${profile} button[aria-label="Close"]').click(); true`);
+      await expect.poll(() => evaluate(`!document.querySelector('${profile}')`)).toBe(true);
+      if (!await evaluate("Boolean(document.querySelector('[data-team-canvas]'))")) await openMap();
+      await expect.poll(() => evaluate("Boolean(document.querySelector('[data-team-canvas]'))")).toBe(true);
+    };
+    const selectBen = async () => {
+      if (await evaluate("Boolean(document.querySelector('[data-team-map-popover]'))")) return;
+      // Returning from the profile remounts the map and fits its cards.
+      await expect.poll(() => evaluate(`(() => {
+        const card = document.querySelector('[data-org-card][data-bot-id="${ben.id}"]');
+        if (!card) return false;
+        const box = card.getBoundingClientRect();
+        return card.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+      })()`), { timeout: 10_000 }).toBe(true);
+      await click("Edit Ben");
+    };
     await click("Open page");
-    await expect.poll(snapshot).toContain('dialog "Ben"');
-    expect(await evaluate("Boolean(document.querySelector('[data-team-canvas]'))")).toBe(true);
+    await expect.poll(snapshot).toContain('main "Edit bot: Ben"');
+    await closeProfile();
+    await selectBen();
     await expect.poll(() => evaluate("[...document.querySelectorAll('[data-team-canvas] [aria-label^=\"Computer for \"]')].map(button => button.getAttribute('aria-label'))"))
       .toEqual(["Computer for Ben"]);
     await click("Computer for Ben");
-    await expect.poll(() => evaluate("document.querySelector('[data-bot-settings-section=access] > button')?.getAttribute('aria-expanded')")).toBe("true");
-    await click("Close settings");
-    await evaluate("document.querySelector('[data-team-map-popover] button[aria-label=\"Close\"]').click(); true");
+    await expect.poll(() => evaluate(`Boolean(document.querySelector('${profile}[data-bot-profile-tab-current="general"] [data-settings-group="bot-profile-accounts"]'))`)).toBe(true);
+    await closeProfile();
+    if (await evaluate("Boolean(document.querySelector('[data-team-map-popover]'))")) {
+      await evaluate("document.querySelector('[data-team-map-popover] button[aria-label=\"Close\"]').click(); true");
+    }
     await expect.poll(() => evaluate("document.querySelectorAll('[data-team-canvas] [aria-label^=\"Computer for \"]').length")).toBe(0);
-    await click("Edit Ben");
+    await selectBen();
     await click("Change default model for Ben");
-    await expect.poll(() => evaluate("document.querySelector('[data-bot-settings-section=model] > button')?.getAttribute('aria-expanded')")).toBe("true");
+    await expect.poll(() => evaluate(`document.querySelector('${profile}')?.getAttribute('data-bot-profile-subpage-current')`)).toBe("model");
     expect(await snapshot()).toContain("Default model");
-    expect(await evaluate("Boolean(document.querySelector('[data-team-canvas]'))")).toBe(true);
-    await click("Close settings");
+    await ui("press", "--keys", "Escape");
+    await closeProfile();
 
     // Membership changes go through the real dialog and server. A failed
-    // mixed-Chief move must preserve every selected bot's original team.
+    // mixed move must preserve every selected bot's original team.
     await manage("Delivery");
     await click("Move bots to Delivery");
     await click("Ben", "checkbox");
@@ -220,29 +242,42 @@ type BotRecord = {
     for (const before of beforeBots) expect(identity(await savedBot(before.id))).toEqual(identity(before));
     await manage("Engineering");
     await click("Move bots to Engineering");
+    // A team no longer owns a Chief. Add a stale selection to the real
+    // request so the server must reject the batch, including both valid bots.
+    await evaluate(`(() => {
+      const original = window.fetch;
+      window.fetch = (input, init) => {
+        if (!String(input).includes("/api/sidebar-sections?") || init?.method !== "PUT") return original(input, init);
+        window.fetch = original;
+        const body = JSON.parse(init.body);
+        body.addBotIds.push("missing_fixture_bot");
+        return original(input, { ...init, body: JSON.stringify(body) });
+      };
+      return true;
+    })()`);
     await click("Cleo", "checkbox");
     await click("Dana", "checkbox");
     await click("Save");
-    await expect.poll(snapshot).toContain("A team can have only one Chief of Staff");
+    await expect.poll(snapshot).toContain("One or more bots are unavailable");
     expect((await savedBot(cleo.id)).section).toBe("Research");
     expect((await savedBot(dana.id)).section).toBe("Delivery");
     await click("Close team dialog");
-    await expect.poll(focused).toBe("Manage Engineering team");
+    await expect.poll(focused).toBe("More for Manage Engineering team");
 
-    // General has an empty persisted section key. Its menu, picker and Save
+    // Unassigned has an empty persisted section key. Its menu, picker and Save
     // are keyboard accessible: open it as the other team smokes do (an
     // outside press closes the anchored menu), then drive it by keyboard.
     await evaluate("document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 1 })); true");
     await manage("");
-    await tabTo("Move bots to General");
+    await tabTo("Move bots to Unassigned");
     await ui("press", "--keys", "Enter");
-    await expect.poll(snapshot).toContain('dialog "Move bots to General"');
+    await expect.poll(snapshot).toContain('region "Move bots to Unassigned"');
     await tabTo("Dana");
     await ui("press", "--keys", "Space");
     await tabTo("Move 1 bot");
     await ui("press", "--keys", "Enter");
     await expect.poll(async () => (await savedBot(dana.id)).section ?? "").toBe("");
-    await expect.poll(focused).toBe("Manage General team");
+    await expect.poll(focused).toBe("More for Manage Unassigned team");
     receipts.keyboardGeneralMove = { botId: dana.id, section: (await savedBot(dana.id)).section ?? "", restoredFocus: await focused() };
     expect(await evaluate("(() => { const canvas = document.querySelector('[data-team-canvas]'); return { x: canvas.scrollLeft, y: canvas.scrollTop }; })()"))
       .toEqual({ x: 0, y: 0 });
@@ -257,7 +292,7 @@ type BotRecord = {
     const cardSelector = `[data-bot-id=${JSON.stringify(ben.id)}]`;
     receipts.cancelledDrop = await drag(cardSelector, { x: 0, y: 0 }, teamSelector("Research"));
     await expect.poll(snapshot).toContain('alertdialog "Move Ben to Research?"');
-    expect(await snapshot()).toContain("This changes the bot's home team and shared instructions, not just its position.");
+    expect(await snapshot()).toContain("The bot will follow the shared instructions of its new team and keep its conversations and model. Drag within the same team to change its position.");
     expect((await savedBot(ben.id)).section).toBe("Delivery");
     await click("Cancel");
     await expect.poll(snapshot).not.toContain('alertdialog "Move Ben to Research?"');
@@ -318,7 +353,8 @@ type BotRecord = {
     await wheel(-10_000, { ctrlKey: true });
     await expect.poll(async () => (await view()).scale).toBe(1.5);
     await wheel(10_000, { ctrlKey: true });
-    await expect.poll(async () => (await view()).scale).toBe(0.3);
+    // Chrome exposes this scale as a single-precision matrix entry.
+    await expect.poll(async () => (await view()).scale).toBe(Math.fround(0.3));
     const beforeWheelZoom = await view();
     await wheel(-120);
     await expect.poll(async () => (await view()).scale).toBeGreaterThan(beforeWheelZoom.scale);

@@ -42,7 +42,7 @@ export function QuickEntry({ view, bot, input, field, draft, setDraft, send, top
       {name && <span className="max-w-[45%] shrink-0 truncate">{" · " + name}</span>}
     </button>;
   };
-  return <section data-page-stage-chat="" className="rounded-2xl border border-composer-ring bg-raised p-5 shadow-xl">
+  return <section data-page-stage-chat="" className="animate-pop-in origin-top rounded-2xl border border-composer-ring bg-raised p-5 shadow-xl">
     <div className="mb-4 flex items-center gap-2 text-sm font-medium">
       {busy ? <span className="truncate">{current}</span> : <button type="button" aria-haspopup="menu"
         aria-expanded={menu} aria-controls={menu ? menuId : undefined} className={`flex min-w-0 items-center gap-2 rounded ${focus}`} onClick={() => toggle(!menu)}>

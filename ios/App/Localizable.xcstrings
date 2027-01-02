@@ -2988,7 +2988,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ prêtes"
+            "value": "Disponibles (%@)"
           }
         }
       }

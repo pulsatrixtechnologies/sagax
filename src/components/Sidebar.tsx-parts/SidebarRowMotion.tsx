@@ -96,8 +96,13 @@ export class SidebarRowMotion extends Component<Props> {
   override getSnapshotBeforeUpdate(previous: Props): Snapshot | null {
     const root = this.root.current;
     const { order, scene } = this.props;
+    if (previous.scene !== scene) {
+      this.stop();
+      this.clearPictures();
+      return null;
+    }
     if (!root || sameOrder(order, previous.order)) return null;
-    const travels = previous.scene === scene && typeof root.animate === "function" && !prefersReducedMotion() && listTravels(previous.order, order);
+    const travels = typeof root.animate === "function" && !prefersReducedMotion() && listTravels(previous.order, order);
     if (!travels) {
       this.stop();
       return null;
@@ -134,6 +139,9 @@ export class SidebarRowMotion extends Component<Props> {
       shift.set(node, moved);
       if (moved) this.play(node, [{ transform: `translateY(${moved}px)` }, { transform: "translateY(0px)" }], timing);
     }
+    // Only a reorder crosses other names. An insertion or removal just
+    // shifts neighbours together and keeps the sidebar surface visible.
+    const reordering = !entering.length && !before.leaving.length;
     for (const { node, id, now } of rows) {
       const was = before.rows.get(id);
       const section = shift.get(node.closest(`[${SECTION_MOTION_ATTR}]`)!) ?? 0;
@@ -148,19 +156,36 @@ export class SidebarRowMotion extends Component<Props> {
       }
       const moved = was.top - now.top - section;
       if (Math.abs(moved) < 0.5 || Math.max(was.top, now.top) < -now.height || Math.min(was.top, now.top) > window.innerHeight) continue;
-      this.play(node, [{ transform: `translateY(${moved}px)` }, { transform: "translateY(0px)" }], timing);
+      const ground = reordering ? { backgroundColor: "var(--sidebar-row-ground, var(--color-sidebar))", zIndex: Math.ceil(Math.abs(moved)) } : {};
+      this.play(node, [{ ...ground, transform: `translateY(${moved}px)` }, { ...ground, transform: "translateY(0px)" }], timing);
     }
     for (const { copy, top, left, width, height } of before.leaving) {
       Object.assign(copy.style, { position: "absolute", top: `${top}px`, left: `${left}px`, width: `${width}px`, height: `${height}px`, margin: "0" });
       this.ghosts.current?.append(copy);
       const fold = copy.animate([{ clipPath: "inset(0 0 0px 0)", opacity: 1 }, { clipPath: `inset(0 0 ${height}px 0)`, opacity: 0 }], timing);
-      const gone = () => copy.remove();
+      document.addEventListener("input", this.onSearch, true);
+      const gone = () => {
+        copy.remove();
+        if (!this.ghosts.current?.childElementCount) document.removeEventListener("input", this.onSearch, true);
+      };
       fold.onfinish = gone;
       fold.oncancel = gone;
     }
   }
 
+  // Search lives in the command palette. Typing there need not change
+  // the sidebar's order or cause a render before the fold finishes.
+  private onSearch = (event: Event): void => {
+    if (event.target instanceof HTMLInputElement && event.target.closest("[data-command-palette]")) this.clearPictures();
+  };
+
+  private clearPictures(): void {
+    document.removeEventListener("input", this.onSearch, true);
+    this.ghosts.current?.replaceChildren();
+  }
+
   override componentWillUnmount(): void {
+    this.clearPictures();
     window.removeEventListener("pointerup", this.onPointerUp, true);
     window.removeEventListener("pointerdown", this.forget, true);
     for (const type of NO_CLICK) window.removeEventListener(type, this.forget, true);

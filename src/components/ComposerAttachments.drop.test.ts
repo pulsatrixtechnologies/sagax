@@ -97,3 +97,34 @@ it("uploads items-only drops and reports unreadable file items", async () => {
     host.remove();
   }
 });
+
+it("marks the message box that would take the dragged file, until the file leaves", () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const transfer = { types: ["Files"], files: [] };
+  const drag = (type: string, clientX = 480) =>
+    flushSync(() => window.dispatchEvent(Object.assign(new MouseEvent(type, { clientX, clientY: 170, cancelable: true }), { dataTransfer: transfer })));
+  const marked = () => Array.from(host.children).map((leaf) => leaf.querySelector("[data-drop-taking]") !== null);
+  try {
+    flushSync(() => root.render([0, 1].map((i) => (
+      createElement("div", { key: i, "data-split-leaf": i }, createElement(ComposerAttachments, {
+        items: [], notice: null, onAdd: vi.fn(), onNotice: vi.fn(), onRemove: vi.fn(),
+        onChangeCitation: vi.fn(), onDisplayInChatBox: vi.fn(), uploadImage: async () => null,
+      }))
+    ))));
+    Array.from(host.children).forEach((leaf, i) => {
+      vi.spyOn(leaf, "getBoundingClientRect").mockReturnValue(new DOMRect(i * 350, 0, 350, 600));
+    });
+    drag("dragenter");
+    drag("dragover", 480);
+    expect(marked()).toEqual([false, true]);
+    expect(host.querySelector("[data-drop-veil]")!.classList).toContain("animate-card-fade-in");
+    drag("dragover", 100);
+    expect(marked()).toEqual([true, false]);
+    drag("dragleave");
+    expect(marked()).toEqual([false, false]);
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});

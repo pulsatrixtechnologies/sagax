@@ -206,7 +206,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
         {view.pickNote && <PickNote note={view.pickNote} />}
         <VoiceAlert voice={voice} selected={selected} input={input} />
         {menu && !call && !entry ? (
-          <div className="menu-edge mt-2 max-h-80 w-fit min-w-64 cursor-auto overflow-auto rounded-2xl bg-panel p-2 shadow-xl">
+          <div className="animate-pop-in origin-top menu-edge mt-2 max-h-80 w-fit min-w-64 cursor-auto overflow-auto rounded-2xl bg-panel p-2 shadow-xl">
             {bots.map(choice => <button key={choice.id} type="button" onClick={() => choose(choice.id)}
               className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-ink/5" aria-pressed={choice.id === selected}>
               <BotAvatar bot={choice} size={24} state="idle" animated={false} />
@@ -215,7 +215,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
             </button>)}
           </div>
         ) : answer && !call && (
-          <section className="menu-edge mt-2 overflow-hidden rounded-[22px] bg-panel shadow-xl">
+          <section className="animate-pop-in origin-top menu-edge mt-2 overflow-hidden rounded-[22px] bg-panel shadow-xl">
             <header className="flex items-center gap-2 border-b border-hairline px-4 py-2 text-sm">
               <BotAvatar bot={bot} size={20} state="idle" animated={false} />
               <strong className="flex-1 truncate">{bot.name}</strong>

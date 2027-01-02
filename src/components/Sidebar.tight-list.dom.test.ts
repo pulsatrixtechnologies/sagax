@@ -157,8 +157,8 @@ describe("the tight list: one line per bot (#7338)", () => {
     expect(row("ada").className).toContain("bg-sidebar-selected");
     expect(row("tide").getAttribute("aria-current")).toBeNull();
     for (const id of rowIds()) expect(wrapper(id!).querySelector('button[aria-haspopup="menu"]'), id).not.toBeNull();
-    // the keyboard focus ring is the row's own, as in every density
-    expect(row("tide").className).toContain("focus-visible:ring-1");
+    // the keyboard focus ring is the app's one outline, drawn inside the row (styles.css): no second ring
+    expect(row("tide").className).not.toContain("focus-visible:ring");
   });
 
   it("keeps the unread dot where the row's menu always shows in a narrow window's drawer, just before the menu", async () => {
@@ -364,4 +364,18 @@ describe("nothing changes in the three other densities (D-20261214-015)", () => 
     expect(row("quill").getAttribute("aria-label")).toContain("Quill");
     expect(wrapper("ada").querySelector('button[aria-haspopup="menu"]')).toBeNull();
   });
+});
+
+it("keeps unrelated row wrappers idle when one bot changes status", async () => {
+  await draw("tight");
+  const reads = vi.spyOn(await import("./unread-notice"), "useBotUnread");
+  try {
+    state = { ...state, bots: state.bots.map((entry) => entry.id === "tide" ? { ...entry, busy: true } : entry) };
+    await draw("tight");
+    const ids = reads.mock.calls.map(([entry]) => entry.id);
+    expect(ids).toContain("tide");
+    expect(ids).not.toContain("ada");
+  } finally {
+    reads.mockRestore();
+  }
 });

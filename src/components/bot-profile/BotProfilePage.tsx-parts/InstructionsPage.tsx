@@ -543,7 +543,7 @@ function DocsPane({ bot, listing, onReload }: {
         load={entry?.load ?? "on-demand"}
         detail={budget
           ? t("persona.files.budgetLines", { lines: budget.lines, maxLines: budget.maxLines ?? budget.lines, bytes: formatMemoryBytes(budget.bytes), maxBytes: formatMemoryBytes(budget.maxBytes) })
-          : entry ? formatMemoryBytes(entry.bytes) : t("persona.files.load.onDemand")}
+          : entry ? formatMemoryBytes(entry.bytes) : undefined}
       />
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={cn(buttonCls, "inline-flex items-center gap-1.5")} disabled={busy} data-files-new-menu="" onClick={() => setCreating(true)}>

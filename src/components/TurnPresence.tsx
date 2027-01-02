@@ -50,7 +50,7 @@ export function TurnStopButton({ onStop }: { onStop: () => void }) {
       title={t("chat.stop")}
       className={cn(
         SMALL_STOP_BUTTON,
-        "relative opacity-0 transition-opacity after:absolute after:-inset-1.5 focus-visible:opacity-100 group-hover/turn:opacity-100 group-focus-within/turn:opacity-100 touch:opacity-100 motion-reduce:transition-none",
+        "relative opacity-0 after:absolute after:-inset-1.5 focus-visible:opacity-100 group-hover/turn:opacity-100 group-focus-within/turn:opacity-100 touch:opacity-100",
       )}
     >
       <Square size={SMALL_STOP_ICON} className="fill-current" aria-hidden="true" />

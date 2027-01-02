@@ -296,6 +296,16 @@ describe("focus, tour, launch, welcome", () => {
     expect(reducer(focused, { type: "focusMessageConsumed", nonce }).focusMessage?.consumed).toBe(true);
   });
 
+  it("retires the match text when a new query replaces the consumed result", () => {
+    const focused = reducer(base(), { type: "focusMessage", threadId: "t-maya", messageId: "m1", matchText: "rose" });
+    const nonce = focused.focusMessage!.nonce;
+    const shown = reducer(focused, { type: "focusMessageConsumed", nonce });
+    expect(shown.focusMessage?.matchText).toBe("rose");
+    const edited = reducer(shown, { type: "focusMessageConsumed", nonce, clearMatch: true });
+    expect(edited.focusMessage?.matchText).toBeUndefined();
+    expect(edited.focusMessage?.consumed).toBe(true);
+  });
+
   it("unreadDividerDone clears only the matching thread", () => {
     const withDivider = { ...base(), unreadDivider: { threadId: "t-maya", messageId: "m1" } };
     expect(reducer(withDivider, { type: "unreadDividerDone", threadId: "other" })).toBe(withDivider);

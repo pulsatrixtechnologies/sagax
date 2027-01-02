@@ -9,13 +9,18 @@ public enum CallMotion: Equatable, Sendable {
         self == .live || (self == .drain && hasHistory)
     }
 
+    /// A face and its ring follow the turn, not each gap between two words.
+    public func movesFace(_ phase: CallPhase) -> Bool {
+        self == .live || (self == .drain && [.hearing, .thinking, .speaking, .interrupted].contains(phase))
+    }
+
     public static func audible(mic: Float, bot: Float) -> Bool {
         max(mic, bot) * 9 > 0.05
     }
 
     public static func mode(_ state: CallState, sound: Bool, visible: Bool = true,
-                            reduceMotion: Bool = false, running: Bool = true) -> Self {
-        guard visible, !reduceMotion, running, !state.muted,
+                            running: Bool = true) -> Self {
+        guard visible, running,
               state.phase != .connecting, state.phase != .held, state.phase != .ended else { return .rest }
         return sound ? .live : .drain
     }

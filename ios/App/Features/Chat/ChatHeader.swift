@@ -49,8 +49,7 @@ extension ChatView {
                 }
                 if sidebarPrefs.uiLayout.grokShows("chatMenu") { chatMoreButton }
             }
-            ChatNameCapsule(chat: current, state: mascotState, animated: !callPillShown) { openProfile() }
-                .environment(\.pauseAvatarPictures, callPillShown)
+            ChatNameCapsule(chat: current, state: mascotState) { openProfile() }
                 // narrower beside the dev pods or threads button, so they never meet
                 .frame(maxWidth: devPodsAvailable || headerThreadCount != nil ? 170 : 230)
                 // a menu of one action is none: a plain tap already does it

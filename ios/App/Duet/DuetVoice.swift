@@ -341,7 +341,7 @@ struct DuetCallStage: View {
         ZStack {
             Color.clear.modifier(DuetCallPage(
                 progress: progress, bot: bot, mood: DuetMood.of(call: call.state, busy: false, tool: false),
-                animated: mode == .live && shown == nil && leftAt == nil, status: status,
+                animated: mode.movesFace(call.state.phase) && shown == nil && leftAt == nil, status: status,
                 interrupt: call.state.botAudible ? { call.interrupt() } : nil))
             DuetCallNotes(call: call, name: bot.name, status: status, shown: $shown)
                 .opacity(Double(duetSpan(progress, 0.6, 1)))
@@ -375,6 +375,7 @@ struct DuetCallStage: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + DuetRules.callReturnDuration(still: reduceMotion)) {
                 guard leftAt == started else { return }
                 drawn = false
+                shown = nil
                 leftAt = nil
                 progress = 0
                 scene.landed(chat.id)

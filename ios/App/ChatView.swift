@@ -1846,7 +1846,7 @@ struct ChatLiveTail: View {
     /// Duet: the pill; the bot itself stands at the top, its line running.
     private var duetWorkingWords: some View {
         let label = step.flatMap { WorkingStepText.label($0.step) }
-        return DuetWorkingPill(paused: onCall, words: label.map { Text(verbatim: $0) } ?? Text("Thinking…"), symbol: label == nil ? nil : DuetWorkingPill.symbol(step?.step))
+        return DuetWorkingPill(words: label.map { Text(verbatim: $0) } ?? Text("Thinking…"), symbol: label == nil ? nil : DuetWorkingPill.symbol(step?.step))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(name) is working")
             .accessibilityValue(label ?? "")
@@ -1857,8 +1857,7 @@ struct ChatLiveTail: View {
         Group {
             if let chat, chat.isBot {
                 HStack(spacing: 10) {
-                    ChatAvatarView(chat: chat, size: 28, state: .thinking, animated: !onCall)
-                        .environment(\.pauseAvatarPictures, onCall)
+                    ChatAvatarView(chat: chat, size: 28, state: .thinking, animated: true)
                     if let step, let label = WorkingStepText.label(step.step) {
                         // the step, and how long it has been quiet
                         TimelineView(.periodic(from: .now, by: 15)) { context in
@@ -1878,7 +1877,7 @@ struct ChatLiveTail: View {
                 .padding(.leading, 4)
                 .accessibilityElement(children: .ignore)
             } else {
-                TypingIndicatorView(tintColor: MausPalette.color(color), paused: onCall)
+                TypingIndicatorView(tintColor: MausPalette.color(color))
             }
         }
         .accessibilityLabel("\(name) is working")

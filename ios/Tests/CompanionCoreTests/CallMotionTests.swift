@@ -12,13 +12,16 @@ final class CallMotionTests: XCTestCase {
     }
 
     func testStoppedEvenWithStaleSound() {
-        for state in [CallState.initial, CallState(phase: .held), CallState(phase: .ended),
-                      CallState(phase: .speaking, muted: true)] {
+        for state in [CallState.initial, CallState(phase: .held), CallState(phase: .ended)] {
             XCTAssertEqual(CallMotion.mode(state, sound: true), .rest)
         }
         let active = CallState(phase: .listening)
         XCTAssertEqual(CallMotion.mode(active, sound: true, visible: false), .rest)
-        XCTAssertEqual(CallMotion.mode(active, sound: true, reduceMotion: true), .rest)
+        XCTAssertEqual(CallMotion.mode(CallState(phase: .speaking, muted: true), sound: true), .live)
+        XCTAssertTrue(CallMotion.drain.movesFace(.thinking))
+        XCTAssertTrue(CallMotion.drain.movesFace(.speaking))
+        XCTAssertFalse(CallMotion.drain.movesFace(.listening))
+        XCTAssertFalse(CallMotion.rest.movesFace(.thinking))
         XCTAssertEqual(CallMotion.mode(active, sound: true, running: false), .rest)
     }
 

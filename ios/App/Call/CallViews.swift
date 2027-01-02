@@ -282,10 +282,10 @@ struct CallBar: View {
             Button {
                 if call.state.botAudible { call.interrupt() }
             } label: {
-                BotMascotView(bot: bot, size: CallBarMetrics.control * scale, state: call.state.mascot, animated: mode == .live)
+                BotMascotView(bot: bot, size: CallBarMetrics.control * scale, state: call.state.mascot, animated: mode.movesFace(call.state.phase))
                     // A breathing HD still starts repeatForever on appear.
                     // Retire that view on silence, keeping photo loads intact.
-                    .id(bot.avatarUrl == nil && bot.resolvedMascotLook.character == .shiba && mode == .live)
+                    .id(bot.avatarUrl == nil && bot.resolvedMascotLook.character == .shiba && mode.movesFace(call.state.phase))
                     .frame(width: CallBarMetrics.control * scale, height: CallBarMetrics.control * scale)
                     .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
@@ -297,7 +297,7 @@ struct CallBar: View {
         case let .room(room, members):
             // each face stays its own element (the member's name), so
             // the faces are not one button: a tap interrupts the voice
-            CallRoomFaces(room: room, members: members, call: call, animated: mode == .live, side: CallBarMetrics.control * scale)
+            CallRoomFaces(room: room, members: members, call: call, animated: mode.movesFace(call.state.phase), side: CallBarMetrics.control * scale)
                 .onTapGesture { if call.state.botAudible { call.interrupt() } }
                 .accessibilityAction(named: Text(String(localized: "Interrupt"))) { if call.state.botAudible { call.interrupt() } }
                 .accessibilityValue(value)
@@ -540,15 +540,14 @@ struct CallDrawing<Content: View>: View {
     let covered: Bool
     @ViewBuilder let content: (CallMotion) -> Content
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var appeared = false
 
     var body: some View {
         let mode = CallMotion.mode(call.state, sound: meter.sound,
                                    visible: appeared && !covered && scenePhase == .active,
-                                   reduceMotion: reduceMotion, running: call.audioRunning)
+                                   running: call.audioRunning)
         content(mode)
-            .environment(\.pauseAvatarPictures, mode != .live)
+            .environment(\.pauseAvatarPictures, !mode.movesFace(call.state.phase))
             .onAppear { appeared = true }
             .onDisappear { appeared = false }
     }
@@ -559,6 +558,7 @@ struct CallWaveform: View {
     let mode: CallMotion
     @State private var history = WaveHistory()
     @State private var hasHistory = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let column: CGFloat = 7
     private static let row: CGFloat = 6
@@ -569,11 +569,11 @@ struct CallWaveform: View {
             let columns = max(1, Int(proxy.size.width / Self.column))
             Group {
                 if mode.drawsWave(hasHistory: hasHistory) {
-                    TimelineView(.animation) { timeline in
+                    TimelineView(.animation(minimumInterval: reduceMotion ? 0.1 : nil)) { timeline in
                         let time = timeline.date.timeIntervalSinceReferenceDate
                         let levels = call.levels
                         Canvas { context, size in
-                            history.advance(to: time, mic: mode == .live ? levels.mic : 0,
+                            history.advance(to: time, mic: mode == .live && !call.state.muted ? levels.mic : 0,
                                             bot: mode == .live ? levels.bot : 0, columns: columns)
                             draw(&context, size, columns, time: time)
                         }
@@ -614,7 +614,7 @@ struct CallWaveform: View {
                 let theirs = history.bot[i], mine = history.mic[i]
                 let level = Double(max(theirs, mine))
                 reach = Int((level * 2).rounded())
-                let shimmer = 0.08 * abs(sin(time * 1000 / 600 + Double(i) * 0.45))
+                let shimmer = reduceMotion ? 0 : 0.08 * abs(sin(time * 1000 / 600 + Double(i) * 0.45))
                 let ink = theirs >= mine && level > 0.05 ? CallTheme.accent : CallTheme.ink
                 for band in 0...reach {
                     let alpha = min(1, 0.22 + shimmer + level * 0.75 - Double(band) * 0.08)

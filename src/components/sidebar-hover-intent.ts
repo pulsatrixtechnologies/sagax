@@ -69,9 +69,13 @@ export function createHoverIntent({
 }
 
 /** Wire the intent to an element's native pointerenter/pointerleave. Returns
- * the unbind function, so it can be a React effect's cleanup directly. */
-export function bindHoverIntent(target: EventTarget, intent: HoverIntent): () => void {
-  const enter = () => intent.enter();
+ * the unbind function, so it can be a React effect's cleanup directly.
+ * `idleOnly`: a pointer that comes with a button held is dragging something
+ * across, and opens nothing (#11804). */
+export function bindHoverIntent(target: EventTarget, intent: HoverIntent, idleOnly = false): () => void {
+  const enter = (event: Event) => {
+    if (!idleOnly || !(event as PointerEvent).buttons) intent.enter();
+  };
   const leave = () => intent.leave();
   target.addEventListener("pointerenter", enter);
   target.addEventListener("pointerleave", leave);

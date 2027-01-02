@@ -21,6 +21,7 @@ import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
 import { CIRCLE_CLOSE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { copyText } from "@/lib/copy-text";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { copiedBotUrl } from "@/lib/thread-refs";
 import { initialsOf } from "@/lib/page-share-plan";
 import { personLabel } from "@/lib/human-label";
@@ -45,7 +46,8 @@ const REMOVE = "remove";
 const ROW = "flex min-h-[48px] min-w-0 items-center gap-3 py-1.5";
 
 /** The chat header's pill: raised ground, the circle hairline, the UI motion. */
-const SHARE_PILL = "inline-flex h-9 items-center gap-1.5 rounded-full bg-raised py-0 pl-3 pr-3.5 text-[14px] leading-5 text-ink shadow-[inset_0_0_0_1px_var(--circle-ring)] transition-colors duration-ui ease-out-quint hover:bg-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 motion-reduce:transition-none";
+const SHARE_PILL = "inline-flex h-9 items-center gap-1.5 rounded-full bg-raised py-0 pl-3 pr-3.5 text-[14px] leading-5 text-ink shadow-[inset_0_0_0_1px_var(--circle-ring)] hover:bg-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+const SHARE_PILL_MOTION = "transition-colors duration-ui ease-out-quint motion-reduce:transition-none";
 
 const ACCESS_LABEL: Record<AccessMode, LocaleKey> = {
   onlyYou: "botProfile.share.access.onlyYou",
@@ -507,6 +509,8 @@ export function ShareBotButton({ bot, open, onOpenChange, style, className, gran
   const titleId = useId();
   const dismissRoot = useShareDismissRoot(anchorRef, popoverRef);
   usePopoverDismiss(open, dismissRoot, () => onOpenChange(false));
+  // beside the crumb (Claude) it answers a press as the controls next to it (#11804)
+  const pressed = useInterfaceLayout().top === "breadcrumb";
   const kind = sharePillKind(bot);
   const { label: pillLabel, Icon: PillIcon } = chatShareState(bot);
 
@@ -526,7 +530,7 @@ export function ShareBotButton({ bot, open, onOpenChange, style, className, gran
               "data-share-pill": kind,
               "aria-label": t("chat.header.sharePill", { state: pillLabel }),
               title: pillLabel,
-              className: cn(SHARE_PILL, open && "bg-raised-hover", className),
+              className: cn(SHARE_PILL, pressed ? "ui-press" : SHARE_PILL_MOTION, open && "bg-raised-hover", className),
             }
           : {
               "data-bot-profile-share": "",

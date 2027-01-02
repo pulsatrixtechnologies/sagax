@@ -57,16 +57,17 @@ type JumpToLatestProps = {
 };
 
 /** The pill rises a few pixels as it appears and sinks back as it leaves
- * (#11695). `shown` off keeps it drawn, inert, until it has left. */
+ * (#11695), or fades in place where the layout says so (#11804). `shown` off keeps it drawn, inert, until it has left. */
 export function JumpToLatestPill({ shown = true, ...props }: JumpToLatestProps & { shown?: boolean }) {
-  const motion = useMenuMotion(shown, MOTION_MS.micro);
+  const fades = useInterfaceLayout().jumpToLatest === "roundFade";
+  const motion = useMenuMotion(shown, fades ? MOTION_MS.ui : MOTION_MS.micro);
   return motion.shown ? <Pill {...props} motion={motion} /> : null;
 }
 
 function Pill({ onClick, bottom, scrollRef, room = false, motion }: JumpToLatestProps & { motion: MenuMotion }) {
   const ref = useRef<HTMLButtonElement>(null);
-  // Grok Bot (#9901): a neutral round button, where Customize put it
-  const round = useInterfaceLayout().jumpToLatest === "round";
+  // Grok Bot (#9901), Claude: a neutral round button, where Customize put it
+  const round = useInterfaceLayout().jumpToLatest !== undefined;
   const chosen = usePiecePosition("jumpLatest");
   const home = round ? chosen : "center";
   const [place, setPlace] = useState<JumpPillPlace>({ mode: "center" });

@@ -6,7 +6,7 @@
 // Which page is open lives in the store (`appSettingsSubPage`), so a deep
 // link can open it: dispatch toggleAppSettings with `subPage`. To add a page,
 // register it in SUB_PAGES (settings/settings-sub-pages.tsx).
-import { createContext, useContext, useEffect } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { SettingsChoiceBlocks } from "./settings/SettingsChoiceBlocks";
 import { t } from "@/lib/i18n";
@@ -53,7 +53,7 @@ type KeyLike = { key: string; defaultPrevented: boolean; isComposing?: boolean; 
 export function subPageKeyAction(event: KeyLike): "back" | null {
   if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return null;
   const target = event.target as { closest?: (selector: string) => unknown } | null | undefined;
-  if (typeof target?.closest === "function" && target.closest("[data-settings-search], [data-keeps-escape], [data-panel-page], [role='alertdialog'], [data-modal-overlay]")) return null;
+  if (typeof target?.closest === "function" && target.closest("[data-settings-search], [data-model-menu], [data-keeps-escape], [data-panel-page], [role='alertdialog'], [data-modal-overlay]")) return null;
   return "back";
 }
 
@@ -109,6 +109,13 @@ export function SettingsSubPage({
   onBack: () => void;
   children: React.ReactNode;
 }) {
+  const backRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // The row that opened this page is gone. Keep focus in search or
+    // a child editor if it already took focus.
+    if (document.activeElement === document.body) backRef.current?.focus({ preventScroll: true });
+  }, [pageId]);
+
   useEffect(() => {
     // Capture phase: runs before the modal's own Escape (close Settings),
     // which skips an event already handled.
@@ -126,13 +133,14 @@ export function SettingsSubPage({
       {pageId === "computer.devices" ? (
         <div className="flex flex-col gap-2 px-4 pt-3 sm:px-8 in-[[data-settings-subpage]:has([data-application-form])]:hidden">
           <SettingsChoiceBlocks zoneId="applicationGrant" items={{
-            permissions: <button type="button" onClick={onBack} className="flex min-h-11 items-center self-start text-[13px] text-ink-secondary"><ChevronLeft size={14} />{t("settings.section.permissions")}</button>,
+            permissions: <button ref={backRef} type="button" onClick={onBack} className="flex min-h-11 items-center self-start text-[13px] text-ink-secondary"><ChevronLeft size={14} />{t("settings.section.permissions")}</button>,
             heading: <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>,
           }} />
         </div>
       ) : (
       <div className="flex shrink-0 items-center gap-1.5 px-3 pb-1 pr-12 pt-3 sm:px-6 sm:pt-5">
         <button
+          ref={backRef}
           type="button"
           onClick={onBack}
           aria-label={t("settings.subPage.back", { section: sectionLabel })}

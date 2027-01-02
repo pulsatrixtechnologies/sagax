@@ -95,6 +95,22 @@ extension WidgetSnapshot {
         return card
     }
 
+    /// The pins to publish for `account` while its session is not live.
+    ///
+    /// A file of the same account (`previous`) keeps its own pins: the
+    /// widget refreshes that file by itself, while what the app holds
+    /// (`held`) may be empty, cut short or older until the session is live.
+    /// With no file, which is what an account switch leaves, `held` is all
+    /// there is. A file of another account gives nothing.
+    public static func pinsWhileNotLive(
+        account: String,
+        held: [PinnedWidgetContent]?,
+        previous: WidgetSnapshot?
+    ) -> [PinnedWidgetContent]? {
+        guard let previous else { return held?.isEmpty == true ? nil : held }
+        return previous.connectionID == account ? previous.pins : nil
+    }
+
     /// The snapshot with one answered ask gone, for the moment a widget
     /// answer lands: the row leaves the home screen immediately, even
     /// when the network refresh behind it cannot reach the computer.

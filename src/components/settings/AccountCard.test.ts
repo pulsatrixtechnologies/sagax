@@ -208,6 +208,15 @@ it.each(["Escape", "remote update"])("keeps an edit through %s", async (action) 
   }
 });
 
+it("sends only the field that changed, so a picture on its way is not taken back", async () => {
+  const input = await editOperatorName();
+  const request = vi.mocked(fetch);
+  request.mockResolvedValueOnce(Response.json({ profile: { name: "Mira" } }));
+  request.mockClear();
+  await act(async () => { input.blur(); });
+  expect(JSON.parse(String(request.mock.calls.find(([path]) => path === "/api/config")![1]!.body))).toEqual({ profile: { name: "Mira" } });
+});
+
 it("reports an unreadable local profile picture without sending it", async () => {
   fixture.viewer = { principalId: "pr_me", operator: true };
   await mount(null);

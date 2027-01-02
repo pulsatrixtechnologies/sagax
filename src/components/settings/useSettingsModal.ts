@@ -243,6 +243,8 @@ export function useSettingsModal() {
       // body, so not inside Settings) owns the keys typed inside it: the
       // Vault's New item, Manage, Edit, Import and Export (#4094).
       if (event.target instanceof Element && event.target.closest("[data-dialog-layer]")) return;
+      // A confirmation is portalled too, and a click on the backdrop leaves the focus outside it.
+      if (document.querySelector("[data-modal-overlay]")) return;
       if (event.key === "Escape") {
         event.preventDefault();
         confirmLeave(() => navigate(() => dispatch({ type: "toggleAppSettings", open: false }), "back", "page", dialogRef.current));

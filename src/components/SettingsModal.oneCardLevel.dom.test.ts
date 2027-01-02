@@ -54,6 +54,8 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const { StoreProvider, useStore } = await import("@/state/store");
 const { SettingsModal } = await import("./SettingsModal");
 const lazy = await import("./lazy-settings-sections");
+const { ConfirmProvider, confirmAsync, discardConfirmRequest } = await import("./ConfirmProvider");
+const { registerSettingsLeaveGuard } = await import("@/lib/settings-leave-guard");
 
 let dispatch: (action: Action) => void;
 let currentState: ReturnType<typeof useStore>["state"];
@@ -91,7 +93,7 @@ async function mount(query: string) {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => { root.render(createElement(StoreProvider, null, createElement(Shell))); });
+  await act(async () => { root.render(createElement(StoreProvider, null, createElement(ConfirmProvider, null, createElement(Shell)))); });
   await settle();
 }
 
@@ -209,4 +211,30 @@ it("returns focus to More notifications even when the group has earlier buttons"
   await act(async () => { back.click(); });
   await settle();
   expect(document.activeElement === entry()).toBe(true);
+});
+
+it.each(["a page", "a sub-page"])("answers the discard question with one Escape and keeps the draft, from %s", async (from) => {
+  await mount("");
+  await page("general");
+  if (from === "a sub-page") {
+    await act(async () => { pane()!.querySelector<HTMLButtonElement>('[data-settings-subpage-row][data-settings-card="general.notifications"] button')!.click(); });
+    await settle();
+  }
+  const asked = vi.fn(() => confirmAsync(discardConfirmRequest()));
+  const release = registerSettingsLeaveGuard(asked);
+  const question = () => document.querySelector("[data-modal-overlay]");
+  const escape = async () => {
+    const target = document.activeElement ?? document.body;
+    await act(async () => { target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    await settle();
+  };
+  try {
+    await escape();
+    expect(question()).not.toBeNull();
+    await escape();
+    expect(question()).toBeNull();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(pane()).not.toBeNull();
+    expect(host.querySelector('[data-settings-subpage="general.notifications"]') !== null).toBe(from === "a sub-page");
+  } finally { release(); }
 });

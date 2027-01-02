@@ -301,10 +301,11 @@ function OperatorIdentity({ action, details, serverHost }: { action: React.React
   const save = (next: { avatarUrl?: string } = {}) => {
     if (draftName === undefined && draftEmail === undefined && next.avatarUrl === undefined) return;
     const profile = {
-      name: name.trim(),
-      email: email.trim().toLowerCase(),
-      avatarUrl: next.avatarUrl ?? avatarUrl,
+      ...(draftName !== undefined && { name: name.trim() }),
+      ...(draftEmail !== undefined && { email: email.trim().toLowerCase() }),
+      ...next,
     };
+    if (next.avatarUrl !== undefined) setOwnAvatarNotice({ kind: "busy" });
     void fetch("/api/config", {
       method: "PUT",
       headers: { "content-type": "application/json" },

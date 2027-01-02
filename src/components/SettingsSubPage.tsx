@@ -121,7 +121,7 @@ export function SettingsSubPage({
     // Capture phase: runs before the modal's own Escape (close Settings),
     // which skips an event already handled.
     const onKey = (event: KeyboardEvent) => {
-      if (subPageKeyAction(event) !== "back") return;
+      if (subPageKeyAction(event) !== "back" || document.querySelector("[data-modal-overlay]")) return;
       // A discard prompt opened by Back must not receive this same Escape on the way up.
       if (hasSettingsDraft()) event.stopPropagation();
       event.preventDefault();

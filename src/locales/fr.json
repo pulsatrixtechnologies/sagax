@@ -8688,7 +8688,7 @@
   "onboarding.dialog": "Visite de bienvenue",
   "onboarding.engines.allReady": "Tout est prêt. Tes bots peuvent commencer tout de suite.",
   "onboarding.engines.error": "Impossible de vérifier tes connexions d'IA. Réessaie.",
-  "onboarding.engines.readyCount": "{count} prêtes",
+  "onboarding.engines.readyCount": "Disponibles ({count})",
   "onboarding.engines.setupCount": "{count} à configurer",
   "onboarding.hosted.intro": "Voici le Sagax partagé de ton équipe. Tout le monde qui se joint voit les mêmes bots, conversations et fichiers. Ton organisation fournit les modèles d'IA : il n'y a rien à installer.",
   "onboarding.org.personalOptional": "Les modèles de ton entreprise sont prêts. Les fournisseurs de modèles ci-dessous sont les tiens, et facultatifs.",

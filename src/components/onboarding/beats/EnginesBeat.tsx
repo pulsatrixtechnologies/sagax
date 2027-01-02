@@ -40,7 +40,7 @@ function StatusPill({ ready }: { ready: boolean }) {
       )}
     >
       <span className={cn("size-1.5 rounded-full", ready ? "bg-success" : "bg-warning")} aria-hidden="true" />
-      {ready ? t("onboarding.engines.ready") : t("onboarding.engines.needsSetup")}
+      {ready ? t("model.ready") : t("onboarding.engines.needsSetup")}
     </span>
   );
 }

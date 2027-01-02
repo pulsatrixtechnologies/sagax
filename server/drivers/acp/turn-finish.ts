@@ -98,13 +98,13 @@ if (!state.settled) {
     if (current.interruptTimer) clearTimeout(current.interruptTimer);
     active.delete(threadId);
     if (stopped && !state.stopped) {
-      rejectStartup(new TurnNotStartedError(turnId, message));
+      rejectStartup(new TurnNotStartedError(turnId, message, !state.promptSent));
       return;
     }
     acknowledge();
     if (!state.stopped) emit({ ...base(threadId, turnId), type: "runtime.error", message: engineFailureMessage(support.displayName, message) ?? message });
     emit({ ...base(threadId, turnId), type: "turn.completed", ok: state.stopped,
-      stopReason: state.stopped ? "cancelled" : "rpc_error", cost: null });
+      stopReason: state.stopped ? "cancelled" : "rpc_error", cost: null, ...(!state.promptSent && { promptUnsent: true as const }) });
     return;
   }
   // #6645 (the regression of #5554): the engine refused the session itself —

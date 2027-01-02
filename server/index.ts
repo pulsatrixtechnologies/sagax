@@ -24422,7 +24422,7 @@ const { agentOwnerPrincipal, agentCardGuard, purgeSendPromptReceipts, readerTime
   botPiKeyOptions, botRequestConversation, botSettings, cardAnswererId, conversationOrStart, conversationThreadFor,
   coordinator, createPersonTemporary, defaultSelection, deleteBotWithLifecycle, effectiveBotOwner, ensureSurfaceBot,
   expireDueApprovalsInThread, forgetNewThreadReceipts, grokBridgeService, hiddenConversationOf, hostedModels, inboxRequestSettled,
-  interruptDirectThread, languageOfPerson, limitTakeovers, memberDefaultSelection, memberForAgentCaller, memberLiveText,
+  handoffs, interruptDirectThread, languageOfPerson, limitTakeovers, memberDefaultSelection, memberForAgentCaller, memberLiveText,
   memberWaitingItems, newBotSelection, oidcRp, openQuestionCard, openedThreadOwner, orgBotAttachments,
   orgBotFileRoots, ownerBotsReadOnly, peerReviewRequired, pendingExpireDaysForPerson, performAsMember, personAgentThreads,
   personDisabledModels, personWroteIn, perspicaxDirectory: () => perspicaxDirectory, piKeyProviders, principalPermissions, principals,

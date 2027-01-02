@@ -3342,6 +3342,20 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     expect(argv.indexOf("--permission-mode")).toBeLessThan(agent);
   });
 
+  it.each(["initialize", "session/new", "session/prompt"])("says whether the prompt went out when %s fails (#11653)", async (method) => {
+    const failureFile = join(scratch, "unsent-failure.json");
+    process.env.FAKE_ACP_RPC_FAILURE_FILE = failureFile;
+    process.env.FAKE_ACP_RPC_FAILURE_METHOD = method;
+    writeFileSync(failureFile, JSON.stringify({ code: -32603, message: "Internal error" }));
+    await create();
+    const started = await instance.adapter.sendTurn({ threadId: "unsent", text: "go" });
+    const completed = await recorder.until((event) => event.type === "turn.completed");
+    const unsent = method !== "session/prompt";
+    expect(completed).toMatchObject({ type: "turn.completed", ok: false });
+    expect("promptUnsent" in completed).toBe(unsent);
+    expect(started.promptUnsent?.()).toBe(unsent);
+  });
+
   describe("opt-in startup recovery", () => {
     const failStartup = async (message = "503 Service Unavailable") => {
       const failureFile = join(scratch, "startup-failure.json");
@@ -3357,6 +3371,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       const failed = await instance.adapter.sendTurn({ threadId: "startup", text: "go", startupRecovery: true }).catch((error) => error);
       expect(failed).toBeInstanceOf(TurnNotStartedError);
       expect(failed.turnId).toBe(recorder.events.find((event) => event.type === "turn.started")?.turnId);
+      expect(failed.promptUnsent).toBe(true);
       expect(recorder.events.some((event) => event.type === "runtime.error" || event.type === "turn.completed")).toBe(false);
       expect(kill).toHaveBeenCalled();
       expect(await kill.mock.results[0].value).toBe(true);
@@ -3503,6 +3518,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         const failed = await pending.catch((error) => error);
         expect(failed).toBeInstanceOf(TurnNotStartedError);
         expect(failed.message).toContain("ECONNREFUSED");
+        expect(failed.promptUnsent).toBe(false); // its session may hold the prompt
         expect(recorder.events.some((event) => event.type === "runtime.error" || event.type === "turn.completed")).toBe(false);
         expect(await kill.mock.results[0].value).toBe(true);
         expect(instance.adapter.hasSession("unreached")).toBe(false);

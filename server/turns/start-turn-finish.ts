@@ -106,7 +106,10 @@ let e: any = cause;
         retried: state.opts?.capabilityRetried === true,
       }) : null;
       if (inactiveCapability === "cancelled") e = new DirectTurnSetupCancelled("turn stopped while its tools were mounted");
-      handoffs.abandon(state.threadId, state.dispatchClaimId);
+      // #11653: words that never went to the engine are still owed to it
+      const unsent = !state.engineCalled || (cause instanceof TurnNotStartedError && cause.promptUnsent) ||
+        (state.dispatch?.cancelled === true && state.dispatch.value.promptUnsent?.() === true);
+      handoffs.abandon(state.threadId, state.dispatchClaimId, unsent);
       if (computerSelectionTurns.get(state.threadId)?.generation === state.dispatchClaimId) computerSelectionTurns.delete(state.threadId);
       clearCancelledProviderHandshake(state.threadId, `direct:${state.dispatchClaimId}`);
       clearDirectTurnDispatch(state.threadId, state.dispatchClaimId);

@@ -178,6 +178,8 @@ export type TurnState = {
   contextStillPending: any;
   cwd: any;
   dispatch: any;
+  /** the engine's sendTurn was called for this turn */
+  engineCalled: boolean;
   dispatchContext: any;
   externalContextMarker: any;
   origin: any;
@@ -355,6 +357,7 @@ export function createTurnState(init: {
     contextStillPending: undefined,
     cwd: undefined,
     dispatch: undefined,
+    engineCalled: false,
     dispatchContext: undefined,
     externalContextMarker: undefined,
     origin: undefined,

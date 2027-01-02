@@ -53,23 +53,7 @@ export class ProviderError extends Error {
   }
 }
 
-/** The driver proved this attempt never reached a prompt or client-side action,
- * and its owned process has stopped. The harness may safely recover it. */
-export class TurnNotStartedError extends Error {
-  readonly turnId: TurnId;
-
-  constructor(turnId: TurnId, message: string) {
-    super(message);
-    this.name = "TurnNotStartedError";
-    this.turnId = turnId;
-  }
-}
-
-
-/** The CLI refused sign-in before any model or tool activity, and its process stopped. */
-export class TurnAuthenticationRefusedError extends TurnNotStartedError {
-  override readonly name = "TurnAuthenticationRefusedError";
-}
+export { TurnAuthenticationRefusedError, TurnNotStartedError } from "./turns/turn-not-started.ts";
 
 /** Variants are opaque provider IDs, not the cross-engine effort enum. */
 export function isModelVariant(value: unknown): value is string {
@@ -501,6 +485,9 @@ export interface TurnStartResult {
    * start). Reported by drivers that pool a process per thread; absent
    * elsewhere. Diagnostics only (server/voice/voice-latency.ts). */
   reused?: boolean;
+  /** Whether the prompt has yet to go out, read when the turn is cancelled as
+   * it starts (#11653). Absent from drivers that cannot tell. */
+  promptUnsent?: () => boolean;
 }
 
 export interface ProviderAdapter {

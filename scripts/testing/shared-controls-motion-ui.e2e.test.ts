@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PRIMARY_PILL, Switch } from "../../src/components/SettingsPrimitives";
 import { CIRCLE_CLOSE_BUTTON } from "../../src/lib/circle-button";
 import { MENU_ROW } from "../../src/components/menu-look";
+import { COMPOSER_PILL } from "../../src/components/Composer.tsx-parts/ComposerEditor";
 import { MessageActions } from "../../src/components/MessageActions";
 import { MessageBar } from "../../src/components/MessageBar";
 import { CTA_CIRCLE } from "../../src/lib/voice-cta";
@@ -158,6 +159,24 @@ suite("shared control transitions", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(base);
     expect((await transition())[1]).toMatch(/^0s$|e-05s$/);
+  });
+
+  it.each([["claude", "claude-dark"], ["claude", "claude-light"], ["grok", "reference-dark"], ["dots", "dots-dark"]])("marks the message box that would take a dragged file: %s, %s", async (layout, skin) => {
+    await page.goto(base);
+    // the layout's own sheet comes with its frame (LayoutFrame.tsx)
+    await page.addStyleTag({ url: "/src/styles/layout-claude.css" });
+    await page.addStyleTag({ content: "* { transition: none !important; }" });
+    const [rest, marked, accent] = await page.evaluate(([layout, skin, pill]) => {
+      Object.assign(document.documentElement.dataset, { interfaceLayout: layout, skin });
+      const host = document.body.appendChild(document.createElement("div"));
+      host.innerHTML = `<span hidden></span><div><div data-composer-box class="${pill}">Message</div></div><i style="color: var(--color-accent)"></i>`;
+      const edge = () => getComputedStyle(host.querySelector("[data-composer-box]")!).borderTopColor;
+      const before = edge();
+      host.querySelector("span")!.dataset.dropTaking = "";
+      return [before, edge(), getComputedStyle(host.querySelector("i")!).color];
+    }, [layout, skin, COMPOSER_PILL]);
+    expect(rest).not.toBe(accent);
+    expect(marked).toBe(accent);
   });
 
   it("draws the keyboard ring of a sidebar row inside it, where the list cannot cut it", async () => {

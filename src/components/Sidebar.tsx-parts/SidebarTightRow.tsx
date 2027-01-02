@@ -127,14 +127,25 @@ export function tightBubblePlace(row: { left: number; top: number; bottom: numbe
   return { left, top: row.bottom + 4, side: "below" };
 }
 
+/** The rail's card: the name line, two lines of preview (16px each), its padding. */
+const RAIL_CARD_HEIGHT = 60;
+
+/** Where a rail row's card sits: beside the rail, its middle on the row's,
+ * kept inside the window, so it never covers the next bot. */
+export function railCardPlace(row: { top: number; bottom: number }, railRight: number, viewport: { height: number }): { left: number; top: number; side: "beside" } {
+  const middle = (row.top + row.bottom - RAIL_CARD_HEIGHT) / 2;
+  return { left: railRight + 6, top: Math.max(8, Math.min(middle, viewport.height - RAIL_CARD_HEIGHT - 8)), side: "beside" };
+}
+
 /** The bubble of a tight row: the name and the role, then the last message
  * (or what the bot is doing now). It opens when the pointer rests on the row
  * or the keyboard focus sits on it, and closes on a press, a scroll or leave.
- * Mounted inside the row's wrapper, whose events it listens to. */
-export function TightRowBubble({ name, role, line, unread = false }: { name: string; role: string; line: ReactNode; unread?: boolean }) {
+ * Mounted inside the row's wrapper, whose events it listens to. `rail`: the
+ * same bubble beside the rail of icons, its preview cut at two lines. */
+export function TightRowBubble({ name, role, line, unread = false, rail = false }: { name: string; role: string; line: ReactNode; unread?: boolean; rail?: boolean }) {
   const id = useId();
   const seat = useRef<HTMLSpanElement>(null);
-  const [place, setPlace] = useState<(ReturnType<typeof tightBubblePlace> & { warm: boolean }) | null>(null);
+  const [place, setPlace] = useState<{ left: number; top?: number; bottom?: number; side: string; warm: boolean } | null>(null);
   useEffect(() => {
     const host = seat.current?.parentElement;
     if (!host) return;
@@ -144,7 +155,9 @@ export function TightRowBubble({ name, role, line, unread = false }: { name: str
       timer = null;
       const rect = host.getBoundingClientRect();
       shown = true;
-      setPlace({ ...tightBubblePlace(rect, { width: window.innerWidth, height: window.innerHeight }), warm: Date.now() - lastBubbleClosedAt < BUBBLE_WARM_MS });
+      const view = { width: window.innerWidth, height: window.innerHeight };
+      const at = rail ? railCardPlace(rect, host.closest("[data-sidebar]")?.getBoundingClientRect().right ?? rect.right, view) : tightBubblePlace(rect, view);
+      setPlace({ ...at, warm: Date.now() - lastBubbleClosedAt < BUBBLE_WARM_MS });
     };
     const ask = () => {
       if (shown || timer !== null) return;
@@ -177,7 +190,7 @@ export function TightRowBubble({ name, role, line, unread = false }: { name: str
       host.removeEventListener("focusout", onFocusOut);
       window.removeEventListener("scroll", close, true);
     };
-  }, []);
+  }, [rail]);
   return (
     <>
       <span ref={seat} hidden data-sidebar-row-bubble-seat="" />
@@ -188,11 +201,11 @@ export function TightRowBubble({ name, role, line, unread = false }: { name: str
           className={cn("pointer-events-none fixed z-50", place.warm ? "hover-card-warm" : "hover-card-in")}
           style={{ left: place.left, top: place.top, bottom: place.bottom }}
         >
-          <TipBubble id={id} open wide className="static block max-h-[min(40vh,320px)] max-w-[230px] overflow-hidden px-2 pb-1.5 pt-[5px]">
-            <b className="block font-semibold">{role ? `${name} · ${role}` : name}</b>
+          <TipBubble id={id} open wide variant={rail ? "panel" : "dark"} className={cn("static block max-h-[min(40vh,320px)] overflow-hidden px-2 pb-1.5 pt-[5px]", rail ? "menu-surface max-w-[260px]" : "max-w-[230px]")}>
+            <b className={cn("block font-semibold", rail && "truncate")}>{role ? `${name} · ${role}` : name}</b>
             <span className="flex min-w-0 items-baseline gap-1.5">
               {unread && <span aria-hidden="true" className="size-[7px] shrink-0 self-center rounded-full bg-unread" />}
-              <span dir="auto" className="line-clamp-6 min-w-0 break-words">{line}</span>
+              <span dir="auto" className={cn("min-w-0 break-words", rail ? "line-clamp-2 text-[var(--color-popover-ink-secondary)]" : "line-clamp-6")}>{line}</span>
             </span>
           </TipBubble>
         </span>,

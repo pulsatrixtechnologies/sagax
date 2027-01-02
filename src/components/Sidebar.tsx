@@ -115,6 +115,7 @@ import { useSidebarRoster } from "./Sidebar.tsx-parts/useSidebarRoster";
 import { SidebarPinnedGrid } from "./Sidebar.tsx-parts/SidebarPinnedGrid";
 import { SidebarPinnedTileRows } from "./Sidebar.tsx-parts/SidebarPinnedTileRows";
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import { tooltips } from "@/lib/tooltip-preference";
 import { NAME_DATE_COLUMN, nameDateRowPad, RowDate, RowEngineMark, useNameDateRows } from "./Sidebar.tsx-parts/RowMarks";
 import { SidebarPinnedRows, TightRowBubble, TightRowTrail, tightActionRoom, tightRowState, tightTrailHasWords, tightUnreadDotPlace, TIGHT_ACTION, TIGHT_AVATAR, TIGHT_AVATAR_SLOT, TIGHT_DOT, TIGHT_ROW, TIGHT_ROW_ESTIMATE } from "./Sidebar.tsx-parts/SidebarTightRow";
 import { SidebarSectionList } from "./Sidebar.tsx-parts/SidebarSectionList";
@@ -505,7 +506,11 @@ export function BotListItem({
   const dotSize = iconOnly ? "size-3" : tight ? TIGHT_DOT : "size-2.5";
   // the tight list (#7338): the state at the end of the line, the last message in the row's bubble
   const tightState = tightRowState(tight, { deleting, working: lineWorking, waiting, teammate: teammateWait, queued });
-  const tightLine = !tight ? "" : deleting ? t("sidebar.bot.deletingRow") : lineWorking ? t("sidebar.preview.working") : waiting ? waitingLine(bot) : teammateWait ? teammateWaitLine(bot) : queued ? t("task.queued") : preview(previewBot, visible, instances);
+  // The grok layout's rail says under the pointer what the row has no room
+  // for: the name, then two lines of the last message. Off with the tooltips.
+  const tooltipsOn = tooltips.use() !== "off";
+  const railCard = iconOnly && rowTakesFocus && tooltipsOn && !deleting;
+  const tightLine = !(tight || railCard) ? "" : deleting ? t("sidebar.bot.deletingRow") : lineWorking ? t("sidebar.preview.working") : waiting ? waitingLine(bot) : teammateWait ? teammateWaitLine(bot) : queued ? t("task.queued") : preview(previewBot, visible, instances);
   const showRowActions = !renaming && !deleting && !iconOnly && !selection?.active;
   const trailingDot = showRowActions && unread;
   const body = (
@@ -613,7 +618,7 @@ export function BotListItem({
   };
 
   const row = (
-    <div className={cn("group relative", tight && TIGHT_ACTION)} title={iconOnly ? [bot.name, (bot.title ?? "").trim(), share && botShareLabel(share)].filter(Boolean).join("\n") : undefined}>
+    <div className={cn("group relative", tight && TIGHT_ACTION)} title={iconOnly && !railCard ? [bot.name, (bot.title ?? "").trim(), share && botShareLabel(share)].filter(Boolean).join("\n") : undefined}>
       {/* Keep this wrapper mounted while RenameTitle swaps its label for an
           input. Replacing the wrapper tree remounts RenameTitle, loses its
           editing state, and leaves the row stuck in rename mode. Omitting
@@ -654,6 +659,7 @@ export function BotListItem({
         {body}
       </div>
       {tight && !renaming && !deleting && <TightRowBubble name={bot.name} role={title} line={tightLine} unread={unread} />}
+      {railCard && <TightRowBubble rail name={bot.name} role={[title, share && botShareLabel(share).replace("\n", ", ")].filter(Boolean).join(" · ")} line={tightLine} unread={unread} />}
       {trailingDot && (
         <span data-sidebar-unread-dot aria-hidden="true" className={cn("absolute right-2 top-1/2 size-2 -translate-y-1/2 rounded-full bg-unread pointer-events-none transition-opacity", nameDate && statusLine && "top-[17px]", tight ? `group-hover:opacity-0 group-focus-within:opacity-0 touch:opacity-0 ${tightUnreadDotPlace(showThreads)}` : "group-hover:opacity-0 group-focus-within:opacity-0 max-drawer:opacity-0 touch:opacity-0")} />
       )}

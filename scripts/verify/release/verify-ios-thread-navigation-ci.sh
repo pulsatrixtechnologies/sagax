@@ -15,6 +15,11 @@ for name in ${IOS_UI_TESTS:-ThreadNavigationUITests TranscriptPresentationUITest
     echo "Unknown UI test class: $name" >&2
     exit 1
   fi
+  # a mistyped test would play nothing and end green
+  if [[ "$name" == */* ]] && ! grep -rqE "func ${name#*/}\(" UITests; then
+    echo "Unknown UI test: $name" >&2
+    exit 1
+  fi
   case "${name%%/*}" in CallUITests|ParityChatUITests) needs_fixture=true ;; esac
   only+=("-only-testing:SagaxUITests/$name")
 done

@@ -41,7 +41,8 @@ private final class ComposerLinkPaste: NSObject, UITextPasteDelegate {
         // with one where the words were let go, and touches nothing else.
         let selected = input.selectedTextRange
         var destination = range
-        if range.isEmpty, let selected,
+        let dropping = (control as? UITextDroppable)?.isTextDropActive == true
+        if range.isEmpty, !dropping, let selected,
            input.compare(range.start, to: selected.start) != .orderedAscending,
            input.compare(range.start, to: selected.end) != .orderedDescending { destination = selected }
         guard original.attribute(singleItem, at: 0, effectiveRange: nil) != nil,
@@ -50,7 +51,7 @@ private final class ComposerLinkPaste: NSObject, UITextPasteDelegate {
               input.compare(destination.end, to: selected.end) == .orderedSame,
               let all = input.textRange(from: input.beginningOfDocument, to: input.endOfDocument),
               let draft = input.text(in: all) else {
-            input.replace(destination, withText: original.string)
+            replace(destination, with: original.string, in: input)
             return input.selectedTextRange ?? range
         }
         let start = input.offset(from: all.start, to: selected.start)
@@ -59,11 +60,21 @@ private final class ComposerLinkPaste: NSObject, UITextPasteDelegate {
               let first = input.position(from: all.start, offset: edit.range.location),
               let end = input.position(from: first, offset: edit.range.length),
               let target = input.textRange(from: first, to: end) else {
-            input.replace(destination, withText: original.string)
+            replace(destination, with: original.string, in: input)
             return input.selectedTextRange ?? range
         }
         // One text-input edit, including when only the label was selected.
-        input.replace(target, withText: edit.text)
+        replace(target, with: edit.text, in: input)
         return input.selectedTextRange ?? range
+    }
+
+    /// The keyboard reads the field again: its bar kept Cut, Copy and Paste of the selection
+    /// the paste had replaced, where Undo belongs.
+    private func replace(_ range: UITextRange, with text: String, in input: UITextInput) {
+        input.inputDelegate?.selectionWillChange(input)
+        input.inputDelegate?.textWillChange(input)
+        input.replace(range, withText: text)
+        input.inputDelegate?.textDidChange(input)
+        input.inputDelegate?.selectionDidChange(input)
     }
 }

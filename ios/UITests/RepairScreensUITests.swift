@@ -137,12 +137,20 @@ final class RepairScreensUITests: XCTestCase {
             }
             expectDraft((existing ? "" : "voir la ") + "[\(words)](\(address))")
             capture(name + "-linked")
-            // the key above the iPad's keyboard; on iPhone, the two taps of three fingers
-            let undo = app.buttons["assistantUndo"].firstMatch
+            // the key above the iPad's keyboard, which is Cut while something is selected; on
+            // iPhone, the two taps of three fingers
+            let undo = app.buttons.matching(NSPredicate(format: "identifier == 'assistantUndo' AND label IN[c] %@",
+                                                        ["Annuler", "Undo"])).firstMatch
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                XCTAssertTrue(undo.waitForExistence(timeout: 30), "no Undo above the keyboard after the paste")
+            }
+            let linked = (existing ? "" : "voir la ") + "[\(words)](\(address))"
             for _ in 0..<4 where field.value as? String != original {
                 if undo.exists { undo.tap() } else { field.tap(withNumberOfTaps: 2, numberOfTouches: 3) }
                 _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(
-                    predicate: NSPredicate(format: "value == %@", original), object: field)], timeout: 10)
+                    predicate: NSPredicate(format: "value == %@", original), object: field)], timeout: 15)
+                // a touch can be lost, but one Undo takes the whole paste back
+                XCTAssertTrue([linked, original].contains(field.value as? String ?? ""), "one Undo left something in between")
             }
             expectDraft(original)
             capture(name + "-undo")
@@ -230,7 +238,8 @@ final class RepairScreensUITests: XCTestCase {
             let load = app.buttons["chat.earlierTopic.load"].firstMatch
             if count == 2 {
                 for _ in 0..<5 {
-                    if load.exists && load.isHittable { break }
+                    // asking whether a row outside the window can be touched is an error
+                    if load.exists && app.windows.firstMatch.frame.insetBy(dx: 0, dy: 90).contains(load.frame) { break }
                     app.swipeDown()
                 }
                 XCTAssertTrue(load.waitForExistence(timeout: 20))

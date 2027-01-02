@@ -106,6 +106,22 @@ describe("a chart being written (#10178)", () => {
     expect(place.classList.contains(`min-h-[${plotSize(300).height}px]`)).toBe(true);
     expect(plotSize(300).height).toBe(200);
   });
+
+  it("keeps the room of the title and the legend it already holds (#10845)", async () => {
+    const code = '{"type":"bar","title":"Orders","labels":["A","B"],"series":[{"name":"One","values":[1,2]},{"name":"Two","values":[2,1]}]}';
+    const draw = (text: string) => act(async () => root.render(createElement(ChatMarkdown, { text, streaming: true })));
+    const legend = () => [...host.querySelectorAll(".chat-chart ul li")].map((item) => item.textContent);
+    await draw("```chart\n" + code.slice(0, -4));
+    await flush();
+    expect(host.querySelector('[role="status"] > [aria-hidden="true"] + ul.invisible[aria-hidden="true"]')).not.toBeNull();
+    expect(host.querySelector(".chat-chart")!.textContent).toContain("Orders");
+    const written = legend();
+    expect(written).toEqual(["One", "Two"]);
+    await draw("```chart\n" + code + "\n```");
+    await flush();
+    expect(host.querySelector(".chat-chart .invisible")).toBeNull();
+    expect(legend()).toEqual(written);
+  });
 });
 
 describe("a diagram's frame (#10173)", () => {

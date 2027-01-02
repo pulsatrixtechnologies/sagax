@@ -15,11 +15,14 @@ import {
   niceTicks,
   numericColumns,
   parseCalloutMarker,
+  draftChartSpec,
   parseChartSpec,
   parseDelimited,
   parseEmailBlock,
   parseNumeric,
+  keepsReadingWidth,
   prefersWideBubble,
+  startsTable,
   richFenceKind,
   clipMarkdownPreservingFences,
   fenceCloseOffset,
@@ -289,6 +292,25 @@ describe("charts", () => {
     });
   });
 
+  it("reads what a chart being written already says (#10845)", () => {
+    const code = '{"type":"bar","title":"A, \\"b\\" [c","labels":["x","y"],"series":[{"name":"One","values":[1,2]},{"name":"Two","values":[3,4]}]}';
+    const names = (upTo: string) => draftChartSpec(code.slice(0, code.indexOf(upTo) + upTo.length))?.series.map((series) => series.name) ?? null;
+    expect(names('"One"')).toBeNull();
+    expect(names("[1,")).toEqual(["One"]);
+    expect(names('"Two"')).toEqual(["One"]);
+    expect(names("[3,")).toEqual(["One", "Two"]);
+    expect(draftChartSpec(code)).toEqual(parseChartSpec(code));
+    // once read, no later letter takes a series back
+    let known = 0;
+    for (let end = 1; end <= code.length; end += 1) {
+      const count = draftChartSpec(code.slice(0, end))?.series.length ?? 0;
+      expect(count).toBeGreaterThanOrEqual(known);
+      known = count;
+    }
+    expect(draftChartSpec("Team,Closed,Open\nNorth,3,4\nSou")?.series).toHaveLength(2);
+    expect(draftChartSpec("")).toBeNull();
+  });
+
   it("reads row-object JSON and Chart.js datasets", () => {
     expect(ok(parseChartSpec('{"x":"m","y":["a"],"data":[{"m":"Jan","a":3},{"m":"Feb","a":null}]}')).series[0]!.values).toEqual([3, null]);
     expect(ok(parseChartSpec('{"type":"doughnut","labels":["x","y"],"datasets":[{"label":"n","data":[2,3]}]}')).type).toBe("pie");
@@ -376,6 +398,43 @@ describe("markdown extras", () => {
     expect(prefersWideBubble("```cw\n{}\n```")).toBe(true);
     expect(prefersWideBubble('<antArtifact type="text/html"><p>x</p></antArtifact>')).toBe(true);
     expect(prefersWideBubble("```js\nx\n```\nplain prose")).toBe(false);
+  });
+
+  it("keeps the reading width for a table or a chart, from the chart's first line (#10845)", () => {
+    expect(keepsReadingWidth("| a | b |\n| --- | --- |\n| 1 | 2 |")).toBe(true);
+    expect(keepsReadingWidth("Here.\n\n```chart\n")).toBe(true);
+    expect(keepsReadingWidth("~~~ chart\na,b")).toBe(true);
+    expect(keepsReadingWidth("```mermaid\nflowchart LR\n```")).toBe(false);
+    expect(keepsReadingWidth("A chart of the week.")).toBe(false);
+  });
+
+  it("knows a table from the first cell of its rule, while it is written (#10845)", () => {
+    for (const written of ["| A | B |\n| ---", "Here.\n\n| A | B |\n|---|", "| A | B | C |\n| :--- | "]) expect(startsTable(written), written).toBe(true);
+    for (const other of ["| A | B |\n| ", "| A |\n| ---", "| A | B |\n| - ", "Title\n---", "a | b\n\n---", "| A | B |\n| --- |\nEnd."]) expect(startsTable(other), other).toBe(false);
+  });
+
+  it("keeps the bubble open through a table's rule, wherever the stream is cut (#10845)", () => {
+    const tables = [
+      "| A | B |\n| --- | --- |",
+      "| A | B | C |\n| :--- | :---: | ---: |",
+      "Here.\n\n|A|B|C|D|\n|---|---|---|---|",
+      "| Name | Count |\n|:---|---:|",
+      "  | A | B | C |\n  | ---- | ---------- | --- |",
+    ];
+    for (const table of tables) {
+      const closed: string[] = [];
+      let open = false;
+      for (let end = 1; end <= table.length; end += 1) {
+        const written = table.slice(0, end);
+        const wide = prefersWideBubble(written) || startsTable(written);
+        if (open && !wide) closed.push(written);
+        open ||= wide;
+      }
+      expect(open, table).toBe(true);
+      expect(closed, table).toEqual([]);
+      // and the rows that follow keep it open
+      expect(prefersWideBubble(`${table}\n| 1 | 2 |`), table).toBe(true);
+    }
   });
 
   it("accepts raster data URLs only", () => {

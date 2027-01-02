@@ -672,6 +672,33 @@ export function parseChartSpec(code: string): ChartSpec | { error: string } {
   });
 }
 
+/** What a chart still being written already says: its text up to the last whole
+ * value, closed. Null until it holds a first number. */
+export function draftChartSpec(code: string): ChartSpec | null {
+  const text = code.trim();
+  let whole = text;
+  if (text.startsWith("{")) {
+    let open = "";
+    let quoted = false;
+    for (let at = 0; at < text.length; at += 1) {
+      const char = text[at]!;
+      if (quoted) {
+        if (char === "\\") at += 1;
+        else if (char === '"') quoted = false;
+      } else if (char === '"') quoted = true;
+      else if (char === "{" || char === "[") {
+        open = (char === "{" ? "}" : "]") + open;
+        whole = text.slice(0, at + 1) + open;
+      } else if (char === "}" || char === "]") {
+        open = open.slice(1);
+        whole = text.slice(0, at + 1) + open;
+      } else if (char === ",") whole = text.slice(0, at) + open;
+    }
+  }
+  const spec = parseChartSpec(whole);
+  return "error" in spec ? null : spec;
+}
+
 /** Round-number axis ticks covering [min, max], including zero for bars. */
 export function niceTicks(min: number, max: number, count = 5): number[] {
   if (!Number.isFinite(min) || !Number.isFinite(max)) return [0];
@@ -788,10 +815,25 @@ export function prefersWideBubble(text: string): boolean {
   return WIDE_FENCE.test(text) || TABLE_RULE.test(text) || ANT_ARTIFACT.test(text);
 }
 
-/** Whether a reply holds a table. All its other blocks then keep the prose
- * width (.chat-wide in styles.css), while it is written as once it is done. */
-export function holdsTable(source: string): boolean {
-  return TABLE_RULE.test(source);
+const CHART_FENCE = /(^|\n) {0,3}(?:`{3,}|~{3,})[ \t]*chart\b/i;
+
+/** Whether a reply holds a table or a chart. All its blocks but a wider table
+ * then keep the reading width (.chat-wide in styles.css), from the first one
+ * drawn: a table that comes after a chart narrows nothing, and the reply is the
+ * same while it is written and once it is done (#10845). */
+export function keepsReadingWidth(source: string): boolean {
+  return TABLE_RULE.test(source) || CHART_FENCE.test(source);
+}
+
+const TABLE_START = /(?:^|\n)[ \t]*\|[^|\n]+\|[ \t]*[^|\s][^\n]*\n[ \t]*\|[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t:|-]*)?$/;
+
+/** Whether the text being written is inside a table's rule: its header row,
+ * then the rule from its first whole cell to its end. The table is already
+ * drawn there, before TABLE_RULE can tell, so the bubble opens with it and not
+ * after; and it stays true through the rule's other cells, wherever the stream
+ * is cut, so the bubble does not close and open again (#10845). */
+export function startsTable(written: string): boolean {
+  return TABLE_START.test(written);
 }
 
 /** Raster data: URLs are safe to show inline (no network, no script); SVG

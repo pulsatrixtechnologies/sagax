@@ -7,9 +7,10 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChartColumn, Code, Table2 } from "lucide-react";
 
+import { cn } from "@/lib/cn";
 import { textWidth } from "@/lib/diagram-words";
 import { t } from "@/lib/i18n";
-import { formatTick, niceTicks, parseChartSpec, type ChartSpec } from "@/lib/rich-blocks";
+import { draftChartSpec, formatTick, niceTicks, parseChartSpec, type ChartSpec } from "@/lib/rich-blocks";
 import { BlockFrame, BlockHeader, ToolButton, skinScheme, useSkinScheme } from "./rich-ui";
 import { RichTable, type TableModel } from "./RichTable";
 import { TechnicalDetails } from "./ApprovalParts";
@@ -232,13 +233,13 @@ function DonutChart({ spec, size: { width: W, height: H }, colors, active, setAc
   );
 }
 
-function ChartSourceLine({ spec }: { spec: ChartSpec }) {
+function ChartSourceLine({ spec, held }: { spec: ChartSpec; held?: boolean }) {
   const pieces = (spec.sources ?? []).map((source) => source.asOf ? `${source.piece} (${source.asOf})` : source.piece);
   if (!pieces.length && !spec.asOf) return null;
   const text = pieces.length && spec.asOf
     ? t("rich.chart.cited", { pieces: pieces.join(", "), asOf: spec.asOf })
     : spec.asOf ? t("rich.chart.citedDate", { asOf: spec.asOf }) : pieces.join(", ");
-  return <p className="px-2 pb-1.5 text-[11.5px] text-ink-tertiary" data-chart-sources="">{text}</p>;
+  return <p aria-hidden={held} className={cn("px-2 pb-1.5 text-[11.5px] text-ink-tertiary", held && "invisible")} data-chart-sources="">{text}</p>;
 }
 
 /** The chart itself: the plot, its hover and keyboard tooltip, its legend and
@@ -247,7 +248,6 @@ function ChartSourceLine({ spec }: { spec: ChartSpec }) {
 export function ChartPlot({ spec, colors, title }: { spec: ChartSpec; colors: readonly string[]; title: string }) {
   const [active, setActive] = useState<number | null>(null);
   const pie = spec.type === "pie";
-  const legend = pie ? spec.labels : spec.series.map((series) => series.name);
   const count = spec.labels.length;
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState(FULL);
@@ -317,8 +317,21 @@ export function ChartPlot({ spec, colors, title }: { spec: ChartSpec; colors: re
           ))}
         </div>
       )}
+      <ChartNotes spec={spec} colors={colors} />
+    </div>
+  );
+}
+
+/** What stands under the plot: its legend, what was left out and its sources.
+ * `held` keeps their room only, as the plot's own siblings there too: a layout
+ * spaces a list by its place (layout-claude.css). */
+function ChartNotes({ spec, colors, held }: { spec: ChartSpec; colors: readonly string[]; held?: boolean }) {
+  const pie = spec.type === "pie";
+  const legend = pie ? spec.labels : spec.series.map((series) => series.name);
+  return (
+    <>
       {(legend.length > 1) && (
-        <ul className="flex flex-wrap gap-x-3 gap-y-1 px-2 pb-1.5 text-[11.5px] text-ink-secondary" aria-label={t("rich.chart.legend")}>
+        <ul aria-hidden={held} className={cn("flex flex-wrap gap-x-3 gap-y-1 px-2 pb-1.5 text-[11.5px] text-ink-secondary", held && "invisible")} aria-label={t("rich.chart.legend")}>
           {legend.slice(0, pie ? 24 : 8).map((name, index) => (
             <li key={index} className="flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere]">
               <span className="size-2.5 shrink-0 rounded-sm" style={{ background: colors[index % colors.length] }} aria-hidden="true" />
@@ -327,9 +340,9 @@ export function ChartPlot({ spec, colors, title }: { spec: ChartSpec; colors: re
           ))}
         </ul>
       )}
-      {spec.truncatedSeries > 0 && <p className="px-2 pb-1.5 text-[11px] text-ink-secondary">{t("rich.chart.truncated", { count: spec.truncatedSeries })}</p>}
-      <ChartSourceLine spec={spec} />
-    </div>
+      {spec.truncatedSeries > 0 && <p aria-hidden={held} className={cn("px-2 pb-1.5 text-[11px] text-ink-secondary", held && "invisible")}>{t("rich.chart.truncated", { count: spec.truncatedSeries })}</p>}
+      <ChartSourceLine spec={spec} held={held} />
+    </>
   );
 }
 
@@ -364,7 +377,10 @@ function ChartBlockComponent({ code, pending = false }: { code: string; pending?
   const [view, setView] = useState<"chart" | "table" | "source">("chart");
   const spec = parsed && !("error" in parsed) ? parsed : null;
   const colors = useChartColors(frameRef, scheme, spec ? (spec.type === "pie" ? ringSlices(spec) : spec.series.length) : 0, spec?.type === "pie");
-  const title = spec?.title ?? t("rich.chart.title");
+  // #10845: what is already written of a chart keeps the room of its title and
+  // its legend, so a reply that ends on a chart does not grow when it is done
+  const draft = useMemo(() => (pending ? draftChartSpec(code) : null), [code, pending]);
+  const title = (spec ?? draft)?.title ?? t("rich.chart.title");
 
   return (
     <BlockFrame frameRef={frameRef} label={title} className="chat-chart">
@@ -384,6 +400,7 @@ function ChartBlockComponent({ code, pending = false }: { code: string; pending?
         // lands where the placeholder stood: no jump under the reader's eyes.
         <div className="relative px-2 pt-2 pb-1" role="status" aria-label={t("rich.chart.pending")}>
           <div aria-hidden="true" className="aspect-[640/280] min-h-[200px] w-full rounded bg-inset/40" />
+          {draft && <ChartNotes spec={draft} colors={colors} held />}
         </div>
       ) : !spec ? (
         <div className="px-3 pt-2 pb-2">

@@ -277,6 +277,10 @@ open fence renders as code. The bottom follow (`useBottomFollowResize`)
 keeps up through the transcript's resize. The settled message replaces it
 in the same commit, without the pop-in (`liveShown`); `TurnPresence` hides
 while the words are on screen. Off: nothing drawn, the reply comes whole.
+A reply with a table or a chart keeps its blocks to the reading width
+(`keepsReadingWidth`, `.chat-wide`, 704 px) from the first one drawn, so nothing
+narrows or moves when a table follows or when the reply is done; measured by
+`scripts/testing/chat-block-widths-ui.e2e.test.ts` (#10845).
 iOS already drew it (`ChatLiveTail`); it now follows the same key
 (`SidebarPrefs.streamReplies`, Appearance and desktop settings). Tests:
 `src/components/LiveReply.dom.test.ts`, `src/lib/live-markdown-blocks.test.ts`,

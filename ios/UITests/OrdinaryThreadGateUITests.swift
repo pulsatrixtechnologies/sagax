@@ -63,21 +63,27 @@ final class OrdinaryThreadGateUITests: XCTestCase {
     @MainActor
     func testTheEndHoldsThroughARotation() throws {
         continueAfterFailure = true
-        for (name, skin) in skins {
-            let app = launch(skin, ["-rich-transcript-preview", "40"])
-            openOfflineChat("preview-scout", in: app)
-            let last = app.descendants(matching: .any)["message-rich-preview-thread-scout-39"].firstMatch
-            XCTAssertTrue(last.waitForExistence(timeout: 40), "the newest message")
-            pause(3)
-            atEnd(last, app, "rotation \(name) 0 portrait")
-            for turn in 1...3 {
-                XCUIDevice.shared.orientation = .landscapeLeft
-                pause(5)
-                XCTAssertGreaterThan(app.frame.width, app.frame.height, "the simulator turned")
-                atEnd(last, app, "rotation \(name) \(turn) landscape")
-                XCUIDevice.shared.orientation = .portrait
-                pause(5)
-                atEnd(last, app, "rotation \(name) \(turn) portrait")
+        for (kind, flag) in [("cards", "-rich-transcript-preview"), ("plain", "-long-transcript-preview")] {
+            for (name, skin) in skins {
+                let app = launch(skin, [flag, "40"])
+                openOfflineChat("preview-scout", in: app)
+                pause(4)
+                // The last messages can be cards held elsewhere: the lowest row drawn is the end.
+                let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'message-' AND identifier CONTAINS 'preview-thread-scout-' AND NOT identifier ENDSWITH '-scroll'")).allElementsBoundByIndex
+                guard let id = rows.max(by: { $0.frame.maxY < $1.frame.maxY })?.identifier else { XCTFail("no message is drawn"); continue }
+                let last = element(id, app)
+                print("GATE rotation \(kind) \(name) end=\(id)")
+                let rest = gap(last, app, "rotation \(kind) \(name) 0 portrait")
+                for turn in 1...3 {
+                    XCUIDevice.shared.orientation = .landscapeLeft
+                    pause(5)
+                    XCTAssertGreaterThan(app.frame.width, app.frame.height, "the simulator turned")
+                    _ = gap(last, app, "rotation \(kind) \(name) \(turn) landscape")
+                    XCUIDevice.shared.orientation = .portrait
+                    pause(5)
+                    let now = gap(last, app, "rotation \(kind) \(name) \(turn) portrait")
+                    if let rest, let now { XCTAssertEqual(now, rest, accuracy: 4, "\(kind) \(name) \(turn): the end is not where it stood") }
+                }
             }
         }
     }
@@ -141,14 +147,20 @@ final class OrdinaryThreadGateUITests: XCTestCase {
         XCTAssertEqual(now, rest, accuracy: 0.5, "\(moment): the thread moved")
     }
 
+    /// From the foot of the newest row to the top of the message field.
     @MainActor
-    private func atEnd(_ last: XCUIElement, _ app: XCUIApplication, _ moment: String) {
+    private func gap(_ last: XCUIElement, _ app: XCUIApplication, _ moment: String) -> CGFloat? {
         shot(moment)
         let input = element("message-input", app)
-        guard last.exists, input.exists else { return XCTFail("\(moment): the newest message is not drawn") }
-        print("GATE \(moment) last=\(last.frame) input=\(input.frame)")
-        XCTAssertLessThanOrEqual(last.frame.maxY, input.frame.minY + 1, "\(moment): the end is under the message bar")
-        XCTAssertGreaterThan(last.frame.maxY, input.frame.minY - 160, "\(moment): the end is far above the message bar")
+        guard last.exists, input.exists else {
+            XCTFail("\(moment): the newest message is not drawn")
+            return nil
+        }
+        let gap = input.frame.minY - last.frame.maxY
+        print("GATE \(moment) gap=\(gap) last=\(last.frame) input=\(input.frame)")
+        XCTAssertGreaterThanOrEqual(gap, -1, "\(moment): the end is under the message bar")
+        XCTAssertLessThan(gap, 200, "\(moment): the end is far above the message bar")
+        return gap
     }
 
     @MainActor

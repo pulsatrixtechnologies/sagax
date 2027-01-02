@@ -83,9 +83,20 @@ status=0
 for kind in iphone ipad; do
   simulator_id=$(xcrun simctl create "omb-ios-threads-${kind}-${GITHUB_RUN_ID}" "$(device_type "$kind")" "$runtime_id")
   created_ids+=("$simulator_id")
-  xcodebuild "${common[@]}" \
-    -destination "platform=iOS Simulator,id=${simulator_id}" \
-    -resultBundlePath "${RUNNER_TEMP}/omb-ios-threads-${kind}.xcresult" \
-    -parallel-testing-enabled NO "${only[@]}" test-without-building || status=1
+  # A cold simulator can take longer to start than the test runner waits for.
+  xcrun simctl bootstatus "$simulator_id" -b || true
+  sleep 60
+  for try in 1 2; do
+    log="${RUNNER_TEMP}/omb-ios-threads-${kind}-${try}.log"
+    result=0
+    xcodebuild "${common[@]}" \
+      -destination "platform=iOS Simulator,id=${simulator_id}" \
+      -resultBundlePath "${RUNNER_TEMP}/omb-ios-threads-${kind}-${try}.xcresult" \
+      -parallel-testing-enabled NO "${only[@]}" test-without-building 2>&1 | tee "$log" || result=1
+    # Only a runner that never started is played again, never a failed test.
+    grep -q "test runner failed to initialize for UI testing" "$log" || break
+  done
+  (( result == 0 )) || status=1
+  xcrun simctl shutdown "$simulator_id" || true
 done
 exit "$status"

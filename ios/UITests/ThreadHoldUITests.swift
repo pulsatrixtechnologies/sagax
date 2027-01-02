@@ -18,6 +18,18 @@ final class ThreadHoldUITests: XCTestCase {
         }
     }
 
+    /// Trial only: the gate's own first opening, once, on a simulator just made.
+    @MainActor
+    func testTheFirstConversationOpensOnce() throws {
+        let app = launch([])
+        let began = Date()
+        openOfflineChat("preview-scout", in: app)
+        let took = Int(Date().timeIntervalSince(began))
+        print("HOLD cold open \(took) s rows=\(rows(app).count)")
+        XCTAssertFalse(rows(app).isEmpty, "no message is drawn")
+        shot("cold open")
+    }
+
     @MainActor
     func testTheEndComesBackAfterTwoRotations() throws {
         continueAfterFailure = true
@@ -76,7 +88,7 @@ final class ThreadHoldUITests: XCTestCase {
     /// The messages drawn, read in one snapshot.
     @MainActor
     private func rows(_ app: XCUIApplication) -> [Row] {
-        found(app) { $0.hasPrefix("message-") && $0.contains("preview-thread-scout") && !$0.hasSuffix("-scroll") }
+        found(app) { $0.hasPrefix("message-") && $0 != "message-input" && !$0.hasSuffix("-scroll") }
     }
 
     @MainActor

@@ -80,8 +80,10 @@ fi
 
 # Both devices are played even when the first one fails.
 status=0
-for kind in ${IOS_UI_DEVICES:-iphone ipad}; do
-  simulator_id=$(xcrun simctl create "omb-ios-threads-${kind}-${GITHUB_RUN_ID}" "$(device_type "$kind")" "$runtime_id")
+kinds=${IOS_UI_DEVICES:-iphone ipad}
+[[ "${IOS_UI_TESTS:-}" == *OpensOnce* ]] && kinds="iphone iphone-b iphone-c iphone-d iphone-e iphone-f"
+for kind in $kinds; do
+  simulator_id=$(xcrun simctl create "omb-ios-threads-${kind}-${GITHUB_RUN_ID}" "$(device_type "${kind%%-*}")" "$runtime_id")
   created_ids+=("$simulator_id")
   # A cold simulator can take longer to start than the test runner waits for.
   xcrun simctl bootstatus "$simulator_id" -b || true
@@ -89,11 +91,11 @@ for kind in ${IOS_UI_DEVICES:-iphone ipad}; do
   # Trial only: the app's own stacks while the tests play.
   (
     n=0
-    while (( n < 90 )); do
-      sleep 20
+    while (( n < 150 )); do
+      sleep 15
       pid=$(pgrep -x Sagax | tail -1) || continue
       n=$((n + 1))
-      sample "$pid" 2 -mayDie -file "${RUNNER_TEMP}/omb-ios-threads-sample-${kind}-$(printf %03d "$n").xcresult.txt" >/dev/null 2>&1 || true
+      sudo sample "$pid" 2 -mayDie -file "${RUNNER_TEMP}/omb-ios-threads-sample-${kind}-$(printf %03d "$n").txt" >"${RUNNER_TEMP}/omb-ios-threads-sample-last.txt" 2>&1 || true
     done
   ) &
   sampler=$!

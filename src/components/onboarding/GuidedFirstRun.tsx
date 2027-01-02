@@ -121,12 +121,11 @@ export function GuidedFirstRun({
 
   const goTo = useCallback((target: FirstRunStep) => setStep(target), []);
 
-  // Changing steps removes the pressed button. Keep Escape inside the guide
-  // without taking focus from a surviving control or the terms dialog.
+  // Changing steps removes the pressed button. The guide itself takes the
+  // keyboard, for Escape and Tab: its next button would be pressed by a held or
+  // doubled Enter. A surviving control or the terms dialog keeps it.
   useEffect(() => {
-    if (document.activeElement === document.body) {
-      cardRef.current?.querySelector<HTMLElement>("[data-primary]")?.focus({ preventScroll: true });
-    }
+    if (document.activeElement === document.body) cardRef.current?.focus({ preventScroll: true });
   }, [step]);
 
   const createFirstBot = useCallback(async () => {
@@ -167,7 +166,7 @@ export function GuidedFirstRun({
     if (!focusable.length) return;
     const first = focusable[0]!;
     const last = focusable[focusable.length - 1]!;
-    if (event.shiftKey && document.activeElement === first) {
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === cardRef.current)) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && document.activeElement === last) {

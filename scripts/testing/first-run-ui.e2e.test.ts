@@ -40,9 +40,14 @@ it.skipIf(!built && process.env.SAGAX_UI_E2E !== "1")("keeps the first-run title
       );
       expect.soft(clipped).toEqual([]);
 
-      await card.getByRole("button", { name: "Continuer", exact: true }).click();
+      await card.getByRole("button", { name: "Continuer", exact: true }).focus();
+      // doubled, as a quick hand does: one step, not two
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Enter");
       await back.waitFor();
-      expect.soft(await card.locator("[data-primary]:focus").count()).toBe(1);
+      await page.waitForTimeout(300);
+      expect.soft(await card.getByRole("button", { name: "Continuer", exact: true }).count()).toBe(1);
+      expect.soft(await card.evaluate(el => el === document.activeElement)).toBe(true);
       await page.keyboard.press("Escape");
       await expect.poll(() => card.count()).toBe(0);
     } finally {

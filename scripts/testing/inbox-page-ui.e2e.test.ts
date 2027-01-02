@@ -201,6 +201,32 @@ describe("the Inbox page in a browser", () => {
       } finally { await close(page); }
     }, 90_000);
 
+    it.each(["history", "journal"] as const)("%s: the keyboard's ring on the row come back to is drawn inside it, whole", async (tab) => {
+      const page = await open();
+      try {
+        await page.evaluate(() => { location.hash = "#inbox/page"; });
+        await page.waitForSelector(PAGE);
+        await goTab(page, tab);
+        await page.keyboard.press("Tab");
+        await row(page).focus();
+        await page.keyboard.press("Enter");
+        await page.waitForSelector(DETAIL);
+        await page.keyboard.press("Escape");
+        await atList(page, tab);
+        // the group cuts what is drawn outside its rows
+        expect(await page.evaluate(() => {
+          const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(document.activeElement!);
+          return [document.activeElement!.matches("[data-inbox-page-row]"), outlineStyle, outlineWidth, outlineOffset];
+        })).toEqual([true, "solid", "2px", "-2px"]);
+        // come back to with the pointer, it wears none, as everywhere after a click
+        await row(page).click();
+        await page.waitForSelector(DETAIL);
+        await page.click("[data-inbox-page-list-back]");
+        await atList(page, tab);
+        expect(await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle)).toBe("none");
+      } finally { await close(page); }
+    }, 90_000);
+
     it.each(tabs)("%s: a reload keeps the request open, Forward finds it, and a link to it has its list under it", async (tab) => {
       const page = await open();
       try {

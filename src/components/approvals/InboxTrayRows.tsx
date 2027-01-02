@@ -198,8 +198,10 @@ export function TrayLabel({ children, after }: { children: ReactNode; after?: Re
 export const TRAY_GROUP = "flex flex-col overflow-hidden rounded-xl bg-inset py-1";
 export const TRAY_GROUP_ROW = "flex min-h-[46px] w-full items-center gap-2.5 px-3 py-[7px] text-start";
 
-/** A row of a group that opens beside the list, on the full page (#11389). */
-export const TRAY_GROUP_PICK = "transition-colors hover:bg-ink/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus motion-reduce:transition-none";
+/** A row of a group that opens beside the list, on the full page (#11389). Its
+ * focus ring is the app's own, drawn inside the row (styles.css): the group cuts
+ * what leaves it, and `ring-inset` is a colour here (--color-inset), not a place. */
+export const TRAY_GROUP_PICK = "transition-colors hover:bg-ink/[0.05] motion-reduce:transition-none";
 export const TRAY_GROUP_PICKED = "bg-ink/[0.07] hover:bg-ink/[0.07]";
 
 /** The Ignored view: what the person set aside, each with Restore. Nothing is answered here. */

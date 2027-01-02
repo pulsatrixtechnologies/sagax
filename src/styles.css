@@ -3872,6 +3872,16 @@ body {
 [data-sidebar] :is([data-sidebar-bot-row], [data-sidebar-group-row], [data-sidebar-thread-row], [data-sidebar-folder-label], [data-sidebar-section-header]):focus-visible:not([data-pointer-focus]) {
   outline-offset: -2px;
 }
+/* The same for the Inbox page's History and Journal rows: their group cuts what
+   leaves it. The corners keep clear of the group's own round ones (#11701). */
+[data-inbox-page-list] ol [data-inbox-page-row]:focus-visible:not([data-pointer-focus]) {
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+/* after a click, no ring at all: the browser's own thin one was cut too */
+[data-inbox-page-list] ol [data-inbox-page-row][data-pointer-focus] {
+  outline: none;
+}
 
 /* The bot profile page takes focus as a whole when it opens (so Escape and
    Tab start inside it); a ring around the entire main panel says nothing,

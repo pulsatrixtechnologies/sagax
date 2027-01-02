@@ -17,13 +17,19 @@ on:
         type: choice
         options: [macos-latest, macos-26-intel]
         default: macos-latest
+      devices:
+        description: "The devices to play: an Intel Mac has time for one of them"
+        required: false
+        type: choice
+        options: ["iphone ipad", iphone, ipad]
+        default: "iphone ipad"
 
 permissions:
   contents: read
 
 concurrency:
-  # One suite at a time; a newer main push replaces a run still waiting.
-  group: ios-thread-ui
+  # One run per branch and choice of devices; a newer one replaces it.
+  group: ios-thread-ui-${{ github.ref }}-${{ inputs.devices }}
   cancel-in-progress: true
 
 jobs:
@@ -55,6 +61,7 @@ jobs:
       - name: Verify thread navigation on disposable iPhone and iPad simulators
         env:
           IOS_UI_TESTS: ${{ inputs.tests }}
+          IOS_UI_DEVICES: ${{ inputs.devices }}
         run: bash scripts/verify/release/verify-ios-thread-navigation-ci.sh
       - name: Keep native thread test results and screenshots
         if: always()

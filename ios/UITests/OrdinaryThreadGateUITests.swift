@@ -94,7 +94,8 @@ final class OrdinaryThreadGateUITests: XCTestCase {
         continueAfterFailure = true
         for (name, skin) in skins {
             let app = launch(skin, ["-chat-presentation-preview", "-model-menu-preview", "-model-menu-open"])
-            openOfflineChat("preview-pepper", in: app)
+            let row = element("chat-row.preview-pepper", app)
+            if row.waitForExistence(timeout: 20), row.isHittable { row.tap() }
             let done = app.buttons["model-menu-done"]
             XCTAssertTrue(done.waitForExistence(timeout: 20), "the model sheet")
             pause(1.5)
@@ -116,7 +117,9 @@ final class OrdinaryThreadGateUITests: XCTestCase {
         continueAfterFailure = true
         let layout = #"{"version":1,"zones":{"composerBar":{"order":["plus","model","usage","voice"],"left":0}}}"#
         let data = try JSONEncoder().encode(["sagax.uiLayout.v1": layout])
-        let stored = String(decoding: data, as: UTF8.self)
+        // A launch argument is read as a property list: quoted, the JSON stays one string.
+        let json = String(decoding: data, as: UTF8.self)
+        let stored = "\"" + json.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
         for (name, skin) in skins {
             for (kind, extra) in [("plus first", [String]()), ("bare", ["-companion.sidebarPrefs.preview-current", stored])] {
                 let app = launch(skin, extra)

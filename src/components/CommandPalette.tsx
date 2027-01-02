@@ -36,6 +36,7 @@ import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useProjectsOn } from "@/lib/project-view";
+import { COMPOSER_INPUT_SELECTOR, focusComposerAutomatically } from "@/lib/composer-focus";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { isPaletteToggle } from "@/lib/layout-chords";
@@ -236,19 +237,25 @@ function rowDate(action: PaletteAction, artifacts: ReturnType<typeof useAllArtif
 
 function usePaletteFocus(open: boolean) {
   const searchOrigin = useRef<HTMLElement | null>(null);
+  const toConversation = useRef(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!open && searchOrigin.current) {
-      if (document.activeElement === document.body) searchOrigin.current.focus();
-      searchOrigin.current = null;
-    }
+    if (open) return;
+    const active = document.activeElement;
+    if (toConversation.current) {
+      // Choosing the conversation already on screen opens nothing that takes focus.
+      const input = document.querySelector<HTMLTextAreaElement>(COMPOSER_INPUT_SELECTOR);
+      if (input && (active === document.body || active === searchOrigin.current)) focusComposerAutomatically(input, false);
+    } else if (active === document.body) searchOrigin.current?.focus();
+    searchOrigin.current = null;
+    toConversation.current = false;
   }, [open]);
   // The field takes focus before the modal effect runs. Keep the original
   // control across scope changes, including a second shortcut in the palette.
   const rememberOrigin = useCallback(() => {
     if (!dialogRef.current && document.activeElement instanceof HTMLElement) searchOrigin.current = document.activeElement;
   }, []);
-  return { dialogRef, rememberOrigin };
+  return { dialogRef, rememberOrigin, toConversation };
 }
 
 export function CommandPalette({
@@ -284,7 +291,7 @@ export function CommandPalette({
   const [recents, setRecents] = useState<string[]>([]);
   const [cursor, setCursor] = useState(0);
   const selectedRef = useRef<HTMLButtonElement>(null);
-  const { dialogRef, rememberOrigin } = usePaletteFocus(open);
+  const { dialogRef, rememberOrigin, toConversation } = usePaletteFocus(open);
   // the split search keeps Tab inside and hears Escape from anywhere in it;
   // the other layouts hand the hook nothing and keep their keyboard
   useModalDialog(open && layout.search !== "one" ? dialogRef : NO_DIALOG, () => setOpen(false));
@@ -487,6 +494,7 @@ export function CommandPalette({
       return;
     }
     if (!/^(file|routine|thread|page|project):/.test(item.id)) setRecents(rememberPaletteRecent(item.id));
+    toConversation.current = ["message", "bot", "room", "conversation"].includes(item.action.kind);
     setOpen(false);
     void run(item.action);
   };

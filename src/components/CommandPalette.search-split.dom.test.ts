@@ -397,6 +397,25 @@ describe("keyboard focus stays in the search (grok layout, #10096)", () => {
     await type("hello");
   };
 
+  it("goes to the message box, not back to the search button, after choosing the conversation on screen", async () => {
+    await mount("grok");
+    const trigger = document.createElement("button");
+    const editor = document.createElement("div");
+    editor.dataset.tour = "composer";
+    editor.innerHTML = "<textarea></textarea>";
+    host.before(trigger, editor);
+    try {
+      trigger.focus();
+      await act(async () => openCommandPalette());
+      await settle();
+      const row = [...host.querySelectorAll<HTMLElement>("button")].find((button) => button.querySelector('[data-bot-avatar="bot-scout"]'));
+      await act(async () => row!.click());
+      await settle();
+      expect(dialog()).toBeNull();
+      expect(document.activeElement === editor.firstElementChild).toBe(true);
+    } finally { trigger.remove(); editor.remove(); }
+  });
+
   it.each(["sidebar", "shortcut"])("returns to the %s origin after Escape from a filter", async (source) => {
     await mount("grok");
     const trigger = document.createElement(source === "sidebar" ? "button" : "textarea");

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { act, createElement } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listTravels, ROW_MOTION_ATTR, SidebarRowMotion } from "./SidebarRowMotion";
@@ -133,14 +134,16 @@ describe("a press while the rows travel (#11736)", () => {
     vi.restoreAllMocks();
   });
 
-  const draw = (ids: string[]) => act(async () => root.render(
-    createElement(SidebarRowMotion, { order: ids, scene: "all", children: ids.map((id) => createElement("div", { key: id, [ROW_MOTION_ATTR]: id },
-      createElement("button", { type: "button", "data-open": id, onClick: (event: { shiftKey: boolean }) => opened.push(event.shiftKey ? `${id}+shift` : id) }, id))) }),
-  ));
+  const tree = (ids: string[]) => createElement(SidebarRowMotion, { order: ids, scene: "all", children: ids.map((id) => createElement("div", { key: id, [ROW_MOTION_ATTR]: id },
+      createElement("button", { type: "button", "data-open": id, onClick: (event: { shiftKey: boolean }) => opened.push(event.shiftKey ? `${id}+shift` : id) }, id),
+      createElement("button", { type: "button", "data-menu": id, onClick: () => opened.push(`${id} menu`) }))) });
+  const draw = (ids: string[]) => act(async () => root.render(tree(ids)));
   const row = (id: string) => host.querySelector<HTMLElement>(`[${ROW_MOTION_ATTR}="${id}"]`)!;
   const button = (id: string) => host.querySelector<HTMLElement>(`[data-open="${id}"]`)!;
   const list = () => host.firstElementChild as HTMLElement;
   const down = (node: HTMLElement, y = 20) => node.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 10, clientY: y }));
+  const up = (node: HTMLElement, y = 20, more: PointerEventInit = {}) => node.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, pointerType: "mouse", clientX: 10, clientY: y, ...more }));
+  const settled = () => act(async () => { await new Promise((done) => setTimeout(done, 5)); });
   const click = (node: HTMLElement, y = 20, more: MouseEventInit = {}) => node.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, clientX: 10, clientY: y, ...more }));
 
   it("opens the row the browser pressed, though it slid away before the release", async () => {
@@ -188,5 +191,147 @@ describe("a press while the rows travel (#11736)", () => {
     for (const animation of playing) animation.playState = "finished";
     await act(async () => { down(button("a")); click(list()); });
     expect(opened).toEqual([]);
+  });
+
+  describe("made before the rows move", () => {
+    const before = ["a", "b", "c"];
+    const after = ["new", "a", "b", "c"];
+
+    it("opens its row when the click goes to the list", async () => {
+      await draw(before);
+      down(button("a"));
+      await draw(after);
+      await act(async () => { up(list()); click(list()); });
+      await settled();
+      expect(opened).toEqual(["a"]);
+    });
+
+    it("opens its row once, with its keys, when no click comes at all", async () => {
+      await draw(before);
+      down(button("a"));
+      await draw(after);
+      up(button("new"), 20, { shiftKey: true });
+      await settled();
+      expect(opened).toEqual(["a+shift"]);
+      up(button("new"));
+      await settled();
+      expect(opened).toEqual(["a+shift"]);
+    });
+
+    it("opens its row when the release falls under a list that got shorter", async () => {
+      await draw(before);
+      down(button("c"));
+      await draw(["b", "c"]);
+      up(document.body);
+      await settled();
+      expect(opened).toEqual(["c"]);
+    });
+
+    it("opens its row once when the browser does click it", async () => {
+      await draw(before);
+      down(button("a"));
+      await draw(after);
+      await act(async () => { up(button("a")); click(button("a")); });
+      await settled();
+      expect(opened).toEqual(["a"]);
+    });
+
+    it("reaches the control pressed inside the row, not the row", async () => {
+      await draw(before);
+      down(host.querySelector<HTMLElement>('[data-menu="a"]')!);
+      await draw(after);
+      up(button("new"));
+      await settled();
+      expect(opened).toEqual(["a menu"]);
+    });
+
+    it("leaves a finger's release to its click, which can come later", async () => {
+      await draw(before);
+      down(button("a"));
+      await draw(after);
+      up(button("new"), 20, { pointerType: "touch" });
+      await settled();
+      expect(opened).toEqual([]);
+      await act(async () => { click(button("new")); });
+      expect(opened).toEqual(["a"]);
+    });
+
+    it("opens nothing once its row is gone, even between the release and its turn", async () => {
+      await draw(before);
+      down(button("a"));
+      await draw(["b", "c"]);
+      up(button("b"));
+      await settled();
+      const clicked = vi.fn();
+      button("b").addEventListener("click", clicked);
+      down(button("b"));
+      await draw(["c", "b"]);
+      up(button("c"));
+      flushSync(() => root.render(tree(["c"])));
+      await settled();
+      expect(clicked).not.toHaveBeenCalled();
+      expect(opened).toEqual([]);
+    });
+
+    it("opens nothing when released further away, in the list or out of it", async () => {
+      await draw(before);
+      down(button("a"));
+      await draw(after);
+      up(button("b"), 26);
+      await settled();
+      down(button("a"));
+      up(document.body, 400);
+      await settled();
+      expect(opened).toEqual([]);
+    });
+
+    it.each(["dragstart", "contextmenu", "pointercancel"])("opens nothing after a %s", async (type) => {
+      await draw(before);
+      down(button("a"));
+      await draw(after);
+      button("a").dispatchEvent(new Event(type, { bubbles: true }));
+      up(button("new"));
+      await settled();
+      expect(opened).toEqual([]);
+    });
+
+    it("opens nothing for another button than the main one", async () => {
+      await draw(before);
+      button("a").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 2, clientX: 10, clientY: 20 }));
+      await draw(after);
+      up(button("new"), 20, { button: 2 });
+      await settled();
+      expect(opened).toEqual([]);
+    });
+
+    it("leaves the keyboard's click where it is", async () => {
+      await draw(before);
+      down(button("a"));
+      await draw(after);
+      await act(async () => { click(button("b"), 20, { detail: 0 }); });
+      expect(opened).toEqual(["b"]);
+    });
+  });
+
+  it("leaves a still list to the browser: one click opens once, a release alone nothing", async () => {
+    await draw(["a", "b"]);
+    await act(async () => { down(button("a")); up(button("a")); click(button("a")); });
+    await settled();
+    expect(opened).toEqual(["a"]);
+    down(button("a"));
+    up(button("a"));
+    await settled();
+    expect(opened).toEqual(["a"]);
+  });
+
+  it("listens once for the whole list, and no more once it is gone", async () => {
+    const on = vi.spyOn(window, "addEventListener");
+    const off = vi.spyOn(window, "removeEventListener");
+    const ours = (spy: typeof on | typeof off) => spy.mock.calls.map(([type]) => type).filter((type) => ["pointerup", "pointercancel", "dragstart", "contextmenu"].includes(type)).sort();
+    await draw(["a", "b", "c"]);
+    await draw(["c", "a", "b"]);
+    expect(ours(on)).toEqual(["contextmenu", "dragstart", "pointercancel", "pointerup"]);
+    await act(async () => root.render(null));
+    expect(ours(off)).toEqual(ours(on));
   });
 });

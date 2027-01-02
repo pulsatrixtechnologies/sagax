@@ -31,6 +31,8 @@ export function listTravels(before: readonly string[], after: readonly string[])
   return kept > 0 && is.size - kept <= MOST_AT_ONCE && was.size - kept <= MOST_AT_ONCE;
 }
 
+const sameOrder = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id, index) => id === b[index]);
+
 const place = (node: Element): Place => {
   const box = node.getBoundingClientRect();
   return { top: box.top, left: box.left, height: box.height };
@@ -63,6 +65,9 @@ function pictureOf(row: HTMLElement): HTMLElement {
 /** A release further than this from its press is a drag, not a click. */
 const CLICK_SLOP = 5;
 const CONTROLS = "button, a[href], [role=button]";
+/** After one of these a press is no click. A Mac's Control-click is a press of
+ * the main button, then a context menu. */
+const NO_CLICK = ["pointercancel", "dragstart", "contextmenu"] as const;
 
 interface Props {
   className?: string;
@@ -78,13 +83,19 @@ export class SidebarRowMotion extends Component<Props> {
   private root = createRef<HTMLDivElement>();
   private ghosts = createRef<HTMLDivElement>();
   private running: Animation[] = [];
-  /** What a press made during a move was meant for. */
-  private pressed: { control: Element; x: number; y: number } | null = null;
+  /** What a press was meant for, until its click or its release. `moved`: the
+   * rows were moving, or the list changed, while it was held. */
+  private pressed: { control: Element; x: number; y: number; moved: boolean } | null = null;
+
+  override componentDidMount(): void {
+    window.addEventListener("pointerup", this.onPointerUp, true);
+    for (const type of NO_CLICK) window.addEventListener(type, this.forget, true);
+  }
 
   override getSnapshotBeforeUpdate(previous: Props): Snapshot | null {
     const root = this.root.current;
     const { order, scene } = this.props;
-    if (!root || order.length === previous.order.length && order.every((id, index) => id === previous.order[index])) return null;
+    if (!root || sameOrder(order, previous.order)) return null;
     const travels = previous.scene === scene && typeof root.animate === "function" && !prefersReducedMotion() && listTravels(previous.order, order);
     if (!travels) {
       this.stop();
@@ -101,7 +112,8 @@ export class SidebarRowMotion extends Component<Props> {
     return { rows: places(root, ROW_MOTION_ATTR), sections: places(root, SECTION_MOTION_ATTR), leaving, scroller: scrollerOf(root) };
   }
 
-  override componentDidUpdate(_props: Props, _state: unknown, before: Snapshot | null): void {
+  override componentDidUpdate(previous: Props, _state: unknown, before: Snapshot | null): void {
+    if (this.pressed && !sameOrder(this.props.order, previous.order)) this.pressed.moved = true;
     const root = this.root.current;
     if (!root || !before) return;
     this.stop();
@@ -148,6 +160,9 @@ export class SidebarRowMotion extends Component<Props> {
   }
 
   override componentWillUnmount(): void {
+    window.removeEventListener("pointerup", this.onPointerUp, true);
+    for (const type of NO_CLICK) window.removeEventListener(type, this.forget, true);
+    this.forget();
     this.stop();
   }
 
@@ -162,24 +177,48 @@ export class SidebarRowMotion extends Component<Props> {
     this.running = [];
   }
 
-  /** A press during a move is for the control the browser pressed (#11736):
-   * where rows cross, the one on top. */
-  private onPointerDownCapture = (event: ReactPointerEvent): void => {
-    const moving = event.button === 0 && this.running.some(({ playState }) => playState === "running");
-    const control = moving ? (event.target as Element).closest(CONTROLS) : null;
-    this.pressed = control ? { control, x: event.clientX, y: event.clientY } : null;
+  private forget = (): void => {
+    this.pressed = null;
   };
+
+  /** A press is for the control the browser pressed (#11736): where rows
+   * cross, the one on top. */
+  private onPointerDownCapture = (event: ReactPointerEvent): void => {
+    const control = event.button === 0 ? (event.target as Element).closest(CONTROLS) : null;
+    const moved = this.running.some(({ playState }) => playState === "running");
+    this.pressed = control ? { control, x: event.clientX, y: event.clientY, moved } : null;
+  };
+
+  /** What the press was for, if the rows moved under it and it is still there
+   * to open. Further than the slop, it was a drag. */
+  private meant(pressed: SidebarRowMotion["pressed"], { clientX, clientY }: { clientX: number; clientY: number }): Element | null {
+    if (!pressed?.moved || !pressed.control.isConnected) return null;
+    return Math.hypot(clientX - pressed.x, clientY - pressed.y) > CLICK_SLOP ? null : pressed.control;
+  }
 
   /** The rows went on between the press and the release, so the browser gives
    * the click to another row, or to none: hand it to what was pressed. */
   private onClickCapture = (event: ReactMouseEvent): void => {
-    const pressed = this.pressed;
-    this.pressed = null;
-    if (!pressed?.control.isConnected || event.detail === 0 || pressed.control.contains(event.target as Node)) return;
-    if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > CLICK_SLOP) return;
+    const control = this.meant(this.pressed, event);
+    this.forget();
+    if (!control || event.detail === 0 || control.contains(event.target as Node)) return;
     event.preventDefault();
     event.stopPropagation();
-    pressed.control.dispatchEvent(new MouseEvent("click", event.nativeEvent));
+    control.dispatchEvent(new MouseEvent("click", event.nativeEvent));
+  };
+
+  /** A row React moved in the document while it was held gets no click at all.
+   * A mouse's click comes with its release: a press still here just after it
+   * had none. A finger's click can come later, and onClickCapture takes it. */
+  private onPointerUp = (event: PointerEvent): void => {
+    const pressed = this.pressed;
+    if (!pressed || event.pointerType !== "mouse") return;
+    setTimeout(() => {
+      if (this.pressed !== pressed) return;
+      this.forget();
+      const { clientX, clientY, ctrlKey, metaKey, shiftKey, altKey } = event;
+      this.meant(pressed, event)?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window, detail: 1, clientX, clientY, ctrlKey, metaKey, shiftKey, altKey }));
+    });
   };
 
   override render(): ReactNode {

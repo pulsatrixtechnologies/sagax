@@ -157,8 +157,8 @@ describe("the tight list: one line per bot (#7338)", () => {
     expect(row("ada").className).toContain("bg-sidebar-selected");
     expect(row("tide").getAttribute("aria-current")).toBeNull();
     for (const id of rowIds()) expect(wrapper(id!).querySelector('button[aria-haspopup="menu"]'), id).not.toBeNull();
-    // the keyboard focus ring is the row's own, as in every density
-    expect(row("tide").className).toContain("focus-visible:ring-1");
+    // the keyboard focus ring is the app's one outline, drawn inside the row (styles.css): no second ring
+    expect(row("tide").className).not.toContain("focus-visible:ring");
   });
 
   it("keeps the unread dot where the row's menu always shows in a narrow window's drawer, just before the menu", async () => {

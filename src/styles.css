@@ -3840,6 +3840,12 @@ body {
   outline-offset: 2px;
 }
 
+/* A sidebar row runs to the edges of the list, which cuts what is drawn
+   outside it: the one ring is drawn 2px inside, never cut (#11692). */
+[data-sidebar] :is([data-sidebar-bot-row], [data-sidebar-group-row], [data-sidebar-thread-row], [data-sidebar-folder-label], [data-sidebar-section-header]):focus-visible:not([data-pointer-focus]) {
+  outline-offset: -2px;
+}
+
 /* The bot profile page takes focus as a whole when it opens (so Escape and
    Tab start inside it); a ring around the entire main panel says nothing,
    its controls keep their own rings (#2136). The keyboard shortcuts sheet's

@@ -316,7 +316,7 @@ export function GroupListItem({
         onMenu({ groupId: group.id, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
       }}
       className={cn(
-        "relative flex w-full items-center text-left outline-none transition-colors duration-fast ease-out-quint focus-visible:ring-1 focus-visible:ring-accent/60",
+        "relative flex w-full items-center text-left outline-none transition-colors duration-fast ease-out-quint",
         density === "icons" ? "justify-center rounded-lg px-1 py-1.5" : density === "tight" ? cn(TIGHT_ROW, tightActionRoom(false)) : density === "compact" ? "gap-2 rounded-lg py-1.5 pr-9" : "h-[54px] gap-2.5 rounded-[12px] py-2 pr-2",
         // The same box and inset as BotListItem (Grok Bot's 54px row), so
         // every row's avatar and name line up: a room or a person moves like
@@ -355,7 +355,7 @@ export function GroupListItem({
     </button>
     {density === "tight" && !expanded && <TightRowBubble name={rowName} role="" line={groupPreview(group, state.bots, state.config, state.instances)} unread={Boolean(group.unread)} />}
     {!group.dm && density !== "icons" && hasThreadList && <button type="button" aria-label={t(expanded ? "task.collapseNamed" : "task.expandNamed", { name: rowName })} aria-expanded={expanded}
-      onClick={() => setThreadsOpen((open) => !open)} className="absolute left-0.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-sidebar-ink-secondary outline-none hover:text-sidebar-ink focus-visible:ring-1 focus-visible:ring-accent/60">
+      onClick={() => setThreadsOpen((open) => !open)} className="absolute left-0.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-sidebar-ink-secondary outline-none hover:text-sidebar-ink">
       <ChevronRight aria-hidden="true" size={12} className={cn("transition-transform", expanded && "rotate-90")} />
     </button>}
     {/* one conversation: no thread is made or opened from the row */}
@@ -441,7 +441,7 @@ export function BotListItem({
   const threadsListed = inSidebar && threadsOpen;
   const nameDate = useNameDateRows(!iconOnly && !tight);
   const rowClass = cn(
-    "flex items-center text-left outline-none transition-colors duration-fast ease-out-quint focus-visible:ring-1 focus-visible:ring-accent/60",
+    "flex items-center text-left outline-none transition-colors duration-fast ease-out-quint",
     iconOnly
       // Grok Bot's rail: a 54px square, 9px around the 36px portrait,
       // 12px corners (the owner's configuration, #4093)
@@ -668,7 +668,7 @@ export function BotListItem({
       {inSidebar && !renaming && <button type="button" data-sidebar-bot-threads-toggle={bot.id}
         aria-label={t(threadsOpen ? "task.collapseNamed" : "task.expandNamed", { name: bot.name })} aria-expanded={threadsOpen}
         onClick={() => setThreadsOpen((open) => !open)}
-        className="absolute left-0.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-sidebar-ink-secondary outline-none hover:text-sidebar-ink focus-visible:ring-1 focus-visible:ring-accent/60">
+        className="absolute left-0.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-sidebar-ink-secondary outline-none hover:text-sidebar-ink">
         <ChevronRight aria-hidden="true" size={12} className={cn("transition-transform", threadsOpen && "rotate-90")} />
       </button>}
     </div>

@@ -55,6 +55,7 @@ suite("shared control transitions", () => {
       createElement(Switch, { checked: false, "aria-label": "Notifications" }),
       createElement("article", { className: "group w-40 p-4" }, "Message", createElement(MessageBar, { side: "bot", time: "1:54 PM", copy: "an answer", onReply: () => {} }),
         createElement("div", { "data-room-message-bar": "bot" }, createElement(MessageActions, { side: "bot", onReply: () => {} }))),
+      createElement("aside", { "data-sidebar": "" }, createElement("button", { "data-sidebar-bot-row": "nova", className: "outline-none" }, "Nova")),
     ));
     await page.route(`${base}/`, (route) => route.fulfill({
       contentType: "text/html",
@@ -157,5 +158,16 @@ suite("shared control transitions", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(base);
     expect((await transition())[1]).toMatch(/^0s$|e-05s$/);
+  });
+
+  it("draws the keyboard ring of a sidebar row inside it, where the list cannot cut it", async () => {
+    await page.goto(base);
+    await page.keyboard.press("Tab");
+    const row = page.getByRole("button", { name: "Nova" });
+    await row.focus();
+    expect(await row.evaluate((element) => {
+      const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(element);
+      return [outlineStyle, outlineWidth, outlineOffset];
+    })).toEqual(["solid", "2px", "-2px"]);
   });
 });

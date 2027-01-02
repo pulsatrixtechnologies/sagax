@@ -47,6 +47,8 @@ export function TermsGate() {
       document.querySelector<HTMLElement>("[data-first-run-guide]")?.focus({ preventScroll: true });
     }
   }, [open, terms?.accepted]);
+  // the button pressed was disabled while it waited, and lost the keyboard
+  useEffect(() => { if (error && !pending) agree.current?.focus(); }, [error, pending]);
   if (!open || !terms) return null;
   const accept = async () => {
     setPending(true);

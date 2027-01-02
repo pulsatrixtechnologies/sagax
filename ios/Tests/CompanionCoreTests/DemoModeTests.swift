@@ -40,6 +40,17 @@ final class DemoModeTests: XCTestCase {
         XCTAssertTrue(server.handledRequests.allSatisfy { $0.contains("/api/") })
     }
 
+    func testDemoActivityPanelAndCodingHistoryLoadWithoutANetwork() async throws {
+        let server = DemoServer(now: clock, chunkDelay: 0)
+        defer { server.stop() }
+        let client = server.makeClient()
+        let panel = try await client.botActivity(botId: "demo-pixel")
+        XCTAssertEqual(panel, BotActivityList())
+        let history = try await client.botActivity(botId: "demo-pixel", filter: .coding)
+        XCTAssertEqual(history, BotActivityList())
+        XCTAssertEqual(server.respond(method: "GET", path: "/api/bots/missing/activity", body: nil).status, 404)
+    }
+
     func testASendStreamsAReplyAndSettlesIt() async throws {
         let server = DemoServer(now: clock, chunkDelay: 0)
         defer { server.stop() }

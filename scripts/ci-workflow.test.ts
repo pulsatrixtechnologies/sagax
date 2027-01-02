@@ -74,8 +74,14 @@ describe("CI concurrency", () => {
     // One group for every main push: GitHub keeps the running run and only
     // the newest waiting one, so a burst of merges cannot pile up full runs.
     expect(workflow.concurrency.group).toBe(
-      "ci-${{ github.event_name == 'merge_group' && github.event.merge_group.head_ref || github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}",
+      "ci-${{ github.event_name == 'merge_group' && github.event.merge_group.head_ref || github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'schedule' && 'nightly' || github.ref }}",
     );
+  });
+
+  it("keeps the nightly run out of main's lane, where its macOS shards held every merge for hours", () => {
+    const [before, after] = workflow.concurrency.group.split("github.event_name == 'schedule' && 'nightly'");
+    expect(before).toContain("'pull_request'");
+    expect(after).toBe(" || github.ref }}");
   });
 
   it("stops a closed PR's run by joining ci.yml's PR group", () => {

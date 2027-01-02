@@ -25,6 +25,8 @@ under `docs/` and `.github/FUNDING.yml` as documentation changes.
   job through `known-failures`, but its result does not change the gate; a red
   one opens a `regression` issue. Risk: while no macOS runner comes, the gate
   is delayed as long as the job waits for one.
+- The nightly run has its own concurrency group: its macOS shards can wait
+  hours for a machine, and a push to main no longer waits behind them.
 - A manual dispatch and the nightly schedule run every platform. A push
   with an empty or unreadable diff runs the Linux runtime jobs.
 

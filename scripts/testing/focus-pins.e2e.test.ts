@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 import { chromium } from "playwright";
 import { expect, it } from "vitest";
 import { launchVerificationServer } from "../control-omb.ts";
+import { completionPatch } from "../../src/lib/onboarding.ts";
+import { fixtureApi } from "./preview-fixture.ts";
 
 const dist = resolve(process.env.SAGAX_FOCUS_DIST || "dist");
 it.skipIf(!existsSync(resolve(dist, "index.html")))("keeps the mounted conversation and draft across pin focus on an isolated server", async () => {
@@ -33,13 +35,19 @@ it.skipIf(!existsSync(resolve(dist, "index.html")))("keeps the mounted conversat
       await field.fill("Add the gloves to the list.");
       const original = await field.elementHandle();
       const width = await page.locator("[data-sidebar]").first().evaluate(el => el.clientWidth);
-      for (const reducedMotion of ["reduce", "no-preference"] as const) {
+      for (const [reducedMotion, keyboard] of [["reduce", false], ["no-preference", false], ["reduce", true], ["no-preference", true]] as const) {
         await page.emulateMedia({ reducedMotion });
-        await toggle.first().click();
+        if (keyboard) await toggle.first().press("Enter");
+        else await toggle.first().click();
         await page.locator(`[data-focus-pin="${bot.threadId}"]`).waitFor();
         expect(await field.inputValue()).toBe("Add the gloves to the list.");
-        await page.locator("[data-focus-rail] [data-pin-toggle]").click();
+        const back = page.locator("[data-focus-rail] [data-pin-toggle]");
+        if (keyboard) {
+          expect.soft(await back.evaluate(el => el === document.activeElement)).toBe(true);
+          await back.press("Enter");
+        } else await back.click();
         await page.locator("[data-focus-rail]").waitFor({ state: "detached" });
+        if (keyboard) expect.soft(await toggle.first().evaluate(el => el === document.activeElement)).toBe(true);
         expect(await original.evaluate(el => el.isConnected)).toBe(true);
         expect(await field.inputValue()).toBe("Add the gloves to the list.");
         expect(await page.locator("[data-sidebar]").first().evaluate(el => el.clientWidth)).toBe(width);
@@ -47,3 +55,38 @@ it.skipIf(!existsSync(resolve(dist, "index.html")))("keeps the mounted conversat
     } finally { await browser.close(); }
   } finally { await server.close(); }
 }, 180_000);
+
+it.skipIf(!existsSync(resolve(dist, "index.html")))("leaves the Claude bot name usable beside My pins at large text sizes", async () => {
+  const server = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, [], undefined, dist);
+  try {
+    const origin = server.info.url;
+    const browser = await chromium.launch({ channel: "chrome", headless: true });
+    try {
+      const page = await browser.newPage({ locale: "fr-CA", viewport: { width: 1440, height: 844 }, reducedMotion: "reduce" });
+      const api = fixtureApi(origin, { headers: { origin } });
+      const terms = await api("GET", "/api/me/terms");
+      if (terms.current) await api("POST", "/api/me/terms", { version: terms.current });
+      await api("PUT", "/api/config", { language: "fr", ...completionPatch() });
+      await api("POST", "/api/bots", { name: "Atlas" });
+      await page.addInitScript(() => {
+        localStorage.setItem("sagax.interfaceMode.v1", "advanced");
+        localStorage.setItem("sagax.interfaceLayout.v1", "claude");
+      });
+      for (const size of ["large", "xlarge"]) {
+        await page.goto(origin);
+        await page.evaluate(value => localStorage.setItem("sagax.a11y.textSize.v1", value), size);
+        await page.reload();
+        const name = page.locator("button[data-crumb-name]");
+        await name.waitFor({ state: "attached" });
+        expect(await name.textContent()).toBe("Atlas");
+        expect(await page.locator("[data-pin-toggle]").first().innerText()).toContain("Mes épingles");
+        await page.evaluate(() => document.fonts.ready);
+        for (const width of [704, 768, 820, 390, 1024]) {
+          await page.setViewportSize({ width, height: 844 });
+          await page.waitForTimeout(150);
+          expect.soft(await name.evaluate(el => el.clientWidth >= el.scrollWidth), size + " " + width).toBe(true);
+        }
+      }
+    } finally { await browser.close(); }
+  } finally { await server.close(); }
+}, 120_000);

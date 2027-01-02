@@ -247,6 +247,17 @@ export function SettingsModal() {
         aria-labelledby="app-settings-title"
         tabIndex={-1}
         data-settings-window=""
+        onBlur={(event) => {
+          // A width change swaps the rail and the page selector. Follow it
+          // only when the focused navigation control itself went away.
+          const target = event.target;
+          if (event.relatedTarget || target.checkVisibility()) return;
+          if (target.closest("[data-settings-rail]")) {
+            event.currentTarget.querySelector<HTMLSelectElement>("[data-settings-section-picker]")?.focus();
+          } else if (target.matches("[data-settings-section-picker]")) {
+            event.currentTarget.querySelector<HTMLInputElement>("[data-settings-search]")?.focus();
+          }
+        }}
         onKeyDown={(event) => {
           // The column's arrow keys never take Escape. In the search, the
           // first Escape clears the query; the next one (or one in an empty
@@ -293,6 +304,7 @@ export function SettingsModal() {
           </button>
           <div className="flex shrink-0 items-center gap-1 px-4 pb-1 pr-14 pt-3 sm:hidden">
             <select
+              data-settings-section-picker=""
               aria-label={t("settings.title")}
               value={section}
               onChange={(event) => {

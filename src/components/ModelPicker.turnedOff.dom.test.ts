@@ -119,6 +119,25 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+it("returns to the model button when a resize closes a focused menu", () => {
+  mount(makeBot(sonnet), []);
+  open();
+  const fast = document.querySelector<HTMLButtonElement>('[data-mode-row="fast"]')!;
+  act(() => { fast.focus(); window.dispatchEvent(new Event("resize")); });
+  expect(document.querySelector("[data-model-menu]")).toBeNull();
+  expect(document.activeElement === trigger()).toBe(true);
+});
+
+it("returns keyboard focus to the model button after choosing a mode", () => {
+  mount(makeBot(sonnet), []);
+  open();
+  const fast = document.querySelector<HTMLButtonElement>('[data-mode-row="fast"]')!;
+  act(() => { fast.focus(); fast.click(); });
+  expect(setModels()).toHaveLength(1);
+  expect(document.querySelector("[data-model-menu]")).toBeNull();
+  expect(document.activeElement === trigger()).toBe(true);
+});
+
 describe("a picker over a turned-off model", () => {
   it("moves a following conversation's bot to Auto, same engine first, and says so", () => {
     mount(makeBot(sonnet), ["claude/claude-sonnet-5"]);

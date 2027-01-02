@@ -6947,6 +6947,21 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   --bot-panel-bg: var(--color-panel);
 }
 
+/* The layout inspired by Grok Bot: the panel stands on the conversation's own
+   surface, so its cards and its selected tab read on it as the reference's
+   do: a card 13 steps over the ground in dark, a half pixel edge at 8% of the
+   ink, and the tab's pill at the same 8%. */
+[data-interface-layout="grok"] :is([data-person-panel], [data-panel-bot]) {
+  & [class*="--bot-panel-card"] { box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--color-ink) 8%, transparent); }
+  & [data-panel-tab] > [data-tab-indicator] { background: color-mix(in srgb, var(--color-ink) 8%, transparent); }
+}
+:is([data-skin="sagax-light"], [data-skin="sagax-dark"])[data-interface-layout="grok"] :is([data-person-panel], [data-panel-bot]) {
+  --bot-panel-bg: var(--color-app);
+}
+[data-skin="sagax-dark"][data-interface-layout="grok"] :is([data-person-panel], [data-panel-bot]) {
+  --bot-panel-card: color-mix(in srgb, var(--color-ink) 6%, var(--color-app));
+}
+
 /* The round controls and the chat pill on the light skins (#4163): the
    reference's light ring (8% of the ink) and glyph (92%). One block per skin family, as
    below (no light-dark()). */

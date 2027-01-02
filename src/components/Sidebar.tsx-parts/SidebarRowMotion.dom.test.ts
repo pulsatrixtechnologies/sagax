@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,7 +24,7 @@ describe("listTravels", () => {
 describe("SidebarRowMotion (#11695)", () => {
   let host: HTMLDivElement;
   let root: Root;
-  let played: { row: string | null; frames: Keyframe[]; animation: { cancel: () => void; onfinish: (() => void) | null } }[];
+  let played: { row: string | null; frames: Keyframe[]; animation: { cancel: () => void; onfinish: (() => void) | null; oncancel: (() => void) | null } }[];
 
   beforeEach(() => {
     played = [];
@@ -59,7 +60,20 @@ describe("SidebarRowMotion (#11695)", () => {
     await draw(["a", "new", "b"]);
     expect(played.filter(({ row }) => row === "a")).toEqual([]);
     expect(played.find(({ row }) => row === "b")!.frames[0]).toEqual({ transform: "translateY(-40px)" });
-    expect(played.filter(({ row }) => row === "new").map(({ frames }) => frames[0])).toEqual([{ clipPath: "inset(0 0 40px 0)" }, { opacity: 0 }]);
+    expect(played.filter(({ row }) => row === "new").map(({ frames }) => frames[0])).toEqual([{ "--row-fold": "40px" }, { opacity: 0 }]);
+  });
+
+  it.each(["onfinish", "oncancel"] as const)("clips the new row by its fold, and only until the move ends (%s)", async (end) => {
+    await draw(["a", "b"]);
+    await draw(["a", "new", "b"]);
+    const row = host.querySelector<HTMLElement>(`[${ROW_MOTION_ATTR}="new"]`)!;
+    expect(row.style.clipPath).toBe("inset(0 0 var(--row-fold) 0)");
+    played.find(({ frames }) => "--row-fold" in frames[0]!)!.animation[end]!();
+    expect(row.style.clipPath).toBe("");
+  });
+
+  it("has its fold registered as a length, without which it would not animate", () => {
+    expect(readFileSync("src/styles.css", "utf8")).toMatch(/@property --row-fold \{ syntax: "<length>"; inherits: false; initial-value: 0px; \}/);
   });
 
   it("slides both rows of a swap", async () => {
@@ -97,20 +111,15 @@ describe("a press while the rows travel (#11736)", () => {
   let root: Root;
   let playing: { playState: string }[];
   let opened: string[];
-  /** Where each row is drawn now; its layout place otherwise. */
-  let drawn: Record<string, number>;
 
   beforeEach(() => {
     playing = [];
     opened = [];
-    drawn = {};
     host = document.body.appendChild(document.createElement("div"));
     root = createRoot(host);
+    // laid out as above: without places, a reorder would play no move
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      const row = this.closest<HTMLElement>(`[${ROW_MOTION_ATTR}]`);
-      const rows = [...host.querySelectorAll(`[${ROW_MOTION_ATTR}]`)];
-      const top = row ? drawn[row.getAttribute(ROW_MOTION_ATTR)!] ?? rows.indexOf(row) * ROW : 0;
-      return { top, left: 0, width: 200, height: ROW, bottom: top + ROW, right: 200, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+      return new DOMRect(0, Math.max(0, [...host.querySelectorAll(`[${ROW_MOTION_ATTR}]`)].indexOf(this)) * ROW, 200, ROW);
     });
     (HTMLElement.prototype as { animate: unknown }).animate = () => {
       const animation = { playState: "running", cancel() { this.playState = "idle"; } };
@@ -131,64 +140,53 @@ describe("a press while the rows travel (#11736)", () => {
   const row = (id: string) => host.querySelector<HTMLElement>(`[${ROW_MOTION_ATTR}="${id}"]`)!;
   const button = (id: string) => host.querySelector<HTMLElement>(`[data-open="${id}"]`)!;
   const list = () => host.firstElementChild as HTMLElement;
-  /** A press at `y`; `down` and `up` are what the browser hits then. */
-  const press = (y: number, down: HTMLElement, up: HTMLElement, more: MouseEventInit = {}) => act(async () => {
-    down.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 10, clientY: y }));
-    (down === up ? up : list()).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, clientX: 10, clientY: y, ...more }));
-  });
+  const down = (node: HTMLElement, y = 20) => node.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 10, clientY: y }));
+  const click = (node: HTMLElement, y = 20, more: MouseEventInit = {}) => node.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, clientX: 10, clientY: y, ...more }));
 
-  it("opens the row that was under the pointer, though it slid away before the release", async () => {
+  it("opens the row the browser pressed, though it slid away before the release", async () => {
     await draw(["a", "b", "c"]);
     await draw(["new", "a", "b", "c"]);
-    drawn = { a: 0, b: 40, c: 80 };
-    row("new").style.clipPath = "inset(0px 0px 40px)";
-    await press(20, button("a"), button("new"), { shiftKey: true });
+    // press and release on two rows: the browser clicks what holds both
+    await act(async () => { down(button("a")); click(list(), 20, { shiftKey: true }); });
     expect(opened).toEqual(["a+shift"]);
   });
 
-  it("opens the new row where it has unfolded, which the browser does not hit while its clip runs", async () => {
+  it("opens the row the browser pressed when its box has left the point", async () => {
     await draw(["a", "b"]);
     await draw(["new", "a", "b"]);
-    drawn = { a: 30, b: 70 };
-    row("new").style.clipPath = "inset(0px 0px 10px)";
-    await press(20, list(), list());
+    vi.spyOn(row("a"), "getBoundingClientRect").mockReturnValue(new DOMRect(0, 400, 200, 40));
+    await act(async () => { down(button("a")); click(button("new")); });
+    expect(opened).toEqual(["a"]);
+  });
+
+  it("opens the new row when it is the one pressed, once", async () => {
+    await draw(["a", "b"]);
+    await draw(["new", "a", "b"]);
+    await act(async () => { down(button("new")); click(button("new")); });
     expect(opened).toEqual(["new"]);
   });
 
   it("opens the row pressed when the release falls on another part of it", async () => {
     await draw(["a", "b"]);
     await draw(["new", "a", "b"]);
-    drawn = { a: 10, b: 50 };
-    row("new").style.clipPath = "inset(0px 0px 30px)";
-    await act(async () => {
-      button("a").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 10, clientY: 20 }));
-      row("a").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1, clientX: 10, clientY: 20 }));
-    });
+    await act(async () => { down(button("a")); click(row("a")); });
     expect(opened).toEqual(["a"]);
   });
 
-  it("leaves the press to the row below when another crosses over it", async () => {
+  it("opens the row on top where two cross, the one the browser pressed", async () => {
     await draw(["a", "b", "c", "d"]);
     await draw(["b", "c", "d", "a"]);
-    drawn = { a: 45, b: 42 };
-    await press(60, button("a"), button("a"));
-    expect(opened).toEqual(["b"]);
+    await act(async () => { down(button("a")); click(button("b")); });
+    expect(opened).toEqual(["a"]);
   });
 
-  it("opens nothing where no row is drawn, after a drag, or once the rows are still", async () => {
+  it("opens nothing where no row was pressed, after a drag, or once the rows are still", async () => {
     await draw(["a", "b", "c"]);
     await draw(["new", "a", "b", "c"]);
-    drawn = { a: 0, b: 80, c: 120 };
-    row("new").style.clipPath = "inset(0px 0px 40px)";
-    await press(60, list(), list());
-    expect(opened).toEqual([]);
-    await act(async () => {
-      button("a").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 10, clientY: 20 }));
-      list().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1, clientX: 10, clientY: 90 }));
-    });
-    expect(opened).toEqual([]);
+    await act(async () => { down(list()); click(list()); });
+    await act(async () => { down(button("a")); click(list(), 90); });
     for (const animation of playing) animation.playState = "finished";
-    await press(20, list(), list());
+    await act(async () => { down(button("a")); click(list()); });
     expect(opened).toEqual([]);
   });
 });

@@ -4555,6 +4555,10 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 /* The opened card's one scroller (#5053): the fade at its foot only (its tab
    row sticks at the top), and a long read never snaps to a row. */
 .record-scroll[data-record-scroll] { --fade-top: 0px; scroll-snap-type: none; }
+/* How much of a new sidebar row is still folded, animated by SidebarRowMotion.
+   Registered, so that it runs as a length. */
+@property --row-fold { syntax: "<length>"; inherits: false; initial-value: 0px; }
+
 /* A row of tabs that scrolls sideways (src/lib/tab-wheel-scroll.ts TAB_ROW):
    a 24px fade at an edge only while that edge hides something. It follows the
    scroll itself; a row that fits has no scroll, so no fade. A browser without

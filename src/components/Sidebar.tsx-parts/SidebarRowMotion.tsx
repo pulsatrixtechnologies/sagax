@@ -64,15 +64,6 @@ function pictureOf(row: HTMLElement): HTMLElement {
 const CLICK_SLOP = 5;
 const CONTROLS = "button, a[href], [role=button]";
 
-/** Whether a node is drawn at a point, from its box alone. The browser's own
- * hit test is no help here: Chromium keeps an element out of reach for as long
- * as its clip-path animates, however much of it shows. */
-function drawnAt(node: Element, x: number, y: number): boolean {
-  const box = node.getBoundingClientRect();
-  const folded = Number.parseFloat(/^inset\(\S+ \S+ (\S+?)px/.exec(getComputedStyle(node).clipPath)?.[1] ?? "0") || 0;
-  return x >= box.left && x < box.right && y >= box.top && y < box.bottom - folded;
-}
-
 interface Props {
   className?: string;
   /** Every row drawn, in order. Filled by the children of the same render. */
@@ -87,8 +78,6 @@ export class SidebarRowMotion extends Component<Props> {
   private root = createRef<HTMLDivElement>();
   private ghosts = createRef<HTMLDivElement>();
   private running: Animation[] = [];
-  /** How far each row travels in the move under way. */
-  private travel = new Map<Element, number>();
   /** What a press made during a move was meant for. */
   private pressed: { control: Element; x: number; y: number } | null = null;
 
@@ -136,11 +125,14 @@ export class SidebarRowMotion extends Component<Props> {
       const was = before.rows.get(id);
       const section = shift.get(node.closest(`[${SECTION_MOTION_ATTR}]`)!) ?? 0;
       if (!was) {
-        this.play(node, [{ clipPath: `inset(0 0 ${now.height}px 0)` }, { clipPath: "inset(0 0 0px 0)" }], timing);
+        // The length animates, not the clip: Chromium keeps an element out of
+        // hit testing for as long as its own clip-path animates (#11736).
+        node.style.clipPath = "inset(0 0 var(--row-fold) 0)";
+        const unfold = this.play(node, [{ "--row-fold": `${now.height}px` }, { "--row-fold": "0px" }] as Keyframe[], timing);
+        unfold.onfinish = unfold.oncancel = () => node.style.removeProperty("clip-path");
         this.play(node, [{ opacity: 0 }, { opacity: 1 }], { duration: MOTION_MS.ui, easing: EASE.standard });
         continue;
       }
-      this.travel.set(node, Math.abs(was.top - now.top));
       const moved = was.top - now.top - section;
       if (Math.abs(moved) < 0.5 || Math.max(was.top, now.top) < -now.height || Math.min(was.top, now.top) > window.innerHeight) continue;
       this.play(node, [{ transform: `translateY(${moved}px)` }, { transform: "translateY(0px)" }], timing);
@@ -159,30 +151,23 @@ export class SidebarRowMotion extends Component<Props> {
     this.stop();
   }
 
-  private play(node: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions): void {
-    this.running.push(node.animate(frames, timing));
+  private play(node: HTMLElement, frames: Keyframe[], timing: KeyframeAnimationOptions): Animation {
+    const animation = node.animate(frames, timing);
+    this.running.push(animation);
+    return animation;
   }
 
   private stop(): void {
     for (const animation of this.running) animation.cancel();
     this.running = [];
-    this.travel.clear();
   }
 
-  /** A press during a move is for the row drawn under the pointer (#11736).
-   * Where a row crosses others, it is for the one that stays nearest its place. */
+  /** A press during a move is for the control the browser pressed (#11736):
+   * where rows cross, the one on top. */
   private onPointerDownCapture = (event: ReactPointerEvent): void => {
-    this.pressed = null;
-    const root = this.root.current;
-    if (!root || event.button !== 0 || !this.running.some(({ playState }) => playState === "running")) return;
-    const { clientX: x, clientY: y } = event;
-    const target = event.target as Element;
-    const travel = (node: Element) => this.travel.get(node) ?? 0;
-    const row = [...root.querySelectorAll(`[${ROW_MOTION_ATTR}]`)].filter((node) => drawnAt(node, x, y))
-      .sort((a, b) => travel(a) - travel(b) || Number(b.contains(target)) - Number(a.contains(target)))[0];
-    const control = row?.contains(target) ? target
-      : [...row?.querySelectorAll(CONTROLS) ?? []].filter((node) => drawnAt(node, x, y) && getComputedStyle(node).pointerEvents !== "none").at(-1);
-    if (control) this.pressed = { control, x, y };
+    const moving = event.button === 0 && this.running.some(({ playState }) => playState === "running");
+    const control = moving ? (event.target as Element).closest(CONTROLS) : null;
+    this.pressed = control ? { control, x: event.clientX, y: event.clientY } : null;
   };
 
   /** The rows went on between the press and the release, so the browser gives
@@ -190,13 +175,11 @@ export class SidebarRowMotion extends Component<Props> {
   private onClickCapture = (event: ReactMouseEvent): void => {
     const pressed = this.pressed;
     this.pressed = null;
-    if (!pressed?.control.isConnected || event.detail === 0) return;
-    if ((pressed.control.closest(CONTROLS) ?? pressed.control).contains(event.target as Node)) return;
+    if (!pressed?.control.isConnected || event.detail === 0 || pressed.control.contains(event.target as Node)) return;
     if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > CLICK_SLOP) return;
     event.preventDefault();
     event.stopPropagation();
-    const { detail, clientX, clientY, screenX, screenY, shiftKey, metaKey, ctrlKey, altKey } = event;
-    pressed.control.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, view: window, detail, clientX, clientY, screenX, screenY, shiftKey, metaKey, ctrlKey, altKey }));
+    pressed.control.dispatchEvent(new MouseEvent("click", event.nativeEvent));
   };
 
   override render(): ReactNode {

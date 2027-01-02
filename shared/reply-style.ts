@@ -47,8 +47,10 @@ export function cleanReplyStyle(text: string): string {
   out = out.replace(ID_PREFIX, "$1");
   if (report) out = out.replace(HEART, "");
   out = out.replace(TRAILING_EMOJI, "");
-  // tidy what a removal left: "( )", doubled spaces, a space before a stop
-  out = out.replace(/\(\s*\)/g, "").replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([.,;:!?])(?=\s|$)/g, (match, stop: string) => (stop === ":" || stop === ";" || stop === "!" || stop === "?" ? match : stop)).replace(/[ \t]+$/gm, "").replace(/\s+$/, "");
+  // tidy what a removal left: "( )", doubled spaces, a space before a stop.
+  // The spaces that open a line stay: they hold a nested item, or a code
+  // block such as a chart, inside its list (#11817).
+  out = out.replace(/\(\s*\)/g, "").replace(/(?<=\S)[ \t]{2,}/g, " ").replace(/[ \t]+([.,;:!?])(?=\s|$)/g, (match, stop: string) => (stop === ":" || stop === ";" || stop === "!" || stop === "?" ? match : stop)).replace(/[ \t]+$/gm, "").replace(/\s+$/, "");
   out = out.replace(RESTORE, (_match, index: string) => held[Number(index)] ?? "");
   return out.trim() ? out : text;
 }

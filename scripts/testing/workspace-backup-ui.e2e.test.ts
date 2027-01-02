@@ -94,7 +94,9 @@ describe("full backup Settings in the real renderer", () => {
     await expect.poll(() => evaluate("Boolean(document.querySelector('[data-backup-included]'))")).toBe(true);
     await evaluate("document.querySelector('[data-backup-included]').closest('details').querySelector('summary').click(); true");
     expect(await snapshot()).toContain("Saved account credentials and connections are not included");
-    await evaluate("document.querySelector('[data-backup-included]').closest('details').querySelector('summary').click(); true");
+    // open, the help is drawn over the page, out of its own disclosure
+    await evaluate("document.querySelector('summary[aria-describedby]').click(); true");
+    await expect.poll(() => evaluate("Boolean(document.querySelector('[data-backup-included]')?.closest('details:not([open])'))")).toBe(true);
     await click("Export");
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Export full backup");
     expect(await snapshot()).toContain("not automatically redacted");

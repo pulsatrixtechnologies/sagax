@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
-  type ReactNode, type RefObject,
+  type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -141,7 +141,7 @@ import { SidebarProjects } from "./projects/SidebarProjects";
 import { BotContextMenu, openBotContextMenu } from "./Sidebar.tsx-parts/BotContextMenu";
 import type { MemberMenuItem } from "./Sidebar.tsx-parts/RoomContextMenu";
 import type { BulkThreadOwner } from "./Sidebar.tsx-parts/bulkThreadActions";
-import { RoomContextMenu } from "./Sidebar.tsx-parts/RoomContextMenu";
+import { RoomMenuSlot } from "./Sidebar.tsx-parts/RoomMenuSlot";
 import { BotThreadList, GroupThreadList, PersonThreadList, threadListIndent } from "./Sidebar.tsx-parts/ThreadLists";
 
 export type { MenuState, BotConfirmKind, MemberMenuItem, BulkThreadOwner };
@@ -728,36 +728,6 @@ function VirtualGroupListItem(props: ComponentProps<typeof GroupListItem>) {
   return <VirtualRow rowKey={`room:${props.density ?? "comfortable"}:${props.group.id}`} initiallyShown eager={selected} estimate={props.density === "tight" ? TIGHT_ROW_ESTIMATE : SIDEBAR_ROW_ESTIMATE}>
     <MemoGroupListItem {...props} />
   </VirtualRow>;
-}
-
-/** A named team's context menu: add bots, rename, share the whole team,
- * delete. Exported for a markup test. */
-
-function RoomMenuSlot({
-  actions,
-  sidebarRef,
-}: {
-  actions: ReturnType<typeof useSidebarBotActions>;
-  sidebarRef: RefObject<HTMLElement | null>;
-}) {
-  return (
-    <RoomContextMenu
-      menu={actions.roomMenu}
-      onClose={() => actions.setRoomMenu(null)}
-      onMoveToSection={(groupId) => {
-        if (!actions.roomMenu) return;
-        actions.setRoomSectionPicker({ groupId, x: actions.roomMenu.x, y: actions.roomMenu.y });
-      }}
-      onDelete={(groupId) => {
-        sidebarRef.current?.focus();
-        actions.setDeletingRoomId(groupId);
-      }}
-      onLeave={(groupId) => {
-        sidebarRef.current?.focus();
-        actions.setLeavingRoomId(groupId);
-      }}
-    />
-  );
 }
 
 export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {

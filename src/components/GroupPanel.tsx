@@ -228,7 +228,7 @@ export function GroupPanel({
       <div ref={shellTopbar} {...dragProps} className={cn("content-topbar relative flex h-12 shrink-0 items-center justify-between px-3", padClass)}>
         <span />
         <div className="flex items-center gap-2">
-          <ExportTranscriptMenu title={group.name} messages={group.messages} isGroup />
+          <ExportTranscriptMenu title={group.name} messages={group.messages} source={group} isGroup />
           <button type="button" onClick={closePanel} aria-label={t("common.close")} title={t("common.close")} className={CIRCLE_BUTTON}>
             <X size={18} strokeWidth={1.75} />
           </button>

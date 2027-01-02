@@ -195,7 +195,7 @@ export function ComposerAttachments({
       )}
 
       {items.length > 0 && (
-        <div data-composer-attachments="" className="mb-2 flex flex-wrap gap-2">
+        <div data-composer-attachments="" className="-mx-2 -mt-2 mb-2 flex max-h-[40dvh] flex-wrap gap-2 overflow-y-auto overscroll-contain px-2 pt-2 pb-1">
           {items.map((a) =>
             a.kind === "citation" ? (
               <CitationBadge
@@ -301,10 +301,15 @@ export function ComposerAttachments({
 }
 
 function UploadState({ attachment, onRetry }: { attachment: FileAttachment | Extract<Attachment, { kind: "image" }>; onRetry?: (id: string) => void }) {
+  const failure = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (attachment.uploadError) failure.current?.scrollIntoView?.({ block: "nearest" });
+  }, [attachment.uploadError]);
   if (attachment.uploading) return <progress className="mt-1 h-1 w-full accent-accent" max={100} value={attachment.uploadProgress ?? 0} aria-label={t("composer.upload.progress", { percent: attachment.uploadProgress ?? 0 })} />;
   if (!attachment.uploadError) return null;
-  return <div className="mt-1 text-[10.5px] text-ink-secondary" role="status">
-    <span className="line-clamp-2" title={attachment.uploadError}>{attachment.uploadError}</span>
+  const reason = attachment.uploadError === "empty file" ? t("pageSync.empty") : attachment.uploadError;
+  return <div ref={failure} className="mt-1 text-[10.5px] text-ink-secondary" role="status">
+    <span className="line-clamp-2" title={reason}>{reason}</span>
     <button type="button" className="mt-1 rounded px-1 py-1 text-accent-text underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60" onClick={() => onRetry?.(attachment.id)}>{t("composer.upload.retry")}</button>
   </div>;
 }

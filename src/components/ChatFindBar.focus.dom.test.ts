@@ -54,6 +54,15 @@ describe("ChatFindBar close focus (#10176)", () => {
     expect(findInput.getAttribute("aria-label")).toBe("Find in this conversation");
   });
 
+  it("gives the query its own row in a narrow conversation pane", async () => {
+    const { findInput, buttons } = await mount();
+    const bar = findInput.closest("[data-chat-find]")!;
+    expect(bar.classList).toContain("@container");
+    expect(findInput.parentElement!.className).toMatch(/@max-\[.+?\]:grid/);
+    expect(findInput.className).toMatch(/@max-\[.+?\]:col-span-4/);
+    expect(buttons).toHaveLength(3);
+  });
+
   it("puts the focus back in the composer when the X closes the bar", async () => {
     const { findInput, composerInput, buttons } = await mount();
     expect(document.activeElement).toBe(findInput);

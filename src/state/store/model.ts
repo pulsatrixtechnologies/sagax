@@ -1889,7 +1889,7 @@ export type Action =
    * server's newest segment is where a routine's report, a peer's message
    * or a bot's notice lands, so the topic on screen must exist there. */
   | { type: "createFreshTopic"; botId: string }
-  | { type: "focusMessageConsumed"; nonce: number }
+  | { type: "focusMessageConsumed"; nonce: number; clearMatch?: boolean }
   | { type: "unreadDividerDone"; threadId: string }
   /** `inProfile`: opened from the bot's profile page, the window opens over
    * that page, which stays open behind it (#4470). */

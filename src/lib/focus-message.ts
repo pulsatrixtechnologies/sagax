@@ -174,5 +174,5 @@ export function useFocusMessage(threadId: string, ready: boolean, replacedWindow
       target?.classList.remove(...FLASH_CLASSES);
       if (highlight && CSS.highlights.get("search-result-text") === highlight) CSS.highlights.delete("search-result-text");
     };
-  }, [dispatch, focus?.nonce, focus?.threadId, focus?.messageId, threadId, ready, replacedWindow]);
+  }, [dispatch, focus?.nonce, focus?.threadId, focus?.messageId, focus?.matchText, threadId, ready, replacedWindow]);
 }

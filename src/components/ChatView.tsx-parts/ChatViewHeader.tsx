@@ -357,6 +357,7 @@ export function ChatViewHeader({
     <ExportTranscriptMenu
       title={bot.name}
       messages={messages}
+      source={bot}
       botName={bot.name}
       onExportBot={showBotZipExport(state.config, bot) ? () => downloadBotZip(bot.id, { conversations: false, sharing: false }) : undefined}
       confidential={confidential}

@@ -2,6 +2,7 @@ import { Monitor } from "lucide-react";
 import { COMPACT_BUBBLE } from "@/lib/compact-chip";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { liveScreenPlace, type EffectivePlace, type Place } from "@/lib/place";
 import { isScreenPanelOpen, openScreenPanel } from "@/lib/screen-panel";
 import type { ScreenPlace } from "@/lib/screen-places";
@@ -31,6 +32,8 @@ export function WatchScreenButton({
   liveTools: ReadonlySet<string>;
   place: EffectivePlace;
 }) {
+  // beside the crumb (Claude) it answers a press as the controls next to it (#11804)
+  const pressed = useInterfaceLayout().top === "breadcrumb";
   const screen = watchScreenPlace(messages, liveTools, place);
   if (!screen) return null;
   return (
@@ -41,6 +44,7 @@ export function WatchScreenButton({
       className={cn(
         "flex h-9 items-center gap-1.5 rounded-full border border-hairline/40 bg-raised/60 px-3 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink",
         COMPACT_BUBBLE,
+        pressed && "ui-press",
       )}
       title={t("chat.watchScreenHint")}
     >

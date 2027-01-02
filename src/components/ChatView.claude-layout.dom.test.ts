@@ -34,6 +34,7 @@ vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvance
 vi.mock("./ModelPicker", () => ({ ModelPicker: (_props: ComponentProps<typeof ModelPicker>) => createElement("span", { "data-test-model-picker": "" }) }));
 
 const { ChatView } = await import("./ChatView");
+const { WatchScreenButton } = await import("./WatchScreenButton");
 const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
 const { setLocale } = await import("@/lib/i18n");
 const { getUiLayout, setUiLayout, resetUiLayoutStoreForTests } = await import("@/lib/ui-layout/preference");
@@ -82,6 +83,17 @@ afterEach(async () => {
 });
 
 describe("the Claude layout's conversation", () => {
+  // beside ui-press, a transition utility would replace the shared list (styles.css)
+  it.each(["claude", "sagax"] as const)("answers a press on Share and Watch in the %s layout's head only where it is Claude's (#11804)", async (layout) => {
+    await render(layout);
+    const share = q("[data-chat-share-pill]")!;
+    expect(share.classList.contains("ui-press")).toBe(layout === "claude");
+    expect(share.classList.contains("transition-colors")).toBe(layout !== "claude");
+    const live = { id: "tool", role: "bot", kind: "activity", at: 1, tool: { name: "mcp__computer__click" } } as Message;
+    await act(async () => { root.render(createElement(WatchScreenButton, { messages: [live], liveTools: new Set(["tool"]), place: "cloud" })); });
+    expect(q("[data-testid='watch-screen']")!.classList.contains("ui-press")).toBe(layout === "claude");
+  });
+
   it("names the bot and the thread at the top left, on a hairline, with Private at the top right and in the conversation's menu (#8702)", async () => {
     await render("claude");
     const header = q("[data-chat-header-bar]")!;

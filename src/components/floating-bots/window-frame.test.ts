@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { FLOAT_BODY, FLOAT_HOME } from "../../../electron/floating-bot-window.mjs";
 import { mascotStage } from "./fit";
-import { balloonReserve, chatHomeSize, createMoveCoalescer, dockedWindowSize, GROW_AHEAD, homeBody, nextWindowSize } from "./window-frame";
+import { balloonReserve, chatHomeSize, createMoveCoalescer, dockedWindowSize, GROW_AHEAD, homeBody, nextWindowSize, ROOT_PAD } from "./window-frame";
+import { PILL, pillTop } from "./placement";
+import { FIELD_LINE, FIELD_LINES } from "./ReplyBubble";
 
 describe("the mascot window's size", () => {
   const mascot = { width: 156, height: 172 };
@@ -51,6 +53,12 @@ describe("the mascot window's size", () => {
     expect(grown.height).toBeGreaterThan(home.height);
   });
 
+  it("holds the prompt field at its tallest under the feet, its shadow too", () => {
+    const stage = mascotStage(120);
+    const tallest = pillTop("below", { left: stage.left, top: stage.top, size: 120 }) + PILL.height + (FIELD_LINES - 1) * FIELD_LINE;
+    expect(stage.height + ROOT_PAD.bottom - tallest).toBeGreaterThanOrEqual(20);
+  });
+
   it("knows where the character stands in the home window, for each side the chat opens on", () => {
     const stage = mascotStage(120);
     const owl = { left: stage.left, top: stage.top, size: 120 };
@@ -64,9 +72,10 @@ describe("the mascot window's size", () => {
   it("reserves the balloon's widest and tallest, its offset, the stage and the paddings", () => {
     const stage = { width: 150, height: 170 };
     const room = { w: 900, h: 540 };
-    expect(balloonReserve({ stage, room, place: {}, maxWidth: 480 })).toEqual({ width: 480 + 4 + 12, height: 540 + 8 + 170 + 12 });
+    const PAD = ROOT_PAD.top + ROOT_PAD.bottom;
+    expect(balloonReserve({ stage, room, place: {}, maxWidth: 480 })).toEqual({ width: 480 + 4 + 12, height: 540 + 8 + 170 + PAD });
     // a size the person chose, moved away from the mascot
-    expect(balloonReserve({ stage, room, place: { w: 600, h: 300, dx: -40, dy: -20 }, maxWidth: 480 })).toEqual({ width: 600 + 40 + 4 + 12, height: 300 + 20 + 8 + 170 + 12 });
+    expect(balloonReserve({ stage, room, place: { w: 600, h: 300, dx: -40, dy: -20 }, maxWidth: 480 })).toEqual({ width: 600 + 40 + 4 + 12, height: 300 + 20 + 8 + 170 + PAD });
     // never narrower than the mascot
     expect(balloonReserve({ stage: { width: 400, height: 170 }, room: { w: 280, h: 160 }, place: {}, maxWidth: 480 }).width).toBe(412);
   });

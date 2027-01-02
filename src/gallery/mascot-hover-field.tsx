@@ -4,7 +4,7 @@
  * through window.__mascot. What crosses Electron main goes through its real
  * sanitizer. Invented names and requests only.
  * ?skin=<id> the app skin, &reduced=1 the reduced motion the app would send,
- * &edge=left|right|top a screen's edge, &quiet=1 a wait the bot's pose does not tell,
+ * &edge=left|right|top|bottom a screen's edge, &quiet=1 a wait the bot's pose does not tell,
  * &pointer=ask a desktop app that does not tell where the pointer is (it is asked). */
 import { createRoot } from "react-dom/client";
 import { applySkin, SKIN_IDS, type SkinId } from "../lib/skins";
@@ -87,7 +87,7 @@ function bridge(): FloatingWindowBridge {
   const edge = params.get("edge");
   const size = { width: innerWidth, height: innerHeight };
   const workArea = { x: 0, y: 0, width: 1920, height: 1200 };
-  const body = { x: edge === "left" ? 0 : edge === "right" ? workArea.width - 120 : 900, y: edge === "top" ? 0 : 735, width: 120, height: 120 };
+  const body = { x: edge === "left" ? 0 : edge === "right" ? workArea.width - 120 : 900, y: edge === "top" ? 0 : edge === "bottom" ? workArea.height - 120 : 735, width: 120, height: 120 };
   const bounds = { x: body.x - 177, y: 200, ...size };
   // Electron main's own reading of the pointer, with the driver's pointer
   const followers = new Set<(value: FloatingGeometry | null) => void>();

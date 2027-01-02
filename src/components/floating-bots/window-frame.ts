@@ -88,8 +88,8 @@ export function balloonReserve({ stage, room, place, maxWidth }: {
 }): Size {
   const width = (place.w ?? Math.min(maxWidth, room.w)) + Math.abs(place.dx ?? 0) + 4;
   const height = (place.h ?? room.h) + Math.abs(place.dy ?? 0);
-  // the root's padding (8 6 4) and the gap between the balloon and the stage (8)
-  return { width: Math.ceil(Math.max(stage.width, width) + 12), height: Math.ceil(height + 8 + stage.height + 12) };
+  // the root's padding and the gap between the balloon and the stage (8)
+  return { width: Math.ceil(Math.max(stage.width, width) + ROOT_PAD.left + ROOT_PAD.right), height: Math.ceil(height + 8 + stage.height + ROOT_PAD.top + ROOT_PAD.bottom) };
 }
 
 export interface Rect {
@@ -106,8 +106,12 @@ export interface OwlBox {
   size: number;
 }
 
-/** The desktop window root's padding (floating-bots.css `.fb-root.fb-window`). */
-export const ROOT_PAD = { top: 8, right: 6, bottom: 4, left: 6 } as const;
+/**
+ * The desktop window root's padding (floating-bots.css `.fb-root.fb-window`).
+ * Under the stage it holds the prompt field at its tallest (ReplyBubble.tsx
+ * FIELD_LINES): the field grows in place, the window never resizes for it.
+ */
+export const ROOT_PAD = { top: 8, right: 6, bottom: 84, left: 6 } as const;
 
 /**
  * The character's box in the home window (window coordinates), for the side

@@ -13,7 +13,7 @@ import { effectSide, pillSide, placeChat, sideWithin, type CardPlace, type Windo
 import { homeBody } from "./window-frame";
 
 /** The home window's size (electron/floating-bot-window.mjs FLOAT_HOME), when main did not say. */
-const FLOAT_HOME_SIZE = { width: 352, height: 716 };
+const FLOAT_HOME_SIZE = { width: 352, height: 796 };
 import { createWindowPilot } from "./pilot";
 import type { BalloonSide } from "./Balloon";
 import { isFloatingSnapshot, mascotFields, type FloatingEvent, type FloatingSnapshot, type FloatingWindowBridge } from "./protocol";
@@ -54,13 +54,14 @@ const sameRect = (a: Rect | null, b: Rect | null) => Boolean(a && b && a.x === b
  * call's pill, as drawn. Main keeps it on screen with the character, so the
  * cluster never slips under the Dock or the taskbar. Not the field that is
  * out under the pointer: it slides to stay on the display (placement.ts
- * fieldShift), the character never moves for a hover. Null when none is shown.
+ * fieldShift), the character never moves for a hover; once the words typed in
+ * it take more than a line, it is kept too. Null when none is shown.
  */
 export function keepRectIn(root: HTMLElement | null): Rect | null {
   const stage = root?.querySelector<HTMLElement>(".fb-stage");
   if (!stage || stage.hasAttribute("data-away")) return null;
   let keep: Rect | null = null;
-  for (const node of stage.querySelectorAll<HTMLElement>(".fb-call:not([data-peek])")) {
+  for (const node of stage.querySelectorAll<HTMLElement>(".fb-call:not([data-peek]), .fb-call[data-tall]")) {
     const box = node.getBoundingClientRect();
     if (!box.width || !box.height) continue;
     const rect = { x: Math.round(box.left), y: Math.round(box.top), width: Math.round(box.width), height: Math.round(box.height) };
@@ -421,6 +422,7 @@ export function FloatingBotWindow({ bridge = typeof window === "undefined" ? und
       onLevels={onLevels}
       menuAt={menuAt}
       onMove={onMove}
+      onFieldGrow={reportBody}
     />
     </Fallback>
   );

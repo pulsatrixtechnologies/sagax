@@ -6,6 +6,7 @@ import {
   bodyAfterResize,
   clampBodyToDisplays,
   createFloatingBotWindows,
+  clampClusterToDisplays,
   FLOAT_BODY,
   FLOAT_HOME,
   keepOffNeighbours,
@@ -603,6 +604,17 @@ describe("floating bots: positions and screens", () => {
     expect(sanitizePositions([1, 2])).toEqual({});
     // per-display spots never share this table (older builds slice the first 32 keys)
     expect(sanitizePositions({ "display:1@0,0": { bot_a: { x: 1, y: 2, v: 2, t: 9 } }, sig: { bot_a: { x: 3, y: 4, v: 2, t: 9 } } })).toEqual({ sig: { bot_a: { x: 3, y: 4, v: 2 } } });
+  });
+
+  it("holds the prompt field at its five lines under the feet, and lifts the mascot when a taskbar leaves it no room", () => {
+    const tall = { x: FLOAT_BODY.x - 110, y: FLOAT_BODY.y + FLOAT_BODY.height + 2, width: 279, height: 116 };
+    expect(tall.y + tall.height).toBeLessThan(FLOAT_HOME.height);
+    const start = floatingDefaultBounds(PRIMARY.workArea, 0);
+    // where a new mascot stands the field grows in place
+    expect(clampClusterToDisplays(start, FLOAT_BODY, tall, [PRIMARY.workArea])).toEqual(start);
+    const low = { ...start, y: PRIMARY.workArea.y + PRIMARY.workArea.height - FLOAT_BODY.y - FLOAT_BODY.height };
+    const lifted = clampClusterToDisplays(low, FLOAT_BODY, tall, [PRIMARY.workArea]);
+    expect(lifted.y + tall.y + tall.height).toBe(PRIMARY.workArea.y + PRIMARY.workArea.height);
   });
 
   it("steps new bots across the bottom of the primary display", () => {

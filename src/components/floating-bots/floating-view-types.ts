@@ -44,6 +44,8 @@ export interface FloatingBotViewProps {
    * display (placement.ts). The window holds the chat's room on that side.
    */
   layout?: MascotLayout | null;
+  /** The prompt field took or gave back a line, px past its first: it is kept on screen with the character. */
+  onFieldGrow?: (growth: number) => void;
   /** Where the activity card opens; placement.ts CARD_PLACE when absent (a test shows the other). */
   cardPlace?: CardPlace;
 }

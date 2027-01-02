@@ -38,7 +38,7 @@ export const FLOATING_QUERY = "omb-floating-bot=1";
  * at the bottom-right corner, so opening the chat does not resize the window.
  * Kept equal by the window-frame test.
  */
-export const FLOAT_HOME = Object.freeze({ width: 352, height: 716 });
+export const FLOAT_HOME = Object.freeze({ width: 352, height: 796 });
 /**
  * The character's own box in the FLOAT_HOME window (window coordinates): what
  * must stay on screen. The rest of the window is transparent room (for the
@@ -96,7 +96,8 @@ export function floatingDefaultBounds(primaryWorkArea, index = 0, size = FLOAT_H
   const row = Math.floor(index / perRow) % 4;
   return {
     x: primaryWorkArea.x + primaryWorkArea.width - size.width - 24 - column * step,
-    y: primaryWorkArea.y + primaryWorkArea.height - size.height - 24 - row * (size.height + 8),
+    // no margin here: the window's own room under the feet (the prompt field at its tallest) is one
+    y: primaryWorkArea.y + primaryWorkArea.height - size.height - row * (size.height + 8),
     width: size.width,
     height: size.height,
   };

@@ -42,7 +42,8 @@ html[data-floating-bot] #root {
   bottom: 0;
   /* the content decides the size; the window follows it (FloatingBotWindow) */
   width: max-content;
-  padding: 8px 6px 4px;
+  /* under the feet, the prompt field at its tallest (window-frame.ts ROOT_PAD) */
+  padding: 8px 6px 84px;
 }
 .fb-root.fb-window .fb-balloon,
 .fb-root.fb-window .fb-call-card {
@@ -901,6 +902,8 @@ html[data-floating-bot] #root {
 .fb-root.fb-window.fb-below {
   top: 0;
   bottom: auto;
+  /* the chat is under the feet: its room is the field's too */
+  padding-bottom: 4px;
 }
 .fb-root.fb-window.fb-left {
   left: 0;
@@ -1532,7 +1535,7 @@ html[data-floating-bot] #root {
   z-index: 2;
   width: 288px;
   max-width: calc(100vw - 16px);
-  transition: opacity var(--fb-fade-ms, 600ms) ease, translate var(--fb-fade-ms, 600ms) ease;
+  transition: opacity var(--fb-fade-ms, 600ms) ease, translate var(--fb-fade-ms, 600ms) ease, margin var(--transition-duration-ui) var(--ease-emphasized);
   animation: fb-caption-in 0.24s ease-out both;
 }
 .fb-root .fb-reply[data-faded],
@@ -1575,27 +1578,51 @@ html[data-floating-bot] #root {
   top: -6px;
   rotate: 225deg;
 }
+/* as tall as its words (ReplyBubble.tsx FIELD_LINES), its buttons on the last line */
 .fb-root .fb-reply-pill {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 4px;
   height: 36px;
-  padding: 0 4px 0 12px;
+  padding: 0 4px 4px 12px;
+  overflow: clip;
   border: 1px solid var(--color-hairline-weak, rgba(127, 127, 127, 0.25));
-  border-radius: 999px;
+  border-radius: 18px;
   background: var(--color-elevated);
   color: var(--color-ink);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  transition: height var(--transition-duration-ui) var(--ease-emphasized);
   animation: fb-pop 0.16s ease-out both;
 }
+.fb-root[data-reduced] .fb-reply-pill {
+  transition: none;
+}
+.fb-root[data-reduced] .fb-reply {
+  transition-duration: var(--fb-fade-ms, 600ms), var(--fb-fade-ms, 600ms), 0s;
+}
 .fb-root .fb-reply-field {
+  display: block;
   flex: 1;
+  align-self: flex-start;
   min-width: 0;
+  height: calc(var(--fb-field-lines, 1) * 20px);
+  margin-top: 7px;
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  resize: none;
+  line-height: 20px;
   border: 0;
   background: transparent;
   color: inherit;
   font-size: 14px;
   outline: none;
+}
+/* a long name in the invitation stays on its line */
+.fb-root .fb-reply-field::placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .fb-root .fb-reply-btn {
   display: flex;
@@ -1618,6 +1645,12 @@ html[data-floating-bot] #root {
 .fb-root .fb-reply-call {
   width: min(240px, 100%);
   translate: var(--fb-pill-x, 0) 0;
+}
+.fb-root .fb-reply-call[data-pill-side="above"] {
+  /* over the head it grows up: its last line stays in place */
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
 }
 /* pinned it holds two buttons more: the field keeps its room to write, and takes
    it on the side the window holds room on */

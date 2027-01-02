@@ -113,7 +113,14 @@ describe("keyboard shortcut opening guard", () => {
     expect(shouldOpenKeyboardShortcuts(event("k", { metaKey: true }))).toBe(false);
   });
 
-  it.each(["input", "textarea", "select", "dialog", "[role=dialog]"])("does not open from %s", (selector) => {
+  it.each(["input", "textarea", "select"])("opens from %s with the chord, never with the character", (selector) => {
+    const target = new Target(selector);
+    expect(shouldOpenKeyboardShortcuts(event("?", { target }))).toBe(false);
+    expect(shouldOpenKeyboardShortcuts(event("/", { target, metaKey: true }))).toBe(true);
+    expect(shouldOpenKeyboardShortcuts(event("/", { target, ctrlKey: true }))).toBe(true);
+  });
+
+  it.each(["dialog", "[role=dialog]"])("does not open from %s", (selector) => {
     const target = new Target(selector);
     expect(shouldOpenKeyboardShortcuts(event("?", { target }))).toBe(false);
     expect(shouldOpenKeyboardShortcuts(event("/", { target, metaKey: true }))).toBe(false);
@@ -122,12 +129,15 @@ describe("keyboard shortcut opening guard", () => {
 
   it("respects editable ancestors, composition, handled events, and extra modifiers", () => {
     for (const overrides of [
-      { target: new Target(null, true) }, { isComposing: true },
+      { isComposing: true },
       { defaultPrevented: true }, { altKey: true },
     ]) {
       expect(shouldOpenKeyboardShortcuts(event("?", overrides))).toBe(false);
       expect(shouldOpenKeyboardShortcuts(event("/", { metaKey: true, ...overrides }))).toBe(false);
     }
+    const editable = new Target(null, true);
+    expect(shouldOpenKeyboardShortcuts(event("?", { target: editable }))).toBe(false);
+    expect(shouldOpenKeyboardShortcuts(event("/", { target: editable, metaKey: true }))).toBe(true);
     expect(shouldOpenKeyboardShortcuts(event("?", { ctrlKey: true }))).toBe(false);
     expect(shouldOpenKeyboardShortcuts(event("/", { metaKey: true, shiftKey: true }))).toBe(false);
   });

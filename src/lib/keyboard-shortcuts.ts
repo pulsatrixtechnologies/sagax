@@ -219,16 +219,16 @@ export function shortcutGroupsFor(sendKey: SendKey, dots = false): readonly Shor
   }));
 }
 
-/** Help chords must not interrupt editing, composition, or another dialog. */
+/** "?" must not interrupt editing; neither key interrupts composition or another dialog. */
 export function shouldOpenKeyboardShortcuts(event: KeyboardEvent): boolean {
   if (event.defaultPrevented || event.isComposing || event.altKey) return false;
   const helpKey = event.key === "?" && !event.metaKey && !event.ctrlKey;
   const helpChord = event.key === "/" && (event.metaKey || event.ctrlKey) && !event.shiftKey;
   if (!helpKey && !helpChord) return false;
   const target = event.target;
-  return !(target instanceof HTMLElement && (
-    target.isContentEditable || target.closest("input, textarea, select, dialog, [role=dialog]")
-  ));
+  if (!(target instanceof HTMLElement)) return true;
+  // "?" is a character to write; the chord writes nothing, so it also answers from a field
+  return !target.closest("dialog, [role=dialog]") && (helpChord || !(target.isContentEditable || target.closest("input, textarea, select")));
 }
 
 /**

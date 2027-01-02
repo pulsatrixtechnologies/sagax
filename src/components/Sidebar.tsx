@@ -3,6 +3,7 @@ import { useShellSidebar } from "@/lib/shell-facts";
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import {
   memo,
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -694,14 +695,14 @@ const MemoBotListItem = memo(BotListItem, sameSidebarRow);
    list never paints an empty row; the open one always keeps its content. */
 const SIDEBAR_ROW_ESTIMATE = 44;
 
-function VirtualBotListItem(props: ComponentProps<typeof BotListItem>) {
+const VirtualBotListItem = memo(function VirtualBotListItem(props: ComponentProps<typeof BotListItem>) {
   const selected = useStoreSelector((current) => current.selectedId === props.bot.id);
   const { unread } = useBotUnread(props.bot);
   return <VirtualRow rowKey={`bot:${props.density ?? "comfortable"}:${props.bot.id}`} initiallyShown eager={selected || Boolean(props.startRename) || Boolean(props.selection?.active)}
     estimate={props.density === "tight" ? TIGHT_ROW_ESTIMATE : SIDEBAR_ROW_ESTIMATE} heldAttributes={{ "data-sidebar-bot-row": props.bot.id, "data-sidebar-unread": unread ? "" : undefined }}>
     <MemoBotListItem {...props} />
   </VirtualRow>;
-}
+}, sameSidebarRow);
 
 function VirtualGroupListItem(props: ComponentProps<typeof GroupListItem>) {
   const selected = useStoreSelector((current) => current.selectedId === props.group.id);
@@ -924,8 +925,10 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   const presentation = projectRosterPresentation(layout.id, projectPresentation.use(), density);
   const showProjects = useProjectsOn() && (density !== "icons" || presentation !== null);
   const rowDensity = places && density !== "icons" ? "tight" : density;
+  const { setRenameBotId } = actions;
+  const renameStarted = useCallback(() => setRenameBotId(null), [setRenameBotId]);
   const renderBotRow = (bot: Bot) => <VirtualBotListItem key={`bot:${bot.id}`} bot={bot} density={rowDensity} quiet={quietRows} query={roster.q}
-    onMenu={actions.setMenu} startRename={actions.renameBotId === bot.id} onRenameStarted={() => actions.setRenameBotId(null)}
+    onMenu={actions.setMenu} startRename={actions.renameBotId === bot.id} onRenameStarted={renameStarted}
     onConversationOpen={open ? onClose : undefined} selection={multi.selectionFor(bot.id)} />;
   const { unreadFilter, filteredRows } = useSidebarUnreadFilter({
     roster, hidden: sidebarZone.hidden, places, customizing: uiCustomize.active, density, renderBot: renderBotRow,
@@ -979,7 +982,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           row holds them under the inset strip. The whole head is the
           window's drag handle on macOS and Windows, every control opted out. */}
       {places ? <PlacesSidebar unreadFilter={unreadFilter} filteredRows={filteredRows} rail={density === "icons"} onNavigate={open ? onClose : undefined} onCollapse={collapseButton ? () => setSidebarCollapsed(true) : null} onCompose={() => onCompose?.()} pinnedBots={roster.pinnedBots} fold={dnd}
-        renderBot={(bot) => <VirtualBotListItem bot={bot} density="tight" threads={false} query="" onMenu={actions.setMenu} startRename={actions.renameBotId === bot.id} onRenameStarted={() => actions.setRenameBotId(null)} onConversationOpen={open ? onClose : undefined} selection={multi.selectionFor(bot.id)} />} /> : <>
+        renderBot={(bot) => <VirtualBotListItem bot={bot} density="tight" threads={false} query="" onMenu={actions.setMenu} startRename={actions.renameBotId === bot.id} onRenameStarted={renameStarted} onConversationOpen={open ? onClose : undefined} selection={multi.selectionFor(bot.id)} />} /> : <>
       <div data-sidebar-head className="window-drag shrink-0">
         {!railList && (macInset || browser) && (density === "icons" || showLogo) && (
           <div className={cn("flex h-9 items-center", density === "icons" ? "justify-center" : "px-4")} aria-hidden={browser ? true : undefined}>
@@ -1045,7 +1048,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
                 dispatch={dispatch}
                 setMenu={actions.setMenu}
                 renameBotId={actions.renameBotId}
-                onRenameStarted={() => actions.setRenameBotId(null)}
+                onRenameStarted={renameStarted}
                 fold={dnd}
                 renderBot={renderBotRow}
               />
@@ -1062,7 +1065,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
               dispatch={dispatch}
               setMenu={actions.setMenu}
               renameBotId={actions.renameBotId}
-              onRenameStarted={() => actions.setRenameBotId(null)}
+              onRenameStarted={renameStarted}
             />}
           projects={<SidebarProjects density={density} fold={dnd} onNavigate={open ? onClose : undefined} />}
           density={density}

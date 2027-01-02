@@ -223,6 +223,7 @@ export function GroupView({ group: stored, pane }: { group: Group; pane?: SideCh
           {!panelOpen && <ExportTranscriptMenu
             title={group.name}
             messages={group.messages}
+            source={group}
             isGroup
             {...(mayLeave ? { onLeave: () => setLeaving(true) } : {})}
             onSplit={(edge) => splitBesideMain(roomShowThreads && !group.dm ? { kind: "group", groupId: group.id, threadId: group.threadId } : { kind: "group", groupId: group.id }, edge)}

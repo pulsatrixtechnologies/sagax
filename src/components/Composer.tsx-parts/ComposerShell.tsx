@@ -386,7 +386,7 @@ export function ComposerShell({
             dictation={dictation}
             approval={undefined}
             openQuestions={pinnedQuestions}
-            attachmentPending={attachmentPending}
+            attachmentPending={draft.uploading}
             recording={recording}
             busy={busy}
             channelMode={channelMode}

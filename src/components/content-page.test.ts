@@ -53,6 +53,13 @@ describe("the shared blocks inside My profile's frame", () => {
     primary: createElement("span", { "data-demo-toolbar": "" }), ...extra,
   });
 
+  it("puts actions below the title when the profile column cannot fit both", () => {
+    const narrow = profile(header());
+    expect(narrow).toContain("@max-[320px]/profile:flex-col");
+    // its menu then opens from the page's left edge, inside the window
+    expect(narrow).toContain("@max-[320px]/profile:[&amp;_details]:static");
+  });
+
   it("the title row: a 24px title (22px under 560px of column), its grey subtitle, the one action, then one toolbar", () => {
     const html = profile(header());
     expect(html).toContain('data-page-look="profile"');
@@ -94,6 +101,10 @@ describe("the shared blocks inside My profile's frame", () => {
     expect(tools(segment)).toContain("flex shrink-0 items-center rounded-lg border border-hairline/50 bg-panel p-0.5");
   });
 
+  it("keeps search and its 36px menu on the same row when the column narrows", () => {
+    expect(profile(header())).toContain("[data-page-search]:has(+[data-page-menu])]:mr-[44px]");
+  });
+
   it("the search: 36px, at most 260px at the toolbar's right end, the whole row under 560px", () => {
     const search = createElement(PageSearch, { value: "", onChange: () => {}, placeholder: "Search", label: "Search" });
     const html = profile(search);
@@ -108,7 +119,7 @@ describe("the shared blocks inside My profile's frame", () => {
     expect(html).toMatch(/data-demo-menu="" data-page-menu="" class="group relative ml-auto"/);
     expect(html).toContain(CIRCLE_BUTTON);
     expect(html).toContain("lucide-ellipsis");
-    expect(html).toContain("max-w-[min(400px,calc(100vw-32px))]");
+    expect(html).toContain("max-w-[min(400px,100cqw,calc(var(--dialog-width)-32px))]");
     expect(PAGE_MENU_IN_PAGE).toContain("max-w-[min(400px,calc(100vw-32px))]");
     const old = tools(menu);
     expect(old).toContain("lucide-menu");

@@ -79,6 +79,16 @@ type Computer = { id: string; name: string; section: string | null; state: strin
     await click("Windows", "radio");
     await evaluate("document.querySelector('[data-add-computer-next]').click(); true");
     await expect.poll(() => evaluate("document.querySelector('[data-add-computer-mode]') !== null")).toBe(true);
+    // The wizard can sit in a phone-width column with large text.
+    expect(await evaluate(`(() => {
+      const steps = document.querySelector('[data-add-computer-steps]');
+      steps.style.width = '240px';
+      const labels = [...steps.querySelectorAll('[data-add-computer-step] > span:last-child')];
+      const readable = labels.length === 3 && steps.scrollWidth <= steps.clientWidth
+        && labels.every(label => label.clientWidth > 0 && label.scrollWidth <= label.clientWidth);
+      steps.style.removeProperty('width');
+      return readable;
+    })()`)).toBe(true);
     // My profile's frame has its own Close: close the wizard's window, not the page.
     await evaluate(`document.querySelector('[role=dialog]:has([data-add-computer-mode]) [data-dialog-close]').click(); true`);
     await expect.poll(() => evaluate("document.querySelector('[data-add-computer-mode]') !== null")).toBe(false);

@@ -12,6 +12,7 @@ const fixture = vi.hoisted(() => ({
   bots: [] as Bot[],
   sections: ["Research", "Studio"],
   width: 856,
+  zoom: 1,
   fail: false,
   noHandoffs: false,
   admin: true,
@@ -61,6 +62,7 @@ function bot(id: string, name: string, section: string, extra: Partial<Bot> = {}
 class MapResizeObserver {
   constructor(private readonly callback: () => void) {}
   observe(element: Element) {
+    Object.defineProperty(element, "currentCSSZoom", { configurable: true, value: fixture.zoom });
     Object.defineProperty(element, "getBoundingClientRect", { configurable: true, value: () => ({
       width: fixture.width, height: 520, left: 0, right: fixture.width, top: 0, bottom: 520,
     }) });
@@ -98,6 +100,7 @@ describe("Team map inventory in My profile", () => {
   beforeEach(() => {
     setLocale("en");
     fixture.width = 856;
+    fixture.zoom = 1;
     fixture.sections = ["Research", "Studio"];
     fixture.fail = fixture.noHandoffs = false;
     fixture.admin = true;
@@ -187,6 +190,15 @@ describe("Team map inventory in My profile", () => {
     await click("[data-team-map-busiest]");
     expect(query("[data-pair='ada:nimbus']")).toBeTruthy();
     expect(query("[aria-label='Open the handoff from Ada to Nimbus']")).toBeTruthy();
+  });
+
+  it("keeps the full bot card inside the canvas at extra large text size", async () => {
+    fixture.zoom = 1.25;
+    await mount();
+    await click("[data-bot-id=ada]");
+    const { left, top, width } = query("[data-team-map-popover]")!.style;
+    expect((parseFloat(left) + parseFloat(width)) * fixture.zoom).toBeLessThanOrEqual(fixture.width);
+    expect((parseFloat(top) + 294) * fixture.zoom).toBeLessThanOrEqual(520);
   });
 
   it("opens the bot popover, its handoffs, and each team's menu and computer", async () => {

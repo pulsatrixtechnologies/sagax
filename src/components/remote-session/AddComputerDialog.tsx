@@ -119,19 +119,19 @@ export function newlyEnrolled(before: ReadonlySet<string>, hosts: readonly Unatt
 function Stepper({ step }: { step: Step }) {
   const index = STEPS.indexOf(step);
   return (
-    <ol data-add-computer-steps="" aria-label={t("addComputer.stepOf", { n: index + 1, total: STEPS.length })} className="flex w-full items-center gap-1.5">
+    <ol data-add-computer-steps="" aria-label={t("addComputer.stepOf", { n: index + 1, total: STEPS.length })} className="@container/steps flex w-full items-center gap-1.5">
       {STEPS.map((each, i) => {
         const done = i < index;
         const current = i === index;
         return (
           <li key={each} aria-current={current ? "step" : undefined} data-add-computer-step={each} data-step-state={done ? "done" : current ? "current" : "todo"}
-            className={cn("flex min-w-0 items-center gap-1.5", i > 0 && "flex-1")}>
-            {i > 0 && <span aria-hidden="true" className={cn("h-px min-w-3 flex-1", done || current ? "bg-accent" : "bg-border")} />}
+            className={cn("relative flex min-w-0 items-center gap-1.5 @max-[20rem]/steps:flex-1 @max-[20rem]/steps:flex-col", i > 0 && "@min-[20rem]/steps:grow")}>
+            {i > 0 && <span aria-hidden="true" className={cn("h-px min-w-3 flex-1 @max-[20rem]/steps:absolute @max-[20rem]/steps:right-[calc(50%+14px)] @max-[20rem]/steps:top-2.5 @max-[20rem]/steps:w-[calc(100%-22px)]", done || current ? "bg-accent" : "bg-border")} />}
             <span aria-hidden="true" className={cn("flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold",
               done ? "bg-accent text-accent-ink" : current ? "bg-accent text-accent-ink" : "border-[0.5px] border-border bg-raised text-ink-secondary")}>
               {done ? <Check size={11} strokeWidth={3} /> : i + 1}
             </span>
-            <span className={cn("truncate text-[12px]", current ? "font-semibold text-ink" : "text-ink-secondary")}>{t(`addComputer.steps.${each}`)}</span>
+            <span className={cn("min-w-0 text-center text-[12px] [overflow-wrap:anywhere] @max-[20rem]/steps:-mx-0.5", current ? "font-semibold text-ink" : "text-ink-secondary")}>{t(`addComputer.steps.${each}`)}</span>
           </li>
         );
       })}

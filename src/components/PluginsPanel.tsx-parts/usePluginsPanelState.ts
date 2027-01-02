@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "@/state/store";
 import { useStoreFields, useStoreDispatch, useStoreCommands } from "@/state/store-selector";
-import { t } from "@/lib/i18n";
+import { t, tIn } from "@/lib/i18n";
+import { useActiveLocale } from "@/lib/render-reads";
+import type { LocaleKey } from "@/locales";
 import { imeComposing } from "@/lib/ime-composing";
 import { readableError } from "@/lib/plain-error";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
@@ -445,9 +447,14 @@ export function usePluginsPanelState() {
       .catch(() => { /* row stays available; the page loads its own error */ });
     return () => { cancelled = true; };
   }, []);
+  const locale = useActiveLocale();
   const items = useMemo(() => buildPluginItems({
     servers: mcp.servers,
-    featured,
+    // Keep the server text for listings this client has never translated.
+    featured: featured?.map((listing) => {
+      const key = `connectApps.catalogDescription.${listing.id}` as LocaleKey;
+      return { ...listing, description: tIn(locale, key) ?? listing.description };
+    }),
     skills,
     marketplaces: shownMarketplaces,
     whop: { description: t("whop.description"), server: mcp.whopServer?.name, connected: mcp.whopConnected },
@@ -457,7 +464,7 @@ export function usePluginsPanelState() {
       pending: tailscaleView?.phase === "pending_approval" || tailscaleView?.phase === "joining",
     },
     grok: grokConfigured ? { connectors: GROK_CLOUD_CONNECTORS, description: t("connectApps.grok.description") } : null,
-  }), [mcp.servers, featured, skills, shownMarketplaces, mcp.whopServer?.name, mcp.whopConnected, grokConfigured, tailscaleView?.phase]);
+  }), [locale, mcp.servers, featured, skills, shownMarketplaces, mcp.whopServer?.name, mcp.whopConnected, grokConfigured, tailscaleView?.phase]);
   // For a bot, only marketplace plugins: apps, servers and skills are the
   // workspace's (a bot chooses among them in its own Access). Tailscale is
   // person-scoped (sealed vault + bot computer join), so it stays visible

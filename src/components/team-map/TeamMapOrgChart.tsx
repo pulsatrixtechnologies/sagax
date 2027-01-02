@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ArrowRightLeft } from "lucide-react";
 
 import type { Bot } from "@/state/store";
+import { pageZoom } from "@/lib/popover-placement";
 import { cn } from "@/lib/cn";
 import { CIRCLE_LABEL_BUTTON } from "@/lib/circle-button";
 import { t } from "@/lib/i18n";
@@ -148,7 +149,12 @@ export function TeamMapOrgChart(props: TeamMapOrgChartProps) {
   useLayoutEffect(() => {
     const element = outer.current;
     if (!element) return;
-    const measure = () => { const box = element.getBoundingClientRect(); setSize({ w: Math.round(box.width), h: Math.round(box.height) }); };
+    const measure = () => {
+      // The chart and its bot card use local coordinates. The browser rect includes text zoom.
+      const box = element.getBoundingClientRect();
+      const zoom = pageZoom(element);
+      setSize({ w: Math.round(box.width / zoom), h: Math.round(box.height / zoom) });
+    };
     const observer = new ResizeObserver(measure);
     if (document.documentElement.dataset.morph === "close") measure();
     observer.observe(element);

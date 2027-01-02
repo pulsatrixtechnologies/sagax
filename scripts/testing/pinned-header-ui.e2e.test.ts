@@ -49,12 +49,17 @@ it("keeps the pinned question readable, the call note legible and keyboard focus
     });
     const question = "Which day works best?";
     const options = ["Monday", "Friday"];
-    await page.route("**/api/approvals?waiting=1*", route => route.fulfill({ json: { waiting: [{
+    const first = {
       id: "ask", kind: "question", botId: bot.id, botName: "Nimbus", threadId: bot.activeTaskId,
       messageId: "question", at: Date.now(), ageMs: 0, title: question, text: question, options, answerWith: "option", freeText: true, skippable: true,
       message: { id: "question", role: "bot", kind: "options", at: Date.now(), card: { title: "", subtitle: "", options: [], requestId: "ask", requestType: "question",
         questionRequest: { version: 1, questions: [{ question, options: options.map(label => ({ label })) }] } } },
-    }] } }));
+    };
+    const waiting = [first];
+    // A second question adds the stepper. Leave enough room to read the bot name.
+    waiting.push({ ...first, id: "next", title: "Which month?", text: "Which month?", messageId: "second", at: first.at + 1,
+      message: { ...first.message, id: "second", card: { ...first.message.card, requestId: "next", questionRequest: { version: 1, questions: [{ question: "Which month?", options: options.map(label => ({ label })) }] } } } });
+    await page.route("**/api/approvals?waiting=1*", route => route.fulfill({ json: { waiting } }));
     await page.route("**/voice/status*", route => route.fulfill({ json: { provider: "xai", available: true, realtime: true, providers: { tts: ["xai"], stt: ["xai"] } } }));
     await page.routeWebSocket("**/voice/realtime*", socket => {
       socket.send(JSON.stringify({ type: "refused", code: "realtime_key_refused", error: "No call was placed: try again later." }));
@@ -108,6 +113,17 @@ it("keeps the pinned question readable, the call note legible and keyboard focus
     await page.locator("[data-bot-panel-close]").click();
     await page.waitForSelector("[data-panel-bot]", { state: "detached" });
     await page.locator(fold).click({ trial: true });
+
+    await page.waitForSelector("[data-approval-stepper]");
+    const title = page.locator("[data-pinned-title]");
+    for (const width of [490, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.evaluate(() => document.fonts.ready);
+      await capture(page, `two-questions-${width}`);
+      expect(await title.evaluate(el => el.clientWidth)).toBeGreaterThanOrEqual(112);
+    }
+    await page.locator("[data-approval-stepper] button").last().click();
+    await expect.poll(() => page.locator("[data-approval-stepper]").innerText()).toContain("2 of 2");
   } finally {
     await browser?.close();
     await ui?.close();

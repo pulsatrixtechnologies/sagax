@@ -221,6 +221,21 @@ describe("the plugin page's stacked cards and its quiet Details block (#4453)", 
 
 // How the row wraps is visual: docs/screenshots/mcp-sign-in-resume shows it.
 describe("an account row with an action", () => {
+  it("says connected once on each signed-in account and keeps both sign-out actions", () => {
+    const listed: McpServerListing[] = [{
+      name: "notes", type: "http", url: "https://notes.example.test/mcp", headerKeys: [], enabled: true, auth: "connected",
+      accounts: [{ id: "default", auth: "connected" }, { id: "acct-work01", label: "Work account", auth: "connected" }],
+    }];
+    const page = detail(mcpItem("notes"), { mcp: mcp({}, { servers: listed }) });
+    const rows = page.querySelectorAll("[data-plugin-accounts] > li");
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.textContent).toContain("Connected");
+      expect(row.textContent).not.toContain("Signed in");
+      expect(row.querySelector("button")).not.toBeNull();
+    }
+  });
+
   it("keeps the action and Sign out together, apart from the name", () => {
     const listed: McpServerListing[] = [{
       name: "notes", type: "http", url: "https://notes.example.test/mcp", headerKeys: [], enabled: true, auth: "connected",

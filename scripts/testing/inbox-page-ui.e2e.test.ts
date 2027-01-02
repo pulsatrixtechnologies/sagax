@@ -3,27 +3,38 @@
 // keeps its height when the requests arrive, rows that stay inside the list
 // while several are ticked, one Back arrow at a time, and the keyboard after
 // Cmd and a click on the bell. Real App and server; the requests are made up.
-import type { Browser, Page } from "playwright";
+import { Agent, get } from "node:http";
+
+import type { Browser, BrowserContext, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlOmb } from "../control-omb.ts";
 import { launchHeadlessBrowser } from "./headless-browser.ts";
 import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
 
-/** Chrome drops the scripts in flight when a network interface of the computer
- * comes or goes, loopback included, and the app never starts: load it again.
- * Nothing else is retried, and nothing once the app is on screen. */
-function startAgainAfterNetworkChange(page: Page) {
-  let again = false;
-  page.on("requestfailed", (request) => {
-    if (again || request.resourceType() !== "script" || request.failure()?.errorText !== "net::ERR_NETWORK_CHANGED") return;
-    again = true;
-    void (async () => {
-      await page.waitForLoadState("load");
-      if (!await page.locator(".app-content-frame").count()) await page.reload();
-    })().catch(() => {}).finally(() => { again = false; });
+type PageFile = { status: number; contentType: string | undefined; body: Buffer };
+/** A few at a time: a page asks for over a thousand, more than the preview can accept at once. */
+const readers = new Agent({ maxSockets: 16 });
+const readFile = (url: string, accept: string) => new Promise<PageFile>((resolve, reject) => {
+  get(url, { agent: readers, headers: { accept } }, (answer) => {
+    const parts: Buffer[] = [];
+    answer.on("data", (part: Buffer) => parts.push(part)).on("error", reject)
+      .on("end", () => resolve({ status: answer.statusCode!, contentType: answer.headers["content-type"], body: Buffer.concat(parts) }));
+  }).on("error", reject);
+});
+
+/** The page's own files, read once by this process and handed to Chrome. Chrome
+ * drops the scripts in flight when a network interface of the computer comes or
+ * goes, loopback included: the app then stays blank, or reloads itself in the
+ * middle of a test to fetch a screen again (src/components/lazy-screen.tsx).
+ * A file Chrome never asks the network for cannot be lost. */
+const serveFiles = (context: BrowserContext, origin: string, files: Map<string, Promise<PageFile>>) =>
+  context.route((url) => url.origin === origin && !/^\/(api|pages|\.well-known)\//.test(url.pathname), async (route) => {
+    const request = route.request();
+    const file = files.get(request.url()) ?? readFile(request.url(), request.headers().accept ?? "*/*");
+    files.set(request.url(), file);
+    await route.fulfill(await file);
   });
-}
 
 const PAGE = "[data-inbox-page]";
 const LIST = "[data-inbox-page-list]";
@@ -53,6 +64,7 @@ describe("the Inbox page in a browser", () => {
   let ui: MountedPreview;
   let browser: Browser;
   let botId = "";
+  const files = new Map<string, Promise<PageFile>>();
 
   beforeAll(async () => {
     fixture = await launchVerificationServer();
@@ -74,9 +86,9 @@ describe("the Inbox page in a browser", () => {
     width?: number; height?: number; lang?: string; layout?: string; hash?: string; hidden?: string[]; touch?: boolean; hold?: Promise<void>;
   } = {}): Promise<Page> {
     const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", hasTouch: touch, isMobile: touch });
+    await serveFiles(context, new URL(ui.previewUrl).origin, files);
     const page = await context.newPage();
     page.setDefaultTimeout(20_000);
-    startAgainAfterNetworkChange(page);
     await page.addInitScript(([lang, layout, hidden]) => {
       localStorage.setItem("omb-language", lang as string);
       localStorage.setItem("sagax.interfaceLayout.v1", layout as string);
@@ -100,7 +112,10 @@ describe("the Inbox page in a browser", () => {
     await page.waitForSelector(hash ? PAGE : ".app-content-frame", { timeout: 90_000 });
     return page;
   }
-  const close = (page: Page) => page.context().close();
+  const close = async (page: Page) => {
+    await page.context().unrouteAll({ behavior: "ignoreErrors" });
+    await page.context().close();
+  };
   const row = (page: Page, index = 0) => page.locator(`${LIST} [data-inbox-page-row]`).nth(index);
   /** The open request's words without its age, which moves on by itself. */
   const requestWords = async (page: Page) => (await page.locator(DETAIL).innerText()).replace(/ · \d+ min$/m, "");

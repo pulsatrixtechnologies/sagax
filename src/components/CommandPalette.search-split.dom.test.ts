@@ -397,6 +397,25 @@ describe("keyboard focus stays in the search (grok layout, #10096)", () => {
     await type("hello");
   };
 
+  it.each(["sidebar", "shortcut"])("returns to the %s origin after Escape from a filter", async (source) => {
+    await mount("grok");
+    const trigger = document.createElement(source === "sidebar" ? "button" : "textarea");
+    if (source === "sidebar") trigger.dataset.sidebarSearch = "";
+    host.before(trigger);
+    try {
+      trigger.focus();
+      await act(async () => {
+        if (source === "sidebar") openCommandPalette();
+        else trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "k", code: "KeyK", ctrlKey: true, bubbles: true }));
+      });
+      await settle();
+      await act(async () => { host.querySelector<HTMLElement>("[data-search-filter]")!.focus(); });
+      await press("Escape");
+      expect(dialog()).toBeNull();
+      expect(document.activeElement === trigger).toBe(true);
+    } finally { trigger.remove(); }
+  });
+
   it("wraps Tab and Shift+Tab inside the dialog", async () => {
     await open();
     expect(document.activeElement).toBe(field());

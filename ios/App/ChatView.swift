@@ -886,6 +886,7 @@ struct ChatView: View {
         // conversation stays one timeline on screen (the reference design).
         let fresh = false
         let transcript = rows
+        let _ = TrialTrace.note("body viewport=\(approvalViewport) room=\(String(describing: duetThreadRoom)) seen=\(visibleApprovalIds.count) shown=\(revealedThread == threadId)")
         let rowContext = session.rowContext(forThread: threadId)
         let streamOn = !threadPrefs.showThreads && current.isBot && currentTopicIsSegment
         let _ = formStore.sentRevision

@@ -812,6 +812,150 @@ it("keeps resuming a stored conversation with a handoff record when a result arr
   expect(f.launches().at(-1).resume).not.toBeNull();
 }), hostTimeout(90_000));
 
+it.each(["2.1.232", "2.1.270"])("accepts a third message during the turn after Stop in setup (#11580, %s)", version => fixture(async (f) => {
+  await warmUp(f);
+  const held = f.gate("engine-read");
+  await f.restart(() => {}, "SIGTERM", { FAKE_CLAUDE_HOLD_VERSION: held });
+  f.plan[f.chief.id] = { reply: "Both noted" };
+  try {
+    await f.send("FIRST_WORDS cancel this");
+    await f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread });
+    expect((await f.send("SECOND_WORDS make it UTF-8")).queued).toBeUndefined();
+    expect(await f.send("THIRD_WORDS add a header row")).toMatchObject({ queued: true, preempting: true });
+    expect(f.consumed()).toBe(1);
+  } finally {
+    f.open(held);
+  }
+  await f.wait();
+  expect(f.turns()).toHaveLength(2);
+  const both = f.prompt(f.turns().at(-1));
+  expect([count(both, "FIRST_WORDS"), count(both, "SECOND_WORDS"), count(both, "THIRD_WORDS")], both).toEqual([0, 1, 1]);
+  await f.send("And now?");
+  await f.wait();
+  expect(f.prompt(f.turns().at(-1))).not.toMatch(/FIRST_WORDS|SECOND_WORDS|THIRD_WORDS/);
+}, { env: { FAKE_CLAUDE_VERSION: version } }), hostTimeout(90_000));
+
+// #11607: a second message that lands while the first one's turn is still being
+// set up cuts that turn (the safe-point preempt), and the first message was
+// given to no one when the engine keeps no record of its session. The held
+// engine read after a restart keeps the first turn in setup without luck.
+it.each([["no session record", "2.1.232"], ["a session record", "2.1.270"]] as const)("gives a message whose turn was cut before its engine read it to the next turn, once (%s)", (_label, version) => fixture(async (f) => {
+  await warmUp(f);
+  const held = f.gate("engine-read");
+  await f.restart(() => {}, "SIGTERM", { FAKE_CLAUDE_HOLD_VERSION: held });
+  f.plan[f.chief.id] = { reply: "Both noted" };
+  try {
+    expect((await f.send("FIRST_WORDS make it UTF-8")).queued).toBeUndefined();
+    expect(await f.send("SECOND_WORDS add a header row")).toMatchObject({ queued: true, preempting: true });
+  } finally {
+    f.open(held);
+  }
+  await f.wait();
+  // the warm-up, then one turn that carries both messages
+  expect(f.turns()).toHaveLength(2);
+  const both = f.prompt(f.turns().at(-1));
+  expect([count(both, "FIRST_WORDS"), count(both, "SECOND_WORDS")], both).toEqual([1, 1]);
+  expect(both).not.toContain("ORCHID_7Q");
+  expect((await f.messages()).filter((m: any) => m.role === "user" && /_WORDS/.test(m.text))).toHaveLength(2);
+
+  await f.send("And now?");
+  await f.wait();
+  expect(f.prompt(f.turns().at(-1))).not.toMatch(/FIRST_WORDS|SECOND_WORDS/);
+}, { env: { FAKE_CLAUDE_VERSION: version } }), hostTimeout(90_000));
+
+it.each(["2.1.232", "2.1.270"])("Stop during the second turn withdraws both messages (#11640, %s)", version => fixture(async (f) => {
+  await warmUp(f);
+  const held = f.gate("engine-read");
+  await f.restart(() => {}, "SIGTERM", { FAKE_CLAUDE_HOLD_VERSION: held });
+  f.plan[f.chief.id] = { readyFile: f.gate("ready"), gateFile: f.gate("second"), reply: "Never shown" };
+  try {
+    await f.send("FIRST_WORDS make it UTF-8");
+    expect(await f.send("SECOND_WORDS add a header row")).toMatchObject({ queued: true, preempting: true });
+  } finally {
+    f.open(held);
+  }
+  await expect.poll(() => existsSync(f.gate("ready")), { timeout: hostTimeout(15_000) }).toBe(true);
+  expect(f.consumed()).toBe(2);
+  await f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread });
+  await f.idle();
+  f.open(f.gate("second"));
+  f.plan[f.chief.id] = { reply: "Done" };
+  await f.send("THIRD_WORDS and now?");
+  await f.wait();
+  const next = f.prompt(f.turns().at(-1));
+  expect([count(next, "FIRST_WORDS"), count(next, "SECOND_WORDS"), count(next, "THIRD_WORDS")]).toEqual([0, 0, 1]);
+}, { env: { FAKE_CLAUDE_VERSION: version } }), hostTimeout(90_000));
+
+it.each(["2.1.232", "2.1.270"])("Stop while the first turn is still being cut withdraws it (#11640, %s)", version => fixture(async (f) => {
+  await warmUp(f);
+  const held = f.gate("engine-read");
+  await f.restart(() => {}, "SIGTERM", { FAKE_CLAUDE_HOLD_VERSION: held });
+  f.plan[f.chief.id] = { reply: "Noted" };
+  try {
+    await f.send("FIRST_WORDS make it UTF-8");
+    expect(await f.send("SECOND_WORDS add a header row")).toMatchObject({ queued: true, preempting: true });
+    await f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread });
+  } finally {
+    f.open(held);
+  }
+  await f.idle();
+  f.plan[f.chief.id] = { reply: "Done" };
+  await f.send("THIRD_WORDS and now?");
+  await f.wait();
+  const given = f.turns().map((turn: any) => count(f.prompt(turn), "FIRST_WORDS"));
+  expect(given.reduce((all: number, one: number) => all + one, 0)).toBe(0);
+}, { env: { FAKE_CLAUDE_VERSION: version } }), hostTimeout(90_000));
+
+// The person's Stop withdraws the person's words, never a teammate's that
+// an earlier cut left unread (engines with a session record).
+it("keeps a teammate's words on offer when the person stops the turn that carried them (#11640)", () => fixture(async (f) => {
+  await warmUp(f);
+  f.plan[f.lead.id] = { reply: "NEEDS INPUT: Clive, can you send me the PEER_WORDS export key?", gateFile: f.gate("lead") };
+  f.plan[f.chief.id] = { steps: [{ tool: "send_to_bot", arguments: { bot_id: f.lead.id, title: "Notice", message: "Read the notice", reply: "none" } }], reply: "Sent" };
+  await f.send("Tell Engineering about the notice.");
+  await f.wait();
+  // a tool server that is slow to start keeps the teammate's turn in setup
+  const script = join(f.dataDir, "slow-mcp.mjs");
+  writeFileSync(script, `import { existsSync } from "node:fs";\nsetInterval(() => { if (existsSync(${JSON.stringify(f.gate("mcp"))})) process.exit(1); }, 20);\nprocess.stdin.resume();\n`);
+  f.plan[f.chief.id] = { readyFile: f.gate("ready"), gateFile: f.gate("second"), reply: "Never shown" };
+  f.save();
+  await f.api("/api/mcp/servers", { name: "slow", command: process.execPath, args: [script] });
+  await f.api("/api/mcp/servers/slow", { enabled: true }, "PATCH");
+  f.open(f.gate("lead"));
+  await expect.poll(async () => (await f.messages()).some((m: any) => m.role === "user" && m.text?.includes("PEER_WORDS")), { timeout: hostTimeout(20_000), interval: 20 }).toBe(true);
+  expect(await f.send("SECOND_WORDS add a header row")).toMatchObject({ preempting: true });
+  f.open(f.gate("mcp"));
+  await expect.poll(() => existsSync(f.gate("ready")), { timeout: hostTimeout(20_000) }).toBe(true);
+  await f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread });
+  await f.idle();
+  f.open(f.gate("second"));
+  f.plan[f.chief.id] = { reply: "Done" };
+  await f.send("THIRD_WORDS and now?");
+  await f.wait();
+  const next = f.prompt(f.turns().at(-1));
+  expect([count(next, "PEER_WORDS"), count(next, "SECOND_WORDS"), count(next, "THIRD_WORDS")]).toEqual([1, 0, 1]);
+}), hostTimeout(120_000));
+
+// Stop withdraws both: neither comes back with what the person says next.
+it("gives back nothing of two messages in a row once the person pressed Stop (#11607)", () => fixture(async (f) => {
+  await warmUp(f);
+  const held = f.gate("engine-read");
+  await f.restart(() => {}, "SIGTERM", { FAKE_CLAUDE_HOLD_VERSION: held });
+  f.plan[f.chief.id] = { reply: "Noted" };
+  try {
+    await f.send("FIRST_WORDS make it UTF-8");
+    expect(await f.send("SECOND_WORDS add a header row")).toMatchObject({ queued: true, preempting: true });
+    await f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread });
+  } finally {
+    f.open(held);
+  }
+  await f.idle();
+  await f.send("THIRD_WORDS and now?");
+  await f.wait();
+  const last = f.prompt(f.turns().at(-1));
+  expect([count(last, "FIRST_WORDS"), count(last, "SECOND_WORDS"), count(last, "THIRD_WORDS")], last).toEqual([0, 0, 1]);
+}, { env: { FAKE_CLAUDE_VERSION: "2.1.232" } }), hostTimeout(90_000));
+
 // A restart while a Chief waits on teammates, by a quit or update (SIGTERM)
 // or a crash (SIGKILL): each teammate turn it cut runs again once, in its own
 // conversation, told to check what it already did; the Chief resumes once,
@@ -1708,3 +1852,85 @@ it("rebuilds a Codex chat after a direct model switch", () => fixture(async (f) 
   expect(f.codexCalls().filter((call: any) => call.method === "thread/start")).toHaveLength(1);
   expect(f.prompt(f.turns().at(-1))).toContain("ORCHID_7Q");
 }, { codex: {} }), hostTimeout(90_000));
+
+const interrupt = (f: any) => f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread });
+
+it("X1 chat-completions engine: a reply stopped midway keeps its question in the next turn", () => fixture(async (f) => {
+  const chats: string[] = [];
+  const upstream = createServer(async (req, res) => {
+    if (req.url === "/v1/models") { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ data: [{ id: "fixture-model" }] })); return; }
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    if (!body.trim()) { res.writeHead(404); res.end("{}"); return; }
+    const text = JSON.stringify(JSON.parse(body).messages.filter((m: any) => m.role !== "system"));
+    if (text.includes("FIRST_WORDS") || text.includes("SECOND_WORDS")) chats.push(text);
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    const partial = chats.length === 1 && text.includes("FIRST_WORDS");
+    const delta = { content: partial ? "PARTIAL_ANSWER part one " : "DONE" };
+    const choice = { index: 0, delta, ...(partial ? {} : { finish_reason: "stop" }) };
+    res.write(`data: ${JSON.stringify({ choices: [choice] })}\n\n`);
+    if (!partial) res.end("data: [DONE]\n\n");
+  });
+  await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+  try {
+    await f.api("/api/config", { openaiCompat: { key: "synthetic-fixture-key", url: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}/v1`, model: "fixture-model" } }, "PATCH");
+    await f.cli("set-model", "--bot", f.chief.id, "--instance", "openaiCompat", "--model", "fixture-model", "--task", f.thread);
+    const events = await openSse(`${f.session.info.url}/api/events`);
+    try {
+      await f.send("Write the report about FIRST_WORDS");
+      await events.until(({ kind, event }) => kind === "runtime" && event?.type === "content.delta" &&
+        event.threadId === f.thread && event.delta?.includes("PARTIAL_ANSWER"), 15_000);
+    } finally { events.close(); }
+    await interrupt(f); await f.idle();
+    await f.send("SECOND_WORDS continue, shorter"); await f.wait();
+    expect(chats.at(-1)).toContain("SECOND_WORDS");
+    expect(count(chats.at(-1)!, "FIRST_WORDS")).toBe(1);
+  } finally { upstream.closeAllConnections(); upstream.close(); }
+}), 150_000);
+
+async function stopInSetup(f: any) {
+  await warmUp(f);
+  const held = f.gate("engine-read");
+  await f.restart(() => {}, "SIGTERM", { FAKE_CLAUDE_HOLD_VERSION: held });
+  f.plan[f.chief.id] = { reply: "Noted" };
+  await f.send("FIRST_WORDS a"); await interrupt(f); f.open(held); await f.idle();
+}
+
+for (const version of ["2.1.232", "2.1.270"]) {
+  const env = { env: { FAKE_CLAUDE_VERSION: version }, codex: {} };
+  it(`X2 a reply stopped midway, then another engine, holds the question ${version}`, () => fixture(async (f) => {
+    await warmUp(f);
+    f.plan[f.chief.id] = { progress: "PARTIAL part one", readyFile: f.gate("ready"), reply: "never", gateFile: f.gate("turn") };
+    await f.send("Write the report about FIRST_WORDS");
+    await expect.poll(() => existsSync(f.gate("ready")), { timeout: 30_000 }).toBe(true);
+    await expect.poll(async () => (await f.messages()).some((m: any) => m.text?.includes("PARTIAL part one")), { timeout: 30_000 }).toBe(true);
+    await interrupt(f); f.open(f.gate("turn")); await f.idle();
+    f.plan[f.chief.id] = { reply: "Noted" };
+    await f.send("SECOND_WORDS continue"); await f.wait();
+    await f.useModel("codex");
+    await f.send("THIRD_WORDS c"); await f.wait();
+    expect(["FIRST_WORDS", "SECOND_WORDS", "THIRD_WORDS"].map(word => count(f.prompt(f.turns().at(-1)), word))).toEqual([1, 1, 1]);
+  }, env), 150_000);
+  it(`S2 stop in setup, then edit, then back to the original ${version}`, () => fixture(async (f) => {
+    await stopInSetup(f);
+    const first = (await f.messages()).find((m: any) => m.role === "user" && m.text?.includes("FIRST_WORDS"));
+    await f.api(`/api/bots/${f.chief.id}/messages/${first.id}/edit`, { threadId: f.thread, text: "FIRST_WORDS a" }); await f.wait();
+    expect(count(f.prompt(f.turns().at(-1)), "FIRST_WORDS")).toBe(1);
+    await f.api(`/api/bots/${f.chief.id}/active-branch`, { threadId: f.thread, messageId: first.id });
+    await f.send("THIRD_WORDS c"); await f.wait();
+    expect(["FIRST_WORDS", "SECOND_WORDS", "THIRD_WORDS"].map(word => count(f.prompt(f.turns().at(-1)), word))).toEqual([1, 0, 1]);
+    await f.send("FOURTH_WORDS d"); await f.wait();
+    expect(["FIRST_WORDS", "SECOND_WORDS", "THIRD_WORDS", "FOURTH_WORDS"].map(word => count(f.prompt(f.turns().at(-1)), word))).toEqual([0, 0, 0, 1]);
+  }, env), 150_000);
+  it.each(["SIGTERM", "SIGKILL"] as const)(`keeps stopped setup input out after %s and an engine switch (#11667, ${version})`, signal => fixture(async (f) => {
+    await stopInSetup(f);
+    await f.restart(() => {}, signal);
+    await f.send("SECOND_WORDS b");
+    await f.wait();
+    expect(f.prompt(f.turns().at(-1))).not.toContain("FIRST_WORDS");
+    await f.useModel("codex");
+    await f.send("THIRD_WORDS c");
+    await f.wait();
+    expect(["FIRST_WORDS", "SECOND_WORDS", "THIRD_WORDS"].map(word => count(f.prompt(f.turns().at(-1)), word))).toEqual([0, 1, 1]);
+  }, env), 150_000);
+}

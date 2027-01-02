@@ -12,15 +12,16 @@ import { useChatAccentStyle } from "@/lib/chat-accent";
 import { cn } from "@/lib/cn";
 import { MAUS_COLORS } from "@/lib/mascot";
 import { Balloon, BALLOON_MAX_W, readBalloonPlace, splitOffset, type BalloonSide } from "./Balloon";
-import { useHeldMenuMotion } from "@/components/MenuMotion";
+import { useHeldMenuMotion, useMenuMotion } from "@/components/MenuMotion";
+import { MOTION_MS } from "@/lib/motion";
 import { ReplyBubble, usesReplyBubble } from "./ReplyBubble";
 import { MascotCallCardView, type MascotCallCard } from "./MascotCall";
 import { MascotTray } from "./MascotControls";
 import { mascotFields, type FloatingSnapshot } from "./protocol";
 import { dockedWindowSize } from "./window-frame";
-import { effectSide, pillTop, type EffectSide, type PillSide } from "./placement";
+import { CARD_PLACE, cardPlacement, effectSide, pillTop, type EffectSide, type PillSide } from "./placement";
 import { mascotAsleep } from "./sleep";
-import { FloatingBotStage } from "./FloatingBotStage";
+import { FloatingBotStage, type FieldHover } from "./FloatingBotStage";
 import { useMascotLife, type DragState } from "./use-mascot-life";
 import { MASCOT_SIZE, MASCOT_STAGE, OWL_BOX, OWL_SIZE, STAGE } from "./stage-size";
 import {
@@ -45,7 +46,7 @@ const CARD_GAP = 6;
 /** A bot colour name or hex, as CSS (the parked badge wears it). */
 const owlHex = (color: string) => (MAUS_COLORS as Record<string, string>)[color] ?? (/^#[0-9a-fA-F]{3,8}$/.test(color) ? color : MAUS_COLORS.green);
 
-export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, wantsKeyboard, rootRef, className, style, below, pilot = null, onSide, onReserve, onLevels, menuAt, onMove, layout = null }: FloatingBotViewProps) {
+export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, wantsKeyboard, rootRef, className, style, below, pilot = null, onSide, onReserve, onLevels, menuAt, onMove, layout = null, cardPlace = CARD_PLACE }: FloatingBotViewProps) {
   // an older brain may not send the mascot's fields yet
   const snapshot: FloatingSnapshot = given.hints ? given : { ...given, ...mascotFields(given) };
   const accent = useChatAccentStyle(owlHex(snapshot.color));
@@ -53,12 +54,12 @@ export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, 
   const drag = useRef<DragState | null>(null);
   const hovering = useRef(false);
   const controlsHoverRef = useRef(false);
-  const [controls, setControls] = useState({ over: false, since: 0, shown: false });
+  const [controls, setControls] = useState<FieldHover>({ over: false, since: 0, shown: false });
   // Trombi talks in the Hibou 98 look, whatever the skin
   const retro = snapshot.retro || snapshot.mascot?.character === "trombi";
 
   const life = useMascotLife({ snapshot, pilot, onMove, drag });
-  const { activity, prowling, away, burst, dispatch, playMove, task, call, mascot, hitTest, stageRef, owlHoverRef, setOwlHover, pet, lastClick, chattingRef } = life;
+  const { activity, prowling, away, burst, dispatch, playMove, task, call, mascot, hitTest, stageRef, owlHoverRef, owlHover, setOwlHover, pet, lastClick, chattingRef } = life;
 
   /** A choice in the menu: a move plays here; anything else is the brain's. */
   const chooseMenu = (id: string) => {
@@ -94,8 +95,12 @@ export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, 
     if (!call) setCallCard(null);
   }, [call]);
   const callCardShown = Boolean(call && (callCard || call.note || call.notice));
-  // the activity tray (the hover controls' bell) opens where the chat goes
+  // the activity card (the mascot's count, the field's bell) opens in place of the mascot, and plays its way out
   const tray = away ? null : snapshot.tray ?? null;
+  const trayMotion = useMenuMotion(Boolean(tray), MOTION_MS.micro, 0);
+  const lastTray = useRef(tray);
+  if (tray) lastTray.current = tray;
+  const drawnTray = away || !trayMotion.shown ? null : tray ?? lastTray.current;
   const panelOpen = balloonOpen || callCardShown || Boolean(tray);
   chattingRef.current = balloonOpen || Boolean(call);
   useLayoutEffect(() => {
@@ -231,9 +236,15 @@ export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, 
         // right above the character's head, over the stage's empty room (no gap of empty stage between them)
         <MascotCallCardView call={call} name={snapshot.name} card={callCard} onEvent={onEvent} hover={hover} style={side.below ? undefined : { marginBottom: -cardOverlap }} />
       )}
-      {tray && !balloon && (
-        // where the chat goes, right above the character's head (as the call's card)
-        <MascotTray tray={tray} name={snapshot.name} onEvent={onEvent} hover={hover} style={side.below ? undefined : { marginBottom: -cardOverlap }} />
+      {drawnTray && !balloon && (
+        <MascotTray
+          tray={drawnTray}
+          name={snapshot.name}
+          onEvent={onEvent}
+          hover={hover}
+          closing={trayMotion.closing}
+          style={cardPlacement({ place: cardPlace, side: { below: side.below, right: desk ? side.right : style?.left !== undefined }, stage: STAGE, owl: OWL_BOX, overlap: cardOverlap })}
+        />
       )}
       {menuOpen && (
         <div role="menu" aria-label={snapshot.name} className={cn("fb-menu", retro && "r98-menu")} onPointerEnter={() => hover(true)} onPointerLeave={() => hover(false)}>
@@ -278,6 +289,7 @@ export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, 
         hitTest={hitTest}
         stageRef={stageRef}
         owlHoverRef={owlHoverRef}
+        owlHover={owlHover}
         setOwlHover={setOwlHover}
         pet={pet}
         lastClick={lastClick}
@@ -292,6 +304,7 @@ export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, 
         fxSide={fxSide}
         captionSide={captionSide}
         pillSideNow={pillSideNow}
+        shift={shift}
         callCard={callCard}
         setCallCard={setCallCard}
         setReplyBusy={setReplyBusy}

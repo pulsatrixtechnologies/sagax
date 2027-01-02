@@ -140,6 +140,53 @@ export function sideWithin({ side, body, homeBody: home, size, limits }: {
   return force;
 }
 
+/** Where the activity card opens: covering the mascot's place, or right above its head. One constant decides it. */
+export type CardPlace = "over" | "head";
+export const CARD_PLACE: CardPlace = "over";
+/** The middle of the count on the character's shoulder, from its box's top and from the box's side it stands on, px (floating-bots.css .fb-badge). */
+export const BADGE_AT = { top: 39, side: 33 } as const;
+/** The gap the root keeps between the card and the stage, px (floating-bots.css .fb-root). */
+const ROOT_GAP = 8;
+
+/**
+ * The card's margin that puts it in its place, and the point it grows from
+ * (the count on the mascot's shoulder). Covering the mascot, its edge lines
+ * up with the character's box: the feet when it opens above, the head when it
+ * opens below. `overlap` is how far a card over the head comes into the
+ * stage's empty room.
+ */
+export function cardPlacement({ place, side, stage, owl, overlap }: { place: CardPlace; side: BalloonSide; stage: Size; owl: OwlBox; overlap: number }): { marginTop?: number; marginBottom?: number; transformOrigin: string } {
+  const badgeY = owl.top + BADGE_AT.top;
+  const x = side.right ? `${owl.left + BADGE_AT.side}px` : `calc(100% - ${stage.width - owl.left - owl.size + BADGE_AT.side}px)`;
+  if (side.below) {
+    const marginTop = place === "over" ? owl.top - stage.height - ROOT_GAP : 0;
+    return { marginTop, transformOrigin: `${x} ${badgeY - (stage.height + ROOT_GAP + marginTop)}px` };
+  }
+  const down = place === "over" ? owl.top + owl.size + ROOT_GAP : overlap;
+  return { marginBottom: -down, transformOrigin: `${x} calc(100% + ${badgeY - (down - ROOT_GAP)}px)` };
+}
+
+/**
+ * How far the field under the pointer slides sideways so it stays on its
+ * display when the character stands against an edge, px: the mascot never
+ * moves for a hover. `shift` is what the chat slides by there (placeChat),
+ * measured from the stage's side and the chat's overhang.
+ */
+export function fieldShift(shift: number, stageWidth: number, width: number): number {
+  const inside = Math.max(0, (stageWidth - width) / 2) + BALLOON_OVERHANG;
+  return Math.sign(shift) * Math.max(0, Math.abs(shift) - inside) || 0;
+}
+
+/** How far the words over the head reach past the character's box, grown under the pointer, px (floating-bots.css .fb-badge). */
+const WORDS_REACH = 24;
+
+/** How far the words over the head slide sideways so a screen's edge never cuts them, px. */
+export function wordsShift(shift: number, stageWidth: number, owl: OwlBox): number {
+  // what the stage's empty margin leaves between the character's box and the edge it hangs off
+  const free = (shift > 0 ? owl.left : stageWidth - owl.left - owl.size) - Math.max(0, Math.abs(shift) - BALLOON_OVERHANG);
+  return shift === 0 ? 0 : Math.sign(shift) * Math.max(0, WORDS_REACH - free) || 0;
+}
+
 /** The pill under the character's feet (the quick input, or the call's): its height and its gap to the character, px. */
 export const PILL = { height: 36, gap: 2 } as const;
 

@@ -20,7 +20,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import type { FakeOidcUser } from "../testing/fake-oidc-provider.ts";
 import { startOrgServer, type Auth, type OrgServer } from "../testing/org-server-harness.ts";
-import { ERASURE_STOPS_FILE } from "./account-erasure-stops.ts";
+import { ERASURE_REPLAY_DONE, ERASURE_STOPS_FILE } from "./account-erasure-stops.ts";
 import { PERSON_SEEDS, type Probe } from "../testing/person-data-seed.ts";
 import { savedRoster } from "../testing/saved-roster.ts";
 
@@ -173,7 +173,14 @@ describe.skipIf(process.platform === "win32")("an account deletion that stops at
         member.probes.set(`${kind} conversation handoff`, put(join(dataDir, "handoffs", `cap-${threadId.slice(0, 8)}-turn-1.md`), `# Handoff\n\n- Thread: ${threadId}\n\nwhat ${member.word} asked\n`));
       }
     }
+    // The health check can answer before startup scans for unfinished deletions.
+    // Otherwise that scan can consume a one-time step between two provider pushes.
+    const logStart = org.log().length;
     await org.start();
+    for (const deadline = Date.now() + 120_000; !org.log().slice(logStart).includes(ERASURE_REPLAY_DONE);) {
+      if (Date.now() > deadline) throw new Error("startup erasure replay did not finish");
+      await sleep(100);
+    }
     stayer.auth = await org.signIn(stays); // a start ends the sign-ins of this test provider
     const present = (member: Member) => [...member.probes].filter(([, probe]) => probe()).map(([place]) => place).sort();
     for (const member of members) expect([...member.probes.keys()].filter((place) => !present(member).includes(place)), member.how).toEqual([]);
@@ -231,8 +238,7 @@ describe.skipIf(process.platform === "win32")("an account deletion that stops at
     tries["one go"] = [await purge(oneGo), waits(oneGo)];
 
     // stopped by an exception at each step in turn: the try says it did not finish and is kept for the next one,
-    // and the provider pushes again. Any try stops at the step the file names, so a try nobody here asked for
-    // cannot get further than the push does
+    // and the provider pushes again after each stop.
     const stopped: unknown[] = [];
     for (const step of THROWN) {
       writeFileSync(stopsFile, JSON.stringify({ [thrown.id]: { at: step, how: "throw" } }));

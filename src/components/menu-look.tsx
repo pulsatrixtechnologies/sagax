@@ -10,6 +10,7 @@
 // in src/styles.css: `.menu-surface`, `.menu-glyph`, `.menu-divider` and the
 // `bg-menu-hover` / `bg-menu-active` utilities. A menu takes these
 // constants; it never writes its own copy of the values.
+import { pageZoom } from "@/lib/popover-placement";
 import { useLayoutEffect, type ReactNode, type RefObject } from "react";
 import { cn } from "@/lib/cn";
 
@@ -50,7 +51,7 @@ export const SUBMENU_SIDE_OFFSET = -4;
 /** A row's shape: 32px, 8px inside each side, 6px from the glyph, 10px
  * corners. A row with a second line adds `h-auto py-1.5`. A disabled row
  * dims in src/styles.css (`.menu-surface` rows). */
-export const MENU_ROW_SHAPE = "flex h-8 w-full shrink-0 items-center gap-1.5 rounded-[10px] px-2 text-left text-[14px] leading-5";
+export const MENU_ROW_SHAPE = "ui-press flex h-8 w-full shrink-0 items-center gap-1.5 rounded-[10px] px-2 text-left text-[14px] leading-5";
 
 /** A row in the primary ink, hovered (or keyboard focused) at 6% of it. */
 export const MENU_ROW = cn(MENU_ROW_SHAPE, "text-ink hover:bg-menu-hover focus-visible:bg-menu-hover");
@@ -101,8 +102,9 @@ export function useMenuInWindow(ref: RefObject<HTMLElement | null>, at: MenuPoin
       // A rect that reports a size the layout size does not (environments
       // without layout, measured fakes) is the fallback (#8589).
       const rect = element.getBoundingClientRect();
-      const width = element.offsetWidth || rect.width;
-      const height = element.offsetHeight || rect.height;
+      const zoom = pageZoom(element);
+      const width = element.offsetWidth * zoom || rect.width;
+      const height = element.offsetHeight * zoom || rect.height;
       const edge = 8;
       const viewW = window.innerWidth;
       const viewH = window.innerHeight;
@@ -114,8 +116,8 @@ export function useMenuInWindow(ref: RefObject<HTMLElement | null>, at: MenuPoin
       const flipUp = height > roomBelow && roomAbove > roomBelow;
       const top = Math.max(edge, Math.min(flipUp ? at.top - height : at.top, viewH - height - edge));
       const left = at.right ? at.left - width : at.left;
-      element.style.top = `${top}px`;
-      element.style.left = `${Math.max(edge, Math.min(left, viewW - width - edge))}px`;
+      element.style.top = `${top / zoom}px`;
+      element.style.left = `${Math.max(edge, Math.min(left, viewW - width - edge)) / zoom}px`;
       if (typeof element.setAttribute === "function") {
         if (flipUp) element.setAttribute("data-menu-flipped", "");
         else element.removeAttribute("data-menu-flipped");

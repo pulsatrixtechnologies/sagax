@@ -9,7 +9,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { loadLocale } from "@/lib/i18n";
-import type { Bot, Message } from "@/state/store";
+import { dispatchSendEffects } from "@/state/store/dispatch-send";
+import type { DispatchEnv } from "@/state/store/dispatch-types";
+import { reducer } from "@/state/store/reducer";
+import type { Action, AppState, Bot, Message } from "@/state/store";
 import type { PersonAttentionCard } from "../../shared/person-attention";
 import { AttentionCard } from "./AttentionCard";
 import { OptionCard } from "./OptionCard";
@@ -61,12 +64,18 @@ afterEach(() => {
 
 describe("a choice question and a free-text question (#3471)", () => {
   it.each([["a choice question", ["North", "South"]], ["a free-text question", []]] as const)("%s has the skip, and a skip is never a deny", async (_name, options) => {
-    await render(createElement(QuestionCard, { threadId: "main", bot, message: question({}, [...options]) }));
+    const message = question({}, [...options]);
+    await render(createElement(QuestionCard, { threadId: "main", bot, message }));
     expect(skipButton()?.getAttribute("aria-label")).toBe("Skip this without answering");
     await act(async () => { skipButton()!.click(); });
     expect(dispatched).toContainEqual({ type: "skipCard", threadId: "main", requestId: "req-q1" });
     expect(dispatched.some((action) => action.type === "decideRequest")).toBe(false);
-    // folded into one quiet line at once
+    // The store owns the optimistic fold so a refused skip can reopen it.
+    let state: AppState = { ...initialState, bots: [{ ...bot, messages: [message], busy: true, activity: "waiting-on-you" }] };
+    const rawDispatch = (action: Action) => { state = reducer(state, action); };
+    dispatchSendEffects(dispatched.find(action => action.type === "skipCard") as Action, { rawDispatch } as DispatchEnv);
+    expect(state.bots[0]!.activity).toBe("working");
+    await render(createElement(QuestionCard, { threadId: "main", bot, message: state.bots[0]!.messages[0]! }));
     expect(host.textContent).toContain("Skipped, no answer");
     expect(host.querySelector("textarea")).toBeNull();
   });

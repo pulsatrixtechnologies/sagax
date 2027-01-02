@@ -29,7 +29,7 @@ function Face({ bot, unread }: { bot?: Bot; unread?: boolean }) {
   </span>;
 }
 
-const pill = "window-no-drag inline-flex shrink-0 items-center gap-1 rounded-full border border-hairline bg-panel px-3 py-1 text-xs font-semibold text-ink shadow-sm hover:bg-raised";
+const pill = "window-no-drag inline-flex shrink-0 items-center gap-1 rounded-full border-[0.5px] border-circle-ring bg-circle px-3 py-1 text-xs font-semibold text-ink ui-press hover:bg-circle-hover";
 
 export function FocusToggle({ closeMenu }: { closeMenu?: () => void } = {}) {
   const focused = useFocusPins();
@@ -68,7 +68,7 @@ export function FocusRail() {
     const current = selected === owner && (pin ? (bot?.threadId ?? groupThread) === pin.task.threadId : !pins.some(p => p.task.threadId === bot?.threadId));
     return <button type="button" key={pin ? owner + ":" + pin.task.threadId : "home"} title={label} aria-label={label}
       aria-current={current || undefined} data-focus-pin={pin?.task.threadId ?? "home"}
-      className="flex shrink-0 flex-col items-center gap-1 rounded-xl p-1.5 text-ink hover:bg-raised aria-current:bg-accent/15"
+      className="ui-press flex shrink-0 flex-col items-center gap-1 rounded-xl p-1.5 text-ink hover:bg-raised aria-current:bg-accent/15"
       onClick={() => {
         const jump = pin ? conversationJump(pin, bots) : { type: "select" as const, id: owner };
         if (jump.type === "switchTask" && bot) openBotThread(dispatch, bot, jump.threadId, showThreads);

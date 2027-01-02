@@ -9,6 +9,7 @@ import {
   notificationGroupKey,
   type NotificationTypeSettings,
 } from "./native-notification-payload";
+import { t } from "./i18n";
 import { bannerDeny, canDenyFromBanner } from "./approval-appearance";
 import { attentionSettings } from "./notification-preferences";
 import { notificationSoundPlan, playNotificationSound, toneReady } from "./notification-sound";
@@ -162,9 +163,14 @@ function wireDesktopReceipts(): void {
 
 // Subscribe at store startup so an adopted notification works before the
 // first live frame. Shell ids can repeat after a restart. Use the saved target.
-export function listenForBannerDenials(deny: (target: NotificationTarget) => void) {
+export function listenForBannerDenials(
+  deny: (target: NotificationTarget) => void,
+  open: (target: NotificationTarget) => void,
+) {
+  openByTarget = open;
+  wireDesktopClicks();
   const handled = new Set<string>();
-  return window.ogb?.onNotificationAction?.((id, action, raw) => {
+  const stop = window.ogb?.onNotificationAction?.((id, action, raw) => {
     if (action !== "deny") return;
     const target = targetFromShell(raw);
     if (!target?.requestId || !target.threadId) return;
@@ -175,6 +181,23 @@ export function listenForBannerDenials(deny: (target: NotificationTarget) => voi
     pendingClicks.take(id);
     clearPendingForTarget(target);
     deny(target);
+  });
+  return () => {
+    stop?.();
+    if (openByTarget === open) openByTarget = null;
+  };
+}
+
+/** A failed action can belong to a hidden account. Keep the same click
+ * destination without repeating the request or offering another decision. */
+export function notifyDenyFailure(target: NotificationTarget) {
+  if (bannerDeny.get() !== "on") return;
+  presentNotification({
+    target,
+    title: "Sagax",
+    body: t("approval.bannerDenyFailed"),
+    attention: { sound: false, persistent: attentionSettings().persistent, bounce: null, flash: false },
+    open: () => openByTarget?.(target),
   });
 }
 
@@ -402,7 +425,9 @@ export function showNotification(
   });
   if (!attention.show) return;
 
-  openByTarget = onOpen;
+  // A live frame can have a special destination (such as the reports list).
+  // Keep the store's conversation router for targets restored by the shell.
+  if (frame.kind !== "report") openByTarget = onOpen;
   if (context?.onReply) replyByTarget = context.onReply;
   const offerDeny = frame.kind === "approval" && frame.requestId && frame.threadId
     && bannerDeny.get() === "on" && canDenyFromBanner();

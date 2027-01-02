@@ -117,7 +117,7 @@ export async function handleCompareEngines(call: InternalRoomsCall): Promise<typ
   for (const [index, { choice, task }] of runs.entries()) {
     const column = columns[index]!;
     void askBotAndWait(from.id, relayOpening({ engineLabel: choice.engineLabel, sourceTitle, message }),
-      internalCapability.depth ?? 0, from.id, fromThreadId, task.threadId, { timeoutMs: waitMs, selfRelay: true })
+      internalCapability.depth ?? 0, from.id, fromThreadId, task.threadId, { timeoutMs: waitMs, selfRelay: true, detached: true, workBudget: true })
       .then(async (outcome) => {
         const measures = await settledMeasures(call, from.id, task.threadId, startedAt);
         const ran = store.projectBotForTask(from.id, task.threadId)?.modelSelection;

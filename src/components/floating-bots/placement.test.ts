@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mascotStage } from "./fit";
-import { BALLOON_SCREEN_SHARE, effectLane, effectSide, EFFECT_LANE, pillSide, pillTop, PILL, placeChat, sideWithin } from "./placement";
+import { BALLOON_SCREEN_SHARE, CARD_PLACE, cardPlacement, fieldShift, wordsShift, effectLane, effectSide, EFFECT_LANE, pillSide, pillTop, PILL, placeChat, sideWithin } from "./placement";
 import { homeBody } from "./window-frame";
 import { balloonSize, BALLOON_MIN } from "./Balloon";
 import { CHAT_BALLOON } from "./window-frame";
@@ -166,5 +166,39 @@ describe("held at a seam", () => {
     expect(sideWithin({ side: { below: false, right: false }, body: body(pinnedX, 600), homeBody: home, size, limits: { left: limit } })).toEqual({ right: true });
     // well clear of it: nothing changes
     expect(sideWithin({ side: { below: false, right: false }, body: body(pinnedX + 40, 600), homeBody: home, size, limits: { left: limit } })).toEqual({});
+  });
+});
+
+describe("the activity card's place (#11704)", () => {
+  const at = (place: "over" | "head", below = false, right = false) => cardPlacement({ place, side: { below, right }, stage: STAGE, owl: OWL, overlap: 40 });
+
+  it("covers the mascot by default: down to its feet from above, up to its head from below", () => {
+    expect(CARD_PLACE).toBe("over");
+    // the card's foot is 8 px (the root's gap) above the stage's top, moved by the margin
+    expect(-8 - at("over").marginBottom!).toBe(OWL.top + OWL.size);
+    expect(STAGE.height + 8 + at("over", true).marginTop!).toBe(OWL.top);
+  });
+
+  it("one constant puts it above the head, where it was", () => {
+    expect(at("head").marginBottom).toBe(-40);
+    expect(at("head", true).marginTop).toBe(0);
+  });
+
+  it("grows out of the count, on the shoulder the count stands on", () => {
+    expect(at("over").transformOrigin).toBe(`calc(100% - ${STAGE.width - OWL.left - OWL.size + 33}px) calc(100% + ${39 - OWL.size}px)`);
+    expect(at("over", true, true).transformOrigin).toBe(`${OWL.left + 33}px 39px`);
+  });
+});
+
+describe("the field under the pointer stays on its display", () => {
+  it("does not move where the mascot has room, and slides in by what hangs off at an edge", () => {
+    expect(fieldShift(0, STAGE.width, STAGE.width)).toBe(0);
+    const atRight = placeChat({ body: body(right - 120, 600), workArea: AREA, stage: STAGE, owl: OWL });
+    const stageRight = right - 120 - OWL.left + STAGE.width;
+    expect(stageRight + fieldShift(atRight.shift, STAGE.width, STAGE.width)).toBe(right);
+    const atLeft = placeChat({ body: body(AREA.x, 600), workArea: AREA, stage: STAGE, owl: OWL });
+    expect(AREA.x - OWL.left + fieldShift(atLeft.shift, STAGE.width, STAGE.width)).toBe(AREA.x);
+    // the words over its head too: 24 px past its box at most, none of them off the screen
+    expect([0, atRight.shift, atLeft.shift].map((shift) => wordsShift(shift, STAGE.width, OWL))).toEqual([0, -24, 24]);
   });
 });

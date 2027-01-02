@@ -8,7 +8,8 @@ import { describe, expect, it } from "vitest";
 const MINIMUM: Record<string, readonly [number, number, number]> = {
   "cross-spawn": [7, 1, 2],
   dompurify: [3, 5, 1],
-  tar: [8, 1, 12],
+  "js-yaml": [4, 3, 3],
+  tar: [8, 2, 3],
 };
 
 function atLeast(version: string, minimum: readonly number[]): boolean {
@@ -37,8 +38,10 @@ describe("the packages the app ships with", () => {
   });
 
   it("compares whole versions and counts a prerelease as older", () => {
-    expect(["8.1.12", "8.1.13", "8.2.0", "9.0.0"].every((version) => atLeast(version, MINIMUM.tar!))).toBe(true);
-    expect(["7.5.22", "8.0.99", "8.1.9", "8.1.12-beta"].some((version) => atLeast(version, MINIMUM.tar!))).toBe(false);
+    expect(["8.2.3", "8.2.10", "8.3.0", "9.0.0"].every((version) => atLeast(version, MINIMUM.tar!))).toBe(true);
+    expect(["7.5.22", "8.0.99", "8.1.12", "8.2.2", "8.2.3-beta"].some((version) => atLeast(version, MINIMUM.tar!))).toBe(false);
+    expect(["4.3.3", "4.3.10", "5.0.0"].every((version) => atLeast(version, MINIMUM["js-yaml"]!))).toBe(true);
+    expect(["4.2.99", "4.3.2", "4.3.3-beta"].some((version) => atLeast(version, MINIMUM["js-yaml"]!))).toBe(false);
     expect([...lockedVersions("  tar@7.5.22:\n    x: 1\n\n  '@scope/tar@1.0.0':\n\n  tar@8.1.12: {}\n").get("tar")!]).toEqual(["7.5.22", "8.1.12"]);
   });
 });

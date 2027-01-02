@@ -13,6 +13,7 @@
 // side narrows to the wider side's room. Under a menu that sits on the message
 // box a level never runs lower than the menu; a menu opened elsewhere (from
 // the + menu of a narrow window) leaves its levels their natural height.
+import { pageZoom } from "@/lib/popover-placement";
 import { useEffect, useLayoutEffect, useRef, type KeyboardEventHandler, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -90,12 +91,15 @@ export function ModeMenuLevel({ level, anchor, label, room = 0, width, focus, on
       const row = document.querySelector<HTMLElement>(anchor);
       if (!node || !row) return;
       // beside the box that holds the row (the menu, or the level before), level with the row
-      const box = (row.closest<HTMLElement>("[data-model-menu]") ?? row).getBoundingClientRect();
-      const rowTop = row.getBoundingClientRect().top;
+      const zoom = pageZoom(node);
+      const viewport = { width: window.innerWidth / zoom, height: window.innerHeight / zoom };
+      const rect = (row.closest<HTMLElement>("[data-model-menu]") ?? row).getBoundingClientRect();
+      const box = { left: rect.left / zoom, right: rect.right / zoom };
+      const rowTop = row.getBoundingClientRect().top / zoom;
       node.style.maxHeight = "";
-      if (width) node.style.width = `${levelWidth(width, box, window.innerWidth)}px`;
+      if (width) node.style.width = `${levelWidth(width, box, viewport.width)}px`;
       const from = row.closest<HTMLElement>("[data-mode-level]");
-      const right = window.innerWidth - box.right;
+      const right = viewport.width - box.right;
       const left = from ? from.dataset.side === "left" : right < room && box.left > right;
       // the menu over the message box keeps its levels above what sits under it; elsewhere a level takes its natural height
       const menu = document.querySelector<HTMLElement>("[data-model-menu]:not([data-mode-level])")?.getBoundingClientRect();
@@ -103,9 +107,9 @@ export function ModeMenuLevel({ level, anchor, label, room = 0, width, focus, on
       const next = levelPlace(
         { left: box.left, right: box.right, top: rowTop - LEVEL_PAD },
         { width: node.offsetWidth, height: node.offsetHeight },
-        { width: window.innerWidth, height: window.innerHeight },
+        viewport,
         left ? "left" : from ? "right" : undefined,
-        menu && menuSitsOnBox(menu, boxes) ? menu.bottom : undefined,
+        menu && menuSitsOnBox(menu, boxes) ? menu.bottom / zoom : undefined,
       );
       node.style.left = `${next.left}px`;
       node.style.top = `${next.top}px`;
@@ -139,7 +143,7 @@ export function ModeMenuLevel({ level, anchor, label, room = 0, width, focus, on
       onKeyDown={onKeyDown} onPointerEnter={onPointerEnter}
       style={width ? { width } : undefined}
       className={cn("fixed left-0 top-0 flex flex-col overflow-hidden py-1 text-popover-ink",
-        width ? "max-w-[calc(100vw-24px)]" : "w-max min-w-[min(180px,calc(100vw-24px))] max-w-[min(300px,calc(100vw-24px))]", POPOVER_LAYER, MENU_BOX)}>
+        width ? "max-w-[calc(var(--dialog-width)-24px)]" : "w-max min-w-[min(180px,calc(var(--dialog-width)-24px))] max-w-[min(300px,calc(var(--dialog-width)-24px))]", POPOVER_LAYER, MENU_BOX)}>
       {children}
     </div>
   );

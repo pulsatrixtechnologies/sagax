@@ -56,6 +56,14 @@ posixOnly("a person's own iCloud calendar", () => {
       const [appleId, password] = Buffer.from(String(req.headers.authorization).replace(/^Basic /, ""), "base64").toString("utf8").split(":");
       asked.push(`${req.method} ${req.url} ${appleId}`);
       if (PASSWORDS[appleId!] !== password) return void res.writeHead(401).end();
+      if (req.url === "/1000001/principal/") {
+        return void res.writeHead(207).end('<multistatus><response><calendar-home-set><href>/home/</href></calendar-home-set></response></multistatus>');
+      }
+      if (req.url === "/home/") {
+        const rows = ["Studio", "Family"].map(name =>
+          `<response><href>/home/${name}/</href><propstat><prop><resourcetype><calendar/></resourcetype><displayname>${name}</displayname></prop></propstat></response>`);
+        return void res.writeHead(207).end(`<multistatus>${rows.join("")}</multistatus>`);
+      }
       res.writeHead(207).end(`<multistatus xmlns="DAV:"><response><propstat><prop><current-user-principal><href>/1000001/principal/</href></current-user-principal></prop></propstat></response></multistatus>`);
     });
     await new Promise<void>((resolve) => icloud.listen(0, "127.0.0.1", resolve));
@@ -108,6 +116,20 @@ posixOnly("a person's own iCloud calendar", () => {
       expect(await api("PUT", CREDENTIALS, cookie, { appleId, password: PASSWORDS[appleId] })).toMatchObject({ status: 200, body: { connected: true, appleId } });
     }
     expect(asked).toEqual(["PROPFIND / ada@icloud.test", "PROPFIND / ada@icloud.test", "PROPFIND / bea@icloud.test"]);
+
+    const list = async (cookie: string) => {
+      const { connectedAt } = (await api("GET", STATE, cookie)).body;
+      return (await api("PUT", CREDENTIALS, cookie, { connectedAt, list: true })).body.calendars;
+    };
+    const choices = await list(ada);
+    expect(choices).toMatchObject([{ name: "Studio", allowed: false }, { name: "Family", allowed: false }]);
+    const { connectedAt } = (await api("GET", STATE, ada)).body;
+    const id = choices[0].id;
+    expect(await api("PUT", CREDENTIALS, ada, { connectedAt, id, allowed: true })).toEqual({ status: 200, body: { id, allowed: true } });
+    expect(await list(ada)).toMatchObject([{ allowed: true }, { allowed: false }]);
+    expect(await list(bea)).toMatchObject([{ allowed: false }, { allowed: false }]);
+    expect((await api("PUT", CREDENTIALS, ada, { connectedAt, id, allowed: false })).status).toBe(200);
+    expect(await list(ada)).toMatchObject([{ allowed: false }, { allowed: false }]);
 
     expect(await api("DELETE", STATE, ada)).toEqual({ status: 200, body: { connected: false } });
     expect(await api("GET", STATE, ada)).toEqual({ status: 200, body: { connected: false } });

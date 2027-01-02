@@ -219,7 +219,7 @@ it.each(["grok", "sagax", "claude", "dots"] as const)("leaves Escape to Settings
   } finally { window.removeEventListener("keydown", reached); act(() => root.unmount()); host.remove(); }
 });
 
-it.each(["accountEmail", "usageBreakdown"] as const)("keeps both %s controls independently hideable", (zoneId) => {
+it.each(["accountEmail", "usageBreakdown", "planFigures"] as const)("keeps both %s controls independently hideable", (zoneId) => {
   const root = mount();
   try {
     const layout = defaultUiLayout();
@@ -234,6 +234,42 @@ it.each(["accountEmail", "usageBreakdown"] as const)("keeps both %s controls ind
         root.render(createElement(SettingsChoiceBlocks, { zoneId, items }));
       });
       expect(host.textContent).toBe(order[0]);
+    }
+  } finally { act(() => root.unmount()); resetUiLayoutStoreForTests(); }
+});
+
+it("moves the global limit beside the other server controls and hides it independently", () => {
+  const root = mount();
+  try {
+    const layout = defaultUiLayout();
+    const items = { global: "limit", turns: "room", calls: "calls" };
+    for (const hidden of [false, true]) {
+      layout.zones.botLimits = hidden
+        ? { order: ["turns", "calls"], hidden: ["global"] }
+        : { order: ["turns", "global", "calls"], hidden: [] };
+      act(() => {
+        setUiLayout(layout);
+        root.render(createElement(SettingsChoiceBlocks, { zoneId: "botLimits", items }));
+      });
+      expect(host.textContent).toBe(hidden ? "roomcalls" : "roomlimitcalls");
+    }
+  } finally { act(() => root.unmount()); resetUiLayoutStoreForTests(); }
+});
+
+it("moves automatic replies above the timeout and hides them independently", () => {
+  const root = mount();
+  try {
+    const layout = defaultUiLayout();
+    const items = { turns: "Time", replies: "Replies", calls: "Calls" };
+    for (const hide of [false, true]) {
+      layout.zones.botLimits = hide
+        ? { order: ["turns", "calls"], hidden: ["replies"] }
+        : { order: ["replies", "turns", "calls"], hidden: [] };
+      act(() => {
+        setUiLayout(layout);
+        root.render(createElement(SettingsChoiceBlocks, { zoneId: "botLimits", items }));
+      });
+      expect(host.textContent).toBe(hide ? "TimeCalls" : "RepliesTimeCalls");
     }
   } finally { act(() => root.unmount()); resetUiLayoutStoreForTests(); }
 });

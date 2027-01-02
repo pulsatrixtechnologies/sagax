@@ -410,7 +410,7 @@ export function ApprovalCard({
 
   const outcome = approvalCardOutcome(card);
   if (compact && outcome && card.answeredBy?.via !== "auto-review") {
-    return <ConversationApproval key={message.id} card={card} name={bot?.name} end={position === "end"} status={approvalPill(card)?.label ?? outcome}>
+    return <ConversationApproval key={message.id} card={card} name={bot?.name} end={position === "end"} status={withRule(approvalPill(card)?.label ?? outcome, card)}>
       <ApprovalReceipt message={message} bot={bot} expanded />
     </ConversationApproval>;
   }

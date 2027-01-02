@@ -13,7 +13,8 @@ function held(pick: PickContent, pass: unknown): HeldPick | null {
   const title = pick?.kind === "element" ? words(pick.title) : "";
   if (!app || (!text && !title)) return null;
   const id = crypto.randomUUID();
-  const layer = Number.isInteger(pass) ? { pass: pass as number } : {};
+  const named = words(pick.window);
+  const layer = { ...(named ? { window: named } : {}), ...(Number.isInteger(pass) ? { pass: pass as number } : {}) };
   return pick.kind === "selection" ? { id, kind: "selection", app, icon: pick.icon, text, ...layer } : { id, kind: "element", app, icon: pick.icon, title, text, ...layer };
 }
 
@@ -51,7 +52,8 @@ export function withPicks(text: string, picks: HeldPick[] | undefined): string {
   const quote = (pick: HeldPick) => {
     // The title is folded like the chip's label, so a blank line inside it never breaks the quotation.
     const title = pick.kind === "element" ? folded(pick.title) : "";
-    const lines = ["**" + pick.app + "**" + (title ? " · " + title : ""), ...(pick.text ? pick.text.split(/\r?\n/) : [])];
+    const named = pick.window ? folded(pick.window) : "";
+    const lines = ["**" + pick.app + "**" + (named && named !== title ? " · " + named : "") + (title ? " · " + title : ""), ...(pick.text ? pick.text.split(/\r?\n/) : [])];
     return lines.map(line => line ? "> " + line : ">").join("\n");
   };
   return picks.map(quote).join("\n\n") + "\n\n" + text;

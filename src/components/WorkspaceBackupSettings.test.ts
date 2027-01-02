@@ -1,9 +1,17 @@
 import { Children, createElement, isValidElement, type EffectCallback, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { WorkspaceBackupSummary } from "../../shared/workspace-backup";
+import { ESSENTIALS_WARNING, type WorkspaceBackupSummary } from "../../shared/workspace-backup";
 
-const fixture = vi.hoisted(() => ({ values: [] as unknown[], index: 0, effects: [] as EffectCallback[], api: vi.fn() }));
+const fixture = vi.hoisted(() => ({ hidden: false, values: [] as unknown[], index: 0, effects: [] as EffectCallback[], api: vi.fn() }));
+vi.mock("@/lib/ui-layout/preference", async original => {
+  const actual = await original<typeof import("@/lib/ui-layout/preference")>();
+  return { ...actual, useUiLayout: () => {
+    const layout = actual.defaultUiLayout();
+    if (fixture.hidden) layout.zones.backupOptions = { order: ["password"], hidden: ["scope"] };
+    return layout;
+  } };
+});
 vi.mock("react", async (original) => ({ ...await original<typeof import("react")>(),
   useState: (initial: unknown) => {
     const index = fixture.index++;
@@ -27,7 +35,7 @@ function nodes(value: ReactNode): Node[] {
   // A settings row (DescribedRow) carries what it opens in `below`, and a
   // group its heading's extras in `accessory`: walk them too.
   const extra = node.props as { below?: ReactNode; accessory?: ReactNode };
-  return [node, ...Children.toArray(node.props.children).flatMap(nodes), ...nodes(extra.below), ...nodes(extra.accessory)];
+  return [node, ...Children.toArray(node.props.children).flatMap(nodes), ...Object.values((node.props as { items?: Record<string, ReactNode> }).items ?? {}).flatMap(nodes), ...nodes(extra.below), ...nodes(extra.accessory)];
 }
 function render(recovery: boolean | "restart" | "server" = false) {
   fixture.index = 0; fixture.effects = [];
@@ -56,7 +64,7 @@ const change = (input: Node, value: string) => input.props.onChange!({ target: {
 const summary: WorkspaceBackupSummary = { format: "openmaus.workspace-backup", version: 1, id: "archive-id", createdAt: "2026-09-11T00:00:00Z", appVersion: "0.1.71", files: 9, directories: 3, bytes: 1234, bots: 2, groups: 1, threads: 4, messages: 8, warnings: ["Fixture warning"], exclusions: ["Saved account credentials and connections", "External CLI sign-ins"] };
 let storage: Map<string, string>;
 beforeEach(() => {
-  fixture.values = []; fixture.index = 0; fixture.effects = []; fixture.api.mockReset();
+  fixture.hidden = false; fixture.values = []; fixture.index = 0; fixture.effects = []; fixture.api.mockReset();
   storage = new Map();
   vi.stubGlobal("localStorage", { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) });
   vi.stubGlobal("window", { location: { reload: vi.fn() } });
@@ -97,6 +105,22 @@ describe("Settings full backups", () => {
     for (const text of ["Validated backup", "0.1.71", "Bots", "Threads", "Messages", "Fixture warning", "External CLI sign-ins"]) expect(preview).toContain(text);
   });
 
+  it("names the essentials scope at restore, and limits replacement to the included data", () => {
+    openForm("import");
+    fixture.values[9] = { id: summary.id, summary: { ...summary, scope: "essentials", warnings: [ESSENTIALS_WARNING] } };
+    const html = render().html;
+    expect(html).toContain("Backups");
+    expect(html.match(/Restore a backup/g)).toHaveLength(1);
+    expect(html).toContain("Replaces only the data in this backup.");
+    expect(html).toContain("Essentials backups omit");
+    expect(html).toContain("Only the included data");
+    expect(html).not.toMatch(/replaces everything|full backup/i);
+    fixture.values[9] = { id: summary.id, summary };
+    expect(render().html).toContain("Full backup");
+    expect(render().html).toContain("Replaces everything here, once the file is checked.");
+    expect(render().html).toContain("This replaces everything");
+  });
+
   it("lists what to reconnect, by category with counts only, in the preview and after the restore", async () => {
     const reconnect = { engines: { count: 3, people: 2 }, credentialVault: { count: 1, people: 1 }, github: { count: 2 }, phones: { count: 1 } };
     const preview = renderToStaticMarkup(createElement(WorkspaceBackupSummaryView, { summary: { ...summary, reconnect } }));
@@ -120,11 +144,61 @@ describe("Settings full backups", () => {
     expect(html).toContain("GitHub and Git tokens: 2");
   });
 
-  it("exports encrypted state by POST and downloads without putting the password in a URL or storage", async () => {
+  it("replaces the write wait with preparation and then the download destination", async () => {
+    await ready();
+    openForm("export");
+    for (const input of render().nodes.filter(node => node.props.type === "password")) change(input, "example archive phrase");
+    const link = { click: vi.fn(), remove: vi.fn() };
+    vi.stubGlobal("document", { createElement: () => link, body: { append: vi.fn() } });
+    fixture.api.mockResolvedValueOnce({ state: "waiting" }).mockResolvedValueOnce({ state: "running" })
+      .mockResolvedValueOnce({ state: "ready", id: "demo", filename: "private/folder/demo.sagaxbackup" });
+    vi.useFakeTimers();
+    try {
+      submit(render().nodes.find(node => node.type === "form")!);
+      await flush();
+      expect(render().html).toContain("Waiting for files to finish saving");
+      await vi.advanceTimersToNextTimerAsync();
+      expect(render().html).not.toContain("Waiting for files");
+      expect(render().html).toContain("Creating encrypted backup");
+      await vi.advanceTimersToNextTimerAsync();
+      const html = render().html;
+      expect(html).toContain("Check your downloads for demo.sagaxbackup");
+      expect(html).not.toContain("private/folder");
+      expect(html).not.toContain("Creating encrypted backup");
+      expect(link.click).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("tracks the open export choice in help and drops it when Customize hides the switch", async () => {
+    await ready();
+    openForm("export");
+    render().nodes.find(node => (node.props as Record<string, unknown>)["aria-label"] === "Essentials only")!.props.onClick!();
+    const help = () => render().nodes.find(node => "data-backup-included" in node.props)!;
+    expect.soft(renderToStaticMarkup(help())).toContain("Essentials backups omit");
+    fixture.hidden = true;
+    expect(render().html).toContain("Export full backup");
+    expect(renderToStaticMarkup(help())).not.toContain("Essentials backups omit");
+  });
+
+  it.each(["full", "essentials", "hidden", "hiddenDuringExport"])("exports encrypted state by POST without putting the password in a URL or storage (%s)", async (mode) => {
+    const essentials = mode === "essentials" || mode === "hiddenDuringExport";
     await ready();
     storage.set("omb-drafts", "private draft"); storage.set("auth-token", "not exported"); storage.set("omb-webhook-credentials", "not exported either");
     openForm("export");
     let view = render();
+    expect(view.html).toContain("Essentials only");
+    expect(view.html).toContain("Export full backup");
+    if (mode !== "full") {
+      view.nodes.find(node => (node.props as Record<string, unknown>)["aria-label"] === "Essentials only")!.props.onClick!();
+      view = render();
+      expect(view.html).toContain("Export essentials");
+      expect(view.html).not.toContain("Export full backup");
+    }
+    if (mode === "hidden") {
+      fixture.hidden = true;
+      view = render();
+      expect(view.html).not.toContain("Essentials only");
+    }
     const passwords = view.nodes.filter((node) => node.type === "input" && node.props.type === "password");
     change(passwords[0], "correct horse battery"); change(passwords[1], "correct horse battery");
     view = render();
@@ -132,11 +206,17 @@ describe("Settings full backups", () => {
     vi.stubGlobal("document", { createElement: () => link, body: { append: vi.fn() } });
     fixture.api.mockResolvedValueOnce({ state: "ready", id: "download-id", filename: "fixture.sagaxbackup" });
     const form = view.nodes.find((node) => node.type === "form")!;
-    submit(form); submit(form); await flush();
+    submit(form); submit(form);
+    if (mode === "hiddenDuringExport") {
+      fixture.hidden = true;
+      render();
+    }
+    await flush();
+    if (mode === "hiddenDuringExport") expect(render().html).not.toContain(link.href);
     expect(fixture.api).toHaveBeenCalledTimes(2); // one status, one export
     const [path, init] = fixture.api.mock.calls[1];
     expect(path).toMatch(/^\/api\/workspace-backup\/export-jobs\/[a-f0-9-]{36}$/);
-    expect(JSON.parse(init.body)).toEqual({ password: "correct horse battery", clientState: { "omb-drafts": "private draft" } });
+    expect(JSON.parse(init.body)).toEqual({ ...(essentials ? { scope: "essentials" } : {}), password: "correct horse battery", clientState: { "omb-drafts": "private draft" } });
     expect(link.href).toBe("/api/workspace-backup/download/download-id");
     expect(link.download).toBe("fixture.sagaxbackup");
     expect(link.click).toHaveBeenCalledOnce();

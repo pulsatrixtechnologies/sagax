@@ -10,20 +10,8 @@
 import { stepTitle } from "../team-work/team-work.ts";
 import type { OptionCardData, WaitingOnCard, WireTeammateWait, WireMessage as Message } from "../../shared/wire.ts";
 
-export const WAITING_ON_TEXT_MAX = 120;
-
-/** One line a person reads for a card: a question's own words, an
- * approval's plain sentence, else its summary. */
-export function waitingOnText(card: OptionCardData): string {
-  const question = !card.tool && !card.plain;
-  // A question card's title is the generic "Your bot has a question"; its
-  // words are the question itself (the subtitle), QA 0.8.77.
-  const raw = question
-    ? card.questionRequest?.questions?.[0]?.question?.trim() || card.subtitle || card.title
-    : card.plain?.title || card.subtitle || card.title;
-  const line = (raw ?? "").replace(/\s+/g, " ").trim();
-  return line.length > WAITING_ON_TEXT_MAX ? `${line.slice(0, WAITING_ON_TEXT_MAX - 1).trimEnd()}…` : line;
-}
+import { waitingOnText } from "../../shared/waiting-on-text.ts";
+export { WAITING_ON_TEXT_MAX, waitingOnText } from "../../shared/waiting-on-text.ts";
 
 /** The newest open card in the first thread that holds one. `threads` is in
  * the order the bot's waiting is read (its selected thread first). */

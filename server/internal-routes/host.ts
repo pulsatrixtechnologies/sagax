@@ -64,7 +64,7 @@ import { createCredentialVaultInternalRoutes } from "../routes/credential-vault-
 import { createEventSubscriptionsInternalRoutes } from "../routes/event-subscriptions-internal.ts";
 import { createHostComputerInternalRoutes } from "../routes/host-computers.ts";
 import { createAgentSessionRoutes } from "../routes/internal-agent-sessions.ts";
-import { createInternalBotChatRoutes } from "../routes/internal-bot-chat.ts";
+import { createInternalBotChatRoutes } from "../routes/internal-bot-chat.ts"; import { connectorAccountsForTurn } from "./connector-accounts.ts";
 import { createCallConnectorInternalRoute, createConnectorsInternalRoutes } from "../routes/internal-connectors.ts";
 import { copyProgressPatch } from "../routes/internal-environments-shared-computers.ts";
 import { createInternalEnvironmentsRoutes } from "../routes/internal-environments.ts";
@@ -418,6 +418,7 @@ export interface InternalRoutesHostDeps {
   connectorSetupSpeaker: (threadId: string) => string | undefined;
   connectorSetupStore: (...args: any[]) => any;
   connectorsTurnPrincipal: (botId: string, threadId: string) => string;
+  icloudForTurn: ReturnType<typeof import("../index-leaves/icloudForTurn.ts").createIcloudForTurn>;
   connectorThread: ReturnType<typeof createConnectorThread>;
   consoleEngineAllowed: (instanceId: string) => boolean;
   consoleMemoryMirror: ReturnType<typeof installConsoleMemoryMirror>;
@@ -540,7 +541,7 @@ export interface InternalRoutesHostDeps {
   principalCan: (principalId: string | undefined | null, key: PermissionKey) => boolean;
   principalIsOrgAdmin: (principalId: string | undefined | null) => boolean;
   principals: InstanceType<typeof PrincipalRegistry>;
-  privateRecallFilter: ReturnType<typeof createPrivateRecallFilter>;
+  privateRecallFilter: ReturnType<typeof createPrivateRecallFilter>; turnAudience: ReturnType<typeof import("../index-leaves/turnAudience.ts").createTurnAudience>;
   privateThreads: () => boolean; proactiveAsk: () => InstanceType<typeof ProactiveAsk>;
   proactiveAskTurnFacts: (bot: BotRecord, threadId: string, depth: number) => AskTurnFacts;
   proactiveHopsFromThread: (threadId: string | undefined) => number;
@@ -707,7 +708,7 @@ export function createInternalRoutesHost(deps: InternalRoutesHostDeps) {
     personalSkillInputs, personalSkills, perspicaxNativeReview, phoneLineContacts,
     phoneToolTaintedThreads, phoneTools, placedBotReactions, pollOnlyCaller, primaryApprovals,
     primaryAskedProposal, primaryBotSameOwner, primaryTurnGate, principalCan,
-    principalIsOrgAdmin, principals, privateRecallFilter, privateThreads,
+    principalIsOrgAdmin, principals, privateRecallFilter, turnAudience, privateThreads,
     proactiveAskTurnFacts, proactiveHopsFromThread, profileRequests, proposalPersistence,
     publicGroupState, publishedPageOrigin, publishedPages, raiseHarnessQuestion,
     recordLinksInReply, recordMastery, registry, relayEnginesFor, relayViaOf,
@@ -998,7 +999,7 @@ const INTERNAL_ROUTES = [
     principal: connectorsTurnPrincipal,
     // a text's turn has them: each call is a card in the app (D-20261222-102)
     confined: (threadId) => cloudGuestDriven(threadId) || (botmailConfined(threadId) && !botmailConfined.cards(threadId)),
-    accounts: (principalId) => deps.connectorRegistry().accounts(principalId),
+    accounts: (person, capability) => connectorAccountsForTurn(deps, person, capability),
     callable: (provider) => deps.connectorHub().callable(provider)
   }),
   // call_connector (#3348): a held request on the calling turn, then the
@@ -1008,7 +1009,7 @@ const INTERNAL_ROUTES = [
     principal: connectorsTurnPrincipal,
     // a text's turn has them: each call is a card in the app (D-20261222-102)
     confined: (threadId) => cloudGuestDriven(threadId) || (botmailConfined(threadId) && !botmailConfined.cards(threadId)),
-    accounts: (principalId) => deps.connectorRegistry().accounts(principalId),
+    accounts: (person, capability) => connectorAccountsForTurn(deps, person, capability),
     hub: () => deps.connectorHub(),
     hold: holdConnectorCall,
     // #3350: the host found the account's sign-in missing or expired: the
@@ -1275,7 +1276,7 @@ const INTERNAL_ROUTES = [
     isPerspicax: () => IDENTITY.kind === "perspicax",
     botOwner: (bot) => effectiveBotOwner(bot),
     groupMemoryWritable,
-    memorySource: (botId, threadId) => memorySourceLabel({
+    notesDestination: turnAudience.notes, memorySource: (botId, threadId) => memorySourceLabel({
       room: store.groupByThread(threadId),
       task: store.taskByThread(botId, threadId),
       threadId
@@ -1563,7 +1564,7 @@ const INTERNAL_ROUTES = [
       runtime: opts.runtime as "container" | "docker" | "podman"
     }),
     roomFeedsBot: (group, bot) => roomFeedsBot(group as unknown as GroupRecord, bot as Pick<BotRecord, "visibility">),
-    privateRecallFilter: (bot, threadId) => privateRecallFilter(bot as unknown as BotRecord, threadId),
+    privateRecallFilter: (bot, threadId) => privateRecallFilter(bot as unknown as BotRecord, threadId), turnAudience,
     noteCarriedThreads: (botId, threadId, carried) => store.noteCarriedThreads(botId, threadId, carried),
     turnSpeaker: (threadId) => turnSpeakerPrincipals.get(threadId),
     localPrincipalId,
@@ -1707,7 +1708,7 @@ const INTERNAL_ROUTES = [
     runtimeDelegationStatus: (taskId, from, fromThreadId, deadline) =>
       runtimeDelegationStatus(taskId, from as unknown as BotRecord, fromThreadId, deadline),
     openPersonCard,
-    roomHandoffProblem: (node, parent) => roomHandoffProblem(node as never, parent as never),
+    roomHandoffProblem: (node, parent) => roomHandoffProblem(node as never, parent as never), resultWithheld: turnAudience.withheld,
     turnOrigin: (capability) => turnOrigin(capability as InternalCapability),
     joinPerson,
     applyDelegatedLevel: (from, fromThreadId, target, threadId, fromNodeId) =>

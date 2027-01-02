@@ -329,7 +329,7 @@ export function ConnectAppsView(props: ConnectAppsViewProps) {
   if (shown === "installed") {
     return (
       <div className="flex min-h-0 flex-1 flex-col motion-safe:animate-card-fade-in" data-plugins-main={shown} data-plugins-kind={kind}>
-        <div className="flex h-[52px] shrink-0 items-center px-3 pr-14" data-plugins-manage-bar="">
+        <div className={cn("flex h-[52px] shrink-0 items-center px-3 pr-14", asPage && "max-drawer:pl-13")} data-plugins-manage-bar="">
           <button type="button" onClick={() => onTab("discover")} data-plugins-home="" data-breadcrumb-back=""
             className="-ml-0.5 flex h-8 items-center gap-1 rounded-full pl-1 pr-2.5 text-[14px] text-ink-secondary hover:bg-hover hover:text-ink">
             <ChevronLeft size={18} aria-hidden="true" />

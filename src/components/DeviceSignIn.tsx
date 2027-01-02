@@ -30,6 +30,11 @@ export const DEVICE_SIGN_IN_COPY: Record<SetupSignInProvider, Record<"descriptio
     start: "engineSetup.kimi.start",
     connectedAccount: "engineSetup.kimi.connectedAccount",
   },
+  minimax: {
+    description: "engineSetup.minimax.description",
+    start: "engineSetup.minimax.start",
+    connectedAccount: "engineSetup.minimax.connectedAccount",
+  },
   cursor: {
     description: "engineSetup.cursor.description",
     start: "engineSetup.cursor.start",
@@ -77,7 +82,7 @@ export function DeviceSignIn({ instanceId, browserPkce = false, linkOnly = false
     await refreshModels(instanceId);
   });
   const way = deviceWay(base ?? `/api/instances/${encodeURIComponent(instanceId)}/auth`, browserPkce, linkOnly, provider);
-  const name = browserPkce || provider === "codex" ? "ChatGPT" : provider === "grok" ? "Grok" : provider === "kimi" ? "Kimi" : "Cursor";
+  const name = browserPkce || provider === "codex" ? "ChatGPT" : provider === "grok" ? "Grok" : provider === "kimi" ? "Kimi" : provider === "minimax" ? "MiniMax" : "Cursor";
   return (
     <AccountSignIn className="mt-3" data-device-sign-in={linkOnly ? undefined : provider} data-link-sign-in={linkOnly ? provider : undefined} data-chatgpt-plan-sign-in={browserPkce || undefined}
       way={way} onSignedIn={refresh} name={name} label={t(browserPkce ? "engineSetup.chatgpt.start" : DEVICE_SIGN_IN_COPY[provider].start)}

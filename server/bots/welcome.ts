@@ -14,10 +14,16 @@ export type Welcome = z.infer<typeof schema>;
 
 export function loadWelcome(dataDir: string, file?: string): Welcome {
   try {
-    return schema.parse(JSON.parse(readFileSync(file || join(dataDir, "welcome.json"), "utf8")));
+    return schema.parse(JSON.parse(readFileSync(file || join(dataDir, "welcome.json"), "utf8").replace(/^\uFEFF/, "")));
   } catch (error) {
     if (file || (error as NodeJS.ErrnoException).code !== "ENOENT") {
-      console.warn("[welcome] Cannot read or validate the welcome file. Using the standard greeting.");
+      // Report the field only. Parse errors can include the file contents.
+      const issue = error instanceof z.ZodError ? error.issues[0] : undefined;
+      const path = issue?.path.map(String) ?? [];
+      const key = issue?.code === "unrecognized_keys" && issue.keys[0];
+      if (key && /^[a-zA-Z][\w-]{0,63}$/.test(key)) path.push(key);
+      const where = path.length ? ` at ${path.join(".")}` : "";
+      console.warn(`[welcome] Cannot read or validate the welcome file${where}. Using the standard greeting.`);
     }
     return {};
   }

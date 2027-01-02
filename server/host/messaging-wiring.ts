@@ -79,6 +79,15 @@ export function buildPeerOutcomeDeps({
 
 export function buildHandoffs({ Handoffs, store, isContextMessage }: Record<string, any>) {
   const handoffs = new Handoffs({
+    withdrawn: threadId => {
+      const owner = store.botByThread(threadId);
+      return owner && store.taskByThread(owner.id, threadId)?.withdrawnIds;
+    },
+    saveWithdrawn: (threadId, ids) => store.setWithdrawnIds(threadId, ids),
+    personInput: (threadId, id) => {
+      const message = store.messageById(threadId, id);
+      return message?.role === "user" && !message.peerAsk && !message.teamNote && !message.from?.botId && !message.roomRequest;
+    },
     order: (threadId) => store.activePath(threadId).filter(isContextMessage).map((m) => m.id),
     read: (botId, threadId, instanceId) => store.taskByThread(botId, threadId)?.handedMessages?.[instanceId],
     write: (botId, threadId, instanceId, state) => store.setHandedMessages(botId, threadId, instanceId, state),
@@ -355,8 +364,8 @@ export function buildTeamSetupRequests({
     store, teams: teamSetupTeams,
     french: chief => languageOfPerson(effectiveBotOwner(chief)).startsWith("fr"),
     departments: createDepartmentAdapter({
-      store, computers: teamComputers, preferences: sectionChannels ? syncedPreferenceStore : undefined,
-      owner: effectiveBotOwner, teams: teamSetupTeams,
+      store, computers: teamComputers, channels: sectionChannels, preferences: sectionChannels ? syncedPreferenceStore : undefined,
+      owner: effectiveBotOwner, teams: teamSetupTeams, remoteHostTeams, renamePublishedTeam,
       settled(plan) {
         recordDepartmentPlan(plan);
         broadcast({ kind: "sections", sections: store.sections, departmentPlans: readDepartmentPlans() });
@@ -760,7 +769,7 @@ export function buildINTERNAL_ROUTES({
   cloudGuestDriven, codeChangeScopeForTurn, commandVariablesFor, computerCallGate, computerControl,
   computerPreviewSurface, computerSelectionMoves, computerSelectionTurns, confidentialPerspicaxRefusal,
   confinedSecretUses, confinedWrites, confirmHeldCard, connectorCallRan, connectorSetupContext,
-  connectorSetupSpeaker, connectorSetupStore, connectorThread, connectorsTurnPrincipal, consoleEngineAllowed,
+  connectorSetupSpeaker, connectorSetupStore, connectorThread, connectorsTurnPrincipal, consoleEngineAllowed, icloudForTurn,
   consoleMemoryMirror, conversationPeople, coordinationRequestId, coordinator, createChannel, credentialVault,
   currentBrowserSession, customRules, customSecretVault, defaultSelection, delegateOnRuntime, delegationWatch,
   desktopBridges, directRequestOwners, effectiveBotOwner, effectiveBrowserProfile, engineDisplayName,
@@ -783,7 +792,7 @@ export function buildINTERNAL_ROUTES({
   personSearchRoutes, personalFeatureOn, personalRoutes, personalSkillInputs, personalSkills,
   perspicaxNativeReview, phoneLineContacts, phoneToolTaintedThreads, phoneTools, placedBotReactions,
   pollOnlyCaller, primaryApprovals, primaryAskedProposal, primaryBotSameOwner, primaryTurnGate, principalCan,
-  principalIsOrgAdmin, principals, privateRecallFilter, privateThreads, proactiveAskTurnFacts,
+  principalIsOrgAdmin, principals, privateRecallFilter, turnAudience, privateThreads, proactiveAskTurnFacts,
   proactiveHopsFromThread, profileRequests, proposalPersistence, publicGroupState, publishedPageOrigin,
   publishedPages, raiseHarnessQuestion, recordLinksInReply, recordMastery, registry, relayEnginesFor, relayViaOf,
   remoteHostBotGate, remoteSessionSpeaker, remoteSessions, resolveOrgGrantee, resourceUsage, roomFeedsBot,
@@ -822,7 +831,7 @@ export function buildINTERNAL_ROUTES({
     computerPreviewSurface, computerSelectionMoves, computerSelectionTurns,
     confidentialPerspicaxRefusal, confinedSecretUses, confinedWrites, confirmHeldCard, connectorCallRan,
     connectorSetupContext, connectorSetupSpeaker, connectorSetupStore, connectorThread,
-    connectorsTurnPrincipal, consoleEngineAllowed, consoleMemoryMirror, conversationPeople,
+    connectorsTurnPrincipal, consoleEngineAllowed, icloudForTurn, consoleMemoryMirror, conversationPeople,
     coordinationRequestId, coordinator, createChannel, credentialVault, currentBrowserSession,
     customRules, customSecretVault, defaultSelection, delegateOnRuntime, delegationWatch,
     desktopBridges, directRequestOwners, effectiveBotOwner, effectiveBrowserProfile,
@@ -850,7 +859,7 @@ export function buildINTERNAL_ROUTES({
     perspicaxNativeReview, phoneLineContacts, phoneToolTaintedThreads, phoneTools,
     placedBotReactions, pollOnlyCaller, primaryApprovals, primaryAskedProposal,
     primaryBotSameOwner, primaryTurnGate, principalCan, principalIsOrgAdmin, principals,
-    privateRecallFilter, privateThreads, proactiveAskTurnFacts, proactiveHopsFromThread,
+    privateRecallFilter, turnAudience, privateThreads, proactiveAskTurnFacts, proactiveHopsFromThread,
     profileRequests, proposalPersistence, publicGroupState, publishedPageOrigin, publishedPages,
     raiseHarnessQuestion, recordLinksInReply, recordMastery, registry, relayEnginesFor,
     relayViaOf, remoteHostBotGate, remoteSessionSpeaker, remoteSessions, resolveOrgGrantee,

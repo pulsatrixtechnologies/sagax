@@ -46,6 +46,9 @@ export const EMERGENCY_ASK_DOWNGRADE_CAUSE =
 export const NOTHING_ANSWERED_CAUSE =
   "The bot's engine ended this turn without an answer and without an error. Send your message again.";
 
+export const RETIRED_FREE_MODEL_CAUSE =
+  "OpenCode no longer offers this free model. Choose a model for this bot.";
+
 /** A failed turn whose engine gave no reason. */
 export const NO_REASON_CAUSE =
   "This turn ended without an answer and its engine gave no reason. Send your message again.";
@@ -76,6 +79,7 @@ export type TurnCauseKnown =
   | { key: "chat.turnCause.worksOnStopped"; placeKey: TurnCausePlaceKey }
   | { key: "chat.turnCause.emergencyAsk" }
   | { key: "chat.turnCause.nothingAnswered" }
+  | { key: "chat.turnCause.retiredFreeModel" }
   | { key: "chat.turnCause.noReason" }
   | { key: "chat.turnCause.engineToken"; token: string }
   | { key: "chat.turnCause.stopped" }
@@ -91,6 +95,12 @@ export function turnCauseSentenceKey(text: string): TurnCauseKnown | null {
   }
   if (words === EMERGENCY_ASK_DOWNGRADE_CAUSE) return { key: "chat.turnCause.emergencyAsk" };
   if (words === NOTHING_ANSWERED_CAUSE) return { key: "chat.turnCause.nothingAnswered" };
+  // Room reports add the tool count (stoppedTurnOutcome). A handoff
+  // also prefixes that report before it reaches the sender's chat.
+  const report = words.replace(/^Delegated turn did not finish [-\u2014] /, "");
+  if (report === RETIRED_FREE_MODEL_CAUSE || report === RETIRED_FREE_MODEL_CAUSE + " No tool calls were seen before it stopped.") {
+    return { key: "chat.turnCause.retiredFreeModel" };
+  }
   if (words === NO_REASON_CAUSE) return { key: "chat.turnCause.noReason" };
   if (words.startsWith(ENGINE_TOKEN_PREFIX) && words.endsWith(ENGINE_TOKEN_SUFFIX)) {
     const token = words.slice(ENGINE_TOKEN_PREFIX.length, words.length - ENGINE_TOKEN_SUFFIX.length);

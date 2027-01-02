@@ -286,7 +286,10 @@ docker compose build --build-arg CHROME_CACHE_TAG=$(date +%F) omb && docker comp
 
 ## Write the first welcome
 
-Put `welcome.json` in the server data directory or set `SAGAX_WELCOME_FILE` to a file path. Restart the server to read it.
+Put `welcome.json` in the server data directory or set `SAGAX_WELCOME_FILE` to a file path. With Compose, set the variable to a path inside the container. With Helm, set
+`welcomeFile` to that path. Make the file available there before restarting
+the server. The reader accepts a UTF-8 byte order mark and reports the first
+invalid field without logging greeting text.
 
 ```json
 {
@@ -1745,6 +1748,30 @@ curl -H "Authorization: Bearer $TOKEN" -o usage.csv \
 Dates are inclusive, UTC, at most a year apart; without them you get the
 current month to date.
 
+### Per-bot context commands
+
+On your own install, create `<data dir>/context-commands.json`. On a shared
+server only the administrator sets this file. Use bot IDs as keys.
+
+```json
+{ "scout": { "command": "/usr/local/bin/current-shift", "args": ["--team", "Demo Team"], "timeoutMs": 500 } }
+```
+
+A context command receives the lifecycle hook environment. The server
+passes PATH, TMPDIR and LANG (defaults `/usr/bin:/bin`, `/tmp` and `C.UTF-8`)
+and sets HOME to its working directory. For other variables, point `command`
+at a wrapper that loads them from a file readable only by the service account,
+exports them and runs the program with `exec`, forwarding arguments and stdin.
+Work left in the background ends with the command.
+
+Each ordinary message (excluding engine commands) runs the selected program
+with literal arguments, without a shell or message input. Standard output travels with that message as quoted,
+untrusted data. Return only information everyone using the bot may see.
+The server discards empty output, output over 8192 bytes before or after
+JSON quoting and results from failed or timed-out commands. Failures log only a category. The default
+timeout is 1000 ms, capped at 2000 ms. Remove a bot entry to turn it off
+on the next message. Without a file all commands are off.
+
 ### The post-turn usage hook
 
 Optional: a program that receives the usage record of every settled turn,
@@ -1754,7 +1781,7 @@ for another system's own reports or billing. Create `<data dir>/usage-hook.json`
 { "command": "/usr/local/bin/report-usage", "args": ["--account", "Demo Team"], "timeoutMs": 10000 }
 ```
 
-Set `command` to the executable alone. Move any flags and values into
+The usage hook receives the server's own environment. Set `command` to the executable alone. Move any flags and values into
 `args`, an optional array of strings. Each entry is one literal argument,
 including spaces. The server uses no shell, so leave out shell quoting,
 pipes and redirects. Invalid argument lists disable the hook.
@@ -1764,7 +1791,9 @@ on its stdin, one line of JSON: the real model and engine, the per-model
 token and cost split, who asked, how long it ran, how it ended. No message
 text. A missing or failing program does not interrupt the turn. At
 `timeoutMs` (default 10 s), the server stops the program and its children.
-Serialization and launch errors go to the background error log.
+The background error log records serialization and launch errors, nonzero
+exit statuses, termination signals and timeouts. A timeout is logged once,
+even when stopping the program also produces a signal.
 Without the file, the hook is off. The usage ledger remains the durable
 record and the hook forwards the same row. On a shared server only the
 administrator can write that file, since it runs a program there. The data

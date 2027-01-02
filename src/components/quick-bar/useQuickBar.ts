@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStoreDispatch, useStoreGetter, useStoreSelector, useStreamSelector } from "@/state/store-selector";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { orderedOf } from "@/lib/ui-layout/ordered-of";
-import { PANEL_BUTTONS } from "@/lib/ui-layout/types";
+import { MASCOT_POINT_IDS, PANEL_BUTTONS } from "@/lib/ui-layout/types";
 import { dotPanelChord } from "@/lib/past-chats-chord";
 import { useDotMenu } from "./useDotMenu";
 import { INTERFACE_LAYOUTS, interfaceLayoutChoice } from "@/lib/interface-layout";
@@ -27,7 +27,7 @@ function recentChats(bots: Parameters<typeof ownBots>[0]) {
 
 export function QuickBarHost({ showThreads }: { showThreads: boolean }) {
   const bridge = window.ogb?.quickBar;
-  const buttons = useUiLayout().zones.botPanelButtons;
+  const { botPanelButtons: buttons, mascotPoint } = useUiLayout().zones;
   const entry = INTERFACE_LAYOUTS[interfaceLayoutChoice.use()].quickEntry;
   const get = useStoreGetter();
   const dispatch = useStoreDispatch();
@@ -115,6 +115,7 @@ export function QuickBarHost({ showThreads }: { showThreads: boolean }) {
     if (turn.current.key !== key) turn.current = { key, revision: turn.current.revision + 1 };
     bridge?.snapshot({
       dot: session.dot ? orderedOf(buttons, PANEL_BUTTONS) : undefined,
+      pointParts: orderedOf(mascotPoint, MASCOT_POINT_IDS),
       bots: mine.map(({ id, name, color, title, mascotLook }) => ({ id, name, color, title, mascotLook })),
       entry: entry ? { recent: recentChats(mine), current: session.entryTitle, creating: session.creating,
         failed: session.error === "create" } : undefined,
@@ -124,7 +125,7 @@ export function QuickBarHost({ showThreads }: { showThreads: boolean }) {
       target: pickTarget(session, bots, viewer, location.origin, turn.current.revision, null, showThreads),
       picks: pickChips(session.picks), pickNote: session.note,
     });
-  }, [bridge, bots, viewer, session, locale, stream, theme, voice, showThreads, entry, buttons]);
+  }, [bridge, bots, viewer, session, locale, stream, theme, voice, showThreads, entry, buttons, mascotPoint]);
   return null;
 }
 

@@ -1,7 +1,7 @@
 // @ts-nocheck
 
 export function buildRunGroupMemberTurnRunner({
-  createRunGroupMemberTurn, followUpPreference, summaryModelFor, RoomTurnDeadline, roomMemberContexts, broadcast,
+  getLeafHost, createRunGroupMemberTurn, followUpPreference, summaryModelFor, RoomTurnDeadline, roomMemberContexts, broadcast,
   publicGroupState, briefCrossingLabel, languageOfPerson, joinPerson, claimRecallCrossings, roomTurnEnd,
   destinationForBot, withClaimsFlag, groupMemorySystemPrompt, unavailableCommandError, forgetTurnReach,
   memberTurnSelection, roomRosterLine, roomPeopleOf, roomPeerRosterSystemPrompt, roomTurnTimeoutMessage,
@@ -65,7 +65,7 @@ export function buildRunGroupMemberTurnRunner({
   // #1388 wave 4 step 3: startTurn host (injected into server/turns; no turns→index import).
 
   const runGroupMemberTurnRunner = createRunGroupMemberTurn({
-    followUpPreference,
+    getLeafHost, followUpPreference,
     summaryModelFor,
     RoomTurnDeadline,
     roomMemberContexts,

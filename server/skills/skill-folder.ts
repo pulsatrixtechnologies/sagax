@@ -249,13 +249,13 @@ export function skillFolderDigest(dir: string, paths: readonly string[], options
     const full = join(dir, ...parts);
     let info;
     try {
-      info = lstatSync(full);
+      info = lstatSync(full, { bigint: true });
     } catch {
       return null;
     }
     if (!info.isFile()) return null;
-    stats.push(`${path}\0${info.ino}\0${info.size}\0${info.mtimeMs}\0${info.ctimeMs}\0${info.mode}`);
-    files.push({ path, full, executable: (info.mode & 0o100) !== 0 });
+    stats.push(`${path}\0${info.ino}\0${info.size}\0${info.mtimeNs}\0${info.ctimeNs}\0${info.mode}`);
+    files.push({ path, full, executable: (info.mode & 0o100n) !== 0n });
   }
   const key = createHash("sha256").update(stats.join("\n")).digest("hex");
   const known = digests.get(dir);

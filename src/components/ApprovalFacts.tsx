@@ -1,8 +1,9 @@
+import type { ReactNode } from "react";
 import type { ToolApprovalView } from "./approval-card-display";
 import { TechnicalDetails } from "./ApprovalParts";
 import { CardRecordRefs } from "./CardRecordText";
 import { t } from "@/lib/i18n";
-import { factName } from "./approval-fact-name";
+import { factName, isSenderFact } from "./approval-fact-name";
 import { cn } from "@/lib/cn";
 import { redactSecretsInText } from "../../shared/redact";
 
@@ -30,7 +31,7 @@ export function approvalFacts(view: ToolApprovalView, shownText?: string): Array
   return facts;
 }
 
-export function ApprovalFacts({ view, tool, shownText }: { view: ToolApprovalView; tool: string; shownText?: string }) {
+export function ApprovalFacts({ view, tool, shownText, sender }: { view: ToolApprovalView; tool: string; shownText?: string; sender?: ReactNode }) {
   const facts = approvalFacts(view, shownText);
   return (
     <div className="mt-3 rounded-2xl bg-inset px-3.5 py-2.5">
@@ -39,9 +40,10 @@ export function ApprovalFacts({ view, tool, shownText }: { view: ToolApprovalVie
         <dd className="break-all font-mono text-[12px] text-ink">{view.tool ?? tool}</dd>
         {facts.map(([key, value], index) => (
           <div key={index} className="contents">
-            <dt className={cn("max-w-32 break-words text-ink-secondary", !key.known && "capitalize")}>{key.text}</dt>
+            <dt className={cn("max-w-32 break-words text-ink-secondary", !key.known && "capitalize", sender && isSenderFact(key) && "self-center")}>{key.text}</dt>
             {/* M-20261210-001: an argument is shown whole; a record it names is a chip beside it */}
-            <dd className="whitespace-pre-wrap break-words text-ink">{value}<CardRecordRefs text={value} /></dd>
+            {sender && isSenderFact(key) ? <dd className="min-w-0">{sender}</dd>
+              : <dd className="whitespace-pre-wrap break-words text-ink">{value}<CardRecordRefs text={value} /></dd>}
           </div>
         ))}
       </dl>

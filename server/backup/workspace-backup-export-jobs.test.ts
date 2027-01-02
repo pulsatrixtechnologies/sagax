@@ -27,6 +27,9 @@ it("follows a running export with the same password only", () => {
   made.start("owner", "one", asker("password one!"));
   expect(made.start("owner", "two", asker("password one!"))).toEqual({ state: "running" });
   expect(() => made.start("owner", "three", asker("password two!"))).toThrow(/in progress/);
+  const lighter = asker("password one!");
+  lighter.input.scope = "essentials";
+  expect(() => made.start("owner", "four", lighter)).toThrow(/in progress/);
   expect(signals).toHaveLength(1);
 });
 

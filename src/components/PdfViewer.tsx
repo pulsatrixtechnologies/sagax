@@ -272,10 +272,10 @@ export function PdfViewer({ path, name, message, onClose, returnFocus, workPrevi
       {doc && (
         <>
           <PdfRegionNote key={JSON.stringify([path, message.messageId, message.threadId, current])} root={scroller} page={current} name={name} threadId={message.threadId} />
-          <form onSubmit={(event) => void runSearch(event)} role="search" className="flex items-center gap-1 rounded-md border border-hairline/50 bg-inset/60 px-1.5 focus-within:ring-2 focus-within:ring-accent/50">
+          <form onSubmit={(event) => void runSearch(event)} role="search" className="flex min-w-0 max-sm:grow max-sm:basis-64 items-center gap-1 rounded-md border border-hairline/50 bg-inset/60 px-1.5 focus-within:ring-2 focus-within:ring-accent/50">
             <Search size={13} aria-hidden="true" className="shrink-0 text-ink-secondary" />
             <input id="pdf-viewer-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("pdf.search")} aria-label={t("pdf.search")}
-              className="w-28 min-w-0 bg-transparent py-1 text-xs text-ink outline-none placeholder:text-ink-tertiary sm:w-40" />
+              className="w-40 min-w-0 flex-auto bg-transparent py-1 text-xs text-ink outline-none placeholder:text-ink-tertiary" />
             {search && (
               <span className="shrink-0 text-[11px] tabular-nums text-ink-secondary" role="status">
                 {search.busy ? t("pdf.searching") : search.hits.length ? t("pdf.searchHits", { count: total, page: search.hits[search.index]!.page + 1 }) : t("pdf.noMatch")}
@@ -284,15 +284,17 @@ export function PdfViewer({ path, name, message, onClose, returnFocus, workPrevi
             <button type="button" className="table-action" disabled={!search?.hits.length} onClick={() => stepSearch(-1)} aria-label={t("pdf.previousMatch")} title={t("pdf.previousMatch")}><ChevronUp size={14} /></button>
             <button type="button" className="table-action" disabled={!search?.hits.length} onClick={() => stepSearch(1)} aria-label={t("pdf.nextMatch")} title={t("pdf.nextMatch")}><ChevronDown size={14} /></button>
           </form>
-          <span className="lg:mx-1 h-5 w-px bg-hairline/60" aria-hidden="true" />
-          <button type="button" className="table-action" disabled={current <= 1} onClick={() => goTo(current - 1)} aria-label={t("pdf.previousPage")} title={t("pdf.previousPage")}><ChevronLeft size={15} /></button>
-          <form onSubmit={(event) => { event.preventDefault(); goTo(Number(pageInput) || current); }} className="flex items-center gap-1 text-xs text-ink-secondary">
-            <input value={pageInput} onChange={(event) => setPageInput(event.target.value.replace(/\D/g, ""))} inputMode="numeric" aria-label={t("pdf.page")}
-              className="w-10 rounded border border-hairline/50 bg-inset/60 px-1 py-0.5 text-center tabular-nums text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent/50" />
-            <span className="tabular-nums">{t("pdf.ofPages", { count: pages })}</span>
-          </form>
-          <button type="button" className="table-action" disabled={current >= pages} onClick={() => goTo(current + 1)} aria-label={t("pdf.nextPage")} title={t("pdf.nextPage")}><ChevronRight size={15} /></button>
-          <span className="lg:mx-1 h-5 w-px bg-hairline/60" aria-hidden="true" />
+          <span className="max-sm:hidden lg:mx-1 h-5 w-px bg-hairline/60" aria-hidden="true" />
+          <div className="flex w-full items-center justify-center gap-1 sm:contents">
+            <button type="button" className="table-action" disabled={current <= 1} onClick={() => goTo(current - 1)} aria-label={t("pdf.previousPage")} title={t("pdf.previousPage")}><ChevronLeft size={15} /></button>
+            <form onSubmit={(event) => { event.preventDefault(); goTo(Number(pageInput) || current); }} className="flex items-center gap-1 text-xs text-ink-secondary">
+              <input value={pageInput} onChange={(event) => setPageInput(event.target.value.replace(/\D/g, ""))} inputMode="numeric" aria-label={t("pdf.page")}
+                className="w-10 rounded border border-hairline/50 bg-inset/60 px-1 py-0.5 text-center tabular-nums text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent/50" />
+              <span className="tabular-nums">{t("pdf.ofPages", { count: pages })}</span>
+            </form>
+            <button type="button" className="table-action" disabled={current >= pages} onClick={() => goTo(current + 1)} aria-label={t("pdf.nextPage")} title={t("pdf.nextPage")}><ChevronRight size={15} /></button>
+          </div>
+          <span className="max-sm:hidden lg:mx-1 h-5 w-px bg-hairline/60" aria-hidden="true" />
           <button type="button" className="table-action" onClick={() => zoomTo(pdfZoomStep(scale, -1))} aria-label={t("viewer.zoomOut")} title={t("viewer.zoomOut")}><ZoomOut size={15} /></button>
           <output className="min-w-11 text-center text-xs tabular-nums text-ink-secondary" aria-live="polite">{Math.round(scale * 100)} %</output>
           <button type="button" className="table-action" onClick={() => zoomTo(pdfZoomStep(scale, 1))} aria-label={t("viewer.zoomIn")} title={t("viewer.zoomIn")}><ZoomIn size={15} /></button>
@@ -304,7 +306,7 @@ export function PdfViewer({ path, name, message, onClose, returnFocus, workPrevi
         <BlockActions zone="pdfTools">
           {doc && navigator.pdfViewerEnabled !== false && <PdfPrintButton key="print" doc={doc} />}
           {openExternally.available && (
-            <button key="open" type="button" className="table-action gap-1 px-1.5 text-xs" disabled={openExternally.busy} onClick={() => void openExternally.open()}
+            <button key="open" type="button" className="table-action gap-1 px-1.5 text-xs" aria-disabled={openExternally.busy} onClick={() => { if (!openExternally.busy) void openExternally.open(); }}
               aria-label={t("pdf.openDefaultAria", { name })} title={t("pdf.openDefaultHint")}>
               {openExternally.busy ? <LoaderCircle size={15} className="animate-spin" /> : <ExternalLink size={15} />}
               <span className="hidden lg:inline">{t("pdf.openDefault")}</span>

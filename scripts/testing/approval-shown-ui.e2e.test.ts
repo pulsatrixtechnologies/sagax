@@ -32,6 +32,17 @@ if (!available && !required) console.log("skipping approval-shown ui e2e: no Chr
 const suite = available || required ? describe : describe.skip;
 
 const CARD = "[data-approval-fallback]";
+/** The grok layout (#9890, D-20261221-158): in the thread the card is one row that opens a sheet with its words and its answers. */
+const ROW = "[data-transcript-viewport] [data-approval-detail]";
+const SHEET = "[data-approval-sheet]";
+/** What has the words and the answers of a card of the thread, opened where it is a row. */
+const inThread = async (page: Page, layout: string) => {
+  if (layout !== "grok") return "[data-inline-approval]";
+  await page.locator(ROW).click();
+  await page.locator(SHEET).waitFor();
+  await page.waitForTimeout(600);
+  return SHEET;
+};
 /** Where a card writes the words its yes covers: a proposal's open text, the line's own box, the card's line. */
 const WORDS = ["[data-proposal-details='open'] pre", "[data-approval-line-content] [data-approval-summary]", "[data-approval-line]"];
 
@@ -40,7 +51,7 @@ const WORDS = ["[data-proposal-details='open'] pre", "[data-approval-line-conten
  * it; and whether a click on its Confirm lands. */
 const read = (page: Page) => page.evaluate((words) => {
   const lands = (element: Element, x: number, y: number) => element.contains(document.elementFromPoint(x, y));
-  return [...document.querySelectorAll<HTMLElement>("[data-inline-approval]")].flatMap((card) => {
+  return [...document.querySelectorAll<HTMLElement>("[data-inline-approval], [data-approval-sheet]")].flatMap((card) => {
     const text = words.map((selector) => card.querySelector(selector)).find(Boolean);
     if (!text) return [];
     const range = document.createRange();
@@ -185,6 +196,20 @@ suite("a card whose yes covers its words", () => {
     }, 240_000);
   }
 
+  it("grok keeps the French request readable above its answers at 390px", async () => {
+    const page = await browser!.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await page.goto(`${base}?layout=grok&lang=fr&skin=daylight&card=approval`);
+      await page.locator("[data-approval-detail]").first().waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const row = page.locator("[data-inline-approval]").first();
+      const subject = await row.locator("[data-approval-detail] span").first().boundingBox();
+      const answer = await row.locator("[data-decision=allow]").boundingBox();
+      expect(subject!.width).toBeGreaterThan(100);
+      expect(subject!.y + subject!.height).toBeLessThanOrEqual(answer!.y);
+    } finally { await page.close(); }
+  }, 120_000);
+
   // Something lies over the page, the card comes under it, then it leaves: no scroll, no change of size, nothing
   // written. The card stands whole in sight, and the answer says so, however it is given: the answers are drawn
   // beside the words, and a press by assistive tech comes with no pointer and no focus at all. What lies over the
@@ -213,6 +238,14 @@ suite("a card whose yes covers its words", () => {
     await page.locator("[data-inline-approval]").first().waitFor({ state: "attached", timeout: 30_000 });
     // under the cover no wheel reaches the conversation: it is moved away from the card by its own scroll
     if (!sheet) await expect.poll(async () => {
+      if (layout === "grok") {
+        // The conversation row stays in charge until it leaves the viewport.
+        await page.locator("[data-transcript-viewport]").first().evaluate(pane => { pane.scrollTop = 0; });
+        if (!await page.locator(`${CARD} [data-always-allow]`).isVisible()) return false;
+        // the conversation may still be on its way to the card that came, which then has it back: away once it stays
+        await page.waitForTimeout(500);
+        return await page.locator(`${CARD} [data-always-allow]`).isVisible();
+      }
       if (await page.locator(CARD).count()) return true;
       await page.evaluate(() => { document.querySelector("[data-transcript-viewport]")!.scrollTop -= 240; });
       return false;
@@ -281,17 +314,24 @@ suite("a card whose yes covers its words", () => {
   // The words went past the top of the window, or never came down to it, and the answers are what is left on screen.
   for (const [layout, width, height] of [["sagax", 1440, 900], ["grok", 1440, 900], ["claude", 390, 844], ["dots", 390, 844]] as const) {
     it(`${layout} at ${width} by ${height}, in the thread: a long action card scrolled past warns by its answers, and says no rule was kept`, async () => {
-      const page = await open(layout, width, height, 40, false, "approval", "&facts=60&page=closed");
+      // the sheet of a row shows 40 steps whole as it opens: its text is longer
+      const page = await open(layout, width, height, layout === "grok" ? 240 : 40, false, "approval", "&facts=60&page=closed");
       try {
+        const where = await inThread(page, layout);
+        // the sheet opens on its first line: the person goes straight to its answers
+        if (where === SHEET) {
+          await page.locator(SHEET).evaluate((sheet) => { const box = sheet.firstElementChild!; box.scrollTop = box.scrollHeight; });
+          await page.waitForTimeout(300);
+        }
         const copy = (await read(page)).find((each) => each.allow)!;
         expect(copy.floating, "the card of the conversation").toBe(false);
-        const text = await page.evaluate((words) => words.map((selector) => document.querySelector(`[data-inline-approval] ${selector}`)).find(Boolean)!.getBoundingClientRect().bottom, WORDS);
+        const text = await page.evaluate(({ words, where }) => words.map((selector) => document.querySelector(`${where} ${selector}`)).find(Boolean)!.getBoundingClientRect().bottom, { words: WORDS, where });
         expect(text, "the words stand above the window").toBeLessThanOrEqual(0);
         await expect.poll(() => warned(page), { timeout: 5_000, interval: 100 }).toEqual([{ line: true, answers: [true, true, true] }]);
-        await page.locator("[data-inline-approval] [data-always-allow]").click();
+        await page.locator(`${where} [data-always-allow]`).click();
         await expect.poll(async () => (await answers(page)).length, { timeout: 5_000, interval: 50 }).toBe(1);
         expect((await answers(page))[0]!.shown).toBeUndefined();
-        await expect.poll(() => page.locator("[data-approval-receipt]").innerText(), { timeout: 5_000 }).toContain("no rule kept");
+        await expect.poll(() => page.locator(where === SHEET ? ROW : "[data-approval-receipt]").innerText(), { timeout: 5_000 }).toContain("no rule kept");
       } finally {
         await page.close();
       }
@@ -303,8 +343,9 @@ suite("a card whose yes covers its words", () => {
       it(`${layout} at ${width} by ${height}: a routine allowed for good, ${kept ? "read whole" : "part of it out of view"}, says under its schedule that ${kept ? "a" : "no"} rule was kept`, async () => {
         const page = await open(layout, width, height, kept ? "short" : 60, false, "routine", "&rule=1");
         try {
+          const where = await inThread(page, layout);
           await expect.poll(async () => (await warned(page)).length, { timeout: 5_000, interval: 100 }).toBe(kept ? 0 : 1);
-          await page.locator("[data-inline-approval] [data-always-allow]").first().click();
+          await page.locator(`${where} [data-always-allow]`).first().click();
           const receipt = page.locator("[data-widget-frame=routine-schedule] [data-testid=routine-rule-receipt]");
           await receipt.waitFor({ timeout: 10_000 });
           expect((await receipt.innerText()).trim()).toBe(`Routine scheduled · ${kept ? "rule kept" : "no rule kept"}`);

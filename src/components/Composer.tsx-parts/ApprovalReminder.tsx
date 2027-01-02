@@ -2,7 +2,7 @@ import { CornerLeftUp } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
-import { approvalSurfaceKey, useApprovalLocations, useApprovalSurface } from "@/lib/approval-visibility";
+import { approvalSurfaceKey, currentRequest, followRequest, useApprovalLocations, useApprovalSurface } from "@/lib/approval-visibility";
 import { MAX_DROP, SURFACE_TEXT_GAP, surfaceDropClearOfText } from "@/lib/approval-surface-clearance";
 import { pinnedWaitingFace } from "@/lib/waiting-card-face";
 import { useStoreDispatch } from "@/state/store-selector";
@@ -131,13 +131,21 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
+  // by message: a line opened into its card stays open when its request gets a new id
   const [openLines, setOpenLines] = useState<ReadonlySet<string>>(() => new Set());
   // Grok Bot (#9889): the floating copy is one line under the person's own
   // placement. Hidden from Customize, the line gives its place back to the
   // whole card: hiding never takes away the way to answer (M-20261220-058).
   const place = usePiecePosition("approvalLine");
   const compact = useInterfaceLayout().floatingApproval === "line" && place !== "hidden";
-  const items = new Map(pinned.approvalItems.map((item) => [approvalSurfaceKey(item.pending.message, item.pending.threadId ?? item.item.threadId), item]));
+  useLayoutEffect(() => {
+    for (const item of pinned.approvalItems) followRequest(item.pending.message, item.pending.threadId ?? item.item.threadId);
+  }, [pinned.approvalItems]);
+  const items = new Map<string, typeof pinned.approvalItems[number]>();
+  for (const item of pinned.approvalItems) {
+    const key = approvalSurfaceKey(item.pending.message, item.pending.threadId ?? item.item.threadId);
+    if (currentRequest(key, item.pending.message)) items.set(key, item);
+  }
   useApprovalSurface(ref, [...items.keys()], true);
   const { locations, destinations, jumps } = useApprovalLocations();
   const dispatch = useStoreDispatch();
@@ -151,7 +159,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
   // the strip above the dock. A sheet that took the copy keeps the pill.
   // The chip exists only when there is a card to jump to.
   const oneSurface = Boolean(source && fallback.length > 0 && (!destination || destination.floating));
-  const lines = compact && !fallback.some(([key, item]) => openLines.has(key) || !fitsApprovalLine(item.pending));
+  const lines = compact && !fallback.some(([, item]) => openLines.has(item.pending.message.id) || !fitsApprovalLine(item.pending));
   // a line is as tall as what it says: it never grows down to the field
   const { surfaceRef, bodyRef, drop, covers } = useSurfaceLift(oneSurface && !lines);
   const target = fallback.map(([key]) => jumps.get(key)).find(Boolean);
@@ -198,8 +206,8 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
           {groupWaitingCards(fallback.map(([, item]) => item), pinnedWaitingFace).map((group) => {
             const draw = (item: typeof group.visible) => {
               const key = approvalSurfaceKey(item.pending.message, item.pending.threadId ?? item.item.threadId);
-              const open = openLines.has(key);
               const { pending } = item;
+              const open = openLines.has(pending.message.id);
               const folds = compact && oneSurface && fitsApprovalLine(pending);
               const botId = pending.message.from?.botId ?? item.item.botId;
               const bot = storeBots.find((candidate) => candidate.id === botId);
@@ -213,7 +221,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
                 <InlineApproval key={item.key} pending={pending} threadId={askedIn} bot={bot} askerName={nameFor(item)}
                   fallback={{ cancel, source }} embedded={oneSurface}
                   line={folds && !open ? { onJump: () => jumpTo(jumps.get(key)) } : undefined}
-                  fold={folds ? { open, onToggle: () => setOpenLines((was) => toggled(was, key)) } : undefined} />
+                  fold={folds ? { open, onToggle: () => setOpenLines((was) => toggled(was, pending.message.id)) } : undefined} />
               );
             };
             const head = group.visible.key;

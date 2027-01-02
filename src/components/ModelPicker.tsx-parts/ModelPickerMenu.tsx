@@ -1,4 +1,5 @@
 // Composer model menu (extracted from ModelPicker.tsx, #1383).
+import { pageZoom } from "@/lib/popover-placement";
 import { type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import type { MenuMotion } from "../MenuMotion";
 import type { Bot, InstanceInfo, ModelSelection } from "@/state/store";
@@ -21,7 +22,8 @@ import { autoOptimizeOf, type AutoOptimize } from "../../../shared/model-auto-op
 
 function menuViewportHeight(fallback = 800): number {
   if (typeof window === "undefined") return fallback;
-  return Number(window.innerHeight) || fallback;
+  const root = typeof document === "undefined" ? null : document.documentElement;
+  return (Number(window.innerHeight) || fallback) / (root ? pageZoom(root) : 1);
 }
 
 /** The height a menu anchored by its bottom edge can take: up to MENU_MAX_HEIGHT

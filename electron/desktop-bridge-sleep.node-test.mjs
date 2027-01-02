@@ -16,7 +16,14 @@ function homeDir() {
   return home;
 }
 
-test("suspend disconnects and resume registers again", async () => {
+for (const delayed of [false, true]) {
+  test(delayed ? "suspend disconnects while the registration answer is pending" : "suspend disconnects and resume registers again", () => exerciseSleep(delayed));
+}
+
+async function exerciseSleep(delayed) {
+  let registrationId;
+  let disconnectPath;
+  let hint;
   const seen = { connect: 0, disconnect: 0 };
   const power = new EventEmitter();
   const server = http.createServer(async (req, res) => {
@@ -28,8 +35,25 @@ test("suspend disconnects and resume registers again", async () => {
     if (req.url === "/api/auth/session") return send({ kind: "session", identity: "perspicax" });
     if (req.url === "/api/me/preferences") return send({ preferences: {} });
     if (req.url === "/api/me/local-models") return send({ expose: false });
-    if (req.url === "/api/desktop-bridge/connect") { seen.connect += 1; return send({ ok: true }); }
-    if (req.url?.endsWith("/disconnect")) { seen.disconnect += 1; return send({ ok: true }); }
+    if (req.url === "/api/desktop-bridge/connect") {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      registrationId = JSON.parse(body).id;
+      seen.connect += 1;
+      if (delayed && seen.connect === 1) {
+        power.emit("suspend");
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      return send({ ok: true });
+    }
+    if (req.url?.endsWith("/disconnect")) {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      disconnectPath = req.url;
+      hint = JSON.parse(body).powerHint;
+      seen.disconnect += 1;
+      return send({ ok: true });
+    }
     if (req.url?.endsWith("/poll")) {
       await new Promise((resolve) => setTimeout(resolve, 400));
       return send({ job: null });
@@ -63,18 +87,22 @@ test("suspend disconnects and resume registers again", async () => {
   };
   try {
     bridge.sync();
-    await waitFor(() => seen.connect === 1);
-    power.emit("suspend");
+    if (!delayed) {
+      await waitFor(() => bridge.state().connected);
+      power.emit("suspend");
+    }
     await waitFor(() => seen.disconnect === 1);
+    assert.equal(disconnectPath, `/api/desktop-bridge/${registrationId}/disconnect`);
+    assert.equal(hint, "sleep");
     bridge.sync();
     await new Promise((resolve) => setTimeout(resolve, 150));
     assert.equal(seen.connect, 1);
     power.emit("resume");
-    await waitFor(() => seen.connect === 2);
+    await waitFor(() => seen.connect === 2 && bridge.state().connected);
     assert.equal(seen.disconnect, 1);
   } finally {
     bridge.close();
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(home, { recursive: true, force: true });
   }
-});
+}

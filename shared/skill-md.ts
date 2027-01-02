@@ -130,36 +130,14 @@ function foldToSingleLine(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
-/** A carriage return inside a double-quoted scalar is written as the two
- * characters `\r`. Read that back as the character. A doubled backslash stays
- * two characters, and every other escape stays as written. */
-function decodeCarriageEscape(value: string): string {
-  let out = "";
-  for (let i = 0; i < value.length; i += 1) {
-    const current = value[i]!;
-    const next = value[i + 1];
-    if (current === "\\" && next === "\\") {
-      out += "\\\\";
-      i += 1;
-      continue;
-    }
-    if (current === "\\" && next === "r") {
-      out += "\r";
-      i += 1;
-      continue;
-    }
-    out += current;
-  }
-  return out;
-}
-
-/** Same quote strip as before. A double-quoted value also recovers a carriage
- * return that was escaped so the field could stay on one line. */
+/** Decode the writer's four escapes once. Leave unknown sequences literal. */
 function readFrontmatterScalar(raw: string): string {
-  const stripped = raw.replace(/^["']|["']$/g, "");
-  const trimmed = raw.trim();
-  const doubleQuoted = trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"');
-  return (doubleQuoted ? decodeCarriageEscape(stripped) : stripped).trim();
+  const value = raw.trim();
+  if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
+    return value.slice(1, -1).replace(/\\([rn"\\])/g, (_, c) =>
+      c === "r" ? "\r" : c === "n" ? "\n" : c).trim();
+  }
+  return raw.replace(/^["']|["']$/g, "").trim();
 }
 
 /** The `key: value` fields of a SKILL.md's frontmatter, keys lowercased; a

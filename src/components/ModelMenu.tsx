@@ -620,7 +620,7 @@ function AllModelsRow({ id, style, active, current, onHover, onOpen }: {
       onMouseEnter={onHover}
       onClick={onOpen}
       className={cn(
-        "flex min-h-8 cursor-default items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[13px]",
+        "ui-press flex min-h-8 items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[13px]",
         style.row,
         active && style.active,
       )}
@@ -661,7 +661,7 @@ function ProviderStepRow({ provider, id, style, active, mark, onHover, onOpen }:
       onMouseEnter={onHover}
       onClick={onOpen}
       className={cn(
-        "flex min-h-8 cursor-default items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[13px]",
+        "ui-press flex min-h-8 items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[13px]",
         style.row,
         active && style.active,
       )}
@@ -704,7 +704,7 @@ function ProviderRow({ provider, id, style, active, expanded, onHover, onOpen }:
       onMouseEnter={onHover}
       onClick={onOpen}
       className={cn(
-        "flex min-h-8 cursor-default items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[13px]",
+        "ui-press flex min-h-8 items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[13px]",
         style.row,
         (active || expanded) && style.active,
       )}
@@ -738,7 +738,7 @@ function ShowMoreRow({ sectionKey, expanded, hidden, style, onToggle }: {
       onMouseDown={(event) => event.preventDefault()}
       onClick={onToggle}
       className={cn(
-        "flex min-h-8 w-full cursor-default items-center rounded-lg px-2 py-1.5 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-focus",
+        "ui-press flex min-h-8 w-full items-center rounded-lg px-2 py-1.5 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-focus",
         style.row,
         style === STYLE.popover ? "hover:bg-popover-hover text-popover-ink-secondary" : "hover:bg-hover text-ink-secondary",
       )}
@@ -912,7 +912,7 @@ function ModelSearchRow({ row, id, domKey, active, style, disabled, nested = fal
       onMouseMove={row.unavailable ? undefined : onHover}
       onClick={blocked ? undefined : onPick}
       className={cn(
-        "group flex min-h-8 cursor-default items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[13px] outline-none",
+        "ui-press group flex min-h-8 items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[13px] outline-none",
         style.row,
         active && !row.unavailable && style.active,
         submenu && !row.unavailable && (variantHover(style)),

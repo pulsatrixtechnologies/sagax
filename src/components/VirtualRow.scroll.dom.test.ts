@@ -189,3 +189,33 @@ describe("a drawn row keeps the box it held (#7337)", () => {
     }
   });
 });
+
+it("draws the rows a jump is about to show, and keeps them until it lands (#11475)", async () => {
+  const rows = await renderList("", false);
+  const { drawRowsAhead, letRowsRest } = await import("./VirtualRow");
+  rows.forEach((row, index) => {
+    row.getBoundingClientRect = () => ({ width: 240, height: ROW_HEIGHT, top: index * ROW_HEIGHT, bottom: (index + 1) * ROW_HEIGHT }) as DOMRect;
+  });
+  const scroller = host.querySelector("[data-virtual-root]")!;
+  const marked = new Set<HTMLElement>();
+  const ahead = () => {
+    let done = false;
+    act(() => { done = drawRowsAhead(scroller, ROW_HEIGHT + 1, 2 * ROW_HEIGHT + 1, marked); });
+    return done;
+  };
+  expect(ahead()).toBe(false);
+  expect(rows.map(drawn)).toEqual(["held", "live", "live", "held"]);
+  // still at the placeholder's height until the next frame
+  expect(ahead()).toBe(false);
+  act(() => vi.advanceTimersToNextFrame());
+  expect(ahead()).toBe(true);
+  expect(rows.map((row) => row.style.contentVisibility)).toEqual(["", "visible", "visible", ""]);
+  // far from the pane until the jump is made: they stay drawn
+  const far = { onScreen: [false, false, false, false], heights: [] };
+  report(far);
+  expect(rows.map(drawn)).toEqual(["held", "live", "live", "held"]);
+  letRowsRest(marked);
+  report(far);
+  expect(rows.map(drawn)).toEqual(["held", "held", "held", "held"]);
+  expect(rows.map((row) => row.style.contentVisibility)).toEqual(["", "", "", ""]);
+});

@@ -79,7 +79,7 @@ export type RoutineRunCardReport = { text: string; at: number };
 
 export type { OptionCardData, SecretRequestCardData } from "./model-cards";
 export type { PluginsPage, PluginsPageRequest } from "./plugins-page";
-import type { OptionCardData, SecretRequestCardData } from "./model-cards";
+import type { ChoiceAction, OptionCardData, SecretRequestCardData, WaitingRequest } from "./model-cards";
 
 export interface Message extends Pick<import("../../../shared/wire").WireMessage, "peerPost" | "widget" | "app" | "routineToggle" | "pagePublish" | "artifactCard" | "requested" | "finalCapture" | "outbound" | "dataContext" | "roster" | "signIn" | "relayVia" | "webhookPost" | "relayOf" | "relayTrace" | "relayAsk" | "relayGroup" | "recordText" | "attachmentDelivery" | "chatPost" | "followUpSuggestions" | "memoryLean" | "turnSucceeded"> {
   id: string;
@@ -122,7 +122,7 @@ export interface Message extends Pick<import("../../../shared/wire").WireMessage
    * narration of the same chip ("reading a file"), used by call mode. */
   /** `setup` marks an error fixed by installing something, not by retrying.
    * `summary` is the call's input on one redacted line (the shell command). */
-  tool?: { name: string; ok?: boolean; spoken?: string; setup?: boolean; claudeUpdate?: boolean; place?: PlaceRow; summary?: string; input?: string; output?: string ; durationMs?: number; /** The product the server declared for the tool, and the id its tool names start with (shared/wire.ts). */ product?: string; productId?: string; itemId?: string; /** A hand-off receipt's request id, or a failed one-way send's notice (shared/wire.ts). */ handoffId?: string; /** How a hand-off's result row ended (shared/handoff-outcome.ts). */ outcome?: import("../../../shared/handoff-outcome").HandoffOutcome; outputPath?: string; fullResult?: boolean; /** Files the call wrote (shared/wire.ts). */ files?: string[]; widget?: import("../../../shared/cw-widgets/types").CwWidget; ruleNotice?: import("../../../shared/custom-rules").CustomRuleNotice; /** What answered the call's ask with no card (shared/wire.ts). */ autoApproval?: { source: string; rule?: string }; /** 2026-11-05: the Perspicax role this call ran under (shared/perspicax-roles.ts). */ role?: import("../../../shared/perspicax-roles").ToolRole; roleNotice?: import("../../../shared/wire").RoleNotice; engineMove?: import("../../../shared/offered-engines").OrgEngineMove; limitFailover?: import("../../../shared/limit-failover").LimitFailoverLine; connectorSwitch?: { engine: string; connector: string }; soloGoal?: import("../../../shared/solo-goal-line").SoloGoalLine; /** #3400 (shared/learned-skill-line.ts). */ learnedSkill?: import("../../../shared/learned-skill-line").LearnedSkillLine; finishUntil?: import("../../../shared/finish-until-line").FinishUntilLine; /** #3296: the live state of the environment wait row (shared/sandbox-wake.ts). */ sandboxWake?: import("../../../shared/sandbox-wake").SandboxWakeLine; /** #6019: a turn on a person's computer (shared/machine-turn-line.ts). */ machineTurn?: import("../../../shared/machine-turn-line").MachineTurnLine; /** #4901: a Heavy run (shared/heavy-team.ts). */ team?: import("../../../shared/heavy-team").HeavyTeamLine; wait?: import("../../../shared/wait-request").WaitNoticeWords; /** The step the working line names (shared/working-step.ts). */ step?: import("../../../shared/working-step").WorkingStep; /** Epoch ms when the usage limit that stopped this turn resets, when the engine said. */ limitResetsAt?: number; /** A failed MCP step's server and why (shared/mcp-failure.ts). */ mcpProblem?: import("../../../shared/mcp-failure").McpStepProblem };
+  tool?: { name: string; ok?: boolean; spoken?: string; setup?: boolean; claudeUpdate?: boolean; place?: PlaceRow; summary?: string; input?: string; output?: string ; durationMs?: number; /** The product the server declared for the tool, and the id its tool names start with (shared/wire.ts). */ product?: string; productId?: string; itemId?: string; /** A hand-off receipt's request id, or a failed one-way send's notice (shared/wire.ts). */ handoffId?: string; /** How a hand-off's result row ended (shared/handoff-outcome.ts). */ outcome?: import("../../../shared/handoff-outcome").HandoffOutcome; outputPath?: string; fullResult?: boolean; /** Files the call wrote (shared/wire.ts). */ files?: string[]; widget?: import("../../../shared/cw-widgets/types").CwWidget; ruleNotice?: import("../../../shared/custom-rules").CustomRuleNotice; /** What answered the call's ask with no card (shared/wire.ts). */ autoApproval?: { source: string; rule?: string }; /** 2026-11-05: the Perspicax role this call ran under (shared/perspicax-roles.ts). */ role?: import("../../../shared/perspicax-roles").ToolRole; roleNotice?: import("../../../shared/wire").RoleNotice; engineMove?: import("../../../shared/offered-engines").OrgEngineMove; limitFailover?: import("../../../shared/limit-failover").LimitFailoverLine; connectorSwitch?: { engine: string; connector: string }; roomReplyLimit?: number; soloGoal?: import("../../../shared/solo-goal-line").SoloGoalLine; /** #3400 (shared/learned-skill-line.ts). */ learnedSkill?: import("../../../shared/learned-skill-line").LearnedSkillLine; finishUntil?: import("../../../shared/finish-until-line").FinishUntilLine; /** #3296: the live state of the environment wait row (shared/sandbox-wake.ts). */ sandboxWake?: import("../../../shared/sandbox-wake").SandboxWakeLine; /** #6019: a turn on a person's computer (shared/machine-turn-line.ts). */ machineTurn?: import("../../../shared/machine-turn-line").MachineTurnLine; /** #4901: a Heavy run (shared/heavy-team.ts). */ team?: import("../../../shared/heavy-team").HeavyTeamLine; wait?: import("../../../shared/wait-request").WaitNoticeWords; /** The step the working line names (shared/working-step.ts). */ step?: import("../../../shared/working-step").WorkingStep; /** Epoch ms when the usage limit that stopped this turn resets, when the engine said. */ limitResetsAt?: number; /** A failed MCP step's server and why (shared/mcp-failure.ts). */ mcpProblem?: import("../../../shared/mcp-failure").McpStepProblem };
   /** user messages sent into a running turn — the model saw it mid-turn */
   steered?: boolean;
   /** a user message that did not come from typing here: through the
@@ -487,7 +487,7 @@ export interface TaskUsage {
   context?: import("../../../shared/wire").TaskUsage["context"];
 }
 
-export interface Bot extends Pick<import("../../../shared/wire").WireBot, "researchUnavailable"> {
+export interface Bot extends Pick<import("../../../shared/wire").WireBot, "researchUnavailable" | "antigravityAuto"> {
   /** A bot the viewer knows only from a room it is in (groupMemberBots):
    * its name and look, nothing else; it cannot be opened. */
   publicProfile?: true;
@@ -498,6 +498,8 @@ export interface Bot extends Pick<import("../../../shared/wire").WireBot, "resea
   waitingOnTeammates?: WireTeammateWait[];
   /** WireBot.waitingOn: the open card "Waiting for you" waits on. */
   waitingOn?: WaitingOnCard;
+  /** Addresses of live cards from the composer's unpaginated approvals list. */
+  waitingRequests?: WaitingRequest[];
   /** Bot-to-bot conversations waiting on the viewer's approval
    * (WireBot.waitingApprovals): never listed, their cards join the open
    * conversation's approval box (parallel-approvals.ts). */
@@ -919,7 +921,7 @@ export interface ConfigStatus {
   /** Meta AI API key status (never the key). */
   meta?: { configured: boolean };
   vps: { configured: boolean; sshAlias: string };
-  rooms: { turnTimeoutMinutes: number };
+  rooms: { turnTimeoutMinutes: number; automaticReplies?: number };
   /** Per-call ceiling (minutes) for a bot's MCP tools. Absent from servers
    * older than the setting; read it with mcpCallTimeoutMinutes(). */
   mcp?: { callTimeoutMinutes: number };
@@ -931,7 +933,7 @@ export interface ConfigStatus {
       computer?: "cloud" | "vm" | "local" | "browser" | "off" | null;
     };
   };
-  threads?: { maxConcurrentPerBot: number; maxParallelPerPerson?: number; eventLogMaxBytes?: number; eventLogRetentionDays?: number };
+  threads?: { maxConcurrentPerBot: number; maxGlobalTurns?: number; maxParallelPerPerson?: number; eventLogMaxBytes?: number; eventLogRetentionDays?: number };
   automaticRecovery?: { enabled: boolean; backup?: ModelSelection };
   /** Prompt-cache keep-warm for idle Claude threads. Absent from older servers; on unless disabled. */
   cacheKeepWarm?: { enabled: boolean; windowMinutes: number };
@@ -1613,6 +1615,7 @@ export function replaceBotQueues(state: AppState, queues: AppState["pendingQueue
 export type BotAnnouncement = Omit<Bot, "messages"> & { messages?: Message[] };
 
 export type Action =
+  | ChoiceAction
   /** A launch that waited too long for the server drops the stored drawing. */
   | { type: "provisionalExpired" }
   | {
@@ -1811,11 +1814,6 @@ export type Action =
   | { type: "markUnread"; botId: string }
   /** Play a one-shot mascot motion on a bot, as the appearance card's moves do. */
   | { type: "playMascotMotion"; botId: string; kind: Exclude<MausMotion, "none"> }
-  /** #4489: a button choice was taken. The working line comes on now. */
-  | { type: "choiceContinuing"; botId: string; threadId?: string }
-  /** #4489: a decideRequest with `settle` / `resumes` did not reach the
-   * server: `settle` puts the card back, and the turn waits again. */
-  | { type: "decideFailed"; threadId: string; requestId: string; settle?: Partial<OptionCardData>; resumes?: boolean }
   | { type: "botPatched"; bot: BotAnnouncement }
   | { type: "messageAdded"; threadId: string; message: Message }
   | { type: "messagePatched"; threadId: string; message: Message }

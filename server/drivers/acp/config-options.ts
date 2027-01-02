@@ -38,6 +38,13 @@ function selectValues(value: unknown): SelectValue[] {
   return values;
 }
 
+/** Only the named selector can advertise a mode. Labels and model IDs do not count. */
+export function acpOffersMode(options: unknown, mode: string): boolean {
+  const selector = configOptions({ configOptions: options }).find((entry) =>
+    entry.id === "mode" && (entry.type === undefined || entry.type === "select"));
+  return selectValues(selector?.options).some(({ id }) => id === mode);
+}
+
 export function acpVariantOption(result: unknown): { configId: string; options: ModelVariantOption[]; currentValue?: string } | undefined {
   const option = configOptions(result).find((entry) => entry.type === "select" && nonempty(entry.id)
     && (entry.id === "effort" || entry.id === "reasoning_effort" || entry.id === "thought_level" || entry.id === "thinking"

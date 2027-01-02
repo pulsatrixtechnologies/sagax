@@ -25,16 +25,22 @@ export const ZONE_IDS = [
   "routineNotice",
   // the direct action on a conversation's only open request (#9817)
   "waitingActions", "appForm", "inbox",
+  // the desktop mascot's point and chat (#11705), shown and hidden from its settings
+  "mascotPoint",
+  // the floating mascot's field and count (#11704), shown and hidden from its settings
+  "mascotHover",
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
   "desktopFolderControls", "appearanceChoices",
+  "backupOptions",
   "reviewChoices",
   "drawing",
   "projectTabs", "creationTools", "creationFilters", "creationRow",
   // the project pages of the Grok Bot layout (#11368)
   "projectHead", "projectPage", "projectFacts", "projectDetails", "projectList",
   "achievementJournal", "achievementFilters", "achievementCategories",
-  "accountEmail", "usageBreakdown", "appAccess", "applicationGrant",
+  "emailApproval", "planFigures", "botLimits", "accountEmail", "usageBreakdown", "appAccess", "applicationGrant",
+  "permissionRow",
   "appConnections",
 ] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
@@ -165,6 +171,12 @@ export type BotPanelSectionId = (typeof PANEL_SECTIONS)[number];
  * they move with the others, and their eye is that switch, never a second
  * hidden flag. */
 export const BOT_PANEL_OWN_SWITCH_SECTIONS = ["suggestions", "permissions"] as const;
+
+/** Point and chat's own pieces: its row in the mascot's menu, the mascot beside the pointer, the app and window label. */
+export const MASCOT_POINT_IDS = ["menu", "mascot", "label"] as const;
+export type MascotPointId = (typeof MASCOT_POINT_IDS)[number];
+/** What the floating mascot brings out: the prompt field under the pointer, the count of what waits. */
+export const MASCOT_HOVER_IDS = ["field", "badge"] as const;
 
 /** The round buttons at the top right of the bot panel, left to right. */
 export const BOT_PANEL_BUTTON_IDS = ["gear", "share", "close"] as const;

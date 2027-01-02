@@ -19,6 +19,7 @@
 // - Advanced, folded each time the page opens: who pays, the tool by its
 //   name with its version, location and updates, a server's address, the
 //   model list problem, the identifier.
+import { MINIMAX_PENDING } from "../../../shared/engine-sign-in-words";
 import { SHOW_PROVIDER_ADVANCED } from "./provider-settings-visibility";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Copy, Cpu, KeyRound, Pencil, Server } from "lucide-react";
@@ -90,6 +91,7 @@ const ACTION_KEY = {
 } as const satisfies Record<ConnectionAction, LocaleKey>;
 
 const STATE_KEY = {
+  signOutPending: "engineSetup.minimax.pending",
   connected: "providers.state.connected",
   reconnect: "providers.state.reconnect",
   keyMissing: "providers.state.keyMissing",
@@ -131,7 +133,7 @@ export function canSignOut(row: ProviderRow, list: Pick<ProviderList, "organizat
   if (mine && row.slot) return mine.accounts?.find((account) => account.slot === row.slot)?.signedIn === true;
   if (mine) return mine.subscription.signedIn;
   return list.instances.some((instance) => row.instanceIds.includes(instance.instanceId)
-    && instance.authentication?.signOut === true && instance.snapshot.authenticated === true
+    && instance.authentication?.signOut === true && (instance.snapshot.authenticated === true || (row.state === "signOutPending" && row.manage))
     // An API-key login has no ChatGPT sign-out that can work.
     && instance.snapshot.account?.method !== "api-key");
 }
@@ -517,6 +519,7 @@ function useRenameAccount(list: ProviderList) {
 /** Why an account could not be removed, in the person's words (#4415):
  * which bots still use it, so they know what to move. */
 export function accountRemovalError(cause: unknown): string {
+  if (cause instanceof Error && cause.message === MINIMAX_PENDING) return t("engineSetup.minimax.pending");
   const body = cause instanceof ApiError ? cause.body : undefined;
   if (body?.code === "account_in_use") {
     const bots = Array.isArray(body.bots) ? body.bots.filter((name): name is string => typeof name === "string" && name.length > 0) : [];
@@ -617,7 +620,7 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   // A sign-in the engine made with an API key has no address: the line says
   // so, and canSignOut offers no Sign out that cannot work.
   const address = row.onApiKey ? null : row.slot ? mine?.accounts?.find((account) => account.slot === row.slot)?.email?.trim() || null : accountAddress(row, list.instances);
-  const state = row.state === "connected" ? t("providers.state.connected") : t(STATE_KEY[row.state]);
+  const state = t(STATE_KEY[row.state]);
   const plan = accountPlan(row, useAccountPlans());
   const { bots, selectedId } = useStoreFields("bots", "selectedId");
   const bot = bots?.find(candidate => candidate.id === selectedId);
@@ -626,7 +629,7 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   const selection = bot && currentTaskBot(bot).modelSelection;
   const confirmed = selection?.auto ? bot?.tasks?.find(task => task.threadId === bot.threadId)?.autoModel?.instanceId : selection?.instanceId;
   const { active, remaining } = accountStatus(row.instanceIds, confirmed, useAccountBalances(), !!row.slot);
-  const tone = row.state === "connected" ? "success" : row.state === "reconnect" ? "warning" : "neutral";
+  const tone = row.state === "connected" ? "success" : row.state === "reconnect" || row.state === "signOutPending" ? "warning" : "neutral";
   const action = lineAction(row, list);
   const way = signInWay(instance, mine, row.slot);
   const refresh = async () => {
@@ -645,6 +648,9 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   const account = accountLead(row, list);
   const lead = account?.instanceId;
   const driver = account?.driver ?? "";
+  const removalHint = list.organization ? undefined
+    : driver === "claudeAgent" ? t("engines.account.removeHint")
+    : driver === "minimaxCodeAgent" ? t("engineSetup.minimax.removeHint") : undefined;
   const others = accountRows(group).filter((other) => other !== row && !other.slot)
     .map((other) => accountLead(other, list))
     .filter((other) => other?.driver === driver)
@@ -657,7 +663,10 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   const run = (work: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
-    work().then(refresh).catch((cause: unknown) => setError(accountRemovalError(cause))).finally(() => setBusy(false));
+    work().then(refresh).catch((cause: unknown) => {
+      if (cause instanceof Error && cause.message === MINIMAX_PENDING && !mine) return refresh();
+      setError(accountRemovalError(cause));
+    }).finally(() => setBusy(false));
   };
   const confirm = useConfirm();
   // 2026-11-18 (owner rule): never a block. Remove and Sign out read where
@@ -685,9 +694,7 @@ function AccountLine({ row, group, list, index, total, open, show }: {
       return;
     }
     const plan = await movesOf(lead!);
-    // what a Claude account's removal keeps (its folder and login on disk), said as before
-    const hint = !list.organization && driver === "claudeAgent" ? t("engines.account.removeHint") : undefined;
-    if (!(await confirm(accountMovesRequest(plan, "remove", name, hint)))) return;
+    if (!(await confirm(accountMovesRequest(plan, "remove", name, removalHint)))) return;
     if (list.organization) { await api(`/api/me/engines/${encodeURIComponent(lead!)}`, { method: "DELETE" }); return; }
     const { instances } = await api(`/api/instances/${encodeURIComponent(lead!)}`, { method: "DELETE" });
     if (instances) dispatch({ type: "instances", instances });
@@ -704,8 +711,8 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   const setup = !way && open && action && action !== "signOut" ? instance : undefined;
   return (
     <li data-provider-line={row.id} data-provider-account="" data-open={open || flow.running ? "true" : "false"} className="min-w-0">
-      <div className="flex min-h-[52px] items-center gap-3 px-3.5 py-2">
-        <span className="min-w-0 flex-1">
+      <div className="flex min-h-[52px] flex-wrap items-center justify-between gap-3 px-3.5 py-2">
+        <span className="min-w-0 flex-[1_1_9rem]">
           <AccountName rowId={row.id} name={name} onRename={instance && !row.slot ? rename(instance) : undefined} clearable={list.organization} />
           <span className="block text-[12px] leading-4 text-ink-secondary [overflow-wrap:anywhere]" data-provider-account-line={row.id}>
             {address && <><span data-provider-account-address="">{address}</span> · </>}
@@ -723,7 +730,7 @@ function AccountLine({ row, group, list, index, total, open, show }: {
         {flow.running
           ? <SignInState flow={flow} name={name} />
           : (action || removable) && (
-            <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            <span className="flex max-w-full flex-wrap items-center justify-end gap-2">
               {action && (
                 <button type="button" data-provider-action={action} data-provider-action-row={row.id} disabled={busy} onClick={press} aria-label={label} className={pluginActionClass("fill")}>
                   {t(ACTION_KEY[action])}
@@ -732,8 +739,7 @@ function AccountLine({ row, group, list, index, total, open, show }: {
               {removable && (
                 <span data-provider-action="remove" data-provider-action-row={row.id} className="flex">
                   <button type="button" data-provider-remove={row.id} disabled={busy} onClick={remove} aria-label={`${t(ACTION_KEY.remove)} · ${name}`}
-                    // what a Claude account's removal keeps (its folder and login on disk), said as before
-                    {...(!list.organization && driver === "claudeAgent" ? { title: t("engines.account.removeHint") } : {})}
+                    title={removalHint}
                     className={pluginActionClass("fill")}>
                     {t(ACTION_KEY.remove)}
                   </button>

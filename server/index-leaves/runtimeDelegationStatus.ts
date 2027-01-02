@@ -2,6 +2,8 @@
 /** runtimeDelegationStatus (#1388). Pure move from server/index.ts. */
 import { peerStatus } from "../peers/peer-roster.ts";
 import { summarizeDelegatedActivity } from "../peers/delegation-receipts.ts";
+import { awaitedTurn } from "../turns/global-turn-limit.ts";
+import { resultAgainProblem, sharedRecallFilter } from "./turnAudience.ts";
 export type Host = Record<string, any>;
 
 export function createRuntimeDelegationStatus(getHost: () => Host): any {
@@ -9,6 +11,7 @@ async function runtimeDelegationStatus(taskId: string, from: BotRecord, fromThre
   const host = getHost();
   const { canReachPeer } = host;
 
+  const answer = awaitedTurn(host.store, fromThreadId, host.coordinator.node(taskId)?.threadId ?? "");
   for (;;) {
     const node = host.coordinator.node(taskId);
     const parent = node?.parentId ? host.coordinator.node(node.parentId) : undefined;
@@ -18,7 +21,10 @@ async function runtimeDelegationStatus(taskId: string, from: BotRecord, fromThre
     const sender = host.store.bot(from.id);
     if (!sender || (target && !canReachPeer(sender, target))) return [403, { error: "Result withheld: team access changed while the teammate was working" }];
     const toBotName = target?.name ?? "Teammate";
-    if (["completed", "failed", "cancelled"].includes(node.status)) {
+    const ended = ["completed", "failed", "cancelled"].includes(node.status);
+    if (ended) {
+      const withheld = resultAgainProblem(host, node, { botId: from.id, threadId: fromThreadId });
+      if (withheld) return [403, { error: `Result withheld: ${withheld}` }];
       const status: DelegationReceipt["status"] = node.status === "completed" ? "done" : node.status === "cancelled" ? "cancelled" : "failed";
       return [200, { status, toBotName, result: node.result }];
     }
@@ -26,16 +32,18 @@ async function runtimeDelegationStatus(taskId: string, from: BotRecord, fromThre
     // legacy poll's immediate answer for runtime work too.
     const awaitingPerson = node.status === "queued" ? undefined : host.openPersonCard(node.threadId);
     if (Date.now() >= deadline || awaitingPerson) {
+      const withheld = resultAgainProblem(host, node, { botId: from.id, threadId: fromThreadId });
+      const titles = awaitingPerson ? sharedRecallFilter(host, sender, fromThreadId, true) : null;
       return [200, node.status === "queued"
         ? { status: "queued", toBotName, ...(target ? { targetStatus: peerStatus(target.activity, target.busy) } : {}) }
         : { status: "running", toBotName, elapsedMs: Math.max(0, Date.now() - (node.startedAt ?? node.createdAt)),
-          recentActivity: summarizeDelegatedActivity(host.store.messagesFor(node.threadId), node.startedAt ?? node.createdAt),
+          ...(withheld ? {} : { recentActivity: summarizeDelegatedActivity(host.store.messagesFor(node.threadId), node.startedAt ?? node.createdAt) }),
           ...(awaitingPerson ? { awaitingPerson: {
             ...awaitingPerson,
-            threadTitle: host.store.taskByThread(node.botId, node.threadId)?.title,
+            ...(titles && !titles(node.threadId) ? {} : { threadTitle: host.store.taskByThread(node.botId, node.threadId)?.title }),
           } } : {}) }];
     }
-    await new Promise(resolve => setTimeout(resolve, 500));
+    await answer.pause(500);
   }
 
 }

@@ -2211,6 +2211,9 @@ and `sidebar-logo-preferences.test.ts`:
   selected tile is a card in `--color-sidebar-card` (7% of the rail's
   ink over the rail: #222222 on Midnight). Sagax's wording stays: Primary
   Bot, and the bot's own title.
+- The Primary Bot star's ring and the sharer badge's (`.avatar-cutout`) take
+  the fill under them: the row or tile sets `--avatar-wash` beside its own
+  hover or selected fill (#11694). A tile's hover is the rows' full wash.
 - The Primary Bot star (`PrimaryBotBadge`): a quarter of the avatar (16 on a
   tile), tucked into the corner of the avatar's box, ringed in what it sits
   on (the card colour on a selected tile), orange `#f48a29` in every skin
@@ -2586,7 +2589,8 @@ values from the rail's ink), glyphs at `CIRCLE_ICON`.
   (`--color-circle`: a skin's `raised`, or its `--circle-fill` where `raised`
   means something else: Daylight, Meadow; Pulsatrix Light's navy band and
   rail take a 7% step of the rail's ink over the navy).
-- Ring: 1px, the ink at 6% dark, 8% light (`--color-circle-ring`). It reads
+- Ring: half a pixel (#11694; 1px before), the ink at 6% dark, 8% light
+  (`--color-circle-ring`). It reads
   as no ring on the dark rail, a hairline on the light one. Before: 10% of
   the ink, a visible ring.
 - Glyph: the reference's 16px glyphs fill about 13 to 14px with a stroke of
@@ -2595,9 +2599,16 @@ values from the rail's ink), glyphs at `CIRCLE_ICON`.
   (`--color-circle-glyph`). Before: search 16px, the rail's glyphs in the
   secondary grey (66%).
 - Hover: a 6% wash of the ink over the fill (#2c2c2c dark, #f1f1f1 light).
-  Pressed has no state of its own; a button whose menu is open keeps the
-  hover wash, as the reference's open menus do.
+  A button whose menu is open keeps the hover wash, as the reference's open
+  menus do.
+- Pressed (#11694): scale 0.98 in 50ms (`instant`), the same on every shared
+  control: `.ui-button`, `.ui-icon-button`, `.ui-pill`, `.ui-circle-button`,
+  `.ui-menu-row`, and `.ui-press` for one drawn with its own classes (the top
+  pills, the chat pill, pinned tiles, menu rows, the composer's circles).
+  Colours ease in 120ms (`micro`). Reduced motion: no scale, no transition.
 - Keyboard focus: the shared accent ring (unchanged here).
+- Pointer (#11694): the hand on every control; Settings > Appearance >
+  Accessibility can keep the arrow (`sagax.a11y.arrowPointer.v1`).
 
 The chat pill (`CHAT_PILL_CLASS`, `PillName`, `CHAT_PILL_AVATAR_PX`; the bot
 chat, a group, a person, a split pane, a coding chat, a bot-to-bot sheet and
@@ -3065,15 +3076,38 @@ Electron restart (no HMR); launch-test them before committing.
   microphone is the app page's (its permission), never the mascot window's.
   Main sanitizes `call`, its events and their settings patches. Measured in
   `verify-mascot-chat.mjs` (call leg); the app's call: `verify-voice-mode.ts`.
+- Under the pointer (#11690) the character grows to 1.2 about its centre, at
+  once (no delay), over the `micro` step on `ease-out-quint`, and back the same
+  way; pressed or carried it gives to 0.95 of that (`HOVER_GROWTH`,
+  `PRESS_GIVE`, `grownUnderPointer` in `hover-controls.ts`). It is a transform
+  on `.fb-grow`, around `.fb-body`: no layout, no window resize, and the box
+  main keeps on screen does not change. Reduced motion jumps to the size. The
+  outline moves as it grows, so `grownPoint` keeps the pointer over it. The
+  ogre's stomp crosses the stage and is done at rest size. Captures and frame
+  times: `scripts/capture/desktop-pet-hover.mjs`.
 - Mascot mode, slice 2 (ChatGPT Pets style). A plain click on the idle
-  character opens the chat balloon and never starts a call (the hover call
+  character starts point and chat where the desktop app has it (#11705, the
+  Mac), opens the chat balloon elsewhere, and never starts a call (the field's voice
   button and the hotkey do; `mascotClick` in `hover-controls.ts`: a press
   that travels `DRAG_SLOP` is a drag, a long press or right click is the
-  menu, a double click opens the app, a click on a call never ends it). Hover controls (quick
-  chat, voice, activity) sit in the effects' lane (`MascotHoverControls`),
-  shown `HOVER_IN_MS` after the pointer arrives and kept `HOVER_OUT_MS`
-  after it leaves (`hoverControlsShown`), without a fade under reduced
-  motion. The bell opens the activity tray where the chat goes
+  menu, a double click opens the app, a click on a call never ends it).
+  Nothing stands beside the character (#11704): the prompt field
+  (`ReplyPill`, `peek`) comes out under it `HOVER_IN_MS` after the pointer
+  arrives and goes `HOVER_OUT_MS` after it leaves (`hoverControlsShown`), and
+  stays while it has the focus or holds text; a press on the mascot
+  (`onMascotPress`) pins that same field with its draft. Where the press
+  starts point and chat, the field goes at once and keeps its draft; the
+  mascot leaves its place, and once it is back the field waits for the
+  pointer again. Under a finger the press always opens the field. Against a screen's
+  edge the field slides in (`fieldShift`), the mascot does not move. What
+  waits (`waiting.ts`: every open approval, kept while the card is closed) is
+  said in words for `ANNOUNCE_MS`, then folds into a count on the shoulder
+  (`MascotBadge`); the field's bell carries it while the field is pinned.
+  Both, and Activity in the menu, open the activity card, which covers the
+  mascot's place (`CARD_PLACE` in `placement.ts`; `head` puts it over its
+  head). The field and the count hide in Customize (zone `mascotHover`). The
+  mascot itself is never drawn see-through. Captures and frame times:
+  `scripts/capture/mascot-hover-field.mjs`. The card
   (`MascotTray`, events `tray` and `work`): the brain builds it from the bot
   panel's list (`loadBotActivity`, running only) and the approvals its
   threads wait on (`tray.ts` `buildTray`); the window only sees opaque ids

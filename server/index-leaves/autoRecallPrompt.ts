@@ -4,15 +4,20 @@ import { lineAuthor } from "../messages/written-by.ts";
 import { cardsFor, fitRecordLines, isViewersOwnRecord, stitchRecall } from "../person-memory/record-lean.ts";
 import { noteTurnLean } from "../person-memory/turn-lean.ts";
 import { turnIsRecordsOwners } from "../person-memory/turn-records.ts";
+import { notesDestination } from "./turnAudience.ts";
 import { buildRecall, RECALL_MAX_CHARS } from "../recall/recall.ts";
 export type Host = Record<string, any>;
 
 export function createAutoRecallPrompt(getHost: () => Host): any {
-function autoRecallPrompt(bot: BotRecord, threadId: string, message: string, opts: { conversations: boolean; userName: string; budget?: RecallBudget; audience?: MemoryDestination; memoryExcerptBytes?: number }) {
+function autoRecallPrompt(bot: BotRecord, threadId: string, message: string, asked: { conversations: boolean; userName: string; budget?: RecallBudget; audience?: MemoryDestination; memoryExcerptBytes?: number }) {
   const host = getHost();
   const { autoRecallEnabled, semanticRecallEnabled } = host;
 
   if (bot.memoryEnabled === false || !autoRecallEnabled(host.cfg)) return "";
+  // work handed on from a room recalls what that room may be shown; its
+  // prompt then kept the whole notes budget (memoryPromptFor), not an excerpt
+  const placed = host.store.groupByThread?.(threadId) && !asked.audience ? undefined : notesDestination(host, bot, threadId);
+  const opts = placed ? { ...asked, audience: placed, memoryExcerptBytes: undefined } : asked;
   const roomByThread = new Map<string, GroupRecord>();
   if (opts.conversations) {
     for (const group of host.store.groups) {

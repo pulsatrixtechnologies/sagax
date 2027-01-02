@@ -84,3 +84,30 @@ it("shows the first overflow fade on resize delivery without measuring on mount"
     vi.unstubAllGlobals();
   }
 });
+
+it("indicates which side has more columns (#10746)", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(createElement(RichTable, { model: tableModelFromDelimited("Item,Count\nBolt,2")! })));
+    const box = host.querySelector<HTMLElement>("[data-table-scroll]")!;
+    Object.defineProperties(box, { clientWidth: { value: 200 }, scrollWidth: { value: 400 } });
+    Object.defineProperty(host.querySelector("thead tr")!, "offsetHeight", { value: 40 });
+    for (const [offset, edge] of [[0, "right"], [200, "left"]] as const) {
+      box.scrollLeft = offset;
+      await act(async () => { box.dispatchEvent(new Event("scroll")); });
+      expect(host.querySelectorAll("[data-table-fade]")).toHaveLength(1);
+      const marks = host.querySelectorAll("[data-table-more]");
+      expect(marks).toHaveLength(1);
+      expect(marks[0]!.getAttribute("data-table-more")).toBe(edge);
+      expect(marks[0]!.querySelector("svg")).not.toBeNull();
+      // Over the titles only: on the rows it hid the first digit of a value.
+      expect(marks[0]!.className).toContain("h-(--table-head-height)");
+      expect(host.querySelector("[data-table-fade] svg")).toBeNull();
+      expect(host.querySelector<HTMLElement>(".rich-table")!.style.getPropertyValue("--table-head-height")).toBe("40px");
+    }
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+  }
+});

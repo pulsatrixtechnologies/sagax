@@ -13,7 +13,7 @@ On the desktop a sleeping mascot must not look idle. The stage carries
 is `sleep` while it rests (`src/components/floating-bots/sleep.ts`,
 `mascotAsleep`; never while dragged, walking or flying). On top of each
 character's own sleep move (closed eyes, a slow breath, a nap pose), the
-shared layer dims the character a little (brightness 0.8, opacity 0.86) and
+shared layer darkens the character a little (brightness 0.8; never see-through, #11704) and
 floats bold, outlined "z Z" glyphs beside its head, on the effects lane
 (`floating-bots.css`, "asleep"). Under reduced motion the glyphs stand still,
 "z Z" side by side, and the character keeps its sleeping face with no bob.

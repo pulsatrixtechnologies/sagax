@@ -392,7 +392,7 @@ export function ComposerMicButton({ onClick, onPress, onRelease, hidden = false,
         data-composer-mic={needsSetup ? "setup" : engine ?? ""}
         tabIndex={hidden ? -1 : undefined}
         aria-hidden={hidden || undefined}
-        className={cn(SECONDARY_CIRCLE, "transition-[color,background-color,opacity,scale] duration-moderate ease-out-quint motion-reduce:transition-none", hidden && "invisible scale-50 opacity-0")}
+        className={cn(SECONDARY_CIRCLE, "transition-[color,background-color,opacity,scale] duration-moderate ease-out-quint active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100", hidden && "invisible scale-50 opacity-0")}
       >
         <Mic size={SECONDARY_GLYPH} strokeWidth={2} aria-hidden="true" />
       </button>
@@ -497,11 +497,14 @@ export function DictationChip({ seconds, levels, processing, onStop, onCancel, o
         }}
         aria-label={t("composer.dictation.stopAria", { time })}
         title={t("composer.dictation.stopHint")}
-        className="box-border inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-ink/[0.06] py-1 pe-2.5 ps-2.5 text-ink transition-colors duration-micro hover:bg-ink/[0.1] focus-visible:outline-2 focus-visible:outline-focus"
+        // #11695: the mic's circle opens into this capsule, which gives under the press
+        className="animate-dictation-open rtl:[--dictation-side:-1] box-border inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-ink/[0.06] py-1 pe-2.5 ps-2.5 text-ink transition-[color,background-color,scale] duration-micro active:scale-[0.97] motion-reduce:active:scale-100 hover:bg-ink/[0.1] focus-visible:outline-2 focus-visible:outline-focus"
       >
-        <span aria-hidden="true" className="size-2.5 shrink-0 rounded-[2px] bg-ink" />
-        <span aria-hidden="true" className="shrink-0 text-[14px] leading-[22px] tracking-[-0.15px] tabular-nums">{time}</span>
-        <LevelMeter levels={levels} />
+        <span aria-hidden="true" className="animate-dictation-glyph size-2.5 shrink-0 rounded-[2px] bg-ink" />
+        <span aria-hidden="true" className="animate-card-fade-in flex shrink-0 items-center gap-1.5">
+          <span className="text-[14px] leading-[22px] tracking-[-0.15px] tabular-nums">{time}</span>
+          <LevelMeter levels={levels} />
+        </span>
       </button>
       <ComposerSendButton onClick={onSend} disabled={false} tone={sendTone} queued={false} label={t("composer.send.message")} title={t("composer.send.message")} />
     </span>

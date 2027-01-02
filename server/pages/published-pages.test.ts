@@ -2823,7 +2823,8 @@ it("keeps page sync behind the person gate and selects only that person's pages"
   expect((await call(handler, serviceLoopback, "POST", path + "/retry")).status).toBe(403);
   const run = vi.spyOn(sync, "run");
   await Promise.all(Array.from({ length: 5 }, () => call(handler, one, "POST", path + "/retry")));
-  expect(run.mock.calls).toEqual([["one"]]);
+  // One pass for the five presses, for that person only, marked as an explicit retry (#11430).
+  expect(run.mock.calls).toEqual([["one", undefined, true]]);
   await sync.tick();
   expect((await call(handler, one, "GET", path)).body).toMatchObject({
     states: { [mine]: { state: "error", error: "github_disconnected" } },

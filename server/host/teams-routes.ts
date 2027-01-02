@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { renameOwnerTeams } from "../team/owner-team-rename.ts";
 import { reportDepartmentLayout } from "../rooms/section-context.ts";
 
 export function registerTemporaryAgentRoutes({ ROUTES, createTemporaryAgentRoutes, store, actorPrincipalId, orgAdminCaller, temporaryAudit }: Record<string, any>) {
@@ -334,9 +335,8 @@ export function registerTeamLibraryRoutesGroup({
       if (sectionChannels) {
         const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
         const id = sectionChannels.byNameForOwner(section, owner)?.id;
-        const failed = store.renameSectionForOwner(section, nextName, owner, teamComputers, id);
-        if (!failed) remoteHostTeams.renameSection(section, nextName.trim());
-        return failed ?? null;
+        return renameOwnerTeams({ store, computers: teamComputers, channels: sectionChannels, remoteHostTeams, renamePublishedTeam },
+          owner, [{ from: section, to: nextName.trim(), id }]) ?? null;
       }
       const failed = store.renameSection(section, nextName, teamComputers);
       if (!failed) remoteHostTeams.renameSection(section, nextName.trim());
@@ -348,18 +348,6 @@ export function registerTeamLibraryRoutesGroup({
     onSectionRemoved: (section, auth) => {
       const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
       sectionChannels?.removeByName(section, owner);
-    },
-    onSectionRenamed: (from, to, auth) => {
-      const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
-      const id = sectionChannels?.byNameForOwner(from, owner)?.id
-        ?? sectionChannels?.byNameForOwner(to, owner)?.id;
-      sectionChannels?.rename(from, to, owner);
-      if (id) {
-        try { renamePublishedTeam(from, to, id); }
-        catch (error) {
-          console.warn(`[teams] Could not move the shared-package record for this team: ${(error as Error).message}`);
-        }
-      }
     },
   }));
   ROUTES.push(createTeamMemoryHttpRoutes({

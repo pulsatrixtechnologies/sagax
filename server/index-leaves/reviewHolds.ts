@@ -22,7 +22,7 @@ function reviewHolds(node: HandoffView) {
     };
     // A consultation asks as ask_bot; work and notices as delegate_bot.
     // full-access: peer-contact
-    void requestPeerApproval(host.approvalBus, from, target, node.text, node.consult ? "ask_bot" : "delegate_bot", parent.threadId).then(verdict =>
+    void requestPeerApproval(host.approvalBus, from, target, node.text, node.consult ? "ask_bot" : "delegate_bot", parent.threadId, false).then(verdict =>
       decided(verdict === "allow" ? undefined : peerRefusalError([verdict])),
     () => decided("The review card could not be shown; no work sent.")).catch(host.reportBackgroundError);
   }

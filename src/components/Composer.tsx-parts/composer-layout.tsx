@@ -43,8 +43,8 @@ export const ONE_ROW_BOX = cn(
 );
 
 /** The one-line box of a layout whose long draft takes the full width, its
- * controls below (`wrapDraft`, Grok Bot): the same rules, only while the row
- * is not wrapped. The other one-line layouts wear INLINE_BOX (#9969). */
+ * controls below (`wrapDraft`, Grok Bot and Claude, #11827): the same rules,
+ * only while the row is not wrapped. The other one-line layouts wear INLINE_BOX (#9969). */
 export const WRAP_DRAFT_BOX = "[&_[data-composer-row]:not([data-wrapped])>.order-first]:order-none [&_[data-composer-row]:not([data-wrapped])>.order-first]:basis-auto [&_[data-composer-row]:not([data-wrapped])>.order-first]:min-w-[12rem]";
 
 /** The layout's box, and whether it draws the model under the box (Claude's,
@@ -68,7 +68,7 @@ export function useComposerBox(bot: Bot | undefined): { inline: boolean; wrapDra
   const home = useGreetingHome() && bot !== undefined;
   return home
     ? { inline: false, centered: false, words: "composer.placeholder.home" }
-    : { inline: layout.composer.row === "inline", wrapDraft: layout.id === "grok", oneRow: layout.composer.keepOneRow, centered: layout.composer.model === "under", words: layout.composer.placeholder };
+    : { inline: layout.composer.row === "inline", wrapDraft: layout.id === "grok" || layout.id === "claude", oneRow: layout.composer.keepOneRow, centered: layout.composer.model === "under", words: layout.composer.placeholder };
 }
 
 /** The bar's two sides, without the model when the layout draws it under the box or keeps it out of the box. */

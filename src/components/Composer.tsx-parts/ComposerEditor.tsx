@@ -19,6 +19,8 @@ import { groupComposerHint, jevRoomRoutingOn } from "@/lib/group-routing";
 import type { PageCiteDraft } from "@/lib/page-cite-draft";
 import type { Message } from "@/state/store";
 import { useUiZoneProps } from "@/components/ui-customize";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { MOTION_MS } from "@/lib/motion";
 import { INLINE_BOX, ONE_ROW_BOX, useComposerBox, WRAP_DRAFT_BOX } from "./composer-layout";
 import { useComposerGrowth } from "./composer-growth";
 import { useComposerOneRow } from "./composer-one-row";
@@ -202,7 +204,9 @@ export function ComposerEditor({
   const rowWidthRef = useRef<HTMLDivElement>(null);
   useComposerOneRow(composerRowRef, rowWidthRef, inline && Boolean(oneRow));
   const boxRef = useRef<HTMLDivElement>(null);
-  useComposerGrowth(boxRef, composerRowRef, draftId);
+  // Claude's reference takes 200 ms (#11827)
+  const claude = useInterfaceLayout().id === "claude";
+  useComposerGrowth(boxRef, composerRowRef, draftId, claude ? MOTION_MS.ui : undefined);
   useEffect(() => {
     const row = composerRowRef.current;
     const sizer = row?.querySelector<HTMLTextAreaElement>(".mention-editor-sizer");
@@ -210,12 +214,17 @@ export function ComposerEditor({
 
     // Always test the inline width. A second line can fit on one line again
     // above the controls, which would otherwise toggle the row forever.
+    let tall = false;
     const measure = () => {
       const style = getComputedStyle(sizer);
       const line = parseFloat(style.lineHeight) + (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
-      if (row.hasAttribute("data-wrapped") && sizer.scrollHeight > Math.round(line)) return;
+      tall = row.hasAttribute("data-wrapped") && sizer.scrollHeight > Math.round(line);
+      if (tall) return;
       row.removeAttribute("data-wrapped");
-      row.toggleAttribute("data-wrapped", sizer.scrollHeight > Math.round(line));
+      const wrapped = row.toggleAttribute("data-wrapped", sizer.scrollHeight > Math.round(line));
+      // The field takes its full-width height in the same frame, never the
+      // narrow column's first.
+      if (wrapped && claude && inputRef.current) inputRef.current.style.height = `${sizer.scrollHeight}px`;
     };
     // Changing the observed row inside its own resize delivery causes a loop.
     let frame = 0;
@@ -227,8 +236,9 @@ export function ComposerEditor({
     observer.observe(row);
     observer.observe(sizer);
     // Deleting text on a single full-width line need not resize the sizer.
+    // A key under several lines reads no layout: fewer lines do resize it.
     const onInput = () => {
-      if (row.hasAttribute("data-wrapped")) schedule();
+      if (row.hasAttribute("data-wrapped") && !tall) schedule();
     };
     row.addEventListener("input", onInput);
     return () => {
@@ -237,7 +247,7 @@ export function ComposerEditor({
       row.removeEventListener("input", onInput);
       row.removeAttribute("data-wrapped");
     };
-  }, [composerRowRef, wrapDraft]);
+  }, [composerRowRef, inputRef, wrapDraft, claude]);
   return (
     <div className="relative">
       {above}

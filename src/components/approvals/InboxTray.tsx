@@ -126,7 +126,7 @@ function TrayHead({ list, menu, onMenu, filterAnchor, optionsAnchor, journalFilt
         ariaLabel={t("sidebar.account.inbox")}
         idPrefix="inbox-tray"
         data-approvals-tabs=""
-        className="shrink-0 flex-nowrap"
+        className="max-w-full shrink-0 flex-nowrap"
         label={(id) => t(TAB_LABEL[id])}
         after={(id) => (id === "pending" && list.pendingCount > 0 ? <PillTabCount count={list.pendingCount} /> : null)}
         tabAttributes={(id) => ({ "data-page-tab": id })}

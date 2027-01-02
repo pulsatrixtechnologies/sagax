@@ -952,6 +952,16 @@
   }
 }
 
+/* Jump to latest fades where it stands, out as slowly as in (#11804). */
+:root[data-interface-layout="claude"]:not([data-reduced-motion="true"]) {
+  @media (prefers-reduced-motion: no-preference) {
+    & [data-jump-pill]:is(*, [inert]) {
+      transform: none;
+      transition: opacity var(--transition-duration-ui) var(--ease-standard);
+    }
+  }
+}
+
 :root[data-interface-layout="claude"]:not([data-reduced-motion="true"]) {
   @media (hover: hover) and (prefers-reduced-motion: no-preference) {
     /* Leave the resting timestamp alone. Only a pointer waits. */

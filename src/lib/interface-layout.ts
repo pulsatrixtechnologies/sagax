@@ -31,8 +31,8 @@ export interface InterfaceLayout {
   confirmActions?: "equal";
   /** The approval that floats over the composer once its card left the screen: the whole card, or one compact line no wider than a bubble that opens into it (Grok Bot, #9889). */
   floatingApproval?: "line";
-  /** The way back to the latest message: the labelled pill in the bot's colour, or a neutral round button (#9901). */
-  jumpToLatest?: "round";
+  /** The way back to the latest message: the labelled pill in the bot's colour, or a neutral round button (#9901); `roundFade`: that button fading in place, in and out alike (Claude, #11804). */
+  jumpToLatest?: "round" | "roundFade";
   /** A sidebar conversation's row: its avatar, name and date, without the last message, the title tag, the pin glyph or the engine mark; a line that says what happens now stays (#9901). */
   conversationRows?: "nameDate";
   /** The same call made back to back in the live tool card: one row each, or one row with its count (#9901). */
@@ -162,7 +162,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     ...SAGAX,
     id: "claude",
     chords: "claude",
-    jumpToLatest: "round",
+    jumpToLatest: "roundFade",
     runEnd: "hover",
     quickEntry: true,
     left: "places",

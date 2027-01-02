@@ -331,6 +331,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set SAGAX_UI_E2E=1 to
       preservedBotMessages: transcript.length, preservedGroupMessages: roomTranscript.length }));
     // Room confirmations also sit over the mobile drawer. Escape must cancel
     // just that confirmation, leaving the drawer and its room intact.
+    const sidebarEntry = "/scripts/testing/sidebar-preview.tsx";
     preview = await mountPreview({ info: { url: info!.url } }, {
       entry: "/__slow-sidebar-entry.js", route: "/__sidebar-room-delete.html", title: "Room deletion drawer regression", logLevel: "silent",
       extraRoutes: [{ path: "/__slow-sidebar-entry.js", handler: async (_req, res) => {
@@ -338,9 +339,14 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set SAGAX_UI_E2E=1 to
         // reproducing a cold preview without replacing its UI or server.
         await new Promise((resolve) => setTimeout(resolve, 2_000));
         res.setHeader("content-type", "application/javascript");
-        res.end('import "/scripts/testing/sidebar-preview.tsx";');
+        res.end(`import ${jsLiteral(sidebarEntry)};`);
       } }],
     });
+    // Compile the sidebar on this preview's private Vite server. Keep the
+    // delayed entry and the drawer's readiness deadline in the browser.
+    const warm = await fetch(new URL(sidebarEntry, preview.previewUrl));
+    await warm.text();
+    if (!warm.ok) throw new Error(`Sidebar preview transform failed (${warm.status})`);
     await ui("eval", "--js", `location.href = ${jsLiteral(preview.previewUrl)}; true`);
     const roomMenu = async () => {
       // The new preview must load its module and initial server state first.
@@ -378,6 +384,10 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set SAGAX_UI_E2E=1 to
       await expect.poll(async () => (await ui("eval", "--js", "document.activeElement.textContent")).result).toBe("Open confirmation");
     }
     succeeded = true;
+  } catch (error) {
+    if (!fixtureHandle) throw error;
+    const messages = await runControlOmb(["ui", "console", "--ui", fixtureHandle]).catch(() => "unavailable");
+    throw new Error(`${String(error)}\nPage console: ${JSON.stringify(messages)}`, { cause: error });
   } finally {
     if (!succeeded && fixtureHandle && fixtureLog) {
       try {

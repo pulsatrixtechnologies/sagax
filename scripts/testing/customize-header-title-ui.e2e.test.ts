@@ -46,6 +46,22 @@ suite("conversation header title in Customize mode (#9989)", () => {
     return page;
   }
 
+  it("reserves the dock and one gap in CSS pixels at every text size (#11533)", async () => {
+    const page = await open(1440, "sagax", "short", false);
+    try {
+      for (const zoom of [1, 1.1, 1.25]) {
+        await page.evaluate((scale) => { document.documentElement.style.zoom = String(scale); }, zoom);
+        await page.waitForTimeout(200);
+        const difference = await page.evaluate(() => {
+          const dock = document.querySelector<HTMLElement>("[data-composer-dock]")!;
+          const log = document.querySelector("[data-transcript-viewport]")!;
+          return parseFloat(getComputedStyle(log).scrollPaddingBottom) - dock.offsetHeight;
+        });
+        expect(Math.abs(difference - 12)).toBeLessThanOrEqual(1);
+      }
+    } finally { await page.close(); }
+  }, 90_000);
+
   for (const layout of ["sagax", "grok", "claude", "dots"]) {
     for (const width of [390, 768, 900]) {
       for (const name of ["short", "long"] as const) {

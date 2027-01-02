@@ -473,8 +473,8 @@ export function SidebarPopoverMenu({
   const motion = useMenuMotion(open);
   useAnchoredPopover(!inlineTarget && floating && motion.shown, rootRef, panelRef, { prefer: "below", align: "start", beside: placement === "beside" });
   useLayoutEffect(() => {
-    if (floating && open && (!openOnHover || pinned)) focusFirstMenuItem(panelRef.current);
-  }, [floating, open, openOnHover, pinned]);
+    if (!docked && open && (!openOnHover || pinned)) focusFirstMenuItem(panelRef.current);
+  }, [docked, open, openOnHover, pinned]);
   // A click leaves the trigger focused, and a key pressed afterwards
   // (Escape) would make that focus :focus-visible and draw the ring: the
   // app's one rule marks a pointer focus and keeps the ring for the
@@ -537,7 +537,10 @@ export function SidebarPopoverMenu({
       ref={panelRef}
       onKeyDown={(event) => {
         if (popoverClosesOnKey(event.nativeEvent)) rootRef.current?.querySelector<HTMLButtonElement>(":scope > button")?.focus();
-        if (floating && moveMenuFocus(event.currentTarget, event.key, document.activeElement)) event.preventDefault();
+        // the second level's keys bubble here too: each level moves among its own rows, and a field keeps its arrows
+        const row = event.target instanceof Element ? event.target.closest<HTMLElement>('[role="menuitem"]') : null;
+        const menu = row?.closest<HTMLElement>('[role="menu"]');
+        if (!docked && menu && moveMenuFocus(menu, event.key, row)) event.preventDefault();
       }}
       id={menuId}
       role="menu"
@@ -597,13 +600,16 @@ export function SidebarPopoverMenu({
                 if (next) focusSub(next);
                 return;
               }
-              if (restoreOnSelect && !item.keepOpen) rootRef.current?.querySelector("button")?.focus();
+              // the focus is on this row, which leaves with the menu: what it opens returns to the trigger
+              if ((restoreOnSelect || !docked) && !item.keepOpen) rootRef.current?.querySelector<HTMLButtonElement>(":scope > button")?.focus();
               item.onSelect();
               if (!item.keepOpen) close();
             }}
             className={cn(
               menuRow(item.active || (item.submenu && sub === item.key) ? "active" : "idle"),
               (item.subtitle || item.note) && "h-auto py-1.5",
+              // a mouse opened the menu: no ring, the browser's own included
+              "data-pointer-focus:outline-none",
             )}
           >
             {item.icon && <MenuGlyph>{item.icon}</MenuGlyph>}

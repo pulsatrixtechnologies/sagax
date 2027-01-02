@@ -28,7 +28,6 @@ struct ChatNameCapsule: View {
     @Environment(\.themePalette) var themePalette
     let chat: Chat
     var state: MausState = .idle
-    var animated = true
     let open: () -> Void
     @EnvironmentObject private var session: Session
     @ObservedObject private var people = PeopleDirectory.shared
@@ -43,7 +42,7 @@ struct ChatNameCapsule: View {
                     chat: chat,
                     size: Theme.Chat.capsuleMascot,
                     state: state,
-                    animated: animated && state.showsActivity,
+                    animated: state.showsActivity,
                     background: Theme.glassFill
                 )
                 // a green dot on the mascot while the bot works (the

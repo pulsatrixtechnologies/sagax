@@ -651,7 +651,11 @@ struct ChatView: View {
         AnyView(arrival)
         .onAppear {
             #if DEBUG
-            call.previewCall(current)
+            // a person calls from a screen that is there, never while it is being drawn
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                call.previewCall(current)
+            }
             #endif
             if case let .bot(bot) = current { session.noteBackAtBot(bot.id) }
             if attachments.isEmpty { attachments = session.pendingAttachmentDraft(threadId: threadId) }

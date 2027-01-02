@@ -84,9 +84,13 @@ for kind in ${IOS_UI_DEVICES:-iphone ipad}; do
   created_ids+=("$simulator_id")
   # A slow Mac starts playing before the device answers otherwise.
   xcrun simctl bootstatus "$simulator_id" -b
+  sleep 60
+  # A test that hangs fails alone after eight minutes: the others are played.
   xcodebuild "${common[@]}" \
     -destination "platform=iOS Simulator,id=${simulator_id}" \
     -resultBundlePath "${RUNNER_TEMP}/omb-ios-threads-${kind}.xcresult" \
-    -parallel-testing-enabled NO "${only[@]}" test-without-building || status=1
+    -parallel-testing-enabled NO -test-timeouts-enabled YES \
+    -default-test-execution-time-allowance 480 -maximum-test-execution-time-allowance 480 \
+    "${only[@]}" test-without-building || status=1
 done
 exit "$status"

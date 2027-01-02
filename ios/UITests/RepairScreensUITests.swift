@@ -77,12 +77,14 @@ final class RepairScreensUITests: XCTestCase {
 
     @MainActor
     private func waitForSelection(_ words: String, in app: XCUIApplication) {
-        // Copy observes the actual selection without changing the draft or undo history.
-        UIPasteboard.general.string = ""
+        // Copy shows that the words are selected, without changing the draft or the undo
+        // history. The clipboard is counted, never read: reading what the app put there
+        // asks a permission, and holds this process until somebody answers.
+        let before = UIPasteboard.general.changeCount
         app.typeKey("c", modifierFlags: .command)
-        let copied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "string == %@", words),
-                                               object: UIPasteboard.general)
-        XCTAssertEqual(XCTWaiter.wait(for: [copied], timeout: 10), .completed)
+        let copied = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in UIPasteboard.general.changeCount > before }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [copied], timeout: 10), .completed, "nothing selected in \(words)")
     }
 
     @MainActor

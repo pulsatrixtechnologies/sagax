@@ -101,28 +101,53 @@ suite("the sidebar's shape mascots are sharp and alive", () => {
    * IntersectionObserver with no margin, as the seats use: the scroll box
    * clips) and the ones alive.
    */
-  const looks = (ms: number) => new Promise<{ looks: number; onScreen: number; alive: number; missing: number; offScreenAlive: number; tileDown: number }>((done) => {
+  const looks = async (ms: number) => {
     const all = [...document.querySelectorAll<HTMLElement>("[data-sidebar-mascot] .shape-mascot")];
     const seen = new Map<Element, boolean>();
-    const io = new IntersectionObserver((entries) => { for (const entry of entries) seen.set(entry.target, entry.isIntersecting); });
-    for (const el of all) io.observe(el);
+    const result = { looks: 0, onScreen: 0, alive: 0, missing: 0, offScreenAlive: 0, tileDown: 0, frameMs: [] as number[] };
+    if (!all.length) return result;
+    let last = performance.now();
+    const frame = () => {
+      const now = performance.now();
+      result.frameMs.push(Math.round(now - last));
+      last = now;
+      animation = requestAnimationFrame(frame);
+    };
+    let animation = requestAnimationFrame(frame);
+    // Start the window after the observer reports every initial intersection.
+    const io = await new Promise<IntersectionObserver>((ready) => {
+      const observer = new IntersectionObserver((entries) => {
+        for (const entry of entries) seen.set(entry.target, entry.isIntersecting);
+        if (seen.size === all.length) ready(observer);
+      });
+      for (const el of all) observer.observe(el);
+    });
     const tile = document.querySelector("button:has([data-sidebar-tile-labels]) .shape-mascot");
-    const result = { looks: 0, onScreen: 0, alive: 0, missing: 0, offScreenAlive: 0, tileDown: 0 };
-    let timer = 0;
-    setTimeout(() => {
-      timer = window.setInterval(() => {
-        result.looks += 1;
-        const on = all.filter((el) => seen.get(el) === true);
-        const alive = all.filter((el) => el.hasAttribute("data-shape-alive"));
-        result.onScreen = Math.max(result.onScreen, on.length);
-        result.alive = Math.max(result.alive, alive.length);
-        result.missing += on.filter((el) => !el.hasAttribute("data-shape-alive")).length;
-        result.offScreenAlive += alive.filter((el) => seen.get(el) !== true).length;
-        if (tile && seen.get(tile) && !tile.hasAttribute("data-shape-alive")) result.tileDown += 1;
-      }, 250);
-    }, 300);
-    setTimeout(() => { clearInterval(timer); io.disconnect(); done(result); }, ms + 300);
-  });
+    const wait = (delay: number) => new Promise<void>((resolve) => setTimeout(resolve, delay));
+    await wait(300);
+    const end = performance.now() + ms;
+    do {
+      await wait(250);
+      result.looks += 1;
+      const on = all.filter((el) => seen.get(el) === true);
+      const alive = all.filter((el) => el.hasAttribute("data-shape-alive"));
+      result.onScreen = Math.max(result.onScreen, on.length);
+      result.alive = Math.max(result.alive, alive.length);
+      result.missing += on.filter((el) => !el.hasAttribute("data-shape-alive")).length;
+      result.offScreenAlive += alive.filter((el) => seen.get(el) !== true).length;
+      if (tile && seen.get(tile) && !tile.hasAttribute("data-shape-alive")) result.tileDown += 1;
+    } while (performance.now() < end);
+    cancelAnimationFrame(animation);
+    io.disconnect();
+    return result;
+  };
+
+  async function observe(page: Page, ms: number) {
+    const seen = await page.evaluate(looks, ms);
+    console.info("Fluffy", page.viewportSize(), JSON.stringify(seen));
+    expect(seen.looks, "sidebar observations").toBeGreaterThan(0);
+    return seen;
+  }
 
   /**
    * How many different drawings a mascot shows over two seconds, looked at
@@ -222,7 +247,7 @@ suite("the sidebar's shape mascots are sharp and alive", () => {
     for (const height of [860, 1000]) {
       const usual = await open({ height });
       try {
-        const seen = await usual.page.evaluate(looks, 4000);
+        const seen = await observe(usual.page, 4000);
         // the pinned tile and nine rows at 860 px, eleven at 1000 px (the gallery's thirty bots)
         expect(seen.onScreen, `${height}px`).toBeGreaterThanOrEqual(height === 860 ? 9 : 11);
         expect(seen.onScreen, `${height}px: under the seats`).toBeLessThanOrEqual(ALIVE_SEATS);
@@ -249,7 +274,7 @@ suite("the sidebar's shape mascots are sharp and alive", () => {
       // the mascots at rest take turns: after a while, others are alive; never the pinned tile's turn
       const who = () => tall.page.evaluate(() => [...document.querySelectorAll(".shape-mascot")].map((el, i) => (el.hasAttribute("data-shape-alive") ? i : -1)).filter((i) => i >= 0).join(","));
       const before = await who();
-      const seen = await tall.page.evaluate(looks, 4500);
+      const seen = await observe(tall.page, 4500);
       expect(await who()).not.toBe(before);
       expect(seen.tileDown, "the pinned tile still").toBe(0);
       expect(seen.alive).toBe(ALIVE_SEATS);

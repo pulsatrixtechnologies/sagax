@@ -245,7 +245,8 @@ How a run decides (`scripts/testing/known-failures.mjs`):
    the commit before the push and turns the run red if an entry was added,
    or gained a runner, by hand.
 4. On main (pushes and the nightly run), a failure not in the list is
-   remembered from run to run (the `known-failures-sightings` artifact). The
+   remembered from run to run (the `known-failures-sightings` artifact of the
+   last push or nightly run to finish). The
    second run that sees it opens one issue per test with the label
    `regression`, unless an open issue already carries that test's marker
    (the step prints `Tracked by open issue #<n>` for it). A sighting whose

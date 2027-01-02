@@ -470,8 +470,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/sightings-previous"
+          # The last run to finish, not the last to start: a push that starts
+          # after the nightly run ends before it, and would hide its sightings.
           for id in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --limit 30 \
-              --json databaseId,status,event --jq '.[] | select(.status == "completed" and (.event == "push" or .event == "schedule")) | .databaseId'); do
+              --json databaseId,status,event,updatedAt --jq '[.[] | select(.status == "completed" and (.event == "push" or .event == "schedule"))] | sort_by(.updatedAt) | reverse | .[] | .databaseId'); do
             [ "$id" = "$GITHUB_RUN_ID" ] && continue
             if gh run download "$id" --repo "$GITHUB_REPOSITORY" --name known-failures-sightings --dir "$RUNNER_TEMP/sightings-previous" 2>/dev/null; then
               echo "Sightings from run $id."

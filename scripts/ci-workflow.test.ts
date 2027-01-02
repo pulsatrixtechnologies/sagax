@@ -493,6 +493,19 @@ describe("known failures after each merge (#3482)", () => {
     expect(shrink.env).toEqual({ BEFORE: "${{ github.event.before }}" });
   });
 
+  it("reads the sightings of the last run to finish, which the nightly run is when a push started after it", () => {
+    const step = workflow.jobs["known-failures"].steps.find((entry: { name?: string }) => entry.name === "Read the previous main run's sightings");
+    const program = /--jq '([^']+)'/.exec(step.run)![1];
+    const runs = [
+      { databaseId: 3, status: "in_progress", event: "push", updatedAt: "2027-01-02T12:30:00Z" },
+      { databaseId: 2, status: "completed", event: "push", updatedAt: "2027-01-02T10:00:00Z" },
+      { databaseId: 9, status: "completed", event: "workflow_dispatch", updatedAt: "2027-01-02T12:00:00Z" },
+      { databaseId: 1, status: "completed", event: "schedule", updatedAt: "2027-01-02T11:00:00Z" },
+    ];
+    const out = spawnSync("jq", ["-r", program], { input: JSON.stringify(runs), encoding: "utf8" });
+    expect(out.stdout.trim().split("\n")).toEqual(["1", "2"]);
+  });
+
   it("opens regression issues and keeps sightings only for main's pushes and nightly runs", () => {
     const issues = job.steps.find((step) => step.run?.includes("known-failures.mjs open-issues"))!;
     expect(issues.if).toBe(onMain);

@@ -987,7 +987,8 @@ export function createFloatingBotWindows(deps) {
       entry.retries += 1;
       log(`floating bot ${botId}: ${why}; reloading (${entry.retries}/${MAX_RELOADS})`);
       entry.ready = false;
-      setTimeout(() => void load(entry), RELOAD_DELAY_MS * entry.retries);
+      // a page that says it is ready while this waits is there: loading it again would only blink the character
+      setTimeout(() => { if (!entry.ready) void load(entry); }, RELOAD_DELAY_MS * entry.retries);
     };
     win.webContents.on("did-fail-load", (_event, code, description, _url, isMainFrame) => {
       // -3 is an aborted load (a reload, or the window closing), not a failure

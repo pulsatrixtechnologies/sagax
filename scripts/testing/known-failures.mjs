@@ -1136,7 +1136,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.error(`usage: known-failures.mjs <${Object.keys(commands).join("|")}> [--flags]`);
     process.exit(2);
   }
-  Promise.resolve(commands[command](options)).then((code) => process.exit(code), (error) => {
+  // a command may answer with what it wrote (a list of issues): only a number is an exit code
+  Promise.resolve(commands[command](options)).then((code) => process.exit(typeof code === "number" ? code : 0), (error) => {
     console.error(error);
     process.exit(1);
   });

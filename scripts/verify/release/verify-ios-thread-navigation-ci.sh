@@ -57,7 +57,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-common=(-project Sagax.xcodeproj -scheme Sagax -configuration Debug
+common=(ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES -project Sagax.xcodeproj -scheme Sagax -configuration Debug
   -derivedDataPath "${RUNNER_TEMP}/omb-ios-threads-build" CODE_SIGNING_ALLOWED=NO)
 xcodebuild "${common[@]}" -destination 'generic/platform=iOS Simulator' build-for-testing
 

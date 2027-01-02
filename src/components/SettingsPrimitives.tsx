@@ -840,7 +840,7 @@ export function DescribedRow({
             {description && <div className="mt-0.5 text-[12px] leading-4 text-ink-secondary">{description}</div>}
           </div>
         </div>
-        {children && <div className="ml-auto flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2">{children}</div>}
+        {children && <div className="ml-auto flex min-w-0 max-w-full shrink-0 flex-wrap items-center justify-end gap-2">{children}</div>}
       </div>
       {below && <div data-settings-below="">{below}</div>}
     </div>

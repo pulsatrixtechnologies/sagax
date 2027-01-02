@@ -417,7 +417,7 @@ export function UiCustomizeTargets({ host, onUndrawn }: { host: Element; onUndra
     {spec && (
       <div ref={bar} key={`${spec.zoneId}:${spec.id}`} role="toolbar" aria-label={spec.label} data-ui-customize-bar={spec.id} data-ui-customize-bar-zone={spec.zoneId}
         style={{ visibility: "hidden" }} onKeyDown={onBarKey}
-        className="fixed left-0 top-0 z-[60] flex h-11 max-w-[calc(100vw-16px)] items-center gap-0.5 rounded-2xl border border-hairline bg-panel pl-3.5 pr-1 text-ink shadow-lg touch:h-[52px]">
+        className="animate-pop-in fixed left-0 top-0 z-[60] flex h-11 max-w-[calc(100vw-16px)] items-center gap-0.5 rounded-2xl border border-hairline bg-panel pl-3.5 pr-1 text-ink shadow-lg touch:h-[52px]">
         <span data-ui-customize-bar-name="" className="mr-1.5 min-w-0 max-w-[12rem] truncate text-[13px] font-semibold">{spec.label}</span>
         {(canMove(spec) || canHide(spec)) && <span aria-hidden="true" className="mr-0.5 h-5 w-px shrink-0 bg-hairline" />}
         {canMove(spec) && <>

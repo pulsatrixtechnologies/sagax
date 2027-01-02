@@ -90,10 +90,10 @@ function expectStill(before: Geometry, after: Geometry, name: string) {
 }
 
 /** The place of every element of the app. What the mode draws over it is left out, and the
- * empty marks (no box) of what the page does not draw now. */
+ * wrappers and marks that draw no box. */
 function everything() {
   const own = "[data-ui-customize-chrome], [data-ui-customize-bar], [data-ui-customize-line], [data-ui-customize-menu], [data-composer-drop], [data-ui-movable]:empty, script, style";
-  return [...document.body.querySelectorAll("*")].filter(node => !node.closest(own)).map(node => {
+  return [...document.body.querySelectorAll("*")].filter(node => !node.closest(own) && getComputedStyle(node).display !== "contents").map(node => {
     const { x, y, width, height } = node.getBoundingClientRect();
     return `${node.tagName} ${[x, y, width, height].map(value => Math.round(value * 10) / 10)}`;
   });

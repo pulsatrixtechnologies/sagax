@@ -28,7 +28,7 @@ if (!ready && !required) console.log("skipping customize-app ui e2e: it needs th
 const out = process.env.SAGAX_CUSTOMIZE_OUT;
 const suite = ready || required ? describe : describe.skip;
 
-type Look = { width?: number; layout?: string; lang?: string; dark?: boolean };
+type Look = { width?: number; layout?: string; lang?: string; dark?: boolean; motion?: boolean };
 const LAYOUTS = ["sagax", "grok", "claude", "dots"] as const;
 /** What the outline stands on: the element's own box, or what it holds. */
 const composerElement = (id: string) => [" ", ""].map((inside) => `[data-composer-box] [data-ui-edit][data-ui-movable="${id}"]${inside}[data-ui-target]`).join();
@@ -62,9 +62,9 @@ suite("Customize in the whole app", () => {
 
   const settle = (page: Page) => page.evaluate(() => new Promise<void>((done) => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 200))); }));
   async function inApp(look: Look, run: (page: Page, shot: (name: string) => Promise<void>) => Promise<void>) {
-    const { width = 1440, layout = "sagax", lang = "en", dark = false } = look;
+    const { width = 1440, layout = "sagax", lang = "en", dark = false, motion = false } = look;
     const phone = width < 500;
-    const context = await browser!.newContext({ viewport: { width, height: phone ? 844 : 900 }, hasTouch: phone, colorScheme: dark ? "dark" : "light", reducedMotion: "reduce" });
+    const context = await browser!.newContext({ viewport: { width, height: phone ? 844 : 900 }, hasTouch: phone, colorScheme: dark ? "dark" : "light", reducedMotion: motion ? "no-preference" : "reduce" });
     try {
       await context.addInitScript(([key, layout, lang]) => {
         if (localStorage.getItem("omb-language")) return;
@@ -98,6 +98,43 @@ suite("Customize in the whole app", () => {
     await page.locator("[data-ui-customize-toolbar]").waitFor({ state: "attached" });
     await settle(page);
   }
+  for (const layout of LAYOUTS) for (const width of [1440, 390]) for (const dark of [false, true]) {
+    it(`moves nothing on entry and opens one bar, on the element touched: ${layout}, ${width}${dark ? ", dark" : ""}`, () => inApp({ width, layout, dark }, async (page, shot) => {
+      // Outside the mode a tool can wear its id itself, with no wrapper (#10747).
+      const boxes = () => page.locator(":is([data-ui-movable], [data-ui-movable] *):is(button, a, input, textarea, h1, h2):not([data-ui-customize-chrome] *)").evaluateAll((nodes) => nodes
+        .map((node) => { const r = node.getBoundingClientRect(); return [node.tagName, r.x, r.y, r.width, r.height].map((value) => typeof value === "number" ? Math.round(value) : value).join(); })
+        .filter((box) => !box.endsWith(",0,0")));
+      const bars = () => page.locator("[data-ui-customize-bar]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-ui-customize-bar")));
+      const before = await boxes();
+      await shot("before");
+      await enter(page);
+      expect(await boxes()).toEqual(before);
+      // The right click touched one element: no other has controls.
+      expect((await bars()).length).toBeLessThanOrEqual(1);
+      await page.keyboard.press("Escape");
+      await expect.poll(bars).toEqual([]);
+      await shot("mode");
+      for (const id of ["plus", "voice"]) {
+        const element = page.locator(composerElement(id)).first();
+        await (width < 500 ? element.tap() : element.click());
+        await expect.poll(bars).toEqual([id]);
+        await settle(page);
+        expect(await boxes()).toEqual(before);
+      }
+      await shot("touched");
+    }), 60_000);
+  }
+
+  it("eases the bar in, and only fades it with reduced motion", async () => {
+    for (const motion of [true, false]) await inApp({ motion }, async (page) => {
+      await enter(page);
+      await page.locator(composerElement("model")).first().click();
+      const bar = page.locator('[data-ui-customize-bar="model"]');
+      await bar.waitFor();
+      expect(await bar.evaluate((node) => getComputedStyle(node).animationName)).toBe(motion ? "pop-in" : "motion-fade-in");
+    });
+  }, 60_000);
+
   const inbox = "[data-inbox-tray]";
   async function openInbox(page: Page) {
     const drawer = page.locator("[data-drawer-button]");
@@ -238,9 +275,10 @@ suite("Customize in the whole app", () => {
         return r.top >= box.top && r.bottom <= box.bottom + 1;
       }).length);
       expect(seen, `of ${count}`).toBeGreaterThanOrEqual(Math.min(count, 3));
-      expect(await page.locator(SUMMARY).textContent()).toContain(`Pas affichés ici : ${count}`);
+      // The app can still fill in behind the mode: the title always says what the list holds.
+      await expect.poll(async () => (await page.locator(SUMMARY).textContent())!.includes(`Pas affichés ici : ${await chips.count()} `)).toBe(true);
       // Opened, each one is a stop of the keyboard with its outline.
-      await expect.poll(() => page.locator("[data-ui-customize-undrawn] [data-ui-target]").count()).toBe(count);
+      await expect.poll(() => page.locator("[data-ui-customize-undrawn] [data-ui-target]").count().then(async (drawn) => drawn - await chips.count())).toBe(0);
     }), 60_000);
   }
 

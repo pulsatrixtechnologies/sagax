@@ -33,10 +33,11 @@ const LAYOUTS = ["sagax", "grok", "claude", "dots"] as const;
 const SIZES = [[1440, 900], [768, 1024], [390, 844]] as const;
 
 /** The place of every element of the page, without what the mode draws over
- * it nor the empty marks (no box) of what the page does not draw now. */
+ * it nor what draws no box: the empty marks of what the page does not draw
+ * now, and the wrappers a message's tools only wear in the mode (#10747). */
 function everything() {
   const own = "[data-ui-customize-chrome], [data-ui-customize-bar], [data-ui-customize-line], [data-ui-customize-menu], [data-ui-movable]:empty, script, style";
-  return [...document.body.querySelectorAll("*")].filter((node) => !node.closest(own)).map((node) => {
+  return [...document.body.querySelectorAll("*")].filter((node) => !node.closest(own) && getComputedStyle(node).display !== "contents").map((node) => {
     const { x, y, width, height } = node.getBoundingClientRect();
     return `${node.tagName} ${node.closest("[data-ui-movable]")?.getAttribute("data-ui-movable") ?? ""} ${[x, y, width, height].map((value) => Math.round(value * 10) / 10)}`;
   });

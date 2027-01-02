@@ -329,7 +329,7 @@ changement de surface. En haut à droite : partager (export) et fermer, boutons 
   l'en-tête aligné à gauche de #5985. Un choix de la personne, pour tous ses
   bots, qui la suit d'un appareil à l'autre (`src/lib/bot-panel-head-align.ts`,
   `sagax.botPanelHeadAlign.v1`) ; l'app native lit la même clé.
-- **Travaux interrompus (#9821, #11355)** suit Tâches par défaut. Une seule fiche dépliée
+- **Travaux interrompus (#9821, #11355, D-20270101-054)** suit Tâches par défaut. Une seule fiche dépliée
   montre les étapes réussies, celle qui s’est arrêtée et le motif. Ouvrir mène à
   la conversation. Recommencer repart du début. Reprendre poursuit à l’étape
   arrêtée. Sans travail interrompu, la section ne prend aucune place.
@@ -2900,7 +2900,7 @@ Tests: `approvals/InboxTray.dom.test.ts`, `approvals/InboxTray.keys.dom.test.ts`
 `app-shell-sidebar.html?tray=three|one|none|closed|history|journal|ignored`
 (the tray in the real shell) and `approvals-page.html` (the tray alone).
 
-#### Inbox page (#11389, M-20261230-086, M-20261230-087)
+#### Inbox page (#11389, M-20261230-086, M-20261230-087, D-20270101-052 to 054)
 
 The tray's own list on a page of the content frame (`approvals/InboxPage.tsx`,
 activeView `inbox`): same data, rows, cards, menus and keys, never a second

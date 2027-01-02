@@ -1056,7 +1056,8 @@ export function GamertagButton({ points, label, size, slot, root, onOpen, trophy
       aria-label={label}
       onClick={onOpen}
       style={{ visibility: "hidden" }}
-      className="achievement-gamertag absolute z-10 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      // as words alone it reads as part of the account button: a click there opens the account menu, the keyboard still reaches it
+      className={cn("achievement-gamertag absolute z-10 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus", !trophy && "pointer-events-none")}
     >
       {trophy && <Trophy size={size} strokeWidth={2.4} aria-hidden="true" />}
       <span>{points}</span>

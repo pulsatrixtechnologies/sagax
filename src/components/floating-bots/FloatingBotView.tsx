@@ -47,7 +47,7 @@ const CARD_GAP = 6;
 /** A bot colour name or hex, as CSS (the parked badge wears it). */
 const owlHex = (color: string) => (MAUS_COLORS as Record<string, string>)[color] ?? (/^#[0-9a-fA-F]{3,8}$/.test(color) ? color : MAUS_COLORS.green);
 
-export function FloatingBotView({ snapshot: given, onEvent: report, mover, interactive, wantsKeyboard, rootRef, className, style, below, pilot = null, onSide, onReserve, onLevels, menuAt, onMove, layout = null, cardPlace = CARD_PLACE }: FloatingBotViewProps) {
+export function FloatingBotView({ snapshot: given, onEvent: report, mover, interactive, wantsKeyboard, rootRef, className, style, below, pilot = null, onSide, onReserve, onLevels, menuAt, onMove, onFieldGrow, fieldLines, layout = null, cardPlace = CARD_PLACE }: FloatingBotViewProps) {
   // an older brain may not send the mascot's fields yet
   const snapshot: FloatingSnapshot = given.hints ? given : { ...given, ...mascotFields(given) };
   const accent = useChatAccentStyle(owlHex(snapshot.color));
@@ -99,6 +99,9 @@ export function FloatingBotView({ snapshot: given, onEvent: report, mover, inter
   const [callCard, setCallCard] = useState<MascotCallCard>(null);
   // a draft in the reply pill keeps the reply's bubble from fading
   const [replyBusy, setReplyBusy] = useState(false);
+  // the prompt field past its first line: the reply on the same side leaves it that much room
+  const [fieldGrowth, setFieldGrowth] = useState(0);
+  useLayoutEffect(() => onFieldGrow?.(fieldGrowth), [fieldGrowth, onFieldGrow]);
   useEffect(() => {
     if (!call) setCallCard(null);
   }, [call]);
@@ -219,7 +222,7 @@ export function FloatingBotView({ snapshot: given, onEvent: report, mover, inter
           hover={hover}
           held={replyBusy}
           // right above the character's head, over the stage's empty room (as the call's card)
-          style={side.below ? undefined : { marginBottom: -cardOverlap }}
+          style={side.below ? { marginTop: pillSideNow === "below" ? fieldGrowth : 0 } : { marginBottom: (pillAbove ? fieldGrowth : 0) - cardOverlap }}
         />
       )}
       {shown.shown && shown.value && !usesReplyBubble(shown.value, retro) && (
@@ -322,6 +325,9 @@ export function FloatingBotView({ snapshot: given, onEvent: report, mover, inter
         setReplyBusy={setReplyBusy}
         openMenu={openMenu}
         hover={hover}
+        fieldGrowth={fieldGrowth}
+        fieldLines={fieldLines}
+        setFieldGrowth={setFieldGrowth}
         words={words}
         owlColor={owlHex(snapshot.color)}
       />

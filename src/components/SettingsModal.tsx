@@ -37,6 +37,7 @@ import { focusSettingsSearchLabel } from "@/lib/settings-search";
 import { useSettingsModal } from "./settings/useSettingsModal";
 import { railSections } from "./settings/settings-nav";
 import { SettingsRail } from "./settings/SettingsRail";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { SubPageEntry } from "./settings/sub-page-entry";
 import { SubPagesForSearch } from "./settings/settings-sub-pages";
 
@@ -226,6 +227,7 @@ export function SettingsModal() {
   const computerSettingsShown = !remoteActive && (organization || canManageComputers(state.config));
   // #4094: the header's action slot (the Vault's New item, top right)
   const [pageActions, setPageActions] = useState<HTMLDivElement | null>(null);
+  const deep = useInterfaceLayout().windowDepth === "deep";
   const approvalBlock = useApprovalLayer(Infinity);
   const compact = useCompactTitle(paneRef, `${section}:${subPageId ?? ""}`);
   const title = sectionLabelKey ? t(sectionLabelKey) : null;
@@ -237,7 +239,7 @@ export function SettingsModal() {
       ref={approvalBlock}
       // in: the backdrop fades and the sheet settles from 98% (starting:, the
       // first paint); out: a quick page cross-fade (navigate, "back")
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 transition-opacity duration-base ease-out-quint starting:opacity-0 motion-reduce:transition-none sm:p-6"
+      className={cn("fixed inset-0 z-50 flex items-center justify-center p-3 transition-opacity duration-base ease-out-quint starting:opacity-0 motion-reduce:transition-none sm:p-6", deep ? "bg-(--deep-dim)" : "bg-black/50")}
       onMouseDown={(e) => e.target === e.currentTarget && closeSettings()}
     >
       <div
@@ -247,6 +249,7 @@ export function SettingsModal() {
         aria-labelledby="app-settings-title"
         tabIndex={-1}
         data-settings-window=""
+        data-deep={deep ? "" : undefined}
         onBlur={(event) => {
           // A width change swaps the rail and the page selector. Follow it
           // only when the focused navigation control itself went away.
@@ -270,7 +273,8 @@ export function SettingsModal() {
           event.stopPropagation();
           setQuery("");
         }}
-        className={cn(SETTINGS_WINDOW_SURFACE, "flex h-[min(700px,calc(var(--dialog-height)-96px))] w-[min(900px,calc(var(--dialog-width)-40px))] overflow-hidden outline-none transition-[opacity,scale] duration-base ease-out-quint starting:scale-98 starting:opacity-0 motion-reduce:transition-none")}
+        className={cn(SETTINGS_WINDOW_SURFACE, "flex h-[min(700px,calc(var(--dialog-height)-96px))] w-[min(900px,calc(var(--dialog-width)-40px))] overflow-hidden outline-none transition-[opacity,scale] duration-base ease-out-quint starting:scale-98 starting:opacity-0 motion-reduce:transition-none",
+          deep && "[box-shadow:var(--deep-shadow)]")}
       >
         <span id="app-settings-title" className="sr-only">{t("settings.title")}</span>
         {/* M-20261211-002: the reference's left column, its six pages and Invite teammates (D-20261211-005) */}
@@ -344,7 +348,7 @@ export function SettingsModal() {
               </div>
               <div ref={setPageActions} data-settings-page-actions="" className="flex shrink-0 items-center gap-2 empty:hidden" />
             </div>
-            <div className="flex flex-col gap-3 px-4 pb-6 pt-4 sm:px-8">
+            <div data-settings-page-body="" className="flex flex-col gap-3 px-4 pb-6 pt-4 sm:px-8">
             {sectionIntroKey && <p className="sr-only">{t(sectionIntroKey)}</p>}
             {/* Developer is the technical page (#2636): nothing folds there, in Simple mode too */}
             <SettingsAdvancedScope key={section} pageId={section} fold={!advanced && section !== "developer"} searching={Boolean(q)}>

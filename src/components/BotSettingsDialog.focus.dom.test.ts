@@ -65,4 +65,21 @@ describe("bot panel focus", () => {
     expect(restored.map((call) => call.options)).toContainEqual({ preventScroll: true });
     opener.remove();
   });
+
+  it("gives the focus to the header's gear when it was hidden while the panel was open", () => {
+    const gear = document.createElement("button");
+    gear.dataset.chatBotPanel = "";
+    document.body.append(gear);
+    (document.activeElement as HTMLElement | null)?.blur();
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    act(() => {
+      root!.render(createElement(DesktopCapabilitiesProvider, null, createElement(BotSettingsDialog, { bot })));
+    });
+    act(() => root!.unmount());
+    root = undefined;
+    expect(document.activeElement).toBe(gear);
+    gear.remove();
+  });
 });

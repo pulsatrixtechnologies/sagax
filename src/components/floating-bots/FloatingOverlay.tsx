@@ -2,10 +2,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { setFloatingBotPosition } from "@/lib/floating-bots";
 import { clampOverlayPosition, defaultOverlayPosition } from "./brain";
-import { FloatingBotView, MASCOT_SIZE, type FloatingMover } from "./FloatingBotView";
+import { FloatingBotView, MASCOT_SIZE, OWL_BOX, type FloatingMover } from "./FloatingBotView";
+import { PILL, pillTop } from "./placement";
 import type { FloatingCallLevels, FloatingEvent, FloatingSnapshot } from "./protocol";
 
 const STAGE = { width: MASCOT_SIZE.width + 8, height: MASCOT_SIZE.height + 8 };
+/** What the stage leaves under the prompt field of one line, less a small margin, px: past it, a taller field lifts the mascot off the bottom edge. */
+const FIELD_ROOM = MASCOT_SIZE.height - pillTop("below", OWL_BOX) - PILL.height - 6;
 
 function viewport() {
   return { width: window.innerWidth, height: window.innerHeight };
@@ -21,6 +24,7 @@ export function FloatingOverlay({ botId, index, saved, snapshot, onEvent, onLeve
 }) {
   const [pos, setPos] = useState(() => clampOverlayPosition(saved ?? defaultOverlayPosition(index, STAGE), viewport(), STAGE));
   const [view, setView] = useState(viewport);
+  const [growth, setGrowth] = useState(0);
   const posRef = useRef(pos);
   posRef.current = pos;
 
@@ -45,7 +49,7 @@ export function FloatingOverlay({ botId, index, saved, snapshot, onEvent, onLeve
   const below = top < 300;
   const onLeft = left + STAGE.width / 2 < view.width / 2;
   const style: React.CSSProperties = {
-    ...(below ? { top } : { bottom: pos.bottom }),
+    ...(below ? { top } : { bottom: growth ? Math.max(pos.bottom, growth - FIELD_ROOM) : pos.bottom }),
     ...(onLeft ? { left, alignItems: "flex-start" } : { right: pos.right }),
   };
   return (
@@ -57,6 +61,7 @@ export function FloatingOverlay({ botId, index, saved, snapshot, onEvent, onLeve
       onEvent={onEvent}
       mover={mover}
       onLevels={onLevels}
+      onFieldGrow={setGrowth}
     />
   );
 }

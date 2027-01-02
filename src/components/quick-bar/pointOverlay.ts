@@ -54,7 +54,7 @@ export function flightTo(frame: PickFrame, bar: { left: number; top: number; wid
   return { x: Math.round(x), y: Math.round(y), sx: 60 / Math.max(frame.width, 1), sy: 14 / Math.max(frame.height, 1) };
 }
 
-/** How long the bot's name stays by the pointer once the layer opens. */
+/** How long the pill that says what to do stays by the pointer once the layer opens. */
 export const NAME_HOLD_MS = 2500;
 
 /** The mascot beside the pointer (point-overlay.css .point-mascot): how far from the arrow's tip, and how wide, px. */
@@ -62,11 +62,36 @@ const MASCOT_AT = 18;
 const MASCOT_SIZE = 32;
 /** ...and where its name starts past it, with the name's own height. */
 const NAME_AT = 56;
+/** ...or how far it ends before the arrow's tip, where the screen's right edge would cut it (.point-cursor[data-flip]). */
+const FLIP_AT = 8;
 
-/** Whether the mascot beside the pointer, with its name when that shows, would be drawn over the bar: it steps aside, the bar's buttons are under it. */
-export function overBar(at: { x: number; y: number }, bar: { left: number; top: number; right: number; bottom: number }, nameWidth = 0): boolean {
-  const right = at.x + (nameWidth > 0 ? NAME_AT + nameWidth : MASCOT_AT + MASCOT_SIZE);
-  return at.x + MASCOT_AT < bar.right && right > bar.left && at.y + MASCOT_AT < bar.bottom && at.y + MASCOT_AT + MASCOT_SIZE > bar.top;
+/** Whether the pill at the pointer goes on its left: the screen's right edge would cut it. */
+export const pillFlips = (x: number, pill: number, screen: number, mascot: boolean) => pill > 0 && x + (mascot ? NAME_AT : 22) + pill > screen && x - FLIP_AT - pill >= 0;
+
+/** The pointer goes this far before the mascot turns to where it is going, px: a trembling hand turns nothing. */
+const HEADING_TRAVEL = 12;
+/** ...and a new heading this close to the one it holds is the same one. */
+const HEADING_SAME = 0.25;
+/** How far the mascot leans toward where it goes, degrees. */
+export const MASCOT_LEAN = 10;
+
+/** Where the pointer is heading (-1..1 per axis), from where it last was read: null while it has not gone far
+ * enough, and `turned` false when it keeps the heading the mascot already holds (nothing to draw). */
+export function pointerHeading(from: { x: number; y: number }, to: { x: number; y: number }, held: { x: number; y: number } | null): { x: number; y: number; turned: boolean } | null {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const far = Math.hypot(dx, dy);
+  if (far < HEADING_TRAVEL) return null;
+  const x = dx / far;
+  const y = dy / far;
+  return { x, y, turned: !held || Math.hypot(x - held.x, y - held.y) > HEADING_SAME };
+}
+
+/** Whether the mascot beside the pointer, with its name when that shows, would be drawn over the bar: it steps aside, the bar's buttons are under it. A name on the pointer's left (`flipped`) reaches that way. */
+export function overBar(at: { x: number; y: number }, bar: { left: number; top: number; right: number; bottom: number }, nameWidth = 0, flipped = false): boolean {
+  const right = at.x + (nameWidth > 0 && !flipped ? NAME_AT + nameWidth : MASCOT_AT + MASCOT_SIZE);
+  const left = at.x + (nameWidth > 0 && flipped ? -FLIP_AT - nameWidth : MASCOT_AT);
+  return left < bar.right && right > bar.left && at.y + MASCOT_AT < bar.bottom && at.y + MASCOT_AT + MASCOT_SIZE > bar.top;
 }
 
 const BAR_MIN = 280;

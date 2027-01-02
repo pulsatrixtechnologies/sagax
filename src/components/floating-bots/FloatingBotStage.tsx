@@ -10,7 +10,7 @@ import { ActivityBell, MascotBadge } from "./MascotWaiting";
 import { MascotCallPill, type LevelSource, type MascotCallCard } from "./MascotCall";
 import { ReplyPill, usesReplyBubble } from "./ReplyBubble";
 import { DRAG_SLOP as CLICK_SLOP, grownPoint, grownUnderPointer, HOVER_GROWTH, hoverControlsShown, PRESS_GIVE, isDrag, mascotClick, onCircle } from "./hover-controls";
-import { effectLane, fieldShift, pillTop, wordsShift, type EffectSide, type PillSide } from "./placement";
+import { effectLane, fieldShift, PILL, pillTop, wordsShift, type EffectSide, type PillSide } from "./placement";
 import type { FloatingEvent, FloatingSnapshot } from "./protocol";
 import { AwayBadge, Character, StageEffects } from "./FloatingBotDecor";
 import type { DragState } from "./use-mascot-life";
@@ -20,7 +20,7 @@ import { HIT_CIRCLE, OWL_BOX, OWL_SIZE, STAGE } from "./stage-size";
 
 const DRAG_SLOP = CLICK_SLOP;
 /** The field under the pointer, px wide (floating-bots.css .fb-reply-call). */
-const FIELD_WIDTH = Math.min(240, STAGE.width);
+const FIELD_WIDTH = 300;
 /** A press held this long opens the menu where there is no right click (touch). */
 const LONG_PRESS_MS = 550;
 const now = () => (typeof performance === "undefined" ? Date.now() : performance.now());
@@ -72,6 +72,10 @@ export interface FloatingBotStageProps {
   setReplyBusy: (busy: boolean) => void;
   openMenu: (x: number, y: number) => void;
   hover: (on: boolean) => void;
+  /** How much taller than one line the prompt field is, px: under the feet it grows down, over the head up. */
+  fieldGrowth: number;
+  fieldLines?: number;
+  setFieldGrowth: (growth: number) => void;
   /** What is typed to the mascot and not sent (FloatingBotView). */
   words: MutableRefObject<string>;
   owlColor: string;
@@ -143,6 +147,9 @@ export function FloatingBotStage({
   setReplyBusy,
   openMenu,
   hover,
+  fieldGrowth,
+  fieldLines,
+  setFieldGrowth,
   words,
   owlColor,
 }: FloatingBotStageProps) {
@@ -473,8 +480,9 @@ export function FloatingBotStage({
               data-pill-side={pillSideNow}
               data-peek={pinned ? undefined : ""}
               data-shown={peekShown ? "" : undefined}
+              data-tall={fieldGrowth > 0 && (pinned || peekShown) ? "" : undefined}
               inert={!pinned && !peekShown}
-              style={{ top: pillTop(pillSideNow, OWL_BOX), "--fb-pill-x": `${pinned ? 0 : fieldShift(shift, STAGE.width, FIELD_WIDTH)}px` } as React.CSSProperties}
+              style={{ top: pillTop(pillSideNow, OWL_BOX) - (pillSideNow === "above" ? fieldGrowth : 0), height: PILL.height + fieldGrowth, "--fb-pill-x": `${pinned ? 0 : fieldShift(shift, STAGE.width, FIELD_WIDTH)}px` } as React.CSSProperties}
             >
               <ReplyPill
                 balloon={pinned ? balloon! : { input: peek, open: "", close: "" }}
@@ -486,6 +494,8 @@ export function FloatingBotStage({
                 onFocusChange={setReplyBusy}
                 onBusy={onFieldBusy}
                 onPutAway={putFieldAway}
+                maxLines={fieldLines}
+                onGrow={setFieldGrowth}
                 words={words}
                 end={<ActivityBell count={pinned || waiting?.hidden ? waiting?.count ?? 0 : 0} open={trayOpen} onEvent={onEvent} />}
               />

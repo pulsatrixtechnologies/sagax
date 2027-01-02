@@ -13,6 +13,8 @@
 // - It sits in the top layer, so over any dialog, menu or popover, takes no
 //   pointer and is hidden from screen readers, which hear the control itself.
 import { tooltips } from "./tooltip-preference";
+import { titleWithKeys } from "./keyboard-shortcuts";
+import { INTERFACE_LAYOUTS, interfaceLayoutChoice } from "./interface-layout";
 import { tipChordFor } from "./layout-chords";
 import { EASE, MOTION_MS, prefersReducedMotion } from "./motion";
 import { placeAnchored } from "./anchored-placement";
@@ -263,10 +265,15 @@ export function installTipLayer(doc: Document = document): () => void {
     const arriving = !shown && now() - hiddenAt >= TIP_WARM_MS;
     motion?.cancel();
     motion = null;
-    text.textContent = title.trim();
     const chord = tipChordFor(element.getAttribute("aria-keyshortcuts"));
     const told = chord && title.replace(/[\s+]/g, "").includes(chord.replace(/[\s+]/g, ""));
-    keys.textContent = chord && !told ? chord : "";
+    const caps = INTERFACE_LAYOUTS[interfaceLayoutChoice.get()].tips === "caps";
+    const split = caps ? titleWithKeys(title) : null;
+    node.toggleAttribute("data-caps", caps);
+    text.textContent = split?.words ?? title.trim();
+    const parts = split?.keys ?? (chord && !told ? chord.split(" ") : []);
+    if (caps) keys.replaceChildren(...parts.map((part) => Object.assign(doc.createElement("kbd"), { textContent: part })));
+    else keys.textContent = parts.join(" ");
     keys.hidden = !keys.textContent;
     if (!node.isConnected) doc.body.append(node);
     // shown again for a new control: a dialog may have opened over it since

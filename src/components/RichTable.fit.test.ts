@@ -184,9 +184,9 @@ describe("a table in a reply", () => {
   it("keeps the tools button where there is no text (#10175)", () => {
     const css = mouse();
     expect(css).toMatch(/:has\(\[data-code-copy\]\) \.code-fence \{ margin-right: 68px; \}/);
-    // one column beside the table, which the fit measures: the cells are not padded as well
-    expect(css).toMatch(/& \[data-table-scroll\] \{ margin-inline-end: 28px; \}/);
-    expect(css).not.toContain("th:last-child");
+    // the last title leaves the button its room; the rows and their rules reach the table's edge
+    expect(css).toMatch(/& table:not\(\[dir="rtl"\]\) th:last-child,\s*& table\[dir="rtl"\] th:first-child \{ padding-right: 28px; \}/);
+    expect(css).not.toMatch(/\[data-table-scroll\] \{ margin-inline-end/);
   });
 
   it("keeps prose beside a chat table at reading width", () => {

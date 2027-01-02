@@ -2658,6 +2658,7 @@
   "phone.code.otherComputer": "在另一台装有 Sagax 的电脑上，请改为输入此代码：",
   "quickBar.pick.tag": "{kind}，{title}",
   "quickBar.pick.asking": "正在询问 {name}…",
+  "quickBar.pick.how": "指向任意内容，点击即可选择",
   "settings.mascotPoint.window": "在所选内容上显示窗口标题",
   "quickBar.pick.layer": "无法开始在屏幕上指向。请重试。",
   "quickBar.pick.role.button": "按钮",

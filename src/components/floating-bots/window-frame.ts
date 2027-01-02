@@ -27,6 +27,9 @@ export const GROW_AHEAD = 120;
  */
 export const CHAT_BALLOON = { w: 288, h: 360 } as const;
 
+/** The prompt field at its widest, px: 300 to write in under the pointer, and the two buttons a pinned one gains (floating-bots.css .fb-reply-call). */
+export const FIELD_WIDE = 360;
+
 /**
  * The room the desktop window holds while the mascot is home, so the quick
  * chat opens in place. Slack past the drawn balloon keeps a subpixel from
@@ -39,7 +42,7 @@ export function chatHomeSize(stage: Size): Size {
     place: { w: CHAT_BALLOON.w, h: CHAT_BALLOON.h + 48 },
     maxWidth: CHAT_BALLOON.w,
   });
-  return { width: held.width + 48, height: held.height + 48 };
+  return { width: Math.max(held.width + 48, FIELD_WIDE + ROOT_PAD.left + ROOT_PAD.right + 4), height: held.height + 48 };
 }
 
 /**
@@ -88,8 +91,8 @@ export function balloonReserve({ stage, room, place, maxWidth }: {
 }): Size {
   const width = (place.w ?? Math.min(maxWidth, room.w)) + Math.abs(place.dx ?? 0) + 4;
   const height = (place.h ?? room.h) + Math.abs(place.dy ?? 0);
-  // the root's padding (8 6 4) and the gap between the balloon and the stage (8)
-  return { width: Math.ceil(Math.max(stage.width, width) + 12), height: Math.ceil(height + 8 + stage.height + 12) };
+  // the root's padding and the gap between the balloon and the stage (8)
+  return { width: Math.ceil(Math.max(stage.width, width) + ROOT_PAD.left + ROOT_PAD.right), height: Math.ceil(height + 8 + stage.height + ROOT_PAD.top + ROOT_PAD.bottom) };
 }
 
 export interface Rect {
@@ -106,8 +109,15 @@ export interface OwlBox {
   size: number;
 }
 
-/** The desktop window root's padding (floating-bots.css `.fb-root.fb-window`). */
-export const ROOT_PAD = { top: 8, right: 6, bottom: 4, left: 6 } as const;
+/**
+ * The desktop window root's padding (floating-bots.css `.fb-root.fb-window`).
+ * Under the stage it holds the prompt field at its tallest (ReplyBubble.tsx
+ * FIELD_LINES): the field grows in place, the window never resizes for it.
+ */
+export const ROOT_PAD = { top: 8, right: 6, bottom: 84, left: 6 } as const;
+
+/** The same under the feet of a window that fits what is drawn (Linux, `.fb-fitted`): its field keeps to one line. */
+export const FITTED_PAD_BOTTOM = 4;
 
 /**
  * The character's box in the home window (window coordinates), for the side

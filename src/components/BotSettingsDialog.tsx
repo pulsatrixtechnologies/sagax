@@ -24,6 +24,7 @@ import { reportAchievement } from "@/lib/achievements";
 import { trackFeatureUsed } from "@/lib/insights";
 import { cn } from "@/lib/cn";
 import { useDockedPanelEntrance } from "@/lib/docked-panel-entrance";
+import { useDockedPanelSlide } from "@/lib/docked-panel-slide";
 import { useOpenMotion } from "@/lib/open-motion";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { BotActionsMenu, type BotActionsMenuAnchor } from "./bot-settings/BotActionsMenu";
@@ -125,6 +126,8 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   // The opening (#6319): a spring slide, then the head, the tabs and each
   // card rise in turn; never replayed when the open panel changes bot (#5228).
   const openMotion = useOpenMotion(dialogRef, "sheet", entrance);
+  // The conversation follows the panel's edge, both ways (the grok layout).
+  const leaving = useDockedPanelSlide(dialogRef, entrance);
   // Keep expansion in the store too: header deep links can arrive while
   // this panel is already mounted, including after collapsing the same row.
   const collapsed = !state.botSettingsExpandAccordion;
@@ -204,7 +207,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   const dockedPanel = useDockedPanelWidth(BOT_PANEL_BOUNDS);
   // M-20261216-012: the panel reads a page or an artifact for its bot and
   // widens while it does; the person's own width comes back with Back.
-  useEffect(() => registerBotPanelHost(bot.id), [bot.id]);
+  useEffect(() => leaving ? undefined : registerBotPanelHost(bot.id), [bot.id, leaving]);
   const reading = useSideReading(bot.id);
   // Compact head: once the in-flow tabs reach the top bar, they move into it.
   const { bodyRef, tabsRef, compact, covered, onBodyScroll } = useCompactPanelHead();
@@ -248,6 +251,8 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   }, [collapsed, section]);
 
   useEffect(() => {
+    // leaving: a picture of a panel, its keys and its focus already given back
+    if (leaving) return;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const dialog = dialogRef.current;
     // The sheet is still translated off to the side on the first frames.
@@ -281,9 +286,12 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      previousFocus?.focus({ preventScroll: true });
+      // The grok layout hides the header's gear while the panel is open, so a
+      // gear that opened it had already lost the focus: it is back now.
+      const opener = previousFocus === document.body ? document.querySelector<HTMLElement>("[data-chat-bot-panel]") : previousFocus;
+      opener?.focus({ preventScroll: true });
     };
-  }, [dispatch]);
+  }, [dispatch, leaving]);
 
   const panelZoneProps = useUiZoneProps("botPage");
   const viewerId = viewerActorId(state.config);
@@ -316,6 +324,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
         data-panel-bot={bot.id}
         {...panelZoneProps}
         {...openMotion}
+        {...(leaving ? { inert: true, "aria-hidden": true, "data-panel-leaving": "" } : {})}
         className={cn("app-docked-panel relative flex h-full min-w-0 shrink-0 flex-col border-l-[0.5px] border-pane-edge bg-[var(--bot-panel-bg)] outline-none", "max-lg:absolute max-lg:inset-0 max-lg:z-40 max-lg:w-auto!", reading && SIDE_READING_WIDTH_CLASS)}
         {...(reading ? { "data-side-reading": "" } : {})}
       >

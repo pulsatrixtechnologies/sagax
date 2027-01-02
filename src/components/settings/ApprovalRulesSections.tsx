@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
 import { botLabel } from "@/lib/human-label";
 import { t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
-import { api, useStoreOptional } from "@/state/store";
+import { api, type ConfigStatus, useStoreOptional } from "@/state/store";
 import { PERSON_APPROVAL_MODES, type PersonApprovalMode } from "../../../shared/approval-mode";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { PillSelect, SettingsGroup, SettingsNotice } from "../SettingsPrimitives";
@@ -34,7 +34,20 @@ const SECTIONS = [
   { behavior: "deny", title: "approvalRules.section.deny", hint: "approvalRules.section.denyHint", dot: "bg-danger", Glyph: Minus },
 ] as const;
 
+/** The mode that applies while the person chose none: the server's own rule for
+ * a new bot (newBotApprovalMode, server/index.ts), read from what it tells its
+ * clients. Undefined while that is not known. */
+export function unsetApprovalMode(config: (Pick<ConfigStatus, "newBotDefaults"> & { membership?: { pairingCodes: boolean }; signIn?: object }) | null | undefined): PersonApprovalMode | undefined {
+  if (!config?.membership) return undefined;
+  // pairing codes: a server of one person's own, neither hosted nor linked to an organization
+  if (config.membership.pairingCodes) return "full";
+  // an organization's server has no sign-in list of its own
+  if (!config.signIn) return config.newBotDefaults?.profile?.approvalMode === "ask" ? "ask" : "auto";
+  return "ask";
+}
+
 function DefaultApprovalMode() {
+  const config = useStoreOptional()?.state.config;
   const rows = useInterfaceLayout().settingsChoices === "rows";
   const name = useId();
   // D-20261208-051, D-20261208-054: a person-level default with three modes.
@@ -51,6 +64,8 @@ function DefaultApprovalMode() {
       });
     return () => controller.abort();
   }, []);
+
+  const applied = mode === null ? unsetApprovalMode(config) : undefined;
 
   async function save(next: PersonApprovalMode) {
     setBusy(true);
@@ -73,13 +88,13 @@ function DefaultApprovalMode() {
         {rows ? (
           <fieldset className="min-w-0 w-full" disabled={mode === undefined} aria-disabled={busy} aria-busy={busy}>
             <legend className="text-[13px] text-ink">{t("approvalRules.mode.row")}</legend>
-            {mode == null && <p role="status" className="text-[13px] text-ink-secondary">
+            {mode == null && !applied && <p role="status" className="text-[13px] text-ink-secondary">
               {t(mode === null ? "approvalRules.mode.unset" : error ? "approvalRules.mode.unavailable" : "common.checking")}
             </p>}
             {PERSON_APPROVAL_MODES.map((value, index) => (
               <label key={value} className="flex min-h-[65px] cursor-pointer items-center gap-3 border-t border-border px-3 py-2 first-of-type:border-t-0 hover:bg-hover active:bg-selected has-disabled:cursor-default has-focus-visible:ring-2 has-focus-visible:ring-focus">
                 <input type="radio" className="sr-only" name={name} value={value} checked={mode === value}
-                  aria-label={t(MODE_LABELS[value])} aria-describedby={name + value}
+                  aria-label={t(MODE_LABELS[value])} aria-describedby={applied === value ? `${name}applied ${name}${value}` : name + value}
                   onChange={() => { if (!busy) void save(value); }}
                   onKeyDown={event => {
                     // Native radio arrows would immediately grant the highlighted mode.
@@ -100,20 +115,23 @@ function DefaultApprovalMode() {
                   }} />
                 <span className="flex-1 text-[14px] text-ink">
                   {t(MODE_LABELS[value])}
+                  {applied === value && <span id={`${name}applied`} className="text-ink-secondary"> · {t("model.defaultTag")}</span>}
                   <span id={name + value} className="block text-[13px] text-ink-secondary">{t(MODE_HINTS[value])}</span>
                 </span>
                 {mode === value && <Check aria-hidden="true" size={18} className="shrink-0 text-accent-text" />}
+                {/* nothing chosen yet: a quiet check on the one that applies */}
+                {applied === value && <Check data-mode-applied="" aria-hidden="true" size={18} className="shrink-0 text-ink-tertiary" />}
               </label>
             ))}
           </fieldset>
         ) : <>
           <div className="min-w-0 flex-1 basis-48">
             <h4 className="text-[13px] text-ink">{t("approvalRules.mode.row")}</h4>
-            {mode && <p className="text-[13px] text-ink-secondary">{t(MODE_HINTS[mode])}</p>}
+            {(mode ?? applied) && <p className="text-[13px] text-ink-secondary">{t(MODE_HINTS[(mode ?? applied)!])}</p>}
           </div>
           <PillSelect value={mode ?? undefined} ariaLabel={t("approvalRules.mode.title")} disabled={mode === undefined || busy}
-            // #10232: the closed pill must say no default is chosen, not sit empty; the same text is the empty-list line.
-            placeholder={t(mode === undefined ? error ? "approvalRules.mode.unavailable" : "common.checking" : "approvalRules.mode.unset")}
+            // #10232: the closed pill must not sit empty: it names the mode that applies, else says no default is chosen.
+            placeholder={applied ? `${t(MODE_LABELS[applied])} · ${t("model.defaultTag")}` : t(mode === undefined ? error ? "approvalRules.mode.unavailable" : "common.checking" : "approvalRules.mode.unset")}
             emptyLabel={t(mode === undefined ? error ? "approvalRules.mode.unavailable" : "common.checking" : "approvalRules.mode.unset")}
             onChange={(next) => void save(next)}
             options={PERSON_APPROVAL_MODES.map((value) => ({ value, label: t(MODE_LABELS[value]) }))} />

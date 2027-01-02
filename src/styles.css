@@ -836,6 +836,9 @@
      the bubbles that share the page's grey. The hairline is the menus'. */
   --float-fill: color-mix(in srgb, var(--menu-fill) 94%, var(--color-ink));
   --float-shadow: 0 3px 8px 0 rgb(0 0 0 / 0.12), 0 2px 5px 0 rgb(0 0 0 / 0.12), 0 1px 1px 0 rgb(0 0 0 / 0.12), 0 12px 32px 0 rgb(0 0 0 / 0.5);
+  /* A window that floats high over the app (the layouts whose `windowDepth` is `deep`). */
+  --deep-dim: rgb(0 0 0 / 0.7);
+  --deep-shadow: 0 20px 32px -5px rgb(0 0 0 / 0.56), 0 8px 12px -6px rgb(0 0 0 / 0.36);
 }
 
 /* The reference's light appearance: a 12% hairline, glyphs at 66%, and its
@@ -851,6 +854,21 @@
   /* a light page takes the shadow alone: the fill stays the menus' */
   --float-fill: var(--menu-fill);
   --float-shadow: 0 3px 8px 0 rgb(0 0 0 / 0.12), 0 2px 5px 0 rgb(0 0 0 / 0.12), 0 1px 1px 0 rgb(0 0 0 / 0.12), 0 10px 28px 0 rgb(0 0 0 / 0.16);
+  --deep-dim: rgb(0 0 0 / 0.5);
+  --deep-shadow: 0 20px 32px -5px rgb(28 28 28 / 0.1), 0 8px 12px -6px rgb(28 28 28 / 0.1);
+}
+
+/* In such a window a section with a heading starts 24px under what precedes
+   it; cards without one keep the page's 12px. The page's first section stays
+   on its line, and a column of 24px (Usage, the accounts) already spaces
+   its own sections. */
+[data-settings-window][data-deep] [data-settings-page-body] [data-settings-group]:not(:first-child, p.sr-only + *, .gap-6 > :not(:first-child), [data-settings-card^="usage."] *):has(> h3, > div > h3),
+[data-settings-window][data-deep] [data-settings-page-body] :not(:first-child, p.sr-only + *, [data-settings-card^="usage."]) [data-settings-group]:not(.gap-6 > :not(:first-child), .gap-6 > :not(:first-child) > :first-child):has(> h3, > div > h3) {
+  margin-top: 12px;
+}
+/* A card whose only group is empty takes no gap of its own. */
+[data-settings-window][data-deep] [data-settings-page-body] [data-settings-card]:has(> [data-settings-group]:only-child > div:empty) {
+  display: none;
 }
 
 /* Worn by every floating surface: popovers, menus, pickers, sheets. A band
@@ -6947,6 +6965,21 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   --bot-panel-bg: var(--color-panel);
 }
 
+/* The layout inspired by Grok Bot: the panel stands on the conversation's own
+   surface, so its cards and its selected tab read on it as the reference's
+   do: a card 13 steps over the ground in dark, a half pixel edge at 8% of the
+   ink, and the tab's pill at the same 8%. */
+[data-interface-layout="grok"] :is([data-person-panel], [data-panel-bot]) {
+  & [class*="--bot-panel-card"] { box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--color-ink) 8%, transparent); }
+  & [data-panel-tab] > [data-tab-indicator] { background: color-mix(in srgb, var(--color-ink) 8%, transparent); }
+}
+:is([data-skin="sagax-light"], [data-skin="sagax-dark"])[data-interface-layout="grok"] :is([data-person-panel], [data-panel-bot]) {
+  --bot-panel-bg: var(--color-app);
+}
+[data-skin="sagax-dark"][data-interface-layout="grok"] :is([data-person-panel], [data-panel-bot]) {
+  --bot-panel-card: color-mix(in srgb, var(--color-ink) 6%, var(--color-app));
+}
+
 /* The round controls and the chat pill on the light skins (#4163): the
    reference's light ring (8% of the ink) and glyph (92%). One block per skin family, as
    below (no light-dark()). */
@@ -7201,6 +7234,12 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 [data-interface-layout="grok"] [data-settings-window] [data-settings-group="generalAppearance"] [data-settings-rowkind="compact"] > div > :last-child {
   flex-shrink: 0;
+}
+/* The bot panel has its own gear at its head: while it is open the header
+   drops the one that opened it, as the reference does. The name pill still
+   closes the panel. Customize keeps it drawn, so it can be hidden or moved. */
+[data-interface-layout="grok"]:not([data-ui-customize="1"]) [data-ui-id="chat.header.botPanel"]:has(> [aria-expanded="true"]) {
+  display: none;
 }
 [data-settings-window] [data-settings-group] > div > h3 {
   font-size: 14px;
@@ -7718,10 +7757,12 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     line-height: 22px;
   }
   & tr { height: 41px; }
-  /* The tools button has a column of its own, at the end of the title row. */
+  /* The tools button has its place at the end of the title row: the titles
+     leave it room, the rows and their rules reach the table's edge. */
   @media (hover: hover) and (pointer: fine) {
     & {
-      & [data-table-scroll] { margin-inline-end: 28px; }
+      & table:not([dir="rtl"]) th:last-child,
+      & table[dir="rtl"] th:first-child { padding-right: 28px; }
       & [data-table-more="right"] { right: 28px; }
       & > [data-block-reveal] {
         right: 0;

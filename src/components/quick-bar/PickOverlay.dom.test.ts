@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { act, createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -63,7 +64,9 @@ it("draws the bot's arrow and name where the system's pointer is from the first 
   const overlay = draw({ picking: { pointer: { x: 300, y: 200 } } });
   const cursor = overlay.querySelector<HTMLElement>("[data-point-cursor]")!;
   expect(cursor.style.transform).toBe("translate3d(300px, 200px, 0)");
-  expect(cursor.querySelector(".point-name")!.textContent).toBe("Wren");
+  // what to do is said in words; the bot's name is there for a screen reader
+  expect(cursor.querySelector(".point-name")!.lastChild!.textContent).toBe("Point at anything, click to choose");
+  expect(cursor.querySelector(".point-name .sr-only")!.textContent).toBe("Wren. ");
   // A first pointer that comes only after the name has left never flashes the name.
   flushSync(() => root.unmount());
   root = createRoot(host);
@@ -72,6 +75,17 @@ it("draws the bot's arrow and name where the system's pointer is from the first 
   const late = draw({ picking: { pointer: { x: 10, y: 10 } } });
   expect(late.querySelector("[data-point-cursor]")).not.toBeNull();
   expect(late.querySelector(".point-name")).toBeNull();
+});
+
+it("the words at the pointer go on its left where the screen's right edge would cut them", () => {
+  const overlay = draw({ picking: { mascot: true, pointer: { x: 300, y: 400 } } });
+  const cursor = overlay.querySelector<HTMLElement>("[data-point-cursor]")!;
+  Object.defineProperty(cursor.querySelector(".point-name")!, "offsetWidth", { value: 220 });
+  const flips = (x: number) => {
+    overlay.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: x, clientY: 400 }));
+    return cursor.hasAttribute("data-flip");
+  };
+  expect([window.innerWidth - 300, window.innerWidth - 200, 300].map(flips)).toEqual([false, true, false]);
 });
 
 it("holding ⌘ shows a + on the pointer, and letting go takes it away", () => {
@@ -88,7 +102,7 @@ it("holding ⌘ shows a + on the pointer, and letting go takes it away", () => {
   key("keyup", { key: "Meta", metaKey: false });
   expect(cursor.querySelector("[data-point-more]")).toBeNull();
   // The bot's name by the pointer leaves after a while.
-  expect(cursor.querySelector(".point-name")!.textContent).toBe("Wren");
+  expect(cursor.querySelector(".point-name .sr-only")!.textContent).toBe("Wren. ");
   expect(cursor.querySelector(".point-name")!.hasAttribute("data-out")).toBe(false);
   flushSync(() => vi.advanceTimersByTime(2500));
   expect(cursor.querySelector(".point-name")!.hasAttribute("data-out")).toBe(true);
@@ -319,6 +333,15 @@ it("point and chat: the mascot follows beside the arrow, and the label names the
   expect(overlay.querySelector("[data-pick-outline]")).not.toBeNull();
 });
 
+it("the mascot at the pointer grows in from 0.6 with a fade and no blur, and is there at once under reduced motion", () => {
+  const css = readFileSync("src/components/quick-bar/point-overlay.css", "utf8");
+  expect(css).toMatch(/\.point-mascot \{[^}]*animation: point-mascot-in var\(--transition-duration-ui\)/);
+  const frames = /@keyframes point-mascot-in \{(.*)\}/.exec(css)![1]!;
+  expect(frames).toContain("from { opacity: 0; transform: scale(.6); }");
+  expect(frames).not.toContain("blur");
+  expect(css.slice(css.indexOf("prefers-reduced-motion"))).toContain(".point-mascot { animation: none; transition: none; }");
+});
+
 it("the pointer moves by transform on the same node, with no render per move", () => {
   const overlay = draw({ picking: { mascot: true, pointer: { x: 300, y: 200 } } });
   const cursor = overlay.querySelector<HTMLElement>("[data-point-cursor]")!;
@@ -330,7 +353,36 @@ it("the pointer moves by transform on the same node, with no render per move", (
   watch.disconnect();
   expect(overlay.querySelector("[data-point-cursor]")).toBe(cursor);
   expect(cursor.style.transform).toBe("translate3d(320px, 200px, 0)");
-  expect(new Set(records.map(record => `${(record.target as Element).className}:${record.attributeName}`))).toEqual(new Set(["point-cursor:style"]));
+  // the mascot turns once toward where it goes; a straight line draws nothing more on it
+  const on = (name: string) => records.filter(record => (record.target as Element).className === name);
+  expect(new Set(records.map(record => `${(record.target as Element).className}:${record.attributeName}`))).toEqual(new Set(["point-cursor:style", "point-mascot:style"]));
+  expect(on("point-cursor")).toHaveLength(20);
+  expect(on("point-mascot")).toHaveLength(1);
+});
+
+it("the mascot at the pointer looks where the pointer goes, and stays still under reduced motion", () => {
+  const go = (overlay: HTMLElement, x: number, y: number) => overlay.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: x, clientY: y }));
+  const look = () => {
+    const overlay = draw({ picking: { mascot: true, pointer: { x: 300, y: 200 } } });
+    const mascot = overlay.querySelector<HTMLElement>("[data-point-mascot]")!;
+    const turns: string[] = [];
+    for (const [x, y] of [[300, 200], [305, 200], [330, 200], [300, 200], [300, 240]] as const) {
+      go(overlay, x, y);
+      turns.push(mascot.style.rotate);
+    }
+    return turns;
+  };
+  // a trembling hand (5 px) turns nothing
+  expect(look()).toEqual(["", "", "10deg", "-10deg", "0deg"]);
+  const real = window.matchMedia;
+  window.matchMedia = ((query: string) => ({ matches: query.includes("reduce"), media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+  try {
+    flushSync(() => root.unmount());
+    root = createRoot(host);
+    expect(look()).toEqual(["", "", "", "", ""]);
+  } finally {
+    window.matchMedia = real;
+  }
 });
 
 it("says once that words are in the field, and once that they left with the send", () => {

@@ -16,7 +16,7 @@ import {
 
 describe("space under the composer (#5238)", () => {
   afterEach(() => {
-    setComposerBottomSpace("standard");
+    setComposerBottomSpace("small");
     try {
       globalThis.localStorage?.removeItem(COMPOSER_BOTTOM_SPACE_KEY);
     } catch {
@@ -31,13 +31,14 @@ describe("space under the composer (#5238)", () => {
     expect(spec?.where).toContain("Conversation");
   });
 
-  it("defaults to today's 48px and persists the three choices", () => {
+  it("defaults to the small 16px and persists the three choices", () => {
     expect(COMPOSER_BOTTOM_SPACES).toEqual(["small", "standard", "large"]);
-    expect(composerBottomSpaceChoice.get()).toBe("standard");
+    expect(composerBottomSpaceChoice.get()).toBe("small");
+    expect(composerBottomSpacePx("small")).toBe(16);
     expect(composerBottomSpacePx("standard")).toBe(48);
     expect(COMPOSER_BOTTOM_SPACE_DEFAULT_PX).toBe(48);
-    expect(parseComposerBottomSpace(null)).toBe("standard");
-    expect(parseComposerBottomSpace("nope")).toBe("standard");
+    expect(parseComposerBottomSpace(null)).toBe("small");
+    expect(parseComposerBottomSpace("nope")).toBe("small");
     setComposerBottomSpace("small");
     expect(composerBottomSpaceChoice.get()).toBe("small");
     setComposerBottomSpace("large");

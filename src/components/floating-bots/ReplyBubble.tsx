@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Muta
 import { ArrowUp, AudioLines, ExternalLink, X } from "lucide-react";
 import { popoverClosesOnKey } from "@/hooks/use-popover-dismiss";
 import { BalloonMarkdown } from "./BalloonMarkdown";
+import { PILL } from "./placement";
 import type { FloatingBalloon, FloatingEvent } from "./protocol";
 import { dockedWindowSize, type Size } from "./window-frame";
 
@@ -21,6 +22,10 @@ export const REPLY_FADE_MAX = 30000;
 export const REPLY_FADE_PER_CHAR = 55;
 /** How long the fade itself plays, ms. */
 export const REPLY_FADE_MS = 600;
+
+/** The field holds this many lines of what is typed, then scrolls; one line is this tall, px (floating-bots.css .fb-reply-field). */
+export const FIELD_LINES = 5;
+export const FIELD_LINE = 20;
 
 /** Which balloons this look draws: the chat's replies, its thinking and its errors, not Trombi's nor approvals. */
 export function usesReplyBubble(balloon: Pick<FloatingBalloon, "kind"> | null | undefined, retro: boolean): boolean {
@@ -126,17 +131,21 @@ export interface ReplyPillProps extends Pick<ReplyBubbleProps, "onEvent" | "hove
   end?: ReactNode;
   /** What is typed and not sent: it outlives this field, which goes while an approval or a call is there (#11704). */
   words?: MutableRefObject<string>;
+  /** The most lines the field takes before it scrolls. */
+  maxLines?: number;
+  /** How much taller than one line the field is now, px. */
+  onGrow?: (growth: number) => void;
 }
 
 /** The floating input pill under the character's feet: field, "Open in Sagax", Send or voice, close. */
-export function ReplyPill({ balloon, onEvent, hover, wantsKeyboard, callLabel, onFocusChange, peek = false, onBusy, onPutAway, end, words }: ReplyPillProps) {
+export function ReplyPill({ balloon, onEvent, hover, wantsKeyboard, callLabel, onFocusChange, peek = false, onBusy, onPutAway, end, words, maxLines = FIELD_LINES, onGrow }: ReplyPillProps) {
   const [draft, setText] = useState(() => words?.current ?? "");
   const setDraft = (text: string) => {
     if (words) words.current = text;
     setText(text);
   };
   const [focused, setFocused] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const input = balloon.input;
   const busy = focused || Boolean(draft.trim());
   useEffect(() => onBusy?.(busy), [busy, onBusy]);
@@ -165,6 +174,21 @@ export function ReplyPill({ balloon, onEvent, hover, wantsKeyboard, callLabel, o
     return () => clearTimeout(later);
   }, [Boolean(input), peek, wantsKeyboard]);
   useEffect(() => onFocusChange?.(Boolean(draft.trim())), [draft, onFocusChange]);
+  // as tall as what is typed, up to maxLines; its frame (the pill) follows in CSS
+  const [lines, setLines] = useState(1);
+  useLayoutEffect(() => {
+    const node = field.current;
+    if (!node) return setLines(1);
+    const at = node.scrollTop;
+    node.style.height = "0px";
+    const need = Math.round(node.scrollHeight / FIELD_LINE);
+    node.style.height = "";
+    node.scrollTop = at;
+    setLines(draft ? Math.min(maxLines, Math.max(1, need)) : 1);
+  }, [draft, peek, Boolean(input), maxLines]);
+  const growth = (lines - 1) * FIELD_LINE;
+  useLayoutEffect(() => onGrow?.(growth), [growth, onGrow]);
+  useLayoutEffect(() => () => onGrow?.(0), [onGrow]);
   const send = (event?: FormEvent) => {
     event?.preventDefault();
     const text = draft.trim();
@@ -176,6 +200,7 @@ export function ReplyPill({ balloon, onEvent, hover, wantsKeyboard, callLabel, o
     <form
       className="fb-reply-pill pointer-events-auto"
       data-reply-pill=""
+      style={{ height: PILL.height + growth }}
       onSubmit={send}
       onPointerEnter={() => hover(true)}
       onPointerLeave={() => hover(false)}
@@ -188,8 +213,10 @@ export function ReplyPill({ balloon, onEvent, hover, wantsKeyboard, callLabel, o
       }}
     >
       {input ? (
-        <input
+        <textarea
           ref={field}
+          rows={1}
+          style={{ "--fb-field-lines": lines } as React.CSSProperties}
           className="fb-reply-field fb-input"
           value={draft}
           dir="auto"
@@ -206,6 +233,12 @@ export function ReplyPill({ balloon, onEvent, hover, wantsKeyboard, callLabel, o
             if (peek) wantsKeyboard?.(false);
           }}
           onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            // Enter sends, Shift+Enter starts a new line
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            send();
+          }}
         />
       ) : (
         <span className="fb-reply-field" />

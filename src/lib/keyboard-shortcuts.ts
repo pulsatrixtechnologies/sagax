@@ -219,16 +219,16 @@ export function shortcutGroupsFor(sendKey: SendKey, dots = false): readonly Shor
   }));
 }
 
-/** Help chords must not interrupt editing, composition, or another dialog. */
+/** "?" must not interrupt editing; neither key interrupts composition or another dialog. */
 export function shouldOpenKeyboardShortcuts(event: KeyboardEvent): boolean {
   if (event.defaultPrevented || event.isComposing || event.altKey) return false;
   const helpKey = event.key === "?" && !event.metaKey && !event.ctrlKey;
   const helpChord = event.key === "/" && (event.metaKey || event.ctrlKey) && !event.shiftKey;
   if (!helpKey && !helpChord) return false;
   const target = event.target;
-  return !(target instanceof HTMLElement && (
-    target.isContentEditable || target.closest("input, textarea, select, dialog, [role=dialog]")
-  ));
+  if (!(target instanceof HTMLElement)) return true;
+  // "?" is a character to write; the chord writes nothing, so it also answers from a field
+  return !target.closest("dialog, [role=dialog]") && (helpChord || !(target.isContentEditable || target.closest("input, textarea, select")));
 }
 
 /**
@@ -257,4 +257,22 @@ export function shortcutForAriaKeys(value: string | null, isMac: boolean = isMac
   if (!value) return null;
   const item = SHORTCUT_GROUPS.flatMap((group) => group.items).find((entry) => ariaKeys(shortcutKeysForPlatform(entry, isMac)) === value);
   return item ? shortcutKeysForPlatform(item, isMac).join(" ") : null;
+}
+
+const KEY = /⌘|⇧|⌥|⌃|Ctrl|Shift|Alt|Meta|Esc|Enter|Return|Tab|Space|F\d{1,2}|[↑↓←→]|[A-Z0-9/,.;'[\]\\=-]/y;
+const MODIFIER = /^(⌘|⇧|⌥|⌃|Ctrl|Shift|Alt|Meta)$/;
+
+/** A title that ends with its chord in parentheses, "Search (⌘K)", as its
+ * words and its keys; null when the parentheses hold anything else. */
+export function titleWithKeys(title: string): { words: string; keys: string[] } | null {
+  const [, words, chord] = /^(.*\S)\s*\(([^()]+)\)$/s.exec(title.trim()) ?? [];
+  if (!words || !chord) return null;
+  const keys: string[] = [];
+  const rest = chord.replace(/\s+/g, "").replace(/(?<=.)\+(?=.)/g, "");
+  for (KEY.lastIndex = 0; KEY.lastIndex < rest.length;) {
+    const key = KEY.exec(rest)?.[0];
+    if (!key) return null;
+    keys.push(key);
+  }
+  return keys.length === 1 ? (keys[0] === "Esc" ? { words, keys } : null) : keys.slice(0, -1).every((key) => MODIFIER.test(key)) ? { words, keys } : null;
 }

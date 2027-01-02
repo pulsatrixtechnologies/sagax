@@ -88,6 +88,8 @@ export interface TableModel {
 
 /** Tables with more rows than this get a filter box. */
 export const FILTER_THRESHOLD = 8;
+/** The tools button's width at the end of the title row, in px. */
+const TABLE_TOOLS_ROOM = 28;
 const LONG_TABLE_ROWS = 80;
 
 interface HastLike {
@@ -270,7 +272,9 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   const { available } = scroll;
   // A short message table shares the bubble when its columns can sit at their floors. A long one keeps a scroll box.
   const long = order.length > LONG_TABLE_ROWS;
-  const fit = fitsColumns({ wrap: true, virtual: long, minimums, available });
+  // A mouse's tools button sits on the last title, which leaves it room (styles.css).
+  const toolsRoom = revealTools && window.matchMedia?.("(hover: hover) and (pointer: fine)").matches ? TABLE_TOOLS_ROOM : 0;
+  const fit = fitsColumns({ wrap: true, virtual: long, minimums, available: available === null ? null : available - toolsRoom });
 
   return (
     <>

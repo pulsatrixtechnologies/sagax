@@ -118,8 +118,8 @@ for (const [tone, skin] of SKINS) {
   report.leave = await crossing(page, 4, 4);
   // typed by hand: the field takes the keyboard from under the pointer and stays once it left
   await page.mouse.move(at.x, at.y); await page.waitForTimeout(500);
-  await page.click("input.fb-reply-field"); await page.keyboard.type("Bonjour"); await page.mouse.move(4, 4); await page.waitForTimeout(1200);
-  report.typed = await page.evaluate(() => ({ shown: Boolean(document.querySelector("[data-peek][data-shown]")), text: document.querySelector("input.fb-reply-field").value }));
+  await page.click("textarea.fb-reply-field"); await page.keyboard.type("Bonjour"); await page.mouse.move(4, 4); await page.waitForTimeout(1200);
+  report.typed = await page.evaluate(() => ({ shown: Boolean(document.querySelector("[data-peek][data-shown]")), text: document.querySelector("textarea.fb-reply-field").value }));
   await page.keyboard.press("Escape"); await page.waitForTimeout(400);
   report.escapePutsAway = await page.evaluate(() => !document.querySelector("[data-peek][data-shown]"));
   await context.close();

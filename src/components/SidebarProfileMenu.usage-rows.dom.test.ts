@@ -161,7 +161,11 @@ describe("the account menu's Usage ›", () => {
     expect([...card.querySelectorAll("[data-usage-account]")].map((node) => (node as HTMLElement).dataset.usageAccount)).toEqual(["claude", "codex"]);
     const failed = card.querySelector('[data-usage-account="codex"]')!;
     expect(failed.textContent).toContain("work@acme.test");
-    expect(failed.querySelector('[data-usage-col="back"]')?.textContent).toContain("renews on the next turn");
+    // the reason is the warning mark's accessible text and its tooltip, not a paragraph in the row
+    const mark = failed.querySelector('[data-usage-col="back"]')!;
+    expect(mark.getAttribute("aria-label")).toContain("renews on the next turn");
+    expect(mark.getAttribute("title")).toBe(mark.getAttribute("aria-label"));
+    expect(mark.textContent).toBe("");
   });
 
   it("D-20261125-014: reads the figures again when Usage › opens, then every minute while it stays open", async () => {

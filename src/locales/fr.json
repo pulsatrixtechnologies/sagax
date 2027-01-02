@@ -3623,6 +3623,7 @@
   "quickBar.pick.remove": "Retirer",
   "quickBar.pick.tag": "{kind}, {title}",
   "quickBar.pick.asking": "Envoi à {name}…",
+  "quickBar.pick.how": "Pointe ce que tu veux, clique pour choisir",
   "quickBar.pick.role.button": "Bouton",
   "quickBar.pick.role.link": "Lien",
   "quickBar.pick.role.text": "Texte",

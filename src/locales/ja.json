@@ -3692,6 +3692,7 @@
   "phone.code.otherComputer": "Sagax がある別のコンピューターでは、代わりにこのコードを入力してください:",
   "quickBar.pick.tag": "{kind}、{title}",
   "quickBar.pick.asking": "{name} に質問中…",
+  "quickBar.pick.how": "好きなものを指して、クリックで選択",
   "settings.mascotPoint.window": "選んだ項目にウィンドウのタイトルを表示",
   "quickBar.pick.layer": "画面を指し示すモードを開始できませんでした。もう一度お試しください。",
   "quickBar.pick.role.button": "ボタン",

@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
-  type ReactNode, type RefObject,
+  type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -72,7 +72,7 @@ import { SidebarBotRowAvatar } from "./Sidebar.tsx-parts/SidebarBotRowAvatar";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { openCommandPalette } from "@/lib/command-palette-open";
 import { APP_NAME } from "@/lib/app-links";
-import { isMacPlatform, SHORTCUT_GROUPS, shortcutKeysForPlatform } from "@/lib/keyboard-shortcuts";
+import { ariaKeyShortcuts, isMacPlatform, SHORTCUT_GROUPS, shortcutKeysForPlatform } from "@/lib/keyboard-shortcuts";
 import { RenameTitle } from "./RenameTitle";
 import { SIDEBAR_RAIL_WIDTH, type SidebarDensity } from "@/lib/sidebar-preferences";
 import { botListItemPointerIntent } from "@/lib/sidebar-selection";
@@ -115,6 +115,7 @@ import { useSidebarRoster } from "./Sidebar.tsx-parts/useSidebarRoster";
 import { SidebarPinnedGrid } from "./Sidebar.tsx-parts/SidebarPinnedGrid";
 import { SidebarPinnedTileRows } from "./Sidebar.tsx-parts/SidebarPinnedTileRows";
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import { tooltips } from "@/lib/tooltip-preference";
 import { NAME_DATE_COLUMN, nameDateRowPad, RowDate, RowEngineMark, useNameDateRows } from "./Sidebar.tsx-parts/RowMarks";
 import { SidebarPinnedRows, TightRowBubble, TightRowTrail, tightActionRoom, tightRowState, tightTrailHasWords, tightUnreadDotPlace, TIGHT_ACTION, TIGHT_AVATAR, TIGHT_AVATAR_SLOT, TIGHT_DOT, TIGHT_ROW, TIGHT_ROW_ESTIMATE } from "./Sidebar.tsx-parts/SidebarTightRow";
 import { SidebarSectionList } from "./Sidebar.tsx-parts/SidebarSectionList";
@@ -140,7 +141,7 @@ import { SidebarProjects } from "./projects/SidebarProjects";
 import { BotContextMenu, openBotContextMenu } from "./Sidebar.tsx-parts/BotContextMenu";
 import type { MemberMenuItem } from "./Sidebar.tsx-parts/RoomContextMenu";
 import type { BulkThreadOwner } from "./Sidebar.tsx-parts/bulkThreadActions";
-import { RoomContextMenu } from "./Sidebar.tsx-parts/RoomContextMenu";
+import { RoomMenuSlot } from "./Sidebar.tsx-parts/RoomMenuSlot";
 import { BotThreadList, GroupThreadList, PersonThreadList, threadListIndent } from "./Sidebar.tsx-parts/ThreadLists";
 
 export type { MenuState, BotConfirmKind, MemberMenuItem, BulkThreadOwner };
@@ -415,6 +416,10 @@ export function BotListItem({
   const showThreads = useShowThreads();
   const remoteClient = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
   const [renaming, setRenaming] = useState(false);
+  // The grok layout's row is one thing to focus, its name included: F2, the
+  // menu and a double-click rename it.
+  const rowTakesFocus = useInterfaceLayout().id === "grok";
+  const [renameKey, setRenameKey] = useState(false);
   // Settings > Conversation threads (useThreadsMode), one reader for the
   // row: "sidebar" folds the bot open on its threads (a chevron, the choice
   // remembered per bot); "header" and "one" draw one line per bot, nothing
@@ -501,7 +506,11 @@ export function BotListItem({
   const dotSize = iconOnly ? "size-3" : tight ? TIGHT_DOT : "size-2.5";
   // the tight list (#7338): the state at the end of the line, the last message in the row's bubble
   const tightState = tightRowState(tight, { deleting, working: lineWorking, waiting, teammate: teammateWait, queued });
-  const tightLine = !tight ? "" : deleting ? t("sidebar.bot.deletingRow") : lineWorking ? t("sidebar.preview.working") : waiting ? waitingLine(bot) : teammateWait ? teammateWaitLine(bot) : queued ? t("task.queued") : preview(previewBot, visible, instances);
+  // The grok layout's rail says under the pointer what the row has no room
+  // for: the name, then two lines of the last message. Off with the tooltips.
+  const tooltipsOn = tooltips.use() !== "off";
+  const railCard = iconOnly && rowTakesFocus && tooltipsOn && !deleting;
+  const tightLine = !(tight || railCard) ? "" : deleting ? t("sidebar.bot.deletingRow") : lineWorking ? t("sidebar.preview.working") : waiting ? waitingLine(bot) : teammateWait ? teammateWaitLine(bot) : queued ? t("task.queued") : preview(previewBot, visible, instances);
   const showRowActions = !renaming && !deleting && !iconOnly && !selection?.active;
   const trailingDot = showRowActions && unread;
   const body = (
@@ -533,9 +542,12 @@ export function BotListItem({
               }}
               onEditingChange={(editing) => {
                 setRenaming(editing);
-                if (!editing) onRenameStarted?.();
+                if (editing) return;
+                setRenameKey(false);
+                onRenameStarted?.();
               }}
-              forceEditing={startRename}
+              forceEditing={startRename || renameKey}
+              insideRow={rowTakesFocus}
               className="min-w-0 truncate"
               inputClassName="w-full rounded bg-inset px-1 py-0.5 text-[14px] font-medium"
             />
@@ -606,7 +618,7 @@ export function BotListItem({
   };
 
   const row = (
-    <div className={cn("group relative", tight && TIGHT_ACTION)} title={iconOnly ? [bot.name, (bot.title ?? "").trim(), share && botShareLabel(share)].filter(Boolean).join("\n") : undefined}>
+    <div className={cn("group relative", tight && TIGHT_ACTION)} title={iconOnly && !railCard ? [bot.name, (bot.title ?? "").trim(), share && botShareLabel(share)].filter(Boolean).join("\n") : undefined}>
       {/* Keep this wrapper mounted while RenameTitle swaps its label for an
           input. Replacing the wrapper tree remounts RenameTitle, loses its
           editing state, and leaves the row stuck in rename mode. Omitting
@@ -624,11 +636,17 @@ export function BotListItem({
         aria-busy={deleting || undefined}
         aria-current={selected && !threadsListed && !renaming && !selection?.active ? "page" : undefined}
         aria-pressed={selection?.active ? selection.selected : undefined}
+        aria-keyshortcuts={rowTakesFocus && showRowActions ? "F2" : undefined}
         data-sidebar-bot-row={bot.id}
         data-sidebar-unread={unread ? "" : undefined}
         onClick={onSelect}
         onKeyDown={(event) => {
           if (renaming) return;
+          if (rowTakesFocus && event.key === "F2" && showRowActions) {
+            event.preventDefault();
+            setRenameKey(true);
+            return;
+          }
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
             if (selection?.active) { selection.onToggle(); return; }
@@ -641,6 +659,7 @@ export function BotListItem({
         {body}
       </div>
       {tight && !renaming && !deleting && <TightRowBubble name={bot.name} role={title} line={tightLine} unread={unread} />}
+      {railCard && <TightRowBubble rail name={bot.name} role={[title, share && botShareLabel(share).replace("\n", ", ")].filter(Boolean).join(" · ")} line={tightLine} unread={unread} />}
       {trailingDot && (
         <span data-sidebar-unread-dot aria-hidden="true" className={cn("absolute right-2 top-1/2 size-2 -translate-y-1/2 rounded-full bg-unread pointer-events-none transition-opacity", nameDate && statusLine && "top-[17px]", tight ? `group-hover:opacity-0 group-focus-within:opacity-0 touch:opacity-0 ${tightUnreadDotPlace(showThreads)}` : "group-hover:opacity-0 group-focus-within:opacity-0 max-drawer:opacity-0 touch:opacity-0")} />
       )}
@@ -709,36 +728,6 @@ function VirtualGroupListItem(props: ComponentProps<typeof GroupListItem>) {
   return <VirtualRow rowKey={`room:${props.density ?? "comfortable"}:${props.group.id}`} initiallyShown eager={selected} estimate={props.density === "tight" ? TIGHT_ROW_ESTIMATE : SIDEBAR_ROW_ESTIMATE}>
     <MemoGroupListItem {...props} />
   </VirtualRow>;
-}
-
-/** A named team's context menu: add bots, rename, share the whole team,
- * delete. Exported for a markup test. */
-
-function RoomMenuSlot({
-  actions,
-  sidebarRef,
-}: {
-  actions: ReturnType<typeof useSidebarBotActions>;
-  sidebarRef: RefObject<HTMLElement | null>;
-}) {
-  return (
-    <RoomContextMenu
-      menu={actions.roomMenu}
-      onClose={() => actions.setRoomMenu(null)}
-      onMoveToSection={(groupId) => {
-        if (!actions.roomMenu) return;
-        actions.setRoomSectionPicker({ groupId, x: actions.roomMenu.x, y: actions.roomMenu.y });
-      }}
-      onDelete={(groupId) => {
-        sidebarRef.current?.focus();
-        actions.setDeletingRoomId(groupId);
-      }}
-      onLeave={(groupId) => {
-        sidebarRef.current?.focus();
-        actions.setLeavingRoomId(groupId);
-      }}
-    />
-  );
 }
 
 export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
@@ -849,6 +838,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
       onClick={() => onCompose?.()}
       aria-expanded={composeOpen}
       aria-label={t("sidebar.new")}
+      aria-keyshortcuts={ariaKeyShortcuts("new-bot")}
       title={t("sidebar.new")}
       data-sidebar-new
       className={SIDEBAR_HEAD_BUTTON}
@@ -862,6 +852,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
       onClick={() => onCompose?.()}
       aria-expanded={composeOpen}
       aria-label={t("sidebar.new")}
+      aria-keyshortcuts={ariaKeyShortcuts("new-bot")}
       title={t("sidebar.new")}
       data-sidebar-new
       data-sidebar-rail-bare=""

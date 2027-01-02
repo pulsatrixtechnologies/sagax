@@ -125,6 +125,8 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       pinnedAs: "rows",
       settingsChoices: "rows",
       confirmActions: "equal",
+      windowDepth: "deep",
+      tips: "caps",
       // #9889: the floating approval is one compact line
       floatingApproval: "line",
       // #9901: a neutral round button brings the latest message back

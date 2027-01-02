@@ -4412,6 +4412,7 @@
   "quickBar.pick.remove": "Remove",
   "quickBar.pick.tag": "{kind}, {title}",
   "quickBar.pick.asking": "Asking {name}…",
+  "quickBar.pick.how": "Point at anything, click to choose",
   "quickBar.pick.role.button": "Button",
   "quickBar.pick.role.link": "Link",
   "quickBar.pick.role.text": "Text",

@@ -178,6 +178,8 @@ describe("unlock toast", () => {
     const css = readFileSync(join(process.cwd(), "src/components/achievements/achievements.css"), "utf8");
     const block = css.slice(css.indexOf(".achievement-toaster {"), css.indexOf("}", css.indexOf(".achievement-toaster {")));
     expect(block).toContain("top: min(75%, calc(100% - 11rem))");
+    // the grok layout: under the header, never on the last reply nor the button to the latest message
+    expect(css).toContain('[data-interface-layout="grok"] .achievement-toaster { top: calc(84px + env(safe-area-inset-top, 0px)); }');
     const shell = readFileSync(join(process.cwd(), "src/App.tsx-parts/ShellLayout.tsx"), "utf8");
     expect(shell.match(/<AchievementToaster \/>/g)).toHaveLength(1);
   });

@@ -547,7 +547,9 @@ export function CommandPalette({
         // (hits arriving) must not steal the keyboard selection
         onMouseMove={() => setCursor(index)}
         className={cn(
-          "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left",
+          "flex w-full items-center gap-3 rounded-xl px-3 text-left",
+          // 48 px, one line of words or two
+          split ? "min-h-12 py-1.5" : "py-2.5",
           hit && !split && "flex-col items-stretch gap-0.5",
           // raised-hover contrasts with card on every skin (raised equals card
           // on the two default skins, so a raised band was invisible)
@@ -558,10 +560,10 @@ export function CommandPalette({
           <>
             {dates === "start" && <SearchDate at={at} />}
             {/* a mascot is a drawing of its own: hundreds of rows only pay for those on screen */}
-            {tiles !== "hidden" && <span className={cn(tiles === "end" && "order-1", "flex size-[47px] shrink-0 items-center justify-center rounded-xl [content-visibility:auto] [overflow-clip-margin:16px] [&_[data-palette-icon-chip]]:bg-transparent [&_[data-palette-icon-chip]_svg]:size-5", !mascot && "bg-ink/[0.08]")}>{leading(item, viewerId, orgPeople, state.bots, state.groups, mascot ? 47 : AVATAR)}</span>}
+            {tiles !== "hidden" && <span className={cn(tiles === "end" && "order-1", "flex size-8 shrink-0 items-center justify-center rounded-[10px] [content-visibility:auto] [overflow-clip-margin:16px] [&_[data-palette-icon-chip]]:bg-transparent [&_[data-palette-icon-chip]_svg]:size-[18px]", !mascot && "bg-ink/[0.08]")}>{leading(item, viewerId, orgPeople, state.bots, state.groups, mascot ? 32 : AVATAR)}</span>}
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-[14px] font-medium text-ink">{mascot ? messageTitle(hit, state.bots.find(bot => bot.id === hit.botId)?.title) : label}</span>
-              <span className="truncate text-[13px] text-ink-secondary">{hit && item.group === "messages" ? <SearchPreview hit={hit} /> : item.detail}</span>
+              <span className="truncate text-[13px] font-medium leading-[18px] text-ink">{mascot ? messageTitle(hit, state.bots.find(bot => bot.id === hit.botId)?.title) : label}</span>
+              <span className="truncate text-[12px] leading-[18px] text-ink-secondary">{hit && item.group === "messages" ? <SearchPreview hit={hit} /> : item.detail}</span>
             </span>
             {dates === "end" && <SearchDate at={at} />}
             {item.shortcut && <Keys keys={item.shortcut} />}
@@ -608,7 +610,9 @@ export function CommandPalette({
         aria-label={t(PALETTE_NAMES[scope].aria)}
         data-command-palette=""
         data-palette-scope={scope}
-        className={cn("flex max-h-[min(560px,78vh)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-2xl shadow-black/60", split && "outline-none max-sm:max-h-full")}
+        className={cn("flex max-h-[min(560px,78vh)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-2xl shadow-black/60",
+          // one height whatever it lists: the field under the list never moves while the person types
+          split && "outline-none max-sm:max-h-full sm:h-[min(560px,78vh)]")}
       >
         <div className={cn("flex items-center gap-3 border-hairline/40 px-5 py-4", split ? "order-last border-t" : "border-b")}>
           <Search size={20} className="shrink-0 text-ink-secondary" aria-hidden="true" />

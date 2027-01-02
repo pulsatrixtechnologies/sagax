@@ -7,14 +7,15 @@ import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { chatAccent } from "@/lib/chat-accent";
 import { chooseSkin } from "@/lib/skins";
 import { api } from "@/state/store";
-import { ApprovalRulesSections } from "./ApprovalRulesSections";
+import { ApprovalRulesSections, unsetApprovalMode } from "./ApprovalRulesSections";
 import { SettingsChoiceBlocks } from "./SettingsChoiceBlocks";
 import { AppearanceThemeRows } from "./AppearanceSettings";
 import { ConfirmDialogCard } from "../ConfirmDialog";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock("@/state/store", () => ({ api: vi.fn(), useStoreOptional: () => null }));
+const store = vi.hoisted(() => ({ config: null as object | null }));
+vi.mock("@/state/store", () => ({ api: vi.fn(), useStoreOptional: () => store.config && { state: { bots: [], config: store.config } } }));
 
 const host = document.createElement("div");
 function mount() {
@@ -133,6 +134,47 @@ it("uses equal confirmation columns and keeps destructive actions red", () => {
     expect(action.parentElement!.classList.contains("grid-cols-2")).toBe(true);
     expect(action.classList.contains("bg-danger")).toBe(true);
   } finally { act(() => root.unmount()); }
+});
+
+it("marks the review mode that applies until one is chosen", async () => {
+  vi.mocked(api).mockImplementation(async (path, init) => path.endsWith("/default")
+    ? { mode: init?.method === "PUT" ? "full" : null } : { rules: [] });
+  store.config = { membership: { authority: "local", pairingCodes: true }, signIn: { admins: [], members: [] } };
+  const root = mount();
+  try {
+    await act(async () => root.render(createElement(ApprovalRulesSections)));
+    const marks = () => [...host.querySelectorAll("[data-mode-applied]")].map(mark => mark.closest("label")!.querySelector("input")!.value);
+    expect(marks()).toEqual(["full"]);
+    // applied, not chosen: it can still be chosen
+    expect(host.querySelector("input:checked")).toBeNull();
+    await act(async () => host.querySelector<HTMLInputElement>('input[value="full"]')!.click());
+    expect(marks()).toEqual([]);
+    expect(host.querySelector<HTMLInputElement>("input:checked")!.value).toBe("full");
+  } finally { store.config = null; act(() => root.unmount()); }
+});
+
+it("names the review mode that applies on the closed select too, with no option chosen", async () => {
+  vi.mocked(api).mockImplementation(async (path) => path.endsWith("/default") ? { mode: null } : { rules: [] });
+  const root = mount();
+  interfaceLayoutChoice.set("sagax");
+  try {
+    await act(async () => root.render(createElement(ApprovalRulesSections)));
+    const select = () => host.querySelector("[data-approval-mode] button")!;
+    expect(select().textContent).toBe("Choose a default");
+    store.config = { membership: { authority: "local", pairingCodes: true }, signIn: { admins: [], members: [] } };
+    await act(async () => root.render(createElement(ApprovalRulesSections, { key: "known" })));
+    expect(select().textContent).toBe("Full access · Default");
+    expect(host.querySelector("[data-approval-mode] p")!.textContent).toContain("can act without asking");
+  } finally { store.config = null; act(() => root.unmount()); }
+});
+
+it("reads the unset review mode from the kind of server", () => {
+  const local = { authority: "local" as const, pairingCodes: false };
+  expect(unsetApprovalMode(null)).toBeUndefined();
+  expect(unsetApprovalMode({ membership: { ...local, pairingCodes: true } })).toBe("full");
+  expect(unsetApprovalMode({ membership: local })).toBe("auto");
+  expect(unsetApprovalMode({ membership: local, newBotDefaults: { profile: { approvalMode: "ask" } } })).toBe("ask");
+  expect(unsetApprovalMode({ membership: local, signIn: { admins: [], members: [] } })).toBe("ask");
 });
 
 it("previews review modes without saving until confirmed and keeps focus", async () => {

@@ -29,6 +29,10 @@ export interface InterfaceLayout {
   /** General > Appearance and the approval choices as movable rows, in the reference's order and words (Grok Bot, #9899, #11365). */
   settingsChoices?: "rows";
   confirmActions?: "equal";
+  /** The settings window: on the shared dim, or high over the app, with a darker dim, a shadow and more air between its sections (Grok Bot). */
+  windowDepth?: "deep";
+  /** The tooltip: the shared small one, or a larger one whose chord is drawn as key caps (Grok Bot; src/lib/tip-layer.ts). */
+  tips?: "caps";
   /** The approval that floats over the composer once its card left the screen: the whole card, or one compact line no wider than a bubble that opens into it (Grok Bot, #9889). */
   floatingApproval?: "line";
   /** The way back to the latest message: the labelled pill in the bot's colour, or a neutral round button (#9901); `roundFade`: that button fading in place, in and out alike (Claude, #11804). */
@@ -188,6 +192,8 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     pinnedAs: "rows",
     settingsChoices: "rows",
     confirmActions: "equal",
+    windowDepth: "deep",
+    tips: "caps",
     floatingApproval: "line",
     jumpToLatest: "round",
     conversationRows: "nameDate",

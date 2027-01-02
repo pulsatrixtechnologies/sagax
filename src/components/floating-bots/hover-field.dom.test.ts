@@ -12,6 +12,7 @@ import { HOVER_IN_MS, HOVER_OUT_MS, SCROLL_END_MS } from "./hover-controls";
 import { ANNOUNCE_MS } from "./MascotWaiting";
 import { HIT_CIRCLE, MASCOT_STAGE } from "./stage-size";
 import { mascotFields, type FloatingEvent, type FloatingSnapshot } from "./protocol";
+import { FIELD_LINE } from "./ReplyBubble";
 
 const field = { label: "Message to Orion", placeholder: "Ask Orion…", send: "Send" };
 const balloon: FloatingSnapshot["balloon"] = { kind: "chat", text: "Hi", streaming: false, truncated: false, open: "Open", close: "Close", input: field };
@@ -31,7 +32,7 @@ const wantsKeyboard = vi.fn();
 const one = <T extends HTMLElement = HTMLElement>(selector: string) => host.querySelector<T>(selector);
 const stage = () => one(".fb-stage")!;
 const badge = () => one<HTMLButtonElement>("[data-mascot-badge]");
-const input = () => one<HTMLInputElement>("input.fb-reply-field")!;
+const input = () => one<HTMLTextAreaElement>("textarea.fb-reply-field")!;
 const out = () => Boolean(one("[data-peek][data-shown]"));
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
@@ -45,7 +46,8 @@ function brain(event: FloatingEvent) {
   else return;
   draw();
 }
-const draw = () => root.render(createElement(FloatingBotView, { snapshot: now, onEvent: brain, mover, interactive, wantsKeyboard }));
+let fieldLines: number | undefined;
+const draw = () => root.render(createElement(FloatingBotView, { snapshot: now, onEvent: brain, mover, interactive, wantsKeyboard, fieldLines }));
 const show = (change: Partial<FloatingSnapshot>) => act(async () => { now = { ...now, ...change }; draw(); });
 async function pointer(target: Element, type: string, more: PointerEventInit = {}) {
   await act(async () => {
@@ -59,7 +61,7 @@ const enter = async () => { await pointer(art(), "pointermove"); await wait(HOVE
 const leave = (target: Element) => pointer(target, "pointerout", { relatedTarget: document.body });
 const press = async (more: PointerEventInit = {}) => { await pointer(art(), "pointerdown", more); await pointer(art(), "pointerup", more); };
 const type = (text: string) => act(async () => {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input(), text);
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input(), text);
   input().dispatchEvent(new Event("input", { bubbles: true }));
 });
 const key = (target: Element, name: string) => act(async () => { target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })); });
@@ -73,6 +75,7 @@ beforeEach(async () => {
   root = createRoot(host);
   events = [];
   now = rest;
+  fieldLines = undefined;
   await act(async () => draw());
 });
 afterEach(() => {
@@ -192,6 +195,57 @@ describe("the prompt field under the pointer", () => {
     await press();
     one(".fb-reply-call")!.getBoundingClientRect = box;
     expect(keepRectIn(host)).toMatchObject({ width: 219 });
+  });
+
+  it("grows from one to five lines with the words, then scrolls; past one line main keeps it on screen", async () => {
+    Object.defineProperty(HTMLTextAreaElement.prototype, "scrollHeight", { configurable: true, get() { return (this as HTMLTextAreaElement).value.split("\n").length * FIELD_LINE; } });
+    try {
+      await enter();
+      const heights = [];
+      for (const lines of [1, 2, 5, 9]) {
+        await type(Array.from({ length: lines }, () => "word").join("\n"));
+        heights.push([pill().style.height, one(".fb-reply-call")!.style.height, one(".fb-reply-call")!.hasAttribute("data-tall")]);
+      }
+      expect(heights).toEqual([["36px", "36px", false], ["56px", "56px", true], ["116px", "116px", true], ["116px", "116px", true]]);
+      one(".fb-reply-call")!.getBoundingClientRect = () => ({ left: 0, top: 200, width: 219, height: 116 }) as DOMRect;
+      expect(keepRectIn(host)).toMatchObject({ height: 116 });
+      // sent: back to one line
+      await key(input(), "Enter");
+      expect(pill().style.height).toBe("36px");
+    } finally {
+      delete (HTMLTextAreaElement.prototype as { scrollHeight?: number }).scrollHeight;
+    }
+  });
+
+  it("keeps to one line and scrolls where the window holds no room for more (Linux)", async () => {
+    Object.defineProperty(HTMLTextAreaElement.prototype, "scrollHeight", { configurable: true, get() { return (this as HTMLTextAreaElement).value.split("\n").length * FIELD_LINE; } });
+    try {
+      fieldLines = 1;
+      await show({});
+      await enter();
+      await type("one\ntwo\nthree");
+      expect([pill().style.height, one(".fb-reply-call")!.style.height, one(".fb-reply-call")!.hasAttribute("data-tall")]).toEqual(["36px", "36px", false]);
+      expect(input().value).toBe("one\ntwo\nthree");
+    } finally {
+      delete (HTMLTextAreaElement.prototype as { scrollHeight?: number }).scrollHeight;
+    }
+  });
+
+  it("Enter sends, Shift+Enter makes a line, and Enter that picks a word in an input method does neither", async () => {
+    await enter();
+    await type("half a thought");
+    const down = async (more: KeyboardEventInit) => {
+      const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...more });
+      if (more.isComposing) Object.defineProperty(event, "isComposing", { value: true });
+      await act(async () => { input().dispatchEvent(event); });
+      return event.defaultPrevented;
+    };
+    expect(await down({ shiftKey: true })).toBe(false);
+    expect(await down({ isComposing: true })).toBe(false);
+    expect(events).toEqual([]);
+    expect(await down({})).toBe(true);
+    expect(events).toEqual([{ type: "send", text: "half a thought" }]);
+    expect(input().value).toBe("");
   });
 });
 

@@ -53,3 +53,59 @@ it("leaves the transcript to the dock pad when a shorter draft has already clamp
     host.remove();
   }
 });
+
+// Resizing the dock inside the notification that reports the row is an error
+// to the browser, and waiting a frame instead drops the controls (#11742).
+it("travels on in the same frame when a line lands mid-travel, and gives the dock its new size on the next", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  let resize!: () => void;
+  let height = 44;
+  type Played = { frames: Keyframe[]; playState: string; cancel: () => void };
+  const played: Played[] = [];
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: () => void) { resize = callback; }
+    observe() {}
+    disconnect() {}
+  });
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+  const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "animate");
+  Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: (frames: Keyframe[]) => {
+    const one: Played = { frames, playState: "running", cancel: () => { one.playState = "idle"; } };
+    played.push(one);
+    return one;
+  } });
+  try {
+    await act(async () => root.render(createElement(Draft)));
+    const box = host.firstElementChild as HTMLElement;
+    vi.spyOn(box, "getBoundingClientRect").mockImplementation(() => {
+      const travel = played.find(({ frames, playState }) => playState === "running" && frames[0]!.height !== undefined);
+      const shown = travel ? parseFloat(String(travel.frames[0]!.height)) + 5 : height;
+      return new DOMRect(0, 500 - shown, 500, shown);
+    });
+    resize();
+    vi.advanceTimersByTime(40);
+    height = 64;
+    resize();
+    expect(played.filter(({ playState }) => playState === "running")).toHaveLength(1);
+    height = 84;
+    resize();
+    const now = played.filter(({ playState }) => playState === "running");
+    const travel = now.find(({ frames }) => frames[0]!.height !== undefined);
+    const hold = now.find(({ frames }) => frames[0]!.height === undefined);
+    expect(travel?.frames[1]!.height).toBe("84px");
+    expect(hold?.frames[0]).toEqual({ marginTop: "-5px" });
+    vi.advanceTimersByTime(17);
+    expect(hold?.playState).toBe("idle");
+    expect(travel?.playState).toBe("running");
+  } finally {
+    await act(async () => root.unmount());
+    if (original) Object.defineProperty(HTMLElement.prototype, "animate", original);
+    else Reflect.deleteProperty(HTMLElement.prototype, "animate");
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    host.remove();
+  }
+});

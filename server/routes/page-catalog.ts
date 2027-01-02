@@ -61,10 +61,6 @@ function formerArtifactPages(deps: PageCatalogDeps, auth: RequestAuth, listed: R
 /** A page of this person's that refreshes itself, as the page list gives it,
  * its artifact beside it; null when the artifact routes would not show it. */
 function ownSourcePage(deps: PageCatalogDeps, auth: RequestAuth, page: PageRecord, summary: (page: PageRecord) => PublishedPageSummary): PublishedPageSummary | null {
-  // The page preview requires matching owners. A solo viewer has no
-  // principal id, even when a saved artifact does. Keep such documents
-  // on the existing artifact reader with its own visibility check.
-  if (!sameOwner(page.ownerId, deps.pages.owner(auth))) return null;
   const artifacts = deps.artifacts();
   const artifact = artifacts.artifacts().get(page.id);
   if (!artifact || !artifactVisible(artifacts, auth, artifact)) return null;
@@ -97,7 +93,8 @@ export function createPageCatalogRoutes(deps: PageCatalogDeps): RouteHandler {
     if (!artifact || !artifactVisible(artifacts, auth, artifact)) return PASS;
     res.setHeader("cache-control", "no-store");
     const page = deps.pages.pages.get(id);
-    if (page?.selfRefresh && deps.pages.isPerson(auth)) {
+    const owner = deps.pages.owner(auth);
+    if (page?.selfRefresh && deps.pages.isPerson(auth) && (owner === undefined || sameOwner(page.ownerId, owner))) {
       const origin = deps.pages.origin(req);
       const own = ownSourcePage(deps, auth, page, (entry) => deps.pages.pages.summary(entry, origin, deps.pages.reachable(origin)));
       if (own) return json(res, 200, { page: own });

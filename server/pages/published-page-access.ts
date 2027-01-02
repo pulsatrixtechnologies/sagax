@@ -25,8 +25,12 @@ export function pageReadable(page: Pick<PageRecord, "access" | "ownerId" | "invi
   return Boolean(principalId) && pageInvites(page.invites, principalId, principalId && teamsOf ? teamsOf(principalId) : []);
 }
 
-/** Whether this reader is the page's own person (the preview). Pure. */
+/** Whether this reader is the page's own person (the preview). The owner of a
+ * one-person server has every page there, as the page routes already say: a
+ * page a bot saved names an owner this viewer carries no id for (#11742).
+ * Pure. */
 export function pageOwnedBy(page: Pick<PageRecord, "ownerId">, viewer: PageViewer): boolean {
+  if (viewer?.computerOwner) return true;
   return pageReadable({ access: "private", ownerId: page.ownerId }, viewer);
 }
 

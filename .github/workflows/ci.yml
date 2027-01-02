@@ -669,7 +669,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          OUTCOME: ${{ job.status == 'success' && needs.nightly-browser.result || 'failure' }}
+          OUTCOME: ${{ job.status == 'success' && needs.nightly-browser.result == 'success' && 'success' || 'failure' }}
         run: |
           # A missing report must never close the checklist. Keep failure details in the logs.
           jq -s -e '{testResults: [.[].testResults[] | {name, status, assertionResults: [.assertionResults[] | {title, ancestorTitles, status}]}]} | select(.testResults | length > 0)' \

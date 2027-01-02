@@ -22,8 +22,10 @@ export function browserSlice(workflow, files, slice) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const workflow = parse(readFileSync(".github/workflows/ci.yml", "utf8"));
-  const files = execFileSync("git", ["ls-files", "-z", "scripts/testing/*-ui.e2e.test.ts", "*.browser-check.*"], { encoding: "utf8" });
-  const selected = browserSlice(workflow, files.split("\0").filter(Boolean), Number(process.argv[2]));
+  // Every end to end suite but this one, which drives a native program.
+  const elsewhere = "scripts/testing/cline-native.e2e.test.ts";
+  const files = execFileSync("git", ["ls-files", "-z", "scripts/testing/*.e2e.test.ts", "*.browser-check.*"], { encoding: "utf8" });
+  const selected = browserSlice(workflow, files.split("\0").filter(file => file && file !== elsewhere), Number(process.argv[2]));
   if (!selected.length) throw new Error("No browser suites selected");
   console.log(selected.join("\n"));
 }

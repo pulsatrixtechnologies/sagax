@@ -52,6 +52,8 @@ describe("nightly browser coverage", () => {
     expect(report.needs).toBe("nightly-browser");
     expect(report.if).toContain("!cancelled()");
     expect(JSON.stringify(report)).toContain("renderer-smoke --nightly");
+    // a slice past its time limit is cancelled, never a reason to stay silent
+    expect(JSON.stringify(report)).toContain("needs.nightly-browser.result == 'success' && 'success' || 'failure'");
     expect(JSON.stringify([job, report])).not.toContain("secrets.");
   });
 });

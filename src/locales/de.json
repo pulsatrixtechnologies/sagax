@@ -2062,6 +2062,5 @@
   "planUsage.reason.request": "Anfrage abgelehnt",
   "usage.favorite.add": "Bei gleicher Nutzung {name} bevorzugen",
   "usage.favorite.remove": "Bei gleicher Nutzung {name} nicht mehr bevorzugen",
-  "shortcuts.item.modelMenu": "Modellmenü öffnen",
   "shortcuts.item.switchBot": "Vorheriger / nächster Bot"
 }

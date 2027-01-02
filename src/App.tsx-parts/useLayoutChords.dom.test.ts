@@ -261,9 +261,8 @@ const CHORDS: [string, string, KeyboardEventInit][] = [
 
 // #8717: dots answers its own list (Ctrl+Comma among these keys), tested in useDotsChords.dom.test.ts (was: all but grok)
 describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok" && id !== "dots"))("the %s layout", (layout) => {
-  // back and forward answer in every layout (#9858), tested in useShellNavigation.history.dom.test.ts;
-  // Cmd+Shift+I opens the model menu in Claude's (#11827), tested in useShellNavigation.chords.dom.test.ts
-  it.each(CHORDS.filter(([name]) => name !== "Cmd+[" && name !== "Cmd+]" && !(layout === "claude" && name === "Cmd+Shift+I")))("leaves %s to Sagax's own chords", async (_name, key, mods) => {
+  // back and forward answer in every layout (#9858), tested in useShellNavigation.history.dom.test.ts
+  it.each(CHORDS.filter(([name]) => name !== "Cmd+[" && name !== "Cmd+]"))("leaves %s to Sagax's own chords", async (_name, key, mods) => {
     await mount(layout);
     await open("nova");
     const before = state;

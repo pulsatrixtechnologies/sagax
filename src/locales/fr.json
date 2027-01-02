@@ -10863,7 +10863,6 @@
   "shortcuts.item.jumpConversation": "Aller au chat",
   "shortcuts.item.switchConversation": "Chat précédent ou suivant",
   "shortcuts.item.jumpBot": "Aller au bot",
-  "shortcuts.item.modelMenu": "Ouvrir le menu des modèles",
   "shortcuts.item.switchBot": "Bot précédent ou suivant",
   "shortcuts.item.findConversation": "Chercher dans la conversation",
   "shortcuts.item.sendMessage": "Envoyer",

@@ -2034,6 +2034,5 @@
   "planUsage.reason.request": "अनुरोध अस्वीकार हुआ",
   "usage.favorite.add": "समान उपयोग पर {name} को प्राथमिकता दें",
   "usage.favorite.remove": "समान उपयोग पर {name} को प्राथमिकता देना बंद करें",
-  "shortcuts.item.modelMenu": "मॉडल मेनू खोलें",
   "shortcuts.item.switchBot": "पिछला / अगला बॉट"
 }

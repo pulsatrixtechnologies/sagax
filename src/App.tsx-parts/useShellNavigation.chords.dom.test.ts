@@ -355,23 +355,6 @@ it.each([
   expect(state.selectedId).toBe("atlas");
 });
 
-it.each(INTERFACE_LAYOUT_IDS)("opens the message box's model menu with Cmd+Shift+I in Claude alone: %s", async (layout) => {
-  await mount(layout);
-  const host = container.appendChild(document.createElement("div"));
-  host.innerHTML = '<div data-composer-shell=""><div data-tour="composer"><textarea></textarea></div><button data-tour="model"></button></div>';
-  const chip = vi.fn();
-  host.querySelector("button")!.onclick = chip;
-  const taken = await press("I", { metaKey: true, shiftKey: true });
-  expect(chip).toHaveBeenCalledTimes(layout === "claude" ? 1 : 0);
-  if (layout !== "claude") return;
-  expect(taken).toBe(true);
-  await press("I", { metaKey: true, shiftKey: true, repeat: true });
-  const dialog = container.appendChild(document.createElement("dialog"));
-  dialog.open = true;
-  await press("I", { metaKey: true, shiftKey: true });
-  expect(chip).toHaveBeenCalledTimes(1);
-});
-
 it.each(INTERFACE_LAYOUT_IDS)("does not redraw the %s shell as messages arrive", async (layout) => {
   interfaceLayoutChoice.set(layout);
   const source = createStoreSource<AppState, never>({

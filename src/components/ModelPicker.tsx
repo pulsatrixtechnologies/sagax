@@ -23,7 +23,6 @@ import { EngineLimitIndicator } from "./LimitResetContinue";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { claudeControlAriaKeys } from "@/lib/layout-chords";
 import { useMyEngineModels, useMyEngines, usePerspicaxOrg } from "@/lib/perspicax-org";
 import { pickerEngines } from "./ModelPicker.tsx-parts/pickerEngines";
 import { useAutoModelStatus } from "@/lib/auto-model-preview";
@@ -405,8 +404,7 @@ export function ModelPicker({
   const heldReason = heldReasonLine(heldKind);
   // M-20261216-012 lot L4b: the light menu (mockup E5 A) behind its own switch
   const lightModelMenuOn = PERSONALIZE_PREFERENCES.find((entry) => entry.id === "lightModelMenu")!.choice.use() === "on";
-  const { composer: composerLayout, chords } = useInterfaceLayout();
-  const modelsOnly = composerLayout.modelMenu === "models" && inComposer; // #8701: the box's control lists the models, without the modes
+  const modelsOnly = useInterfaceLayout().composer.modelMenu === "models" && inComposer; // #8701: the box's control lists the models, without the modes
   const modeMenu: ModelPanelProps["modes"] = modeUi ? {
     current: modeNow,
     // a turned-off model is neither named nor checked on Custom
@@ -469,7 +467,6 @@ export function ModelPicker({
   // Claude's layout writes the name, then the effort in grey (#10941)
   const chipEffort = modelsOnly && !choose && !modeChip && !autoOn && !selectedVariantLabel && selection.effort ? effortLabel(selection.effort) : undefined;
   const trigger = ModelPickerTrigger({
-    keyShortcuts: claudeControlAriaKeys("model-menu", chords),
     plain: contained && surface === "plain",
     windowOnly,
     inComposer,

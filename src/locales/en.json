@@ -10894,7 +10894,6 @@
   "shortcuts.item.jumpConversation": "Go to chat",
   "shortcuts.item.switchConversation": "Previous / next chat",
   "shortcuts.item.jumpBot": "Go to bot",
-  "shortcuts.item.modelMenu": "Open the model menu",
   "shortcuts.item.switchBot": "Previous / next bot",
   "shortcuts.item.findConversation": "Find in chat",
   "shortcuts.item.sendMessage": "Send",

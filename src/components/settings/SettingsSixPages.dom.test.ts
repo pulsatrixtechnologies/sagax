@@ -172,6 +172,7 @@ describe("the window's depth, by layout", () => {
     expect(window.parentElement!.classList.contains("bg-black/50")).toBe(!deep);
     expect(window.parentElement!.classList.contains("bg-(--deep-dim)")).toBe(deep);
     expect(window.classList.contains("[box-shadow:var(--deep-shadow)]")).toBe(deep);
+    expect(window.hasAttribute("data-deep") && pane().querySelector("[data-settings-page-body]") !== null).toBe(deep);
   });
 });
 

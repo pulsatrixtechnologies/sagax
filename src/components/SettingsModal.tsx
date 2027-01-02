@@ -249,6 +249,7 @@ export function SettingsModal() {
         aria-labelledby="app-settings-title"
         tabIndex={-1}
         data-settings-window=""
+        data-deep={deep ? "" : undefined}
         onBlur={(event) => {
           // A width change swaps the rail and the page selector. Follow it
           // only when the focused navigation control itself went away.
@@ -347,7 +348,7 @@ export function SettingsModal() {
               </div>
               <div ref={setPageActions} data-settings-page-actions="" className="flex shrink-0 items-center gap-2 empty:hidden" />
             </div>
-            <div className="flex flex-col gap-3 px-4 pb-6 pt-4 sm:px-8">
+            <div data-settings-page-body="" className="flex flex-col gap-3 px-4 pb-6 pt-4 sm:px-8">
             {sectionIntroKey && <p className="sr-only">{t(sectionIntroKey)}</p>}
             {/* Developer is the technical page (#2636): nothing folds there, in Simple mode too */}
             <SettingsAdvancedScope key={section} pageId={section} fold={!advanced && section !== "developer"} searching={Boolean(q)}>

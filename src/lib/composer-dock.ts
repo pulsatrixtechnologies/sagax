@@ -23,7 +23,7 @@ export function useComposerDockPad(ref: RefObject<HTMLElement | null>, mount?: u
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const apply = () => setHeight(el.getBoundingClientRect().height);
+    const apply = () => setHeight(el.offsetHeight);
     apply();
     const observer = new ResizeObserver(apply);
     observer.observe(el);

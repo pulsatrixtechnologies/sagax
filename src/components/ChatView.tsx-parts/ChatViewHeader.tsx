@@ -115,10 +115,11 @@ function useChatHeaderFit({
       // (the "Private" chip hid under it). The bar carries the controls'
       // width so the pill's max width stops before them.
       const controls = controlsRef.current;
-      const reserve = controls ? Math.ceil(controls.getBoundingClientRect().width) + HEADER_CONTROLS_RESERVE_PAD_PX : 0;
+      const zoom = element.currentCSSZoom || 1;
+      const reserve = controls ? Math.ceil(controls.getBoundingClientRect().width / zoom) + HEADER_CONTROLS_RESERVE_PAD_PX : 0;
       // Match ChatHeaderBar's centered 60% cap and reserve both edges
       // symmetrically. Keep measuring the same controls in either row.
-      const left = Math.ceil(start?.getBoundingClientRect().width ?? 0) + HEADER_CONTROLS_RESERVE_PAD_PX;
+      const left = Math.ceil((start?.getBoundingClientRect().width ?? 0) / zoom) + HEADER_CONTROLS_RESERVE_PAD_PX;
       if (width > 0) {
         const center = Math.min(width * 0.6, width - 2 * Math.max(left, reserve));
         setCallBarColumnPx(width, center);
@@ -137,7 +138,7 @@ function useChatHeaderFit({
       let insets: { left: number; right: number } | null = null;
       if (customizeActive && width > 0 && !hideName && centerEl.querySelector('[data-ui-movable="title"]')) {
         const style = getComputedStyle(element);
-        const startWidth = Math.ceil(start?.getBoundingClientRect().width ?? 0);
+        const startWidth = Math.ceil((start?.getBoundingClientRect().width ?? 0) / zoom);
         // The row's real interval: what the padding, the start slot, the
         // controls and the 8px gaps around the title leave.
         const room = width - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0)
@@ -149,8 +150,15 @@ function useChatHeaderFit({
         if (!secondRow && centerEl.getAttribute("data-chat-header-align") === "center"
           && width >= 480 && width - 2 * Math.max(left, reserve) < TITLE_MIN_PX) {
           const barLeft = element.getBoundingClientRect().left;
-          insets = { left: Math.ceil((start?.getBoundingClientRect().right ?? barLeft) - barLeft) + HEADER_CONTROLS_RESERVE_PAD_PX, right: reserve };
+          insets = { left: Math.ceil(((start?.getBoundingClientRect().right ?? barLeft) - barLeft) / zoom) + HEADER_CONTROLS_RESERVE_PAD_PX, right: reserve };
         }
+      }
+      // Use the free interval when a symmetric reserve would squeeze the
+      // name. A pill already in the flex row shares that space naturally.
+      if (!customizeActive && !hideName && width - 2 * Math.max(left, reserve) < TITLE_MIN_PX
+        && centerEl.querySelector("[data-bot-header-pill]") && getComputedStyle(centerEl).position === "absolute") {
+        const edge = element.getBoundingClientRect().left;
+        insets = { left: start ? Math.ceil((start.getBoundingClientRect().right - edge) / zoom) + 8 : left, right: reserve };
       }
       element.toggleAttribute("data-title-second-row", secondRow);
       if (insets) {

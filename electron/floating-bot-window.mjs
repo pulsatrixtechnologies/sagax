@@ -24,6 +24,7 @@
  * page with contextIsolation, a sandbox, no Node, and their own tiny preload.
  */
 import { menuPopupPoint, menuTemplate } from "./floating-bot-menu.mjs";
+import { createPointerWatch, pointerOn } from "./floating-bot-pointer.mjs";
 import { sanitizeField, sanitizeTray, sanitizeWaiting, TRAY_ID_RE, TRAY_MAX } from "./floating-bot-tray.mjs";
 import { assistantWindowOptions, clampToDisplays, displaySignature } from "./retro-assistant-window.mjs";
 
@@ -831,6 +832,35 @@ export function createFloatingBotWindows(deps) {
     const displays = screen.getAllDisplays().map((display) => display.bounds ?? display.workArea);
     return clampBodyToDisplays(keepOffNeighbours(placed, box, displays), box, areas);
   };
+  /** Where a mascot, its display and the pointer are. */
+  const geometryOf = (entry) => {
+    const bounds = entry.win.getBounds();
+    const areas = workAreas();
+    if (!areas.length) return null;
+    // the display the character stands on (its box, else the window): clamping a copy picks the same area main would
+    const known = bodyOf(entry);
+    const box = known ? { x: bounds.x + known.x, y: bounds.y + known.y, width: known.width, height: known.height } : bounds;
+    const clamped = clampToDisplays(box, areas);
+    const workArea = areas.find((area) =>
+      clamped.x >= area.x && clamped.y >= area.y && clamped.x + clamped.width <= area.x + area.width && clamped.y + clamped.height <= area.y + area.height,
+    ) ?? areas[0];
+    const cursor = pointerOn(screen);
+    // on macOS, how far the window may reach next to a neighbouring display (its room then opens the other way)
+    const limits = seams && known ? windowLimits(box, bounds, screen.getAllDisplays().map((display) => display.bounds ?? display.workArea)) : null;
+    return { bounds, workArea: { x: workArea.x, y: workArea.y, width: workArea.width, height: workArea.height }, cursor, ...(known ? { body: box } : {}), ...(limits ? { limits } : {}) };
+  };
+  /** What the mascots' eyes follow: each is told only when the pointer or its own window moved. */
+  const pointers = createPointerWatch({
+    pointer: () => pointerOn(screen),
+    bounds: (entry) => (live(entry) ? entry.win.getBounds() : null),
+    tell: (entry) => entry.win.webContents.send("floating-bot:pointer", geometryOf(entry)),
+  });
+  /** A mascot is told while its page asks to be, and while it stands on the desktop. */
+  const watchPointer = (entry, on = entry.watching === true) => {
+    entry.watching = on;
+    pointers.watch(entry, on && live(entry) && !entry.pointing);
+  };
+
   /** The id a window speaks for now (a switch may have given it another bot). */
   const idOf = (entry) => {
     for (const [botId, candidate] of floats) if (candidate === entry) return botId;
@@ -971,6 +1001,8 @@ export function createFloatingBotWindows(deps) {
    */
   const load = async (entry) => {
     if (!live(entry)) return;
+    // a page that starts over asks for the pointer itself
+    watchPointer(entry, false);
     const url = pageUrl();
     // in development the page comes from Vite: wait until it answers rather than fail the first load
     if (deps.waitForPage) await deps.waitForPage(url).catch(() => undefined);
@@ -1021,6 +1053,7 @@ export function createFloatingBotWindows(deps) {
         log(`floating bot ${botId}: moved back on screen after a display change`);
       }
     }
+    pointers.again();
   };
   // The screen module exists only after app "ready"; createFloatingBotWindows
   // can run earlier, so the display listeners wait for it.
@@ -1035,6 +1068,7 @@ export function createFloatingBotWindows(deps) {
     floats.delete(botId);
     // the same bot's next window starts from its last state (the brain may not send it again)
     if (entry?.snapshot) pending.set(botId, entry.snapshot);
+    if (entry) watchPointer(entry, false);
     if (live(entry)) entry.win.destroy();
   }
 
@@ -1113,27 +1147,7 @@ export function createFloatingBotWindows(deps) {
     },
     "floating-bots:geometry": (event) => {
       const found = senderFloat(event);
-      if (!found) return null;
-      const bounds = found.entry.win.getBounds();
-      const areas = workAreas();
-      if (!areas.length) return null;
-      // the display the character stands on (its box, else the window): clamping a copy picks the same area main would
-      const known = bodyOf(found.entry);
-      const box = known ? { x: bounds.x + known.x, y: bounds.y + known.y, width: known.width, height: known.height } : bounds;
-      const clamped = clampToDisplays(box, areas);
-      const workArea = areas.find((area) =>
-        clamped.x >= area.x && clamped.y >= area.y && clamped.x + clamped.width <= area.x + area.width && clamped.y + clamped.height <= area.y + area.height,
-      ) ?? areas[0];
-      let cursor = null;
-      try {
-        const point = screen.getCursorScreenPoint?.();
-        if (point && isFiniteNumber(point.x) && isFiniteNumber(point.y)) cursor = { x: point.x, y: point.y };
-      } catch {
-        /* no pointer to follow: the mascot looks ahead */
-      }
-      // on macOS, how far the window may reach next to a neighbouring display (its room then opens the other way)
-      const limits = seams && known ? windowLimits(box, bounds, screen.getAllDisplays().map((display) => display.bounds ?? display.workArea)) : null;
-      return { bounds, workArea: { x: workArea.x, y: workArea.y, width: workArea.width, height: workArea.height }, cursor, ...(known ? { body: box } : {}), ...(limits ? { limits } : {}) };
+      return found ? geometryOf(found.entry) : null;
     },
     "floating-bots:resize": (event, size) => {
       const found = senderFloat(event);
@@ -1325,6 +1339,7 @@ export function createFloatingBotWindows(deps) {
       const body = sanitizeBody(value, bounds);
       if (!body) return;
       found.entry.body = body;
+      pointers.again();
       // what hangs on the character (the input pill): kept on screen with it, never under the Dock or taskbar
       found.entry.keep = value && typeof value === "object" ? sanitizeBody(value.keep, bounds) : null;
       // a pill that just opened past the work area's edge brings the cluster back in (never mid-drag or mid-flight)
@@ -1332,6 +1347,11 @@ export function createFloatingBotWindows(deps) {
         const next = clampFor(found.entry, bounds);
         if (next.x !== bounds.x || next.y !== bounds.y) place(found.entry.win, next);
       }
+    },
+    // the page follows the pointer from now on, or stops (asleep, parked away, hidden)
+    "floating-bots:watch-pointer": (event, on) => {
+      const found = senderFloat(event);
+      if (found && typeof on === "boolean") watchPointer(found.entry, on);
     },
     "floating-bots:autopilot": (event, on) => {
       const found = senderFloat(event);
@@ -1374,6 +1394,7 @@ export function createFloatingBotWindows(deps) {
       const entry = floats.get(botId);
       if (!live(entry) || entry.pointing) return;
       entry.pointing = true;
+      watchPointer(entry);
       entry.win.hide();
     },
     show(botId) {
@@ -1385,6 +1406,7 @@ export function createFloatingBotWindows(deps) {
       // showing a window partly off screen may pull it back on, as when it first opens
       const now = entry.win.getBounds();
       if (now.x !== at.x || now.y !== at.y) place(entry.win, at);
+      watchPointer(entry);
     },
     /** The main window is gone (closed or crashed): its brain went with it. */
     mainWindowGone: closeAll,

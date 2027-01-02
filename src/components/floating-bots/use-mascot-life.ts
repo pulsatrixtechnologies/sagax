@@ -84,6 +84,11 @@ export function useMascotLife({
   const [burst, setBurst] = useState<{ kind: "hearts" | "sparkles"; key: number } | null>(null);
   const hitTest = useRef<((x: number, y: number) => boolean) | null>(null);
   const gaze = useRef<{ x: number; y: number } | null>(null);
+  // asleep or parked away, the mascot does not look at the pointer
+  const [resting, setResting] = useState(false);
+  // main tells where the pointer is when that changes: what it last said, for the mascot's clock to read again
+  const told = useRef<{ x: number; y: number } | null>(null);
+  const previous = useRef<{ x: number; y: number; at: number } | null>(null);
   const pet = useRef(newStroke());
   const lastClick = useRef<number | null>(null);
   const call = snapshot.call ?? null;
@@ -149,6 +154,7 @@ export function useMascotLife({
     const { state, effects } = stepMascot(mascotRef.current, input, options.current);
     mascotRef.current = state;
     setActivity(state.activity);
+    setResting(state.away || state.activity === "sleep");
     setProwling(state.activity === "walk" && state.trip?.phase === "stalk");
     // the badge shows once parked (working), and the owl again as soon as it heads home
     setAway(state.away && state.activity === "working");
@@ -206,9 +212,26 @@ export function useMascotLife({
     const timer = setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
       dispatch({ type: "tick", now: now() });
+      // a pointer that stays still is not told again: the greeting counts how long it has been there
+      if (told.current) noticeRef.current(told.current);
     }, TICK_MS);
     return () => clearInterval(timer);
   }, [dispatch]);
+
+  // the pointer: where the eyes look, and how near and fast it is (startle, greeting)
+  const notice = (offset: { x: number; y: number } | null): boolean => {
+    const at = now();
+    gaze.current = offset ? { x: clamp(offset.x / 420, -1, 1), y: clamp(offset.y / 320, -1, 1) } : null;
+    // the eyes follow every reading; how near and fast it is keeps its own, slower pace
+    const before = previous.current;
+    if (before && at - before.at < GAZE_REST_MS - GAZE_MS / 2) return false;
+    const speed = offset && before ? Math.hypot(offset.x - before.x, offset.y - before.y) / Math.max(0.016, (at - before.at) / 1000) : 0;
+    previous.current = offset ? { ...offset, at } : null;
+    dispatchRef.current({ type: "cursor", now: at, distance: offset ? Math.hypot(offset.x, offset.y) : null, speed });
+    return true;
+  };
+  const noticeRef = useRef(notice);
+  noticeRef.current = notice;
 
   // once parked at the edge and shrunk to the badge, snap to the edge
   useEffect(() => {
@@ -223,25 +246,16 @@ export function useMascotLife({
     return () => clearTimeout(done);
   }, [burst]);
 
-  // the head follows the pointer: on the desktop it is asked of main (the
+  // the head follows the pointer: on the desktop main tells it (the
   // pointer is mostly outside this small window); over the app it is the page's own
   useEffect(() => {
     if (reduced) {
       gaze.current = null;
       return;
     }
-    // the pointer: where the eyes look, and how near and fast it is (startle, greeting)
-    let previous: { x: number; y: number; at: number } | null = null;
-    const notice = (offset: { x: number; y: number } | null): boolean => {
-      const at = now();
-      gaze.current = offset ? { x: clamp(offset.x / 420, -1, 1), y: clamp(offset.y / 320, -1, 1) } : null;
-      // the eyes follow every reading; how near and fast it is keeps its own, slower pace
-      if (previous && at - previous.at < GAZE_REST_MS - GAZE_MS / 2) return false;
-      const speed = offset && previous ? Math.hypot(offset.x - previous.x, offset.y - previous.y) / Math.max(0.016, (at - previous.at) / 1000) : 0;
-      previous = offset ? { ...offset, at } : null;
-      dispatchRef.current({ type: "cursor", now: at, distance: offset ? Math.hypot(offset.x, offset.y) : null, speed });
-      return true;
-    };
+    previous.current = null;
+    if (pilot?.watch) return;
+    // an older desktop app does not tell: it is asked, on a timer
     if (pilot) {
       let alive = true;
       let delay = GAZE_REST_MS;
@@ -260,7 +274,7 @@ export function useMascotLife({
           if (here && seen && (here.x !== seen.x || here.y !== seen.y)) movedAt = now();
           seen = here;
           distance = cursor ? Math.hypot(cursor.x, cursor.y) : null;
-          if (notice(cursor) && room) dispatchRef.current({ type: "room", now: now(), left: room.left, right: room.right });
+          if (noticeRef.current(cursor) && room) dispatchRef.current({ type: "room", now: now(), left: room.left, right: room.right });
         }
         delay = gazeDelay({ now: now(), movedAt, distance });
         timer = setTimeout(ask, delay);
@@ -286,11 +300,49 @@ export function useMascotLife({
       const rect = stageRef.current?.getBoundingClientRect();
       if (!rect || now() - lastNotice < GAZE_MS) return;
       lastNotice = now();
-      notice({ x: event.clientX - (rect.left + rect.width / 2), y: event.clientY - (rect.top + rect.height * 0.4) });
+      noticeRef.current({ x: event.clientX - (rect.left + rect.width / 2), y: event.clientY - (rect.top + rect.height * 0.4) });
     };
     window.addEventListener("pointermove", onPointer);
     return () => window.removeEventListener("pointermove", onPointer);
   }, [pilot, reduced]);
+
+  // on the desktop main tells, and only while this mascot can look: awake, in its place and on screen
+  useEffect(() => {
+    if (!pilot?.watch || reduced || resting) return;
+    const watch = pilot.watch;
+    let stop: (() => void) | null = null;
+    let seenAt = -Infinity;
+    const see = (offset: { x: number; y: number } | null) => {
+      seenAt = now();
+      told.current = offset;
+      noticeRef.current(offset);
+    };
+    // a move the window hears itself: no need to wait for main's next reading
+    const onPointer = (event: PointerEvent) => {
+      if (stop && now() - seenAt >= GAZE_MS) see({ x: event.clientX - window.innerWidth / 2, y: event.clientY - window.innerHeight * 0.6 });
+    };
+    const look = () => {
+      if (!document.hidden) {
+        stop ??= watch(({ cursor, room }) => {
+          see(cursor);
+          if (room) dispatchRef.current({ type: "room", now: now(), left: room.left, right: room.right });
+        });
+        return;
+      }
+      stop?.();
+      stop = null;
+      told.current = null;
+    };
+    look();
+    document.addEventListener("visibilitychange", look);
+    window.addEventListener("pointermove", onPointer);
+    return () => {
+      window.removeEventListener("pointermove", onPointer);
+      document.removeEventListener("visibilitychange", look);
+      stop?.();
+      told.current = null;
+    };
+  }, [pilot, reduced, resting]);
 
   // While the balloon is open the mascot lives at half rate: the eye is on the chat, and every
   // frame it draws repaints the whole (larger) transparent window

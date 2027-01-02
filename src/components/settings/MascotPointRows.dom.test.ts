@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { defaultUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 import { hideInZone } from "@/lib/ui-layout/draft";
+import { canHide, specOf } from "../ui-customize/movable-elements";
 import { MascotPointRows } from "./MascotPointRows";
 
 const mode = vi.hoisted(() => ({ active: false, draft: null as unknown }));
@@ -42,5 +43,6 @@ it("in Customize, each piece is an element of its zone that can be hidden", () =
   Object.assign(mode, { active: true, draft: hideInZone(defaultUiLayout(), "mascotPoint", "label") });
   act(() => root.render(createElement(MascotPointRows)));
   expect([...host.querySelectorAll('[data-ui-zone="mascotPoint"]')].map((node) => node.getAttribute("data-ui-movable"))).toEqual(["menu", "mascot", "window"]);
-  expect(host.querySelectorAll("[data-ui-movable-hide]")).toHaveLength(3);
+  const set = [...host.querySelectorAll("[data-ui-edit]")].map(specOf);
+  expect(set.map((spec) => [spec?.id, canHide(spec!)])).toEqual([["menu", true], ["mascot", true], ["window", true]]);
 });

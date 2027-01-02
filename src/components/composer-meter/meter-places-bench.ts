@@ -22,7 +22,7 @@ import { usagePillInBar, usagePillPlacement } from "@/lib/usage-pill-preferences
 import type { Bot } from "@/state/store";
 
 import { Composer } from "../Composer";
-import { useComposerCustomize, type ComposerCustomizeApi } from "../Composer.tsx-parts/ComposerCustomize";
+import { dropElement, stepElement, stepPlace } from "../ui-customize/moves";
 import { ConfirmProvider } from "../ConfirmProvider";
 import { messageBarItems } from "../settings/PanelLayoutSettings";
 import { UiCustomizeProvider, useUiCustomize, type UiCustomizeApi } from "../ui-customize/UiCustomizeMode";
@@ -85,26 +85,22 @@ const stored = () => getUiLayout().zones.composerBar;
 // ── the gestures ────────────────────────────────────────────────────────
 
 let ui: UiCustomizeApi;
-let customize: ComposerCustomizeApi;
 function Probe() {
   ui = useUiCustomize();
-  customize = useComposerCustomize();
   return null;
 }
 
-const event = (from?: string) => ({ preventDefault() {}, stopPropagation() {}, dataTransfer: { getData: () => from ?? "" } }) as never;
+const spec = (id: string) => ({ zoneId: "composerBar", id, label: id }) as const;
 
 function customizeGesture(gesture: Extract<Gesture, { via: "customize" }>): void {
   const { kind, id } = gesture;
-  const item = id as Parameters<ComposerCustomizeApi["dragProps"]>[0];
   flushSync(() => {
-    if (kind === "left" || kind === "right" || kind === "up" || kind === "down") {
-      const key = { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown" }[kind];
-      customize.onItemKeyDown(item, { key, preventDefault() {} } as never);
-    } else if (kind === "hide") customize.hideItem?.(item);
+    if (kind === "left" || kind === "right") stepElement(ui, spec(id), kind === "left" ? -1 : 1, true);
+    else if (kind === "up" || kind === "down") stepPlace(ui, spec(id), kind === "up" ? -1 : 1);
+    else if (kind === "hide") ui.hide("composerBar", id);
     else if (kind === "show") ui.restore("composerBar", id);
-    else if (kind === "drop") customize.dragProps(gesture.on as typeof item).onDrop(event(id));
-    else customize.dropZoneProps(kind).onDrop(event(id));
+    else if (kind === "drop") dropElement(ui, spec(id), spec(gesture.on));
+    else ui.setPlacement(kind);
   });
 }
 

@@ -122,10 +122,10 @@ export function MeterScope({ facts, places, planOn = true, contextOn = true, onO
   const state: MeterState = {
     facts,
     strict: meter === "two",
-    ring: wanted && (customizing || chat || back || (together && speaks)),
+    ring: wanted && (chat || back || (together && speaks)),
     chat,
-    plan: plan && (customizing || (speaks && !together)),
-    folded: !customizing && (together || back),
+    plan: plan && speaks && !together,
+    folded: together || back,
     switchedOff: !planOn,
     open: customizing ? null : open,
     setOpen,

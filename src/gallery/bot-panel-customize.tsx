@@ -18,7 +18,7 @@ import { BotEditorStore, initialState, type Bot } from "../state/store";
 import { BotSettingsDialog } from "../components/BotSettingsDialog";
 import { ConfirmProvider } from "../components/ConfirmProvider";
 import { UiCustomizeChrome, UiCustomizeProvider, useUiCustomize, useUiZoneProps } from "../components/ui-customize";
-import { ComposerMovable, useComposerCustomize, useComposerCustomizeLayout } from "../components/Composer.tsx-parts/ComposerCustomize";
+import { ComposerMovable, useComposerCustomizeLayout } from "../components/Composer.tsx-parts/ComposerCustomize";
 import { COMPOSER_PILL } from "../components/Composer.tsx-parts/ComposerEditor";
 import { ComposerMicButton, ComposerSendButton, SECONDARY_CIRCLE } from "../components/ComposerControls";
 import { ComposerVoiceButton } from "../components/ComposerVoiceButton";
@@ -85,7 +85,6 @@ window.fetch = ((input: RequestInfo | URL) => {
  * wrapper. */
 function MessageBar() {
   const { layout, placement } = useComposerCustomizeLayout();
-  const customize = useComposerCustomize();
   const slots = composerBarSlots(layout, placement);
   const node = (id: ComposerBarItem): ReactNode => {
     const inner = id === "plus"
@@ -100,7 +99,7 @@ function MessageBar() {
         />
       );
     if (!inner) return null;
-    return <ComposerMovable key={id} id={id} customizing={customize.customizing} api={customize}>{inner}</ComposerMovable>;
+    return <ComposerMovable key={id} id={id}>{inner}</ComposerMovable>;
   };
   return (
     <div data-gallery-message-bar="" {...useUiZoneProps("composerBar")} className="w-full max-w-[720px]">
@@ -129,7 +128,6 @@ function Scene() {
     <div
       data-gallery-sample=""
       data-ui-customize={ui.active ? "1" : undefined}
-      data-ui-jiggle-frame={ui.active ? "1" : undefined}
       className="relative flex h-[860px] bg-app text-ink"
       style={{ width }}
     >
@@ -154,7 +152,7 @@ function Gallery() {
       <ConfirmProvider>
         <UiCustomizeProvider>
           <Scene />
-          <UiCustomizeChrome jiggleFrame />
+          <UiCustomizeChrome />
         </UiCustomizeProvider>
       </ConfirmProvider>
     </BotEditorStore>

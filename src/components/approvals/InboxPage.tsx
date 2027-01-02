@@ -20,7 +20,7 @@ import { useHeldMenuMotion } from "@/components/MenuMotion";
 import { PillTabCount, PillTabs } from "@/components/PillTabs";
 import { PAGE_ACTION_BUTTON, PageHeader, PageTopStrip } from "@/components/content-page";
 import { useProjectControls } from "@/components/projects/ProjectCreations";
-import { useUiCustomize } from "@/components/ui-customize";
+import { UiAllHidden } from "@/components/ui-customize";
 import { OUTCOME_LABEL } from "@/lib/action-journal";
 import { noteInboxChanged, withoutIds } from "@/lib/approvals-inbox";
 import { cn } from "@/lib/cn";
@@ -44,12 +44,11 @@ import { unreadOfRequest, useReadNotification } from "./useReadNotification";
 /** The page is wide enough for the list and the request side by side. */
 const WIDE = 736;
 // the head is the skin's navy band on Pulsatrix Light: its fill follows the ink, its list the system's own colours
-// one width whatever it lists: the names arrive after the head is drawn, and nothing moves
-const SELECT = "h-8 w-[152px] min-w-0 cursor-pointer truncate rounded-[9px] bg-ink/[0.06] px-2.5 text-[13px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-focus [&_option]:bg-[Canvas] [&_option]:text-[CanvasText]";
-/** On a line of their own the two selects share it; in the Customize mode each stands in its frame. */
-const SELECT_SHARED = "@max-[48rem]/page-header:w-auto @max-[48rem]/page-header:flex-1";
+// one width whatever it lists: the names arrive after the head is drawn, and nothing moves. On a line of their own the two share it
+const SELECT = "@max-[48rem]/page-header:w-auto @max-[48rem]/page-header:flex-1 h-8 w-[152px] min-w-0 cursor-pointer truncate rounded-[9px] bg-ink/[0.06] px-2.5 text-[13px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-focus [&_option]:bg-[Canvas] [&_option]:text-[CanvasText]";
 /** The places of the head's controls: each moves among its own. */
 const HEAD_SLOTS = [["back", "title"], ["subtitle"], ["tabs"], ["filters", "bot", "kind", "options"]];
+const PANE_IDS = ["list", "detail"];
 const DETAIL = "[data-inbox-page-detail-pane]";
 
 function useWide(root: React.RefObject<HTMLElement | null>): boolean {
@@ -79,9 +78,9 @@ function PageState({ icon: Icon, title, children, action, state }: { icon: typeo
 }
 
 type Option = readonly [value: string, label: string];
-function FilterSelect({ label, value, all, options, onPick, name, framed }: { label: string; value: string; all: string; options: readonly Option[]; onPick: (value: string) => void; name: string; framed: boolean }) {
+function FilterSelect({ label, value, all, options, onPick, name }: { label: string; value: string; all: string; options: readonly Option[]; onPick: (value: string) => void; name: string }) {
   return (
-    <select data-inbox-page-filter={name} aria-label={label} value={value} onChange={(event) => onPick(event.target.value)} className={cn(SELECT, !framed && SELECT_SHARED)}>
+    <select data-inbox-page-filter={name} aria-label={label} value={value} onChange={(event) => onPick(event.target.value)} className={SELECT}>
       <option value="">{all}</option>
       {options.map(([id, text]) => <option key={id} value={id}>{text}</option>)}
     </select>
@@ -118,8 +117,6 @@ export function InboxPage() {
   const [historyKind, setHistoryKind] = useState<InboxKindFilter | "">("");
   const head = useProjectControls("inboxPage", HEAD_SLOTS);
   const panes = useProjectControls("inboxPanes");
-  // in the Customize mode each pane sits in its frame, and the frames share the width
-  const customizing = useUiCustomize().active;
 
   // ── what stands beside the list ───────────────────────────────────────
   // On a narrow page nothing does until a row is opened; `opened` is that row.
@@ -293,7 +290,7 @@ export function InboxPage() {
   const drawn = head.render((id, label) => {
     switch (id) {
       // one Back at a time: over a request in the list's place, List is it
-      case "back": return stacked && !customizing ? null : <button type="button" data-page-back="" data-inbox-page-back="" aria-label={label} title={label} onClick={leave} className={cn(TRAY_ICON_BUTTON, "-ml-1.5")}><ArrowLeft size={19} aria-hidden="true" /></button>;
+      case "back": return stacked ? null : <button type="button" data-page-back="" data-inbox-page-back="" aria-label={label} title={label} onClick={leave} className={cn(TRAY_ICON_BUTTON, "-ml-1.5")}><ArrowLeft size={19} aria-hidden="true" /></button>;
       case "title": return <h1 className="min-w-0 truncate text-[23px] font-semibold leading-8 tracking-[-0.02em] text-ink">{label}</h1>;
       case "subtitle": return <p data-page-subtitle="" title={scope} className="mt-1 min-h-[18px] truncate text-[13px] leading-[18px] text-ink-secondary">{scope}</p>;
       case "tabs": return (
@@ -304,11 +301,11 @@ export function InboxPage() {
           tabAttributes={(each) => ({ "data-page-tab": each })}
         />
       );
-      case "bot": return <FilterSelect name="bot" label={label} all={t("approvals.filter.allBots")} value={bot} options={bots} onPick={pickBot} framed={customizing} />;
-      case "kind": return <FilterSelect name="kind" label={tab === "journal" ? t("toolDetail.output") : label} all={t(tab === "journal" ? "inbox.page.allResults" : "connectApps.type.any")} value={kind} options={kinds} onPick={pickKind} framed={customizing} />;
+      case "bot": return <FilterSelect name="bot" label={label} all={t("approvals.filter.allBots")} value={bot} options={bots} onPick={pickBot} />;
+      case "kind": return <FilterSelect name="kind" label={tab === "journal" ? t("toolDetail.output") : label} all={t(tab === "journal" ? "inbox.page.allResults" : "connectApps.type.any")} value={kind} options={kinds} onPick={pickKind} />;
       // the History has nothing more to filter: no control that does nothing
       case "filters": return tab === "history" ? null : (
-        <span ref={filterAnchor} className={cn("flex", !customizing && "@max-[48rem]/page-header:-ms-1.5")}>
+        <span ref={filterAnchor} className="flex @max-[48rem]/page-header:-ms-1.5">
           <button type="button" data-inbox-filters="" aria-haspopup="menu" aria-expanded={menu === "filters"} aria-label={label} title={label}
             className={cn(TRAY_ICON_BUTTON, menu === "filters" && "bg-menu-active text-ink")} onClick={() => setMenu((was) => (was === "filters" ? null : "filters"))}>
             <ListFilter size={17} aria-hidden="true" />
@@ -362,7 +359,7 @@ export function InboxPage() {
       if (stacked) return null;
       return (
         <section data-inbox-page-list="" aria-label={t(TAB_LABEL[tab])}
-          className={cn("relative flex min-h-0 min-w-0 flex-col", column && !customizing ? "w-[36%] min-w-[310px] max-w-[460px] shrink-0 border-hairline/40" : "flex-1", column && !customizing && (panes.list[0] === "list" ? "border-e" : "border-s"))}>
+          className={cn("relative flex min-h-0 min-w-0 flex-col", column ? "w-[36%] min-w-[310px] max-w-[460px] shrink-0 border-hairline/40" : "flex-1", column && (panes.list[0] === "list" ? "border-e" : "border-s"))}>
           <div className={cn("flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-3 pb-6 pt-3 sm:px-4", !column && "mx-auto w-full max-w-[820px]", list.bulk.selecting && tab === "pending" && "pb-16")}>
             {failed && <p role="alert" className="px-1 text-[12.5px] leading-5 text-danger">{t("approvals.error")}</p>}
             {list.note && <div role="status" className="px-1 text-[12.5px] leading-5 text-ink-secondary">{list.note}</div>}
@@ -391,14 +388,14 @@ export function InboxPage() {
       <div {...head.props} className="shrink-0">
         <PageHeader name="inbox" icon={Inbox} title={t("sidebar.account.inbox")} topbar
           heading={<><div className="flex min-w-0 items-center gap-2">{slot(HEAD_SLOTS[0]!)}</div>{slot(HEAD_SLOTS[1]!)}</>}
-          primary={<>{slot(HEAD_SLOTS[2]!)}<div className={cn("ms-auto flex min-w-0 items-center gap-1.5 @max-[48rem]/page-header:w-full", customizing && "flex-wrap")}>{controls}</div></>} />
+          primary={<>{slot(HEAD_SLOTS[2]!)}<div className="ms-auto flex min-w-0 items-center gap-1.5 @max-[48rem]/page-header:w-full">{controls}</div></>} />
       </div>
-      <div id={`inbox-page-panel-${tab}`} role="tabpanel" aria-labelledby={`inbox-page-tab-${tab}`} {...panes.props} className={cn("content-card-body flex min-h-0 flex-1", customizing && "*:min-w-0 *:flex-1 *:overflow-y-auto")}>
+      <div id={`inbox-page-panel-${tab}`} role="tabpanel" aria-labelledby={`inbox-page-tab-${tab}`} {...panes.props} className="content-card-body flex min-h-0 flex-1">
         {failed && !loaded ? (
           <PageState state="error" icon={Inbox} title={t("approvals.error")} action={<button type="button" data-inbox-page-retry="" onClick={list.retry} className={PAGE_ACTION_BUTTON}>{t("chat.retry")}</button>} />
         ) : calm ? (
           <PageState state="empty" icon={CheckCheck} title={t("inbox.tray.current")}>{t("approvals.empty.body")}</PageState>
-        ) : <>{body}{alone}</>}
+        ) : <>{body}{alone}{!body.length && !alone && <UiAllHidden zoneId="inboxPanes" ids={PANE_IDS} empty className="flex-1" />}</>}
       </div>
       {menuMotion.shown && shownMenu && (
         <TrayMenu anchor={shownMenu === "filters" ? filterAnchor : optionsAnchor} menuRef={menuRef} motion={menuMotion} name={shownMenu}

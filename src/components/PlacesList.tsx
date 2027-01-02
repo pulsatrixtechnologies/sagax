@@ -38,9 +38,9 @@ export function usePlaceHandlers(onCompose: () => void = () => {}): PlaceHandler
 
 /** A place row as an item of the Customize zone `places`; a row that is not a
  * place (the Dots layout's Conversations) is drawn as it is. */
-export function movablePlace(ids: readonly string[], className: string) {
+export function movablePlace(ids: readonly string[]) {
   return (row: SidebarPlace, node: ReactNode) => ids.includes(row.key)
-    ? <UiMovable zoneId="places" id={row.key} label={row.label} list={ids} className={className}>{node}</UiMovable>
+    ? <UiMovable zoneId="places" id={row.key} label={row.label} list={ids}>{node}</UiMovable>
     : node;
 }
 
@@ -74,7 +74,7 @@ export function PlacesList({ left, onCompose, iconOnly = false, lead, omit = [],
     onSelect: open(place),
   }));
   const rows = lead ? [{ ...lead, onSelect: () => { lead.onSelect(); onNavigate?.(); } }, ...placeRows] : placeRows;
-  const movable = movablePlace(list.map((place) => place.id), "block w-full");
+  const movable = movablePlace(list.map((place) => place.id));
   return (
     <nav aria-label={t("ui.customize.zone.places")} data-places-list={left} className="flex w-full flex-col gap-0.5">
       <SidebarPlaces places={rows} iconOnly={iconOnly} divider={false} wrap={movable} />

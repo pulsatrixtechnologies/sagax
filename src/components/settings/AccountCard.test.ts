@@ -145,9 +145,7 @@ describe("Settings > General account card", () => {
     await mount(null);
     const text = host.textContent ?? "";
     expect.soft(host.querySelector('input[type="email"]')?.classList.contains("touch:h-11")).toBe(true);
-    const copy = button("Copy email");
     checkCopyRow();
-    expect.soft(copy?.closest("[data-ui-movable]")?.parentElement?.classList.contains("has-[[data-ui-movable-block]]:flex-wrap")).toBe(true);
 
     expect(host.querySelector<HTMLInputElement>('input[aria-label="Your name"]')?.value).toBe("Ada Local");
     expect(text).not.toContain("Add a label");

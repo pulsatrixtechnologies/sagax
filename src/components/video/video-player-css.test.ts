@@ -34,10 +34,6 @@ it("keeps a column's title over its values on a touch screen (#10177)", () => {
   for (const [, , body] of rules) expect(body).not.toContain("justify-content");
 });
 
-it("leaves every tool of the bar in reach while customizing (#10177)", () => {
-  expect(rule('[data-ui-customize="1"] .vpc-stage .vpc-play')).toContain("display: none");
-});
-
 it("never asks a player with :has() whether Customize is open (#10747)", () => {
   expect(css).not.toMatch(/:has\([^)]*ui-movable/);
 });

@@ -232,7 +232,7 @@ export const ChatMediaLink = memo(function ChatMediaLink({
   return (
     <div className="my-2 flex w-[560px] max-w-full flex-col gap-1" data-chat-media={kind}>
       {player}
-      {link && <MessageExtra id="caption" className="min-w-0 max-w-full"><MediaLinkCaption url={url} link={link} /></MessageExtra>}
+      {link && <MessageExtra id="caption"><MediaLinkCaption url={url} link={link} /></MessageExtra>}
     </div>
   );
 });

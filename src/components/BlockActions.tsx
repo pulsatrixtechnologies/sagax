@@ -34,7 +34,7 @@ export function BlockActions({ zone, children }: {
       return <Fragment key={id}>{nodes.map(node => isValidElement(node) ? cloneElement(node, uiMovableTag(zone, id)) : node)}</Fragment>;
     }
     return (
-      <UiMovable key={id} zoneId={zone} id={id} list={list} inertContent
+      <UiMovable key={id} zoneId={zone} id={id} list={list}
         label={t(specs.find(item => item.id === id)!.labelKey as LocaleKey)}>
         {tool}
       </UiMovable>
@@ -43,9 +43,10 @@ export function BlockActions({ zone, children }: {
 }
 
 /** What stands under a message or a picture and has only that place: it hides, it does not move. */
-export function MessageExtra({ id, className, children }: { id: "time" | "caption" | "finalCapture"; className?: string; children: ReactNode }) {
+export function MessageExtra({ id, blank = false, children }: { id: "time" | "caption" | "finalCapture"; /** Its line holds no words here: Customize has nothing to show. */ blank?: boolean; children: ReactNode }) {
   const { draft } = useUiCustomize();
   if (draft.zones.messageExtras.hidden.includes(id)) return null;
+  if (blank) return children;
   const label = ZONE_REGISTRY.messageExtras.components.find(item => item.id === id)!.labelKey as LocaleKey;
-  return <UiMovable zoneId="messageExtras" id={id} list={[id]} label={t(label)} className={className} inertContent>{children}</UiMovable>;
+  return <UiMovable zoneId="messageExtras" id={id} list={[id]} label={t(label)}>{children}</UiMovable>;
 }

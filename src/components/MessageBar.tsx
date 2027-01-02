@@ -1,16 +1,14 @@
 import { useId, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { MessageExtra } from "./BlockActions";
-import { useUiCustomize } from "./ui-customize";
 import { MessageHoverActions, MessageMenuItem, type HoverReactions } from "./MessageHoverActions";
 
 export { MessageMenuItem };
 
 /** The painted time. A message that leaves the time to its run's last one
- * keeps the line empty, except in Customize, where an item is never empty. */
+ * keeps the line empty. */
 function BarTime({ time, blank }: { time: string; blank: boolean }) {
-  const { active } = useUiCustomize();
-  return <span data-message-time data-time={blank && !active ? "\u00a0" : time} className="select-none px-1 text-[11px] leading-4 whitespace-nowrap text-ink-tertiary" />;
+  return <span data-message-time data-time={blank ? "\u00a0" : time} className="select-none px-1 text-[11px] leading-4 whitespace-nowrap text-ink-tertiary" />;
 }
 
 /** The quiet controls beside a 1:1 message: react, reply and "…" in a row
@@ -90,7 +88,7 @@ export function MessageBar({
       </MessageHoverActions>
       {/* #10176: no tabular figures on the time: a static stamp does not
           jitter, and tabular digits put a digit's width around the colon. */}
-      <MessageExtra id="time">
+      <MessageExtra id="time" blank={blankTime}>
         <BarTime time={time} blank={blankTime} />
       </MessageExtra>
     </div>

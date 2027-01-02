@@ -6,7 +6,7 @@ import { orderedOf } from "@/lib/ui-layout/ordered-of";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { SKILL_ACTION_IDS, SKILL_BLOCK_IDS } from "@/lib/ui-layout/types";
 import { PILL, PRIMARY_PILL } from "../SettingsPrimitives";
-import { UiMovableBlock, useUiCustomize, useUiZoneProps } from "../ui-customize";
+import { UiMovable, useUiCustomize, useUiZoneProps } from "../ui-customize";
 import { useBotEditor } from "./BotEditorContext";
 import { PLAIN_PANE_CARD } from "./PaneSection";
 
@@ -75,12 +75,12 @@ export function SkillBlocks({ botId, folders, writable, refresh, children }: {
               const archive = id === "skills:archive";
               const label = t(archive ? "ui.customize.item.skills.archive" : error === "reimport" ? "chat.retry" : "ui.customize.item.skills.reimport");
               return (
-                <UiMovableBlock key={id} zoneId="botPage" id={id} list={actions} label={label}>
+                <UiMovable key={id} zoneId="botPage" id={id} list={actions} label={label}>
                   <button type="button" disabled={busy} className={archive ? PILL : PRIMARY_PILL}
                     data-recover={archive ? "archive" : "reimport"} onClick={() => void recover(name, archive ? "archive" : "reimport")}>
                     {archive && <Archive aria-hidden size={14} />}{label}
                   </button>
-                </UiMovableBlock>
+                </UiMovable>
               );
             })}
           </div>
@@ -93,7 +93,7 @@ export function SkillBlocks({ botId, folders, writable, refresh, children }: {
   return (
     <div {...zone} className="flex min-w-0 flex-col gap-2">
       {blocks.map(id => (
-        <UiMovableBlock key={id} zoneId="botPage" id={id} list={blocks} nestedControls={id === "skills:recovery"}
+        <UiMovable key={id} zoneId="botPage" id={id} list={blocks}
           label={t(id === "skills:list" ? "ui.customize.item.skills.list" : "ui.customize.item.skills.recovery")}>
           {id === "skills:list" ? children : <>
             {folders.map(card)}
@@ -103,7 +103,7 @@ export function SkillBlocks({ botId, folders, writable, refresh, children }: {
               </p>
             )}
           </>}
-        </UiMovableBlock>
+        </UiMovable>
       ))}
     </div>
   );

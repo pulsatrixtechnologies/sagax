@@ -4,6 +4,8 @@
 // chat while the mode is closed, the editor once the mode is open, on the same
 // saved layout. A person who saved nothing keeps the chat's default; a saved
 // split of 0 (every movable control right of the text) is a real side in both.
+import { press, touch } from "../ui-customize/customize-driver.fixture";
+import { UiCustomizeChrome } from "../ui-customize";
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -19,18 +21,14 @@ import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import type { ZoneLayout } from "@/lib/ui-layout/types";
 import { ConfirmProvider } from "../ConfirmProvider";
 import { UiCustomizeProvider, useUiCustomize, type UiCustomizeApi } from "../ui-customize/UiCustomizeMode";
-import { ComposerUsageDropZones, useComposerCustomize, useComposerCustomizeLayout } from "./ComposerCustomize";
+import { ComposerMovable, ComposerPlanPlaces, useComposerCustomizeLayout } from "./ComposerCustomize";
 
 let ui: UiCustomizeApi | null = null;
 let view: ReturnType<typeof useComposerCustomizeLayout> | null = null;
 function Probe() {
   ui = useUiCustomize();
   view = useComposerCustomizeLayout();
-  const api = useComposerCustomize();
-  return createElement(ComposerUsageDropZones, {
-    api, customizing: api.customizing,
-    children: createElement("input"),
-  });
+  return createElement(ComposerPlanPlaces, null, createElement("input"), createElement(ComposerMovable, { id: "usage" }, createElement("button", null, "Plan")));
 }
 
 /** The message box as one line: the controls left of the text, the text, the
@@ -61,7 +59,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  flushSync(() => root.render(createElement(ConfirmProvider, null, createElement(UiCustomizeProvider, null, createElement(Probe)))));
+  flushSync(() => root.render(createElement(ConfirmProvider, null, createElement(UiCustomizeProvider, null, createElement(Probe), createElement(UiCustomizeChrome)))));
 });
 
 afterEach(() => {
@@ -103,24 +101,26 @@ describe("the Customize editor shows the chat's message box (#7928)", () => {
   });
 });
 
-it("drops usage on either side of the field and only saves the chosen placement", () => {
-  expect(host.querySelector("[data-composer-drop]")).toBeNull();
+const places = () => [...host.querySelectorAll("[data-composer-drop]")].map((node) => node.getAttribute("data-composer-drop"));
+
+it("offers the plan's free places while the plan is being set, and only saves the chosen one", () => {
   flushSync(() => ui!.begin());
-  expect(Array.from(host.children, (node) => node.getAttribute("data-composer-drop") ?? node.tagName))
-    .toEqual(["above", "INPUT", "below"]);
-  function drop(side: string) {
-    const dataTransfer = new DataTransfer();
-    dataTransfer.setData("text/sagax-composer-item", "usage");
-    const event = Object.assign(new Event("drop", { bubbles: true, cancelable: true }), { dataTransfer });
-    flushSync(() => host.querySelector(`[data-composer-drop="${side}"]`)!.dispatchEvent(event));
-    expect(view!.placement).toBe(side);
-  }
-  drop("above");
+  // nothing to drop there yet: the box stands as in the chat
+  expect(places()).toEqual([]);
+  const step = (what: "up" | "down", place: string) => {
+    // from the ends of the bar the plan goes on above or under the box
+    for (let tries = 0; view!.placement !== place && tries < 8; tries++) press("usage", what, { within: host });
+    expect(view!.placement).toBe(place);
+  };
+  touch("usage", { within: host });
+  expect(places()).toEqual(["above", "below"]);
+  step("up", "above");
+  expect(places()).toEqual(["below"]);
   flushSync(() => ui!.save());
   expect(view!.placement).toBe("above");
-  expect(host.querySelector("[data-composer-drop]")).toBeNull();
+  expect(places()).toEqual([]);
   flushSync(() => ui!.begin());
-  drop("below");
+  step("down", "below");
   flushSync(() => ui!.cancel());
   expect(view!.placement).toBe("above");
 });
@@ -175,13 +175,9 @@ describe("nothing is written about the context or the plan until one of them is 
   });
 });
 
-it("removes both drop targets until the plan limits are restored", () => {
+it("offers no place for the plan while it is hidden", () => {
   flushSync(() => ui!.begin());
-  const targets = () => host.querySelectorAll("[data-composer-drop]").length;
-  expect(targets()).toBe(2);
-  flushSync(() => ui!.hide("composerBar", "usage"));
-  expect(targets()).toBe(0);
+  press("usage", "eye", { within: host });
+  expect(places()).toEqual([]);
   expect(host.querySelector("input")).toBeTruthy();
-  flushSync(() => ui!.restore("composerBar", "usage"));
-  expect(targets()).toBe(2);
 });

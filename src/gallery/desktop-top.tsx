@@ -70,6 +70,7 @@ if (params.has("longThread")) {
   }));
   reef.activeLeafId = "long"+(count - 1);
 }
+if (params.has("pin")) reef.tasks![0]!.pinnedMessageId = reef.pinnedMessageId = reef.messages[0]!.id;
 if (params.has("active")) {
   reef.visibility = { people: ["demo"] };
   const callState: CallState = { phase: "listening", muted: false, botBusy: false, botAudible: false, ducked: false, duplex: false, backgroundWork: false };

@@ -8,7 +8,7 @@ import { useUiLayout } from "@/lib/ui-layout/preference";
 import { formatQuestionAnswers, LEFT_EMPTY, MAX_CUSTOM_ANSWER, type AskQuestion } from "../../shared/ask-question";
 import { EMPTY, optionLabel, rowAnswer, type RowDraft } from "./QuestionForm";
 import { QuestionSheet, SheetChoices, SHEET_FIELD, SEND, SEND_MAIN, SEND_OTHER } from "./QuestionSheet";
-import { UiMovableBlock, useUiCustomize, useUiZoneProps } from "./ui-customize";
+import { UiMovable, useUiCustomize, useUiZoneProps } from "./ui-customize";
 
 type Props = {
   title: string;
@@ -103,9 +103,9 @@ export function AppQuestionForm({ title, context, questions, draftKey, embedded,
     <QuestionSheet question ariaLabel={title} embedded={embedded}>
       <div {...zoneProps} className="flex flex-wrap justify-end gap-x-1 gap-y-3 break-words text-[14px] leading-5">
         {list.map(id => (
-          <UiMovableBlock key={id} zoneId="appForm" id={id} label={labels[id]!} list={list}>
+          <UiMovable key={id} zoneId="appForm" id={id} label={labels[id]!} list={list}>
             <div className={cn("min-w-0", id !== "decline" && id !== "send" && "w-full")}>{items[id]}</div>
-          </UiMovableBlock>
+          </UiMovable>
         ))}
       </div>
     </QuestionSheet>

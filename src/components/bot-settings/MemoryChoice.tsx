@@ -7,7 +7,7 @@ import { useUiLayout } from "@/lib/ui-layout/preference";
 import { MEMORY_SETTINGS_IDS, MEMORY_SOURCE_IDS } from "@/lib/ui-layout/types";
 import { api, ApiError, type Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
-import { UiMovableBlock, useUiCustomize, useUiZoneProps } from "../ui-customize";
+import { UiMovable, useUiCustomize, useUiZoneProps } from "../ui-customize";
 import { PILL, SettingsIconTile } from "../SettingsPrimitives";
 import { PaneSection } from "./PaneSection";
 
@@ -25,10 +25,10 @@ export function MemoryBlocks({ toggle, choice, team }: { toggle: ReactNode; choi
   return (
     <div {...zone} data-memory-settings="" className="flex flex-col gap-5">
       {ids.map(id => (
-        <UiMovableBlock key={id} zoneId="botPage" id={id} list={ids} nestedControls={id === "memory:choice"}
+        <UiMovable key={id} zoneId="botPage" id={id} list={ids}
           label={t(id === "memory:toggle" ? "ui.customize.item.memory.toggle" : id === "memory:choice" ? "ui.customize.item.memory.choice" : "ui.customize.item.memory.team")}>
           {id === "memory:toggle" ? toggle : id === "memory:choice" ? choice : team}
-        </UiMovableBlock>
+        </UiMovable>
       ))}
     </div>
   );
@@ -54,7 +54,7 @@ export function MemoryRows({ botName, choice, busy, choose, link }: {
           const Icon = external ? Cloud : BookOpen;
           const label = t(external ? "ui.customize.item.memory.external" : id === "memory:retry" ? "ui.customize.item.memory.retry" : "ui.customize.item.memory.builtin");
           return (
-            <UiMovableBlock key={id} zoneId="botPage" id={id} list={ids} label={label}>
+            <UiMovable key={id} zoneId="botPage" id={id} list={ids} label={label}>
               <div className={index ? "border-t border-hairline/50" : ""}>
                 {id === "memory:retry" ? (
                   <div role="status" className="flex items-center gap-3 py-2 text-[13px] leading-[18px]">
@@ -82,7 +82,7 @@ export function MemoryRows({ botName, choice, busy, choose, link }: {
                   </button>
                 )}
               </div>
-            </UiMovableBlock>
+            </UiMovable>
           );
         })}
       </div>

@@ -197,7 +197,7 @@ export function BotProfileTabBar({ tabs, tab, onTab, search, attention }: {
             idPrefix="bot-profile"
             ariaLabel={t("botProfile.tabsAria")}
             data-bot-profile-tabs=""
-            className={cn("flex-1 touch:isolate", !uiCustomize.active && "touch:min-h-11")}
+            className={cn("flex-1 touch:isolate touch:min-h-11")}
             oneLine={!uiCustomize.active}
             label={(id) => t(TAB_LABEL[id])}
             wrapTab={wrapTab}

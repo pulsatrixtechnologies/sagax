@@ -36,11 +36,7 @@
   outline-offset: -3px;
 }
 
-.achievement-journal-rail [data-ui-movable-body] [data-achievement-filter-reset] {
-  visibility: visible;
-}
-
-/* Stacked, an idle Clear filters takes no row. Customize still shows it. */
+/* Stacked, an idle Clear filters takes no row. */
 @container profile (max-width: 799px) {
   .achievement-journal-rail > span > [data-achievement-filter-reset]:disabled { display: none; }
 }

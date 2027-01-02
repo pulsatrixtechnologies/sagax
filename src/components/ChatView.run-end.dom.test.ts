@@ -159,11 +159,15 @@ describe("the end time of a run", () => {
     room.remove();
   });
 
-  it("shows each message's own time while customizing, never an empty item", () => {
+  it("keeps the times as they are while customizing, and sets only those with words", () => {
     let api!: ReturnType<typeof useUiCustomize>;
     const Probe = () => { api = useUiCustomize(); return null; };
     flushSync(() => root.render(createElement(ConfirmProvider, null, createElement(UiCustomizeProvider, null, createElement(Probe), createElement(ChatView, { bot: { ...bot, messages: two() } })))));
+    const before = botTimes();
     flushSync(() => api.begin());
-    expect(botTimes()).toEqual([1, 2, 3, 11, 12, 13].map((n) => formatTime(minute(n))));
+    expect(botTimes()).toEqual(before);
+    const set = [...host.querySelectorAll("[data-ui-movable=time][data-ui-edit] [data-message-time]")];
+    expect(set.length).toBeGreaterThan(0);
+    for (const time of set) expect(time.getAttribute("data-time")!.trim()).not.toBe("");
   });
 });

@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
+import { key, press } from "../../ui-customize/customize-driver.fixture";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { ConfirmProvider } from "@/components/ConfirmProvider";
-import { UiCustomizeProvider, UiMovable, useUiCustomize, type UiCustomizeApi } from "@/components/ui-customize";
+import { UiCustomizeChrome, UiCustomizeProvider, UiMovable, useUiCustomize, type UiCustomizeApi } from "@/components/ui-customize";
 import { botProfileTabOrder } from "@/lib/ui-layout/bot-page-order";
 import { KnowledgeDocument } from "./KnowledgeDocument";
 
@@ -125,7 +126,7 @@ it("moves, hides and restores the reader with its Knowledge host in Customize", 
     api = useUiCustomize();
     const list = botProfileTabOrder(api.draft.zones.botPage);
     return createElement("div", null, list.map(id => createElement(UiMovable, {
-      key: id, zoneId: "botPage", id, list, inertContent: true,
+      key: id, zoneId: "botPage", id, list,
       children: id === "tab:knowledge"
         ? createElement(KnowledgeDocument, { doc, label: "Guide", load: "on-demand" })
         : id,
@@ -134,14 +135,13 @@ it("moves, hides and restores the reader with its Knowledge host in Customize", 
   document.body.append(host);
   root = createRoot(host);
   act(() => root.render(createElement(ConfirmProvider, null,
-    createElement(UiCustomizeProvider, null, createElement(Surface)))));
+    createElement(UiCustomizeProvider, null, createElement(Surface), createElement(UiCustomizeChrome)))));
   act(() => api.begin());
-  const hide = () => host.querySelector<HTMLButtonElement>('[data-ui-movable-hide="tab:knowledge"]')!;
   const order = () => botProfileTabOrder(api.draft.zones.botPage).indexOf("tab:knowledge");
   const before = order();
-  act(() => { hide().parentElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })); });
+  key("tab:knowledge", "ArrowLeft");
   expect(order()).toBe(before - 1);
-  act(() => hide().click());
+  press("tab:knowledge", "eye");
   expect(host.textContent).not.toContain(doc.path);
   act(() => api.restore("botPage", "tab:knowledge"));
   expect(host.textContent).toContain(doc.path);

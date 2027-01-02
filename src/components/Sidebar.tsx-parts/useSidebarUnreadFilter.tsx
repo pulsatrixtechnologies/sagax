@@ -28,11 +28,10 @@ function sidebarUnreadRows(roster: ReturnType<typeof useSidebarRoster>, hidden: 
   return { bots, groups };
 }
 
-export function useSidebarUnreadFilter({ roster, hidden, places, customizing, density, renderBot, renderGroup }: {
+export function useSidebarUnreadFilter({ roster, hidden, places, density, renderBot, renderGroup }: {
   roster: ReturnType<typeof useSidebarRoster>;
   hidden: readonly string[];
   places: boolean;
-  customizing: boolean;
   density: SidebarDensity;
   renderBot: (bot: Bot) => ReactNode;
   renderGroup: (group: Group) => ReactNode;
@@ -41,7 +40,7 @@ export function useSidebarUnreadFilter({ roster, hidden, places, customizing, de
   const unreadRows = sidebarUnreadRows(roster, hidden, places);
   const count = unreadRows.bots.length + unreadRows.groups.length;
   const showFilter = count > 0 && !hidden.includes("unreadFilter");
-  const filtering = unreadOnly && showFilter && !customizing;
+  const filtering = unreadOnly && showFilter;
   if (unreadOnly && !filtering) setUnreadOnly(false);
   const filterLabel = t("ui.customize.item.unreadFilter");
   const unreadFilter = showFilter ? (

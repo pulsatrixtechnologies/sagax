@@ -34,9 +34,9 @@
 }
 
 /* On a phone the pill already opens the panel. Give its name the space
-   occupied by the second trigger, except while arranging the controls. */
+   occupied by the second trigger. Customize lists that one in its trays. */
 @container chathead (width < 30rem) {
-  html:not([data-ui-customize="1"]) [data-chathead-controls]:has([data-pin-toggle]):is([data-chat-header-bar]:has(button[data-bot-header-pill]) *) > [data-ui-movable="botPanel"] {
+  [data-chathead-controls]:has([data-pin-toggle]):is([data-chat-header-bar]:has(button[data-bot-header-pill]) *) > [data-ui-movable="botPanel"] {
     display: none;
   }
 }
@@ -44,7 +44,7 @@
 /* At large text sizes the sidebar can leave less space than a phone.
    Keep both actions and their accessible names beside the bot's name. */
 @container chathead (width < 30rem) {
-  html:not([data-ui-customize="1"]) [data-chat-header-bar]:has([data-bot-header-pill]) [data-chathead-controls] {
+  [data-chat-header-bar]:has([data-bot-header-pill]) [data-chathead-controls] {
     gap: 4px;
     & [data-chat-share-pill] { gap: 0; padding-inline: 10px; }
     & [data-share-pill-label] { display: none; }

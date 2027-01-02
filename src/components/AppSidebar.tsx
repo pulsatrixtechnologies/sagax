@@ -136,17 +136,17 @@ function ExpandPlaces() {
   const order = orderedOf({ ...zone, hidden: zone.hidden.filter(id => id !== "collapse") }, ["collapse", "placesInbox"]);
   const inboxFirst = order[0] === "placesInbox";
   // The Mac window draws its own sidebar button at this corner, after the
-  // bell in the DOM: the top bell starts past it, Customize handles included.
+  // bell in the DOM: the top bell starts past it.
   // (A hidden button sorts first again, which puts the bell back below.)
-  const topSpot = sidebarInStrip ? (customize.active ? "top-3 left-38" : "top-3 left-29") : inset ? "top-3 left-20" : "top-3 left-3";
+  const topSpot = sidebarInStrip ? "top-3 left-29" : inset ? "top-3 left-20" : "top-3 left-3";
   // Which floating control sits over the header's left end, and how far it
   // reaches. The shell wraps the content frame, so the selector starts at any
-  // later sibling of the control. Customize widens the movable bell. With the
+  // later sibling of the control. With the
   // bell below, the window stylesheet already clears the Mac button.
   const bellClearance = !inboxFirst ? ""
-    : sidebarInStrip ? customize.active ? "[&~*_.app-content-frame_.content-topbar]:pl-58!" : "[&~*_.app-content-frame_.content-topbar]:pl-40!"
-    : inset ? customize.active ? "[&~*_.app-content-frame_.content-topbar]:pl-40!" : "[&~*_.app-content-frame_.content-topbar]:pl-32!"
-    : customize.active ? "[&~*_.app-content-frame_.content-topbar]:pl-24!" : "[&~*_.app-content-frame_.content-topbar]:pl-14!";
+    : sidebarInStrip ? "[&~*_.app-content-frame_.content-topbar]:pl-40!"
+    : inset ? "[&~*_.app-content-frame_.content-topbar]:pl-32!"
+    : "[&~*_.app-content-frame_.content-topbar]:pl-14!";
   return <>
     {!sidebarInStrip && (
       <button type="button" data-places-expand="" aria-expanded={false} aria-keyshortcuts={ariaKeyShortcuts("toggle-sidebar")} aria-label={t("sidebar.expand")} title={t("sidebar.expand")}

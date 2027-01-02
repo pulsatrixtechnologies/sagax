@@ -1,8 +1,7 @@
-/** Gallery for headless captures of usage pill placement and customize mode
- * (D-20261127-001, D-20261126-014). Uses the real model chip (ModelPickerTrigger
+/** Gallery for headless captures of usage pill placement (D-20261127-001). Uses the real model chip (ModelPickerTrigger
  * with mode glyph + "Heavy · High") and the real ComposerVoiceButton, same as
  * the mode-menu gallery. Synthetic data only.
- * ?skin=&lang=&place=inBar|above|below&customize=1&dragging=usage&jiggleFrame=1
+ * ?skin=&lang=&place=inBar|above|below
  */
 import { StrictMode, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -14,9 +13,8 @@ import { ModelPickerTrigger } from "../components/ModelPicker.tsx-parts/ModelPic
 import { MODE_GLYPHS } from "../components/ModeMenu";
 import { ComposerVoiceButton } from "../components/ComposerVoiceButton";
 import {
-  ComposerCustomizeChrome,
+  ComposerPlanPlaces,
   ComposerMovable,
-  type ComposerCustomizeApi,
 } from "../components/Composer.tsx-parts/ComposerCustomize";
 import {
   composerBarSlots,
@@ -36,9 +34,6 @@ const skinParam = params.get("skin") as SkinId | null;
 applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
 await loadLocale(params.get("lang") ?? "en");
 const place = parseUsagePillPlacement(params.get("place"));
-const customize = params.get("customize") === "1";
-const draggingParam = params.get("dragging") === "usage" ? "usage" as const : null;
-const jiggleFrame = params.get("jiggleFrame") === "1" || customize;
 
 const accounts: UsageAccount[] = [
   {
@@ -56,30 +51,6 @@ const accounts: UsageAccount[] = [
     driver: "claudeAgent",
   },
 ];
-
-function buildApi(dragging: ComposerBarItem | null): ComposerCustomizeApi {
-  return {
-    customizing: true,
-    dragging,
-    begin: () => undefined,
-    end: () => undefined,
-    reset: () => undefined,
-    onItemKeyDown: () => undefined,
-    dragProps: () => ({
-      draggable: true,
-      onDragStart: () => undefined,
-      onDragOver: () => undefined,
-      onDrop: () => undefined,
-      onDragEnd: () => undefined,
-    }),
-    dropZoneProps: (placement) => ({
-      onDragOver: () => undefined,
-      onDrop: () => undefined,
-      "data-composer-drop": placement,
-      ...(dragging === "usage" ? { "data-composer-drop-active": "1" as const } : {}),
-    }),
-  };
-}
 
 function Meter() {
   return <DemoMeter accounts={accounts} />;
@@ -128,21 +99,10 @@ function RealVoiceButton() {
   );
 }
 
-function Bar({
-  placement,
-  customizing,
-  dragging,
-}: {
-  placement: UsagePillPlacement;
-  customizing: boolean;
-  dragging: ComposerBarItem | null;
-}) {
+function Bar({ placement }: { placement: UsagePillPlacement }) {
   const [layout] = useState<ComposerBarLayout>(DEFAULT_COMPOSER_BAR_LAYOUT);
   const slots = useMemo(() => composerBarSlots(layout, placement), [layout, placement]);
   const meter = <Meter />;
-  const api = customizing
-    ? buildApi(dragging)
-    : { ...buildApi(null), customizing: false, dragging: null };
   const render = (id: ComposerBarItem): ReactNode => {
     const node =
       id === "plus" ? (
@@ -159,31 +119,25 @@ function Bar({
       );
     if (!node) return null;
     return (
-      <ComposerMovable key={id} id={id} customizing={customizing} api={api}>
+      <ComposerMovable key={id} id={id}>
         {node}
       </ComposerMovable>
     );
   };
   const aboveMeter = placement === "above" ? (
     <div data-composer-above-row="" className="mb-1 flex min-h-7 items-center justify-end px-2">
-      <ComposerMovable id="usage" customizing={customizing} api={api}>{meter}</ComposerMovable>
+      <ComposerMovable id="usage">{meter}</ComposerMovable>
     </div>
   ) : null;
   const belowMeter = placement === "below" ? (
     <div data-composer-under-row="" className="flex min-h-7 items-center justify-end px-2 pt-1">
-      <ComposerMovable id="usage" customizing={customizing} api={api}>{meter}</ComposerMovable>
+      <ComposerMovable id="usage">{meter}</ComposerMovable>
     </div>
   ) : null;
   return (
     <div data-gallery-sample="bar" className="w-[720px]">
-      <ComposerCustomizeChrome
-        customizing={customizing}
-        jiggleFrame={jiggleFrame}
-        globalChrome={false}
-        api={api}
-        above={aboveMeter}
-        below={belowMeter}
-      >
+      <ComposerPlanPlaces>
+        {aboveMeter}
         <div className={COMPOSER_PILL}>
           <div data-composer-row className="flex items-end gap-1">
             <div className="composer-band flex items-center gap-2">{slots.left.map(render)}</div>
@@ -203,7 +157,8 @@ function Bar({
             </div>
           </div>
         </div>
-      </ComposerCustomizeChrome>
+        {belowMeter}
+      </ComposerPlanPlaces>
     </div>
   );
 }
@@ -213,13 +168,11 @@ createRoot(document.getElementById("root")!).render(
     <div
       className="min-h-screen bg-app p-8 text-ink"
       data-gallery-placement={place}
-      data-gallery-customize={customize ? "1" : "0"}
-      data-gallery-dragging={draggingParam ?? ""}
     >
       <p className="mb-4 text-[13px] text-ink-secondary">
         {t("settings.usagePill.placement.title")}: {t(`settings.usagePill.placement.${place}`)}
       </p>
-      <Bar placement={place} customizing={customize} dragging={draggingParam} />
+      <Bar placement={place} />
     </div>
   </StrictMode>,
 );

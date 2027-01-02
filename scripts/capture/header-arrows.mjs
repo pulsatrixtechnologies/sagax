@@ -114,7 +114,8 @@ try {
       await page.locator("[data-ui-customize-menu] [data-ui-customize-menu-action]").waitFor();
       await page.locator("[data-ui-customize-menu] [data-ui-customize-menu-action]").click();
       await page.locator('[data-ui-customize-chrome]').waitFor();
-      await page.locator('[data-ui-movable-hide="historyArrows"]').waitFor();
+      // The bar opens beside the element pointed at.
+      await page.locator('[data-ui-customize-bar="historyArrows"] [data-ui-movable-hide]').waitFor();
       notes.push({ shot: "customize-mode", eye: true });
       await page.screenshot({ path: join(outDir, "after-customize-mode.png") });
       await page.close();

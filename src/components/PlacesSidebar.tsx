@@ -8,7 +8,7 @@ import { useRef, useEffect, useState, type ReactNode } from "react";
 import { useInboxTrayOpen } from "@/lib/inbox-tray";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { orderedOf } from "@/lib/ui-layout/ordered-of";
-import { UiMovableBlock, useUiCustomize } from "./ui-customize";
+import { UiMovable, useUiCustomize } from "./ui-customize";
 import { PlacesNav, PlacesTitleBar } from "./PlacesNav";
 import { PlacesOrganizer, useOrganizer, PlacesSections, PlaceItem, conversationKey } from "./PlacesOrganizer";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
@@ -140,7 +140,6 @@ function ConversationHistory({ showAll }: { showAll: () => void }) {
   const hydrated = useStoreSelector((state) => state.hydrated === true);
   const now = useRelativeNow();
   const [range, setRange] = useState<Range>("latest");
-  const customizing = useUiCustomize().active;
   const [expanded, setExpanded] = useState(false);
   const folded = recentsFold.use() === "folded";
   const names = threadOwnerNames.use() === "on";
@@ -152,7 +151,7 @@ function ConversationHistory({ showAll }: { showAll: () => void }) {
   const matches = range === "all" || range === "latest" ? entries
     : entries.filter((entry) => threadRecency(entry.task) >= cutoff);
   const full = range === "all";
-  const visible = folded || customizing ? [] : full ? matches : matches.slice(0, expanded ? 2 * LATEST : LATEST);
+  const visible = folded ? [] : full ? matches : matches.slice(0, expanded ? 2 * LATEST : LATEST);
 
   return <section data-recent-threads="" aria-label={title} className="group/recents mt-[18px] flex flex-col gap-0.5"
     onDragOver={event => { if (event.dataTransfer.types.includes("application/x-sagax-place")) event.preventDefault(); }}
@@ -160,7 +159,7 @@ function ConversationHistory({ showAll }: { showAll: () => void }) {
       const id = event.dataTransfer.getData("application/x-sagax-place");
       if (id && assigned(id)) { event.preventDefault(); move(id, ""); }
     }}>
-    <div inert={customizing} className="flex h-8 items-center justify-between pl-2.5 pr-1 text-[13px] text-sidebar-ink-secondary">
+    <div className="flex h-8 items-center justify-between pl-2.5 pr-1 text-[13px] text-sidebar-ink-secondary">
       <h3 className="min-w-0 font-normal"><button type="button" data-recents-fold="" aria-expanded={!folded} onClick={() => recentsFold.set(folded ? "open" : "folded")}
           className="flex max-w-full items-center gap-1.5 rounded-md outline-none hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-focus">
           <span className="truncate">{title}</span>
@@ -181,8 +180,8 @@ function ConversationHistory({ showAll }: { showAll: () => void }) {
         <ConversationRow entry={entry} bots={bots} groups={groups} now={now} />
       </VirtualRow>;
     })}
-    {!customizing && !folded && !visible.length && !hydrated && <p data-places-loading="" className="px-2.5 py-1.5 text-[13px] text-sidebar-ink-secondary">{t("botPanel.loading")}</p>}
-    {!customizing && !folded && !visible.length && hydrated && <p className="px-2.5 py-1.5 text-[13px] text-sidebar-ink-secondary">{entries.length ? t("sidebar.places.emptyPeriod") : t("sidebar.places.empty")}</p>}
+    {!folded && !visible.length && !hydrated && <p data-places-loading="" className="px-2.5 py-1.5 text-[13px] text-sidebar-ink-secondary">{t("botPanel.loading")}</p>}
+    {!folded && !visible.length && hydrated && <p className="px-2.5 py-1.5 text-[13px] text-sidebar-ink-secondary">{entries.length ? t("sidebar.places.emptyPeriod") : t("sidebar.places.empty")}</p>}
     <HistoryActions canExpand={!folded && !full && matches.length > LATEST}
       canShowAll={!folded && matches.length > visible.length} expanded={expanded}
       toggle={() => setExpanded(!expanded)} showAll={showAll} />
@@ -201,22 +200,18 @@ function HistoryActions({ canExpand, canShowAll, expanded, toggle, showAll }: {
   const ids = orderedOf((active ? draft : layout).zones.sidebar, ["placesMore", "placesAll"]);
   const actions = ids.map(id => {
     const more = id === "placesMore";
-    if (!active && !(more ? canExpand : canShowAll)) return null;
+    const drawn = more ? canExpand : canShowAll;
+    if (!active && !drawn) return null;
     const label = t(more ? (expanded ? "sidebar.places.less" : "sidebar.places.more") : "sidebar.places.showAll");
-    return <UiMovableBlock key={id} zoneId="sidebar" id={id} label={label} list={ids}>
-      <button type="button" data-show-more={more ? "" : undefined} data-show-library={more ? undefined : ""}
+    return <UiMovable key={id} zoneId="sidebar" id={id} label={label} list={ids}>
+      {drawn && <button type="button" data-show-more={more ? "" : undefined} data-show-library={more ? undefined : ""}
         aria-expanded={more ? expanded : undefined} onClick={more ? toggle : showAll}
         className="flex h-8 w-full items-center rounded-lg px-2.5 text-left text-[14px] text-sidebar-ink-secondary outline-none hover:bg-sidebar-hover hover:text-sidebar-ink focus-visible:ring-2 focus-visible:ring-focus">
         {label}
-      </button>
-    </UiMovableBlock>;
+      </button>}
+    </UiMovable>;
   });
-  // Recents is draggable too. Only the inner action owns its drag and drop.
-  if (!active) return actions;
-  return <div className="contents" onDragStart={event => event.stopPropagation()}
-    onDragOver={event => event.stopPropagation()} onDrop={event => event.stopPropagation()}>
-    {actions}
-  </div>;
+  return actions;
 }
 
 export function PlacesSidebarFoot({ places }: { places?: SidebarMenuItem[] }) {

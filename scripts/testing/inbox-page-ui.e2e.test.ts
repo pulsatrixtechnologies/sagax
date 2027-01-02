@@ -310,6 +310,23 @@ describe("the Inbox page in a browser", () => {
     } finally { await close(page); }
   }, 90_000);
 
+  it.each(["sagax-dark", "sagax-light", "reference-dark"])("stands the open card on a ground of its own, and the boxes in it on another: %s", async (skin) => {
+    const page = await open({ width: 1440, height: 900, hash: "#inbox/page" });
+    try {
+      await page.waitForSelector(`${DETAIL} [data-inbox-open]`);
+      const [ground, card, box] = await page.evaluate((skin) => {
+        document.documentElement.dataset.skin = skin;
+        const open = document.querySelector("[data-inbox-page-detail-pane] [data-inbox-open]")!;
+        const probe = open.firstElementChild!.appendChild(document.createElement("i"));
+        probe.style.cssText = "transition: none; background: var(--color-inset)";
+        (open as HTMLElement).style.transition = "none";
+        return [getComputedStyle(document.querySelector("[data-inbox-page]")!).backgroundColor, getComputedStyle(open).backgroundColor, getComputedStyle(probe).backgroundColor];
+      }, skin);
+      expect(card).not.toBe(ground);
+      expect(box).not.toBe(card);
+    } finally { await close(page); }
+  }, 90_000);
+
   it("answers Escape right after Cmd and a click on the bell", async () => {
     const page = await open({ width: 1440, height: 900 });
     try {

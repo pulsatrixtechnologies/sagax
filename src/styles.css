@@ -1172,6 +1172,12 @@
 :is([data-skin="sagax-light"], [data-skin="sagax-dark"]) [data-ask-choice] [class~="text-ink/45"] {
   color: var(--color-ink-secondary);
 }
+/* This skin's wells are the page's own colour, so the Inbox page's open card had
+   no ground of its own: on that page it takes the card's (#11701). The boxes in
+   it keep the page's. */
+[data-skin="sagax-dark"] [data-inbox-page-detail-pane] {
+  --color-inset: var(--color-card);
+}
 /* The theme's own tile in the picker: its sidebar is darker than its page. */
 :is([data-skin="sagax-light"], [data-skin="sagax-dark"]) > [data-mini-sidebar] {
   background-color: var(--color-sidebar);

@@ -258,3 +258,15 @@ it("reserves 300px for a single achievement before sizing to its words", () => {
   const css = readFileSync(join(process.cwd(), "src/components/achievements/achievements.css"), "utf8");
   expect(css.match(/\.achievement-toast \{[^}]+/)?.[0]).toContain("min-width: 300px");
 });
+
+it("coalesces repeated page mutations before reading the banner box", async () => {
+  await showBanner();
+  const read = vi.spyOn(toaster(), "getBoundingClientRect");
+  for (let i = 0; i < 3; i++) {
+    container.className = "step-" + i;
+    await Promise.resolve();
+  }
+  expect(read).not.toHaveBeenCalled();
+  await wait();
+  expect(read).toHaveBeenCalledTimes(1);
+});

@@ -111,7 +111,15 @@ export function useBannerPlace(ref: RefObject<HTMLElement | null>, shown: string
     };
     resize();
 
-    const observer = new MutationObserver(place);
+    // Several commits can change the page before a paint. Read its final
+    // geometry once, keeping initial placement and window resize synchronous.
+    let frame = 0;
+    const observer = new MutationObserver(() => {
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        place();
+      });
+    });
     observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "hidden", "open", "aria-modal", "data-ask-card"] });
     window.addEventListener("resize", resize);
     document.addEventListener("scroll", place, true);
@@ -120,6 +128,7 @@ export function useBannerPlace(ref: RefObject<HTMLElement | null>, shown: string
     document.addEventListener("transitionend", place, true);
     return () => {
       observer.disconnect();
+      if (frame) cancelAnimationFrame(frame);
       window.removeEventListener("resize", resize);
       document.removeEventListener("scroll", place, true);
       document.removeEventListener("animationend", place, true);

@@ -128,15 +128,3 @@ describe("colouring code blocks away from the screen", () => {
     expect(tokenized()).toEqual(["kept = 1"]);
   });
 });
-
-it("uses intersection delivery instead of measuring a newly drawn transcript block", async () => {
-  host.setAttribute("data-transcript-viewport", "");
-  act(() => root.render(block("arriving = 1")));
-  const target = blocks()[0]!;
-  expect(vi.mocked(HTMLElement.prototype.getBoundingClientRect).mock.contexts).not.toContain(target);
-  const observer = WatchingObserver.all.find(one => one.watched.has(target))!;
-  act(() => observer.report([{ target, isIntersecting: true }]));
-  await settle();
-  expect(tokenized()).toEqual(["arriving = 1"]);
-  expect(coloured()).toEqual([true]);
-});

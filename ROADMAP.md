@@ -5,7 +5,7 @@ This page is the detail behind the
 [roadmap overview in the README](README.md#what-is-on-the-roadmap): the same
 themes, in the same order, with the same states.
 
-Last updated: 2027-01-02, after release 0.8.225.
+Last updated: 2027-01-02, after release 0.8.226.
 
 - [How to read this page](#how-to-read-this-page)
 - [Where the product stands](#where-the-product-stands)
@@ -43,17 +43,19 @@ No date is promised here. A date appears only when a release note states it.
 
 ## Where the product stands
 
-The latest stable release is [0.8.225](docs/releases/0.8.225.md). It repairs
-a press on a sidebar row that 0.8.224 could lose while the rows moved, brings
-the floating mascot's message field to the pointer, opens the Inbox as a full
-page and draws one tooltip for the whole app.
-[0.8.224](docs/releases/0.8.224.md) starts point and chat from the floating
-mascot, on the Mac only, and adds an optional limit on how many bot turns run
-at once.
+The latest stable release is [0.8.226](docs/releases/0.8.226.md). It reworks
+the Customize mode: nothing on the screen moves when the mode opens, and the
+controls of an element appear on one small bar beside it. It also carries two
+lots of small desktop repairs, the first from comparing the Grok Bot layout
+with its reference, and the export of a long conversation now takes all of it.
+[0.8.225](docs/releases/0.8.225.md) repairs a press on a sidebar row that
+0.8.224 could lose while the rows moved, brings the floating mascot's message
+field to the pointer, opens the Inbox as a full page and draws one tooltip for
+the whole app.
 
 Both releases update the web, the desktop app and the server. No new iPhone,
 iPad or Apple Watch build comes with them: those changes are
-[waiting for the next build](#shipping-now). Work now goes into 0.8.226.
+[waiting for the next build](#shipping-now). Work now goes into 0.8.227.
 
 ## Overview
 
@@ -101,14 +103,17 @@ Separate trackers cover [opening projects](https://github.com/pulsatrixtechnolog
 
 ## Shipping now
 
-Merged on `main`, in no release or app build yet. The first two lines are
-web, desktop and server changes merged after 0.8.225. The other lines arrive
+Merged on `main`, in no release or app build yet. The first five lines are
+web, desktop and server changes merged after 0.8.226. The other lines arrive
 with the next build of the iPhone and iPad app, or of the Android app.
 
 | Line | Theme |
 |---|---|
-| Exporting or copying a long conversation takes all of it, eight attached files can each be removed on a phone, and search in a conversation stays usable in a narrow window ([#11769](https://github.com/pulsatrixtechnologies/sagax/pull/11769)). | 21 |
-| A change to one sidebar row redraws that row only, and small jumps of the sidebar and the message box are gone ([#11734](https://github.com/pulsatrixtechnologies/sagax/pull/11734)). | 2 |
+| Unread moves above Projects in installations that already exist, when the saved order is still the default one. A tooltip no longer covers the end of a message being written, and each conversation keeps its own export progress ([#11785](https://github.com/pulsatrixtechnologies/sagax/pull/11785)). | 21 |
+| In a room, the menu of a row in All threads can be pressed. Quote stays inside the window at larger text, and Escape stops dictation after a click on the microphone ([#11792](https://github.com/pulsatrixtechnologies/sagax/pull/11792)). | 21 |
+| At larger text, a teammate's card stays on the Team map and the routine filters stay inside the window. Nineteen descriptions in the connections catalogue are in French ([#11781](https://github.com/pulsatrixtechnologies/sagax/pull/11781)). | 22 |
+| The desktop mascot is not reloaded when its page said it was ready just before the reload started ([#11805](https://github.com/pulsatrixtechnologies/sagax/pull/11805)). | 2 |
+| The first-day guide closes with Escape, and at extra large text in a narrow window "Skip tour" and the providers' names wrap ([#11801](https://github.com/pulsatrixtechnologies/sagax/pull/11801)). | 22 |
 | On iPhone, the Duet layout puts your primary bot at the top of the conversation. You can choose which controls appear in Customize ([#11070](https://github.com/pulsatrixtechnologies/sagax/pull/11070)). | 1 |
 | The Android app will show an authorized application's name above the message it sent ([#11038](https://github.com/pulsatrixtechnologies/sagax/pull/11038)). | 21 |
 | iPhone and iPad: the missing conversation content, the conversation screen, offline states, more of the interface in French, one skin for every screen, system menus and a choice of app icon ([#10614](https://github.com/pulsatrixtechnologies/sagax/pull/10614)). On iPhone, the weekly run count has its label again and the French wording matches the desktop for Find and Always allow ([#10706](https://github.com/pulsatrixtechnologies/sagax/pull/10706)). Some text still appears in English ([#10620](https://github.com/pulsatrixtechnologies/sagax/issues/10620)). | 25 |
@@ -135,7 +140,7 @@ and settings together.
 |---|---|
 | Inspired by Grok Bot. The web layout is being updated in batches, one part of the interface at a time ([#9671](https://github.com/pulsatrixtechnologies/sagax/issues/9671)). | Being built |
 | The top of the window: drag the window without triggering a control, in every desktop layout. | Being built |
-| A better experience than each layout's reference app on Mac, Windows, iPhone and iPad ([#11692](https://github.com/pulsatrixtechnologies/sagax/issues/11692)). The Grok Bot and Claude layouts have had a desktop audit, read in the code and not run; Dots and the iPhone and iPad audits are still to do. The repairs are not finished. | Being built |
+| A better experience than each layout's reference app on Mac, Windows, iPhone and iPad ([#11692](https://github.com/pulsatrixtechnologies/sagax/issues/11692)). The Grok Bot and Claude layouts have had a desktop audit, read in the code and not run; Dots and the iPhone and iPad audits are still to do. A first lot of desktop repairs from the Grok Bot audit is in 0.8.226. The repairs are not finished. | Being built |
 | A quality pass of each layout, screen by screen, with long and empty data. | Next |
 | Grok Bot: search looks further back. Dots: conversation header. | Next |
 | Bring the remaining desktop layouts to iPhone and iPad. Dots has only its widgets there, with no screen of its own ([#11693](https://github.com/pulsatrixtechnologies/sagax/issues/11693)), and Claude Duet is not drawn on iPad ([#8713](https://github.com/pulsatrixtechnologies/sagax/issues/8713)). | Next |
@@ -481,6 +486,7 @@ update.
 
 | Release | Date | In one line |
 |---|---|---|
+| [0.8.226](docs/releases/0.8.226.md) | 2027-01-02 | The Customize mode moves nothing when it opens and shows one small bar beside the chosen element; two lots of small desktop repairs, and the export of a long conversation takes all of it. Web, desktop and server only. |
 | [0.8.225](docs/releases/0.8.225.md) | 2027-01-01 | Repairs a lost press on a moving sidebar row; the mascot's message field comes to the pointer, the Inbox opens as a full page and one tooltip serves the app. Web, desktop and server only. |
 | [0.8.224](docs/releases/0.8.224.md) | 2027-01-01 | The floating mascot answers the pointer and starts point and chat on the Mac, changes on screen move instead of jumping, and bot turns can be limited. Web, desktop and server only. |
 | [0.8.223](docs/releases/0.8.223.md) | 2027-01-01 | Both of two messages sent in a row are answered, bots read the iCloud calendars you select, MiniMax Code signs in from Settings and automatic replies in a room have a limit. Web, desktop and server only. |
@@ -490,7 +496,6 @@ update.
 | [0.8.219](docs/releases/0.8.219.md) | 2026-12-30 | A fix release for the server: a server with many conversations answers soon after a start. Web, desktop and server only. |
 | [0.8.218](docs/releases/0.8.218.md) | 2026-12-30 | The desktop app starts again after a computer restart when the computer's network name changed, and Customize trays stay clear of the conversation. Carries everything in 0.8.217. Web, desktop and server only. |
 | [0.8.217](docs/releases/0.8.217.md) | 2026-12-30 | Pre-release. Context and plan limits as rings, back and forward shortcuts, an unread filter, "My pins" and drawing together on a page. Web, desktop and server only. |
-| [0.8.216](docs/releases/0.8.216.md) | 2026-12-23 | A fix release: cards and routines, calls and texts, and outside content that loads only when you ask. |
 
 ## How this page is kept current
 

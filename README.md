@@ -94,16 +94,18 @@
 
 ## What is on the roadmap?
 
-The latest stable release is [0.8.225](docs/releases/0.8.225.md). It repairs
-a press on a sidebar row that 0.8.224 could lose while the rows moved, brings
-the floating mascot's message field to the pointer, opens the Inbox as a full
-page and draws one tooltip for the whole app.
-[0.8.224](docs/releases/0.8.224.md) starts point and chat from the floating
-mascot, on the Mac only, and adds an optional limit on how many bot turns run
-at once.
+The latest stable release is [0.8.226](docs/releases/0.8.226.md). It reworks
+the Customize mode: nothing on the screen moves when the mode opens, and the
+controls of an element appear on one small bar beside it. It also carries two
+lots of small desktop repairs, the first from comparing the Grok Bot layout
+with its reference, and the export of a long conversation now takes all of it.
+[0.8.225](docs/releases/0.8.225.md) repairs a press on a sidebar row that
+0.8.224 could lose while the rows moved, brings the floating mascot's message
+field to the pointer, opens the Inbox as a full page and draws one tooltip for
+the whole app.
 
 **[Waiting for the next app build](ROADMAP.md#shipping-now).** No new iPhone,
-iPad or Apple Watch build comes with releases 0.8.220 to 0.8.225. The Duet
+iPad or Apple Watch build comes with releases 0.8.220 to 0.8.226. The Duet
 layout on iPhone, remote control from iPhone and iPad and the pinned
 comparison widget arrive with a later build.
 

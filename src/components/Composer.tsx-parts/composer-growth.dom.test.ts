@@ -4,10 +4,10 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { useComposerGrowth } from "./composer-growth";
 
-function Draft() {
+function Draft({ duration }: { duration?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
-  useComposerGrowth(box, row, "draft");
+  useComposerGrowth(box, row, "draft", duration);
   return createElement("div", { ref: box }, createElement("div", { ref: row }));
 }
 
@@ -44,6 +44,40 @@ it("leaves the transcript to the dock pad when a shorter draft has already clamp
     resize();
     expect(animate).toHaveBeenCalled();
     expect(translate).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    if (original) Object.defineProperty(HTMLElement.prototype, "animate", original);
+    else Reflect.deleteProperty(HTMLElement.prototype, "animate");
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    host.remove();
+  }
+});
+
+// #11827: the Claude layout's 200 ms; every other layout keeps the app's
+it.each([[undefined, 320], [200, 200]])("travels for the duration it is given: %s", async (duration, expected) => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  let resize!: () => void;
+  const animate = vi.fn((_frames: Keyframe[], _timing: KeyframeAnimationOptions) => ({ cancel: vi.fn() }));
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: () => void) { resize = callback; }
+    observe() {}
+    disconnect() {}
+  });
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+  const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "animate");
+  Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
+  try {
+    await act(async () => root.render(createElement(Draft, { duration })));
+    vi.advanceTimersByTime(40);
+    vi.spyOn(host.firstElementChild!, "getBoundingClientRect")
+      .mockReturnValueOnce(new DOMRect(0, 500, 500, 44))
+      .mockReturnValue(new DOMRect(0, 460, 500, 84));
+    resize();
+    resize();
+    expect(animate.mock.calls[0]?.[1]).toMatchObject({ duration: expected });
   } finally {
     await act(async () => root.unmount());
     if (original) Object.defineProperty(HTMLElement.prototype, "animate", original);

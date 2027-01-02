@@ -94,6 +94,39 @@ describe("the empty box's words come from the layout", () => {
     expect(row.hasAttribute("data-wrapped")).toBe(false);
   });
 
+  // #11827: fewer lines resize the sizer, so a key under several lines has nothing to measure
+  it.each(["claude", "grok"] as const)("reads no layout per key under several lines: %s", async (layout) => {
+    interfaceLayoutChoice.set(layout);
+    const resizes: (() => void)[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private callback: () => void) {}
+      observe(target: Element) { if (target.matches("[data-composer-row]")) resizes.push(this.callback); }
+      disconnect() {}
+    });
+    flushSync(() => root.render(createElement(Composer, { bot })));
+    const row = container.querySelector("[data-composer-row]")!;
+    const sizer = row.querySelector<HTMLElement>(".mention-editor-sizer")!;
+    sizer.style.lineHeight = "20px";
+    let height = 60;
+    let reads = 0;
+    Object.defineProperty(sizer, "scrollHeight", { get: () => { reads += 1; return height; } });
+    const settle = async () => { resizes.forEach((resize) => resize()); await new Promise(requestAnimationFrame); };
+    await settle();
+    await settle();
+    expect(row.hasAttribute("data-wrapped")).toBe(true);
+    const key = async () => {
+      reads = 0;
+      row.dispatchEvent(new Event("input"));
+      await new Promise(requestAnimationFrame);
+      return reads;
+    };
+    expect(await key()).toBe(0);
+    // back to one line: the controls stand beside it again
+    height = 20;
+    await settle();
+    expect(row.hasAttribute("data-wrapped")).toBe(false);
+  });
+
   it("claude: Reply…", () => {
     interfaceLayoutChoice.set("claude");
     flushSync(() => root.render(createElement(Composer, { bot })));
@@ -118,7 +151,7 @@ describe("a long draft keeps each layout's own box", () => {
   it.each([
     { name: "sagax, compact", layout: "sagax", bar: "compact", rules: [...ONE_LINE, ...ONE_ROW], wrapped: false },
     { name: "sagax, expanded", layout: "sagax", bar: "expanded", rules: [], wrapped: false },
-    { name: "claude", layout: "claude", bar: "compact", rules: ONE_LINE, wrapped: false },
+    { name: "claude", layout: "claude", bar: "compact", rules: UNTIL_WRAPPED, wrapped: true },
     { name: "dots", layout: "dots", bar: "compact", rules: [], wrapped: false },
     { name: "grok", layout: "grok", bar: "compact", rules: UNTIL_WRAPPED, wrapped: true },
   ] as const)("$name", async ({ layout, bar, rules, wrapped }) => {

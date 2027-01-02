@@ -17,8 +17,10 @@ import {
   type PasteAttachment,
   type FileAttachment,
 } from "@/lib/composer-attachments";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { AttachmentPreviewDialog } from "./AttachmentPreview";
 import { composerImagePreviews } from "@/lib/composer-image-preview";
+import { AttachmentStrip } from "./AttachmentStrip";
 import { ArchiveContents } from "./ArchiveContents";
 import { CitationBadge } from "./CitationUI";
 import type { CitationAttachment } from "@/lib/citations";
@@ -50,6 +52,7 @@ function dropComposer(event: DragEvent) {
 /** Renders pending attachments and their composer actions. */
 export function ComposerAttachments({
   items,
+  draftId,
   onAdd,
   onRemove,
   onChangeCitation,
@@ -64,6 +67,8 @@ export function ComposerAttachments({
   onRetry,
 }: {
   items: Attachment[];
+  /** The draft they belong to: another one's files appear without a move. */
+  draftId?: string;
   onAdd: (attachments: Attachment[]) => void;
   onRemove: (id: string) => void;
   onChangeCitation: (citation: CitationAttachment) => void;
@@ -78,6 +83,12 @@ export function ComposerAttachments({
   uploadFile?: (file: File, anyType?: boolean) => Promise<FileAttachment | null | "handled">;
   onRetry?: (id: string) => void;
 }) {
+  const moving = useInterfaceLayout().id === "claude";
+  const [removed] = useState(() => new Set<string>());
+  const remove = (id: string) => {
+    removed.add(id);
+    onRemove(id);
+  };
   const [dragging, setDragging] = useState(false);
   // the message box under the pointer: a drop here would land in it
   const [taking, setTaking] = useState(false);
@@ -198,93 +209,91 @@ export function ComposerAttachments({
         </div>
       )}
 
-      {items.length > 0 && (
-        <div data-composer-attachments="" className="-mx-2 -mt-2 mb-2 flex max-h-[40dvh] flex-wrap gap-2 overflow-y-auto overscroll-contain px-2 pt-2 pb-1">
-          {items.map((a) =>
-            a.kind === "citation" ? (
-              <CitationBadge
-                key={a.id}
-                citation={a}
-                onChange={onChangeCitation}
-                onRemove={() => onRemove(a.id)}
-              />
-            ) : a.kind === "paste" ? (
-              <Chip
-                key={a.id}
-                label="pasted"
-                title={a.text.slice(0, 4000)}
-                onRemove={() => onRemove(a.id)}
+      <AttachmentStrip ids={items.map((item) => item.id)} draftId={draftId} motion={moving} removed={removed}>
+        {items.map((a) =>
+          a.kind === "citation" ? (
+            <CitationBadge
+              key={a.id}
+              citation={a}
+              onChange={onChangeCitation}
+              onRemove={() => remove(a.id)}
+            />
+          ) : a.kind === "paste" ? (
+            <Chip
+              key={a.id}
+              label="pasted"
+              title={a.text.slice(0, 4000)}
+              onRemove={() => remove(a.id)}
+            >
+              <div className="relative h-[76px] overflow-hidden">
+                <pre className="whitespace-pre-wrap break-words font-mono text-[10.5px] leading-[1.45] text-ink-secondary">
+                  {a.text.slice(0, 400)}
+                </pre>
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-b from-transparent to-raised" />
+              </div>
+              <div className="mt-1 text-[10.5px] text-ink-tertiary">{pasteSummary(a, pasteWords)}</div>
+              <button
+                type="button"
+                onClick={() => onDisplayInChatBox(a)}
+                className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-accent/25 bg-accent/5 px-2 py-1.5 text-[10.5px] font-medium text-accent-text transition-colors hover:border-accent/50 hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60"
+                aria-label={t("composer.paste.displayAria")}
+                title={t("composer.paste.display")}
               >
-                <div className="relative h-[76px] overflow-hidden">
-                  <pre className="whitespace-pre-wrap break-words font-mono text-[10.5px] leading-[1.45] text-ink-secondary">
-                    {a.text.slice(0, 400)}
-                  </pre>
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-b from-transparent to-raised" />
-                </div>
-                <div className="mt-1 text-[10.5px] text-ink-tertiary">{pasteSummary(a, pasteWords)}</div>
-                <button
-                  type="button"
-                  onClick={() => onDisplayInChatBox(a)}
-                  className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-accent/25 bg-accent/5 px-2 py-1.5 text-[10.5px] font-medium text-accent-text transition-colors hover:border-accent/50 hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60"
-                  aria-label={t("composer.paste.displayAria")}
-                  title={t("composer.paste.display")}
-                >
-                  <MessageSquareText size={12} aria-hidden="true" />
-                  <span>{t("composer.paste.display")}</span>
-                </button>
-              </Chip>
-            ) : a.kind === "image" ? (
-              <Chip key={a.id} label="image" title={a.name} onRemove={() => onRemove(a.id)}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (attachmentImageUrl(a.path) || a.previewUrl) setPreviewId(a.id);
-                  }}
-                  disabled={!attachmentImageUrl(a.path) && !a.previewUrl}
-                  aria-busy={a.uploading || undefined}
-                  className="group/image relative flex h-[76px] w-full items-center justify-center overflow-hidden rounded-lg bg-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-default"
-                  aria-label={t("attach.previewAria", { name: a.name })}
-                >
-                  <ChipImage src={attachmentImageUrl(a.path) ?? a.previewUrl} alt={a.name} />
-                  {a.uploading && (
-                    <span className="absolute bottom-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-black/65 text-white shadow-sm">
-                      <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
-                    </span>
-                  )}
-                </button>
-                <div className="mt-1 truncate text-[10.5px] text-ink-tertiary">
-                  {a.uploading ? t("composer.upload.progress", { percent: a.uploadProgress ?? 0 }) : a.uploadError ? t("composer.upload.failed") : formatSize(a.size)}
-                </div>
-                <UploadState attachment={a} onRetry={onRetry} />
-              </Chip>
-            ) : a.archive ? (
-              <Chip key={a.id} label="archive" title={a.name} onRemove={() => onRemove(a.id)}>
-                <div className="flex min-h-[76px] flex-col justify-center gap-1">
-                  <div className="flex items-center gap-2">
-                    <FileArchive size={16} className="shrink-0 text-ink-secondary" />
-                    <div className="min-w-0">
-                      <div className="truncate text-[12px] text-ink">{a.name}</div>
-                      <div className="text-[10.5px] text-ink-tertiary">{formatSize(a.size)}</div>
-                    </div>
-                  </div>
-                  <ArchiveContents summary={a.archive} />
-                </div>
-              </Chip>
-            ) : (
-              <Chip key={a.id} label="file" title={a.path} onRemove={() => onRemove(a.id)}>
-                <div className="flex min-h-[76px] items-center gap-2">
-                  <FileIcon size={16} className="shrink-0 text-ink-secondary" />
+                <MessageSquareText size={12} aria-hidden="true" />
+                <span>{t("composer.paste.display")}</span>
+              </button>
+            </Chip>
+          ) : a.kind === "image" ? (
+            <Chip key={a.id} label="image" title={a.name} onRemove={() => remove(a.id)}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (attachmentImageUrl(a.path) || a.previewUrl) setPreviewId(a.id);
+                }}
+                disabled={!attachmentImageUrl(a.path) && !a.previewUrl}
+                aria-busy={a.uploading || undefined}
+                className="group/image relative flex h-[76px] w-full items-center justify-center overflow-hidden rounded-lg bg-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-default"
+                aria-label={t("attach.previewAria", { name: a.name })}
+              >
+                <ChipImage src={attachmentImageUrl(a.path) ?? a.previewUrl} alt={a.name} />
+                {a.uploading && (
+                  <span className="absolute bottom-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-black/65 text-white shadow-sm">
+                    <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
+                  </span>
+                )}
+              </button>
+              <div className="mt-1 truncate text-[10.5px] text-ink-tertiary">
+                {a.uploading ? t("composer.upload.progress", { percent: a.uploadProgress ?? 0 }) : a.uploadError ? t("composer.upload.failed") : formatSize(a.size)}
+              </div>
+              <UploadState attachment={a} onRetry={onRetry} />
+            </Chip>
+          ) : a.archive ? (
+            <Chip key={a.id} label="archive" title={a.name} onRemove={() => remove(a.id)}>
+              <div className="flex min-h-[76px] flex-col justify-center gap-1">
+                <div className="flex items-center gap-2">
+                  <FileArchive size={16} className="shrink-0 text-ink-secondary" />
                   <div className="min-w-0">
                     <div className="truncate text-[12px] text-ink">{a.name}</div>
-                    <div className="text-[10.5px] text-ink-tertiary">{a.uploading ? t("composer.upload.progress", { percent: a.uploadProgress ?? 0 }) : formatSize(a.size)}</div>
-                    <UploadState attachment={a} onRetry={onRetry} />
+                    <div className="text-[10.5px] text-ink-tertiary">{formatSize(a.size)}</div>
                   </div>
                 </div>
-              </Chip>
-            ),
-          )}
-        </div>
-      )}
+                <ArchiveContents summary={a.archive} />
+              </div>
+            </Chip>
+          ) : (
+            <Chip key={a.id} label="file" title={a.path} onRemove={() => remove(a.id)}>
+              <div className="flex min-h-[76px] items-center gap-2">
+                <FileIcon size={16} className="shrink-0 text-ink-secondary" />
+                <div className="min-w-0">
+                  <div className="truncate text-[12px] text-ink">{a.name}</div>
+                  <div className="text-[10.5px] text-ink-tertiary">{a.uploading ? t("composer.upload.progress", { percent: a.uploadProgress ?? 0 }) : formatSize(a.size)}</div>
+                  <UploadState attachment={a} onRetry={onRetry} />
+                </div>
+              </div>
+            </Chip>
+          ),
+        )}
+      </AttachmentStrip>
       {preview && (
         <AttachmentPreviewDialog
           key={preview.id}

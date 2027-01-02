@@ -9,7 +9,7 @@ import type { LocaleKey } from "@/locales";
 import { t } from "./i18n";
 import { INTERFACE_LAYOUTS, interfaceLayoutChoice, type InterfaceLayout } from "./interface-layout";
 import { isMacPlatform } from "./is-mac-platform";
-import { shortcutGroupsFor, type ShortcutGroup, type ShortcutItem } from "./keyboard-shortcuts";
+import { ariaKeys, shortcutForAriaKeys, shortcutGroupsFor, shortcutKeysForPlatform, type ShortcutGroup, type ShortcutItem } from "./keyboard-shortcuts";
 import type { SendKey } from "./send-key";
 
 export type ChordSet = InterfaceLayout["chords"];
@@ -87,6 +87,33 @@ function claudeRows(item: ShortcutItem): ShortcutItem[] {
     ];
     default: return [item];
   }
+}
+
+/** The controls of the Claude layout whose tooltip shows a chord (#11827). */
+export type ClaudeControl = "history-back" | "history-forward" | "open-inbox";
+
+/** A control's keys, read from that layout's own list; back and forward share a row. */
+function claudeControlKeys(control: ClaudeControl, isMac: boolean): string[] {
+  const id = control.startsWith("history-") ? "visit-history" : control;
+  const item = shortcutGroupsForChords("enter", "claude").flatMap((group) => group.items).find((entry) => entry.id === id)!;
+  const keys = shortcutKeysForPlatform(item, isMac);
+  return id === control ? keys : [...keys.slice(0, -1), keys.at(-1)!.split(" / ")[control === "history-back" ? 0 : 1]!];
+}
+
+/** Those keys as `aria-keyshortcuts` writes them, in the Claude layout only. */
+export function claudeControlAriaKeys(control: ClaudeControl, chords: ChordSet, isMac: boolean = isMacPlatform()): string | undefined {
+  return chords === "claude" ? ariaKeys(claudeControlKeys(control, isMac)) : undefined;
+}
+
+const CLAUDE_CONTROLS: readonly ClaudeControl[] = ["history-back", "history-forward", "open-inbox"];
+
+/** The chord a tooltip shows for a control's `aria-keyshortcuts`: the
+ * catalog's, and in the Claude layout that of its own controls. */
+export function tipChordFor(value: string | null, isMac: boolean = isMacPlatform()): string | null {
+  const own = shortcutForAriaKeys(value, isMac);
+  if (own || !value || activeChords() !== "claude") return own;
+  const control = CLAUDE_CONTROLS.find((entry) => claudeControlAriaKeys(entry, "claude", isMac) === value);
+  return control ? claudeControlKeys(control, isMac).join(" ") : null;
 }
 
 /** What one row of Sagax's catalog becomes in the published list. */

@@ -292,6 +292,7 @@ export function ComposerShell({
         )}
         <ComposerAttachments
           items={attachments}
+          draftId={draftIdValue}
           onAdd={addAttachments}
           onRemove={removeAttachment}
           onChangeCitation={(citation: CitationAttachment) => editAttachments((current: typeof attachments) => current.map((attachment: (typeof attachments)[number]) => attachment.id === citation.id ? citation : attachment))}

@@ -53,8 +53,8 @@ export function growthFrames({ from, to, slide, cut, growsDown }: { from: number
 const LEAST_PX = 2;
 
 /** Plays the box's change of height. `draftId`: another draft is another
- * message, which appears at its own height. */
-export function useComposerGrowth(boxRef: RefObject<HTMLElement | null>, rowRef: RefObject<HTMLElement | null>, draftId: string): void {
+ * message, which appears at its own height. `duration`: the travel's. */
+export function useComposerGrowth(boxRef: RefObject<HTMLElement | null>, rowRef: RefObject<HTMLElement | null>, draftId: string, duration: number = MOTION_MS.enter): void {
   useLayoutEffect(() => {
     const box = boxRef.current;
     const row = rowRef.current;
@@ -126,7 +126,7 @@ export function useComposerGrowth(boxRef: RefObject<HTMLElement | null>, rowRef:
         if (input) cut.padding = parseFloat(getComputedStyle(input).paddingBottom) || 0;
       }
       const frames = growthFrames({ from: shown.height, to: next.height, slide, cut, growsDown: Math.abs(before.top - next.top) < 0.5 });
-      const timing = { duration: MOTION_MS.enter, easing: EASE.outQuint };
+      const timing = { duration, easing: EASE.outQuint };
       running = [box.animate(frames.box, timing)];
       for (const child of row.children) {
         if (child instanceof HTMLInputElement) continue;
@@ -146,5 +146,5 @@ export function useComposerGrowth(boxRef: RefObject<HTMLElement | null>, rowRef:
       cancelAnimationFrame(frame);
       stop();
     };
-  }, [boxRef, rowRef, draftId]);
+  }, [boxRef, rowRef, draftId, duration]);
 }

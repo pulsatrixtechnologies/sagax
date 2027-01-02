@@ -1,6 +1,6 @@
 import { useNewConversation } from "@/hooks/use-new-conversation";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
-import { windowOver } from "./layout-chord-modal";
+import { layerOver, windowOver } from "./layout-chord-modal";
 import { useBotListDrawer } from "@/hooks/use-bot-list-drawer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -35,7 +35,9 @@ function selectRecent(event: KeyboardEvent, closeDrawer: () => void): boolean {
     : key === "[" || code === "BracketLeft" ? -1
     : key === "]" || code === "BracketRight" ? 1 : 0;
   if (index < 0 && !delta) return false;
-  if (windowOver()) return true;
+  // None of these keys belongs to a text field, and a switch puts the keyboard
+  // in the message box: they answer there too. What is open over the page holds them.
+  if (layerOver()) return true;
   const rows = Array.from(document.querySelectorAll<HTMLButtonElement>(
     ":is([data-places-pinned], [data-places-section], [data-recent-threads]) button[data-sidebar-thread-row]:not(:disabled)",
   )).filter(row => !row.closest("[inert], [hidden]"));

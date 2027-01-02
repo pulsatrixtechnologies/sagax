@@ -75,24 +75,26 @@ final class RepairScreensUITests: XCTestCase {
         }
     }
 
-    /// Selects with a finger, then chooses Paste in the menu, as a person does. The simulated
-    /// hardware keyboard drops its shortcuts on a slow simulator and hides the one on screen.
-    /// The clipboard is written, never read: reading what the app put there asks a permission,
-    /// and holds this process until somebody answers.
+    /// Puts the cursor in a word with a finger, then chooses Select and Paste in the menu, as a
+    /// person does. The simulated hardware keyboard drops its shortcuts on a slow simulator and
+    /// hides the one on screen. The clipboard is written, never read: reading what the app put
+    /// there asks a permission, and holds this process until somebody answers.
     @MainActor
-    private func paste(_ address: String, in app: XCUIApplication, over select: () -> Void) {
+    private func paste(_ address: String, in app: XCUIApplication, over touch: () -> Void) {
         UIPasteboard.general.string = address
-        let choice = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label IN %@", ["Coller", "Paste"])
-        ).firstMatch
-        for _ in 0..<4 {
-            select()
-            if choice.waitForExistence(timeout: 10) {
-                choice.tap()
-                return
-            }
+        func choice(_ labels: [String]) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", labels)).firstMatch
         }
-        XCTFail("no Paste in the menu of the selection")
+        for _ in 0..<5 {
+            touch()
+            guard choice(["Sélectionner", "Select"]).waitForExistence(timeout: 10) else { continue }
+            choice(["Sélectionner", "Select"]).tap()
+            // with a word selected the menu offers Cut: only then does Paste replace it
+            guard choice(["Couper", "Cut"]).waitForExistence(timeout: 15) else { continue }
+            choice(["Coller", "Paste"]).tap()
+            return
+        }
+        XCTFail("no word selected, or no Paste in its menu")
     }
 
     @MainActor
@@ -114,20 +116,16 @@ final class RepairScreensUITests: XCTestCase {
             let arrived = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "Scout"), object: field)
             XCTAssertEqual(XCTWaiter.wait(for: [arrived], timeout: 60), .completed, "the conversation did not open")
             field.tap()
-            let words = existing ? "docs" : "voir la page"
-            let original = existing ? "[docs](https://a.example)" : words
+            let words = existing ? "docs" : "page"
+            let original = existing ? "[docs](https://a.example)" : "voir la page"
             field.typeText(original)
             let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", original), object: field)
             XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 60), .completed)
             let address = "https://example.org/guide"
             paste(address, in: app) {
-                if existing {
-                    // the label alone, right after its bracket
-                    field.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-                        .withOffset(CGVector(dx: 20, dy: 0)).doubleTap()
-                } else {
-                    field.tap(withNumberOfTaps: 3, numberOfTouches: 1)
-                }
+                // the label right after its bracket, or the word at the end
+                field.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+                    .withOffset(CGVector(dx: existing ? 20 : 78, dy: 0)).tap()
             }
             let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons.matching(
                 NSPredicate(format: "label IN %@", ["Allow Paste", "Autoriser le collage"])
@@ -137,7 +135,7 @@ final class RepairScreensUITests: XCTestCase {
                 let match = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
                 XCTAssertEqual(XCTWaiter.wait(for: [match], timeout: 60), .completed)
             }
-            expectDraft("[\(words)](\(address))")
+            expectDraft((existing ? "" : "voir la ") + "[\(words)](\(address))")
             capture(name + "-linked")
             app.typeKey("z", modifierFlags: .command)
             expectDraft(original)

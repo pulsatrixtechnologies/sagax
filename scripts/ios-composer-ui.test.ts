@@ -9,7 +9,7 @@ it("names the actual message field even when its visual prompt wraps", () => {
 
 it("pastes over a selection made with a finger, and never reads the clipboard", () => {
   const tests = readFileSync("ios/UITests/RepairScreensUITests.swift", "utf8");
-  expect(tests).toMatch(/UIPasteboard\.general\.string = address[\s\S]*?select\(\)[\s\S]*?choice\.tap\(\)/);
+  expect(tests).toMatch(/UIPasteboard\.general\.string = address[\s\S]*?"Select"\]\)\.tap\(\)[\s\S]*?"Cut"[\s\S]*?"Paste"\]\)\.tap\(\)/);
   expect(tests).not.toMatch(/UIPasteboard\.general\.string(?! = )/);
 });
 

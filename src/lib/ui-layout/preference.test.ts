@@ -46,6 +46,35 @@ describe("sagax.uiLayout.v1 (D-20261127-004)", () => {
     resetComposerBarLayoutStoreForTests();
   });
 
+  const shipped = [
+    ["collapse", "search", "new", "pinnedTiles", "builtin:general", "builtin:integrated", "accountUsage"], // a186d83ef28
+    ["collapse", "search", "new", "pinnedTiles", "projects", "library", "builtin:general", "builtin:integrated", "accountUsage"], // b4f5965e9dd
+    ["collapse", "search", "new", "pinnedTiles", "projects", "dots-work", "dots-roster", "library", "builtin:general", "builtin:integrated", "accountUsage"], // ab419d0f493
+    ["collapse", "search", "new", "pinnedTiles", "projects", "dots-work", "dots-roster", "library", "builtin:general", "builtin:integrated", "accountUsage", "placesInbox", "threadOwner"], // bdbb69e51e2
+    ["collapse", "search", "new", "pinnedTiles", "projects", "dots-work", "dots-roster", "library", "builtin:general", "builtin:integrated", "accountUsage", "placesInbox"], // bc87e18e408
+    ["collapse", "search", "new", "pinnedTiles", "projects", "dots-work", "dots-work-date", "dots-roster", "library", "builtin:general", "builtin:integrated", "accountUsage", "placesInbox"], // 4814c89fbe3
+    ["collapse", "search", "new", "pinnedTiles", "projects", "placesPinned", "unreadFilter", "dots-work", "dots-work-date", "dots-roster", "library", "builtin:general", "builtin:integrated", "accountUsage", "placesInbox"], // 7d859ef08a5
+  ];
+  it.each(shipped.map(order => ({ order })))("updates an untouched sidebar once: $order", ({ order }) => {
+    localStorage.setItem(UI_LAYOUT_KEY, JSON.stringify({ version: 1, zones: { sidebar: { order, hidden: [] } } }));
+    const layout = getUiLayout();
+    expect(layout.zones.sidebar.order).toEqual(defaultUiLayout().zones.sidebar.order);
+    if (order.includes("unreadFilter")) {
+      expect(JSON.parse(localStorage.getItem(UI_LAYOUT_KEY)!).zones.sidebar.order).toEqual(layout.zones.sidebar.order);
+    }
+    const chosen = shipped.at(-1)!;
+    setUiLayout({ ...layout, zones: { ...layout.zones, sidebar: { ...layout.zones.sidebar, order: chosen } } });
+    expect(parseUiLayout(localStorage.getItem(UI_LAYOUT_KEY)).zones.sidebar.order).toEqual(chosen);
+  });
+
+  it("leaves a different order and hidden choices alone", () => {
+    const order = [...shipped.at(-1)!];
+    [order[0], order[1]] = [order[1], order[0]];
+    const read = (order: string[], hidden: string[]) => parseUiLayout(JSON.stringify({ version: 1, zones: { sidebar: { order, hidden } } })).zones.sidebar.order;
+    expect(read(order, [])).toEqual(order);
+    expect(read(shipped.at(-1)!, ["search"])).toEqual(shipped.at(-1)!.filter(id => id !== "search"));
+  });
+
   it("adds Projects to old sidebars and saves moves, hiding and restoring", () => {
     const old = defaultUiLayout();
     old.zones.sidebar.order = ["pinnedTiles", "builtin:general", "section:Team"];

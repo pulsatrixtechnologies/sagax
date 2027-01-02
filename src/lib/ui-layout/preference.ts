@@ -34,6 +34,7 @@ export function defaultUiLayout(): LoadedLayout {
       library: { order: defaultZoneOrder("library"), hidden: [] },
       sidebar: {
         order: defaultZoneOrder("sidebar"),
+        sidebarOrderV2: true,
         hidden: [],
       },
       conversationHeader: {
@@ -162,6 +163,14 @@ function composerLeftAfterFill(saved: readonly string[], filled: readonly string
   return filled.indexOf(saved[left - 1]!) + 1;
 }
 
+// Only this shipped default had both Projects and Unread. The six earlier
+// ones get Unread in its new place through fillMissingAtDefault (#11758).
+const previousSidebar = [
+  "collapse", "search", "new", "pinnedTiles", "projects", "placesPinned", "unreadFilter",
+  "dots-work", "dots-work-date", "dots-roster", "library", "builtin:general",
+  "builtin:integrated", "accountUsage", "placesInbox",
+];
+
 function normalizeZone(zoneId: ZoneId, raw: unknown, fallback: ZoneLayout): ZoneLayout {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...fallback, order: [...fallback.order], hidden: [...fallback.hidden] };
   const fields = raw as Record<string, unknown>;
@@ -211,11 +220,15 @@ function normalizeZone(zoneId: ZoneId, raw: unknown, fallback: ZoneLayout): Zone
     hidden,
     fallback.order,
   );
-  return { ...raw, order, hidden };
+  return { ...raw, order, hidden, ...(zoneId === "sidebar" ? { sidebarOrderV2: true } : {}) };
 }
 
 /** Parse stored JSON. Missing or broken values become the default. */
 export function parseUiLayout(raw: string | null | undefined): LoadedLayout {
+  return decodeLayout(raw);
+}
+
+function decodeLayout(raw: string | null | undefined, migrated?: (value: string) => void): LoadedLayout {
   const fallback = defaultUiLayout();
   if (!raw) return fallback;
   try {
@@ -226,6 +239,13 @@ export function parseUiLayout(raw: string | null | undefined): LoadedLayout {
       return fallback;
     }
     const zonesRaw = record.zones as Record<string, unknown>;
+    const sidebar = zonesRaw.sidebar as Partial<ZoneLayout> | undefined;
+    if (sidebar && !sidebar.sidebarOrderV2 && Array.isArray(sidebar.hidden) && !sidebar.hidden.length
+      && Array.isArray(sidebar.order) && sidebar.order.length === previousSidebar.length
+      && sidebar.order.every((id, index) => id === previousSidebar[index])) {
+      zonesRaw.sidebar = { ...sidebar, ...fallback.zones.sidebar };
+      migrated?.(JSON.stringify(parsed));
+    }
     const zones = { ...zonesRaw } as UiLayoutV1["zones"];
     for (const zoneId of ZONE_IDS) {
       zones[zoneId] = normalizeZone(zoneId, zonesRaw[zoneId], fallback.zones[zoneId]);
@@ -348,7 +368,12 @@ function read(): LoadedLayout {
     return migrated;
   }
   cachedRaw = raw;
-  cachedValue = parseUiLayout(raw);
+  cachedValue = decodeLayout(raw, upgraded => {
+    try {
+      storage()?.setItem(UI_LAYOUT_KEY, upgraded);
+      cachedRaw = upgraded;
+    } catch { /* The normalized order still applies in this window. */ }
+  });
   return cachedValue;
 }
 

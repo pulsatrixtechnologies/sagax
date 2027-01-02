@@ -367,6 +367,25 @@ describe("openRegressionIssues", () => {
     testResults: [{ name: join(process.cwd(), "settings.test.ts"), assertionResults: [{ title: "opens settings", status }] }],
   });
 
+  it("ends with exit code 0 from the command line on a green smoke (the answer is a list, not a code)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "renderer-smoke-cli-"));
+    writeFileSync(join(dir, "renderer.json"), JSON.stringify(smokeReport("passed")));
+    const server = createServer((_request, response) => { response.end("[]"); });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const env = { ...process.env, GITHUB_STEP_SUMMARY: "", GITHUB_REPOSITORY: "o/r", GH_TOKEN: "t", GITHUB_API_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+      const ended = await new Promise<{ code: number | null; err: string }>((resolve) => {
+        const child = execFile(process.execPath, [script, "renderer-smoke", "--report", join(dir, "renderer.json"), "--outcome", "success", "--sha", "s1", "--run-url", "https://example.test/run/1"],
+          { env, encoding: "utf8", timeout: 20_000 }, (_error, _out, err) => resolve({ code: child.exitCode, err }));
+      });
+      expect(ended.err).not.toContain("ERR_INVALID_ARG_TYPE");
+      expect(ended.code).toBe(0);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("keeps the nightly browser checklist open across green push smokes and closes it on a green night", async () => {
     const red = fakeGitHub([]);
     await reportRendererSmoke(smokeReport("failed"), "failure", { ...renderer, nightly: true, fetch: red.fetch });

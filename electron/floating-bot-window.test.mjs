@@ -384,6 +384,11 @@ describe("floating bots: a window is never left invisible", () => {
       // and the watchdog leaves the page that answered alone from then on
       vi.advanceTimersByTime(READY_TIMEOUT_MS * 2);
       expect(late.win.loadURL).toHaveBeenCalledTimes(1);
+      // a page that died is loaded again even when a last "ready" of it arrives while the reload waits
+      late.win.webContents.fire("render-process-gone", {}, { reason: "crashed" });
+      emit("floating-bots:ready", late.from);
+      vi.advanceTimersByTime(5000);
+      expect(late.win.loadURL).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }

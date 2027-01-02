@@ -982,13 +982,14 @@ export function createFloatingBotWindows(deps) {
     const { win } = entry;
     entry.ready = false;
     entry.retries = 0;
-    const retry = (why) => {
+    const retry = (why, { unlessReady = false } = {}) => {
       if (!live(entry) || entry.retries >= MAX_RELOADS) return;
       entry.retries += 1;
       log(`floating bot ${botId}: ${why}; reloading (${entry.retries}/${MAX_RELOADS})`);
       entry.ready = false;
-      // a page that says it is ready while this waits is there: loading it again would only blink the character
-      setTimeout(() => { if (!entry.ready) void load(entry); }, RELOAD_DELAY_MS * entry.retries);
+      // a slow page that says it is ready while this waits is there: loading it again would only blink the
+      // character. A page that failed or died is always loaded again, whatever it said before.
+      setTimeout(() => { if (!(unlessReady && entry.ready)) void load(entry); }, RELOAD_DELAY_MS * entry.retries);
     };
     win.webContents.on("did-fail-load", (_event, code, description, _url, isMainFrame) => {
       // -3 is an aborted load (a reload, or the window closing), not a failure
@@ -1004,7 +1005,7 @@ export function createFloatingBotWindows(deps) {
     });
     entry.watchdog = setTimeout(function check() {
       if (!live(entry) || entry.ready) return;
-      retry("page never became ready");
+      retry("page never became ready", { unlessReady: true });
       entry.watchdog = setTimeout(check, READY_TIMEOUT_MS);
     }, READY_TIMEOUT_MS);
   }

@@ -78,6 +78,8 @@ suite("Customize in the whole app", () => {
       await page.goto(fixture!.info.url);
       await page.locator("[data-composer-box]").first().waitFor({ timeout: 30_000 });
       await page.locator('[data-chathead-controls] button:visible').first().waitFor();
+      // Until the model list is read, the message bar shows the model's raw id and other controls.
+      await page.getByText("claude-sonnet-5", { exact: true }).waitFor({ state: "hidden" });
       await settle(page);
       await run(page, async (name) => { if (out) await page.screenshot({ path: join(out, `${name}-${layout}-${width}-${dark ? "dark" : "light"}-${lang}.png`) }); });
     } finally {

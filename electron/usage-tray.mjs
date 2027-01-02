@@ -266,6 +266,7 @@ export function createUsageTray({
       // inside (#10044). With no face yet the menu bar wears the mark alone.
       if (!drawn && platform === "darwin") {
         const mark = menuBarMark();
+        if (mark.isEmpty?.()) throw new Error("empty menu bar template");
         mark.setTemplateImage(true);
         return mark;
       }
@@ -315,7 +316,43 @@ export function createUsageTray({
     try { requestFigures(); } catch { /* no page yet: it hands its figures over when it loads */ }
   };
 
+  const isShown = () => tray !== null && !tray.isDestroyed?.();
+  const create = () => {
+    if (tray) remove();
+    try {
+      tray = new Tray(image(latest));
+      tray.setIgnoreDoubleClickEvents?.(true);
+      const open = () => {
+        onClick(tray, botMode ? latest.text : "");
+        ask();
+      };
+      tray.on("click", open);
+      // macOS: the secondary click opens the same menu as the click, as a menu bar item does
+      if (platform === "darwin") tray.on("right-click", open);
+    } catch (error) {
+      log(`usage tray: not created: ${error?.message ?? error}`);
+      remove();
+      return;
+    }
+    shownIcon = imageKey(latest);
+    show(latest);
+    ask();
+  };
+
+  const refresh = () => {
+    if (!enabled) return;
+    if (isShown()) ask();
+    else create();
+  };
+  const events = ["display-added", "display-removed", "display-metrics-changed"];
+  let displays;
   return {
+    // At login the status area may become available before any window.
+    watchDisplays(screen) {
+      if (disposed || displays || platform !== "darwin") return;
+      displays = screen;
+      for (const event of events) displays.on(event, refresh);
+    },
     /** The active page supplies a small portrait or clears it on account change. */
     setBotIcon(url, mark = "") {
       const next = typeof url === "string" && url.length < 65536 && url.startsWith("data:image/png;base64,") ? url : null;
@@ -333,29 +370,12 @@ export function createUsageTray({
       botMode = mode === "bot";
       enabled = on === true && usageTraySupported(platform);
       if (!enabled) {
+        latest = normalizeUsageValues(null);
         remove();
         return;
       }
-      if (tray) return show(latest);
-      latest = normalizeUsageValues(null);
-      try {
-        tray = new Tray(image(latest));
-        tray.setIgnoreDoubleClickEvents?.(true);
-        const open = () => {
-          onClick(tray, botMode ? latest.text : "");
-          ask();
-        };
-        tray.on("click", open);
-        // macOS: the secondary click opens the same menu as the click, as a menu bar item does
-        if (platform === "darwin") tray.on("right-click", open);
-      } catch (error) {
-        log(`usage tray: not created: ${error?.message ?? error}`);
-        remove();
-        return;
-      }
-      shownIcon = imageKey(latest);
-      show(latest);
-      ask();
+      if (isShown()) return show(latest);
+      create();
     },
     /** The page's figures. Ignored while the setting is off. */
     update(values) {
@@ -365,12 +385,12 @@ export function createUsageTray({
     },
     /** Ask the page again now (the window came back to the front, the
      * account on screen changed). */
-    refresh() {
-      if (enabled && tray) ask();
-    },
-    isShown: () => tray !== null,
+    refresh,
+    isShown,
     /** Quit: the icon goes, for good. */
     dispose() {
+      for (const event of events) displays?.off(event, refresh);
+      displays = undefined;
       disposed = true;
       enabled = false;
       remove();

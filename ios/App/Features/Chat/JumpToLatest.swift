@@ -229,6 +229,8 @@ final class BottomFollow: ObservableObject {
     /// taller than their estimates (an approval card, an earlier topic that
     /// loads above, a rotation) and the newest message stays under the message
     /// bar, with no jump button since the transcript still counts as followed.
+    /// It can also stop past the end: back in portrait, the offset of landscape
+    /// stays and the newest message stands hundreds of points too high (#10615).
     /// Nothing may move inside its layout pass (`endAnchored`), so the end is
     /// looked for once the transcript stands still, a few times at most.
     private func landOnceStill(_ scroll: UIScrollView) {
@@ -240,8 +242,8 @@ final class BottomFollow: ObservableObject {
                   self.following, !self.held, moves < Self.landings {
                 let now = Self.geometry(scroll)
                 if now == seen {
-                    guard !FormCardStore.shared.isEditing, self.distance(scroll) > Self.threshold,
-                          let y = TranscriptScrollPin.followOffset(now, userScrolling: Self.userScrolling(scroll))
+                    guard !FormCardStore.shared.isEditing,
+                          let y = TranscriptScrollPin.landingOffset(now, reach: Self.threshold, userScrolling: Self.userScrolling(scroll))
                     else { break }
                     scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
                     moves += 1

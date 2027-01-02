@@ -102,6 +102,28 @@ final class TranscriptScrollPinTests: XCTestCase {
         )
     }
 
+    /// The numbers an iPad Pro 13 showed, still, in a conversation with cards:
+    /// back in portrait, the offset of landscape stood 344 pt past the end,
+    /// then 220.5 pt after the second turn (#10615).
+    func testATurnBackToPortraitLandsOnTheEndFromPastIt() {
+        func portrait(_ y: CGFloat, _ content: CGFloat) -> TranscriptScrollGeometry {
+            TranscriptScrollGeometry(offsetY: y, contentHeight: content, boundsHeight: 1283.5, insetTop: 88, insetBottom: 0)
+        }
+        XCTAssertEqual(TranscriptScrollPin.landingOffset(portrait(2102.5, 3042), reach: 8, userScrolling: false), 1758.5)
+        XCTAssertEqual(TranscriptScrollPin.landingOffset(portrait(1950, 3013), reach: 8, userScrolling: false), 1729.5)
+        // short of the end, as before
+        XCTAssertEqual(TranscriptScrollPin.landingOffset(portrait(1352.5, 3042), reach: 8, userScrolling: false), 1758.5)
+        // on the end, and a pull past it that is still under the finger
+        XCTAssertNil(TranscriptScrollPin.landingOffset(portrait(1758, 3042), reach: 8, userScrolling: false))
+        XCTAssertNil(TranscriptScrollPin.landingOffset(portrait(1850, 3042), reach: 8, userScrolling: true))
+    }
+
+    func testAShortTranscriptAtRestIsNotLandedAgain() {
+        XCTAssertNil(TranscriptScrollPin.landingOffset(short(offset: -854), reach: 8, userScrolling: false))
+        let atTop = TranscriptScrollGeometry(offsetY: -118, contentHeight: 675, boundsHeight: 793, insetTop: 118, insetBottom: 0)
+        XCTAssertNil(TranscriptScrollPin.landingOffset(atTop, reach: 8, userScrolling: false))
+    }
+
     /// The steps read on a phone while a reader scrolled up: the estimated
     /// height fell from 4823 to 3364 and SwiftUI moved the offset right after.
     func testAFallingHeightEstimateIsNotAnArrivalAtTheEnd() {

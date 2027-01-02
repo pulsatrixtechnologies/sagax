@@ -100,6 +100,16 @@ public enum TranscriptScrollPin {
         return abs(geometry.offsetY - target) > tolerance ? target : nil
     }
 
+    /// A followed transcript that stands still more than `reach` from its end,
+    /// on either side of it: the end. A turn back to portrait left the offset
+    /// of landscape on a taller screen, past the end, with an empty column
+    /// between the newest row and the message bar (#10615). Nil within
+    /// `reach`, and under a finger.
+    public static func landingOffset(_ geometry: TranscriptScrollGeometry, reach: CGFloat, userScrolling: Bool) -> CGFloat? {
+        guard abs(geometry.offsetY - geometry.endOffset) > reach else { return nil }
+        return followOffset(geometry, userScrolling: userScrolling)
+    }
+
     /// How near its end a transcript must stand to be settled on it.
     public static let settleReach: CGFloat = 1
 

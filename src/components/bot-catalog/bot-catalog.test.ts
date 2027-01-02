@@ -86,10 +86,10 @@ describe("catalogue sections", () => {
       expect(ids(items.filter(item => matchesCatalogQuery(item, "sourced brief")))).toEqual(["role:research"]);
       await loadLocale("fr");
       act(() => root.render(createElement(Catalog)));
-      for (const query of ["Scout", "recherche", "cite ses sources"]) {
+      // and in English still, as before they were translated
+      for (const query of ["Scout", "recherche", "cite ses sources", "Researcher", "sourced brief"]) {
         expect(ids(items.filter(item => matchesCatalogQuery(item, query)))).toContain("role:research");
       }
-      expect(items.some(item => matchesCatalogQuery(item, "sourced brief"))).toBe(false);
     } finally {
       act(() => root.unmount());
       setLocale("en");

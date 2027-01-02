@@ -64,6 +64,27 @@ describe("wizard steps", () => {
     } finally { setLocale("en"); }
   });
 
+  it("replaces the English words an earlier version left, and keeps the person's own", async () => {
+    await loadLocale("fr");
+    try {
+      const pick = async (bot: object) => {
+        fixture.patchBot.mockClear();
+        const { value } = props("research");
+        act(() => root.render(createElement(StepBody, { ...value, bot: { ...(value.bot as object), ...bot } as never, language: "fr", step: "identity" })));
+        await act(async () => { container.querySelector<HTMLButtonElement>("[data-wizard-role-select] [data-pill-select]")!.click(); });
+        const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+        await act(async () => { options.find(option => option.textContent?.trim() === "Opérations")!.click(); });
+        return fixture.patchBot.mock.calls[0]?.[0] as { title?: string; description?: string };
+      };
+      const old = await pick({ title: "Researcher", description: "Digs through the web and your files, and comes back with a sourced brief." });
+      expect(old.title).toBe("Opérations");
+      expect(old.description).toContain("calendrier");
+      const own = await pick({ title: "Ma recherche", description: "À ma façon." });
+      expect(own).not.toHaveProperty("title");
+      expect(own).not.toHaveProperty("description");
+    } finally { setLocale("en"); }
+  });
+
   it("Identity: a role fills the bot's empty title, description and soul, and the draft's role", async () => {
     const { patch, value } = props("");
     act(() => root.render(createElement(StepBody, { ...value, step: "identity" })));

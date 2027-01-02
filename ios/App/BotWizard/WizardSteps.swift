@@ -167,18 +167,20 @@ struct WizardIdentityStep: View {
         let previous = WizardRole(rawValue: draft.roleId)
         guard role != previous else { return }
         let selected = role?.template(bundle: AppStrings.bundle)
-        let prior = previous?.template(bundle: AppStrings.bundle)
+        // in English too: a draft of an earlier version was filled in English
+        let english = Bundle.main.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:))
+        let prior = [AppStrings.bundle, english].compactMap { $0 }.compactMap { previous?.template(bundle: $0) }
         Task {
             await patch(WizardPatch(roleId: role?.rawValue ?? ""))
             guard let selected else { return }
             // the role fills what is still empty or still the previous
             // role's; the person's own words stay
-            func replaceable(_ value: String, _ before: String?) -> Bool {
-                value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || value == before
+            func replaceable(_ value: String, _ before: [String]) -> Bool {
+                value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || before.contains(value)
             }
             var change = BotProfilePatch()
-            if replaceable(bot.title, prior?.title) { change.title = selected.title }
-            if replaceable(description, prior?.description) {
+            if replaceable(bot.title, prior.map(\.title)) { change.title = selected.title }
+            if replaceable(description, prior.map(\.description)) {
                 description = selected.description
                 change.description = selected.description
             }

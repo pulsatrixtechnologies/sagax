@@ -4,7 +4,8 @@
 // blank. The user-facing library of whole teams lives in the Team library;
 // this is the single-bot shortlist shown at creation.
 
-import { t } from "@/lib/i18n";
+import { t, tIn } from "@/lib/i18n";
+import type { LocaleKey } from "@/locales";
 
 export interface BotRole {
   id: string;
@@ -95,6 +96,13 @@ export const BOT_ROLES: BotRole[] = [
     apps: [],
   },
 ];
+
+/** The words of a role in English too: every app wrote them in English before
+ * they followed its language, so a draft, or what a person types, may still hold them. */
+export function roleWords(role: BotRole, field: "title" | "description"): string[] {
+  const english = tIn("en", (field === "title" ? `botWizard.role.${role.id}` : `botRole.description.${role.id}`) as LocaleKey);
+  return english && english !== role[field] ? [role[field], english] : [role[field]];
+}
 
 export function botRole(id: string): BotRole | undefined {
   return BOT_ROLES.find((role) => role.id === id);

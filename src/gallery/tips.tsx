@@ -60,6 +60,10 @@ function Page() {
         <span id="name-lines" title={"Scout\nHelp"}><b>Scout</b> <span>Help</span></span>
         <span id="name-part" title="Scout"><b>Scout</b> <span>Help</span></span>
         <span id="name-inside" title="Ada"><b>Ada</b></span>
+        <span id="repeat-description" title="Scout">Scout</span>
+        <img id="same-alt" title="Cloud" alt="Cloud" width="20" height="20" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+        <button id="same-reference" aria-labelledby="repeat-description" title="Open">Open</button>
+        <button id="repeat-label" aria-labelledby="repeat-description" title="Scout">Scout</button>
         <button type="button" id="lines" title={"Pepper\nService desk"} className="rounded-lg bg-raised px-3 py-1.5"><b>Pepper</b> <span>Service desk</span></button>
         <button type="button" id="part" title="On" className="rounded-lg bg-raised px-3 py-1.5">Online</button>
         <button type="button" id="cut" title="Quarterly network inventory" className="w-28 truncate rounded-lg bg-raised px-3 py-1.5">Quarterly network inventory</button>

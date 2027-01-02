@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
 import { jumpLatest } from "@/lib/jump-appearance";
-import { positions } from "@/lib/compact-positions";
-import { interfaceLayoutChoice } from "@/lib/interface-layout";
+import { positions, savePositions } from "@/lib/compact-positions";
+import { INTERFACE_LAYOUT_IDS, interfaceLayoutChoice } from "@/lib/interface-layout";
 import { JumpToLatestPill } from "./JumpToLatestPill";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -149,14 +149,23 @@ describe("JumpToLatestPill", () => {
       expect(pill.className).toContain("bg-raised");
     });
 
-    it("sits where Customize put it, or leaves", async () => {
+  });
+
+  it.each(INTERFACE_LAYOUT_IDS)("sits where Customize put it in the %s layout, leaves and comes back (#11815)", async (layout) => {
+    interfaceLayoutChoice.set(layout);
+    try {
       positions.jumpLatest.set("end");
       expect((await mount(null)).pill.className).toContain("right-4");
       await act(async () => positions.jumpLatest.set("start"));
       expect(document.querySelector("[data-jump-pill]")?.className).toContain("left-4");
       await act(async () => jumpLatest.set("off"));
       expect(document.querySelector("[data-jump-pill]")).toBeNull();
-    });
+      await act(async () => savePositions({ jumpLatest: "center" }));
+      expect(document.querySelector("[data-jump-pill]")?.className).toContain("left-1/2");
+    } finally {
+      await act(async () => savePositions({ jumpLatest: "center" }));
+      interfaceLayoutChoice.set("sagax");
+    }
   });
 
   it("keeps measuring moving obstacles without scanning the transcript on each scroll", async () => {

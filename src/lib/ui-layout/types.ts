@@ -100,6 +100,8 @@ export type SidebarKnownComponentId = (typeof SIDEBAR_KNOWN_COMPONENT_IDS)[numbe
  * head: it hides, it does not move. */
 export const CONVERSATION_HEADER_COMPONENT_IDS = [
   "historyArrows",
+  "share",
+  "watchScreen",
   "title",
   "botPanel",
   "exportMenu",

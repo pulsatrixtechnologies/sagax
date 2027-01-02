@@ -83,6 +83,8 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `chat.home.greeting` | `home.greeting` | `ui.customize.item.greeting` | no | yes | 0, 0, 296, 40 | 28 x 28 | 1440 x 900 |
 | `chat.home.pages` | `home.pages` | `chat.home.pages` | no | yes | 0, 0, 656, 178 | 28 x 28 | 1440 x 900 |
 | `chat.header.historyArrows` | `conversationHeader.historyArrows` | `ui.customize.item.historyArrows` | no | yes | 20, 10, 76, 36 | 28 x 28 | 1440 x 900 |
+| `chat.header.share` | `conversationHeader.share` | `botProfile.share` | no | yes | 391, 11, 46, 36 | 28 x 28 | 1440 x 900 |
+| `chat.header.watchScreen` | `conversationHeader.watchScreen` | `chat.watchScreen` | no | yes | 441, 11, 46, 36 | 28 x 28 | 1440 x 900 |
 | `chat.header.title` | `conversationHeader.title` | `ui.customize.item.title` | no | yes | 335, 12, 50, 34 | 28 x 28 | 1440 x 900 |
 | `chat.header.botPanel` | `conversationHeader.botPanel` | `ui.customize.item.botPanel` | no | yes | 491, 11, 36, 36 | 28 x 28 | 1440 x 900 |
 | `chat.header.exportMenu` | `conversationHeader.exportMenu` | `ui.customize.item.exportMenu` | no | yes | 535, 11, 36, 36 | 28 x 28 | 1440 x 900 |

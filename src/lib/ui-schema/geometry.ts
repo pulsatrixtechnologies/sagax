@@ -51,7 +51,7 @@ export const boxes = {
     syncPage: [384, 630, 715, 32], syncRecords: [384, 674, 715, 32],
   },
   conversationHeader: {
-    historyArrows: [20, 10, 76, 36],
+    historyArrows: [20, 10, 76, 36], share: [391, 11, 46, 36], watchScreen: [441, 11, 46, 36],
     title: [335, 12, 50, 34], botPanel: [491, 11, 36, 36],
     exportMenu: [535, 11, 36, 36], liveCall: [579, 18, 59, 24], tasks: [646, 15, 53, 28], focusPins: [707, 10, 132, 38],
     pinRail: [12, 340, 72, 220], threadReturn: [12, 10, 124, 36],

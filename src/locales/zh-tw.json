@@ -3678,7 +3678,6 @@
   "planUsage.reason.forbidden": "拒絕存取 (403)",
   "planUsage.couldNotReach": "無法連線至 {name}：{reason}",
   "planUsage.reason.signin": "登入已失效",
-  "planUsage.reason.unknown": "原因不明",
   "planUsage.reason.permission": "權限不足",
   "planUsage.reason.throttled": "請求過多",
   "planUsage.reason.service": "服務無法使用",

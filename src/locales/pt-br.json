@@ -2956,7 +2956,6 @@
   "sidebar.account.usageTooltip": "Uso · {account} · {percent}%",
   "providers.do.signInAgain": "Entrar novamente",
   "planUsage.reason.signin": "sessão inválida",
-  "planUsage.reason.unknown": "motivo desconhecido",
   "planUsage.reason.permission": "falta permissão",
   "planUsage.reason.throttled": "muitas solicitações",
   "planUsage.reason.service": "serviço indisponível",

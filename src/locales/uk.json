@@ -2508,7 +2508,6 @@
   "planUsage.reason.forbidden": "доступ заборонено (403)",
   "planUsage.couldNotReach": "Не вдалося зв’язатися з {name}: {reason}",
   "planUsage.reason.signin": "сеанс недійсний",
-  "planUsage.reason.unknown": "причина невідома",
   "planUsage.reason.permission": "бракує дозволу",
   "planUsage.reason.throttled": "забагато запитів",
   "planUsage.reason.service": "сервіс недоступний",

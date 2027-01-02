@@ -18763,7 +18763,6 @@
   "botAccess.permission.unknown": "Permission inconnue",
   "botAccess.permission.fullKey": "Clé complète",
   "planUsage.reason.signin": "connexion expirée ou invalide",
-  "planUsage.reason.unknown": "raison inconnue",
   "planUsage.reason.permission": "autorisation manquante",
   "planUsage.reason.throttled": "trop de demandes",
   "planUsage.reason.service": "service indisponible",

@@ -2036,7 +2036,6 @@
   "planUsage.reason.forbidden": "acceso denegado (403)",
   "planUsage.couldNotReach": "No se pudo contactar con {name}: {reason}",
   "planUsage.reason.signin": "sesión no válida",
-  "planUsage.reason.unknown": "motivo desconocido",
   "planUsage.reason.permission": "falta un permiso",
   "planUsage.reason.throttled": "demasiadas solicitudes",
   "planUsage.reason.service": "servicio no disponible",

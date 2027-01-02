@@ -47,11 +47,19 @@ const readCanvas = (selector: string) => {
   return { shown, laidOut: canvas.offsetWidth, pixels: canvas.width, needed: shown * window.devicePixelRatio, ratio: canvas.width / (shown * window.devicePixelRatio) };
 };
 
-/** A fingerprint of the pixels a mascot's canvas holds. */
+/** Hash the live canvas or the decoded picture used under reduced motion. */
 const pixels = (selector: string) => {
-  const canvas = document.querySelector<HTMLCanvasElement>(`${selector} .shape-mascot canvas`);
+  const root = document.querySelector(`${selector} .shape-mascot`);
+  const image = root?.querySelector<HTMLImageElement>("[data-shape-material-still] img");
+  let canvas = root?.querySelector("canvas");
+  if (image) {
+    canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    canvas.getContext("2d")!.drawImage(image, 0, 0);
+  }
   const data = canvas?.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data;
-  if (!data) return null;
+  if (!data?.length) throw new Error(`No painted mascot for ${selector}`);
   let hash = 0;
   for (let i = 0; i < data.length; i += 5) hash = (hash * 31 + data[i]!) | 0;
   return hash;
@@ -65,20 +73,26 @@ suite("the sidebar's shape mascots are sharp and alive", () => {
   let webgl2 = false;
 
   async function open(options: { width?: number; height?: number; reducedMotion?: "reduce" | "no-preference"; painted?: boolean } = {}): Promise<{ context: BrowserContext; page: Page }> {
+    const start = Date.now();
     const context = await browser!.newContext({ viewport: { width: options.width ?? 1280, height: options.height ?? 860 }, deviceScaleFactor: 2, reducedMotion: options.reducedMotion ?? "no-preference" });
     context.setDefaultTimeout(120_000);
     const page = await context.newPage();
     await page.goto(url, { waitUntil: "load" });
     await page.waitForSelector(`${TILE} .shape-mascot`);
     if (webgl2 && options.painted !== false) {
-      // every mascot on screen painted by the engine
-      await page.waitForFunction(([tile, row]) => [tile, row].every((selector) => (document.querySelector<HTMLCanvasElement>(`${selector} .shape-mascot canvas`)?.width ?? 0) > 1), [TILE, ROW] as const);
+      if (options.reducedMotion === "reduce") {
+        await page.waitForFunction(([tile, row]) => [tile, row].every((selector) =>
+          (document.querySelector<HTMLImageElement>(`${selector} .shape-mascot [data-shape-material-still] img`)?.naturalWidth ?? 0) > 1), [TILE, ROW] as const);
+      } else {
+        await page.waitForFunction(([tile, row]) => [tile, row].every((selector) => (document.querySelector<HTMLCanvasElement>(`${selector} .shape-mascot canvas`)?.width ?? 0) > 1), [TILE, ROW] as const);
+      }
     }
     // the account menu closed, as in the app once a bot is opened: the gallery's shell opens it above the
     // name (the default), over the bottom of the bot list; Escape puts it away (#4854)
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => document.querySelector("[data-sidebar-account-pill][data-menu-opened]") === null);
     await page.waitForTimeout(800);
+    console.info("Fluffy ready", options, Date.now() - start, "ms");
     return { context, page };
   }
 
@@ -117,11 +131,13 @@ suite("the sidebar's shape mascots are sharp and alive", () => {
    * again: one drawing, two at most.
    */
   async function drawings(page: Page, selector: string): Promise<number> {
-    const seen = new Set<number | null>();
+    const start = Date.now();
+    const seen = new Set<number>();
     for (let look = 0; look < 10; look += 1) {
       seen.add(await page.evaluate(pixels, selector));
       await page.waitForTimeout(200);
     }
+    console.info("Fluffy drawings", selector, seen.size, Date.now() - start, "ms");
     return seen.size;
   }
 

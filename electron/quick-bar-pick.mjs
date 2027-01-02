@@ -73,7 +73,8 @@ export function createPickSession({ currentTarget, onPick, onClose, ...deps }) {
       }
     }
     // more: the person holds the add key, so a pick is delivered and the session goes on for the next one.
-    async function choose(kind, operation, more = false) {
+    // stays: asked when there was nothing to read; true keeps the session for another try (#11705).
+    async function choose(kind, operation, more = false, stays = undefined) {
       if (choosing || !activity()) return;
       choosing = true;
       if (hovering) await hovering;
@@ -83,6 +84,10 @@ export function createPickSession({ currentTarget, onPick, onClose, ...deps }) {
       if (more && result) {
         choosing = false;
         onPick(target, result);
+        return;
+      }
+      if (!result && stays?.()) {
+        choosing = false;
         return;
       }
       try {
@@ -114,9 +119,9 @@ export function createPickSession({ currentTarget, onPick, onClose, ...deps }) {
         return { app, ...typeof icon === "string" ? { icon } : {}, ...typeof title === "string" ? { title } : {},
           ...typeof window === "string" ? { window } : {} };
       },
-      element(point, more = false) {
+      element(point, more = false, stays = undefined) {
         const at = { ...point };
-        if (!drag) return choose("element", () => pick.element(at), more === true);
+        if (!drag) return choose("element", () => pick.element(at), more === true, stays);
       },
       selection() {
         if (!drag) return choose("selection", () => pick.selection());

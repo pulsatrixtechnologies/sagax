@@ -63,8 +63,9 @@ img.point-tag-icon { background: none; object-fit: contain; }
 .point-mascot { position: absolute; left: 18px; top: 18px; width: 32px; height: 32px; filter: drop-shadow(0 1px 3px #00000040);
   transform-origin: 0 0; animation: point-name-in var(--transition-duration-ui) var(--ease-out-quint) both; }
 .point-mascot + .point-name { left: 56px; }
-/* Over the bar they step aside: its own buttons are under them. */
-[data-pick-overlay]:has(.point-bar:hover) :is(.point-mascot, .point-mascot + .point-name) { visibility: hidden; }
+/* Over the bar they step aside: its own buttons are under them (overBar, for a pointer still beside it). */
+[data-pick-overlay]:has(.point-bar:hover) :is(.point-mascot, .point-mascot + .point-name),
+.point-cursor[data-over-bar] :is(.point-mascot, .point-mascot + .point-name) { visibility: hidden; }
 .point-name { position: absolute; left: 22px; top: 24px; width: max-content; height: 22px; padding: 0 9px; border-radius: 11px;
   background: var(--bot); color: #fff; font-size: 13px; font-weight: 500; line-height: 22px; white-space: nowrap;
   box-shadow: 0 1px 3px #00000029; transform-origin: 0 0; animation: point-name-in var(--transition-duration-ui) var(--ease-out-quint) both; }

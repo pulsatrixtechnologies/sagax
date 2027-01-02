@@ -1949,6 +1949,8 @@
   "remote.client.companion.code": "Companion-Code",
   "quickBar.pick.tag": "{kind}, {title}",
   "quickBar.pick.asking": "Frage {name}…",
+  "settings.mascotPoint.window": "Fenstertitel bei deiner Auswahl",
+  "quickBar.pick.layer": "Das Zeigen auf dem Bildschirm konnte nicht starten. Versuch es noch einmal.",
   "quickBar.pick.role.button": "Schaltfläche",
   "quickBar.pick.role.link": "Link",
   "quickBar.pick.role.text": "Text",

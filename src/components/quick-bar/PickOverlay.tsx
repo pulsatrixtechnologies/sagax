@@ -5,7 +5,8 @@ import { applyFloatingTheme } from "../floating-bots/theme";
 import { BotAvatar } from "../Avatar";
 import { VoiceAlert } from "./VoiceAlert";
 import { CompactBar } from "./CompactBar";
-import { NAME_HOLD_MS, SEND_FADE_MS, SEND_FLIGHT_MS, SEND_WAIT_MS, flightTo,
+import { PickNote } from "./PickChips";
+import { NAME_HOLD_MS, SEND_FADE_MS, SEND_FLIGHT_MS, SEND_WAIT_MS, flightTo, overBar,
   pointState, roleKey, sendSeen, tagPlace, type SendSeen } from "./pointOverlay";
 import { barPlaceholder } from "./placeholder";
 import type { PickFrame, QuickView } from "./protocol";
@@ -142,14 +143,26 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   const mascot = Boolean(view.picking?.mascot);
   const windowName = mascot ? view.picking?.window : undefined;
   if (at && named) nameSeen.current = true;
+  // The mascot steps aside where the bar is, its voice button under it; written on the node, and only as it changes.
+  const stepAside = (to: { x: number; y: number }) => {
+    const cursor = cursorRef.current;
+    const bar = mascot ? barRef.current?.getBoundingClientRect() : undefined;
+    if (!cursor || !bar) return;
+    const name = named ? cursor.querySelector<HTMLElement>(".point-name")?.offsetWidth ?? 0 : 0;
+    const aside = overBar(to, bar, name);
+    if (aside !== cursor.hasAttribute("data-over-bar")) cursor.toggleAttribute("data-over-bar", aside);
+  };
+  useLayoutEffect(() => { if (at) stepAside(at); });
   const place = view.picking?.bar;
   return (
     <div data-pick-overlay data-state={state} className="fixed inset-0 overflow-hidden font-sans text-ink select-none"
       style={{ "--bot": color } as React.CSSProperties}
       onMouseMove={event => {
         pointer.current = { x: event.clientX, y: event.clientY };
-        if (cursorRef.current) cursorRef.current.style.transform = moved(pointer.current);
-        else refresh(n => n + 1);
+        if (cursorRef.current) {
+          cursorRef.current.style.transform = moved(pointer.current);
+          stepAside(pointer.current);
+        } else refresh(n => n + 1);
       }}
       onMouseLeave={() => {
         pointer.current = null;
@@ -196,6 +209,7 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
       <div data-quick-place className="point-place" style={place ? { left: place.x, top: place.y, width: place.width } : undefined}>
         <CompactBar bot={bot} voice={voice} state={state} input={input} draft={draft} setDraft={setDraft} send={send}
           placeholder={barPlaceholder(bot, false)} bar={barRef} />
+        {view.picking?.missed && <div className="mx-auto w-full max-w-[495px]"><PickNote note="unavailable" /></div>}
         {voice?.actions?.includes("microphone") && <VoiceAlert voice={voice} selected={selected} input={input} />}
       </div>
     </div>

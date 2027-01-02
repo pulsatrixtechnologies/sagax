@@ -30,6 +30,7 @@ import {
   withHistory,
   type FloatingSession,
 } from "./brain";
+import { waitsOnPerson } from "./awake";
 import { floatingContext } from "./context";
 import { useAppTheme } from "./theme";
 import { moodNow, raiseMood, readMoods, writeMoods, type MoodGain, type MoodRecord } from "./mood";
@@ -248,7 +249,7 @@ export function FloatingBots() {
     if (canCall) item.snapshot.hints = { ...item.snapshot.hints, call: t("floatingBots.call", { name: bot.name }) };
     if (thisCall) {
       item.snapshot.call = mascotCallSnapshot(thisCall, callPanel, voiceSettingsForBot(voiceSettings, bot.id), callSettings);
-      item.snapshot.pose = callPose(thisCall.state.phase, item.snapshot.pose);
+      item.snapshot.pose = callPose(thisCall.state.phase, item.snapshot.pose, waitsOnPerson(item.snapshot));
     }
     item.snapshot = applyTray(bot.id, item.snapshot);
     return item;

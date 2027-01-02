@@ -1,14 +1,16 @@
 /** Isolated gallery for screenshots of the one Quick bar (QuickPanel.tsx, D-20261217-018) on a synthetic Mac
  * screen of 1440 x 900 with a 25 px menu bar, at the place it opens (D-20261217-017): right after the shortcut,
  * with a pick and the answer under it, in a call, and while the point layer is up (PickOverlay draws the same bar
- * in the same frame). Fixtures only. Not shipped in the app. ?mode=bar|answer|call|layer&lang=en|fr&skin=<id> */
+ * in the same frame). Fixtures only. Not shipped in the app. ?mode=bar|answer|call|layer&lang=en|fr&skin=<id>
+ * Point and chat (#11705): &picked=1 a pick from a named window, &note=layer why pointing stopped, and on the layer &missed=1, &mascot=1. */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { DEFAULT_CALL_SETTINGS } from "../lib/voice-mode/call-settings";
 import { DEFAULT_VOICE_MODE_SETTINGS } from "../../shared/voice-mode";
 import { PickOverlay } from "../components/quick-bar/PickOverlay";
 import { QuickBar } from "../components/quick-bar/QuickPanel";
-import type { QuickView } from "../components/quick-bar/protocol";
+import { pickChips } from "../components/quick-bar/picks";
+import type { PickNote, QuickView } from "../components/quick-bar/protocol";
 import { loadLocale } from "../lib/i18n";
 import { applySkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { MailWindow, mailIcon } from "./mail-window";
@@ -50,7 +52,9 @@ const view: QuickView = {
       { id: "2", user: false, text: "The cloud line is **27 300 $**, up 9 % on Q3: it is the only line above its budget." },
     ] },
   } : {}),
-  ...(mode === "layer" ? { picking: { frame: message, role: "AXTextArea", app: "Mail", icon: mailIcon, title: "Q4 budget review",
+  ...(params.get("picked") === "1" ? { picks: pickChips([{ id: "1", kind: "element", app: "Mail", window: "Inbox - 3 unread", icon: mailIcon, title: "Q4 budget review", text: "" }]) } : {}),
+  ...(params.get("note") ? { pickNote: params.get("note") as PickNote } : {}),
+  ...(mode === "layer" ? { picking: { ...(params.get("mascot") === "1" ? { mascot: true } : {}), ...(params.get("missed") === "1" ? { missed: true } : {}), frame: message, role: "AXTextArea", app: "Mail", icon: mailIcon, title: "Q4 budget review",
     pointer: { x: message.x + 216, y: message.y + 34 }, bar: place } } : {}),
 };
 

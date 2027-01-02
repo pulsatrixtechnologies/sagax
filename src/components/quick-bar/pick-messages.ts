@@ -6,4 +6,5 @@ export const pickMessages = {
   secure: "quickBar.pick.secure",
   timeout: "quickBar.pick.timeout",
   unavailable: "quickBar.pick.unavailable",
+  layer: "quickBar.pick.layer",
 } as const satisfies Record<string, LocaleKey>;

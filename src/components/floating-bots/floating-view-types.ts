@@ -44,7 +44,7 @@ export interface FloatingBotViewProps {
    * display (placement.ts). The window holds the chat's room on that side.
    */
   layout?: MascotLayout | null;
-  /** Where the activity card opens; placement.ts CARD_PLACE when absent (a capture shows the other). */
+  /** Where the activity card opens; placement.ts CARD_PLACE when absent (a test shows the other). */
   cardPlace?: CardPlace;
 }
 

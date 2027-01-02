@@ -37,12 +37,20 @@ export function holdPicks(session: Session, action: PickAction, viewer: string):
 /** A title or a text folded onto one line, the way the chip shows it. */
 const folded = (value: string) => value.replace(/\s+/g, " ");
 
-/** The highlighted text when there is one, else the element's title. */
+/** The window's title as the message quotes it: left out when it only repeats the element's. */
+const windowOf = (pick: HeldPick, title: string) => {
+  const named = pick.window ? folded(pick.window) : "";
+  return named === title ? "" : named;
+};
+
+/** The app, the title of its window when the message names it, then the highlighted text or the element's title. */
 export function pickChips(picks: HeldPick[] | undefined): PickChip[] | undefined {
   if (!picks?.length) return;
   return picks.map(pick => {
     const quoted = Boolean(pick.text);
-    return { id: pick.id, app: pick.app, icon: pick.icon, quoted, label: folded(pick.text || (pick.kind === "element" ? pick.title : "")) };
+    const title = pick.kind === "element" ? folded(pick.title) : "";
+    const window = windowOf(pick, title);
+    return { id: pick.id, app: pick.app, ...(window ? { window } : {}), icon: pick.icon, quoted, label: folded(pick.text || title) };
   });
 }
 
@@ -52,8 +60,8 @@ export function withPicks(text: string, picks: HeldPick[] | undefined): string {
   const quote = (pick: HeldPick) => {
     // The title is folded like the chip's label, so a blank line inside it never breaks the quotation.
     const title = pick.kind === "element" ? folded(pick.title) : "";
-    const named = pick.window ? folded(pick.window) : "";
-    const lines = ["**" + pick.app + "**" + (named && named !== title ? " · " + named : "") + (title ? " · " + title : ""), ...(pick.text ? pick.text.split(/\r?\n/) : [])];
+    const named = windowOf(pick, title);
+    const lines = ["**" + pick.app + "**" + (named ? " · " + named : "") + (title ? " · " + title : ""), ...(pick.text ? pick.text.split(/\r?\n/) : [])];
     return lines.map(line => line ? "> " + line : ">").join("\n");
   };
   return picks.map(quote).join("\n\n") + "\n\n" + text;

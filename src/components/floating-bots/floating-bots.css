@@ -1274,7 +1274,7 @@ html[data-floating-bot] #root {
   }
 }
 
-/* The activity card: over the mascot's place (placement.ts cardPlacement), out
+/* The activity card: above the mascot's head (placement.ts cardPlacement), out
    of the count on its shoulder and back into it. Above everything the stage
    draws (the count, the effects). */
 .fb-root .fb-tray {

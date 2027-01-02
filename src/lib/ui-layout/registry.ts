@@ -265,6 +265,7 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "menu", labelKey: "settings.mascotPoint.menu", hideable: true, fixed: false },
       { id: "mascot", labelKey: "settings.mascotPoint.mascot", hideable: true, fixed: false },
       { id: "label", labelKey: "settings.mascotPoint.label", hideable: true, fixed: false },
+      { id: "window", labelKey: "settings.mascotPoint.window", hideable: true, fixed: false },
     ],
   },
   mascotHover: {

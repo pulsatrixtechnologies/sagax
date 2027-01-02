@@ -82,6 +82,36 @@ it("shows what was picked as removable chips inside the bar, says why a pick gav
   }
 });
 
+it("a chip names the window its message names, once, and not when the person hid it (#11705)", async () => {
+  const { withPicks } = await import("./picks");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const target = { viewer: "viewer", botId: "a", threadId: "topic" };
+  const view: QuickView = { bots: [{ id: "a", name: "Wren", title: "", color: "green" }], selected: "a", locale: "en", app: "Sagax" };
+  let session: Session = { ...target };
+  for (const [title, window] of [["Total", "Q4 budget\n review"], ["Inbox", "Inbox"], ["Draft", undefined]] as const) {
+    session = holdPicks(session, { kind: "picked", target, pass: 1, pick: { kind: "element", app: "Sheets", title, text: "", ...(window ? { window } : {}) } }, target.viewer);
+  }
+  view.picks = pickChips(session.picks);
+  const draw = () => flushSync(() => root.render(createElement(QuickBar, { input: vi.fn(), view: { ...view } })));
+  const chips = () => [...host.querySelectorAll("[data-pick-chip]")].map(chip => chip.textContent);
+  try {
+    draw();
+    expect(chips()).toEqual(["SSheets· Q4 budget review· Total", "SSheets· Inbox", "SSheets· Draft"]);
+    expect(withPicks("hi", session.picks)).toContain("**Sheets** · Q4 budget review · Total");
+    view.pointParts = ["menu", "mascot", "label"];
+    draw();
+    expect(chips()[0]).toBe("SSheets· Total");
+    view.pointParts = ["window"];
+    view.pickNote = "layer";
+    draw();
+    expect(chips()[0]).toBe("SSheets· Q4 budget review· Total");
+    expect(host.querySelector("[data-pick-note]")!.textContent).toBe("Pointing at the screen couldn’t start. Try again.");
+  } finally {
+    flushSync(() => root.unmount());
+  }
+});
+
 it("keeps the app icon beside highlighted text and reserves space for the target and remove button", async () => {
   const { PickChips } = await import("./PickChips");
   const host = document.createElement("div");

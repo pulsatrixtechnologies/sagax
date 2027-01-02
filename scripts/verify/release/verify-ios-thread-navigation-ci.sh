@@ -96,7 +96,7 @@ for kind in ${IOS_UI_DEVICES:-iphone ipad}; do
       -default-test-execution-time-allowance 480 -maximum-test-execution-time-allowance 480 \
       "${only[@]}" test-without-building 2>&1 | tee "$log" || result=1
     # Only a runner that never started is played again, never a failed test.
-    (( result )) && ! grep -q "Test Case .* started" "$log" && grep -q "test runner failed to initialize for UI testing" "$log" || break
+    (( result )) && ! grep -q "Test Case .* started" "$log" && grep -qE "test runner failed to initialize for UI testing|never finished bootstrapping" "$log" || break
   done
   (( result == 0 )) || status=1
 done

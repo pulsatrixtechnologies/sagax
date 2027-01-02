@@ -195,6 +195,77 @@ describe("the prompt field under the pointer", () => {
   });
 });
 
+describe("what is typed and not sent is never lost by something else opening (#11704)", () => {
+  const call = { phase: "listening", muted: false, botAudible: false, push: false, startedAt: 1, line: "", transcript: [], note: null, notice: null, settings: {}, callSettings: {}, voices: null, voicesError: null, enrollment: { state: "none" }, previewing: null, captions: false } as unknown as FloatingSnapshot["call"];
+  const approval = { ...balloon!, kind: "approval" as const, input: null };
+  const typed = async () => {
+    await enter();
+    await type("half a thought");
+  };
+  /** Nothing holds the field out by itself: the pointer brings it back, with the words. */
+  const comesBackWithThem = async () => {
+    await leave(art());
+    await wait(1000);
+    expect(out()).toBe(false);
+    await enter();
+    expect(out()).toBe(true);
+    expect(input().value).toBe("half a thought");
+  };
+
+  it("Trombi's balloon takes the words of the field the press came from", async () => {
+    await show({ mascot: { character: "trombi" } });
+    document.elementFromPoint = () => one(".fb-body svg *");
+    await typed();
+    await press();
+    expect(events).toEqual([{ type: "click" }]);
+    expect(one("[data-reply-pill]")).toBeNull();
+    expect(one<HTMLTextAreaElement>(".fb-balloon textarea")!.value).toBe("half a thought");
+  });
+
+  it("an approval that opens its balloon gives them back once it is answered", async () => {
+    await typed();
+    await show({ balloon: approval });
+    expect(one("[data-reply-pill]")).toBeNull();
+    await leave(art());
+    await show({ balloon: null });
+    await comesBackWithThem();
+  });
+
+  it("an approval over the pinned field too: the same words are in it after", async () => {
+    await typed();
+    await press();
+    await show({ balloon: approval });
+    await show({ balloon });
+    expect(one("[data-reply-open]")).not.toBeNull();
+    expect(input().value).toBe("half a thought");
+  });
+
+  it.each(["under the pointer", "pinned"])("a call started from the field %s leaves them for after it", async (where) => {
+    await typed();
+    if (where === "pinned") await press();
+    await show({ balloon: null });
+    await show({ call });
+    expect(one("[data-reply-pill]")).toBeNull();
+    if (where !== "pinned") await leave(art());
+    await show({ call: null });
+    await comesBackWithThem();
+  });
+
+  it("a second press, which opens the app, keeps them; the X and Escape drop them", async () => {
+    await typed();
+    await press();
+    await press();
+    expect(events.map((event) => event.type)).toEqual(["click", "dismiss", "open"]);
+    await comesBackWithThem();
+    await press();
+    expect(input().value).toBe("half a thought");
+    await act(async () => one("[data-reply-close]")!.click());
+    await leave(art());
+    await enter();
+    expect(input().value).toBe("");
+  });
+});
+
 describe("with point and chat, where a press starts it (#11705)", () => {
   /** The desktop window is hidden while the mode runs, and shown where it stood after. */
   const windowHidden = (hidden: boolean) => act(async () => {

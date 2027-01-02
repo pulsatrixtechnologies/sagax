@@ -73,6 +73,8 @@ export interface FloatingBotStageProps {
   setReplyBusy: (busy: boolean) => void;
   openMenu: (x: number, y: number) => void;
   hover: (on: boolean) => void;
+  /** What is typed to the mascot and not sent (FloatingBotView). */
+  words: MutableRefObject<string>;
   owlColor: string;
 }
 
@@ -115,6 +117,7 @@ export function FloatingBotStage({
   setReplyBusy,
   openMenu,
   hover,
+  words,
   owlColor,
 }: FloatingBotStageProps) {
   const reduced = snapshot.reduced;
@@ -174,9 +177,12 @@ export function FloatingBotStage({
   const fieldBusy = useRef(false);
   // point and chat put the field away: its words are kept, but they hold it out again only once the pointer is back
   const released = useRef(false);
+  // put away under the pointer, it is for the pointer to come back, not to be there still
+  const putAway = useRef(false);
+  putAway.current = Boolean(controls.closed);
   const controlsOver = useCallback(() => {
     const pointed = (owlHoverRef.current && !byTouch.current) || controlsHoverRef.current;
-    if (pointed) released.current = false;
+    if (pointed && !putAway.current) released.current = false;
     const over = pointed || (fieldBusy.current && !released.current);
     setControls((current) => (current.over === over ? current : { ...current, over, since: now(), closed: over && current.closed }));
   }, [controlsHoverRef, owlHoverRef, setControls]);
@@ -221,7 +227,11 @@ export function FloatingBotStage({
   }, [canPoint]);
   const wasPinned = useRef(pinned);
   useLayoutEffect(() => {
-    if (wasPinned.current && !pinned) putFieldAway();
+    if (wasPinned.current && !pinned) {
+      putFieldAway();
+      // words it kept do not hold it out
+      released.current = true;
+    }
     wasPinned.current = pinned;
     // only as it is unpinned
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -229,11 +239,13 @@ export function FloatingBotStage({
   // the field is not drawn any more (a call starts from it): the pointer's stay on it ends, no event says so
   const fieldDrawn = pinned || Boolean(peek);
   useLayoutEffect(() => {
+    // drawn again (an approval answered, a call over), the words it kept wait for the pointer
+    released.current = true;
     if (fieldDrawn || !controlsHoverRef.current) return;
     controlsHoverRef.current = false;
     hover(owlHoverRef.current);
     controlsOver();
-    // only as it goes
+    // only as it comes and goes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fieldDrawn]);
   // the card opens: the count it came from and the field go, and the pointer's stay on them ends here, no event says so
@@ -278,7 +290,10 @@ export function FloatingBotStage({
       putFieldAway();
       released.current = true;
     }
+    // a second press puts the chat away for the app: it closes the field, it does not drop what is typed
+    const typed = words.current;
     for (const event of eventsForClick(gesture, pointing)) onEvent(event);
+    words.current = typed;
   };
   const point = (event: ReactPointerEvent) => (mover.coords === "screen" ? { x: event.screenX, y: event.screenY } : { x: event.clientX, y: event.clientY });
   const artCenter = () => {
@@ -501,6 +516,7 @@ export function FloatingBotStage({
                 onFocusChange={setReplyBusy}
                 onBusy={onFieldBusy}
                 onPutAway={putFieldAway}
+                words={words}
                 end={<ActivityBell count={pinned || waiting?.hidden ? waiting?.count ?? 0 : 0} open={trayOpen} onEvent={onEvent} />}
               />
             </div>

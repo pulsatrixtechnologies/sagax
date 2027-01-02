@@ -5,7 +5,7 @@
 // A finished reply fades by itself after a reading delay (replyFadeDelay);
 // the pointer over it or the field in use keeps it. Trombi (retro) and
 // approvals keep the balloon (Balloon.tsx).
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MutableRefObject, type ReactNode } from "react";
 import { ArrowUp, AudioLines, ExternalLink, X } from "lucide-react";
 import { popoverClosesOnKey } from "@/hooks/use-popover-dismiss";
 import { BalloonMarkdown } from "./BalloonMarkdown";
@@ -124,11 +124,17 @@ export interface ReplyPillProps extends Pick<ReplyBubbleProps, "onEvent" | "hove
   onPutAway?: () => void;
   /** After the last button: the activity bell. */
   end?: ReactNode;
+  /** What is typed and not sent: it outlives this field, which goes while an approval or a call is there (#11704). */
+  words?: MutableRefObject<string>;
 }
 
 /** The floating input pill under the character's feet: field, "Open in Sagax", Send or voice, close. */
-export function ReplyPill({ balloon, onEvent, hover, wantsKeyboard, callLabel, onFocusChange, peek = false, onBusy, onPutAway, end }: ReplyPillProps) {
-  const [draft, setDraft] = useState("");
+export function ReplyPill({ balloon, onEvent, hover, wantsKeyboard, callLabel, onFocusChange, peek = false, onBusy, onPutAway, end, words }: ReplyPillProps) {
+  const [draft, setText] = useState(() => words?.current ?? "");
+  const setDraft = (text: string) => {
+    if (words) words.current = text;
+    setText(text);
+  };
   const [focused, setFocused] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const input = balloon.input;
@@ -139,10 +145,13 @@ export function ReplyPill({ balloon, onEvent, hover, wantsKeyboard, callLabel, o
     setDraft("");
     field.current?.blur();
   };
-  // unpinned: what was typed goes with it
+  // unpinned: closed by the person, what was typed went with it (FloatingBotView); by anything else, it stays
   const wasPeek = useRef(peek);
   useLayoutEffect(() => {
-    if (peek && !wasPeek.current) putAway();
+    if (peek && !wasPeek.current) {
+      setDraft(words?.current ?? "");
+      field.current?.blur();
+    }
     wasPeek.current = peek;
   }, [peek]);
   // gone from under the pointer with the keyboard (a call starts): give it back

@@ -7,7 +7,7 @@
 // (FloatingBots.tsx) decides everything else. The same view runs in a
 // desktop window (FloatingBotWindow.tsx) and in the in-app overlay.
 import "./floating-bots.css";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useChatAccentStyle } from "@/lib/chat-accent";
 import { cn } from "@/lib/cn";
 import { MAUS_COLORS } from "@/lib/mascot";
@@ -17,7 +17,7 @@ import { MOTION_MS } from "@/lib/motion";
 import { ReplyBubble, usesReplyBubble } from "./ReplyBubble";
 import { MascotCallCardView, type MascotCallCard } from "./MascotCall";
 import { MascotTray } from "./MascotControls";
-import { mascotFields, type FloatingSnapshot } from "./protocol";
+import { mascotFields, type FloatingEvent, type FloatingSnapshot } from "./protocol";
 import { dockedWindowSize } from "./window-frame";
 import { CARD_PLACE, cardListRoom, cardPlacement, effectSide, pillTop, type EffectSide, type PillSide } from "./placement";
 import { waitsOnPerson } from "./awake";
@@ -47,10 +47,17 @@ const CARD_GAP = 6;
 /** A bot colour name or hex, as CSS (the parked badge wears it). */
 const owlHex = (color: string) => (MAUS_COLORS as Record<string, string>)[color] ?? (/^#[0-9a-fA-F]{3,8}$/.test(color) ? color : MAUS_COLORS.green);
 
-export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, wantsKeyboard, rootRef, className, style, below, pilot = null, onSide, onReserve, onLevels, menuAt, onMove, layout = null, cardPlace = CARD_PLACE }: FloatingBotViewProps) {
+export function FloatingBotView({ snapshot: given, onEvent: report, mover, interactive, wantsKeyboard, rootRef, className, style, below, pilot = null, onSide, onReserve, onLevels, menuAt, onMove, layout = null, cardPlace = CARD_PLACE }: FloatingBotViewProps) {
   // an older brain may not send the mascot's fields yet
   const snapshot: FloatingSnapshot = given.hints ? given : { ...given, ...mascotFields(given) };
   const accent = useChatAccentStyle(owlHex(snapshot.color));
+  // What the person typed to the mascot and has not sent, whichever field holds it: the one under the pointer, the
+  // pinned one, Trombi's balloon. Only sending it or closing that field drops it (#11704).
+  const words = useRef("");
+  const onEvent = useCallback((event: FloatingEvent) => {
+    if (event.type === "dismiss") words.current = "";
+    report(event);
+  }, [report]);
   const [menuOpen, setMenuOpen] = useState(false);
   const drag = useRef<DragState | null>(null);
   const hovering = useRef(false);
@@ -233,6 +240,7 @@ export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, 
           wantsKeyboard={wantsKeyboard}
           pinLabel={snapshot.hints.pin ?? ""}
           callLabel={!call ? snapshot.hints.call : undefined}
+          words={words}
         />
       )}
       {call && callCardShown && (
@@ -314,6 +322,7 @@ export function FloatingBotView({ snapshot: given, onEvent, mover, interactive, 
         setReplyBusy={setReplyBusy}
         openMenu={openMenu}
         hover={hover}
+        words={words}
         owlColor={owlHex(snapshot.color)}
       />
     </div>

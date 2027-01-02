@@ -1,5 +1,6 @@
 // Shared by the account menu, composer and tray (D-20261208-033).
 import { useEffect, useId, useRef, useState } from "react";
+import { TriangleAlert } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -70,6 +71,22 @@ function NoFigure({ label }: { label: string | null }) {
     : <span aria-hidden="true" className="text-ink-tertiary">-</span>;
 }
 
+/** What is wrong with an account is a small mark beside its name; the sentence
+ * is the mark's accessible text and its tooltip, never a red paragraph in the
+ * row (owner's rule, 2027-01-02). */
+function AlertMark({ text }: { text: string }) {
+  const tipId = useId();
+  return (
+    <TipHost className="inline-flex shrink-0">
+      <span data-usage-col="back" role="img" aria-label={text} aria-describedby={tipId} tabIndex={0}
+        className="inline-flex size-4 items-center justify-center rounded-sm text-danger focus-visible:outline-2 focus-visible:outline-accent">
+        <TriangleAlert size={13} aria-hidden="true" />
+        <TipBubble id={tipId} wide className="right-auto left-0 font-normal">{text}</TipBubble>
+      </span>
+    </TipHost>
+  );
+}
+
 function AccountRow({ account, columns, favorite }: { account: UsageAccount; columns: UsageColumn[]; favorite?: PlanUsageViewProps["favorite"] }) {
   const measures = columns.map((column) => column.measure(account));
   const fullest = measures.reduce<(typeof measures)[number] | null>((best, measure) =>
@@ -88,15 +105,13 @@ function AccountRow({ account, columns, favorite }: { account: UsageAccount; col
           <span data-usage-account-name="" className="min-w-0 wrap-anywhere font-semibold text-ink">{account.provider || account.name}</span>
           {account.plan && <span className="min-w-0 rounded-sm bg-menu-hover px-1 wrap-anywhere text-xs text-ink-secondary">{account.plan}</span>}
           {favorite && account.row && <FavoriteStar provider={account.row} favorite={favorite} />}
+          {alert && <AlertMark text={[status, back, none].filter(Boolean).join(" · ")} />}
         </div>
         <div className="wrap-anywhere text-xs leading-relaxed text-ink-secondary">
           {account.account || t("usageDetail.sole")}
           {!alert && none && <span data-usage-state="none"> · {none}</span>}
           {!alert && reset && <span data-usage-reset=""> · {reset}</span>}
         </div>
-        {alert && <div data-usage-col="back" className="wrap-anywhere text-xs leading-relaxed text-danger">
-          {[status, back, none].filter(Boolean).join(" · ")}
-        </div>}
       </th>
       {columns.map((column, index) => {
         const { percent, resetsAt } = measures[index]!;

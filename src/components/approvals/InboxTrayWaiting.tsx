@@ -19,7 +19,7 @@ import type { Bot } from "@/state/store";
 import { InboxAvatar } from "./ApprovalRow";
 import { HeldSignalsGroup } from "./HeldSignalsGroup";
 import { InboxOpenCard, InboxOutcomeCard, TRAY_ICON_BUTTON, TRAY_PILL, TRAY_PILL_PRIMARY } from "./InboxTrayCard";
-import { InboxIgnoredList, InboxNoticeItem, InboxRequestRow, TrayLabel } from "./InboxTrayRows";
+import { InboxIgnoredList, InboxNoticeItem, InboxPageRequestRow, InboxRequestRow, TrayLabel, type InboxPageRows } from "./InboxTrayRows";
 import type { InboxBulk, InboxStackItem, InboxTrayList } from "./useInboxTrayList";
 
 /** The line that opens a group, in the tray's own quiet words. */
@@ -139,8 +139,10 @@ function EmptyCalm({ filtered, onClear, onHistory }: { filtered: boolean; onClea
 /** One waiting request: its card when it is open, its row otherwise. A request that heads a
  * group is followed by the line that opens it; an older request of that group sits under it,
  * set in, with its own row, its own card and its own answer [D-20261212-104]. */
-function InboxRequest({ item, list }: { item: Extract<InboxStackItem, { kind: "request" }>; list: InboxTrayList }) {
-  const card = list.selected === item.key
+function InboxRequest({ item, list, page }: { item: Extract<InboxStackItem, { kind: "request" }>; list: InboxTrayList; page?: InboxPageRows }) {
+  const card = page
+    ? <InboxPageRequestRow entry={item.entry} list={list} page={page} />
+    : list.selected === item.key
     ? <InboxOpenCard entry={item.entry} list={list} />
     : <InboxRequestRow entry={item.entry} list={list} />;
   if (item.under) return <div data-waiting-folded="" className="ps-5">{card}</div>;
@@ -154,7 +156,9 @@ function InboxRequest({ item, list }: { item: Extract<InboxStackItem, { kind: "r
   );
 }
 
-export function InboxTrayWaiting({ list }: { list: InboxTrayList }) {
+/** `page`: the list of the full page (#11389). The open request stands beside
+ * it, so every request here is a row. */
+export function InboxTrayWaiting({ list, page }: { list: InboxTrayList; page?: InboxPageRows }) {
   const zone = useUiZoneProps("inbox");
   const customize = useUiCustomize();
   const clear = () => list.patch({ scope: "all", bot: "", kind: "", risky: false });
@@ -181,10 +185,10 @@ export function InboxTrayWaiting({ list }: { list: InboxTrayList }) {
   );
   const content: Record<string, React.ReactNode> = {
     requests: requests.length > 0 && <>
-      <TrayLabel>{t("inbox.tray.agreement")}</TrayLabel>
+      {(!page || messages.length > 0 || hasWork) && <TrayLabel>{t("inbox.tray.agreement")}</TrayLabel>}
       {requests.map(item => item.kind === "outcome"
         ? <InboxOutcomeCard key={item.key} outcome={item.outcome} list={list} />
-        : item.kind === "request" && <InboxRequest key={item.key} item={item} list={list} />)}
+        : item.kind === "request" && <InboxRequest key={item.key} item={item} list={list} page={page} />)}
     </>,
     messages: messages.length > 0 && <>
       <TrayLabel>{t(combined ? "inbox.tray.combined" : "inbox.tray.read")}</TrayLabel>
@@ -207,7 +211,7 @@ export function InboxTrayWaiting({ list }: { list: InboxTrayList }) {
         })}
       </div>
       {list.stack.map(item => item.kind === "notice" &&
-        <InboxNoticeItem key={item.key} notice={item.notice} bot={item.notice.botId ? list.bots.get(item.notice.botId) : undefined} open={list.selected === item.key} onOpen={() => list.setSelected(item.key)} />)}
+        <InboxNoticeItem key={item.key} notice={item.notice} bot={item.notice.botId ? list.bots.get(item.notice.botId) : undefined} open={!page && list.selected === item.key} current={(page?.current ?? page?.cursor) === item.key} onOpen={() => (page ? page.open(item.key) : list.setSelected(item.key))} />)}
       {list.filtered && list.shown.length === 0 && <EmptyCalm filtered onClear={clear} onHistory={history} />}
       {held}
     </>

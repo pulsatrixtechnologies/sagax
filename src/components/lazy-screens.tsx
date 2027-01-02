@@ -24,6 +24,8 @@ export const CodePage = lazyScreen("CodePage", async () => (await import("./code
 export const CommandPalette = lazyScreen("CommandPalette", async () => (await import("./CommandPalette")).CommandPalette);
 /** The Inbox, a tray at the sidebar's bell [D-20261212-052]. */
 export const InboxTray = lazyScreen("InboxTray", async () => (await import("./approvals/InboxTray")).InboxTray);
+/** The same Inbox as a full page (#11389). */
+export const InboxPage = lazyScreen("InboxPage", async () => (await import("./approvals/InboxPage")).InboxPage);
 export const InspectorPanel = lazyScreen("InspectorPanel", async () => (await import("./InspectorPanel")).InspectorPanel);
 /** My profile (#6129, #6476): its views and every Tools page, in the main column. */
 export const MyProfileHost = lazyScreen("MyProfileHost", async () => (await import("./my-profile/MyProfileHost")).MyProfileHost);
@@ -43,7 +45,7 @@ export const SettingsModal = lazyScreen("SettingsModal", async () => (await impo
 export const TriggersPanel = lazyScreen("TriggersPanel", async () => (await import("./TriggersPanel")).TriggersPanel);
 
 const SCREENS = [
-  AchievementsScreen, ArtifactsHost, BotCatalogModal, BotCatalogPane, BotSettingsDialog, BotWizard, BulkEditBotsDialog, CodePage, CommandPalette, InboxTray, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace, MemoryManagerPanel, MyProfileHost, NewBotDialog,
+  AchievementsScreen, ArtifactsHost, BotCatalogModal, BotCatalogPane, BotSettingsDialog, BotWizard, BulkEditBotsDialog, CodePage, CommandPalette, InboxPage, InboxTray, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace, MemoryManagerPanel, MyProfileHost, NewBotDialog,
   OrgImportDialog, PersonaEditorModal, PersonPanel, MemoryRecordPanel, PluginsPanel, PublishedPagesPage, RemoteAgentSettingsPanel, RemoteDesktopPanel, RemoteSessionsAdminPage, RoutinesPage, ScreenPanel, SettingsModal, StagedOrgImport, TeamMapPage, TriggersPanel,
 ];
 

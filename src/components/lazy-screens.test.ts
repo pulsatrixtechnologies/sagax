@@ -181,7 +181,8 @@ describe("preloadScreens", () => {
     // 2026-12-11: ArtifactSidePanel left, the page reader opens every page (D-20261211-001).
     // 2026-12-13: MemoryRecordPanel joins the deferred screens, so the idle preload count is 32.
     // 2026-12-22: the hidden receipt column left the deferred screens (#10025).
-    expect(preloads.length).toBe(31);
+    // 2026-12-31: the Inbox as a full page joins the deferred screens (#11389)
+    expect(preloads.length).toBe(32);
     const stop = preloadScreens();
     for (const preload of preloads) expect(preload).not.toHaveBeenCalled();
     idle!();

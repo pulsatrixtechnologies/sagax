@@ -5,7 +5,7 @@
 // request folds to its outcome and stays in its place until the tray closes.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
-import { bulkPlan, DEFAULT_INBOX_FILTERS, filterInbox, sortInbox, type InboxApproval, type InboxFilters, type InboxRoomMessage } from "../../../shared/approvals-inbox";
+import { bulkPlan, DEFAULT_INBOX_FILTERS, filterInbox, sortInbox, type InboxApproval, type InboxFilters, type InboxHistoryEntry, type InboxRoomMessage } from "../../../shared/approvals-inbox";
 import { JOURNAL_DEFAULT_DAYS, type JournalEntry } from "../../../shared/action-journal";
 import { useSharedClock } from "@/lib/shared-clock";
 import { useJournal } from "@/lib/action-journal";
@@ -27,6 +27,8 @@ import { placeInboxGroups, type InboxFoldLine } from "./inbox-tray-groups";
 const ANSWERED_HIDE_MS = 10_000;
 /** How long a line about a bulk answer or a refused answer stays. */
 const NOTE_MS = 6_000;
+
+const NO_HISTORY: readonly InboxHistoryEntry[] = [];
 
 export type InboxDecision = "allow" | "deny" | "answer" | "skip";
 
@@ -123,7 +125,11 @@ export interface InboxTrayList {
   filtered: boolean;
   viewingIgnored: boolean;
   loading: boolean;
+  /** the server answered at least once */
+  loaded: boolean;
   error: boolean;
+  /** reads the shown tab again now */
+  retry: () => void;
   journalError: boolean;
   now: number;
   bots: ReadonlyMap<string, Bot>;
@@ -150,7 +156,7 @@ export interface InboxTrayList {
   pendingCount: number;
   note: string | null;
   held: ReturnType<typeof useHeldSignals>;
-  history: NonNullable<ReturnType<typeof useInbox>["data"]>["history"];
+  history: readonly InboxHistoryEntry[];
   journal: ReturnType<typeof useJournal>;
   journalDays: number;
   setJournalDays: (days: number) => void;
@@ -164,6 +170,8 @@ export interface InboxTrayList {
   openChat: (entry: InboxApproval) => void;
   openHeld: (target: { botId?: string; threadId?: string }) => void;
   openJournalThread: (entry: JournalEntry) => void;
+  /** the way to an answered request's conversation; null when this person has it no more */
+  historyOpener: (row: Pick<InboxHistoryEntry, "threadId">) => (() => void) | null;
   cancelTurn: (entry: InboxApproval) => void;
 }
 
@@ -185,7 +193,8 @@ export function inboxWaitingSignal(bots: readonly Bot[]): string {
     .sort().join(",");
 }
 
-export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
+/** `page`: the full page (#11389), where a notice follows the bot and kind filters like any other row. */
+export function useInboxTrayList(request: InboxTrayOpen, page = false): InboxTrayList {
   const state = useStoreFields("bots", "groups", "routineRuns", "selectedId");
   const dispatch = useStoreDispatch();
   const [filters, setFilters] = useState<InboxFilters>(request.filters);
@@ -197,12 +206,15 @@ export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
     if (seen.current === request.nonce) return;
     seen.current = request.nonce;
     setFilters(request.filters);
-    if (request.key) setSelected(request.key);
+    if (request.key && request.filters.tab === "pending") setSelected(request.key);
   }, [request]);
 
   const signal = useMemo(() => inboxWaitingSignal(state.bots), [state.bots]);
   const viewingIgnored = filters.scope === "ignored";
-  const notices = useInboxNotices();
+  const allNotices = useInboxNotices();
+  const notices = useMemo(() => (!page ? allNotices
+    : filters.kind || filters.risky ? []
+      : filters.bot ? allNotices.filter((notice) => notice.botId === filters.bot) : allNotices), [page, allNotices, filters.kind, filters.risky, filters.bot]);
   const { data, error, refresh, arrived } = useInbox(filters.tab === "history", signal, filters.tab === "pending");
   // #4233: what waited while the person was quiet, read here (brief or not)
   const held = useHeldSignals(data?.held, filters.tab === "pending");
@@ -361,7 +373,9 @@ export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
     filtered: filters.scope !== "all" || Boolean(filters.bot) || Boolean(filters.kind) || filters.risky,
     viewingIgnored,
     loading: !data && !error,
+    loaded: Boolean(data),
     error: Boolean(error),
+    retry: () => { void (filters.tab === "journal" ? journal.refresh() : refresh()); },
     journalError: Boolean(journal.error),
     now, bots,
     scopes: data?.scopes ?? { org: false, team: false },
@@ -370,14 +384,19 @@ export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
     openMessage: row => open({ botId: row.groupId, threadId: row.threadId, cardId: row.messageId }),
     all, ignored, shown, stack, toggleGroup, arrived, keys, selected, setSelected,
     current: shown.find((entry) => entry.key === selected) ?? null,
-    pendingCount: inboxWaitingTotal(waiting, notices),
+    pendingCount: inboxWaitingTotal(waiting, allNotices),
     note, held,
-    history: data?.history ?? [],
+    history: data?.history ?? NO_HISTORY,
     journal, journalDays, setJournalDays, bulk, changingIgnore,
     onDecided, onDecideFailed, changeIgnored, restoreAll, skip,
     openChat: (entry) => open(inboxChatTarget(entry)),
     openHeld: (target) => { if (target.botId && target.threadId) open({ botId: target.botId, threadId: target.threadId }); },
     openJournalThread: (entry) => open({ botId: entry.botId, threadId: entry.threadId }),
+    historyOpener: ({ threadId }) => {
+      const holds = (owner: { threadId?: string; tasks?: ReadonlyArray<{ threadId: string }> | null }) => owner.threadId === threadId || Boolean(owner.tasks?.some((task) => task.threadId === threadId));
+      const owner = state.groups.find(holds) ?? state.bots.find(holds);
+      return owner ? () => open({ botId: owner.id, threadId }) : null;
+    },
     cancelTurn,
   };
 }

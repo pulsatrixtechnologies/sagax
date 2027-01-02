@@ -29,6 +29,15 @@ describe("view hash", () => {
     expect(inboxTrayOpen()?.filters).toMatchObject({ tab: "pending", scope: "mine", kind: "question", risky: true });
   });
 
+  it("opens the Inbox page from its own address, which stays (#11389)", () => {
+    const dispatch = vi.fn();
+    const historyApi = { state: null, replaceState: vi.fn() };
+    expect(followViewHash(dispatch, { hash: "#inbox/page?tab=history", pathname: "/", search: "" }, historyApi)).toBe(true);
+    expect(dispatch).toHaveBeenCalledWith({ type: "showInbox" });
+    expect(inboxTrayOpen()).toBeNull();
+    expect(historyApi.replaceState).not.toHaveBeenCalled();
+  });
+
   it("opens the Inbox tray on Waiting from `#inbox` and its legacy `#todo`", () => {
     for (const hash of ["#inbox", "#todo"]) {
       closeInboxTray();

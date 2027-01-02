@@ -85,7 +85,7 @@ describe("the Inbox bell in the sidebar foot", () => {
     // #7265: the badge's digits roll to a new count; the text read stays the count
     expect(host.querySelector("[data-inbox-badge] [data-rolling-number]")).not.toBeNull();
     expect(bell().getAttribute("aria-label")).toBe("Inbox, 3 waiting");
-    expect(bell().getAttribute("title")).toBe("Inbox, 3 waiting");
+    expect(bell().getAttribute("title")).toMatch(/^Inbox, 3 waiting\n(⌘|Ctrl)\+click: full page$/);
     // the sidebar's few are not the Inbox's: a failed update and Perspicax unreachable never change the badge (D-20261210-037, D-20261210-038)
     await act(async () => { publishInboxNotices([
       notice("a"),

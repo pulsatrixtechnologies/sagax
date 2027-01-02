@@ -35,10 +35,11 @@ export function FocusToggle({ closeMenu }: { closeMenu?: () => void } = {}) {
   const focused = useFocusPins();
   const { bots, pins } = usePins();
   const first = pins.find(pin => pin.task.unread) ?? pins[0];
-  return <button type="button" data-pin-toggle="" aria-pressed={focused} role={closeMenu ? "menuitem" : undefined} className={closeMenu ? MENU_ROW : pill} onClick={() => { changeFocus(!focused); closeMenu?.(); }}>
-    {focused ? <><ArrowLeft size={14} />{t("task.switch")}</> : <>
+  const label = t(focused ? "task.switch" : "ui.customize.item.focusPins");
+  return <button type="button" data-pin-toggle="" title={label} aria-pressed={focused} role={closeMenu ? "menuitem" : undefined} className={closeMenu ? MENU_ROW : pill} onClick={() => { changeFocus(!focused); closeMenu?.(); }}>
+    {focused ? <><ArrowLeft size={14} />{label}</> : <>
       {first && <Face bot={first.kind === "bot" ? bots.find(bot => bot.id === first.botId) : undefined} unread={first.task.unread} />}
-      {t("ui.customize.item.focusPins")}<ArrowUpRight size={14} />
+      {label}<ArrowUpRight size={14} />
     </>}
   </button>;
 }

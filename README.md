@@ -94,16 +94,16 @@
 
 ## What is on the roadmap?
 
-The latest stable release is [0.8.223](docs/releases/0.8.223.md). It repairs
-a defect present since 0.8.11: the first of two messages sent one right after
-the other could get no answer. It also lets your bots read the iCloud
-calendars you select, signs in to MiniMax Code from Settings and limits the
-automatic replies between bots in a room.
-[0.8.221](docs/releases/0.8.221.md) repairs two defects delivered in 0.8.220,
-in rooms with several bots and after a Stop.
+The latest stable release is [0.8.225](docs/releases/0.8.225.md). It repairs
+a press on a sidebar row that 0.8.224 could lose while the rows moved, brings
+the floating mascot's message field to the pointer, opens the Inbox as a full
+page and draws one tooltip for the whole app.
+[0.8.224](docs/releases/0.8.224.md) starts point and chat from the floating
+mascot, on the Mac only, and adds an optional limit on how many bot turns run
+at once.
 
 **[Waiting for the next app build](ROADMAP.md#shipping-now).** No new iPhone,
-iPad or Apple Watch build comes with releases 0.8.220 to 0.8.223. The Duet
+iPad or Apple Watch build comes with releases 0.8.220 to 0.8.225. The Duet
 layout on iPhone, remote control from iPhone and iPad and the pinned
 comparison widget arrive with a later build.
 
@@ -137,7 +137,7 @@ The [full roadmap](ROADMAP.md) shows what is in progress and what comes next.
 | 21 | [Conversation and navigation](ROADMAP.md#21-conversation-and-navigation) | Being built |
 | 22 | [Accessibility and preferences](ROADMAP.md#22-accessibility-and-preferences) | Next |
 | 23 | [Calls, meetings and voice](ROADMAP.md#23-calls-meetings-and-voice) | Next |
-| 24 | [Creation and media](ROADMAP.md#24-creation-and-media) | Later |
+| 24 | [Creation and media](ROADMAP.md#24-creation-and-media) | Next |
 | 25 | [iPhone, iPad and Apple Watch](ROADMAP.md#25-iphone-ipad-and-apple-watch) | Being built |
 | 26 | [Everyday cards and purchases](ROADMAP.md#26-everyday-cards-and-purchases) | Later |
 | 27 | [Working through a server outage](ROADMAP.md#27-working-through-a-server-outage) | Being built |

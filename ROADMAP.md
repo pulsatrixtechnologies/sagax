@@ -5,7 +5,7 @@ This page is the detail behind the
 [roadmap overview in the README](README.md#what-is-on-the-roadmap): the same
 themes, in the same order, with the same states.
 
-Last updated: 2027-01-01, after release 0.8.223.
+Last updated: 2027-01-02, after release 0.8.225.
 
 - [How to read this page](#how-to-read-this-page)
 - [Where the product stands](#where-the-product-stands)
@@ -43,24 +43,23 @@ No date is promised here. A date appears only when a release note states it.
 
 ## Where the product stands
 
-The latest stable release is [0.8.223](docs/releases/0.8.223.md). It repairs
-a defect present since 0.8.11: the first of two messages sent one right after
-the other could get no answer. It also lets your bots read the iCloud
-calendars you select, signs in to MiniMax Code from Settings and limits the
-automatic replies between bots in a room. It replaces 0.8.222, which was a
-pre-release only.
-[0.8.221](docs/releases/0.8.221.md) repairs two defects delivered in 0.8.220,
-in rooms with several bots and after a Stop.
+The latest stable release is [0.8.225](docs/releases/0.8.225.md). It repairs
+a press on a sidebar row that 0.8.224 could lose while the rows moved, brings
+the floating mascot's message field to the pointer, opens the Inbox as a full
+page and draws one tooltip for the whole app.
+[0.8.224](docs/releases/0.8.224.md) starts point and chat from the floating
+mascot, on the Mac only, and adds an optional limit on how many bot turns run
+at once.
 
 Both releases update the web, the desktop app and the server. No new iPhone,
 iPad or Apple Watch build comes with them: those changes are
-[waiting for the next build](#shipping-now). Work now goes into 0.8.224.
+[waiting for the next build](#shipping-now). Work now goes into 0.8.226.
 
 ## Overview
 
 | # | Theme | State | In one line | Tracking |
 |---:|---|---|---|---|
-| 1 | [Layouts true to their reference](#1-layouts-true-to-their-reference) | Being built | Each layout has the functions of its reference app and behaves like it. | [#8478](https://github.com/pulsatrixtechnologies/sagax/issues/8478) |
+| 1 | [Layouts true to their reference](#1-layouts-true-to-their-reference) | Being built | Each layout has the functions of its reference app and behaves like it. | [#8478](https://github.com/pulsatrixtechnologies/sagax/issues/8478), [#11692](https://github.com/pulsatrixtechnologies/sagax/issues/11692) |
 | 2 | [Reliability](#2-reliability) | Being built | What exists does not break: verified fixes, one per pull request. | [#5898](https://github.com/pulsatrixtechnologies/sagax/issues/5898) |
 | 3 | [Remote control of your computers](#3-remote-control-of-your-computers) | Being built | See and drive a Mac, a Windows PC or a Linux machine, with the person's consent. | [#9209](https://github.com/pulsatrixtechnologies/sagax/issues/9209) |
 | 4 | [A server that installs with a double-click](#4-a-server-that-installs-with-a-double-click) | Being built | Install, update, back up and repair without a terminal. | [#9210](https://github.com/pulsatrixtechnologies/sagax/issues/9210) |
@@ -83,7 +82,7 @@ iPad or Apple Watch build comes with them: those changes are
 | 21 | [Conversation and navigation](#21-conversation-and-navigation) | Being built | Pick a conversation back up and write without losing a draft. | [#9227](https://github.com/pulsatrixtechnologies/sagax/issues/9227) |
 | 22 | [Accessibility and preferences](#22-accessibility-and-preferences) | Next | Keyboard, screen reader and small screens. | [#9228](https://github.com/pulsatrixtechnologies/sagax/issues/9228) |
 | 23 | [Calls, meetings and voice](#23-calls-meetings-and-voice) | Next | Talk, point and review a decision without leaving the call. | [#9229](https://github.com/pulsatrixtechnologies/sagax/issues/9229) |
-| 24 | [Creation and media](#24-creation-and-media) | Later | Annotate an image and prepare a presentation from a conversation. | [#9230](https://github.com/pulsatrixtechnologies/sagax/issues/9230) |
+| 24 | [Creation and media](#24-creation-and-media) | Next | Annotate an image and prepare a presentation from a conversation. | [#9230](https://github.com/pulsatrixtechnologies/sagax/issues/9230) |
 | 25 | [iPhone, iPad and Apple Watch](#25-iphone-ipad-and-apple-watch) | Being built | The iPad like the desktop; the phone and the watch for the essentials. | [#9952](https://github.com/pulsatrixtechnologies/sagax/issues/9952) |
 | 26 | [Everyday cards and purchases](#26-everyday-cards-and-purchases) | Later | Compare offers, confirm a purchase, find the receipt. | [#9231](https://github.com/pulsatrixtechnologies/sagax/issues/9231) |
 | 27 | [Working through a server outage](#27-working-through-a-server-outage) | Being built | A bot answers on a local model while the organization server is down. | [#9232](https://github.com/pulsatrixtechnologies/sagax/issues/9232) |
@@ -102,16 +101,14 @@ Separate trackers cover [opening projects](https://github.com/pulsatrixtechnolog
 
 ## Shipping now
 
-Merged on `main`, in no release or app build yet. The first four lines are
-web, desktop and server changes merged after 0.8.223. The other lines arrive
+Merged on `main`, in no release or app build yet. The first two lines are
+web, desktop and server changes merged after 0.8.225. The other lines arrive
 with the next build of the iPhone and iPad app, or of the Android app.
 
 | Line | Theme |
 |---|---|
-| Fixes: a message you sent before pressing Stop no longer comes back later ([#11660](https://github.com/pulsatrixtechnologies/sagax/pull/11660)). | 2 |
-| Fixes: an iCloud calendar series changed from a date on keeps its clock time when the clocks change, and a MiniMax sign-out that waits for the network says so and can be tried again ([#11625](https://github.com/pulsatrixtechnologies/sagax/pull/11625)). | 2 |
-| Dialogs stay inside the window at the Large and Extra large text sizes, and a lasting permission offers Edit only when the server accepts the change ([#11652](https://github.com/pulsatrixtechnologies/sagax/pull/11652)). | 22 |
-| A handed-off conversation follows one rule for what it is given when it continues, is summarized or is searched ([#11662](https://github.com/pulsatrixtechnologies/sagax/pull/11662)). | 18 |
+| Exporting or copying a long conversation takes all of it, eight attached files can each be removed on a phone, and search in a conversation stays usable in a narrow window ([#11769](https://github.com/pulsatrixtechnologies/sagax/pull/11769)). | 21 |
+| A change to one sidebar row redraws that row only, and small jumps of the sidebar and the message box are gone ([#11734](https://github.com/pulsatrixtechnologies/sagax/pull/11734)). | 2 |
 | On iPhone, the Duet layout puts your primary bot at the top of the conversation. You can choose which controls appear in Customize ([#11070](https://github.com/pulsatrixtechnologies/sagax/pull/11070)). | 1 |
 | The Android app will show an authorized application's name above the message it sent ([#11038](https://github.com/pulsatrixtechnologies/sagax/pull/11038)). | 21 |
 | iPhone and iPad: the missing conversation content, the conversation screen, offline states, more of the interface in French, one skin for every screen, system menus and a choice of app icon ([#10614](https://github.com/pulsatrixtechnologies/sagax/pull/10614)). On iPhone, the weekly run count has its label again and the French wording matches the desktop for Find and Always allow ([#10706](https://github.com/pulsatrixtechnologies/sagax/pull/10706)). Some text still appears in English ([#10620](https://github.com/pulsatrixtechnologies/sagax/issues/10620)). | 25 |
@@ -119,6 +116,7 @@ with the next build of the iPhone and iPad app, or of the Android app.
 | Pin a comparison from a bot as an iPhone widget or show it on your Mac through iPhone widgets. Tap a row to open the original message. If a refresh fails, you can still see the last values and their time ([#11052](https://github.com/pulsatrixtechnologies/sagax/pull/11052)). | 25 |
 | On iPhone and iPad, a phone paired before secure entry existed can fill a bot's secret request card ([#10237](https://github.com/pulsatrixtechnologies/sagax/pull/10237)), and a video card loads its media when you press Play ([#10363](https://github.com/pulsatrixtechnologies/sagax/pull/10363)). | 25 |
 | Also in the next iPhone and iPad build: matching desktop wording ([#10305](https://github.com/pulsatrixtechnologies/sagax/pull/10305), [#10500](https://github.com/pulsatrixtechnologies/sagax/pull/10500)), a shorter approval card ([#9595](https://github.com/pulsatrixtechnologies/sagax/pull/9595)), the server name in copied links ([#10109](https://github.com/pulsatrixtechnologies/sagax/pull/10109)), the webhook name above its message ([#11112](https://github.com/pulsatrixtechnologies/sagax/pull/11112)) and lighter voice recordings ([#11223](https://github.com/pulsatrixtechnologies/sagax/pull/11223)). | 25 |
+| iPhone and iPad: a bot that waits for you keeps its eyes open ([#11393](https://github.com/pulsatrixtechnologies/sagax/pull/11393)), and a turn that waits for a free place says so ([#11582](https://github.com/pulsatrixtechnologies/sagax/pull/11582)). | 25 |
 | iPhone and iPad: a call runs on the voice provider you chose ([#10225](https://github.com/pulsatrixtechnologies/sagax/pull/10225)). | 23 |
 | On iPhone, a home screen widget to write, dictate or call, and on Apple Watch, complications to read, dictate or call ([#11070](https://github.com/pulsatrixtechnologies/sagax/pull/11070)). | 1 |
 
@@ -137,9 +135,11 @@ and settings together.
 |---|---|
 | Inspired by Grok Bot. The web layout is being updated in batches, one part of the interface at a time ([#9671](https://github.com/pulsatrixtechnologies/sagax/issues/9671)). | Being built |
 | The top of the window: drag the window without triggering a control, in every desktop layout. | Being built |
+| A better experience than each layout's reference app on Mac, Windows, iPhone and iPad ([#11692](https://github.com/pulsatrixtechnologies/sagax/issues/11692)). The Grok Bot and Claude layouts have had a desktop audit, read in the code and not run; Dots and the iPhone and iPad audits are still to do. The repairs are not finished. | Being built |
 | A quality pass of each layout, screen by screen, with long and empty data. | Next |
 | Grok Bot: search looks further back. Dots: conversation header. | Next |
-| Bring the remaining desktop layouts to iPhone and iPad. | Next |
+| Bring the remaining desktop layouts to iPhone and iPad. Dots has only its widgets there, with no screen of its own ([#11693](https://github.com/pulsatrixtechnologies/sagax/issues/11693)), and Claude Duet is not drawn on iPad ([#8713](https://github.com/pulsatrixtechnologies/sagax/issues/8713)). | Next |
+| Point and chat from the floating mascot on Windows and Linux. It exists on the Mac only, and it has not been tried in the real Mac app ([#11705](https://github.com/pulsatrixtechnologies/sagax/issues/11705)). | Next |
 | Dots: menu bar item ([#8716](https://github.com/pulsatrixtechnologies/sagax/issues/8716)). | Next |
 
 ### 2. Reliability
@@ -437,8 +437,8 @@ State: Next.
 
 ## Later
 
-Planned. Most lines here wait for a design choice before any code; theme 9 is
-listed here with the administration themes although its state is Next.
+Planned. Most lines here wait for a design choice before any code; themes 9
+and 24 are listed here although their state is Next.
 
 ### 9. Identities and administration
 
@@ -455,7 +455,7 @@ console, where the first batch of composed roles is being built.
 
 ### 24. Creation and media
 
-State: Later.
+State: Next.
 
 | Line | State |
 |---|---|
@@ -481,6 +481,8 @@ update.
 
 | Release | Date | In one line |
 |---|---|---|
+| [0.8.225](docs/releases/0.8.225.md) | 2027-01-01 | Repairs a lost press on a moving sidebar row; the mascot's message field comes to the pointer, the Inbox opens as a full page and one tooltip serves the app. Web, desktop and server only. |
+| [0.8.224](docs/releases/0.8.224.md) | 2027-01-01 | The floating mascot answers the pointer and starts point and chat on the Mac, changes on screen move instead of jumping, and bot turns can be limited. Web, desktop and server only. |
 | [0.8.223](docs/releases/0.8.223.md) | 2027-01-01 | Both of two messages sent in a row are answered, bots read the iCloud calendars you select, MiniMax Code signs in from Settings and automatic replies in a room have a limit. Web, desktop and server only. |
 | [0.8.222](docs/releases/0.8.222.md) | 2027-01-01 | Pre-release, replaced by 0.8.223, which repairs a regression it introduced: a message that failed could be given to the engine again. |
 | [0.8.221](docs/releases/0.8.221.md) | 2027-01-01 | Repairs two defects delivered in 0.8.220, in rooms with several bots and after a Stop, and carries the changes merged since. Web, desktop and server only. |
@@ -489,8 +491,6 @@ update.
 | [0.8.218](docs/releases/0.8.218.md) | 2026-12-30 | The desktop app starts again after a computer restart when the computer's network name changed, and Customize trays stay clear of the conversation. Carries everything in 0.8.217. Web, desktop and server only. |
 | [0.8.217](docs/releases/0.8.217.md) | 2026-12-30 | Pre-release. Context and plan limits as rings, back and forward shortcuts, an unread filter, "My pins" and drawing together on a page. Web, desktop and server only. |
 | [0.8.216](docs/releases/0.8.216.md) | 2026-12-23 | A fix release: cards and routines, calls and texts, and outside content that loads only when you ask. |
-| [0.8.215](docs/releases/0.8.215.md) | 2026-12-22 | The Sagax theme as the default, Apple Watch, filters in the command palette and each project with its bot. |
-| [0.8.214](docs/releases/0.8.214.md) | 2026-12-21 | Pre-release. A compact message bar, movable Projects and the conversation visible during calls. |
 
 ## How this page is kept current
 

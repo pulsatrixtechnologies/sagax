@@ -32,6 +32,8 @@ it("is the compact bar the point layer draws, its avatar choosing the bot and th
     const choices = [...host.querySelectorAll<HTMLButtonElement>("[aria-pressed]")];
     expect(choices.map(choice => choice.textContent)).toEqual(["WrenResearch", "Finch"]);
     expect(choices[0]!.closest("[data-point-bar]")).toBeNull();
+    // what hangs under the bar grows from it, as the bar itself does
+    expect(choices[0]!.parentElement!.classList).toContain("animate-pop-in");
     flushSync(() => choices[1]!.click());
     expect(input).toHaveBeenLastCalledWith({ kind: "choose", botId: "b" });
     view.answer = { busy: false, error: false, waiting: false, lines: [{ id: "1", text: "Welcome", user: false }] };
@@ -39,6 +41,12 @@ it("is the compact bar the point layer draws, its avatar choosing the bot and th
     const log = host.querySelector('[role="log"]')!;
     expect(log.textContent).toContain("Welcome");
     expect(log.closest("[data-point-bar]")).toBeNull();
+    const card = log.closest("section")!;
+    expect(card.classList).toContain("animate-pop-in");
+    // a longer answer keeps the card: it does not arrive again
+    view.answer = { ...view.answer, lines: [{ id: "1", text: "Welcome back", user: false }] };
+    draw();
+    expect(host.querySelector('[role="log"]')!.closest("section")).toBe(card);
   } finally {
     root.unmount();
     host.remove();

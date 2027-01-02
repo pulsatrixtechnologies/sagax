@@ -58,7 +58,9 @@ cleanup() {
 trap cleanup EXIT
 
 common=(-project Sagax.xcodeproj -scheme Sagax -configuration Debug
-  -derivedDataPath "${RUNNER_TEMP}/omb-ios-threads-build" CODE_SIGNING_ALLOWED=NO)
+  -derivedDataPath "${RUNNER_TEMP}/omb-ios-threads-build" CODE_SIGNING_ALLOWED=NO
+  # The generic destination compiles both architectures: this Mac plays one.
+  ARCHS="$(uname -m)")
 xcodebuild "${common[@]}" -destination 'generic/platform=iOS Simulator' build-for-testing
 
 if "$needs_fixture"; then

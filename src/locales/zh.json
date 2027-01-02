@@ -2770,5 +2770,6 @@
   "planUsage.reason.request": "请求被拒绝",
   "usage.favorite.add": "用量相同时优先显示{name}",
   "usage.favorite.remove": "用量相同时不再优先显示{name}",
+  "shortcuts.item.modelMenu": "打开模型菜单",
   "shortcuts.item.switchBot": "上一个 / 下一个机器人"
 }

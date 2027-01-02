@@ -72,6 +72,7 @@ export function ModelPickerTrigger({
   locked = false,
   plain = false,
   accountHeld,
+  keyShortcuts,
 }: {
   windowOnly: boolean;
   inComposer: boolean;
@@ -106,6 +107,8 @@ export function ModelPickerTrigger({
   accountLabel?: string;
   selectedVariantLabel: string | undefined;
   advanced: boolean;
+  /** The chord that opens the menu, for its tooltip, in a layout that has one. */
+  keyShortcuts?: string;
   /** True when the model must not change (busy with no reasoning row). */
   locked?: boolean;
   /** The contained chip on a plain settings surface (the bot profile page):
@@ -128,6 +131,7 @@ export function ModelPickerTrigger({
     disabled={locked}
     onClick={() => toggleMenu()}
     aria-expanded={menu && !locked}
+    aria-keyshortcuts={keyShortcuts}
     aria-haspopup="listbox"
     data-account-held={accountHeld ? "" : undefined}
     title={bot.busy ? `${composerLine ?? composerLabel}${followLine}\n${t(threadId ? "model.threadBusy" : "model.busy")}` : `${composerLine ?? composerLabel}${followLine}`}

@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUTS, interfaceLayoutChoice } from "./interface-layout";
 import { SHORTCUT_GROUPS, shortcutGroupsFor, type ShortcutGroup } from "./keyboard-shortcuts";
-import { activeChords, dotsChordFor, dotsFindStep, dotsSecondChordFor, grokChordFor, isOwnSwitchBotChord, shortcutGroupsForChords } from "./layout-chords";
+import { activeChords, claudeControlAriaKeys, dotsChordFor, dotsFindStep, dotsSecondChordFor, grokChordFor, isClaudeModelChord, isOwnSwitchBotChord, shortcutGroupsForChords, tipChordFor } from "./layout-chords";
 import { SEND_KEYS } from "./send-key";
 
 afterEach(() => {
@@ -386,5 +386,49 @@ describe("dotsChordFor", () => {
     expect(dotsFindStep(press("g", { ctrlKey: true }), false)).toBe(1);
     expect(dotsFindStep(press("g"), true)).toBeNull();
     expect(dotsFindStep(press("g", { metaKey: true, altKey: true }), true)).toBeNull();
+  });
+});
+
+// #11827: the model menu's chord, and the chords the Claude layout's own tooltips show
+describe("the claude layout's own chords", () => {
+  it("opens the model menu with Cmd+Shift+I on macOS and Ctrl+Alt+I elsewhere, where Ctrl+Shift+I is the developer tools'", () => {
+    expect(row(shortcutGroupsForChords("enter", "claude"), "model-menu")).toMatchObject({ description: "Open the model menu", macKeys: ["⌘", "⇧", "I"], winKeys: ["Ctrl", "Alt", "I"] });
+    expect(isClaudeModelChord(press("I", { metaKey: true, shiftKey: true }), true)).toBe(true);
+    expect(isClaudeModelChord(press("i", { ctrlKey: true, altKey: true }), false)).toBe(true);
+    for (const [key, mods, isMac] of [
+      ["i", { metaKey: true }, true], ["i", { metaKey: true, altKey: true }, true], ["I", { ctrlKey: true, shiftKey: true }, false],
+      ["I", { metaKey: true, shiftKey: true, altKey: true }, true], ["o", { metaKey: true, shiftKey: true }, true],
+    ] as const) expect(isClaudeModelChord(press(key, mods), isMac), `${key} ${JSON.stringify(mods)}`).toBe(false);
+    // AltGr types a character on some keyboards
+    expect(isClaudeModelChord({ ...press("i", { ctrlKey: true, altKey: true }), getModifierState: (key) => key === "AltGraph" }, false)).toBe(false);
+  });
+
+  it("collides with no other chord of that layout's list", () => {
+    const groups = shortcutGroupsForChords("enter", "claude").flatMap((group) => group.items);
+    for (const keys of ["macKeys", "winKeys"] as const) {
+      expect(groups.filter((item) => item[keys].join(" ") === row(shortcutGroupsForChords("enter", "claude"), "model-menu")![keys].join(" "))).toHaveLength(1);
+    }
+  });
+
+  it("gives a tooltip its control's chord in that layout only", () => {
+    const shown = (["history-back", "history-forward", "open-inbox", "model-menu"] as const).map((control) => {
+      const aria = claudeControlAriaKeys(control, "claude", true)!;
+      interfaceLayoutChoice.set("claude");
+      const claude = tipChordFor(aria, true);
+      interfaceLayoutChoice.set("sagax");
+      return [aria, claude, tipChordFor(aria, true)];
+    });
+    expect(shown).toEqual([
+      ["Meta+[", "⌘ [", null], ["Meta+]", "⌘ ]", null],
+      // a row of the shared catalog already had its chord everywhere
+      ["Meta+Shift+E", "⌘ ⇧ E", "⌘ ⇧ E"],
+      ["Meta+Shift+I", "⌘ ⇧ I", null],
+    ]);
+    expect(claudeControlAriaKeys("history-back", "claude", false)).toBe("Control+[");
+    for (const chords of ["sagax", "grok", "dots"] as const) expect(claudeControlAriaKeys("open-inbox", chords), chords).toBeUndefined();
+  });
+
+  it("adds its row to no other layout", () => {
+    for (const chords of ["sagax", "grok", "dots"] as const) expect(row(shortcutGroupsForChords("enter", chords), "model-menu"), chords).toBeUndefined();
   });
 });

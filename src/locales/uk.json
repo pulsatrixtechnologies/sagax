@@ -2516,5 +2516,6 @@
   "planUsage.reason.request": "запит відхилено",
   "usage.favorite.add": "За однакового використання віддавати перевагу {name}",
   "usage.favorite.remove": "За однакового використання більше не віддавати перевагу {name}",
+  "shortcuts.item.modelMenu": "Відкрити меню моделей",
   "shortcuts.item.switchBot": "Попередній / наступний бот"
 }

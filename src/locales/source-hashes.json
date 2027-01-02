@@ -2065,6 +2065,7 @@
       "planUsage.reason.request": "8eff5d582d606d553f1f851b3712d3ec792e5513b3cdc36250599329ec22a204",
       "usage.favorite.add": "5e2843807b58b04a4ec94a983924757f9cba0fdaa5354e5358d4d60499c52916",
       "usage.favorite.remove": "727fafae0146de151d8b438daebdce10c747b0c007a8547c138b17eeecf30894",
+      "shortcuts.item.modelMenu": "c2c462302b25af65c8dd9843cacb862d802b141370b83a3dd249924f562cb07d",
       "shortcuts.item.switchBot": "c91dc8c3df8657285247b39fe69927e6c8217bf9771a50a51e42aac5165d7c3d"
     },
     "es": {
@@ -4113,6 +4114,7 @@
       "planUsage.reason.request": "8eff5d582d606d553f1f851b3712d3ec792e5513b3cdc36250599329ec22a204",
       "usage.favorite.add": "5e2843807b58b04a4ec94a983924757f9cba0fdaa5354e5358d4d60499c52916",
       "usage.favorite.remove": "727fafae0146de151d8b438daebdce10c747b0c007a8547c138b17eeecf30894",
+      "shortcuts.item.modelMenu": "c2c462302b25af65c8dd9843cacb862d802b141370b83a3dd249924f562cb07d",
       "shortcuts.item.switchBot": "c91dc8c3df8657285247b39fe69927e6c8217bf9771a50a51e42aac5165d7c3d"
     },
     "fr": {
@@ -14972,6 +14974,7 @@
       "shortcuts.item.jumpConversation": "435760070a20227c3773cb057e9217a3db3b0b6b32a4e7243f6b0d2a5e26e465",
       "shortcuts.item.switchConversation": "0619d6bb333a804f69575c1c8e01b56fe530c04083914b5e3c39aab855091021",
       "shortcuts.item.jumpBot": "688351067aba65a18d5894305892837f198cc9e825ef701393ab8beee0ef64e1",
+      "shortcuts.item.modelMenu": "c2c462302b25af65c8dd9843cacb862d802b141370b83a3dd249924f562cb07d",
       "shortcuts.item.switchBot": "c91dc8c3df8657285247b39fe69927e6c8217bf9771a50a51e42aac5165d7c3d",
       "shortcuts.item.findConversation": "df9554cb01902ce23765ff9352c3b69cd5b023ca05c820405746103b41c416b1",
       "shortcuts.item.sendMessage": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
@@ -24949,6 +24952,7 @@
       "planUsage.reason.request": "8eff5d582d606d553f1f851b3712d3ec792e5513b3cdc36250599329ec22a204",
       "usage.favorite.add": "5e2843807b58b04a4ec94a983924757f9cba0fdaa5354e5358d4d60499c52916",
       "usage.favorite.remove": "727fafae0146de151d8b438daebdce10c747b0c007a8547c138b17eeecf30894",
+      "shortcuts.item.modelMenu": "c2c462302b25af65c8dd9843cacb862d802b141370b83a3dd249924f562cb07d",
       "shortcuts.item.switchBot": "c91dc8c3df8657285247b39fe69927e6c8217bf9771a50a51e42aac5165d7c3d"
     },
     "ja": {
@@ -28756,6 +28760,7 @@
       "planUsage.reason.request": "8eff5d582d606d553f1f851b3712d3ec792e5513b3cdc36250599329ec22a204",
       "usage.favorite.add": "5e2843807b58b04a4ec94a983924757f9cba0fdaa5354e5358d4d60499c52916",
       "usage.favorite.remove": "727fafae0146de151d8b438daebdce10c747b0c007a8547c138b17eeecf30894",
+      "shortcuts.item.modelMenu": "c2c462302b25af65c8dd9843cacb862d802b141370b83a3dd249924f562cb07d",
       "shortcuts.item.switchBot": "c91dc8c3df8657285247b39fe69927e6c8217bf9771a50a51e42aac5165d7c3d"
     },
     "pt-br": {
@@ -31726,6 +31731,7 @@
       "planUsage.reason.request": "8eff5d582d606d553f1f851b3712d3ec792e5513b3cdc36250599329ec22a204",
       "usage.favorite.add": "5e2843807b58b04a4ec94a983924757f9cba0fdaa5354e5358d4d60499c52916",
       "usage.favorite.remove": "727fafae0146de151d8b438daebdce10c747b0c007a8547c138b17eeecf30894",
+      "shortcuts.item.modelMenu": "c2c462302b25af65c8dd9843cacb862d802b141370b83a3dd249924f562cb07d",
       "shortcuts.item.switchBot": "c91dc8c3df8657285247b39fe69927e6c8217bf9771a50a51e42aac5165d7c3d"
     },
     "uk": {
@@ -34246,6 +34252,7 @@
       "planUsage.reason.request": "8eff5d582d606d553f1f851b3712d3ec792e5513b3cdc36250599329ec22a204",
       "usage.favorite.add": "5e2843807b58b04a4ec94a983924757f9cba0fdaa5354e5358d4d60499c52916",
       "usage.favorite.remove": "727fafae0146de151d8b438daebdce10c747b0c007a8547c138b17eeecf30894",
+      "shortcuts.item.modelMenu": "c2c462302b25af65c8dd9843cacb862d802b141370b83a3dd249924f562cb07d",
       "shortcuts.item.switchBot": "c91dc8c3df8657285247b39fe69927e6c8217bf9771a50a51e42aac5165d7c3d"
     },
     "zh": {
@@ -37020,6 +37027,7 @@
       "planUsage.reason.request": "8eff5d582d606d553f1f851b3712d3ec792e5513b3cdc36250599329ec22a204",
       "usage.favorite.add": "5e2843807b58b04a4ec94a983924757f9cba0fdaa5354e5358d4d60499c52916",
       "usage.favorite.remove": "727fafae0146de151d8b438daebdce10c747b0c007a8547c138b17eeecf30894",
+      "shortcuts.item.modelMenu": "c2c462302b25af65c8dd9843cacb862d802b141370b83a3dd249924f562cb07d",
       "shortcuts.item.switchBot": "c91dc8c3df8657285247b39fe69927e6c8217bf9771a50a51e42aac5165d7c3d"
     },
     "zh-tw": {
@@ -40710,6 +40718,7 @@
       "planUsage.reason.request": "8eff5d582d606d553f1f851b3712d3ec792e5513b3cdc36250599329ec22a204",
       "usage.favorite.add": "5e2843807b58b04a4ec94a983924757f9cba0fdaa5354e5358d4d60499c52916",
       "usage.favorite.remove": "727fafae0146de151d8b438daebdce10c747b0c007a8547c138b17eeecf30894",
+      "shortcuts.item.modelMenu": "c2c462302b25af65c8dd9843cacb862d802b141370b83a3dd249924f562cb07d",
       "shortcuts.item.switchBot": "c91dc8c3df8657285247b39fe69927e6c8217bf9771a50a51e42aac5165d7c3d"
     }
   }

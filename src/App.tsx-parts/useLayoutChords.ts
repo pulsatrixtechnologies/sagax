@@ -3,21 +3,30 @@ import { botPillActions } from "@/components/BotHeaderPill";
 import { openBotSearch } from "@/lib/command-palette-open";
 import { COMPOSER_INPUT_SELECTOR } from "@/lib/composer-focus";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { grokChordFor, isOwnSwitchBotChord, type LayoutChord } from "@/lib/layout-chords";
+import { grokChordFor, isClaudeModelChord, isOwnSwitchBotChord, type LayoutChord } from "@/lib/layout-chords";
 import { useStoreDispatch, useStoreGetter } from "@/state/store-selector";
 import { useDotsChords } from "./useDotsChords";
 import { usePlaceHistory } from "./usePlaceHistory";
-import { MODAL, sidewaysChordHeld } from "./layout-chord-modal";
+import { MODAL, sidewaysChordHeld, windowOver } from "./layout-chord-modal";
 
 /** A window over the conversation holds the keyboard: the chords that act
  * on the conversation under it wait until it closes. */
 
+/** The main conversation's message box. */
+function mainInput(): HTMLTextAreaElement | undefined {
+  const boxes = Array.from(document.querySelectorAll<HTMLTextAreaElement>(COMPOSER_INPUT_SELECTOR));
+  return boxes.find((input) => !input.closest("[data-side-chat]")) ?? boxes[0];
+}
+
+/** Press the main conversation's model chip, as a click on it does. */
+function pressModelChip(): void {
+  mainInput()?.closest("[data-composer-shell]")?.querySelector<HTMLButtonElement>("button[data-tour=model]:not(:disabled)")?.click();
+}
+
 /** Press the main conversation's Send, as a click on it does; false when
  * it has nothing to send. */
-function sendFromAnywhere(doc: Document = document): boolean {
-  const boxes = Array.from(doc.querySelectorAll<HTMLTextAreaElement>(COMPOSER_INPUT_SELECTOR));
-  const box = boxes.find((input) => !input.closest("[data-side-chat]")) ?? boxes[0];
-  const send = box?.closest('[data-tour="composer"]')?.querySelector<HTMLButtonElement>("[data-composer-send]:not([disabled])");
+function sendFromAnywhere(): boolean {
+  const send = mainInput()?.closest('[data-tour="composer"]')?.querySelector<HTMLButtonElement>("[data-composer-send]:not([disabled])");
   if (!send) return false;
   send.click();
   return true;
@@ -43,6 +52,12 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
 
   return useCallback((event: KeyboardEvent): boolean => {
     if (dotsChord(event, chords === "dots")) return true;
+    if (chords === "claude" && isClaudeModelChord(event)) {
+      event.preventDefault();
+      // a window over the conversation holds the keyboard; a held key answers once
+      if (!event.repeat && !windowOver()) pressModelChip();
+      return true;
+    }
     if (chords !== "grok") return historyChord(event);
     // ⌘⇧[ and ⌘⇧] are not in this list: nothing answers them here
     if (isOwnSwitchBotChord(event)) return true;

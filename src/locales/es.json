@@ -2044,5 +2044,6 @@
   "planUsage.reason.request": "solicitud rechazada",
   "usage.favorite.add": "Preferir {name} en caso de empate de uso",
   "usage.favorite.remove": "Dejar de preferir {name} en caso de empate de uso",
+  "shortcuts.item.modelMenu": "Abrir el menú de modelos",
   "shortcuts.item.switchBot": "Bot anterior / siguiente"
 }

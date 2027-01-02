@@ -15,6 +15,7 @@ export function RenameTitle({
   forceEditing = false,
   onActivate,
   showEditButton = false,
+  insideRow = false,
   className,
   editButtonClassName,
   inputClassName,
@@ -30,6 +31,9 @@ export function RenameTitle({
   onActivate?: () => void;
   /** Preserve deliberate inline rename beside an onActivate title. */
   showEditButton?: boolean;
+  /** The title of a row that takes the focus itself and renames from its menu
+   * and its own key: plain text here, with the double-click only. */
+  insideRow?: boolean;
   className?: string;
   /** Resizes the pencil where 40px is too big (inside a pill). */
   editButtonClassName?: string;
@@ -125,6 +129,8 @@ export function RenameTitle({
       </span>
     );
   }
+
+  if (insideRow) return <span className={className} onDoubleClick={startRename}>{value}</span>;
 
   return (
     <span

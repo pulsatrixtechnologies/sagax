@@ -415,6 +415,10 @@ export function BotListItem({
   const showThreads = useShowThreads();
   const remoteClient = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
   const [renaming, setRenaming] = useState(false);
+  // The grok layout's row is one thing to focus, its name included: F2, the
+  // menu and a double-click rename it.
+  const rowTakesFocus = useInterfaceLayout().id === "grok";
+  const [renameKey, setRenameKey] = useState(false);
   // Settings > Conversation threads (useThreadsMode), one reader for the
   // row: "sidebar" folds the bot open on its threads (a chevron, the choice
   // remembered per bot); "header" and "one" draw one line per bot, nothing
@@ -533,9 +537,12 @@ export function BotListItem({
               }}
               onEditingChange={(editing) => {
                 setRenaming(editing);
-                if (!editing) onRenameStarted?.();
+                if (editing) return;
+                setRenameKey(false);
+                onRenameStarted?.();
               }}
-              forceEditing={startRename}
+              forceEditing={startRename || renameKey}
+              insideRow={rowTakesFocus}
               className="min-w-0 truncate"
               inputClassName="w-full rounded bg-inset px-1 py-0.5 text-[14px] font-medium"
             />
@@ -624,11 +631,17 @@ export function BotListItem({
         aria-busy={deleting || undefined}
         aria-current={selected && !threadsListed && !renaming && !selection?.active ? "page" : undefined}
         aria-pressed={selection?.active ? selection.selected : undefined}
+        aria-keyshortcuts={rowTakesFocus && showRowActions ? "F2" : undefined}
         data-sidebar-bot-row={bot.id}
         data-sidebar-unread={unread ? "" : undefined}
         onClick={onSelect}
         onKeyDown={(event) => {
           if (renaming) return;
+          if (rowTakesFocus && event.key === "F2" && showRowActions) {
+            event.preventDefault();
+            setRenameKey(true);
+            return;
+          }
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
             if (selection?.active) { selection.onToggle(); return; }

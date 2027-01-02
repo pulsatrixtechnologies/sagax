@@ -9,19 +9,18 @@ import { CAPTIONS_WIDTH, MascotCaptions } from "./MascotControls";
 import { ActivityBell, MascotBadge } from "./MascotWaiting";
 import { MascotCallPill, type LevelSource, type MascotCallCard } from "./MascotCall";
 import { ReplyPill, usesReplyBubble } from "./ReplyBubble";
-import { DRAG_SLOP as CLICK_SLOP, grownPoint, grownUnderPointer, HOVER_GROWTH, hoverControlsShown, PRESS_GIVE, isDrag, mascotClick, onCircle, SCROLL_END_MS, scrollMove } from "./hover-controls";
+import { DRAG_SLOP as CLICK_SLOP, grownPoint, grownUnderPointer, HOVER_GROWTH, hoverControlsShown, PRESS_GIVE, isDrag, mascotClick, onCircle } from "./hover-controls";
 import { effectLane, fieldShift, pillTop, wordsShift, type EffectSide, type PillSide } from "./placement";
 import type { FloatingEvent, FloatingSnapshot } from "./protocol";
 import { AwayBadge, Character, StageEffects } from "./FloatingBotDecor";
 import type { DragState } from "./use-mascot-life";
 import type { FloatingMover } from "./floating-view-types";
+import { SCROLL_ID, useMascotScroll } from "./use-mascot-scroll";
 import { HIT_CIRCLE, OWL_BOX, OWL_SIZE, STAGE } from "./stage-size";
 
 const DRAG_SLOP = CLICK_SLOP;
 /** The field under the pointer, px wide (floating-bots.css .fb-reply-call). */
 const FIELD_WIDTH = Math.min(240, STAGE.width);
-/** The id a two-finger scroll carries the character under (a pointer's is never negative here). */
-const SCROLL_ID = -1;
 /** A press held this long opens the menu where there is no right click (touch). */
 const LONG_PRESS_MS = 550;
 const now = () => (typeof performance === "undefined" ? Date.now() : performance.now());
@@ -76,6 +75,33 @@ export interface FloatingBotStageProps {
   /** What is typed to the mascot and not sent (FloatingBotView). */
   words: MutableRefObject<string>;
   owlColor: string;
+}
+
+/** On a call the mascot bounces with its bot's voice (the stage's --fb-voice). */
+function useVoiceBounce(stageRef: RefObject<HTMLDivElement | null>, calling: boolean, onLevels: LevelSource | undefined) {
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!calling || !onLevels || !stage) return;
+    const off = onLevels((levels) => stage.style.setProperty("--fb-voice", String(levels.bot)));
+    return () => {
+      off();
+      stage.style.removeProperty("--fb-voice");
+    };
+  }, [calling, onLevels, stageRef]);
+}
+
+/**
+ * Whether a point of the window is over the character: anywhere on the circle
+ * around it, between its shapes too; past it, on what is painted (a raised
+ * hand, an ear), and while it is grown, where its outline at rest was.
+ */
+function overCharacter(at: { x: number; y: number }, { stage, painted, grown }: { stage: HTMLElement | null; painted: ((x: number, y: number) => boolean) | null; grown: HTMLElement | null }): boolean {
+  const box = stage?.getBoundingClientRect();
+  if (box && onCircle({ x: at.x - box.left, y: at.y - box.top }, HIT_CIRCLE)) return true;
+  if (!painted || painted(at.x, at.y)) return true;
+  if (!grown) return false;
+  const drawn = grownPoint(at, grown.getBoundingClientRect(), OWL_SIZE);
+  return painted(drawn.x, drawn.y);
 }
 
 export function FloatingBotStage({
@@ -148,30 +174,12 @@ export function FloatingBotStage({
     return () => clearTimeout(later);
   }, [controls, controlsBlocked, setControls]);
 
-  // On a call the mascot bounces with its bot's voice (the stage's --fb-voice)
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!call || !onLevels || !stage) return;
-    const off = onLevels((levels) => stage.style.setProperty("--fb-voice", String(levels.bot)));
-    return () => {
-      off();
-      stage.style.removeProperty("--fb-voice");
-    };
-  }, [Boolean(call), onLevels, stageRef]);
+  useVoiceBounce(stageRef, Boolean(call), onLevels);
 
   const grow = useRef<HTMLSpanElement>(null);
-  const overOwl = (event: { clientX: number; clientY: number }) => {
-    // anywhere on the circle around it, between its shapes too; past it, on what is painted (a raised hand, an ear)
-    const stage = stageRef.current?.getBoundingClientRect();
-    if (stage && onCircle({ x: event.clientX - stage.left, y: event.clientY - stage.top }, HIT_CIRCLE)) return true;
-    const painted = hitTest.current;
-    if (!painted || painted(event.clientX, event.clientY)) return true;
-    // grown under the pointer: still over it where its outline at rest was
-    const box = owlHoverRef.current ? grow.current?.getBoundingClientRect() : undefined;
-    if (!box) return false;
-    const drawn = grownPoint({ x: event.clientX, y: event.clientY }, box, OWL_SIZE);
-    return painted(drawn.x, drawn.y);
-  };
+  const overOwl = (event: { clientX: number; clientY: number }) => overCharacter({ x: event.clientX, y: event.clientY }, {
+    stage: stageRef.current, painted: hitTest.current, grown: owlHoverRef.current ? grow.current : null,
+  });
   // a finger has no hover: it brings nothing out, its press opens the field
   const byTouch = useRef(false);
   const fieldBusy = useRef(false);
@@ -301,45 +309,7 @@ export function FloatingBotStage({
     return rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : { x: 0, y: 0 };
   };
 
-  // Two fingers on the pad over the character carry it, as a drag does (#11701). The scroll keeps going to this
-  // window while the character leaves the pointer behind, so the window stays clickable until the fingers are off.
-  const scrollEnd = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const endScroll = () => {
-    clearTimeout(scrollEnd.current);
-    if (drag.current?.id !== SCROLL_ID) return;
-    drag.current = null;
-    mover.moved();
-    dispatch({ type: "drag", now: now(), on: false });
-    if (!hovering.current) interactive?.(false);
-  };
-  const onScroll = (event: WheelEvent) => {
-    const carrying = drag.current?.id === SCROLL_ID;
-    const move = scrollMove(event);
-    if (!move || (drag.current && !carrying)) return;
-    if (!carrying) {
-      if (!(event.target instanceof Element) || !event.target.closest(".fb-art") || !overOwl(event)) return;
-      drag.current = { x: 0, y: 0, moved: true, id: SCROLL_ID };
-      interactive?.(true);
-      dispatch({ type: "drag", now: now(), on: true });
-    }
-    event.preventDefault();
-    mover.moveBy(move.dx, move.dy);
-    clearTimeout(scrollEnd.current);
-    scrollEnd.current = setTimeout(endScroll, SCROLL_END_MS);
-  };
-  const onScrollRef = useRef(onScroll);
-  onScrollRef.current = onScroll;
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    // not React's: its wheel listener cannot keep the page under the in-app mascot from scrolling too
-    const listener = (event: WheelEvent) => onScrollRef.current(event);
-    stage.addEventListener("wheel", listener, { passive: false });
-    return () => {
-      stage.removeEventListener("wheel", listener);
-      clearTimeout(scrollEnd.current);
-    };
-  }, [stageRef]);
+  const endScroll = useMascotScroll({ stageRef, drag, hovering, overOwl, mover, dispatch, interactive });
 
   const onPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0 || !overOwl(event)) return;

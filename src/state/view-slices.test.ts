@@ -29,3 +29,50 @@ describe("peer profile subscriptions", () => {
     expect(peerGroups(initialState)).toEqual([]);
   });
 });
+
+describe("peer navigation work", () => {
+  it("reads unchanged topics once across subscribers and transcript updates", () => {
+    let reads = 0;
+    const tasks = Array.from({ length: 2_000 }, (_, index) => ({
+      threadId: String(index), createdAt: index,
+      get title() { reads++; return "Report"; },
+    }));
+    const peer = { ...bot, tasks };
+    const snapshot = { ...state, bots: [peer] };
+    const first = peerBots(snapshot);
+    expect(first[0]!.tasks).toHaveLength(tasks.length);
+    expect(equalRows(first, peerBots(snapshot))).toBe(true);
+    const streaming = { ...peer, messages: [{ id: "m", role: "bot", kind: "text", text: "Hi", at: 1 } as const] };
+    expect(equalRows(first, peerBots({ ...state, bots: [streaming] }))).toBe(true);
+    expect(reads).toBe(tasks.length);
+
+    const changed = { ...tasks[0]!, title: "Renamed" };
+    const next = peerBots({ ...state, bots: [{ ...peer, tasks: [changed, ...tasks.slice(1)] }] });
+    expect(next[0]!.tasks![0]!.title).toBe("Renamed");
+    expect(equalRows(first, next)).toBe(false);
+    expect(first[0]!.tasks![0]!.title).toBe("Report");
+  });
+
+  it("reuses unchanged room profiles in the new order and exposes changed topics", () => {
+    const rooms = [{ ...bot, id: "one" }, { ...bot, id: "two" }] as unknown as AppState["groups"];
+    const first = peerGroups({ ...state, groups: rooms });
+    const next = peerGroups({ ...state, groups: [rooms[1]!, { ...rooms[0]!, tasks: [] }] });
+    expect(next[0]).toBe(first[1]);
+    expect(next[1]!.tasks).toEqual([]);
+    expect(first[0]!.tasks).toHaveLength(1);
+    expect(equalRows(first, next)).toBe(false);
+  });
+});
+
+it("compares each shared topic field once across fresh server snapshots", () => {
+  let reads = 0;
+  const row = () => ({ tasks: [{ get title() { reads++; return "Report"; } }] });
+  expect(equalRows([row()], [row()])).toBe(true);
+  expect(reads).toBe(2);
+  const ada = { name: "Ada" };
+  const hidden = { ...ada, hidden: true };
+  const absent = { ...ada, hidden: undefined };
+  expect(equalRows([ada], [absent])).toBe(true);
+  expect(equalRows([ada], [hidden])).toBe(false);
+  expect(equalRows([hidden], [ada])).toBe(false);
+});

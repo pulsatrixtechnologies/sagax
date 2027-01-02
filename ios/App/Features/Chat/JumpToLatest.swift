@@ -11,6 +11,34 @@ import CompanionCore
 import SwiftUI
 import UIKit
 
+/// Trial only: the main thread's own stack, every 2 s, from the first drawing
+/// of a conversation until its room on screen is known.
+enum TrialWatch {
+    nonisolated(unsafe) static var open = false
+    nonisolated(unsafe) static var bodies = 0
+    static func body(_ viewport: CGRect) {
+        bodies += 1
+        NSLog("TRIAL body %d height=%.1f", bodies, viewport.height)
+        if viewport.height > 0 { open = false; return }
+        guard !open, bodies == 1 else { return }
+        open = true
+        signal(SIGUSR2) { _ in
+            var frames = [UnsafeMutableRawPointer?](repeating: nil, count: 400)
+            let count = backtrace(&frames, 400)
+            backtrace_symbols_fd(&frames, count, 2)
+        }
+        let main = pthread_self(), began = Date()
+        Thread.detachNewThread {
+            for _ in 0..<300 {
+                Thread.sleep(forTimeInterval: 2)
+                guard open else { return }
+                NSLog("TRIAL stack at %.1f", Date().timeIntervalSince(began))
+                pthread_kill(main, SIGUSR2)
+            }
+        }
+    }
+}
+
 @MainActor
 final class BottomFollow: ObservableObject {
     /// True while the transcript follows its end (`follow`).

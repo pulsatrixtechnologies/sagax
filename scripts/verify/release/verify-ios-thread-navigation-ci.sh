@@ -91,17 +91,7 @@ for kind in $kinds; do
   # Trial only: a busy computer, as the one the freeze was seen on.
   burners=()
   for _ in 1 2; do yes >/dev/null & burners+=($!); done
-  # Trial only: the app's own stacks while the tests play.
-  (
-    n=0
-    while (( n < 150 )); do
-      sleep 15
-      pid=$(pgrep -x Sagax | tail -1) || continue
-      n=$((n + 1))
-      sudo sample "$pid" 2 -mayDie -file "${RUNNER_TEMP}/omb-ios-threads-sample-${kind}-$(printf %03d "$n").txt" >"${RUNNER_TEMP}/omb-ios-threads-sample-last.txt" 2>&1 || true
-    done
-  ) &
-  sampler=$!
+  sampler=
   for try in 1 2; do
     log="${RUNNER_TEMP}/omb-ios-threads-${kind}-${try}.log"
     result=0
@@ -113,7 +103,7 @@ for kind in $kinds; do
     grep -qE "test runner failed to initialize for UI testing|before establishing connection" "$log" || break
   done
   (( result == 0 )) || status=1
-  kill "$sampler" "${burners[@]}" 2>/dev/null || true
+  kill "${burners[@]}" 2>/dev/null || true
   xcrun simctl shutdown "$simulator_id" || true
 done
 exit "$status"

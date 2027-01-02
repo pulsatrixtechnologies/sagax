@@ -1,4 +1,4 @@
-import { maskValues, redactSecretsInText } from "../../shared/redact.ts";
+import { refusalCode, refusalReason } from "../../shared/plan-refusal.ts";
 import type { PlanFailure } from "./plan-usage-types.ts";
 
 export interface PlanResponse {
@@ -30,32 +30,22 @@ function transportFailure(error: unknown): PlanFailure {
   return code ? { kind: "network", code } : { kind: "network" };
 }
 
-/** Only the provider's public diagnostic fields cross the HTTP boundary.
- * Mask echoed request values before shortening a message or writing a log. */
-function refusal(status: number, body: unknown, headers: Record<string, string>): PlanFailure {
+type Provider = "Claude" | "Codex" | "Grok";
+
+function refusal(provider: Provider, status: number, body: unknown, json: boolean): PlanFailure {
   const record = (value: unknown) => value && typeof value === "object" ? value as Record<string, unknown> : {};
   const root = record(body);
   const error = record(root.error);
-  const held = [...Object.values(headers), headers.Authorization?.replace(/^Bearer /i, "") ?? ""];
-  const clean = (value: unknown) => {
-    if (typeof value !== "string" && typeof value !== "number") return "";
-    const text = String(value);
-    if (text.length > 4096) return "";
-    return redactSecretsInText(maskValues(text, held, "[…]"))
-      .replace(/(?:https?:\/\/|www\.)\S+|\S+\?\S+=\S*|\S+@\S+/gi, "[…]")
-      .replace(/\b(?:authorization|proxy-authorization|cookie|set-cookie|x-[\w-]+|[\w-]*(?:token|secret|password|api[_-]?key))["']?\s*[:=]\s*[^\r\n]*/gi, "[…]")
-      .replace(/\b(?:bearer|basic|token)\s+\S+/gi, "[…]")
-      .replace(/[\u202a-\u202e\u2066-\u2069]/g, "")
-      .replace(/\s+/g, " ").trim().slice(0, 320);
-  };
-  const code = clean(error.code ?? root.code ?? error.type ?? root.error_code ?? root.type ?? (typeof root.error === "string" ? root.error : null));
-  const message = clean(error.message ?? root.message ?? root.error_description ?? root.detail);
-  const detail = [...new Set([code, message].filter(Boolean))].join(" · ");
-  if (!detail) return { kind: "http", status };
-  const reconnect = status === 401 || /^(?:invalid_token|token_expired|expired_token|invalid_grant|session_expired|unauthenticated|invalid_access_token)$/i.test(code)
-    || /\b(?:(?:access token|session) (?:has |is )?expired|please sign in again|authentication required)\b/i.test(message);
-  console.warn("[plan-usage] HTTP %d %s", status, detail);
-  return { kind: "http", status, detail, reconnect };
+  const code = [error.code, root.code, root.error_code, root.error, error.type, root.type]
+    .map(refusalCode).find(Boolean);
+  const reconnect = status === 401 || (code && refusalReason(code) === "signin") ||
+    [error.message, root.message, root.error_description, root.detail, root.error, body].some(value =>
+      typeof value === "string" && /\b(?:(?:access token|session) (?:has |is )?expired|please sign in again|authentication required)\b/i.test(value));
+  const fields = ["error", "code", "type", "message", "error_code", "error_description", "detail"];
+  const shape = [...fields.filter(key => Object.hasOwn(root, key)),
+    ...fields.filter(key => Object.hasOwn(error, key)).map(key => "error." + key)];
+  console.warn("[plan-usage] %s HTTP %d %s %s %s", provider, status, code ?? "unknown", json ? "JSON" : "non-JSON", shape.join(","));
+  return { kind: "http", status, ...(code ? { code } : {}), reconnect };
 }
 
 export async function fetchJson(
@@ -63,6 +53,7 @@ export async function fetchJson(
   url: string,
   headers: Record<string, string>,
   timeoutMs: number,
+  provider: Provider,
 ): Promise<HttpResult> {
   try {
     const response = await fetchImpl(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
@@ -72,15 +63,17 @@ export async function fetchJson(
     } catch {
       text = "";
     }
+    let json = false;
     let body: unknown = null;
     if (text.trim()) {
       try {
         body = JSON.parse(text) as unknown;
+        json = true;
       } catch {
         body = null;
       }
     }
-    if (!response.ok) return { status: response.status, ok: false, body: null, failure: refusal(response.status, body, headers) };
+    if (!response.ok) return { status: response.status, ok: false, body: null, failure: refusal(provider, response.status, json ? body : text, json) };
     return { status: response.status, ok: true, body };
   } catch (error) {
     return { status: 0, ok: false, body: null, failure: transportFailure(error) };

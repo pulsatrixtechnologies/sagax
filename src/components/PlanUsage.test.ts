@@ -395,9 +395,9 @@ it("names the hideable limits separately from the plan group", () => {
 
 it("offers sign-in only for a diagnosed sign-in failure (#11713)", () => {
   for (const reconnect of [false, true]) {
-    const detail = reconnect ? "invalid_token · Sign-in expired" : "scope_missing · Read denied";
-    const html = render({ providers: [row({ state: "error", failure: { kind: "http", status: 403, detail, reconnect } })] });
-    expect(html).toContain(detail);
+    const code = reconnect ? "invalid_token" : "scope_missing";
+    const html = render({ providers: [row({ state: "error", failure: { kind: "http", status: 403, code, reconnect } })] });
+    expect(html).toContain(code);
     expect(html.includes("Sign in again")).toBe(reconnect);
   }
 });

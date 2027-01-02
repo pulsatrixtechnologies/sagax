@@ -3793,5 +3793,11 @@
   "sidebar.account.usageTooltip": "使用量 · {account} · {percent}%",
   "providers.do.signInAgain": "再度サインイン",
   "planUsage.reason.forbidden": "アクセス拒否 (403)",
-  "planUsage.couldNotReach": "{name} に接続できませんでした: {reason}"
+  "planUsage.couldNotReach": "{name} に接続できませんでした: {reason}",
+  "planUsage.reason.signin": "サインインが無効です",
+  "planUsage.reason.unknown": "原因不明",
+  "planUsage.reason.permission": "権限がありません",
+  "planUsage.reason.throttled": "リクエストが多すぎます",
+  "planUsage.reason.service": "サービスを利用できません",
+  "planUsage.reason.request": "リクエストが拒否されました"
 }

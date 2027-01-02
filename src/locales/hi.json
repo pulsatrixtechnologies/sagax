@@ -2024,5 +2024,11 @@
   "sidebar.account.usageTooltip": "उपयोग · {account} · {percent}%",
   "providers.do.signInAgain": "फिर से साइन इन करें",
   "planUsage.reason.forbidden": "पहुँच अस्वीकृत (403)",
-  "planUsage.couldNotReach": "{name} से संपर्क नहीं हो सका: {reason}"
+  "planUsage.couldNotReach": "{name} से संपर्क नहीं हो सका: {reason}",
+  "planUsage.reason.signin": "साइन इन अमान्य है",
+  "planUsage.reason.unknown": "कारण अज्ञात है",
+  "planUsage.reason.permission": "अनुमति नहीं है",
+  "planUsage.reason.throttled": "बहुत अधिक अनुरोध",
+  "planUsage.reason.service": "सेवा उपलब्ध नहीं है",
+  "planUsage.reason.request": "अनुरोध अस्वीकार हुआ"
 }

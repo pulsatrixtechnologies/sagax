@@ -18761,5 +18761,11 @@
   "botAccess.permission.delete": "Toute suppression, y compris les réinitialisations et fermetures de comptes",
   "botAccess.permission.step": "Toute étape, y compris enregistrer, approuver et créer",
   "botAccess.permission.unknown": "Permission inconnue",
-  "botAccess.permission.fullKey": "Clé complète"
+  "botAccess.permission.fullKey": "Clé complète",
+  "planUsage.reason.signin": "connexion expirée ou invalide",
+  "planUsage.reason.unknown": "raison inconnue",
+  "planUsage.reason.permission": "autorisation manquante",
+  "planUsage.reason.throttled": "trop de demandes",
+  "planUsage.reason.service": "service indisponible",
+  "planUsage.reason.request": "demande refusée"
 }

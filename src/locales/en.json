@@ -18761,5 +18761,11 @@
   "botAccess.permission.delete": "All removal actions, including resets and closing accounts",
   "botAccess.permission.step": "All workflow steps, including saving, approving and creating",
   "botAccess.permission.unknown": "Unknown permission",
-  "botAccess.permission.fullKey": "Full key"
+  "botAccess.permission.fullKey": "Full key",
+  "planUsage.reason.signin": "sign-in no longer valid",
+  "planUsage.reason.unknown": "unknown reason",
+  "planUsage.reason.permission": "missing permission",
+  "planUsage.reason.throttled": "too many requests",
+  "planUsage.reason.service": "service unavailable",
+  "planUsage.reason.request": "request rejected"
 }

@@ -682,7 +682,7 @@ it.each(["scope_missing", "invalid_token"])("keeps a safe provider refusal for %
     for (const output of [JSON.stringify(report), JSON.stringify(log.mock.calls)]) {
       expect(output.includes(SECRET) || /private|alice|example\.test|Authorization/i.test(output)).toBe(false);
       expect(output).toContain(code);
-      expect(output).toContain("Read denied");
+      expect(output).not.toContain("Read denied");
     }
     expect(report.providers[0]?.failure).toMatchObject({ kind: "http", status: 403, reconnect: code === "invalid_token" });
   } finally {

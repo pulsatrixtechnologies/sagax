@@ -2760,5 +2760,11 @@
   "sidebar.account.usageTooltip": "用量 · {account} · {percent}%",
   "providers.do.signInAgain": "重新登录",
   "planUsage.reason.forbidden": "访问被拒绝 (403)",
-  "planUsage.couldNotReach": "无法连接到 {name}：{reason}"
+  "planUsage.couldNotReach": "无法连接到 {name}：{reason}",
+  "planUsage.reason.signin": "登录已失效",
+  "planUsage.reason.unknown": "原因未知",
+  "planUsage.reason.permission": "权限不足",
+  "planUsage.reason.throttled": "请求过多",
+  "planUsage.reason.service": "服务不可用",
+  "planUsage.reason.request": "请求被拒绝"
 }

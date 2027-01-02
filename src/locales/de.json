@@ -2052,5 +2052,11 @@
   "sidebar.account.usageTooltip": "Nutzung · {account} · {percent}%",
   "providers.do.signInAgain": "Erneut anmelden",
   "planUsage.reason.forbidden": "Zugriff verweigert (403)",
-  "planUsage.couldNotReach": "{name} nicht erreichbar: {reason}"
+  "planUsage.couldNotReach": "{name} nicht erreichbar: {reason}",
+  "planUsage.reason.signin": "Anmeldung ungültig",
+  "planUsage.reason.unknown": "Grund unbekannt",
+  "planUsage.reason.permission": "Berechtigung fehlt",
+  "planUsage.reason.throttled": "zu viele Anfragen",
+  "planUsage.reason.service": "Dienst nicht verfügbar",
+  "planUsage.reason.request": "Anfrage abgelehnt"
 }

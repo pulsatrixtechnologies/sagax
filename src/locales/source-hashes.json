@@ -2055,7 +2055,13 @@
       "sidebar.account.usageTooltip": "df264814eb476e513d77d7daceaed5661205a24519a86186c0d1168cb48c8b5d",
       "providers.do.signInAgain": "51fbe1dc8a7319b7974fb540f157a3ea3edaa985b8f1d970cec9406a20122dc2",
       "planUsage.reason.forbidden": "bb9b2e6afe6044404637e94a49cf30d6260817acdd7311b36e0da88045db5a62",
-      "planUsage.couldNotReach": "b91edc0e576d6918b6a7b3f046fe2de8d8f215182066d14ae3a8382dfed6be86"
+      "planUsage.couldNotReach": "b91edc0e576d6918b6a7b3f046fe2de8d8f215182066d14ae3a8382dfed6be86",
+      "planUsage.reason.signin": "659cc6f1cde13bb1fa1cff34cc375bac5f75ef8a4273f852ecc187bb0d979728",
+      "planUsage.reason.unknown": "2767f149b10361010e0e4ebba0b44dedb38784a665aca6521a2fea8e7d33b7f9",
+      "planUsage.reason.permission": "f9cf1ac7a05f50dade10f7ba4dc40c0e366f53c653e747251e2adb554cf00269",
+      "planUsage.reason.throttled": "2c419cbe186f76906c931f16f5880b3e2933e9c1e09fb93b61571662b510e365",
+      "planUsage.reason.service": "a44fe80197852e952b1615aee5d4778035daeaef7ff043810812e81b25b61628",
+      "planUsage.reason.request": "8eff5d582d606d553f1f851b3712d3ec792e5513b3cdc36250599329ec22a204"
     },
     "es": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -4093,7 +4099,13 @@
       "sidebar.account.usageTooltip": "df264814eb476e513d77d7daceaed5661205a24519a86186c0d1168cb48c8b5d",
       "providers.do.signInAgain": "51fbe1dc8a7319b7974fb540f157a3ea3edaa985b8f1d970cec9406a20122dc2",
       "planUsage.reason.forbidden": "bb9b2e6afe6044404637e94a49cf30d6260817acdd7311b36e0da88045db5a62",
-      "planUsage.couldNotReach": "b91edc0e576d6918b6a7b3f046fe2de8d8f215182066d14ae3a8382dfed6be86"
+      "planUsage.couldNotReach": "b91edc0e576d6918b6a7b3f046fe2de8d8f215182066d14ae3a8382dfed6be86",
+      "planUsage.reason.signin": "659cc6f1cde13bb1fa1cff34cc375bac5f75ef8a4273f852ecc187bb0d979728",
+      "planUsage.reason.unknown": "2767f149b10361010e0e4ebba0b44dedb38784a665aca6521a2fea8e7d33b7f9",
+      "planUsage.reason.permission": "f9cf1ac7a05f50dade10f7ba4dc40c0e366f53c653e747251e2adb554cf00269",
+      "planUsage.reason.throttled": "2c419cbe186f76906c931f16f5880b3e2933e9c1e09fb93b61571662b510e365",
+      "planUsage.reason.service": "a44fe80197852e952b1615aee5d4778035daeaef7ff043810812e81b25b61628",
+      "planUsage.reason.request": "8eff5d582d606d553f1f851b3712d3ec792e5513b3cdc36250599329ec22a204"
     },
     "fr": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -22858,7 +22870,13 @@
       "botAccess.permission.step": "d2394d0c44d3276c67f1d2774ec76d69589c4fa56b4712295bdf4c3a8a3e0574",
       "botAccess.permission.unknown": "4de3a56e933339e22c4c93a0f389f44b3af437dea695dea112dc96428814a197",
       "botAccess.permission.fullKey": "07c683cbe42f45ca5e06f7ef1ac47b5c1ebc539bdbfc1a68bd499ecbcaf54959",
-      "botAccess.permission.ambiguous": "1be49336c9eb16f8df13b00f2aad8fcd67128f18593d77d97c23331aa5769ccf"
+      "botAccess.permission.ambiguous": "1be49336c9eb16f8df13b00f2aad8fcd67128f18593d77d97c23331aa5769ccf",
+      "planUsage.reason.signin": "659cc6f1cde13bb1fa1cff34cc375bac5f75ef8a4273f852ecc187bb0d979728",
+      "planUsage.reason.unknown": "2767f149b10361010e0e4ebba0b44dedb38784a665aca6521a2fea8e7d33b7f9",
+      "planUsage.reason.permission": "f9cf1ac7a05f50dade10f7ba4dc40c0e366f53c653e747251e2adb554cf00269",
+      "planUsage.reason.throttled": "2c419cbe186f76906c931f16f5880b3e2933e9c1e09fb93b61571662b510e365",
+      "planUsage.reason.service": "a44fe80197852e952b1615aee5d4778035daeaef7ff043810812e81b25b61628",
+      "planUsage.reason.request": "8eff5d582d606d553f1f851b3712d3ec792e5513b3cdc36250599329ec22a204"
     },
     "hi": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -24886,7 +24904,13 @@
       "sidebar.account.usageTooltip": "df264814eb476e513d77d7daceaed5661205a24519a86186c0d1168cb48c8b5d",
       "providers.do.signInAgain": "51fbe1dc8a7319b7974fb540f157a3ea3edaa985b8f1d970cec9406a20122dc2",
       "planUsage.reason.forbidden": "bb9b2e6afe6044404637e94a49cf30d6260817acdd7311b36e0da88045db5a62",
-      "planUsage.couldNotReach": "b91edc0e576d6918b6a7b3f046fe2de8d8f215182066d14ae3a8382dfed6be86"
+      "planUsage.couldNotReach": "b91edc0e576d6918b6a7b3f046fe2de8d8f215182066d14ae3a8382dfed6be86",
+      "planUsage.reason.signin": "659cc6f1cde13bb1fa1cff34cc375bac5f75ef8a4273f852ecc187bb0d979728",
+      "planUsage.reason.unknown": "2767f149b10361010e0e4ebba0b44dedb38784a665aca6521a2fea8e7d33b7f9",
+      "planUsage.reason.permission": "f9cf1ac7a05f50dade10f7ba4dc40c0e366f53c653e747251e2adb554cf00269",
+      "planUsage.reason.throttled": "2c419cbe186f76906c931f16f5880b3e2933e9c1e09fb93b61571662b510e365",
+      "planUsage.reason.service": "a44fe80197852e952b1615aee5d4778035daeaef7ff043810812e81b25b61628",
+      "planUsage.reason.request": "8eff5d582d606d553f1f851b3712d3ec792e5513b3cdc36250599329ec22a204"
     },
     "ja": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -28683,7 +28707,13 @@
       "sidebar.account.usageTooltip": "df264814eb476e513d77d7daceaed5661205a24519a86186c0d1168cb48c8b5d",
       "providers.do.signInAgain": "51fbe1dc8a7319b7974fb540f157a3ea3edaa985b8f1d970cec9406a20122dc2",
       "planUsage.reason.forbidden": "bb9b2e6afe6044404637e94a49cf30d6260817acdd7311b36e0da88045db5a62",
-      "planUsage.couldNotReach": "b91edc0e576d6918b6a7b3f046fe2de8d8f215182066d14ae3a8382dfed6be86"
+      "planUsage.couldNotReach": "b91edc0e576d6918b6a7b3f046fe2de8d8f215182066d14ae3a8382dfed6be86",
+      "planUsage.reason.signin": "659cc6f1cde13bb1fa1cff34cc375bac5f75ef8a4273f852ecc187bb0d979728",
+      "planUsage.reason.unknown": "2767f149b10361010e0e4ebba0b44dedb38784a665aca6521a2fea8e7d33b7f9",
+      "planUsage.reason.permission": "f9cf1ac7a05f50dade10f7ba4dc40c0e366f53c653e747251e2adb554cf00269",
+      "planUsage.reason.throttled": "2c419cbe186f76906c931f16f5880b3e2933e9c1e09fb93b61571662b510e365",
+      "planUsage.reason.service": "a44fe80197852e952b1615aee5d4778035daeaef7ff043810812e81b25b61628",
+      "planUsage.reason.request": "8eff5d582d606d553f1f851b3712d3ec792e5513b3cdc36250599329ec22a204"
     },
     "pt-br": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -31641,7 +31671,13 @@
       "usage.limits.session": "3621fb399dfba42d89d9d407ec9cdac09a17547c7c9752980c2fa2d166a1f56d",
       "usage.limits.figure": "02a35530e04af183a0107910fdd7a9931e94f0502cb5231402eeea14543f1e9f",
       "sidebar.account.usageTooltip": "df264814eb476e513d77d7daceaed5661205a24519a86186c0d1168cb48c8b5d",
-      "providers.do.signInAgain": "51fbe1dc8a7319b7974fb540f157a3ea3edaa985b8f1d970cec9406a20122dc2"
+      "providers.do.signInAgain": "51fbe1dc8a7319b7974fb540f157a3ea3edaa985b8f1d970cec9406a20122dc2",
+      "planUsage.reason.signin": "659cc6f1cde13bb1fa1cff34cc375bac5f75ef8a4273f852ecc187bb0d979728",
+      "planUsage.reason.unknown": "2767f149b10361010e0e4ebba0b44dedb38784a665aca6521a2fea8e7d33b7f9",
+      "planUsage.reason.permission": "f9cf1ac7a05f50dade10f7ba4dc40c0e366f53c653e747251e2adb554cf00269",
+      "planUsage.reason.throttled": "2c419cbe186f76906c931f16f5880b3e2933e9c1e09fb93b61571662b510e365",
+      "planUsage.reason.service": "a44fe80197852e952b1615aee5d4778035daeaef7ff043810812e81b25b61628",
+      "planUsage.reason.request": "8eff5d582d606d553f1f851b3712d3ec792e5513b3cdc36250599329ec22a204"
     },
     "uk": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -34151,7 +34187,13 @@
       "sidebar.account.usageTooltip": "df264814eb476e513d77d7daceaed5661205a24519a86186c0d1168cb48c8b5d",
       "providers.do.signInAgain": "51fbe1dc8a7319b7974fb540f157a3ea3edaa985b8f1d970cec9406a20122dc2",
       "planUsage.reason.forbidden": "bb9b2e6afe6044404637e94a49cf30d6260817acdd7311b36e0da88045db5a62",
-      "planUsage.couldNotReach": "b91edc0e576d6918b6a7b3f046fe2de8d8f215182066d14ae3a8382dfed6be86"
+      "planUsage.couldNotReach": "b91edc0e576d6918b6a7b3f046fe2de8d8f215182066d14ae3a8382dfed6be86",
+      "planUsage.reason.signin": "659cc6f1cde13bb1fa1cff34cc375bac5f75ef8a4273f852ecc187bb0d979728",
+      "planUsage.reason.unknown": "2767f149b10361010e0e4ebba0b44dedb38784a665aca6521a2fea8e7d33b7f9",
+      "planUsage.reason.permission": "f9cf1ac7a05f50dade10f7ba4dc40c0e366f53c653e747251e2adb554cf00269",
+      "planUsage.reason.throttled": "2c419cbe186f76906c931f16f5880b3e2933e9c1e09fb93b61571662b510e365",
+      "planUsage.reason.service": "a44fe80197852e952b1615aee5d4778035daeaef7ff043810812e81b25b61628",
+      "planUsage.reason.request": "8eff5d582d606d553f1f851b3712d3ec792e5513b3cdc36250599329ec22a204"
     },
     "zh": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -36915,7 +36957,13 @@
       "sidebar.account.usageTooltip": "df264814eb476e513d77d7daceaed5661205a24519a86186c0d1168cb48c8b5d",
       "providers.do.signInAgain": "51fbe1dc8a7319b7974fb540f157a3ea3edaa985b8f1d970cec9406a20122dc2",
       "planUsage.reason.forbidden": "bb9b2e6afe6044404637e94a49cf30d6260817acdd7311b36e0da88045db5a62",
-      "planUsage.couldNotReach": "b91edc0e576d6918b6a7b3f046fe2de8d8f215182066d14ae3a8382dfed6be86"
+      "planUsage.couldNotReach": "b91edc0e576d6918b6a7b3f046fe2de8d8f215182066d14ae3a8382dfed6be86",
+      "planUsage.reason.signin": "659cc6f1cde13bb1fa1cff34cc375bac5f75ef8a4273f852ecc187bb0d979728",
+      "planUsage.reason.unknown": "2767f149b10361010e0e4ebba0b44dedb38784a665aca6521a2fea8e7d33b7f9",
+      "planUsage.reason.permission": "f9cf1ac7a05f50dade10f7ba4dc40c0e366f53c653e747251e2adb554cf00269",
+      "planUsage.reason.throttled": "2c419cbe186f76906c931f16f5880b3e2933e9c1e09fb93b61571662b510e365",
+      "planUsage.reason.service": "a44fe80197852e952b1615aee5d4778035daeaef7ff043810812e81b25b61628",
+      "planUsage.reason.request": "8eff5d582d606d553f1f851b3712d3ec792e5513b3cdc36250599329ec22a204"
     },
     "zh-tw": {
       "backup.essentials": "8282508698a16216b1d104943f498859887541d113c14beda24656bfd953f2b8",
@@ -40595,7 +40643,13 @@
       "sidebar.account.usageTooltip": "df264814eb476e513d77d7daceaed5661205a24519a86186c0d1168cb48c8b5d",
       "providers.do.signInAgain": "51fbe1dc8a7319b7974fb540f157a3ea3edaa985b8f1d970cec9406a20122dc2",
       "planUsage.reason.forbidden": "bb9b2e6afe6044404637e94a49cf30d6260817acdd7311b36e0da88045db5a62",
-      "planUsage.couldNotReach": "b91edc0e576d6918b6a7b3f046fe2de8d8f215182066d14ae3a8382dfed6be86"
+      "planUsage.couldNotReach": "b91edc0e576d6918b6a7b3f046fe2de8d8f215182066d14ae3a8382dfed6be86",
+      "planUsage.reason.signin": "659cc6f1cde13bb1fa1cff34cc375bac5f75ef8a4273f852ecc187bb0d979728",
+      "planUsage.reason.unknown": "2767f149b10361010e0e4ebba0b44dedb38784a665aca6521a2fea8e7d33b7f9",
+      "planUsage.reason.permission": "f9cf1ac7a05f50dade10f7ba4dc40c0e366f53c653e747251e2adb554cf00269",
+      "planUsage.reason.throttled": "2c419cbe186f76906c931f16f5880b3e2933e9c1e09fb93b61571662b510e365",
+      "planUsage.reason.service": "a44fe80197852e952b1615aee5d4778035daeaef7ff043810812e81b25b61628",
+      "planUsage.reason.request": "8eff5d582d606d553f1f851b3712d3ec792e5513b3cdc36250599329ec22a204"
     }
   }
 }

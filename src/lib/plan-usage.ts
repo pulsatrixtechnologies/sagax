@@ -1,3 +1,4 @@
+import { refusalCode, refusalReason } from "../../shared/plan-refusal";
 // Settings > Usage > Plan usage: the rows GET /api/plan-usage returns, one
 // state per row (server/usage/plan-usage.ts). Pure, so the card's states are
 // tested without a server.
@@ -39,7 +40,7 @@ export type PlanRowState = "windows" | "no-windows" | "signed-out" | "error";
 export type PlanFailure =
   | { kind: "network"; code?: string }
   | { kind: "timeout"; seconds?: number }
-  | { kind: "http"; detail?: string; reconnect?: boolean; status: number; retryAfterSeconds?: number }
+  | { kind: "http"; code?: import("../../shared/plan-refusal.ts").RefusalCode; reconnect?: boolean; status: number; retryAfterSeconds?: number }
   | { kind: "unexpected" }
   | { kind: "renewing" }
   | { kind: "unreadable" };
@@ -238,7 +239,7 @@ function legacyState(provider: PlanProvider): PlanRowState {
 }
 
 function rowOf(provider: PlanProvider): PlanRow {
-  const refused = provider.failure?.kind === "http" && provider.failure.detail ? provider.failure : null;
+  const refused = provider.failure?.kind === "http" && provider.failure.reconnect !== undefined ? provider.failure : null;
   const state = provider.state === "signed-out" && refused ? "error" : provider.state ?? legacyState(provider);
   const access = provider.access ?? "subscription";
   const name = productName(provider);
@@ -252,7 +253,17 @@ function rowOf(provider: PlanProvider): PlanRow {
   const failure = provider.failure ?? null;
   if (failedNow) message = failure ? failureNote(name, failure) : provider.error || t("planUsage.fetchError");
   else if (state === "error" && failure?.kind === "http" && failure.status === 429) message = failureNote(name, failure);
-  if (message && refused) message += ` · ${refused.detail}`;
+  if (refused) {
+    const code = refusalCode(refused.code);
+    const reason = refused.reconnect ? t("planUsage.reason.signin")
+      : !code ? t("planUsage.reason.unknown")
+      : refusalReason(code) === "permission" ? t("planUsage.reason.permission")
+      : refusalReason(code) === "limit" ? t("usageDetail.limitReached")
+      : refusalReason(code) === "rate" ? t("planUsage.reason.throttled")
+      : refusalReason(code) === "service" ? t("planUsage.reason.service")
+      : t("planUsage.reason.request");
+    message = t("planUsage.couldNotReach", { name, reason: reason + " (" + [refused.status, code].filter(Boolean).join(", ") + ")" });
+  }
   return {
     ...(refused?.reconnect ? { reconnect: true } : {}),
     id: provider.id,

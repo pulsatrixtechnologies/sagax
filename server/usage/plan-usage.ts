@@ -1020,7 +1020,7 @@ async function fetchClaude(account: PlanAccount, token: string, deps: PlanUsageD
     Authorization: `Bearer ${token}`,
     Accept: "application/json",
     "anthropic-beta": "oauth-2025-04-20",
-  }, timeout);
+  }, timeout, "Claude");
   if (signInRefused(result.status)) return signedOutRow(account, result.failure);
   if (!result.ok || result.body === null || typeof result.body !== "object") {
     return errorRow(account, resultFailure(result), timeout);
@@ -1040,7 +1040,7 @@ async function fetchCodex(
     Accept: "application/json",
   };
   if (accountId) headers["ChatGPT-Account-Id"] = accountId;
-  const result = await fetchJson(deps.fetch, CODEX_USAGE_URL, headers, timeout);
+  const result = await fetchJson(deps.fetch, CODEX_USAGE_URL, headers, timeout, "Codex");
   if (signInRefused(result.status)) return signedOutRow(account, result.failure);
   if (!result.ok || result.body === null || typeof result.body !== "object") {
     return errorRow(account, resultFailure(result), timeout);
@@ -1056,9 +1056,9 @@ async function fetchGrok(account: PlanAccount, token: string, deps: PlanUsageDep
   };
   const timeout = deps.timeoutMs ?? PROVIDER_TIMEOUT_MS;
   const [credits, billing, settings] = await Promise.all([
-    fetchJson(deps.fetch, GROK_CREDITS_URL, headers, timeout),
-    fetchJson(deps.fetch, GROK_BILLING_URL, headers, timeout),
-    fetchJson(deps.fetch, GROK_SETTINGS_URL, headers, timeout),
+    fetchJson(deps.fetch, GROK_CREDITS_URL, headers, timeout, "Grok"),
+    fetchJson(deps.fetch, GROK_BILLING_URL, headers, timeout, "Grok"),
+    fetchJson(deps.fetch, GROK_SETTINGS_URL, headers, timeout, "Grok"),
   ]);
   if (signInRefused(credits.status)) return signedOutRow(account, credits.failure);
   if (signInRefused(billing.status) && !credits.ok) return signedOutRow(account, billing.failure);

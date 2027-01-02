@@ -408,6 +408,17 @@ describe("markdown extras", () => {
     expect(keepsReadingWidth("A chart of the week.")).toBe(false);
   });
 
+  it("knows a chart inside a quote or a list, in the bubble's width as in its blocks' (#11817)", () => {
+    for (const text of ["> ```chart\n", ">```chart\n", "Here.\n\n> > ~~~chart\n", "- First\n\n  ```chart\n", "- ```chart\n", "10. First\n\n    ```chart\n", "> - ```chart\n"]) {
+      expect(keepsReadingWidth(text), text).toBe(true);
+      expect(prefersWideBubble(text), text).toBe(true);
+    }
+    for (const text of ["> A chart of the week.", "- ```js\nchart\n```", "-```chart\n", "See ```chart"]) {
+      expect(keepsReadingWidth(text), text).toBe(false);
+      expect(prefersWideBubble(text), text).toBe(false);
+    }
+  });
+
   it("knows a table from the first cell of its rule, while it is written (#10845)", () => {
     for (const written of ["| A | B |\n| ---", "Here.\n\n| A | B |\n|---|", "| A | B | C |\n| :--- | "]) expect(startsTable(written), written).toBe(true);
     for (const other of ["| A | B |\n| ", "| A |\n| ---", "| A | B |\n| - ", "Title\n---", "a | b\n\n---", "| A | B |\n| --- |\nEnd."]) expect(startsTable(other), other).toBe(false);

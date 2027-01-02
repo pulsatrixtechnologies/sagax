@@ -808,14 +808,14 @@ export function clipMarkdownPreservingFences(text: string, max: number, hardMax 
 const WIDE_FENCE = /(^|\n) {0,3}(?:`{3,}|~{3,})[ \t]*(?:email|mail|eml|widget|html-widget|artifact|chart|csv|tsv|mermaid|cw)\b/i;
 const TABLE_RULE = /(^|\n)\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*(\n|$)/;
 const ANT_ARTIFACT = /<antArtifact\b/i;
+/** A chart's fence, also behind the signs of the quote or the list that holds it (#11817). */
+const CHART_FENCE = /(?:^|\n)(?:[ \t]*(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t])))*[ \t]*(?:`{3,}|~{3,})[ \t]*chart\b/i;
 
 /** A bot message holding a table, a diagram or one of the rich fences gets
  * the wide bubble; prose keeps the narrow reading measure. */
 export function prefersWideBubble(text: string): boolean {
-  return WIDE_FENCE.test(text) || TABLE_RULE.test(text) || ANT_ARTIFACT.test(text);
+  return WIDE_FENCE.test(text) || CHART_FENCE.test(text) || TABLE_RULE.test(text) || ANT_ARTIFACT.test(text);
 }
-
-const CHART_FENCE = /(^|\n) {0,3}(?:`{3,}|~{3,})[ \t]*chart\b/i;
 
 /** Whether a reply holds a table or a chart. All its blocks but a wider table
  * then keep the reading width (.chat-wide in styles.css), from the first one

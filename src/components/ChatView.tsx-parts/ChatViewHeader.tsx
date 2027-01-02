@@ -36,6 +36,7 @@ import { DOTS_BAR_BUTTON, DotsBarActions, DotsProfileButton, DotsThreadHead, use
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import { movableProps, UiMovable, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
+import { zoneComponent } from "@/lib/ui-layout/registry";
 import {
   conversationHeaderControlOrder,
   conversationHeaderHidden,
@@ -244,7 +245,9 @@ export function ChatViewHeader({
   const headerZoneProps = useUiZoneProps("conversationHeader");
   const picker = useThreadsMode() === "header" && controlOrder.includes("tasks");
   const wrapControl = (id: string, node: ReactNode): ReactNode => {
-    const spec = { zoneId: "conversationHeader", id, label: t(`ui.customize.item.${id}` as LocaleKey) } as const;
+    const spec = { zoneId: "conversationHeader", id, label: t(zoneComponent("conversationHeader", id)!.labelKey as LocaleKey) } as const;
+    // Share and Watch had no box of their own in this row: they get none (#11815).
+    if (id === "share" || id === "watchScreen") return node || (uiCustomize.active && folded[id]) ? <UiMovable key={id} {...spec}>{node}</UiMovable> : null;
     // What the header does not draw now, Customize lists in its trays.
     if (!node && id !== "liveCall") return uiCustomize.active && (id !== "tasks" || picker) ? <UiMovable key={id} {...spec} /> : null;
     // The span this row always drew, so its gaps stay put (a control that
@@ -312,12 +315,15 @@ export function ChatViewHeader({
   // strip, and a narrow window (#10022). Claude's crumb draws its own, and
   // takes the Watch row there too.
   const foldingMenu = groupedMenu || (narrowHeader && !breadcrumb && controlOrder.includes("exportMenu"));
-  const watchPlace = foldingMenu || (narrowHeader && breadcrumb) ? watchScreenPlace(messages, liveTools, place) : null;
+  // Share and Watch hidden in Customize leave the menu too, as the task picker does (#11815).
+  const shareShown = controlOrder.includes("share") && chatShareOffered(bot, state.config);
+  const watchShown = controlOrder.includes("watchScreen");
+  const watchPlace = watchShown && (foldingMenu || (narrowHeader && breadcrumb)) ? watchScreenPlace(messages, liveTools, place) : null;
   const watchRow = watchPlace ? { watch: { label: t("chat.watchScreen"), onOpen: () => openScreenPanel(watchPlace) } } : {};
   const access = chatShareState(bot);
   // On a phone the existing menu owns Share so the pin pill leaves room for the title.
   const phonePins = sidebarViewport === "phone" && controlOrder.includes("focusPins");
-  const callShare = ((hideName && groupedMenu) || (phonePins && foldingMenu)) && chatShareOffered(bot, state.config);
+  const callShare = ((hideName && groupedMenu) || (phonePins && foldingMenu)) && shareShown;
   const dotsPins = threadHead && controlOrder.includes("focusPins") && controlOrder.includes("exportMenu");
   const exportMenu = foldingMenu || dotsPins ? conversationMenu({
     ...(callShare ? { share: { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } } : {}),
@@ -331,6 +337,11 @@ export function ChatViewHeader({
   // The title's "…" is the same menu: hidden in the header's zone, it leaves
   // the title too (D-20261127-004), and the share pill keeps its own place.
   const crumbMenu = !desktop && breadcrumb && controlOrder.includes("exportMenu");
+  // What a menu holds now, and the header does not draw: Customize lists it.
+  const folded: Record<string, boolean> = {
+    share: shareShown && (callShare || (crumbMenu && !hideName)),
+    watchScreen: !side && (foldingMenu || crumbMenu),
+  };
 
   const openLiveCall = (botId: string, threadId: string) => {
     const target = bots.find((candidate) => candidate.id === botId);
@@ -343,7 +354,8 @@ export function ChatViewHeader({
       wrap={(chips) => wrapControl("liveCall", chips)} />
   );
 
-  const watchScreen = (desktop || !narrowHeader) && !side ? (
+  const ownBar = threadHead && !grouped;
+  const watchScreen = watchShown && (desktop || !narrowHeader) && !side && !groupedMenu && !ownBar ? (
     <WatchScreenButton messages={messages} liveTools={liveTools} place={place} />
   ) : null;
 
@@ -359,6 +371,12 @@ export function ChatViewHeader({
     // the open page's pane holds it (Claude's layout, lot D3c)
     : { botPanel: panelInPane ? null : botPanelButton, exportMenu, tasks };
   if (!dotsPins) controlById.focusPins = <FocusToggle />;
+  // #8702: the crumb's "…" keeps its share row, and the pill holds the
+  // header's right too (the reference has Share upper right as well as on
+  // the menu); during a call the bar still owns the header (M-20261211-006).
+  controlById.share = shareShown && !callShare && !ownBar && (grouped ? desktop : !onThisCall && !(phonePins && crumbMenu))
+    ? <ChatSharePill bot={bot} config={state.config} /> : null;
+  controlById.watchScreen = watchScreen;
   const orderedControls = controlOrder.map((id) => id === "liveCall" ? liveCall : wrapControl(id, controlById[id] ?? null));
 
   // The title wears its id outside the mode too (no box of its own there), so
@@ -376,7 +394,7 @@ export function ChatViewHeader({
           list={["title"]}
         >
           {callHostHere ? <LiveCall bot={bot} /> : null}
-          {hideName ? null : breadcrumb ? <BreadcrumbTitle bot={bot} config={state.config} menu={crumbMenu ? (share) => conversationMenu({ share, ...watchRow, className: BREADCRUMB_MENU }) : undefined} panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} remoteClient={remoteClient} /> : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} passive={desktop && !controlOrder.includes("botPanel")} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}
+          {hideName ? null : breadcrumb ? <BreadcrumbTitle bot={bot} config={state.config} menu={crumbMenu ? (share) => conversationMenu({ share: shareShown ? share : undefined, ...watchRow, className: BREADCRUMB_MENU }) : undefined} panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} remoteClient={remoteClient} /> : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} passive={desktop && !controlOrder.includes("botPanel")} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}
         </UiMovable>
       );
 
@@ -384,21 +402,9 @@ export function ChatViewHeader({
     {onThisCall ? <CallReducedPill bot={bot} /> : null}
     {hideName ? <CallHeaderLock bot={bot} /> : null}
     {/* In an expanded call, Share opens from the menu on either platform. */}
-    {grouped ? <>
-      {callShare ? <ChatSharePill bot={bot} config={state.config} anchor={controlsRef} open={sharing} onOpenChange={setSharing} />
-        : desktop && <ChatSharePill bot={bot} config={state.config} />}
-      {!groupedMenu && watchScreen}
-      {orderedControls}
-      {!groupedMenu && threadHead && <DotsBarActions bot={bot} controls={null} />}
-    </> : threadHead ? <DotsBarActions bot={bot} controls={orderedControls} /> : <>
-    {/* #8702: the crumb's "…" keeps its share row, and the pill holds the
-        header's right too (the reference has Share upper right as well as on
-        the menu); during a call the bar still owns the header (M-20261211-006). */}
-    {onThisCall ? null : callShare ? <ChatSharePill bot={bot} config={state.config} anchor={controlsRef} open={sharing} onOpenChange={setSharing} />
-      : !(phonePins && crumbMenu) && <ChatSharePill bot={bot} config={state.config} />}
-    {watchScreen}
-    {orderedControls}
-    </>}
+    {callShare && <ChatSharePill bot={bot} config={state.config} anchor={controlsRef} open={sharing} onOpenChange={setSharing} />}
+    {ownBar ? <DotsBarActions bot={bot} controls={orderedControls} /> : orderedControls}
+    {grouped && !groupedMenu && threadHead && <DotsBarActions bot={bot} controls={null} />}
   </>;
 
   return (

@@ -97,8 +97,9 @@ export function useComposerDraftState({
   void chrome;
   const text = currentDraftText(draftId);
   const pendingUploads = useDraftAttachmentPending(draftId);
-  const attachmentPending = pendingUploads || attachments.some((attachment) =>
-    (attachment.kind === "file" || attachment.kind === "image") && Boolean(attachment.uploading || attachment.uploadError));
+  // A failed file still blocks sending, but progress ends when the upload stops.
+  const uploading = pendingUploads || attachments.some((item) => "uploading" in item && item.uploading);
+  const attachmentPending = uploading || attachments.some((item) => "uploadError" in item && item.uploadError);
   const failedSends = useFailedComposerSends(draftId);
   // Goal mode is opt-in and one-shot so the next ordinary channel message
   // cannot accidentally start another multi-turn team run.
@@ -189,7 +190,7 @@ export function useComposerDraftState({
   return {
     draftId,
     text, setText, attachments, setAttachments,
-    pendingUploads, attachmentPending, failedSends, channelMode, setChannelMode,
+    pendingUploads, uploading, attachmentPending, failedSends, channelMode, setChannelMode,
     warmBotId, warmThreadId, editText, editAttachments, restoreDraft,
     addAttachments, removeAttachment, displayPasteInChatBox,
     attachmentNotice, setAttachmentNotice,

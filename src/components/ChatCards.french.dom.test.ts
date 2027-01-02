@@ -201,16 +201,31 @@ describe("the other conversation cards in French", () => {
     expect(read).not.toMatch(/PASTED|FILE|Remove|Preview/);
   });
 
+  it("keeps every removal control reachable in a scrolling list of files", async () => {
+    const noop = () => {};
+    await show(createElement(ComposerAttachments, {
+      items: Array.from({ length: 8 }, (_, i) => ({ kind: "file" as const, id: String(i), name: i + ".txt", path: "", size: 1 })),
+      onAdd: noop, onRemove: noop, onChangeCitation: noop, onDisplayInChatBox: noop, notice: null, onNotice: noop, uploadImage: async () => null, uploadFile: async () => null,
+    }));
+    const list = host.querySelector("[data-composer-attachments]")!;
+    expect(list.querySelectorAll("button")).toHaveLength(8);
+    expect(list.classList).toContain("overflow-y-auto");
+    expect(list.className).toMatch(/max-h-\[\d+dvh\]/);
+  });
+
   it("reads a failed upload's reason in French and keeps the English words", async () => {
     const noop = () => {};
     await show(createElement(ComposerAttachments, {
       items: [
+        { kind: "file", id: "empty", name: "empty.pdf", path: "", size: 0, uploading: false, uploadError: "empty file" },
         { kind: "file", id: "retry", name: "synthetic-report.pdf", path: "", size: 120 * 1024 ** 2, uploading: false, uploadError: t("composer.upload.interrupted") },
       ] as never,
       onAdd: noop, onRemove: noop, onChangeCitation: noop, onDisplayInChatBox: noop, notice: null, onNotice: noop, uploadImage: async () => null, uploadFile: async () => null,
     }));
     const read = words();
     expect(read).toContain("Connexion interrompue");
+    expect(read).toContain("Fichier vide");
+    expect(read).not.toContain("empty file");
     expect(read).toContain("Réessayer le téléversement");
     expect(read).not.toContain("Connection interrupted");
     expect(en["composer.upload.interrupted"]).toBe("Connection interrupted");

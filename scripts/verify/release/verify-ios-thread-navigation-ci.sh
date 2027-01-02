@@ -88,6 +88,9 @@ for kind in $kinds; do
   # A cold simulator can take longer to start than the test runner waits for.
   xcrun simctl bootstatus "$simulator_id" -b || true
   sleep 60
+  # Trial only: a busy computer, as the one the freeze was seen on.
+  burners=()
+  for _ in 1 2; do yes >/dev/null & burners+=($!); done
   # Trial only: the app's own stacks while the tests play.
   (
     n=0
@@ -110,7 +113,7 @@ for kind in $kinds; do
     grep -qE "test runner failed to initialize for UI testing|before establishing connection" "$log" || break
   done
   (( result == 0 )) || status=1
-  kill "$sampler" 2>/dev/null || true
+  kill "$sampler" "${burners[@]}" 2>/dev/null || true
   xcrun simctl shutdown "$simulator_id" || true
 done
 exit "$status"

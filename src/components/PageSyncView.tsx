@@ -186,7 +186,7 @@ function Detail({ sync, page, menu, open }: { sync: Sync; page: Page; menu: Menu
       syncDetail: [t("pageSync.compare"), <section data-sync-detail="" className={card}>
         <div className="flex items-center gap-2"><FileText className="shrink-0" size={18} /><h2 data-sync-page="" tabIndex={-1} className={heading + " mr-auto min-w-0 scroll-mt-10 rounded-sm"}>{page.title}</h2>{menu(page)}</div>
         {error ? <div role="alert" className="space-y-3">
-          <p className="text-danger">{failure(error)}</p>
+          <p className="text-danger">{failure(error, Boolean(sync.status?.repository && sync.status.pages[id]?.synced))}</p>
           {error === "github_disconnected" && !sync.status!.github ? <MyGithubConnection onConnected={() => void sync.retry()} /> : <button className={button} disabled={sync.busy || sync.cooling} onClick={sync.retry}>{t(error === "stale_choice" ? "pageSync.refresh" : "chat.retry")}</button>}
         </div> : !conflicts.length && <p role="status">{t(`pageSync.${state}`)}</p>}
         {proposed === id && <div role="status" className="flex flex-wrap items-center gap-3">

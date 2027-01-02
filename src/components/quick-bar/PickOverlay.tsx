@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { activeLocale, loadLocale, t } from "@/lib/i18n";
 import { mascotHex } from "@/lib/mascot";
 import { applyFloatingTheme } from "../floating-bots/theme";
+import { BotAvatar } from "../Avatar";
 import { VoiceAlert } from "./VoiceAlert";
 import { CompactBar } from "./CompactBar";
 import { NAME_HOLD_MS, SEND_FADE_MS, SEND_FLIGHT_MS, SEND_WAIT_MS, flightTo,
@@ -13,6 +14,7 @@ import "./point-overlay.css";
 type Bridge = NonNullable<Window["quickPanel"]>;
 
 const box = (frame: PickFrame) => ({ left: frame.x, top: frame.y, width: frame.width, height: frame.height });
+const moved = (at: { x: number; y: number }) => `translate3d(${at.x}px, ${at.y}px, 0)`;
 const same = (a: PickFrame, b: PickFrame) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 
 /** Covers the screen while the person picks in another app. The main process reads what is under the
@@ -21,12 +23,22 @@ const same = (a: PickFrame, b: PickFrame) => a.x === b.x && a.y === b.y && a.wid
  * Quick bar's own frame, and its voice controls reach the bar's page. */
 export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["input"] }) {
   const [, refresh] = useState(0);
-  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+  // The pointer moves by transform alone, written on the node once per move the browser delivers (one a frame):
+  // no render follows it, and nothing runs while it rests. React draws it only as it comes and goes.
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  const cursorRef = useRef<HTMLDivElement>(null);
   const [held, setHeld] = useState(false);
   const [named, setNamed] = useState(true);
   // The name pill shows only if it came in while the name was held: a late first pointer never flashes it.
   const nameSeen = useRef(false);
-  const [draft, setDraft] = useState("");
+  const [draft, write] = useState("");
+  const typing = useRef(false);
+  const setDraft = (text: string) => {
+    const on = Boolean(text.trim());
+    if (on !== typing.current) input({ kind: "typing", on });
+    typing.current = on;
+    write(text);
+  };
   const roster = useRef({ ids: [] as string[], selected: "" });
   const barRef = useRef<HTMLDivElement>(null);
   const { bots, selected, locale, theme, voice } = view;
@@ -99,8 +111,8 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   const send = (value: string) => {
     const text = value.trim();
     if (!text) return;
-    input({ kind: "send", botId: bot.id, text });
     setDraft("");
+    input({ kind: "send", botId: bot.id, text });
   };
   // With several picks, an outline already picked carries no tag: it would cover the other frames (mockup A state 4).
   const onPicked = Boolean(frame && picked.some(done => same(done, frame)));
@@ -125,14 +137,24 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
     const timer = window.setTimeout(() => setFlights([]), SEND_FLIGHT_MS + SEND_FADE_MS);
     return () => window.clearTimeout(timer);
   }, [sent]);
-  const at = pointer ?? view.picking?.pointer ?? null;
+  const at = pointer.current ?? view.picking?.pointer ?? null;
+  const kept = (part: string) => view.pointParts?.includes(part) !== false;
+  const mascot = Boolean(view.picking?.mascot);
+  const windowName = mascot ? view.picking?.window : undefined;
   if (at && named) nameSeen.current = true;
   const place = view.picking?.bar;
   return (
     <div data-pick-overlay data-state={state} className="fixed inset-0 overflow-hidden font-sans text-ink select-none"
       style={{ "--bot": color } as React.CSSProperties}
-      onMouseMove={event => setPointer({ x: event.clientX, y: event.clientY })}
-      onMouseLeave={() => setPointer(null)}
+      onMouseMove={event => {
+        pointer.current = { x: event.clientX, y: event.clientY };
+        if (cursorRef.current) cursorRef.current.style.transform = moved(pointer.current);
+        else refresh(n => n + 1);
+      }}
+      onMouseLeave={() => {
+        pointer.current = null;
+        refresh(n => n + 1);
+      }}
       onMouseDown={event => {
         if (event.button !== 0 || (event.target as Element).closest('[data-point-bar], [role="alert"]')) return;
         input(event.metaKey ? { kind: "pickAt", more: true } : { kind: "pickAt" });
@@ -145,18 +167,18 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
         className="point-frame point-picked point-flight"
         style={{ ...box(from), "--fx": `${to.x}px`, "--fy": `${to.y}px`, "--sx": to.sx, "--sy": to.sy } as React.CSSProperties} />)}
       {hovering && <div data-pick-outline className="point-frame point-hover" style={box(frame)} />}
-      {tag && <div data-pick-tag key={`${frame!.x},${frame!.y}`} className="point-tag" style={{ left: tag.left, top: tag.top }}>
+      {tag && (!mascot || kept("label")) && <div data-pick-tag key={`${frame!.x},${frame!.y}`} className="point-tag" style={{ left: tag.left, top: tag.top }}>
         {view.picking?.app && <>
           {/* The app's own icon, read with its name; its initial only when the system gives none. */}
           {view.picking.icon ? <img className="point-tag-icon" src={`data:image/png;base64,${view.picking.icon}`} alt="" draggable={false} />
             : <span className="point-tag-icon" aria-hidden>{view.picking.app.slice(0, 1).toUpperCase()}</span>}
           <span className="point-tag-app">{view.picking.app}</span>
         </>}
-        <span className="point-tag-label">{view.picking?.title
+        <span className="point-tag-label">{windowName ? windowName : view.picking?.title
           ? t("quickBar.pick.tag", { kind: t(roleKey(view.picking.role)), title: view.picking.title })
           : t(roleKey(view.picking?.role))}</span>
       </div>}
-      {at && <div data-point-cursor className="point-cursor" style={{ left: at.x, top: at.y }}>
+      {at && <div ref={cursorRef} data-point-cursor className="point-cursor" style={{ transform: moved(at) }}>
         <svg className="point-arrow" width="34" height="34" viewBox="-4 -4 30 30" aria-hidden>
           <g strokeLinejoin="round" style={{ filter: "drop-shadow(0 1px 1.5px rgba(0, 0, 0, .35))" }}>
             <path d="M0 0 5 19 8 8 19 5Z" fill="#fff" stroke="#fff" strokeWidth={4.2} />
@@ -167,6 +189,7 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
             </g>}
           </g>
         </svg>
+        {mascot && kept("mascot") && <span data-point-mascot className="point-mascot"><BotAvatar bot={bot} size={32} state="idle" animated={false} /></span>}
         {nameSeen.current && <span className="point-name" data-out={named ? undefined : ""}>{bot.name}</span>}
       </div>}
       {/* Where the Quick bar's window is inside this layer: the same frame, so the bar stays put. */}

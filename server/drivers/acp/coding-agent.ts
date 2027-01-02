@@ -10,6 +10,7 @@ interface CodingAgent {
   mode: string;
   fullMode: string;
   loginNote: string;
+  deviceSignIn?: AcpSupport["deviceSignIn"];
   isAuthenticated: AcpSupport["isAuthenticated"];
 }
 
@@ -34,6 +35,7 @@ export function codingAgent(agent: CodingAgent) {
     pickAuthMethod: () => null,
     authFailure: "continue",
     loginNote: agent.loginNote,
+    deviceSignIn: agent.deviceSignIn,
     isAuthenticated: agent.isAuthenticated,
     models: { default: passthrough.id, options: [passthrough] },
     resolveModelsOnCreate: false,

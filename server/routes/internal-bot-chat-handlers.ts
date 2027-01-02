@@ -35,6 +35,7 @@ import { PASS } from "./table.ts";
 import type { TaskOpenedBy } from "../../shared/wire.ts";
 import type { ConfinedBy } from "../../shared/confined-by.ts";
 import { isSettledSend } from "../../shared/send-receipt.ts";
+import { awaitedTurn } from "../turns/global-turn-limit.ts";
 import { peerRefusalError } from "../../shared/refused-call-notes.ts";
 import type {
   AssignmentRow,
@@ -43,6 +44,7 @@ import type {
   InternalBotChatGroup,
   InternalBotChatStore,
   InternalBotChatTask,
+  SendStatusDeps,
 } from "./internal-bot-chat-types.ts";
 export type {
   AssignmentRow,
@@ -122,6 +124,7 @@ export interface InternalBotChatDeps {
     node: { groupId?: string; threadId: string; botId: string },
     parent?: { groupId?: string; threadId: string; botId: string },
   ): string | undefined;
+  resultWithheld?: SendStatusDeps["resultWithheld"];
   turnOrigin(capability: InternalCapabilityView): unknown;
   /** What confines the conversation work is handed on from, or undefined (botmailConfined.verdict): the work asks the same way. */
   confinedVerdict?(threadId: string): ConfinedBy | undefined;
@@ -182,6 +185,7 @@ export function openInternalBotChat(deps: InternalBotChatDeps, ctx: InternalRout
     // delegations long-poll reads wait_ms from the query string
   }
   const url = ctx.url ?? new URL(`http://local${path}`);
+  const callerTurn = internalCapability.generation === EXTERNAL_RUNTIME_GENERATION ? undefined : internalCapability.threadId;
   const requireActiveInternalCapability = () => deps.requireActive(internalCapability);
   const delegatedThisTurn = (taskId: string) => {
     (internalCapability.delegatedThisTurn ??= new Set()).add(taskId);
@@ -193,9 +197,9 @@ export function openInternalBotChat(deps: InternalBotChatDeps, ctx: InternalRout
     connectorThread, pollOnlyCaller, delegateOnRuntime, peerThreadFor, threadBusy,
     runningTurnInstance, orgJoinsRunningTurn, peerSpeaker, isUnattended,
     peerReviewRequired, cloudGuestDriven, idempotencyKeyOf, runtimeDelegationStatus,
-    openPersonCard, roomHandoffProblem, turnOrigin, joinPerson, applyDelegatedLevel, confinedVerdict: deps.confinedVerdict,
+    openPersonCard, roomHandoffProblem, turnOrigin, joinPerson, applyDelegatedLevel, confinedVerdict: deps.confinedVerdict, resultWithheld: deps.resultWithheld,
     adoptReservedWorkThread, openerFrom, latestFailedTurnCause, internalSender, url,
-    requireActiveInternalCapability, delegatedThisTurn, beginExternalRoot,
+    requireActiveInternalCapability, delegatedThisTurn, beginExternalRoot, callerTurn,
   };
 }
 
@@ -210,7 +214,7 @@ export async function handleAskBot(opened: OpenedBotChat): Promise<typeof PASS |
     runningTurnInstance, orgJoinsRunningTurn, peerSpeaker, isUnattended,
     peerReviewRequired, cloudGuestDriven, idempotencyKeyOf,
     internalSender,
-    requireActiveInternalCapability, delegatedThisTurn,
+    requireActiveInternalCapability, delegatedThisTurn, callerTurn,
   } = opened;
   const body = await readInternalBody();
   const askBody = body;
@@ -333,6 +337,7 @@ export async function handleAskBot(opened: OpenedBotChat): Promise<typeof PASS |
   if (out.approvalRequired) return json(res, 200, { busy: true, taskId, ...named(),
     receipt: queuedReceipt("the ask waits on the user's approval; poll its task id") });
   const deadline = Date.now() + ASK_BOT_TIMEOUT_MS;
+  const answer = awaitedTurn(store, callerTurn, coordinator.node(taskId)?.threadId ?? "");
   for (;;) {
     requireActiveInternalCapability();
     const node = coordinator.node(taskId);
@@ -343,6 +348,8 @@ export async function handleAskBot(opened: OpenedBotChat): Promise<typeof PASS |
       if (!sender || !peer || !canReachPeer(sender, peer)) {
         return json(res, 403, { error: "Result withheld: team access changed while the teammate was working" });
       }
+      const withheld = opened.resultWithheld?.(taskId, { botId: from.id, threadId: fromThreadId });
+      if (withheld) return json(res, 403, { error: `Result withheld: ${withheld}` });
       const ok = node.status === "completed";
       const expired = node.status === "expired";
       return json(res, 200, { botName: peer.name, text: node.result || (ok ? "(no reply text)" : expired ? "The wait on the person ran out" : "The teammate's turn did not finish"),
@@ -359,7 +366,7 @@ export async function handleAskBot(opened: OpenedBotChat): Promise<typeof PASS |
           receipt: peerDeliveryReceipt({ botId: toBotId, botName: shownName(), outcome: "injected", taskId,
             detail: "the teammate's turn started and is still running; only the synchronous wait ended" }) });
     }
-    await new Promise(resolve => setTimeout(resolve, 250));
+    await answer.pause(250);
   }
 
 }
@@ -372,7 +379,7 @@ export async function handleDelegationStatus(opened: OpenedBotChat, taskId: stri
     runtimeDelegationStatus,
     openPersonCard,
     internalSender, url,
-    requireActiveInternalCapability,
+    requireActiveInternalCapability, callerTurn,
   } = opened;
   if (internalCapability.delegatedThisTurn?.has(taskId)) {
     return json(res, 409, { error: `Task ${taskId} was delegated during this turn. Finish your response now so the other bot can work; its result will be delivered to this conversation automatically. Do not check or wait for a newly delegated task until a later turn.` });
@@ -386,6 +393,7 @@ export async function handleDelegationStatus(opened: OpenedBotChat, taskId: stri
   if (coordinator.has(taskId)) return json(res, ...await runtimeDelegationStatus(taskId, from, fromThreadId, deadline));
   // Bounded long-poll: the delegating bot parks ONE cheap HTTP request
   // here instead of burning a model inference per status check.
+  const part = awaitedTurn(store, callerTurn, [...delegationWatch].find(([, watch]) => watch.taskId === taskId)?.[0] ?? "");
   for (;;) {
     requireActiveInternalCapability();
     const receipt = findDelegationReceipt(taskId);
@@ -439,7 +447,7 @@ export async function handleDelegationStatus(opened: OpenedBotChat, taskId: stri
       }
       return json(res, 200, { status: "queued", toBotName: store.bot(toBotId)?.name ?? toBotId });
     }
-    await new Promise((wake) => setTimeout(wake, 500));
+    await part.pause(500);
   }
 
 }
@@ -871,15 +879,16 @@ function endNamedWork(opened: OpenedBotChat, body: Record<string, unknown>, thre
  * waits on.
  */
 export async function handleAssignmentStatus(opened: OpenedBotChat): Promise<typeof PASS | void> {
-  const { res, json, internalCapability, store, coordinator, connectorThread, internalSender, url, requireActiveInternalCapability } = opened;
+  const { res, json, internalCapability, store, coordinator, connectorThread, internalSender, url, requireActiveInternalCapability, callerTurn } = opened;
   const EXTERNAL = internalCapability.generation === EXTERNAL_RUNTIME_GENERATION;
   const id = url.searchParams.get("id")?.trim() ?? "";
   const fromThreadId = internalCapability.threadId;
   if (!connectorThread(internalSender.id, fromThreadId)) return json(res, 403, { error: "source conversation does not belong to sender" });
-  const shape = (a: AssignmentRow) => ({
+  const shape = (a: AssignmentRow) => shown(a, opened.resultWithheld?.(a.id, { botId: internalSender.id, threadId: fromThreadId }));
+  const shown = (a: AssignmentRow, withheld: string | undefined) => ({
     id: a.id, botId: a.assignee.botId, botName: store.bot(a.assignee.botId)?.name ?? a.assignee.botId, status: a.status,
-    ...(a.outcome !== undefined ? { outcome: a.outcome } : {}), ...(a.outcomeDetail !== undefined ? { outcomeDetail: a.outcomeDetail } : {}),
-    result: a.result, ...(a.question !== undefined ? { question: a.question } : {}), mode: a.mode, reply: a.reply,
+    ...(a.outcome !== undefined ? { outcome: a.outcome } : {}), ...(a.outcomeDetail !== undefined && !withheld ? { outcomeDetail: a.outcomeDetail } : {}),
+    result: withheld ? `Result withheld: ${withheld}` : a.result, ...(a.question !== undefined && !withheld ? { question: a.question } : {}), mode: a.mode, reply: a.reply,
     createdAt: a.createdAt, ...(a.startedAt !== undefined ? { startedAt: a.startedAt } : {}), ...(a.finishedAt !== undefined ? { finishedAt: a.finishedAt } : {}),
   });
   // Only this conversation's own tree: the root of every row it may read
@@ -904,6 +913,7 @@ export async function handleAssignmentStatus(opened: OpenedBotChat): Promise<typ
   const waitMs = Math.min(Math.max(Number(url.searchParams.get("wait_ms")) || 0, 0), 240_000);
   const deadline = Date.now() + waitMs;
   const settled = new Set(["completed", "failed", "cancelled"]);
+  const assignee = awaitedTurn(store, callerTurn, coordinator.node(id)?.threadId ?? "");
   for (;;) {
     requireActiveInternalCapability();
     const status = coordinator.status(id);
@@ -929,7 +939,7 @@ export async function handleAssignmentStatus(opened: OpenedBotChat): Promise<typ
       const current = coordinator.status(id) ?? status;
       return json(res, 200, { assignment: shape(current.assignment), children: current.children.map(shape), inbox: current.inbox });
     }
-    await new Promise((wake) => setTimeout(wake, 500));
+    await assignee.pause(500);
   }
 }
 
@@ -941,7 +951,7 @@ export async function handleAssignmentStatus(opened: OpenedBotChat): Promise<typ
  * for the same person, long-polled with wait_ms until it settles.
  */
 export async function handleSendStatus(opened: OpenedBotChat): Promise<typeof PASS | void> {
-  const { res, json, internalCapability, store, coordinator, connectorThread, internalSender, url, requireActiveInternalCapability } = opened;
+  const { res, json, internalCapability, store, coordinator, connectorThread, internalSender, url, requireActiveInternalCapability, callerTurn } = opened;
   const fromThreadId = internalCapability.threadId;
   if (!connectorThread(internalSender.id, fromThreadId)) return json(res, 403, { error: "source conversation does not belong to sender" });
   const sender = store.bot(internalSender.id);
@@ -954,7 +964,7 @@ export async function handleSendStatus(opened: OpenedBotChat): Promise<typeof PA
     if (!by || by.botId !== sender.id || !by.delegationId || !by.threadId || by.kind === "work") return false;
     return by.threadId === fromThreadId || owner(by.threadId) === personOfCaller;
   };
-  const view = createSendStatusView(opened);
+  const view = createSendStatusView(opened, { botId: sender.id, threadId: fromThreadId });
   const threadId = url.searchParams.get("thread_id")?.trim() ?? "";
   if (!threadId) {
     const sends: Array<ReturnType<typeof view>> = [];
@@ -969,6 +979,7 @@ export async function handleSendStatus(opened: OpenedBotChat): Promise<typeof PA
   }
   const waitMs = Math.min(Math.max(Number(url.searchParams.get("wait_ms")) || 0, 0), 240_000);
   const deadline = Date.now() + waitMs;
+  const recipient = awaitedTurn(store, callerTurn, threadId);
   for (;;) {
     requireActiveInternalCapability();
     const bot = store.bots.find((candidate) => candidate.id !== sender.id && store.taskByThread(candidate.id, threadId));
@@ -985,6 +996,6 @@ export async function handleSendStatus(opened: OpenedBotChat): Promise<typeof PA
     if (isSettledSend(send.state) || send.state === "waiting" || heldByThisTurn || Date.now() >= deadline) {
       return json(res, 200, { send, ...(heldByThisTurn ? { note: "It starts once your turn ends: finish your reply, then read it in a later turn (or send with reply \"resume\" to be woken)." } : {}) });
     }
-    await new Promise((wake) => setTimeout(wake, 500));
+    await recipient.pause(500);
   }
 }

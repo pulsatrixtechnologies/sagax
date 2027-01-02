@@ -269,6 +269,17 @@ describe("Handoffs", () => {
     expect(() => new Handoffs({ order: () => [], read: () => undefined, write: () => {}, replies: () => [] }).withhold("t")("turn")).not.toThrow();
   });
 
+  // An ACP engine ends a turn cut before any output as ok and cancelled (#11607).
+  it.each([["cancelled", ["a"]], ["end_turn", []]])("a turn that ends ok with %s and nothing done leaves unread: %j", (stopReason, left) => {
+    const handoffs = new Handoffs({ order: () => [], read: () => undefined, write: () => {}, replies: () => [] });
+    handoffs.unread.begin("t", "claim", "gemini", ["a"]);
+    handoffs.unread.dispatching("t", "claim");
+    handoffs.unread.bindTurn("t", "claim", "turn");
+    handoffs.cutByServer("t");
+    handoffs.onEvent({ type: "turn.completed", threadId: "t", turnId: "turn", providerInstanceId: "gemini", ok: true, stopReason } as never);
+    expect([...handoffs.unread.of("t").keys()]).toEqual(left);
+  });
+
   it("leaves a steer eligible whatever output follows it, and after a successful turn", () => {
     const order = ids(6);
     const f = setup(order, { session: "s", through: "m2", ids: [] });
@@ -468,6 +479,33 @@ describe("Handoffs", () => {
     f.event(output);
     f.event({ type: "turn.completed", ok: true });
     expect(handedStateUsable(f.records.get("claude")!, "surprise", order)).toBe(false);
+  });
+
+  it.each(["stop", "answer", "error"])("scripted strict resume after a second message cuts the first: %s", (ending) => {
+    const order = ["seed"];
+    const f = setup(order, { session: "s", through: "seed", ids: [] });
+    const offers = () => unseenIds(order, f.records.get("claude")!);
+    const send = (id: string) => {
+      const placed = offers();
+      const earlier = [...f.handoffs.unread.of("t").keys()];
+      order.push(id);
+      f.handoffs.unread.begin("t", "claim", "claude", [id]);
+      f.handoffs.unread.carry("t", "claim", [...f.handoffs.unread.of("t").keys()]);
+      f.start({ resumeCursor: "s", placed, carried: [id], own: [id, ...earlier] });
+      f.event({ type: "session.started", sessionId: "s" });
+      return placed;
+    };
+    expect(send("first")).toEqual([]);
+    f.handoffs.cutByServer("t");
+    f.event({ type: "turn.completed", ok: false, stopReason: "interrupted" });
+    expect(send("second")).toEqual(["first"]);
+    if (ending === "stop") f.handoffs.stoppedByPerson("t");
+    if (ending === "answer") f.event(output);
+    f.event({ type: "turn.completed", ok: ending === "answer",
+      stopReason: ending === "answer" ? "end_turn" : ending === "stop" ? "interrupted" : "error" });
+    // a failure proves nothing of what the session read: the record offers again
+    expect(send("next")).toEqual(ending === "error" ? ["first", "second"] : []);
+    expect(f.handoffs.unread.of("t").size).toBe(0);
   });
 
   it("does not treat frames that arrive only after Stop as the provider acting", () => {

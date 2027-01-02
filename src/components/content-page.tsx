@@ -347,7 +347,7 @@ export function PageSearch({ value, onChange, placeholder, label, compact = fals
     <label data-page-search="" className={framed
       // My profile: the round controls' fill and ring, 36px, 14px type, at most 260px at the toolbar's right end, the
       // whole row under 560px of column (the mock-up's)
-      ? "ml-auto flex h-9 min-w-[130px] max-w-[260px] flex-1 items-center gap-1.5 rounded-full border border-circle-ring bg-circle px-3.5 text-ink focus-within:ring-2 focus-within:ring-accent/60 @max-[560px]/profile:max-w-none"
+      ? "ml-auto flex h-9 min-w-[130px] max-w-[260px] flex-1 items-center gap-1.5 rounded-full border-[0.5px] border-circle-ring bg-circle px-3.5 text-ink focus-within:ring-2 focus-within:ring-accent/60 @max-[560px]/profile:max-w-none"
       : cn("flex min-w-0 items-center gap-1.5 rounded-full border border-hairline/50 bg-panel px-2.5 text-ink focus-within:ring-2 focus-within:ring-accent/60", compact ? "h-8 shrink-0 grow-0 basis-[220px] max-sm:basis-full" : "h-9 max-w-[260px] flex-1")}>
       <Search size={14} aria-hidden="true" className="shrink-0 text-ink-secondary" />
       <input {...rest} type="search" autoFocus={autoFocus} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} aria-label={label}

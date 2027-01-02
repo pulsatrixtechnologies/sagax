@@ -62,7 +62,7 @@ it("draws the bar where the Quick bar is, never in a corner", () => {
 it("draws the bot's arrow and name where the system's pointer is from the first frame, before any move", () => {
   const overlay = draw({ picking: { pointer: { x: 300, y: 200 } } });
   const cursor = overlay.querySelector<HTMLElement>("[data-point-cursor]")!;
-  expect([cursor.style.left, cursor.style.top]).toEqual(["300px", "200px"]);
+  expect(cursor.style.transform).toBe("translate3d(300px, 200px, 0)");
   expect(cursor.querySelector(".point-name")!.textContent).toBe("Wren");
   // A first pointer that comes only after the name has left never flashes the name.
   flushSync(() => root.unmount());
@@ -81,7 +81,7 @@ it("holding ⌘ shows a + on the pointer, and letting go takes it away", () => {
   act(() => { overlay.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 200, clientY: 140 })); });
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
   const cursor = overlay.querySelector<HTMLElement>("[data-point-cursor]")!;
-  expect([cursor.style.left, cursor.style.top]).toEqual(["200px", "140px"]);
+  expect(cursor.style.transform).toBe("translate3d(200px, 140px, 0)");
   expect(cursor.querySelector("[data-point-more]")).toBeNull();
   key("keydown", { key: "Meta", metaKey: true });
   expect(cursor.querySelector("[data-point-more]")).not.toBeNull();
@@ -297,4 +297,53 @@ it("keeps a refused microphone alert with the input across pointing updates unti
   button.click();
   expect(input.mock.calls).toEqual([[{ kind: "voiceHelp", action: "microphone", botId: "a" }]]);
   expect(draw({}).querySelector('[role="alert"]')).toBeNull();
+});
+
+it("point and chat: the mascot follows beside the arrow, and the label names the app and its window (#11705)", () => {
+  const picking = { frame, role: "AXTextArea", app: "Mail", title: "Body", window: "Q4 budget review", pointer: { x: 300, y: 200 } };
+  let overlay = draw({ picking });
+  expect(overlay.querySelector("[data-point-mascot]")).toBeNull();
+  expect(overlay.querySelector("[data-pick-tag]")!.textContent).toBe("MMailText field, Body");
+  overlay = draw({ picking: { ...picking, mascot: true } });
+  expect(overlay.querySelector("[data-point-cursor] [data-point-mascot]")).not.toBeNull();
+  expect(overlay.querySelector(".point-arrow")).not.toBeNull();
+  expect(overlay.querySelector("[data-pick-tag]")!.textContent).toBe("MMailQ4 budget review");
+  // No window title: the label says what the element is, as the bar's own layer does.
+  overlay = draw({ picking: { ...picking, window: undefined, mascot: true } });
+  expect(overlay.querySelector("[data-pick-tag]")!.textContent).toBe("MMailText field, Body");
+  // Each piece goes when the person hid it; the arrow and the outline stay.
+  overlay = draw({ picking: { ...picking, mascot: true }, pointParts: ["menu"] });
+  expect(overlay.querySelector("[data-point-mascot]")).toBeNull();
+  expect(overlay.querySelector("[data-pick-tag]")).toBeNull();
+  expect(overlay.querySelector(".point-arrow")).not.toBeNull();
+  expect(overlay.querySelector("[data-pick-outline]")).not.toBeNull();
+});
+
+it("the pointer moves by transform on the same node, with no render per move", () => {
+  const overlay = draw({ picking: { mascot: true, pointer: { x: 300, y: 200 } } });
+  const cursor = overlay.querySelector<HTMLElement>("[data-point-cursor]")!;
+  const changed = vi.fn();
+  const watch = new MutationObserver(changed);
+  watch.observe(overlay, { subtree: true, childList: true, attributes: true });
+  for (let x = 301; x <= 320; x++) overlay.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: x, clientY: 200 }));
+  const records = watch.takeRecords();
+  watch.disconnect();
+  expect(overlay.querySelector("[data-point-cursor]")).toBe(cursor);
+  expect(cursor.style.transform).toBe("translate3d(320px, 200px, 0)");
+  expect(new Set(records.map(record => `${(record.target as Element).className}:${record.attributeName}`))).toEqual(new Set(["point-cursor:style"]));
+});
+
+it("says once that words are in the field, and once that they left with the send", () => {
+  const overlay = draw({ picking: {} });
+  const field = overlay.querySelector("input")!;
+  const type = (value: string) => flushSync(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  input.mockClear();
+  type("W");
+  type("What");
+  flushSync(() => field.closest("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(input.mock.calls.map(([action]) => action)).toEqual([
+    { kind: "typing", on: true }, { kind: "typing", on: false }, { kind: "send", botId: "a", text: "What" }]);
 });

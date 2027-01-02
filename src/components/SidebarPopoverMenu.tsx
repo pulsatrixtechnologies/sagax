@@ -11,6 +11,7 @@ import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronRight, Pencil, Star } from "lucide-react";
+import { pageZoom } from "@/lib/popover-placement";
 import { cn } from "@/lib/cn";
 import { bindHoverIntent, createHoverIntent } from "./sidebar-hover-intent";
 import { useMenuMotion } from "./MenuMotion";
@@ -339,6 +340,7 @@ export function SidebarPopoverMenu({
   openOnHover = false,
   menuClassName = "left-0 right-0",
   placement = "above",
+  inlineTarget,
   docked = false,
   banner,
   renderTrigger,
@@ -352,6 +354,8 @@ export function SidebarPopoverMenu({
    * the list on the body, below its start; "beside" the same, at the
    * trigger's side while the window has the room (#10941). */
   placement?: "above" | "below" | "below-start" | "beside";
+  /** Keep the menu under its row in the column flow, clear of neighbouring content. */
+  inlineTarget?: HTMLElement | null;
   /** The menu stays open in the page's flow above its trigger, with the same
    * rows and second levels, instead of floating over it (Settings > Appearance
    * "Show the account menu above my name"). The trigger still opens and
@@ -419,10 +423,12 @@ export function SidebarPopoverMenu({
     // its full height: the rows' part may already be capped and scrolling
     const rows = level?.querySelector<HTMLElement>("[data-submenu-rows]");
     const height = level ? level.offsetHeight + (rows ? rows.scrollHeight - rows.clientHeight : 0) : 0;
+    const zoom = pageZoom(row);
+    const box = row.getBoundingClientRect();
     const next = submenuPlace(
-      row.getBoundingClientRect(),
+      { left: box.left / zoom, right: box.right / zoom, top: box.top / zoom },
       level ? { width: level.offsetWidth, height } : null,
-      { width: window.innerWidth, height: window.innerHeight },
+      { width: window.innerWidth / zoom, height: window.innerHeight / zoom },
     );
     setSubAt((current) => (current && current.left === next.left && current.top === next.top && current.maxHeight === next.maxHeight ? current : next));
     setSubFold(level && rows ? measureRowsFold(level, rows, next.maxHeight) : null);
@@ -465,7 +471,7 @@ export function SidebarPopoverMenu({
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-submenu="${CSS.escape(key)}"] [role="menuitem"]:not([disabled])`)?.focus());
   };
   const motion = useMenuMotion(open);
-  useAnchoredPopover(floating && motion.shown, rootRef, panelRef, { prefer: "below", align: "start", beside: placement === "beside" });
+  useAnchoredPopover(!inlineTarget && floating && motion.shown, rootRef, panelRef, { prefer: "below", align: "start", beside: placement === "beside" });
   useLayoutEffect(() => {
     if (floating && open) focusFirstMenuItem(panelRef.current);
   }, [floating, open]);
@@ -528,7 +534,7 @@ export function SidebarPopoverMenu({
         // row corners; its fill, hairline and shadow are `.menu-surface`
         MENU_SURFACE,
         MENU_FIT_ROW,
-        docked ? "relative mb-1 w-full" : floating ? "fixed z-[70] overflow-y-auto" : "absolute z-40",
+        inlineTarget ? "relative w-full min-w-0!" : docked ? "relative mb-1 w-full" : floating ? "fixed z-[70] overflow-y-auto" : "absolute z-40",
         // above: the foot's width (w-auto), still on the shared floor.
         // below: the labels' width.
         docked || floating ? undefined : placement === "below" ? "top-full right-0 mt-1" : cn("bottom-full mb-1 w-auto", menuClassName),
@@ -626,9 +632,9 @@ export function SidebarPopoverMenu({
                 ...subAt,
                 minWidth: item.submenuWidth == null
                   ? undefined
-                  : `min(${item.submenuWidth}px, calc(100vw - ${2 * SUBMENU_WINDOW_MARGIN}px))`,
+                  : `min(${item.submenuWidth}px, calc(var(--dialog-width) - ${2 * SUBMENU_WINDOW_MARGIN}px))`,
               }}
-              className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-[70] max-w-[min(400px,calc(100vw-24px))] overflow-hidden")}
+              className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-[70] max-w-[min(400px,calc(var(--dialog-width)-24px))] overflow-hidden")}
             >
               <div
                 data-submenu-rows=""
@@ -702,7 +708,7 @@ export function SidebarPopoverMenu({
         {renderTrigger({ open, attention, attentionTone })}
       </button>
 
-      {!docked && panel && (floating ? createPortal(panel, document.body) : panel)}
+      {!docked && panel && (floating ? createPortal(panel, inlineTarget ?? document.body) : panel)}
     </div>
   );
 }

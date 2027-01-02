@@ -31,6 +31,15 @@ describe("verifiedSenders", () => {
 });
 
 describe("checkEmailSender", () => {
+  it.each([
+    ["no list tool", deps(LIST, ["send_email"])],
+    ["unreadable list", deps("not JSON")],
+    ["no primary", deps(JSON.stringify({ sendAs: [{ sendAsEmail: "sales@acme.test", verificationStatus: "accepted" }] }))],
+    ["unreachable server", { ...deps(), probe: vi.fn(async (): Promise<McpProbeResult> => ({ ok: false, error: "no answer" })) }],
+  ] as const)("leaves an implicit sender to the connector with %s", async (_, source) => {
+    expect(await check("", source)).toEqual({});
+  });
+
   it("lets a verified alias be the sender and refuses another account's address", async () => {
     expect(await check("sales@acme.test")).toEqual({ from: "sales@acme.test" });
     expect(await check("eve@other.test")).toMatchObject({ code: "sender_not_verified" });

@@ -4,8 +4,12 @@
 // live "sections" frame). A legacy team name with no record, and an empty
 // copy the old first-admin fallback gave to A, show up for nobody after a
 // restart; nothing is deleted from disk.
+import { SectionChannels } from "../rooms/section-channels.ts";
+import { RemoteHostTeams } from "../remote-support/remote-host-teams.ts";
+import { randomUUID } from "node:crypto";
+import { mintInternalCapability } from "../testing/internal-capability.ts";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -17,10 +21,13 @@ import { startFakeOidcProvider, type FakeOidcProvider, type FakeOidcUser } from 
 import { freePortBlock } from "../testing/ports.ts";
 
 const SERVER_DIR = dirname(dirname(fileURLToPath(import.meta.url)));
+// scripted: a machine with no engine refuses a message (409)
+const FAKE_CLAUDE = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
 const posixOnly = describe.skipIf(process.platform === "win32");
 const A: FakeOidcUser = { sub: "01J9ISOA0000000000000000AA", name: "Anne", preferred_username: "anne", role: "admin", teams: [] };
 const B: FakeOidcUser = { sub: "01J9ISOB0000000000000000BB", name: "Benoit", preferred_username: "benoit", role: "employee", teams: [] };
 
+const capabilityKey = randomUUID();
 let PORT = 0;
 let BASE = "";
 let child: ChildProcess | undefined;
@@ -91,6 +98,7 @@ async function start() {
       SAGAX_PUBLIC_URL: BASE,
       SAGAX_PERSPICAX_LINK_FILE: join(home, "link", "pulsabot.json"),
       SAGAX_PERSPICAX_DIRECTORY_SECONDS: "3600",
+      SAGAX_TEST_INTERNAL_CAPABILITY_KEY: capabilityKey,
       SAGAX_ORG_NAME: "Acme",
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -137,6 +145,10 @@ posixOnly("#2045 isolation: a person lists only their own teams", () => {
     writeFileSync(join(home, "link", "pulsabot.json"), JSON.stringify({
       version: 1, issuer: idp.issuer, client_id: "pulsa-bot", server_id: idp.serverId, origin: BASE, link_token: idp.linkToken,
     }), { mode: 0o640 });
+    chmodSync(FAKE_CLAUDE, 0o755);
+    writeFileSync(join(data, "config.json"), JSON.stringify({
+      instances: { claude: { driver: "claudeAgent", environment: {}, config: { cli: FAKE_CLAUDE, fullAuto: true } } },
+    }));
     await start();
     a = await signIn(A);
     b = await signIn(B);
@@ -193,4 +205,74 @@ posixOnly("#2045 isolation: a person lists only their own teams", () => {
     expect(after.find((row) => row.name === "Agents personels")).toMatchObject({ ownerPrincipalId: "unclaimed" });
     expect(after.find((row) => row.name === "Finance" && row.ownerPrincipalId === ids.benoit)).toBeTruthy();
   }, 180_000);
+
+  it("keeps a team's resources and sends the saved section through consecutive plans and undo", async () => {
+    const create = async (name: string) => (await api("POST", "/api/bots", a, { name })).body.bot;
+    const chief = await create("Lead");
+    const peer = await create("Ada");
+    expect((await api("POST", "/api/sidebar-sections", a, { name: "Work", botIds: [chief.id, peer.id] })).status).toBe(200);
+    expect((await api("PATCH", `/api/bots/${chief.id}`, a, { chiefOfStaff: true })).status).toBe(200);
+    const room = (await api("POST", "/api/groups", a, { name: "Review", memberIds: [chief.id, peer.id], section: "Work" })).body.group;
+    const routine = (await api("POST", "/api/routines", a, { name: "Review", prompt: "Review notes.", botId: peer.id,
+      enabled: false, schedule: { type: "daily", time: "09:00", weekdays: [1] }, durationMinutes: 30 })).body.routine;
+    const hook = (await api("POST", "/api/webhooks", a, { name: "Updates", prompt: "Review.", botId: peer.id, enabled: false })).body.webhook;
+    expect(routine?.id).toBeTruthy();
+    expect(hook?.id).toBeTruthy();
+    const uploaded = await fetch(BASE + "/api/files?name=notes.txt", {
+      method: "POST", headers: { cookie: a.cookie!, "content-type": "text/plain" }, body: "Review notes",
+    });
+    expect(uploaded.ok).toBe(true);
+    const file = await uploaded.json() as { path: string };
+    const url = "https://example.test/brief";
+    const text = `Read ${url}\n\n<attached-file path="${file.path}" name="notes.txt" />`;
+    const sent = await api("POST", `/api/bots/${peer.id}/messages`, a, { threadId: peer.threadId, text });
+    expect(sent.status, sent.text).toBe(202);
+    const get = async (path: string) => (await api("GET", "/api/" + path, a)).body;
+    const messages = async (id: string) => (await get(`threads/${id}/messages?limit=100`)).messages;
+    await expect.poll(async () => (await get("bots")).bots.find((bot: any) => bot.id === peer.id)?.busy).toBeFalsy();
+    const history = (await messages(peer.threadId)).find((message: any) => message.text?.includes(url));
+    expect(history?.id).toBeTruthy();
+    const team = (await get("org/sections")).sections.find((row: any) => row.name === "Work");
+    // Older shared teams still have members. The current UI creates personal teams.
+    await stop();
+    const channels = new SectionChannels({ path: join(data, "section-channels.json") });
+    channels.setMembers(team.id, [{ target: "user:" + ids.benoit, role: "participant" }], "use");
+    const placements = join(data, "remote-host-teams.json");
+    const host = "h_" + "a".repeat(32);
+    new RemoteHostTeams(placements).assign(ids.anne!, host, "Work", team.id);
+    await start();
+    a = await signIn(A);
+    b = await signIn(B);
+    const token = await mintInternalCapability(BASE, capabilityKey, { botId: chief.id, threadId: chief.threadId, kind: "agents" });
+    const run = async (from: string, to: string, undo = false) => {
+      const live = await streamSections(a);
+      const change = undo ? { undoDepartments: true } : { renameTeams: [{ from, to }] };
+      const response = await fetch(BASE + "/api/internal/team-setup-requests", {
+        method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify({ plan: { reason: "Tidy", operations: [], ...change } }),
+      });
+      expect(response.status).toBe(201);
+      const { requestId } = await response.json() as { requestId: string };
+      const card = (await messages(chief.threadId)).find((m: any) => m.card?.requestId === requestId)?.card;
+      expect(card?.subtitle).toContain("Team members will see the new team name.");
+      if (!card?.answered) await api("POST", `/api/bots/${chief.id}/respond`, a, { threadId: chief.threadId, requestId, behavior: "allow" });
+      const snapshot = await get("bots");
+      expect(snapshot.sections).toContain(to);
+      expect(snapshot.sections).not.toContain(from);
+      expect(await live.next).toEqual(snapshot.sections);
+      expect((await teamsOf(b)).bots).toContain(to);
+      expect(new RemoteHostTeams(placements).forPrincipal(ids.anne!).get(host)?.section).toBe(to);
+      expect(snapshot.groups.find((group: any) => group.id === room.id)?.section).toBe(to);
+      expect(snapshot.bots.find((bot: any) => bot.id === peer.id)?.section).toBe(to);
+      expect((await get("org/sections")).sections.find((row: any) => row.id === team.id)?.name).toBe(to);
+      expect((await get("routines")).routines.find((row: any) => row.id === routine.id)?.botId).toBe(peer.id);
+      expect((await get("webhooks")).webhooks.find((row: any) => row.id === hook.id)?.botId).toBe(peer.id);
+      expect((await get(`bots/${peer.id}/links`)).links.some((link: any) => link.url === url)).toBe(true);
+      expect((await get(`threads/${peer.threadId}/files`)).files.some((entry: any) => entry.name === "notes.txt")).toBe(true);
+      expect((await messages(peer.threadId)).find((m: any) => m.id === history.id)?.text).toBe(history.text);
+    };
+    await run("Work", "Studio");
+    await run("Studio", "Design");
+    await run("Design", "Studio", true);
+  }, 120_000);
 });

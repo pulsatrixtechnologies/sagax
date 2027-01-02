@@ -136,9 +136,10 @@ export function sameDesktopBridgeStatus(previous: DesktopBridgeStatus | null, ne
 export const DESKTOP_BRIDGE_CHANGED = "sagax:desktop-bridge-changed";
 
 /** The person's bridge status, refreshed while shown (organization only). */
-export function useDesktopBridgeStatus(refreshMs = 20_000): DesktopBridgeStatus | null {
+export function useDesktopBridgeStatus(refreshMs: number | null = 20_000): DesktopBridgeStatus | null {
   const [status, setStatus] = useState<DesktopBridgeStatus | null>(null);
   useEffect(() => {
+    if (refreshMs === null) return;
     let cancelled = false;
     let stopped = false;
     const load = async () => {
@@ -156,7 +157,7 @@ export function useDesktopBridgeStatus(refreshMs = 20_000): DesktopBridgeStatus 
     window.addEventListener(DESKTOP_BRIDGE_CHANGED, changed);
     return () => { cancelled = true; window.clearInterval(timer); window.removeEventListener(DESKTOP_BRIDGE_CHANGED, changed); };
   }, [refreshMs]);
-  return status;
+  return refreshMs === null ? null : status;
 }
 
 /** The desktop bots use now: the most recently seen online one. */

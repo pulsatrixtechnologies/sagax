@@ -1,3 +1,4 @@
+import * as fs from "node:fs";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -10,6 +11,8 @@ import { attachPageLifecycle } from "./page-lifecycle.ts";
 import { PublishedPages } from "./published-pages.ts";
 import { PageStore } from "./page-store.ts";
 import { PageSyncJob } from "./page-sync-job.ts";
+
+vi.mock("node:fs", async importOriginal => ({ ...await importOriginal<typeof import("node:fs")>() }));
 
 const roots: string[] = [];
 afterEach(() => {
@@ -715,12 +718,36 @@ it("reuses the first repository folder across a rename and a successful switch",
   expect(files.has("updated/page.md")).toBe(false);
 });
 
-it("starts again on explicit retry with a broken checkpoint and preserves competing edits", async () => {
+it("reports a transient checkpoint read failure without moving or rewriting the file", async () => {
+  const { job, dir, id } = setup();
+  await job.tick();
+  const path = join(dir, "published-pages", id, "sync.json");
+  const read = fs.readFileSync;
+  const original = read(path, "utf8");
+  const spy = vi.spyOn(fs, "readFileSync").mockImplementation((file, options) => {
+    if (file === path) throw Object.assign(new Error("Too many open files"), { code: "EMFILE" });
+    return read(file, options);
+  });
+  try {
+    await job.retry("one");
+    expect(spy).toHaveBeenCalledWith(path, "utf8");
+  } finally {
+    spy.mockRestore();
+  }
+  expect(fs.readdirSync(join(dir, "published-pages", id)).filter(name => name.startsWith("sync.json"))).toEqual(["sync.json"]);
+  expect(read(path, "utf8")).toBe(original);
+  expect(job.status("one").states[id].error).toBe("sync_failed");
+  expect(await job.run("one")).toBe(true);
+  expect(job.status("one").states[id].error).toBeNull();
+});
+
+it.each(["{", "null", "{}"])("starts again on explicit retry with a broken checkpoint (%s) and preserves competing edits", async content => {
   const { job, files, dir, id } = setup();
   await job.tick();
-  writeFileSync(join(dir, "published-pages", id, "sync.json"), "{");
+  writeFileSync(join(dir, "published-pages", id, "sync.json"), content);
   files.set("notes/page.md", "remote");
   await job.retry("one");
+  expect(fs.readdirSync(join(dir, "published-pages", id)).some(name => name.startsWith("sync.json.broken-"))).toBe(true);
   expect(job.status("one").conflicts).toMatchObject([{ path: "page.md", remote: "remote", local: "first" }]);
   expect(files.get("notes/page.md")).toBe("remote");
 });
@@ -743,14 +770,20 @@ it("uploads a restored import when shared data changes back during upload", asyn
   await job.run("one");
   expect(store.sharedRows(id)).toEqual({ items: { a: 1 } });
   put(2);
+  let during: string[] = [];
   const normal = request.getMockImplementation()!;
   request.mockImplementation(async (url, init) => {
     const response = await normal(url, init);
-    if (init.method === "PUT" && url.endsWith("/records.json")) put(1);
+    if (init.method === "PUT" && url.endsWith("/records.json")) {
+      put(1);
+      during = [job, open()].map(reader => reader.status("one").states[id].state);
+    }
     return response;
   });
   await job.run("one");
   expect(JSON.parse(files.get("notes/records.json")!)).toEqual({ items: { a: 2 } });
+  expect(during).toEqual(["pending", "pending"]);
+  expect(open().status("one").states[id].state).not.toBe("synced");
   request.mockImplementation(normal);
   await open().run("one");
   expect(job.status("one").states[id].state).toBe("synced");

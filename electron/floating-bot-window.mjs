@@ -23,7 +23,11 @@
  * size or report for itself. The windows load the app bundle's floating-only
  * page with contextIsolation, a sandbox, no Node, and their own tiny preload.
  */
+import { menuPopupPoint, menuTemplate } from "./floating-bot-menu.mjs";
+import { sanitizeField, sanitizeTray, sanitizeWaiting, TRAY_ID_RE, TRAY_MAX } from "./floating-bot-tray.mjs";
 import { assistantWindowOptions, clampToDisplays, displaySignature } from "./retro-assistant-window.mjs";
+
+export { menuPopupPoint, menuTemplate, sanitizeTray, TRAY_ID_RE, TRAY_MAX };
 
 export const FLOATING_QUERY = "omb-floating-bot=1";
 
@@ -407,23 +411,6 @@ function menuItems(value, depth = 0) {
     });
 }
 
-/**
- * The native menu's template for the snapshot's items: separators, checks,
- * greyed items and one level of submenus. `choose` gets the item's id.
- */
-export function menuTemplate(items, choose) {
-  return items.map((item) => {
-    if (item.type === "separator") return { type: "separator" };
-    if (item.items) return { label: item.label, ...(item.enabled === false ? { enabled: false } : {}), submenu: menuTemplate(item.items, choose) };
-    return {
-      label: item.label,
-      ...(typeof item.checked === "boolean" ? { type: "checkbox", checked: item.checked } : {}),
-      ...(item.enabled === false ? { enabled: false } : {}),
-      click: () => choose(item.id),
-    };
-  });
-}
-
 /** Menu choices that bring the app's window forward (the brain then shows the thread, the settings, the composer). */
 const FOCUS_IDS = new Set(["open", "settings", "attach", "model"]);
 
@@ -494,47 +481,6 @@ export function sanitizeCall(value) {
   };
 }
 
-/** A tray row's id: "a0".."a99" (an approval), "r0".."r99" (running work); the brain keeps what each stands for. */
-export const TRAY_ID_RE = /^[ar][0-9]{1,2}$/;
-export const TRAY_MAX = 8;
-
-/** The activity tray: short texts and opaque ids, nothing else. */
-export function sanitizeTray(value) {
-  if (!value || typeof value !== "object") return null;
-  const items = Array.isArray(value.items)
-    ? value.items
-        .filter((item) => item && typeof item === "object" && typeof item.id === "string" && TRAY_ID_RE.test(item.id) && (item.kind === "approval" || item.kind === "running"))
-        .slice(0, TRAY_MAX)
-        .map((item) => ({
-          id: item.id,
-          kind: item.kind,
-          title: text(item.title, 80) ?? "",
-          detail: text(item.detail, 140) ?? "",
-          canStop: flag(item.canStop), ...(item.review === true ? { review: true } : {}),
-          canOpen: flag(item.canOpen),
-        }))
-    : [];
-  return { loading: flag(value.loading), items };
-}
-
-/**
- * Where the mascot's native menu opens, for Menu.popup (window coordinates,
- * DIP): exactly at the click, which the page reports in CSS pixels (times the
- * page's zoom to get DIP; the display's scale factor is the OS's business),
- * kept inside the work area of the display under it (or the nearest one), so
- * it never opens under the menu bar or the Dock or off a screen.
- */
-export function menuPopupPoint(click, zoom, bounds, areas) {
-  const factor = isFiniteNumber(zoom) && zoom > 0 ? zoom : 1;
-  const sx = bounds.x + (isFiniteNumber(click?.x) ? click.x : 0) * factor;
-  const sy = bounds.y + (isFiniteNumber(click?.y) ? click.y : 0) * factor;
-  const distance = (area) => Math.hypot(sx - clampNumber(sx, area.x, area.x + area.width - 1), sy - clampNumber(sy, area.y, area.y + area.height - 1));
-  const area = (areas ?? []).reduce((best, candidate) => (!best || distance(candidate) < distance(best) ? candidate : best), null);
-  const x = area ? clampNumber(sx, area.x, area.x + area.width - 1) : sx;
-  const y = area ? clampNumber(sy, area.y, area.y + area.height - 1) : sy;
-  return { x: Math.round(x - bounds.x), y: Math.round(y - bounds.y) };
-}
-
 /** The call's two levels, 0..1. */
 export function sanitizeLevels(value) {
   if (!value || typeof value !== "object" || !isFiniteNumber(value.bot) || !isFiniteNumber(value.mic)) return null;
@@ -588,12 +534,16 @@ export function sanitizeFloatingSnapshot(value) {
     liveliness: LIVELINESS.has(value.liveliness) ? value.liveliness : "normal",
     context: context(value.context),
     mascot: mascotLook(value.mascot) ?? { character: "owl" },
+    // a press on the mascot starts point and chat
+    ...(value.point === true ? { point: true } : {}),
   };
   const theme = appTheme(value.theme);
   if (theme) snapshot.theme = theme;
   snapshot.call = sanitizeCall(value.call);
   snapshot.cue = sanitizeCue(value.cue);
   snapshot.tray = sanitizeTray(value.tray);
+  snapshot.waiting = sanitizeWaiting(value.waiting);
+  snapshot.field = sanitizeField(value.field);
   const balloon = value.balloon;
   if (balloon && typeof balloon === "object" && BALLOON_KINDS.has(balloon.kind)) {
     snapshot.balloon = {
@@ -628,7 +578,7 @@ export function sanitizeFloatingSnapshot(value) {
   return snapshot;
 }
 
-const EVENT_TYPES = new Set(["click", "context", "dismiss", "open", "menu", "send", "play", "pet", "call", "tray", "work"]);
+const EVENT_TYPES = new Set(["click", "context", "dismiss", "open", "menu", "send", "play", "pet", "call", "tray", "work", "point"]);
 const WORK_ACTIONS = new Set(["allow", "stop", "open"]);
 const CALL_ACTIONS = new Set(["start", "end", "mute", "unmute", "hold", "resume", "interrupt", "retry", "talk", "release", "voices", "enroll", "forget", "preview", "settings", "call-settings"]);
 /** The settings a mascot's call may change, and how each is checked. */
@@ -647,7 +597,7 @@ export function sanitizeFloatingEvent(value) {
     const typed = value.text.slice(0, SEND_MAX);
     return typed.trim() ? { type: "send", text: typed } : null;
   }
-  // the hover controls' bell, and a tray row's buttons (the brain checks the id against what it listed)
+  // the mascot's count or the field's bell, and a tray row's buttons (the brain checks the id against what it listed)
   if (value.type === "tray") return typeof value.open === "boolean" ? { type: "tray", open: value.open } : null;
   if (value.type === "work") return WORK_ACTIONS.has(value.action) && typeof value.id === "string" && TRAY_ID_RE.test(value.id) ? { type: "work", action: value.action, id: value.id } : null;
   if (value.type === "call") {
@@ -756,6 +706,7 @@ export function savedSpotFor(positions, displaySpots, botId, displays) {
  * @param {(event: any) => boolean} [deps.isTrustedMain]  the sender is this app's own UI (local, or bundled on an organization server)
  * @param {() => Promise<unknown>} [deps.whenReady]  resolves once Electron's app is ready (the screen module needs it)
  * @param {typeof import("electron").Menu} [deps.Menu]  native right-click menu (required for the mascot's menu to pop)
+ * @param {() => ({ shortcut: string | null } | null)} [deps.pointing]  whether pointing at the screen can start now, and its key
  * @param {() => void} [deps.focusMain]     bring the app window forward ("Open in the app")
  * @param {() => (import("electron").Session | null)} [deps.session]  the session for the page (server mode without a local server)
  * @param {string} [deps.platform]          process.platform by default
@@ -962,8 +913,8 @@ export function createFloatingBotWindows(deps) {
     const options = assistantWindowOptions({ preload, bounds: start, title: "Floating bot", session: deps.session?.() ?? undefined });
     // throttled when hidden or covered, so the 3D mascot stops drawing (and spending battery) there;
     // larger than the screen allowed, so macOS lets its transparent room hang past a screen's edge
-    // (above the menu bar too) while the character stands in a corner
-    const created = new BrowserWindow({ ...options, alwaysOnTop, enableLargerThanScreen: true, webPreferences: { ...options.webPreferences, backgroundThrottling: true } });
+    // (above the menu bar too) while the character stands in a corner; a first press counts over another app
+    const created = new BrowserWindow({ ...options, alwaysOnTop, enableLargerThanScreen: true, acceptFirstMouse: true, webPreferences: { ...options.webPreferences, backgroundThrottling: true } });
     // a window created partly off screen may be pulled back on by the system: put it where it belongs
     const made = created.getBounds();
     if (made.x !== start.x || made.y !== start.y) created.setBounds(start);
@@ -982,7 +933,7 @@ export function createFloatingBotWindows(deps) {
     created.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     created.webContents.on("will-navigate", (event) => event.preventDefault());
     created.once("ready-to-show", () => {
-      if (created.isDestroyed()) return;
+      if (created.isDestroyed() || entry.pointing) return;
       created.showInactive();
       // showing a window partly off screen may pull it back on: the character goes back where it was left
       const shown = created.getBounds();
@@ -1266,7 +1217,9 @@ export function createFloatingBotWindows(deps) {
     // a right click (or a long press) on the mascot: its menu, natively, right at the pointer
     "floating-bots:menu": (event, at) => {
       const found = senderFloat(event);
-      const items = found?.entry.snapshot?.menu ?? [];
+      // asked as the menu opens: a row that could not start pointing now is left out
+      const pointing = deps.pointing?.() ?? null;
+      const items = (found?.entry.snapshot?.menu ?? []).filter((item) => item.id !== "point" || pointing);
       if (!found || !items.length) return;
       if (!deps.Menu) {
         note("right-click menu skipped: Menu was not given");
@@ -1299,7 +1252,7 @@ export function createFloatingBotWindows(deps) {
         const botId = idOf(entry);
         if (botId) notifyMain("floating-bots:event", { botId, event: { type: "menu", id } });
       };
-      const menu = deps.Menu.buildFromTemplate(menuTemplate(items, choose));
+      const menu = deps.Menu.buildFromTemplate(menuTemplate(items, choose, pointing?.shortcut));
       menu.popup({ window: win, x: point.x, y: point.y });
     },
     // the call's levels, many times a second: straight to that bot's window, never kept
@@ -1412,6 +1365,25 @@ export function createFloatingBotWindows(deps) {
     open,
     close,
     closeAll,
+    /** Whether this bot's mascot is on the desktop. */
+    stands: (botId) => live(floats.get(botId)),
+    /** Point and chat (#11705): the mascot leaves its place, and is back at the same spot after. */
+    hide(botId) {
+      const entry = floats.get(botId);
+      if (!live(entry) || entry.pointing) return;
+      entry.pointing = true;
+      entry.win.hide();
+    },
+    show(botId) {
+      const entry = floats.get(botId);
+      if (!live(entry) || !entry.pointing) return;
+      entry.pointing = false;
+      const at = entry.win.getBounds();
+      entry.win.showInactive();
+      // showing a window partly off screen may pull it back on, as when it first opens
+      const now = entry.win.getBounds();
+      if (now.x !== at.x || now.y !== at.y) place(entry.win, at);
+    },
     /** The main window is gone (closed or crashed): its brain went with it. */
     mainWindowGone: closeAll,
     dispose() {

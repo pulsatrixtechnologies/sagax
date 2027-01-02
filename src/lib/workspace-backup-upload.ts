@@ -140,7 +140,9 @@ export async function previewUploadedBackup(uploadId: string, password: string, 
 
 /** A full backup made by the server as a job asked after, so waiting for writes in progress times out no request.
  * Giving up (`signal`) tells the server to drop it. */
-export async function followBackupExport(input: { password: string; clientState: Record<string, string> }, { api, signal, wait = pause, now = Date.now }: BackupTransferOptions): Promise<{ id: string; filename: string }> {
+export async function followBackupExport(input: { scope?: "full" | "essentials"; password: string; clientState: Record<string, string> }, {
+  api, signal, wait = pause, now = Date.now, onState,
+}: BackupTransferOptions & { onState?: (state: "waiting" | "running") => void }): Promise<{ id: string; filename: string }> {
   const path = `/api/workspace-backup/export-jobs/${randomUuid()}`;
   const cancel = () => {
     try { void Promise.resolve(api(path, { method: "DELETE", timeoutMs: 30_000, keepalive: true })).catch(() => {}); } catch {}
@@ -159,6 +161,7 @@ export async function followBackupExport(input: { password: string; clientState:
         if (job.state === "ready") return { id: job.id, filename: job.filename };
         if (job.state === "failed") throw Object.assign(new Error(job.error), { failed: job });
         if (job.state !== "waiting" && job.state !== "running") throw Object.assign(new Error("Invalid backup export status."), { failed: true });
+        onState?.(job.state);
       } catch (cause) {
         signal?.throwIfAborted();
         if ((cause as { failed?: unknown }).failed || !passing(cause)) throw cause;

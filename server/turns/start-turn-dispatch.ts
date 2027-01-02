@@ -1,6 +1,7 @@
 // @ts-nocheck
 // #1388 wave 4 step 3: startTurn dispatch (handoffs.dispatching through sendTurn).
 // Never imports server/index.ts.
+import { antigravityTurn } from "../approvals/antigravity-auto.ts";
 import { resolveClaudeSubagentModel } from "../../shared/claude-subagent-model.ts";
 import { ATTACHMENTS_DIR } from "../attachments/attachments.ts";
 import { DATA_DIR } from "../config.ts";
@@ -122,6 +123,10 @@ export function createDispatchStartTurn(host: StartTurnHost) {
     if (!directTurnClaimIsCurrent(state.bot.id, state.dispatchClaimId, state.threadId)) throw new DirectTurnSetupCancelled("turn stopped during command lookup");
     if (!state.warmOnly) turnTrace(state.threadId, "command");
     const engineCommand = typedCommand.kind === "engine" ? typedCommand : null;
+    if (!state.warmOnly && state.commandContext) {
+      state.recalled = await state.commandContext(Boolean(engineCommand));
+      if (!directTurnClaimIsCurrent(state.bot.id, state.dispatchClaimId, state.threadId)) throw new DirectTurnSetupCancelled("turn stopped during context lookup");
+    }
     // With no session to resume, the command runs in a new one that never
     // saw the conversation: the next turn must still rebuild it, so the
     // bookkeeping that would mark the context delivered is left for it.
@@ -203,6 +208,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       ...(state.resolvedAudio?.length ? { audios: state.resolvedAudio } : {}),
       // #5089: a Heavy expert asks for everything, and the server refuses it (server/heavy-team.ts)
       approvalMode: heavyExpert ? "ask" : engineTurnLevel(state.bot, state.threadId, auditFullAccessTurn(state.bot, state.threadId, approvalModeForTurn(state.bot, state.commsDepth > 0, state.threadId))),
+      ...antigravityTurn(state.bot, state.instance, () => engineTurnLevel(state.bot, state.threadId, "full") === "full"),
       approvalModeNow: () => (heavyExpert ? "ask" : liveApprovalMode(state.bot, state.threadId, state.commsDepth > 0)),
       // a turn that works for a phone call whose line is asked before each
       // operation, or that call's warm, whose process its turns then take (voice/call-line-check.ts)

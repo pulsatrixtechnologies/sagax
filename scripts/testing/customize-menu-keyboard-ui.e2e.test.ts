@@ -32,8 +32,8 @@ suite("Customize menu from the keyboard (#11226)", () => {
   const focused = (page: Page, selector: string) =>
     page.evaluate((query) => document.activeElement === document.querySelector(query), selector);
 
-  async function open(): Promise<Page> {
-    const page = await browser!.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" });
+  async function open(touch = false): Promise<Page> {
+    const page = await browser!.newPage({ hasTouch: touch, viewport: { width: touch ? 390 : 1000, height: 700 }, reducedMotion: "reduce" });
     const url = `${gallery!.base.replace("record-window.html", "team-map.html")}?empty=1&lang=en`;
     const add = page.locator("[data-team-map-add] summary");
     await page.goto(url);
@@ -42,13 +42,56 @@ suite("Customize menu from the keyboard (#11226)", () => {
       await page.goto(url);
       await add.waitFor({ timeout: 60_000 });
     });
-    await add.focus();
-    await page.keyboard.press("Enter");
+    if (touch) await add.tap();
+    else {
+      await add.focus();
+      await page.keyboard.press("Enter");
+    }
     await page.locator(COMMAND).waitFor();
     for (let step = 0; step < 8 && !await focused(page, COMMAND); step += 1) await page.keyboard.press("Tab");
     expect(await focused(page, COMMAND)).toBe(true);
     return page;
   }
+
+  it.each([true, false])("keeps Add open under the focused popup (tap %s)", async (touch) => {
+    const page = await open(touch);
+    try {
+      await page.keyboard.press("ContextMenu");
+      await page.locator(POPUP).waitFor();
+      expect(await focused(page, ACTION)).toBe(true);
+      expect(await page.locator(COMMAND).isVisible()).toBe(true);
+      const command = await page.locator(COMMAND).boundingBox();
+      const popup = await page.locator(POPUP).boundingBox();
+      expect(popup!.y).toBeGreaterThanOrEqual(command!.y + command!.height);
+      await page.keyboard.press("Escape");
+      expect(await focused(page, COMMAND)).toBe(true);
+      await page.keyboard.press("ContextMenu");
+      await page.locator(POPUP).waitFor();
+      await page.keyboard.press("Enter");
+      await page.locator("[data-ui-customize-save]").waitFor({ timeout: 3000 });
+      expect(await page.locator("[role=status]", { hasText: "removed" }).count()).toBe(0);
+    } finally {
+      await page.close();
+    }
+  }, 120_000);
+
+  it.each(["save", "cancel"])("keeps focus through Customize and %s", async (exit) => {
+    const page = await open();
+    try {
+      await page.keyboard.press("ContextMenu");
+      await page.locator(POPUP).waitFor();
+      await page.keyboard.press("Enter");
+      await page.locator("[data-ui-customize-save]").waitFor();
+      expect(await focused(page, "[data-ui-customize-save]")).toBe(true);
+      if (exit === "cancel") await page.keyboard.press("Shift+Tab");
+      expect(await focused(page, "[data-ui-customize-" + exit + "]")).toBe(true);
+      await page.keyboard.press("Enter");
+      await page.locator("[data-ui-customize-save]").waitFor({ state: "detached", timeout: 3000 });
+      expect(await focused(page, "[data-team-map-add] summary")).toBe(true);
+    } finally {
+      await page.close();
+    }
+  }, 120_000);
 
   it("Enter chooses Customize and never runs the command under the menu", async () => {
     const page = await open();

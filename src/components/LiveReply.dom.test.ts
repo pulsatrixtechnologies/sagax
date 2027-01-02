@@ -110,6 +110,19 @@ describe("LiveReply", () => {
     }
   });
 
+  it("gives every block the width a table sets, as the settled reply does (#10845)", () => {
+    resetLivePace();
+    streaming = { [THREAD]: "```chart\nTeam,Closed\nNorth,3\n```\n\nHere.\n" };
+    draw();
+    const around = () => [...bubble()!.querySelectorAll(".chat-md")].map((block) => block.parentElement!.parentElement!.closest(".chat-wide") !== null);
+    expect(around().length).toBeGreaterThan(0);
+    expect(around()).not.toContain(true);
+    streaming = { [THREAD]: `${streaming[THREAD]}\n| A | B |\n| --- | --- |\n| 1 | 2 |\n` };
+    draw();
+    expect(around()).not.toContain(false);
+    resetLivePace();
+  });
+
   it("reserves the speak control's width so the reply does not narrow when it lands (#10178)", () => {
     resetLivePace();
     act(() => interfaceLayoutChoice.set("sagax"));

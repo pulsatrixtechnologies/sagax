@@ -9,6 +9,7 @@
 // and moved by the shared menu motion: a closing tray takes no key, no click
 // and no focus. The data, who sees what and the routes are the Inbox's own
 // (useInboxTrayList.ts); the keys are in useInboxTrayKeys.ts.
+import { pageZoom } from "@/lib/popover-placement";
 import { Maximize2, MoreHorizontal, SlidersHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 
@@ -90,7 +91,7 @@ function useBottomAnchored(root: RefObject<HTMLElement | null>, anchor: RefObjec
     const hang = () => {
       const below = anchor.current;
       if (!below || node.dataset.side !== "top") return;
-      node.style.top = `${Math.round(below.getBoundingClientRect().top - TRAY_GAP - node.offsetHeight)}px`;
+      node.style.top = `${Math.round((below.getBoundingClientRect().top - TRAY_GAP) / pageZoom(node) - node.offsetHeight)}px`;
     };
     hang();
     const watch = typeof ResizeObserver === "function" ? new ResizeObserver(hang) : null;

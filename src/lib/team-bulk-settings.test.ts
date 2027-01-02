@@ -64,6 +64,18 @@ describe("team-wide settings", () => {
       { kind: "approval", mode: "edits" })[0]).toMatchObject({ status: "skip" });
   });
 
+  it("offers Antigravity's own Auto to the bot's owner only, an older saved Auto included", () => {
+    const ag = [engine("ag", "antigravityAgent", ["x"])];
+    const plan = (fields: Partial<Bot>) => planTeamChange(
+      [bot("ag", { modelSelection: { instanceId: "ag", model: "x" }, ownerUserId: "pr_ada", antigravityAuto: "offered", ...fields })],
+      ag, { kind: "approval", mode: "auto" }, { viewerId: "pr_ada" })[0]!;
+    const chosen = { status: "apply", patch: { approvalMode: "auto", chooseAntigravityAuto: true } };
+    expect(plan({})).toMatchObject(chosen);
+    expect(plan({ approvalMode: "auto" })).toMatchObject(chosen);
+    expect(plan({ approvalMode: "auto", antigravityAuto: "selected" }).status).toBe("unchanged");
+    expect(plan({ ownerUserId: "pr_fern" }).status).toBe("skip");
+  });
+
   it("sends every level to each bot and every one of its threads, the same way, as the bot API receives it", async () => {
     // Each bot has a thread opened with New thread that kept its own level.
     const withOpened = (id: string, botMode: "ask" | "full", threadMode: "ask" | "full") => bot(id, { approvalMode: botMode, tasks: [

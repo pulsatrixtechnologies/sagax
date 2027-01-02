@@ -94,16 +94,18 @@
 
 ## What is on the roadmap?
 
-The latest stable release is [0.8.220](docs/releases/0.8.220.md). It syncs
-your pages with a GitHub repository of your choice, removes hesitations from
-dictation and reworks projects and achievements.
-[0.8.219](docs/releases/0.8.219.md) is a fix release for the server: a server
-that holds many conversations no longer stays silent for minutes after a start.
+The latest stable release is [0.8.223](docs/releases/0.8.223.md). It repairs
+a defect present since 0.8.11: the first of two messages sent one right after
+the other could get no answer. It also lets your bots read the iCloud
+calendars you select, signs in to MiniMax Code from Settings and limits the
+automatic replies between bots in a room.
+[0.8.221](docs/releases/0.8.221.md) repairs two defects delivered in 0.8.220,
+in rooms with several bots and after a Stop.
 
 **[Waiting for the next app build](ROADMAP.md#shipping-now).** No new iPhone,
-iPad or Apple Watch build comes with 0.8.219 or 0.8.220. The Duet layout on
-iPhone, remote control from iPhone and iPad and the pinned comparison widget
-arrive with a later build.
+iPad or Apple Watch build comes with releases 0.8.220 to 0.8.223. The Duet
+layout on iPhone, remote control from iPhone and iPad and the pinned
+comparison widget arrive with a later build.
 
 The [full roadmap](ROADMAP.md) shows what is in progress and what comes next.
 

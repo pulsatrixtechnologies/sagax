@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Timer } from "lucide-react";
-import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, setMessageExpanded, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
+import { approvalSurfaceKey, currentRequest, followRequest, reserveApproval, reopenApproval, settleApproval, setMessageExpanded, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { approvalTimeLeft } from "@/lib/approval-expiry";
@@ -8,6 +8,7 @@ import { scrollMotion } from "@/lib/motion";
 import { readInChat, reviewPrintOf, useRequestReview } from "@/lib/request-review";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
+import { useEmailSender } from "./EmailApproval";
 import { ConversationApproval, type ApprovalLineProps } from "./ConversationApproval";
 import { CardCloseButton } from "./AskCard";
 import { isRuleApproval, PendingApprovalActions, PendingApprovalPanel, type Pending } from "./PendingApproval";
@@ -167,7 +168,7 @@ function useFocusFollows(withdrawn: boolean, ref: RefObject<HTMLDivElement | nul
     const focused = document.activeElement;
     if (!withdrawn || !card || focused === card || !card.contains(focused)) return;
     const copy = Array.from(document.querySelectorAll<HTMLElement>("[data-approval-fallback] [data-inline-approval]")).find((each) => each.dataset.inlineApproval === id);
-    const same = ["[data-expandable-toggle]", "[data-decision=allow]", "[data-decision=deny]"].find((control) => focused!.matches(control));
+    const same = ["[data-expandable-toggle]", "[data-decision=review]", "[data-decision=allow]", "[data-decision=deny]"].find((control) => focused!.matches(control));
     (copy?.querySelector<HTMLElement>(same ?? "button") ?? copy?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
   }, [withdrawn, ref, id]);
 }
@@ -204,18 +205,20 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   const surface = fallback?.source ?? ref.current;
   // Keep the scroll target and its geometry while the reminder owns this request.
   const withdrawn = !fallback && locations.get(key)?.fallback;
-  const canAnswer = staticMarkup || Boolean(surface && locations.get(key)?.element === surface);
+  const latest = currentRequest(key, message);
+  const canAnswer = staticMarkup || Boolean(latest && surface && locations.get(key)?.element === surface);
   const reserve = () => {
     const current = fallback?.source ?? ref.current;
-    return current ? reserveApproval(key, current) : false;
+    return current && currentRequest(key, message) ? reserveApproval(key, current) : false;
   };
-  const settle = () => settleApproval(key);
+  const settle = () => { if (currentRequest(key, message)) settleApproval(key); };
   const decided = () => {
     if (!reserve()) return false;
     settle();
     return true;
   };
-  const failed = () => reopenApproval(key);
+  const failed = () => { if (currentRequest(key, message)) reopenApproval(key); };
+  useLayoutEffect(() => followRequest(message, pending.threadId ?? threadId), [message, pending.threadId, threadId]);
   const [now, setNow] = useState(Date.now);
   const allowFirst = useFloatingPhoneWidth(Boolean(fallback), ref, Boolean(line));
   const { under, low, more } = useAnswersUnderFoot(Boolean(fallback) && !line, ref);
@@ -223,10 +226,21 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   // a request read whole: the press that shows it opens the card with it
   const review = useRequestReview(reviewPrintOf(message.card));
   const wasReading = useRef(review?.open);
+  const opening = useRef(false);
   useLayoutEffect(() => {
-    if (review?.open && !wasReading.current && line) fold?.onToggle();
+    if (review?.open && !wasReading.current && line) {
+      opening.current = true;
+      fold?.onToggle();
+    }
     wasReading.current = review?.open;
   }, [review?.open]);
+  // the line leaves with its copy of the text, and a text no copy draws is
+  // closed: the same press opens it in the card (a row in the thread has none)
+  useLayoutEffect(() => {
+    if (line || !opening.current) return;
+    opening.current = false;
+    review?.setOpen(true);
+  }, [Boolean(line)]);
   // the chevron is drawn anew with the line or the card: the focus stays on it
   const refocusFold = useRef(false);
   useLayoutEffect(() => {
@@ -236,7 +250,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   }, [fold?.open]);
   const deadline = message.card?.expiresAt;
   const seconds = deadline === undefined ? undefined : Math.max(0, Math.ceil((deadline - now) / 1000));
-  useApprovalSurface(ref, fallback || seconds === 0 ? [] : [key], false);
+  useApprovalSurface(ref, !latest || fallback || seconds === 0 ? [] : [key], false);
   useEffect(() => {
     if (deadline === undefined || seconds === 0) return;
     // a delay read in days changes at most once a minute here
@@ -245,6 +259,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   }, [deadline, seconds, now]);
   const requestId = message.card?.approvalOrigin?.requestId ?? pending.requestId;
   const askedIn = pending.threadId ?? threadId;
+  const { control: sender } = useEmailSender(pending, askedIn, bot);
   const stop = fallback?.cancel ?? (() => {
     if (groupId) dispatch({ type: "interruptGroup", groupId, threadId: askedIn });
     else if (bot || conversationBotId) dispatch({ type: "interrupt", botId: bot?.id ?? conversationBotId!, threadId: askedIn });
@@ -277,7 +292,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   );
   const detail = (
     <>
-      <PendingApprovalPanel inline floating={Boolean(fallback)} pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={controls} line={line}
+      <PendingApprovalPanel inline floating={Boolean(fallback)} pending={pending} threadId={threadId} count={1} index={0} bot={bot} askerName={askerName} controls={controls} line={line}
         messageFold={message.card?.confinedRequest?.kind === "person-message" ? {
           expanded: expandedMessages.has(key), onToggle: (open) => setMessageExpanded(key, open), lines: fallback ? 2 : 4,
         } : undefined} />
@@ -317,9 +332,10 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
       ? "w-full scroll-m-4 text-start focus-visible:outline-2 focus-visible:outline-focus"
       : "w-full max-w-[28rem] scroll-m-4 rounded-[20px] bg-composer pb-1 text-start ring-1 ring-composer-ring focus-visible:outline-2 focus-visible:outline-focus"}>
       {conversationLine ? (
-        <div data-approval-buttons="" inert={seconds !== 0 && (!canAnswer || covered)}>
+        <div data-approval-buttons="" inert={seconds !== 0 && (!canAnswer || covered)}
+          className={seconds !== 0 && !canAnswer ? "invisible [&:not([inert])]:visible" : undefined}>
           <ConversationApproval {...conversationLine} status={seconds === 0 ? t("approval.pill.expired") : conversationLine.status}
-            actions={quick ? answers : undefined}>
+            actions={quick ? answers : undefined} sender={sender}>
             {detail}
           </ConversationApproval>
         </div>

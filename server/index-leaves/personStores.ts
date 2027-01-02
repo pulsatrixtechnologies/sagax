@@ -8,6 +8,7 @@ import { forgetPersonRefusals } from "../engines/engine-refusals.ts";
 import { forgetMirrorMap } from "../memory/console-memory-mirror.ts";
 import { offlineReturnStore } from "../offline-return-store.ts";
 import type { PersonStores } from "../people/account-erasure.ts";
+import { noteErasureReplayDone } from "../people/account-erasure-stops.ts";
 import { PendingErasures } from "../people/account-erasure-pending.ts";
 import { personGone } from "../people/person-gone.ts";
 import { chatFollowups, contentKeysOf, settleChatFollowups } from "../messages/message-db.ts";
@@ -127,6 +128,7 @@ export function createPersonStores(getHost: () => Host, serverStores: () => Serv
       if (host.principals.byId(person.id)?.erasedAt === undefined) continue;
       await host.deletePersonData(person.id).catch(host.reportBackgroundError);
     }
+    noteErasureReplayDone();
   }
 
   /** At a start, before the queue is read back: the words still waiting from

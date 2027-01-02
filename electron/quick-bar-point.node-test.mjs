@@ -18,7 +18,7 @@ function contents() {
   return page;
 }
 
-function fixture(t, { platform = "darwin", answer = found } = {}) {
+function fixture(t, { platform = "darwin", answer = found, mascots } = {}) {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
   const ipc = new EventEmitter();
   const source = contents();
@@ -50,7 +50,7 @@ function fixture(t, { platform = "darwin", answer = found } = {}) {
   worker.terminate = () => {};
   const displays = [{ id: 1, bounds: { x: 100, y: 200, width: 800, height: 600 } }, { id: 2, bounds: { x: 900, y: 0, width: 400, height: 300 } }];
   const start = createPointing({
-    platform, version: "27.1", BrowserWindow: Win, ipcMain: ipc, page: () => state.page,
+    platform, version: "27.1", mascots, BrowserWindow: Win, ipcMain: ipc, page: () => state.page,
     url: () => "app://bar", preload: "preload.cjs", session: () => null,
     screen: {
       getCursorScreenPoint: () => ({ ...state.cursor }),
@@ -373,4 +373,106 @@ test("an element with nothing to read ends the pick and says so", async t => {
   emit("quick:input", state.windows[0].webContents, { kind: "pickAt" });
   await settle();
   assert.deepEqual(source.sent, [["quick:action", { kind: "pickEnd", reason: "unavailable" }]]);
+});
+
+// Point and chat from the desktop mascot (#11705).
+function withMascot(t, options = {}) {
+  const calls = [];
+  const mascots = { stands: id => id === "wren", hide: id => calls.push("hide " + id), show: id => calls.push("show " + id) };
+  const made = fixture(t, { mascots, ...options });
+  made.emit("quick:snapshot", made.source, snapshot);
+  made.start(made.panel.webContents);
+  const [overlay] = made.state.windows;
+  return { ...made, calls, overlay, press: action => made.emit("quick:input", overlay.webContents, action),
+    ready() { overlay.webContents.emit("did-finish-load"); overlay.emit("ready-to-show"); } };
+}
+const reasonOf = source => source.sent.filter(([, action]) => action.kind === "pickEnd").map(([, action]) => action.reason);
+
+test("the mascot leaves the desktop once the layer shows, and follows the pointer there", async t => {
+  const { calls, ready, overlay, press } = withMascot(t);
+  assert.deepEqual(calls, []);
+  ready();
+  assert.deepEqual(calls, ["hide wren"]);
+  assert.equal(overlay.webContents.sent.at(-1)[1].picking.mascot, true);
+  press({ kind: "close" });
+  assert.deepEqual(calls, ["hide wren", "show wren"]);
+});
+
+test("Escape ends the whole mode: the bar goes too, and the mascot is back", t => {
+  const { ready, press, panel, overlay, source, calls } = withMascot(t);
+  ready();
+  press({ kind: "close" });
+  assert.ok(overlay.isDestroyed());
+  assert.deepEqual(panel.calls, ["hide", "destroy"]);
+  assert.deepEqual(reasonOf(source), ["cancelled"]);
+  assert.equal(calls.at(-1), "show wren");
+});
+
+test("a press where there is nothing to take ends it; a press on something keeps it", async t => {
+  const { ready, press, panel, overlay, state, tick, settle, calls } = withMascot(t);
+  ready();
+  await tick();
+  press({ kind: "pickAt" });
+  await settle();
+  assert.ok(!overlay.isDestroyed());
+  state.answer = "null";
+  press({ kind: "pickAt" });
+  await settle();
+  assert.ok(overlay.isDestroyed());
+  assert.deepEqual(panel.calls, ["hide", "destroy"]);
+  assert.equal(calls.at(-1), "show wren");
+});
+
+test("a send reaches the page, ends the mode and leaves the bar for the answer", t => {
+  const { ready, press, panel, overlay, source, calls } = withMascot(t);
+  ready();
+  press({ kind: "send", botId: "wren", text: "  " });
+  assert.ok(!overlay.isDestroyed());
+  press({ kind: "send", botId: "wren", text: "What is this?" });
+  assert.ok(overlay.isDestroyed());
+  assert.deepEqual(source.sent.slice(-2).map(([, action]) => action.kind), ["send", "pickEnd"]);
+  assert.deepEqual(reasonOf(source), ["sent"]);
+  assert.deepEqual(panel.calls, ["hide", "show", "focus"]);
+  assert.equal(calls.at(-1), "show wren");
+});
+
+test("the bar comes back for dictated words, and when pointing stopped working by itself", async t => {
+  const { ready, press, panel, emit, source } = withMascot(t);
+  ready();
+  emit("quick:snapshot", source, { ...snapshot, voice: { dictation: { phase: "idle", text: "these rows" } } });
+  press({ kind: "close" });
+  assert.deepEqual(panel.calls, ["hide", "show", "focus"]);
+});
+
+test("a secure field closes the layer and the bar says why", async t => {
+  const { ready, tick, state, panel, source, calls } = withMascot(t);
+  ready();
+  state.secure = true;
+  await tick();
+  assert.deepEqual(reasonOf(source), ["secure"]);
+  assert.deepEqual(panel.calls, ["hide", "show", "focus"]);
+  assert.equal(calls.at(-1), "show wren");
+});
+
+test("words being written keep the layer open while the pointer rests; without them it closes by itself", async t => {
+  const { ready, press, overlay, tick } = withMascot(t);
+  ready();
+  press({ kind: "typing", on: true });
+  for (let i = 0; i < 700; i++) await tick();
+  assert.ok(!overlay.isDestroyed());
+  press({ kind: "typing", on: false });
+  for (let i = 0; i < 310; i++) await tick();
+  assert.ok(overlay.isDestroyed());
+});
+
+test("a bot with no mascot on the desktop keeps the bar's own way: nothing hides, Escape brings the bar back", t => {
+  const calls = [];
+  const { start, emit, source, panel, state } = fixture(t, { mascots: { stands: () => false, hide: () => calls.push("hide"), show: () => calls.push("show") } });
+  emit("quick:snapshot", source, snapshot);
+  start(panel.webContents);
+  const [overlay] = state.windows;
+  overlay.emit("ready-to-show");
+  emit("quick:input", overlay.webContents, { kind: "close" });
+  assert.deepEqual(calls, []);
+  assert.deepEqual(panel.calls, ["hide", "show", "focus"]);
 });

@@ -1,3 +1,4 @@
+import { pageZoom } from "@/lib/popover-placement";
 import type { MutableRefObject, RefObject } from "react";
 import { isDesktopModelId, localRowUnavailable } from "@/lib/local-models";
 import { batchModelActions } from "@/lib/batch-bot-model";
@@ -196,30 +197,36 @@ export function makeToggleMenu(ctx: MenuToggleCtx) {
     anchorRef.current = anchor;
     setMenuDoneCall(onDone ? { call: onDone } : null);
     const box = anchor ? (anchor.closest<HTMLElement>('[role="menu"]') ?? anchor) : null;
-    const rect = (anchor ?? (headless ? fallbackAnchor?.() : triggerRef.current))?.getBoundingClientRect();
+    // The menu's offsets are CSS pixels inside the page's zoom; the
+    // rectangles and the window are not.
+    const from = anchor ?? (headless ? fallbackAnchor?.() : triggerRef.current);
+    const zoom = from ? pageZoom(from) : 1;
+    const local = (r: DOMRect) => ({ left: r.left / zoom, right: r.right / zoom, top: r.top / zoom, bottom: r.bottom / zoom });
+    const rect = from ? local(from.getBoundingClientRect()) : undefined;
+    const view = { width: window.innerWidth / zoom, height: window.innerHeight / zoom };
     if (rect && typeof window.innerWidth === "number") {
       if (anchor && box) {
         // #5422: open beside the + menu at the row's top, never at the window's top left
-        const menuBox = box.getBoundingClientRect();
-        const left = Math.max(8, Math.min(menuBox.right + 6, window.innerWidth - MENU_WIDTH - 8));
-        const top = Math.max(8, Math.min(rect.top, window.innerHeight - 120));
+        const menuBox = local(box.getBoundingClientRect());
+        const left = Math.max(8, Math.min(menuBox.right + 6, view.width - MENU_WIDTH - 8));
+        const top = Math.max(8, Math.min(rect.top, view.height - 120));
         // Near the bottom, grow upward beside the row so all modes can fit.
-        if (rect.top > window.innerHeight / 2) {
-          setMenuAt({ left, bottom: Math.max(8, window.innerHeight - rect.bottom) });
+        if (rect.top > view.height / 2) {
+          setMenuAt({ left, bottom: Math.max(8, view.height - rect.bottom) });
         } else {
           setMenuAt({ left, top });
         }
       } else if (windowOnly) {
         setMenuAt(windowOnlyMenuPlace());
       } else if (headless) {
-        setMenuAt({ left: Math.max(8, Math.min(rect?.left ?? 24, window.innerWidth - MENU_WIDTH - 8)), bottom: Math.max(8, window.innerHeight - (rect?.top ?? 80) + 6) });
+        setMenuAt({ left: Math.max(8, Math.min(rect?.left ?? 24, view.width - MENU_WIDTH - 8)), bottom: Math.max(8, view.height - (rect?.top ?? 80) + 6) });
       } else {
-        const right = Math.max(8, Math.min(window.innerWidth - rect.right, window.innerWidth - MENU_WIDTH - 8));
+        const right = Math.max(8, Math.min(view.width - rect.right, view.width - MENU_WIDTH - 8));
         // A chip near the top (bot settings) has too little room above for the
         // modes and the line saying what changed: open under it instead.
         const above = rect.top - 14;
-        if (above < MENU_ROOM_NEEDED && window.innerHeight - rect.bottom - 14 > above) setMenuAt({ right, top: rect.bottom + 6 });
-        else setMenuAt({ right, bottom: window.innerHeight - rect.top + 6 });
+        if (above < MENU_ROOM_NEEDED && view.height - rect.bottom - 14 > above) setMenuAt({ right, top: rect.bottom + 6 });
+        else setMenuAt({ right, bottom: view.height - rect.top + 6 });
       }
     } else if (windowOnly) {
       setMenuAt(windowOnlyMenuPlace());

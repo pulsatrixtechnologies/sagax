@@ -22,6 +22,8 @@ export type TextSizeValue = (typeof TEXT_SIZE_VALUES)[number];
 
 export const TEXT_SIZE_ZOOM: Record<TextSizeValue, number> = { small: 0.9, default: 1, large: 1.1, xlarge: 1.25 };
 
+/** The arrow in place of the hand over buttons and menus (#11694); links keep the hand. */
+export const arrowPointerChoice = localChoice("sagax.a11y.arrowPointer.v1", ["on", "off"] as const, "off");
 export const motionChoice = localChoice("sagax.a11y.motion.v1", MOTION_CHOICES, "system");
 export const contrastChoice = localChoice<ContrastValue>("sagax.a11y.contrast.v1", CONTRAST_VALUES, "system");
 export const textSizeChoice = localChoice<TextSizeValue>("sagax.a11y.textSize.v1", TEXT_SIZE_VALUES, "default");
@@ -31,12 +33,14 @@ export const standardContrast = (value: ContrastValue): (typeof CONTRAST_CHOICES
 /** The text size row's value in a theme other than Dots: the smaller step is its Default. */
 export const standardTextSize = (value: TextSizeValue): (typeof TEXT_SIZE_CHOICES)[number] => (value === "small" ? "default" : value);
 
-/** Write the three choices on the root element. "system" and "default"
+/** Write the choices on the root element. "system" and "default"
  * leave no attribute, so the system's own setting stays in charge. */
 export function applyAccessibility(root: HTMLElement = document.documentElement): void {
   const dots = dotsWorn(root);
   if (motionChoice.get() === "reduce") root.setAttribute("data-reduced-motion", "true");
   else root.removeAttribute("data-reduced-motion");
+  if (arrowPointerChoice.get() === "on") root.setAttribute("data-pointer", "arrow");
+  else root.removeAttribute("data-pointer");
   const contrast = contrastChoice.get();
   if (dots ? dotsContrastHigh(contrast) : contrast === "high") root.setAttribute("data-contrast", "high");
   else root.removeAttribute("data-contrast");
@@ -56,7 +60,7 @@ export function applyAccessibility(root: HTMLElement = document.documentElement)
 export function installAccessibility(): () => void {
   applyAccessibility();
   const apply = () => applyAccessibility();
-  const stops = [motionChoice, contrastChoice, textSizeChoice].map((choice) => choice.subscribe(apply));
+  const stops = [motionChoice, contrastChoice, textSizeChoice, arrowPointerChoice].map((choice) => choice.subscribe(apply));
   stops.push(subscribeDotsAppearance(apply), installDotsTextSizeKeys(textSizeChoice));
   return () => stops.forEach((stop) => stop());
 }

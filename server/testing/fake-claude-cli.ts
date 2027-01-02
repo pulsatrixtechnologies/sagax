@@ -155,6 +155,8 @@
 //   FAKE_CLAUDE_REPLIES JSON array of strings (or string arrays for multiple
 //                      assistant items) used in order across turns. This makes
 //                      bounded multi-turn orchestration deterministic.
+//   FAKE_CLAUDE_REPEAT    a pattern: what matches it in the turn's whole prompt
+//                      is said again in the reply ("REPEATED <match>")
 //   FAKE_CLAUDE_REPLY_STATE Optional counter file shared by fresh CLI
 //                      processes so scripted replies keep their order.
 //   FAKE_CLAUDE_TOOL_CALLS JSON array of {name, input?, ok?}: the tool calls
@@ -291,6 +293,8 @@
 //                      HTTP_PROXY first; the reply carries proxy:<status>:<body>.
 //   FAKE_CLAUDE_MCP_PAUSE_MS a pause between two calls (a test can change
 //                      the world in between).
+//   FAKE_CLAUDE_MCP_SAY_FIRST a pattern: what matches it in all a turn with
+//                      calls was given is said in a line of its own before them.
 //   FAKE_CLAUDE_MCP_DUMP path to write {servers, calls:[{server, tool, listed,
 //                      ok, text}]} as JSON after the calls (text cut at
 //                      FAKE_CLAUDE_MCP_TEXT_LIMIT characters, default 500).
@@ -1426,7 +1430,11 @@ const playTurn = (prompt: JsonValue, late = false) => {
       ...call,
       arguments: Object.fromEntries(Object.entries(call.arguments).map(([key, value]) => [key, value === "$ATTACHED_FILE" ? attachedPath : value === "$PROMPT_ID" ? promptId : value === "$PROMPT_ID2" ? promptId2 : value])),
     });
-    void runFakeMcpCalls(fakeMcpCalls.filter((call) => !call.onSteer && (!call.when || promptText.includes(call.when)) && !call.unless?.some((text) => promptText.includes(text))).map(withAttached), argAfter("--mcp-config")).then(
+    const mine = fakeMcpCalls.filter((call) => !call.onSteer && (!call.when || promptText.includes(call.when)) && !call.unless?.some((text) => promptText.includes(text)));
+    const first = process.env.FAKE_CLAUDE_MCP_SAY_FIRST && mine.length
+      ? new RegExp(process.env.FAKE_CLAUDE_MCP_SAY_FIRST).exec(JSON.stringify([launchFiles?.systemPrompt, volatileNote, prompt]))?.[0] : undefined;
+    if (first) out({ type: "assistant", message: { content: [{ type: "text", text: `FIRST ${first}` }] } });
+    void runFakeMcpCalls(mine.map(withAttached), argAfter("--mcp-config")).then(
       (note) => playReply(prompt, note),
       (error: unknown) => playReply(prompt, `mcp:error:${error instanceof Error ? error.message : String(error)}`),
     );
@@ -1622,6 +1630,9 @@ async function runFakeMcpCalls(calls: FakeMcpCall[], configPath: string | null):
         results.push({ server: name, tool: call.tool, listed: tools.includes(call.tool), ok, text });
         mcpRows.push({ name: `mcp__${name}__${call.tool}`, input: call.arguments, ok, text });
         notes.push(`mcp:${call.tool}:${ok ? "ok" : "error"}`);
+        // FAKE_CLAUDE_MCP_SAY: what matches it in a tool's answer is said in the reply
+        const said = process.env.FAKE_CLAUDE_MCP_SAY && ok ? new RegExp(process.env.FAKE_CLAUDE_MCP_SAY).exec(text)?.[0] : undefined;
+        if (said) notes.push(said);
       } finally {
         session.close();
       }
@@ -1636,6 +1647,11 @@ async function runFakeMcpCalls(calls: FakeMcpCall[], configPath: string | null):
 const playReply = (prompt: JsonValue, mcpNote: string) => {
   let replyParts = nextScriptedReply();
   if (mcpNote) replyParts = [...replyParts.slice(0, -1), `${replyParts.at(-1) ?? ""}\n${mcpNote}`];
+  // FAKE_CLAUDE_REPEAT: what matches it in all this turn was given is said again in the reply
+  if (process.env.FAKE_CLAUDE_REPEAT) {
+    const told = new RegExp(process.env.FAKE_CLAUDE_REPEAT).exec(JSON.stringify([launchFiles?.systemPrompt, volatileNote, prompt]))?.[0];
+    if (told) replyParts = [...replyParts.slice(0, -1), `${replyParts.at(-1) ?? ""}\nREPEATED ${told}`];
+  }
   const defaultToolId = `tu-${process.pid}-${++toolUseCount}`;
   // FAKE_CLAUDE_TURN_STATE: a counter file so "second turn" survives a
   // respawn between turns (the harness may relaunch the CLI legitimately)

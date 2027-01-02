@@ -134,7 +134,7 @@ export function ChatFindBar({ threadId, threadIds, onClose }: { threadId: string
               move(event.shiftKey ? -1 : 1);
             }
           }}
-          placeholder={t("chat.find.placeholder")}
+          placeholder={t("sidebar.search")}
           aria-label={t("chat.find.placeholder")}
           className="min-w-0 flex-1 bg-transparent px-1 text-[13px] text-ink outline-none placeholder:text-ink-tertiary"
         />

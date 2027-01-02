@@ -1,7 +1,8 @@
 /** Isolated gallery for screenshots of the layer shown while pointing at
  * another app (PickOverlay): its six states over a plain mail window drawn
  * from the skin's own surfaces. Fixtures only. Not shipped in the app.
- * ?state=rest|hover|picked|several|listening|sending&lang=en|fr&skin=<id>&x=<px>&y=<px>&held=1 */
+ * ?state=rest|hover|picked|several|listening|sending&lang=en|fr&skin=<id>&x=<px>&y=<px>&held=1
+ * &mascot=1: point and chat, with the bot's mascot at the pointer (#11705). */
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { PickOverlay } from "../components/quick-bar/PickOverlay";
@@ -40,7 +41,7 @@ const view: QuickView = {
   bots: [{ id: "sagax", name: "Sagax", title: "", color: "purple" }], selected: "sagax", locale: lang, app: "Sagax",
   // Listening is a live call; sending is the answer that turns busy once the layer is up (below).
   voice: state === "listening" ? { ...voice, call } : voice,
-  picking: picking[state] ?? {},
+  picking: { ...picking[state], ...(params.get("mascot") ? { mascot: true, window: "Inbox - Q4 budget review" } : {}) },
 };
 const busy: QuickView["answer"] = { lines: [], busy: true, waiting: false, error: false };
 

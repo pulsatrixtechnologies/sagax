@@ -22,6 +22,7 @@ import { useCopyFeedback } from "./rich-ui";
 import { readableError } from "@/lib/plain-error";
 
 interface SendState {
+  from?: string;
   status: EmailSendStatus | "asking";
   error?: string;
   connector?: { label: string };
@@ -41,16 +42,13 @@ export function emailSendErrorText(failure: unknown): string {
     if (failure.body?.code === "invalid_draft") return t("rich.email.invalid", { detail: failure.message });
     if (failure.body?.code === "email_draft_owner_only") return t("rich.email.ownerOnly");
     if (failure.body?.code === "email_drafts_off") return t("rich.email.draftsOff");
-    const sender = { from: String(failure.body?.from), connector: String(failure.body?.connector) };
-    if (failure.body?.code === "sender_not_verified") return t("rich.email.senderNotVerified", sender);
-    if (failure.body?.code === "sender_unchecked") return t("rich.email.senderUnchecked", sender);
   }
   return readableError(failure);
 }
 
 /** What Send posts: the draft as shown, its sender included. */
-export function emailSendBody(botId: string | undefined, draftKey: string, draft: EmailDraft): string {
-  return JSON.stringify({ botId, draftKey, draft: { from: draft.from, to: draft.to, cc: draft.cc, bcc: draft.bcc, subject: draft.subject, body: draft.body } });
+export function emailSendBody(botId: string | undefined, draftKey: string, draft: EmailDraft, sourceFrom = draft.from ?? ""): string {
+  return JSON.stringify({ botId, draftKey, ...(sourceFrom !== (draft.from ?? "") ? { sourceFrom } : {}), draft: { from: draft.from, to: draft.to, cc: draft.cc, bcc: draft.bcc, subject: draft.subject, body: draft.body } });
 }
 
 /** Where that send's state is read: the key never counts From, so the
@@ -66,10 +64,10 @@ function useDraftSend(threadId: string | undefined, botId: string | undefined, d
   const read = useCallback(async () => {
     if (!threadId) return;
     try {
-      const body = await api<{ send: { status: EmailSendStatus; error?: string; connector?: { label: string } } | null }>(
+      const body = await api<{ send: SendState | null }>(
         emailSendStatusPath(threadId, draftKey, from),
       );
-      if (body.send) setState({ status: body.send.status, ...(body.send.error ? { error: body.send.error } : {}), ...(body.send.connector ? { connector: body.send.connector } : {}) });
+      if (body.send) setState(body.send);
     } catch {
       // a read that fails keeps what the card shows
     }
@@ -85,17 +83,17 @@ function useDraftSend(threadId: string | undefined, botId: string | undefined, d
   }, [moving, state?.status, read]);
   const ask = useCallback(async (draft: EmailDraft) => {
     if (!threadId) return;
-    setState({ status: "asking" });
+    setState({ status: "asking", from: draft.from });
     try {
-      const body = await api<{ status: EmailSendStatus; connector?: { label: string } }>(`/api/threads/${encodeURIComponent(threadId)}/email-drafts`, {
+      const body = await api<SendState>(`/api/threads/${encodeURIComponent(threadId)}/email-drafts`, {
         method: "POST",
-        body: emailSendBody(botId, draftKey, draft),
+        body: emailSendBody(botId, draftKey, draft, from ?? ""),
       });
-      setState({ status: body.status, ...(body.connector ? { connector: body.connector } : {}) });
+      setState(body);
     } catch (failure) {
-      setState({ status: "failed", error: emailSendErrorText(failure) });
+      setState({ status: "failed", from: draft.from, error: emailSendErrorText(failure) });
     }
-  }, [threadId, botId, draftKey]);
+  }, [threadId, botId, draftKey, from]);
   return { state, ask };
 }
 
@@ -148,11 +146,12 @@ function EmailCardComponent({ draft: written, pending = false, threadId, botId, 
   const [notice, setNotice] = useState("");
   const [edited, setEdited] = useState<EmailDraft | null>(null);
   const [editing, setEditing] = useState(false);
-  const draft = edited ?? written;
-  const mailto = emailMailtoUrl(draft);
   // the key is the draft as the bot wrote it: the send is found again after
   // a reload even when the person edited it before sending
   const { state: send, ask } = useDraftSend(threadId, botId, emailDraftKey(written), written.from);
+  const current = edited ?? written;
+  const draft = send?.from ? { ...current, from: send.from } : current;
+  const mailto = emailMailtoUrl(draft);
   const locked = send !== null && send.status !== "failed" && send.status !== "denied";
   const canSend = draftsEnabled && Boolean(threadId) && !pending && draft.to.length > 0;
   const field = (key: "to" | "cc" | "bcc", value: string) => setEdited({ ...draft, [key]: splitAddresses(value) });

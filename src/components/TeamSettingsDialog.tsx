@@ -13,6 +13,7 @@ import { imeComposing } from "@/lib/ime-composing";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { placeLabelKey } from "@/lib/place";
+import { viewerActorId } from "@/lib/viewer";
 import {
   applyTeamPlan,
   planNeedsLocalAutoConsent,
@@ -64,7 +65,7 @@ export function TeamSettingsRows({ rows }: { rows: ReadonlyArray<TeamPlanRow | T
 }
 
 export function TeamSettingsDialog({ team, onClose }: { team: string; onClose: () => void }) {
-  const state = useStoreFields("bots", "instances");
+  const state = useStoreFields("bots", "config", "instances");
   const dispatch = useStoreDispatch();
   const [tab, setTab] = useState<Tab>("approval");
   const [mode, setMode] = useState<TeamApprovalMode | null>(null);
@@ -107,7 +108,7 @@ export function TeamSettingsDialog({ team, onClose }: { team: string; onClose: (
       };
   // Re-planned on every render: a bot that starts or finishes a turn while
   // the dialog is open moves between "will change" and "skipped: busy".
-  const plan = change ? planTeamChange(bots, state.instances, change, { includeOwn }) : [];
+  const plan = change ? planTeamChange(bots, state.instances, change, { includeOwn, viewerId: viewerActorId(state.config) }) : [];
   const ownCount = tab === "approval" ? 0 : bots.filter((bot) => bot.teamOverrides?.includes(tab === "computer" ? "computer" : "model")).length;
   // What the team keeps for its new bots: a model picked here (with its
   // effort), or a place.
@@ -157,7 +158,7 @@ export function TeamSettingsDialog({ team, onClose }: { team: string; onClose: (
       if (event.target === event.currentTarget) close();
     }}>
       <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="team-settings-title" data-testid="team-settings-dialog"
-        className="max-h-[90vh] w-full max-w-[460px] overflow-y-auto rounded-2xl border border-hairline/50 bg-panel p-5 text-ink shadow-2xl"
+        className="max-h-[calc(90vh/var(--page-zoom,1))] w-full max-w-[460px] overflow-y-auto rounded-2xl border border-hairline/50 bg-panel p-5 text-ink shadow-2xl"
         onKeyDown={(event) => {
           if (event.key !== "Escape" || consent) return;
           event.stopPropagation();

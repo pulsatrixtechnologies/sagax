@@ -238,7 +238,7 @@ describe("Settings → Appearance", () => {
         "sidebarBotThreads", "personWorkThreads", "sidebarHiddenFold", "sidebarLogo", "routinesBadge",
         "accountMenuAbove", "usagePillShape.accountMenu",
       ] },
-      { id: "accessibility", title: "Text", rows: ["textSize", "highContrast", "reduceMotion"] },
+      { id: "accessibility", title: "Text", rows: ["textSize", "highContrast", "reduceMotion", "arrowPointer"] },
     ]);
     expect(html).not.toContain('data-settings-group="interface"');
     expect(html).not.toContain('data-settings-group="desktop"');

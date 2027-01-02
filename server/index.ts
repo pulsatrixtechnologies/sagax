@@ -1731,6 +1731,7 @@ import { ConnectorRegistry } from "./connectors/registry.ts";
 import { claudeAiProvider } from "./connectors/providers/claude-ai.ts";
 import { grokComProvider } from "./connectors/providers/grok-com.ts";
 import { chatgptAppsProvider } from "./connectors/providers/chatgpt-apps.ts";
+import { icloudHost } from "./connectors/hosts/icloud-host.ts";
 import { createConnectorHub, retireConnectorHosts } from "./connectors/hub.ts";
 import { testConnectorHostFromEnv } from "./connectors/hosts/test-host.ts";
 import { createGrokConnectorHost } from "./connectors/hosts/grok-host.ts";
@@ -2108,7 +2109,7 @@ import { createReachMeCard } from "./index-leaves/reachMeCard.ts";
 import { createPendingApprovalCards } from "./index-leaves/pendingApprovalCards.ts";
 import { createOrgUsageFacts } from "./index-leaves/orgUsageFacts.ts";
 import { createOfferPeerNotice } from "./index-leaves/offerPeerNotice.ts";
-import { createEndSandboxWakeRows, createEndSandboxWakeRowsLeftOpen, createNoteSandboxClusterWait, type SandboxWakeRow } from "./index-leaves/noteSandboxClusterWait.ts";
+import { createEndSandboxWakeRows, createEndSandboxWakeRowsLeftOpen, createNoteSandboxClusterWait, touchPlaceWaits, type SandboxWakeRow } from "./index-leaves/noteSandboxClusterWait.ts";
 import { createMigrateGithubCredentials } from "./index-leaves/migrateGithubCredentials.ts";
 import { createManagedBoatOwners } from "./index-leaves/managedBoatOwners.ts";
 import { createIncidentRefused } from "./index-leaves/incidentRefused.ts";
@@ -2171,6 +2172,7 @@ import { createPurgeDeletedThreadEngines } from "./index-leaves/purgeDeletedThre
 import { createCloseWarmEnginesForThreads } from "./engines/warm-engines.ts";
 import { createPersonEngineAccess } from "./index-leaves/personEngineAccess.ts";
 import { createOrgFullAccessRefusalFor } from "./index-leaves/orgFullAccessRefusalFor.ts";
+import { createClearThreadStopping } from "./index-leaves/clearThreadStopping.ts";
 import { createMarkThreadStopping } from "./index-leaves/markThreadStopping.ts";
 import { createLocalVmPayload } from "./index-leaves/localVmPayload.ts";
 import { createListedBotVisible } from "./index-leaves/listedBotVisible.ts";
@@ -2293,7 +2295,7 @@ import { createMayPlaceRoomIn } from "./index-leaves/mayPlaceRoomIn.ts";
 import { createMakeThreadConfidential } from "./index-leaves/makeThreadConfidential.ts";
 import { createLastAutoPlace } from "./index-leaves/lastAutoPlace.ts";
 import { createGroupThreadIsWorking } from "./index-leaves/groupThreadIsWorking.ts";
-import { createForgetThreadEngineSessions } from "./index-leaves/forgetThreadEngineSessions.ts";
+import { createForgetThreadEngineSessions } from "./index-leaves/forgetThreadEngineSessions.ts"; import { createTurnAudience } from "./index-leaves/turnAudience.ts";
 import { createEngineInstalled } from "./index-leaves/engineInstalled.ts";
 import { createBindOwnedTrigger } from "./index-leaves/bindOwnedTrigger.ts";
 
@@ -2340,7 +2342,7 @@ import { createMemberHostToolPlace } from "./index-leaves/memberHostToolPlace.ts
 import { createMayRunRoutineNow } from "./index-leaves/mayRunRoutineNow.ts";
 import { createJoinPrewarm } from "./index-leaves/joinPrewarm.ts";
 import { createInboxDestination } from "./index-leaves/inboxDestination.ts";
-import { createDestinationTurnOrigin } from "./index-leaves/destinationTurnOrigin.ts";
+import { createDestinationTurnOrigin } from "./index-leaves/destinationTurnOrigin.ts"; import { createIcloudForTurn } from "./index-leaves/icloudForTurn.ts";
 import { createDefaultTurnPayerFor } from "./index-leaves/defaultTurnPayerFor.ts";
 import { createDashFreeReply } from "./index-leaves/dashFreeReply.ts";
 import { createConnectorThread } from "./index-leaves/connectorThread.ts";
@@ -7556,7 +7558,7 @@ bindLeafHost({
   get orgSettings() { return orgSettings; },
   get roomSectionAccess() { return roomSectionAccess; },
   get authzViewerFromId() { return authzViewerFromId; },
-  get groupVisible() { return groupVisible; },
+  get groupVisible() { return groupVisible; }, get routineRunRoom() { return routineRunRoom; }, get icloudForTurn() { return icloudForTurn; }, get roomTurnWork() { return roomTurnWork; },
   get mayPlaceRoomIn() { return mayPlaceRoomIn; },
   get roomSectionMoveRefusal() { return roomSectionMoveRefusal; },
   get resolveManagedNameFor() { return resolveManagedNameFor; },
@@ -7979,6 +7981,7 @@ const canAdmitDirectTurn = createCanAdmitDirectTurn(getLeafHost);
 const coordinatorSlotUse = createCoordinatorSlotUse(getLeafHost);
 const unattendedDispatchState = createUnattendedDispatchState(getLeafHost);
 const requestedTaskBot = createRequestedTaskBot(getLeafHost);
+const clearThreadStopping = createClearThreadStopping(getLeafHost);
 const markThreadStopping = createMarkThreadStopping(getLeafHost);
 const stopDirectThreadByPerson = createStopDirectThreadByPerson(getLeafHost);
 const interruptDirectThread = createInterruptDirectThread(getLeafHost);
@@ -8169,7 +8172,7 @@ const makeThreadConfidential = createMakeThreadConfidential(getLeafHost);
 const engineHomes = createEngineHomes(getLeafHost);
 const purgeConfidentialEngineKeys = createPurgeConfidentialEngineKeys(getLeafHost);
 const purgeDeletedThreadEngines = createPurgeDeletedThreadEngines(getLeafHost);
-const forgetThreadEngineSessions = createForgetThreadEngineSessions(getLeafHost);
+const forgetThreadEngineSessions = createForgetThreadEngineSessions(getLeafHost), turnAudience = createTurnAudience(getLeafHost);
 const confidentialThreadAttachments = createConfidentialThreadAttachments(getLeafHost);
 const wipeConfidentialThread = createWipeConfidentialThread(getLeafHost);
 const peerThreadFor = createPeerThreadFor(getLeafHost);
@@ -8378,7 +8381,7 @@ const sendReceipts = createSendReceipts({
   patchMessage: (threadId, messageId, patch) => store.patchMessage(threadId, messageId, patch),
   openerOf: (botId, threadId) => store.taskByThread(botId, threadId)?.openedBy,
   botName: (botId) => store.bot(botId)?.name,
-  resume: createResumeSenderOfReply(getLeafHost),
+  resume: createResumeSenderOfReply(getLeafHost), withheld: (id, threadId, botId) => turnAudience.withheld(id, { botId, threadId }),
 });
 const surfacePeerNotice = createSurfacePeerNotice(getLeafHost);
 const replayPendingProactive = createReplayPendingProactive(getLeafHost);
@@ -8575,7 +8578,7 @@ const ownEnvironmentRequest = createOwnEnvironmentRequest(getLeafHost);
 const ownDestinationRequest = createOwnDestinationRequest(getLeafHost);
 const destinationOfCall = createDestinationOfCall(getLeafHost);
 const ownComputerChoiceRequest = createOwnComputerChoiceRequest(getLeafHost);
-const destinationTurnOrigin = createDestinationTurnOrigin(getLeafHost);
+const destinationTurnOrigin = createDestinationTurnOrigin(getLeafHost), icloudForTurn = createIcloudForTurn(getLeafHost);
 const ownAttachmentRoots = createOwnAttachmentRoots(getLeafHost);
 const speakerOwnWordsTurn = createSpeakerOwnWordsTurn(getLeafHost);
 const ownEnvironmentOrigin = createOwnEnvironmentOrigin(getLeafHost);
@@ -10840,22 +10843,12 @@ const threadStoppedAt = new Map<string, number>();
 const threadStoppedUtterance = new Map<string, string>();
 
 
-function clearThreadStopping(threadId: string): void {
-  const timer = stoppingThreads.get(threadId);
-  if (!timer) return;
-  clearTimeout(timer);
-  stoppingThreads.delete(threadId);
-}
-
-/** Stop one direct thread the way the Stop button does. Mark the thread
- * stopping so words sent while it settles wait for the next turn, withdraw
- * input the running turn already took, then interrupt the engine.
- *
- * A stuck-loop stop uses this too. Those words went into a turn that is
- * about to die, so they stay unreceived and the next turn can answer them. */
-async function stopDirectThread(botId: string, threadId: string, utteranceId?: string): Promise<void> {
+/** Hold new words until the turn settles. Only a person's Stop withdraws
+ * their input. A loop guard or budget cut leaves it for the next turn. */
+async function stopDirectThread(botId: string, threadId: string, utteranceId?: string, cause: "person" | "server" = "server"): Promise<void> {
   if (threadBusy(botId, threadId)) markThreadStopping(threadId, utteranceId);
-  handoffs.stoppedByPerson(threadId);
+  if (cause === "person") handoffs.stoppedByPerson(threadId);
+  else handoffs.cutByServer(threadId);
   // Withdrawn with the stop: a restart must not re-offer them as a follow-up.
   try { clearHeldSteersForThread(DATA_DIR, threadId); } catch (error) {
     console.warn(`held-steers: could not clear stopped thread: ${error instanceof Error ? error.message : String(error)}`);
@@ -13549,7 +13542,7 @@ const coordinator: Coordinator = createCoordinator({
     },
     run: async (node, resumed, signal, composed: ComposedTurn) => {
       const group = node.groupId ? store.group(node.groupId) : undefined;
-      const bot = store.bot(node.botId)!;
+      const bot = store.bot(node.botId)!; if (!group) turnAudience.freshStart(bot, node.threadId); // before the next route check reads its session
       // A root's own turn run again (after a restart, after the person acted
       // on its cards, after a step cap or a seat it could not get): the
       // person's own conversation going on, never internal. Its resume with
@@ -17610,7 +17603,7 @@ async function startTurn(
   text: string,
   opts?: StartTurnOptions,
 ) {
-  return (startTurnRunner as typeof startTurnRunner)(botId, text, opts);
+  return startTurnRunner(botId, text, opts);
 }
 
 // ── routines: persisted definitions → detached bot tasks ───────────────
@@ -18159,7 +18152,7 @@ const roomHandoffTimer = setInterval(() => {
       parkedNodesToReconcile.delete(id);
       reconcileParkedNode(node);
     }
-    coordinator.tick();
+    touchPlaceWaits(getLeafHost()); coordinator.tick();
   } catch (error) { console.error("coordinator:", error); }
 }, 250);
 roomHandoffTimer.unref();
@@ -18187,7 +18180,7 @@ function roomContextRows(messages: readonly Message[]): Message[] {
   const narration = roomTurnNarrationIds(messages);
   return messages
     .filter((m) => !narration.has(m.id))
-    .filter((m) => (m.kind === "text" && m.text) || (m.kind === "digest" && m.digest) || m.roomRequest?.phase === "result")
+    .filter((m) => (m.kind === "text" && m.text) || (m.kind === "digest" && m.digest) || m.roomRequest?.phase === "result" || m.tool?.roomReplyLimit !== undefined)
     .slice(-GROUP_CONTEXT_MESSAGES);
 }
 
@@ -19364,7 +19357,7 @@ const INTERNAL_ROUTES = buildINTERNAL_ROUTES({
   cloudGuestDriven, codeChangeScopeForTurn, commandVariablesFor, computerCallGate, computerControl,
   computerPreviewSurface, computerSelectionMoves, computerSelectionTurns, confidentialPerspicaxRefusal,
   confinedSecretUses, confinedWrites, confirmHeldCard, connectorCallRan, connectorSetupContext,
-  connectorSetupSpeaker, connectorSetupStore, connectorThread, connectorsTurnPrincipal, consoleEngineAllowed,
+  connectorSetupSpeaker, connectorSetupStore, connectorThread, connectorsTurnPrincipal, consoleEngineAllowed, icloudForTurn,
   consoleMemoryMirror, conversationPeople, coordinationRequestId, coordinator, createChannel, credentialVault,
   currentBrowserSession, customRules, customSecretVault, defaultSelection, delegateOnRuntime, delegationWatch,
   desktopBridges, directRequestOwners, effectiveBotOwner, effectiveBrowserProfile, engineDisplayName,
@@ -19387,7 +19380,7 @@ const INTERNAL_ROUTES = buildINTERNAL_ROUTES({
   personSearchRoutes, personalFeatureOn, personalRoutes, personalSkillInputs, personalSkills,
   perspicaxNativeReview, phoneLineContacts, phoneToolTaintedThreads, phoneTools, placedBotReactions,
   pollOnlyCaller, primaryApprovals, primaryAskedProposal, primaryBotSameOwner, primaryTurnGate, principalCan,
-  principalIsOrgAdmin, principals, privateRecallFilter, privateThreads, proactiveAskTurnFacts,
+  principalIsOrgAdmin, principals, privateRecallFilter, turnAudience, privateThreads, proactiveAskTurnFacts,
   proactiveHopsFromThread, profileRequests, proposalPersistence, publicGroupState, publishedPageOrigin,
   publishedPages, raiseHarnessQuestion, recordLinksInReply, recordMastery, registry, relayEnginesFor, relayViaOf,
   remoteHostBotGate, remoteSessionSpeaker, remoteSessions, resolveOrgGrantee, resourceUsage, roomFeedsBot,
@@ -23160,11 +23153,10 @@ const connectorRegistry = new ConnectorRegistry({
     }),
   ],
 });
-/** #3348 (L5): the hosts that run call_connector, one per provider. The
- * Grok host (#3350, L7), the Claude host (#3352, L9) and the Codex host
- * (#3353, L10) each run one approved call on the person's own sign-in of
- * that provider. */
+/** Each host runs an approved call with the person's own sign-in (#3348).
+ * iCloud reads only the calendars that person selected. */
 const connectorHub = createConnectorHub([
+  icloudHost(personConnections, person => readerTimeZone(person)),
   ...(testConnectorHost ? [testConnectorHost.host] : []),
   createGrokConnectorHost({
     launch: (principalId, account) => {
@@ -25595,7 +25587,7 @@ registerBotAvatarGenerateRoutesGroup({
   forgetTemporaryBrowser, guardedRequestSnapshot, handoffs, hostedModels, interruptAllDirectThreads,
   interruptDirectThread, isAgentConversation, isApprovalMode, isProactiveMode, isTeamMemorySharing,
   limitFailover, liveApprovalChange, localPrincipalId, lockedLookRefusal, maySetBotHost,
-  releaseMachineTurnsForBot, mcpServerNameError, memberAutoRefused, memberBotFieldRefusal,
+  releaseMachineTurnsForBot, mcpServerNameError, memberAutoRefused, memberBotFieldRefusal, inboxViewer,
   memberBotFieldViolation, workingFolder, memberOwnedInOrg, memberOwnsBot, memoryUpkeep, skillReview, myChrome,
   normalizeAllowedRecipients, normalizeOutboundPolicy, normalizeProactiveMode, parsePageTargetDefault,
   orgFullAccessRefusalFor, ownerChosenVisibility, ownerSettingsForbidden, parseBotProfilePatch,
@@ -25634,7 +25626,7 @@ function runRoutes(...args: any[]) {
 /** #1388 wave 4 step 2: test capability mint and /api/internal/* harness block. */
 
 const runGroupMemberTurnRunner = buildRunGroupMemberTurnRunner({
-  createRunGroupMemberTurn, followUpPreference, summaryModelFor, RoomTurnDeadline, roomMemberContexts, broadcast,
+  getLeafHost, createRunGroupMemberTurn, followUpPreference, summaryModelFor, RoomTurnDeadline, roomMemberContexts, broadcast,
   publicGroupState, briefCrossingLabel, languageOfPerson, joinPerson, claimRecallCrossings, roomTurnEnd,
   destinationForBot, withClaimsFlag, groupMemorySystemPrompt, unavailableCommandError, forgetTurnReach,
   memberTurnSelection, roomRosterLine, roomPeopleOf, roomPeerRosterSystemPrompt, roomTurnTimeoutMessage,
@@ -25703,10 +25695,10 @@ const runGroupMemberTurnRunner = buildRunGroupMemberTurnRunner({
 });
 
 const startTurnRunner = createStartTurn({
-  followUpPreference,
+  getLeafHost, followUpPreference,
   summaryModelFor,
   AUTO_COMPUTER_RULES,
-  forgetThreadEngineSessions,
+  forgetThreadEngineSessions, turnAudience,
   proactiveAskForTurn,
   handoffOpener,
   personForJoin,
@@ -25815,6 +25807,7 @@ const startTurnRunner = createStartTurn({
   clearDirectTurnDispatch,
   clearFailedAutoPin,
   clearInternalTurn,
+  clearThreadStopping,
   clearTurnDigestState,
   clearUnattended,
   cloudEngine,

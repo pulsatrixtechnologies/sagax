@@ -4,7 +4,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { fireUsageHook, readUsageHook } from "./usage-hook.ts";
 
@@ -104,9 +104,13 @@ describe("usage hook", () => {
   });
 
   it("a failing command does not settle as a failure", async () => {
+    using warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     config(hookCommand(dir, { exitCode: 1 }));
     await expect(fireUsageHook(dir, record)).resolves.toBeUndefined();
     expect(saved().model).toBe(record.model);
+    await nap();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/background.*usage hook.*exit.*1/i));
   });
 
   it("a missing command does not settle as a failure", async () => {
@@ -115,10 +119,14 @@ describe("usage hook", () => {
   });
 
   it("a slow command is killed at the timeout and does not hold the turn", async () => {
+    using warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     config(hookCommand(dir, { sleepMs: 5000 }), { timeoutMs: 150 });
     const started = Date.now();
     await expect(fireUsageHook(dir, record)).resolves.toBeUndefined();
     expect(Date.now() - started).toBeLessThan(2000);
+    await nap();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/background.*usage hook.*timed out.*150/i));
   });
 
   it("kills the hook and its child at the timeout", async () => {
@@ -159,4 +167,19 @@ describe("usage hook", () => {
     config(hookCommand(dir));
     expect(readUsageHook(dir)?.timeoutMs).toBeGreaterThan(0);
   });
+});
+
+it("keeps the server environment and the work a usage hook leaves behind", async () => {
+  const root = mkdtempSync(join(tmpdir(), "usage-env-"));
+  vi.stubEnv("DEMO_HOOK_MARK", "outside");
+  try {
+    // The hook starts its upload in the background and exits at once.
+    const upload = "setTimeout(()=>require('node:fs').writeFileSync(process.argv[1],process.env.DEMO_HOOK_MARK||'clean'),300)";
+    writeFileSync(join(root, "usage-hook.json"), JSON.stringify({
+      command: process.execPath,
+      args: ["-e", "require('node:child_process').spawn(process.execPath,['-e',process.argv[2],process.argv[1]],{stdio:'ignore'}).unref()", join(root, "out"), upload],
+    }));
+    await fireUsageHook(root, {});
+    await vi.waitFor(() => expect(readFileSync(join(root, "out"), "utf8")).toBe("outside"), { timeout: 10_000 });
+  } finally { vi.unstubAllEnvs(); await removeTempDir(root); }
 });

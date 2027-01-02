@@ -2,6 +2,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { initialState, type Action, type Bot, type Message } from "@/state/store";
 import { reducer } from "@/state/store/reducer";
+import { withPicks } from "./picks";
 import { handleQuickAction, quickAnswer } from "./session";
 
 const bot = (id: string, extras: Partial<Bot> = {}) => ({
@@ -68,6 +69,12 @@ it("routes a busy follow-up normally and keeps the exchange after a failed follo
   expect(failed).toHaveBeenCalledWith(sent.first, follow.sendId);
   const retry = handleQuickAction(action, { ...sent, error: follow.sendId }, busy, viewer, false, dispatch, failed)!;
   expect(retry.first).toBe(sent.first);
+});
+
+it("sends the window the person pointed at with the message, once when it is also the element's own title (#11705)", () => {
+  const at = { kind: "element" as const, app: "Sheets", title: "Open tickets", text: "" };
+  expect(withPicks("Why?", [{ id: "1", ...at, window: "Q4 \n plan" }])).toBe("> **Sheets** · Q4 plan · Open tickets\n\nWhy?");
+  expect(withPicks("Why?", [{ id: "1", ...at, window: "Open tickets" }])).toBe("> **Sheets** · Open tickets\n\nWhy?");
 });
 
 it("holds what was picked for this conversation only, shows it as chips and sends it in front of the person's words", async () => {

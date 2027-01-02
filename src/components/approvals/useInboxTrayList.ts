@@ -3,7 +3,7 @@
 // the request that is open; the ticks of a bulk answer; Ignore and Restore),
 // over the same routes. The tray only draws it (InboxTray.tsx). An answered
 // request folds to its outcome and stays in its place until the tray closes.
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { bulkPlan, DEFAULT_INBOX_FILTERS, filterInbox, sortInbox, type InboxApproval, type InboxFilters, type InboxHistoryEntry, type InboxRoomMessage } from "../../../shared/approvals-inbox";
 import { JOURNAL_DEFAULT_DAYS, type JournalEntry } from "../../../shared/action-journal";
@@ -51,6 +51,13 @@ export type InboxStackItem =
   | { key: string; kind: "notice"; notice: InboxNotice };
 
 export const noticeKey = (notice: Pick<InboxNotice, "id">): string => `notice:${notice.id}`;
+
+/** The message a request is asked on. Another sender gives a waiting email a
+ * new request id on the same message: it is still the same request (#9799). */
+const requestPlace = (entry: InboxApproval): string | undefined => {
+  const id = entry.messageId ?? (entry.message as { id?: string } | undefined)?.id;
+  return id && `${entry.threadId}:${id}`;
+};
 
 /** A bulk answer may cover it (a Deny covers a card that needs a security key). */
 export const bulkable = (entry: InboxApproval): boolean => entry.decidable && (entry.bulk === true || entry.bulk === "needs-key");
@@ -235,7 +242,10 @@ export function useInboxTrayList(request: InboxTrayOpen, page = false): InboxTra
   const stack = useMemo<InboxStackItem[]>(() => {
     if (viewingIgnored) return [];
     const live = new Set(shown.map((entry) => entry.key));
-    const done = filterInbox([...outcomes.values()].filter((outcome) => !live.has(outcome.entry.key)).map((outcome) => outcome.entry), filters);
+    // an answer to an id that another one replaced counted for nothing: the request still waits
+    const places = new Set(shown.map(requestPlace));
+    const replaced = (entry: InboxApproval) => places.has(requestPlace(entry) ?? "");
+    const done = filterInbox([...outcomes.values()].filter((outcome) => !live.has(outcome.entry.key) && !replaced(outcome.entry)).map((outcome) => outcome.entry), filters);
     const requests = sortInbox([...shown, ...done]).map((entry): InboxStackItem => live.has(entry.key)
       ? { key: entry.key, kind: "request", entry }
       : { key: entry.key, kind: "outcome", outcome: outcomes.get(entry.key)! });
@@ -251,11 +261,17 @@ export function useInboxTrayList(request: InboxTrayOpen, page = false): InboxTra
   const keysRef = useRef(keys);
   keysRef.current = keys;
 
-  // Something is always open while the stack has something to answer.
-  useEffect(() => {
+  // Something is always open while the stack has something to answer. The open
+  // request is followed to its new id before anything else opens, and before
+  // paint: a key or a click never answers another one in its place.
+  const places = useRef(new Map<string, string | undefined>());
+  useLayoutEffect(() => {
+    for (const entry of data?.pending ?? []) places.current.set(entry.key, requestPlace(entry));
     if (!data || (selected && keys.includes(selected))) return;
-    setSelected(stack.find(item => item.kind === "request" && item.entry.kind !== "handoff")?.key ?? keys[0] ?? null);
-  }, [data, keys, selected, stack]);
+    const place = !viewingIgnored && selected && places.current.get(selected);
+    const same = place && shown.find((entry) => requestPlace(entry) === place);
+    setSelected(same ? same.key : stack.find(item => item.kind === "request" && item.entry.kind !== "handoff")?.key ?? keys[0] ?? null);
+  }, [data, keys, selected, shown, stack, viewingIgnored]);
   // Forget answered cards the server no longer lists.
   useEffect(() => {
     if (!data) return;

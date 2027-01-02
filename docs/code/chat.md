@@ -48,8 +48,9 @@ now means the section of that title in one of the files of `docs/code/`.
   `src/components/VoiceCallCard.dom.test.ts`). A search snippet
   reads a line as its bubble does: `drawnWords` (`shared/peer-line.ts`) says
   Markdown or as typed, from the same `peerLine` the bubble uses
-  (`server/messages/message-search-query.ts`, plain and sealed rows). Test
-  cases: `typed-search.vectors.json` and, one per kind of line, also drawn by
+  (`server/messages/message-search-query.ts`, plain and sealed rows). A match
+  found only in a link destination shows the matching address with the term
+  highlighted. Hidden peer notes stay hidden. Test cases: `typed-search.vectors.json` and, one per kind of line, also drawn by
   the real bubbles, `line-kinds.vectors.json` (both in `server/messages/`).
 
 ## Projects: a project's pages and conversations (2026-12-17, #8195)

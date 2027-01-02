@@ -35,7 +35,11 @@ it("keeps a column's title over its values on a touch screen (#10177)", () => {
 });
 
 it("leaves every tool of the bar in reach while customizing (#10177)", () => {
-  expect(rule(".vpc-stage:has(.vpc-controls .ui-movable) .vpc-play")).toContain("display: none");
+  expect(rule('[data-ui-customize="1"] .vpc-stage .vpc-play')).toContain("display: none");
+});
+
+it("never asks a player with :has() whether Customize is open (#10747)", () => {
+  expect(css).not.toMatch(/:has\([^)]*ui-movable/);
 });
 
 it("keeps the menu scrollable inside the stage and above Play (#10744)", () => {

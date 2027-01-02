@@ -480,6 +480,8 @@ export function EngineRow({ instance, mine, member = false, issuer = "", bare = 
  * provider's page): another Claude account, another plan account, another
  * Antigravity account. Nothing for an engine that has none. */
 export function AddAnotherAccount({ instance }: { instance: InstanceInfo }) {
+  const organization = usePerspicaxOrg();
+  if (instance.driverKind === "minimaxCodeAgent") return organization ? null : <div className="mt-3"><AddProviderAccount minimax /></div>;
   if (instance.driverKind === "antigravityAgent") return (
     <div className="mt-3 space-y-3">
       {instance.snapshot.authenticated && <p className="break-words text-[12px] text-ink-secondary">{instance.snapshot.account?.email ?? t("engineSetup.antigravity.emailUnavailable")}</p>}

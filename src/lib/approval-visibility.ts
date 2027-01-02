@@ -22,7 +22,13 @@ const modalOverlay = "[data-modal-overlay]";
 const drawer = '[data-sidebar-layout="drawer"], [data-drawer-scrim]';
 /** The detail sheet still answers through its row. Probe behind it so
  * opening it never transfers a waiting approval to the floating reminder. */
-const passesOver = (candidate: Element) => Boolean(candidate.closest("[data-approval-sheet]") || candidate.closest(rescue) || candidate.closest(modalOverlay) || candidate.closest(drawer));
+function approvalMenu(candidate: Element) {
+  const list = candidate.closest('[role="listbox"]');
+  return list?.id && Array.from(candidate.ownerDocument.querySelectorAll("[data-email-sender] [aria-controls]"))
+    .some(button => button.getAttribute("aria-controls") === list.id);
+}
+
+const passesOver = (candidate: Element) => Boolean(approvalMenu(candidate) || candidate.closest("[data-approval-sheet]") || candidate.closest(rescue) || candidate.closest(modalOverlay) || candidate.closest(drawer));
 
 // The overlay mounts and unmounts while the chat stays mounted, so its
 // presence is watched on its own: the cards behind it are painted but must
@@ -169,6 +175,15 @@ export function restsAtEnd(viewport: HTMLElement) {
   return Boolean(log && log.getBoundingClientRect().bottom <= viewport.getBoundingClientRect().bottom + BOTTOM_FOLLOW_THRESHOLD);
 }
 
+/** A request read before it is confirmed, in a pane that leaves it two or
+ * three lines: the copy over the composer takes the pane instead, and the
+ * keyboard with it. The box's height is the pane's, whichever copy has the
+ * card, so this never turns back. */
+function requestTooLow(element: HTMLElement) {
+  const request = element.querySelector<HTMLElement>("[data-request-text]");
+  return Boolean(request && request.clientHeight < 80 && request.scrollHeight > request.clientHeight);
+}
+
 /** Probe the real controls at their laid-out positions. The inactive set
  * keeps its geometry, but stays invisible and inert outside this sync read. */
 function onScreen(element: HTMLElement, aside = false) {
@@ -178,20 +193,19 @@ function onScreen(element: HTMLElement, aside = false) {
     'button:not(:disabled):not([data-x-draft] button), [data-x-discard]:not(:disabled), [data-x-post-button]:not(:disabled)',
   );
   if (!buttons.length) return false;
-  // a request read before it is confirmed, in a pane that leaves it two or
-  // three lines: the copy over the composer takes the pane instead. The box's
-  // height is the pane's, whichever copy has the card, so this never turns back
-  const request = element.querySelector<HTMLElement>("[data-request-text]");
-  if (request && request.clientHeight < 80 && request.scrollHeight > request.clientHeight) return false;
+  if (requestTooLow(element)) return false;
   // The dock paints over the thread even where it lets pointer events
   // through. A hit at the centre alone can miss a covered answer (#10936).
   const floor = composerFloor(element) ?? Infinity;
   const inert = group.hasAttribute("inert");
+  const changing = group.querySelector<HTMLElement>("[data-email-answers][inert]");
+  if (changing) changing.removeAttribute("inert");
   if (inert) group.removeAttribute("inert");
   try {
     return Array.from(buttons).every((button) => button.getBoundingClientRect().bottom <= floor && button.contains(hit(button, aside)));
   } finally {
     if (inert) group.setAttribute("inert", "");
+    if (changing) changing.setAttribute("inert", "");
   }
 }
 
@@ -267,7 +281,8 @@ function holdsFocus(element: HTMLElement) {
 /** Whether the thread's own card takes the answer. */
 function answersInThread(element: HTMLElement, id: string) {
   if (element.querySelector('[data-approval-detail][aria-expanded="true"]')) return true;
-  if (holdsFocus(element)) return true;
+  // the press that opened the request left the keyboard on the card
+  if (!requestTooLow(element) && holdsFocus(element)) return true;
   if (returnsWithoutStrip(element)) return true;
   if (!onScreen(element) && !(stripYields(element, id) && onScreen(element, true))) return false;
   return !snapshot.locations.get(id)?.fallback || freeWithoutStrip(element);
@@ -384,7 +399,7 @@ function watchLayout() {
   window.addEventListener("animationstart", moving, true);
   const mutations = new MutationObserver((entries) => {
     if (entries.some(({ target, attributeName }) =>
-      attributeName !== "inert" || !(target as Element).hasAttribute("data-approval-buttons"))) requestSample();
+      attributeName !== "inert" || !(target as Element).matches("[data-approval-buttons], [data-email-answers]"))) requestSample();
   });
   mutations.observe(document.documentElement, {
     subtree: true, childList: true, characterData: true,
@@ -443,7 +458,11 @@ export function useApprovalLocations() {
 
 export function approvalSurfaceKey(message: Message, threadId: string) {
   const origin = message.card?.approvalOrigin;
-  return JSON.stringify([origin?.threadId ?? threadId, origin?.requestId ?? message.card?.requestId, origin?.messageId ?? message.id]);
+  // A change of sender gives an email a new request id under the same
+  // message. Its card stays the same one, or it would come back scrolled to
+  // the top, with another request's answers under the pointer.
+  const request = origin?.requestId ?? (message.card?.emailSendRequest ? "" : message.card?.requestId);
+  return JSON.stringify([origin?.threadId ?? threadId, request, origin?.messageId ?? message.id]);
 }
 
 // The transcript and reminder draw the same request, even when one of
@@ -481,20 +500,76 @@ export function reopenApproval(id: string) {
   update();
 }
 
+/** The request ids an email's card has stood for, by card. */
+type RequestOrder = { senderRevision: number; at: number };
+const requests = new Map<string, RequestOrder & { current: string; seen: Set<string> }>();
+
+function orderOf(message: Message): RequestOrder {
+  const request = message.card?.emailSendRequest;
+  return { senderRevision: request?.senderRevision ?? 0, at: request?.at ?? 0 };
+}
+
+function follows(next: RequestOrder, previous: RequestOrder) {
+  // Only old cards without a revision need the timestamp tie-breaker.
+  return next.senderRevision > previous.senderRevision ||
+    (next.senderRevision === 0 && previous.senderRevision === 0 && next.at >= previous.at);
+}
+
+/** Check again in deferred rule and error callbacks, after a sender change. */
+export function currentRequest(id: string, message: Message) {
+  const latest = requests.get(id);
+  const card = message.card;
+  if (!latest || !card?.requestId || latest.current === card.requestId) return true;
+  // The new sender renders before its layout effect registers it. Keep
+  // the floating surface mounted for that frame so it retains its scroll.
+  return !latest.seen.has(card.requestId) && follows(orderOf(message), latest);
+}
+
+/** An answer given on an id that a change of sender replaced counted for
+ * nothing: the same card takes answers again once its new request is here. An
+ * id it already stood for (a list that is late) changes nothing. */
+export function followRequest(message: Message, threadId: string) {
+  const card = message.card;
+  // Every other card has its request id in its key; a relayed one is drawn
+  // under two ids for one request.
+  if (!card?.emailSendRequest || !card.requestId || card.approvalOrigin) return;
+  const id = approvalSurfaceKey(message, threadId);
+  const known = requests.get(id);
+  const order = orderOf(message);
+  if (known?.seen.has(card.requestId)) return;
+  const seen = known?.seen ?? new Set<string>();
+  seen.add(card.requestId);
+  if (!known || follows(order, known)) {
+    requests.set(id, { current: card.requestId, ...order, seen });
+    if (known) reopenApproval(id);
+  }
+  if (!known) return;
+  // Even an unanswered request can have a stale copy on another surface.
+  snapshot = { ...snapshot };
+  for (const listener of listeners) listener();
+}
+
+function replaceSource(element: HTMLElement, source?: Source) {
+  const previous = sources.get(element);
+  if (source) sources.set(element, source);
+  else sources.delete(element);
+  for (const id of previous?.ids ?? []) {
+    if (snapshot.expandedMessages.has(id) && ![...sources.values()].some((current) => current.ids.includes(id))) setMessageExpanded(id, false);
+  }
+  update();
+}
+
 export function useApprovalSurface(ref: RefObject<HTMLElement | null>, ids: readonly string[], fallback: boolean) {
   const idKey = ids.join("\u0000");
+  const active = Boolean(idKey);
+  // Only withdraw the surface when it leaves. Publishing an empty list
+  // between two sets of requests unmounts the scroller for one frame.
   useLayoutEffect(() => {
     const element = ref.current;
-    if (!idKey || !element) return;
-    sources.set(element, { element, ids: idKey.split("\u0000"), fallback });
-    update();
-    return () => {
-      const leaving = sources.get(element);
-      sources.delete(element);
-      for (const id of leaving?.ids ?? []) {
-        if (snapshot.expandedMessages.has(id) && ![...sources.values()].some((source) => source.ids.includes(id))) setMessageExpanded(id, false);
-      }
-      update();
-    };
+    if (active && element) return () => replaceSource(element);
+  }, [ref, active]);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (idKey && element) replaceSource(element, { element, ids: idKey.split("\u0000"), fallback });
   }, [ref, idKey, fallback]);
 }

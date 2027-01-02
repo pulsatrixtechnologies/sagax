@@ -122,11 +122,12 @@ const browserEngineConfigSchema = z.object({
   idleTimeoutMinutes: z.number().int().min(1).max(60).optional(), // an unused browser closes after this (browserIdleMs)
 });
 const roomConfigSchema = z.object({
+  automaticReplies: z.number().int().positive().optional(),
   turnTimeoutMinutes: z
     .number()
     .int()
     .min(MIN_ROOM_TURN_TIMEOUT_MINUTES)
-    .max(MAX_ROOM_TURN_TIMEOUT_MINUTES),
+    .max(MAX_ROOM_TURN_TIMEOUT_MINUTES).optional(),
 });
 const mcpConfigSchema = z.object({
   /** Ceiling (minutes) for one bot MCP tool call. Missing values resolve to
@@ -371,6 +372,7 @@ const cacheKeepWarmSchema = z.object({
 }).strict();
 
 const threadsConfigSchema = z.object({
+  maxGlobalTurns: z.number().int().positive().optional(),
   maxConcurrentPerBot: z.number().int().min(1).max(MAX_CONCURRENT_BOT_THREADS),
   /** Parallel tasks (shared/parallel-tasks.ts) one person may have running on
    * one bot at once; more wait for one of theirs to finish. Absent: 3. */
@@ -385,6 +387,7 @@ const threadsConfigSchema = z.object({
 /** PATCH threads: every knob is independently patchable, and null clears an
  * event-log knob back to its absent (off) default. */
 export const threadsPatchSchema = threadsConfigSchema.extend({
+  maxGlobalTurns: threadsConfigSchema.shape.maxGlobalTurns.nullable(),
   maxConcurrentPerBot: threadsConfigSchema.shape.maxConcurrentPerBot.optional(),
   maxParallelPerPerson: z.number().int().min(1).max(MAX_PARALLEL_PER_PERSON).nullable().optional(),
   eventLogMaxBytes: threadsConfigSchema.shape.eventLogMaxBytes.nullable(),
@@ -905,9 +908,9 @@ export interface AppConfig extends HelperConfig {
   imageGen?: ImageGenerationConfig;
   live?: { voice?: string; readTypedReplies?: boolean; idleMinutes?: number };
   profile?: { name?: string; email?: string; aboutMe?: string; avatarUrl?: string };
-  rooms?: { turnTimeoutMinutes: number };
+  rooms?: { turnTimeoutMinutes?: number; automaticReplies?: number };
   mcp?: { callTimeoutMinutes?: number };
-  threads?: { maxConcurrentPerBot: number; maxParallelPerPerson?: number; eventLogMaxBytes?: number; eventLogRetentionDays?: number };
+  threads?: { maxConcurrentPerBot: number; maxGlobalTurns?: number; maxParallelPerPerson?: number; eventLogMaxBytes?: number; eventLogRetentionDays?: number };
   context?: { rebuildBytes?: number; compactAt?: number; autoCompact?: boolean; autoCompactOffBots?: string[]; roomCompactAt?: number; staleSessionHours?: number; staleSessionBytes?: number; staleSessionColdMinutes?: number };
   loopDetector?: LoopDetectorConfig;
   loopGuard?: LoopGuardConfig;

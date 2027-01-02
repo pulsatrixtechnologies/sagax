@@ -6,7 +6,7 @@ import { outsideWriter, readMessageRole, type MessageRole } from "../../shared/o
 import { WEBHOOK_AUTHOR } from "../peers/peer-provenance.ts";
 import { serverAttachmentLabels } from "../approvals/approval-words.ts";
 import { drawnWords, type DrawnLine } from "../../shared/peer-line.ts";
-import { markdownToPlainText, shownPlace, typedTextAsShown } from "../../shared/plain-text.ts";
+import { markdownToPlainText, matchingLinkAddress, shownPlace, typedTextAsShown } from "../../shared/plain-text.ts";
 
 /** Whose line a stored row is, and its author: an outside one always has a name. */
 export function recalledAuthor(row: { role: string; from_name: string | null }): { role: MessageRole; from?: string } {
@@ -228,8 +228,11 @@ interface HitRow {
 /** `marks`: a text row's; without them (a tool's name) `stored` reads as it is. */
 function hitOf(row: HitRow, stored: string, needle: string, marks?: LineMarks): SearchHit {
   const drawn = marks && drawnWords({ ...marks, role: readMessageRole(row.role), text: stored });
-  const haystack = drawn ? shownWords(drawn.body, drawn.markdown) : stored;
-  const hit = matchSpan(haystack, needle) ?? { start: drawn ? hiddenPlace(drawn.body, drawn.markdown, haystack, needle) : 0, length: 0 };
+  const words = drawn ? shownWords(drawn.body, drawn.markdown) : stored;
+  const visible = matchSpan(words, needle);
+  const address = drawn && !visible ? matchingLinkAddress(drawn.body, needle) : undefined;
+  const haystack = address ?? words;
+  const hit = visible ?? (address ? matchSpan(address, needle) : null) ?? { start: drawn ? hiddenPlace(drawn.body, drawn.markdown, haystack, needle) : 0, length: 0 };
   let start = Math.max(0, hit.start - 60);
   let end = Math.min(haystack.length, hit.start + hit.length + 90);
   // A code point above the BMP spans the proposed cut if it starts one unit before it.

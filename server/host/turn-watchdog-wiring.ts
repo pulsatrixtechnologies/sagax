@@ -177,6 +177,9 @@ export function createTurnWatchdogWiring(getHost: () => Host): any {
       [...host().machineTurnDone.values()].some((turn) => turn.threadId === threadId),
     settle: (botId, threadId) => {
       watchdog.settle(threadId);
+      // A freed setup may unwind only after another generation starts.
+      // Retire its Stop before draining sends while we still own the thread.
+      host().clearThreadStopping(threadId);
       host().settleDirectFollowup(host().directTurnGenerationByThread.get(threadId));
       host().stopScreenPoller(botId, threadId);
       host().directTurnBots.delete(threadId);

@@ -23,7 +23,10 @@ overrides:
   # asar 3 promisifies the old glob callback. asar 4 awaits the new API.
   "@electron/asar": 4.3.4
   glob: 14.0.6
-  "tar@<8.1.12": 8.1.12
+  # tar and js-yaml: one patched line each. js-yaml is also inlined in the
+  # vendored updater, so rebuild it after moving this (pnpm build:updater).
+  "tar@<8.2.3": 8.2.3
+  "js-yaml@>=4.0.0 <4.3.3": 4.3.3
   # tar 8 extracts to a promise. node-gyp 12 pipes a stream into it.
   "@electron/rebuild>node-gyp": 13.2.0
   # 7.30.1 closes the open undici advisories of the 7 line.

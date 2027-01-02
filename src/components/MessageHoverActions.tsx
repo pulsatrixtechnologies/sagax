@@ -56,7 +56,7 @@ export const HOVER_ICON = { size: 16, strokeWidth: 1.5 } as const;
 
 /** A button of the row: 24px (44px on a touch screen), 6px corners, muted until hovered or pressed. */
 export const HOVER_ACTION_BUTTON =
-  "inline-flex size-6 touch:size-11 shrink-0 items-center justify-center rounded-[6px] border-0 bg-transparent p-0 text-ink-secondary transition-colors duration-micro hover:bg-ink/[0.06] active:bg-ink/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-ink/[0.06] disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex size-6 touch:size-11 shrink-0 items-center justify-center rounded-[6px] border-0 bg-transparent p-0 text-ink-secondary ui-press hover:bg-ink/[0.06] active:bg-ink/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-ink/[0.06] disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Where both popups sit: fixed in a portal, placed by useAnchoredPopover. */
 const POPUP_PLACE = "fixed left-0 top-0 z-50";

@@ -54,17 +54,20 @@ const PRINT = "print-of-the-request";
 let shown: Pending = pending;
 /** false: the request comes from another thread, with no card in this one. */
 let inTranscript = true;
+/** the card of this thread is its row, as the layout draws it (#9890): it has no copy of the request's text */
+let asRow = false;
 let parallelTitle: string | undefined;
 const ask = (card: Record<string, unknown>) => {
   shown = pendingApprovals([{ ...message, card: { ...message.card, ownerRule: undefined, ...card } } as Message])[0]!;
 };
 const pinnedNow = () => ({
-  approvalItems: [{ key, at: 1, item: { id: "request", threadId: "report-thread", botId: bot.id }, kind: "approval", pending: { ...shown, ...(parallelTitle ? { parallelTitle, threadId: "report-thread" } : {}) } }],
+  approvalItems: [{ key: approvalSurfaceKey(shown.message, "report-thread"), at: 1, item: { id: "request", threadId: "report-thread", botId: bot.id }, kind: "approval", pending: { ...shown, ...(parallelTitle ? { parallelTitle, threadId: "report-thread" } : {}) } }],
 }) as unknown as PinnedWaiting;
 
 function Harness() {
   return createElement("div", { "data-approval-column": "" },
-    inTranscript && createElement(InlineApproval, { pending: shown, threadId: "report-thread", bot }),
+    inTranscript && createElement(InlineApproval, { pending: shown, threadId: "report-thread", bot,
+      conversationLine: asRow ? { card: shown.message.card!, name: bot.name, end: false, status: "Waiting" } : undefined }),
     createElement(ApprovalReminder, {
       pinned: pinnedNow(), threadId: "report-thread", storeBots: [bot] as unknown as Bot[], nameFor: () => bot.name, onCancelTurn: () => {},
     }),
@@ -86,6 +89,7 @@ beforeEach(() => {
   reopenApproval(key);
   shown = pending;
   inTranscript = true;
+  asRow = false;
   parallelTitle = undefined;
   room = 800;
   setLocale("en");
@@ -120,6 +124,35 @@ afterEach(() => {
   send.mockClear();
 });
 
+it.each(["sagax", "claude", "grok", "dots"] as const)("keeps the scrolled approval list when a fourth request arrives (%s, #11611)", async (layout) => {
+  interfaceLayoutChoice.set(layout);
+  const requests = Array.from({ length: 4 }, (_, index) => {
+    const id = `report-${index}`;
+    const command = `echo ${id}`;
+    ask({ requestId: id, tool: "Bash", subtitle: command, toolInput: JSON.stringify({ command }) });
+    const entry = pinnedNow().approvalItems[0]!;
+    const row = { ...shown.message, id };
+    return { ...entry, key: approvalSurfaceKey(row, "report-thread"), item: { ...entry.item, id }, pending: { ...shown, message: row } };
+  });
+  const draw = async (size: number) => {
+    await act(async () => {
+      root.render(createElement(ApprovalReminder, {
+        pinned: { ...pinnedNow(), approvalItems: requests.slice(0, size) },
+        threadId: "report-thread", storeBots: [bot] as unknown as Bot[], nameFor: () => bot.name, onCancelTurn: () => {},
+      }));
+    });
+  };
+  await draw(3);
+  const scroller = () => floating()!.querySelector<HTMLElement>("[data-approval-scroller]")!;
+  const list = scroller();
+  expect(list.querySelectorAll("[data-inline-approval]")).toHaveLength(3);
+  list.scrollTop = 210;
+  await draw(4);
+  expect(scroller().querySelectorAll("[data-inline-approval]")).toHaveLength(4);
+  expect(scroller().scrollTop).toBe(210);
+  expect(scroller()).toBe(list);
+});
+
 describe("the floating approval in the grok layout", () => {
   it("is one line that says what runs and carries the answers", async () => {
     await mount();
@@ -134,6 +167,29 @@ describe("the floating approval in the grok layout", () => {
     expect(line.style.paddingBottom).toBe("");
   });
 
+  it("stays the same card when its email gets another sender, so it keeps its scroll", async () => {
+    interfaceLayoutChoice.set("sagax");
+    const email = (id: string, from: string) => ({
+      id, draftKey: "draft", draft: { from, to: ["cleo@example.org"], cc: [], bcc: [], subject: "Notes", body: "Hello" }, connector: { kind: "bot", id: "mail", label: "mail" },
+    });
+    ask({ requestId: "first", emailSendRequest: { ...email("first", "ada@example.org"), at: 20 } });
+    expect(approvalSurfaceKey(shown.message, "report-thread")).toBe(approvalSurfaceKey({ ...shown.message, card: { ...shown.message.card, requestId: "second" } } as Message, "report-thread"));
+    await mount();
+    const card = floating()!;
+    const gone = vi.fn();
+    const watch = new MutationObserver(gone);
+    watch.observe(card.parentElement!, { childList: true });
+    ask({ requestId: "second", emailSendRequest: { ...email("second", "ben@example.org"), at: 10, senderRevision: 1 } });
+    await mount();
+    watch.disconnect();
+    expect(floating()).toBe(card);
+    expect(gone).not.toHaveBeenCalled();
+    expect(card.querySelector("[data-decision=deny]")).not.toBeNull();
+    // any other kind of request is a new card under a new id
+    ask({ requestId: "third" });
+    expect(approvalSurfaceKey(shown.message, "report-thread")).toContain("third");
+  });
+
   it("opens into the whole card and folds back", async () => {
     await mount();
     await click(floating()!.querySelector("[data-approval-line-fold]"));
@@ -143,6 +199,16 @@ describe("the floating approval in the grok layout", () => {
     expect(fold.getAttribute("aria-expanded")).toBe("true");
     await click(fold);
     expect(floating()!.hasAttribute("data-approval-line")).toBe(true);
+  });
+
+  it("stays open when another sender gives the request a new id", async () => {
+    await mount();
+    await click(floating()!.querySelector("[data-approval-line-fold]"));
+    ask({ requestId: "request-2" });
+    await mount();
+    await act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)); });
+    expect(floating()!.hasAttribute("data-approval-line")).toBe(false);
+    expect(floating()!.querySelector("[data-approval-line-fold]")!.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("brings the card of the conversation back from its words", async () => {
@@ -277,7 +343,9 @@ describe("the floating approval in the grok layout", () => {
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "decideRequest", behavior: "allow" }));
   });
 
-  it("opens a request to be read whole into its card, the request shown, at the first press", async () => {
+  it.each(["its card", "its row", "nothing"])("opens a request to be read whole into its card, the request shown, at the first press: the thread draws %s", async (drawn) => {
+    asRow = drawn === "its row";
+    inTranscript = drawn !== "nothing";
     ask({ ...routine, subtitle: "Action: Create routine\nName: Invoices\nSaved logins and keys: once confirmed.\n\nInstructions:\nFile it.", routineRequest: { ...routine.routineRequest, reviewFirst: true, shown: PRINT } });
     await mount();
     expect(floating()!.hasAttribute("data-approval-line")).toBe(true);
@@ -580,6 +648,32 @@ function threadCardAt(top: () => number) {
   const buttons = () => inThread()?.querySelectorAll("[data-approval-buttons] button") ?? [];
   Object.defineProperty(document, "elementsFromPoint", { configurable: true, value: () => [...buttons()].slice(0, 1).map((button) => button.parentElement) });
 }
+
+it("hands over a request its pane leaves two lines to, with the keyboard the press left on it", async () => {
+  interfaceLayoutChoice.set("sagax");
+  ask({ tool: "schedule_routine", toolInput: undefined, subtitle: "Action: Create routine\nName: Invoices\n\nInstructions:\nFile it.", routineRequest: { version: 1, requestId: "r1", botId: bot.id, threadId: "report-thread", createdAt: 1, reviewFirst: true, shown: PRINT, operation: { action: "create", routine: { name: "Invoices" } } } });
+  threadCardAt(() => 100);
+  const buttons = () => Array.from(inThread()?.querySelectorAll("[data-approval-buttons] button") ?? []);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(Math.max(0, buttons().indexOf(this)) * 20, 100, 20, 20);
+  });
+  Object.defineProperty(document, "elementsFromPoint", { configurable: true, value: (x: number) => [buttons()[Math.floor(x / 20)]] });
+  let height = 200;
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) { return this.matches("[data-request-text]") ? height : 0; });
+  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) { return this.matches("[data-request-text]") ? 900 : 0; });
+  const settle = () => act(async () => { window.dispatchEvent(new Event("resize")); await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())); });
+  await mount();
+  const review = inThread()!.querySelector<HTMLElement>("[data-decision=review]")!;
+  review.focus();
+  await click(review);
+  await settle();
+  expect(inThread()!.querySelector("[data-request-text]")).not.toBeNull();
+  expect(floating(), "room to read it in the thread").toBeNull();
+  height = 48;
+  await settle();
+  expect(floating()?.querySelector("[data-request-text]")).toBeTruthy();
+  expect(document.activeElement).toBe(floating()!.querySelector("[data-decision=review]"));
+});
 
 it("keeps the card in the conversation while the keyboard is on any of its controls, and hands it over once the card is gone", async () => {
   interfaceLayoutChoice.set("sagax");

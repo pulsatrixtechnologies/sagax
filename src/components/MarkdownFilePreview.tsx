@@ -97,9 +97,9 @@ export function MarkdownFileContent({ path, name, message }: { path: string; nam
 export function MarkdownFileView({ source, showSource }: { source: string; showSource: boolean }) {
   const Renderer = markdownRenderer();
   return showSource || !Renderer
-    ? <pre className="h-[72dvh] overflow-auto rounded-lg border border-hairline/40 bg-inset p-3 text-[12px] leading-5 whitespace-pre-wrap break-words text-ink">{source}</pre>
+    ? <pre className="h-[calc(72dvh/var(--page-zoom,1))] overflow-auto rounded-lg border border-hairline/40 bg-inset p-3 text-[12px] leading-5 whitespace-pre-wrap break-words text-ink">{source}</pre>
     : (
-      <div data-markdown-file className="h-[72dvh] overflow-auto rounded-lg border border-hairline/40 bg-panel px-5 py-4 text-[14px] leading-6 text-ink">
+      <div data-markdown-file className="h-[calc(72dvh/var(--page-zoom,1))] overflow-auto rounded-lg border border-hairline/40 bg-panel px-5 py-4 text-[14px] leading-6 text-ink">
         <Renderer text={source} inert />
       </div>
     );

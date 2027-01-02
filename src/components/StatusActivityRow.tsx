@@ -1,11 +1,18 @@
 import { useEffect, useState } from "react";
 import { Info, RefreshCw, X } from "lucide-react";
+import { canEditConfig } from "@/lib/viewer";
+import { useStoreFields } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { dismissNotice, noticeDismissed } from "@/lib/usage-notices";
 import { isHiddenStatusActivity, sandboxWakeElapsed, sandboxWakeLineText, sandboxWakeLiveLine, statusActivity } from "@/lib/activity-runs";
 import type { Message } from "@/state/store";
 import { CancelledTurnRow } from "./CancelledTurnRow";
 import { HeavyTeamRow } from "./HeavyTeamRow";
+
+function RoomReplyHint() {
+  const { config } = useStoreFields("config");
+  return canEditConfig(config) ? t("chat.roomReplyChange") : t("chat.roomReplyAsk");
+}
 
 /** An engine's own word about this conversation: automatic recovery moved it
  * to another engine, or the engine runs another model than the one saved.
@@ -40,7 +47,7 @@ export function StatusActivityRow({ message, transcript, busy = false }: { messa
   return (
     <div role="status" className="flex w-fit max-w-full items-start gap-2 rounded-xl border border-hairline/40 bg-panel px-3 py-2 text-[13px] text-ink-secondary">
       <Icon size={13} aria-hidden="true" className="mt-0.5 shrink-0" />
-      <span className="min-w-0 break-words">{status.text}</span>
+      <span className="min-w-0 break-words">{status.text}{message.tool?.roomReplyLimit !== undefined && <> <RoomReplyHint /></>}</span>
       <button
         type="button"
         aria-label={t("common.close")}

@@ -8,7 +8,11 @@ import { barPlace } from "./quick-bar.mjs";
 // that page holds the conversation and can send.
 // Returns the starter the permission card calls for a press on the bar's own
 // entry, or nothing where picking cannot work.
-export function createPointing({ platform = process.platform, BrowserWindow, screen, ipcMain, page, url, preload,
+// Point and chat (#11705): when the bot pointed with stands on the desktop
+// (mascots), its mascot leaves its place while the layer is up and follows the
+// pointer instead. Escape, a press on nothing or a send then ends the whole
+// mode, and the mascot is back where it stood.
+export function createPointing({ platform = process.platform, BrowserWindow, screen, ipcMain, page, url, preload, mascots,
   session, sessions = createPickSession, every = 50, ...reader }) {
   if (platform !== "darwin") return;
   // What the owning page last said: its private conversation and how the bar looks.
@@ -46,12 +50,28 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
   });
   if (!picker) return;
 
+  // Without a mascot the bar always comes back, as before. With one the mode is over with its layer, so the bar
+  // comes back only for what it alone can show: the answer to a send, a live call, the words just dictated, the
+  // picks of a layer that closed by itself, or why pointing stopped working.
+  function keepsBar(run, reason) {
+    if (!run.mascot || reason === "sent") return true;
+    const voice = live?.view?.voice;
+    if (voice?.call || voice?.dictation?.text?.trim()) return true;
+    if (reason === "idle") return run.picked.length > 0;
+    // The press that found nothing to take is a press elsewhere.
+    return reason !== "cancelled" && !(reason === "unavailable" && run.press);
+  }
+
   function end(run, reason) {
     if (active !== run) return;
     active = null;
     clearInterval(run.timer);
     if (!run.overlay.isDestroyed()) run.overlay.destroy();
-    tell(run.source, { kind: "pickEnd", reason });
+    const ended = run.sent ? "sent" : reason;
+    const bar = keepsBar(run, ended);
+    tell(run.source, { kind: "pickEnd", reason: ended });
+    if (run.mascot) mascots.show(run.mascot);
+    if (!bar && !run.panel.isDestroyed()) return run.panel.destroy();
     if (!run.panel.isDestroyed()) {
       run.panel.show();
       run.panel.focus();
@@ -84,22 +104,25 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     if (active !== run || !live?.view || run.overlay.isDestroyed()) return;
     const layer = run.overlay.getBounds();
     const { x, y } = layer;
-    const { bots, selected, locale, app, theme, voice, answer } = live.view;
+    const { bots, selected, locale, app, theme, voice, answer, pointParts } = live.view;
     const inside = box => ({ ...box, x: box.x - x, y: box.y - y });
     const frame = run.frame && inside(run.frame);
     // Where the system's pointer is, so the layer draws its arrow and the bot's name from the first frame.
     const at = screen.getCursorScreenPoint();
     const pointer = Number.isFinite(at?.x) && Number.isFinite(at?.y) ? { x: at.x - x, y: at.y - y } : undefined;
-    const tag = run.about ? { app: run.about.app, title: run.about.title, icon: run.about.icon } : {};
+    const tag = run.about ? { app: run.about.app, title: run.about.title, icon: run.about.icon, ...(run.about.window ? { window: run.about.window } : {}) } : {};
     const bar = barSpot(run, layer);
     const picking = run.frame ? { frame, role: run.role, ...tag, picked: run.picked.map(inside), pointer, bar }
       : { frame, picked: run.picked.map(inside), pointer, bar };
-    run.overlay.webContents.send("quick:view", { bots, selected, locale, app, theme, voice, answer, picking });
+    if (run.mascot) picking.mascot = true;
+    run.overlay.webContents.send("quick:view", { bots, selected, locale, app, theme, voice, answer, ...(pointParts ? { pointParts } : {}), picking });
   }
   // The pointer's place comes from the system, never from a page. A pointer
   // that rests asks nothing, so a pick left alone still ends by itself.
   async function track(run) {
     if (active !== run || run.reading) return;
+    // Words being written keep the layer open while the pointer rests: closing it would lose them.
+    if (run.typing) run.session.activity();
     const point = screen.getCursorScreenPoint();
     if (run.at && point.x === run.at.x && point.y === run.at.y) return;
     const display = screen.getDisplayNearestPoint(point);
@@ -158,12 +181,18 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
         void active.session.element(screen.getCursorScreenPoint(), true);
       }
       if (action?.kind === "close") active.session.cancel();
+      if (action?.kind === "typing" && active) active.typing = action.on === true;
       // The bar's voice controls, Tab's turn to another bot and what the person types in the layer's field
       // go to the page that owns the bar, as they do from the bar itself (M-20261216-001).
       const microphoneHelp = action?.kind === "voiceHelp" && action.action === "microphone";
       if ((microphoneHelp || ["call", "dictate", "choose", "send"].includes(action?.kind)) && typeof action.botId === "string") {
         if (action.kind === "choose") active.switching = action.botId;
         tell(active.source, action);
+        // Sent: the answer shows in the bar, and the mascot goes home.
+        if (action.kind === "send" && active.mascot && typeof action.text === "string" && action.text.trim()) {
+          active.sent = true;
+          active.session.cancel();
+        }
       }
       return;
     }
@@ -196,6 +225,8 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     });
     const run = { session: picking, overlay, panel, source, display: display.id, area: display.workArea ?? display.bounds,
       picked: [], pass: ++passes };
+    const botId = live?.target?.botId;
+    if (botId && mascots?.stands(botId)) run.mascot = botId;
     active = run;
     // The native reader looks under this app's windows at this level only.
     overlay.setAlwaysOnTop(true, "screen-saver");
@@ -208,6 +239,8 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
       if (active !== run) return;
       overlay.show();
       overlay.focus();
+      // Only once its place at the pointer is on screen: it never leaves the desktop for nothing.
+      if (run.mascot) mascots.hide(run.mascot);
     });
     overlay.webContents.on("did-finish-load", () => draw(run));
     panel.hide();

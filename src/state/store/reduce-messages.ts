@@ -1,6 +1,7 @@
 // Domain slice of the client store reduce(messages).
 // Returns the next state when it handles the action, otherwise undefined.
-import type {Action, AppState} from "./model";
+import { choiceContinuing, choiceWaitingAgain, refreshWaitingCard } from "./choice-continuing";
+import type {Action, AppState, Bot} from "./model";
 import {bumpThreadUpdatedAt, optimisticMessageId, rewindThreadUpdatedAt, updateBot, withMascotMotion, type Message} from "./model";
 
 export type ReduceFn = (state: AppState, action: Action) => AppState;
@@ -115,12 +116,34 @@ export function reduceMessages(state: AppState, action: Action, _reduce: ReduceF
     case "messageRemoved":
       return withoutMessage(state, action.threadId, action.messageId);
     case "cardSettled": {
-      const settle = (messages: Message[]) => messages.map((m) =>
-        m.card?.requestId === action.requestId ? { ...m, card: { ...m.card, ...action.patch } } : m);
+      type LocalMessage = Message & { waitBeforeAnswer?: Pick<Bot, "waitingOn" | "busy" | "activity"> };
+      const settle = (m: LocalMessage): LocalMessage => m.card?.requestId === action.requestId
+        ? { ...m, card: { ...m.card, ...action.patch } } : m;
       const group = state.groups.find((g) => g.threadId === action.threadId);
-      if (group) return { ...state, groups: state.groups.map((g) => (g.id === group.id ? { ...g, messages: settle(g.messages) } : g)) };
+      if (group) return { ...state, groups: state.groups.map((g) => (g.id === group.id ? { ...g, messages: g.messages.map(settle) } : g)) };
       const bot = state.bots.find((b) => b.threadId === action.threadId);
-      return bot ? updateBot(state, bot.id, (b) => ({ ...b, messages: settle(b.messages) })) : state;
+      if (!bot) return state;
+      // A routine card may never have paused a turn. Only undo a wait
+      // that this request actually replaced, including its sidebar preview.
+      let resumes = false;
+      let restore: LocalMessage["waitBeforeAnswer"];
+      const messages = bot.messages.map((message: LocalMessage) => {
+        const next = settle(message);
+        if (next === message) return message;
+        if (message.waitBeforeAnswer && !next.card?.answered && !next.card?.dismissed && !next.card?.expired) {
+          restore = message.waitBeforeAnswer;
+          delete next.waitBeforeAnswer;
+        } else if (action.patch.answered && !message.card?.answered &&
+          (bot.activity === "waiting-on-you" || (bot.activity === "idle" && !bot.busy && message.card?.tool))) {
+          next.waitBeforeAnswer = { waitingOn: bot.waitingOn, busy: bot.busy, activity: bot.activity };
+          resumes = Boolean(bot.busy && message.card?.questionRequest &&
+            (action.patch.skipped || action.patch.answeredText !== undefined));
+        }
+        return next;
+      });
+      const next = updateBot(state, bot.id, current => refreshWaitingCard({ ...current, messages, ...restore }));
+      if (restore) return choiceWaitingAgain(next, bot.id, action.threadId, Boolean(restore.busy), restore.activity === "idle" ? "idle" : "waiting-on-you");
+      return resumes ? choiceContinuing(next, bot.id, action.threadId, action.requestId) : next;
     }
     case "messagePatched": {
       const replace = (current: Message) => {

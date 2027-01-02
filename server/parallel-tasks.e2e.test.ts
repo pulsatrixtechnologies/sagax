@@ -181,6 +181,61 @@ posixOnly("parallel tasks e2e", () => {
     expect(mainReply.text).not.toContain("summarize the logs");
   }, 60_000);
 
+  it("a server limit queues another bot, accepts steer, drops a stopped claim and wakes on edit", async () => {
+    const setLimit = async (maxGlobalTurns: number | null) => {
+      const response = await api("PATCH", "/api/config", { threads: { maxGlobalTurns } });
+      expect(response.status).toBe(200);
+      expect(response.body.threads.maxGlobalTurns ?? null).toBe(maxGlobalTurns);
+    };
+    const waiting = async (bot: { id: string; threadId: string }) =>
+      (await messages(bot.id, bot.threadId)).some(m => m.tool?.sandboxWake?.waitingFor === "capacity");
+    await setLimit(1);
+    try {
+      const first = await busyBot("cap-first");
+      await waitFor(async () => (await messages(first.id, first.threadId)).some(m => m.tool?.name === "Bash"), "first provider running");
+      const stopped = await busyBot("cap-stop");
+      await waitFor(() => waiting(stopped), "a visible capacity wait");
+      const next = await busyBot("cap-next");
+      await waitFor(() => waiting(next), "a second capacity wait");
+      const steer = await api("POST", `/api/bots/${next.id}/messages`, {
+        threadId: next.threadId, text: "also report the time", busyMode: "steer",
+      });
+      expect(steer.status).toBe(202);
+      expect((await api("POST", `/api/bots/${stopped.id}/interrupt`, { threadId: stopped.threadId })).status).toBe(200);
+      await waitFor(async () => !(await waiting(stopped)) && !(await getBot(stopped.id)).busy, "stop during setup");
+      await waitFor(() => waiting(next), "the next turn to remain queued after steer and stop", 3000);
+      await setLimit(2);
+      await waitFor(async () => !(await waiting(next)), "live limit raise");
+      expect((await getBot(first.id)).busy).toBe(true);
+      open("cap-next");
+      await waitFor(async () => (await messages(next.id, next.threadId)).some(m => m.role === "bot" &&
+        m.kind === "text" && m.text?.includes("also report the time")), "steered message delivered");
+      expect((await messages(stopped.id, stopped.threadId)).some(m => m.text?.startsWith("reply to:"))).toBe(false);
+    } finally {
+      for (const gate of ["cap-first", "cap-stop", "cap-next"]) open(gate);
+      await setLimit(null);
+    }
+  }, 90_000);
+
+  it("a server limit of one lets a second bot run during an approval", async () => {
+    const bot = (await api("POST", "/api/bots")).body.bot;
+    await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "askFirst", model: "default" }, approvalMode: "ask" });
+    expect((await api("PATCH", "/api/config", { threads: { maxGlobalTurns: 1 } })).status).toBe(200);
+    try {
+      await api("POST", `/api/bots/${bot.id}/messages`, { text: "check the disk", threadId: bot.threadId });
+      const pending = async () => (await messages(bot.id, bot.threadId)).find(m => m.card?.requestId && !m.card.answered);
+      await waitFor(async () => Boolean(await pending()), "approval");
+      const other = await busyBot("cap-approval");
+      open("cap-approval");
+      await waitFor(async () => (await messages(other.id, other.threadId)).some(m => m.text?.startsWith("reply to:")), "second bot to finish");
+      expect(await pending()).toBeTruthy();
+    } finally {
+      open("cap-approval");
+      await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: bot.threadId });
+      await api("PATCH", "/api/config", { threads: { maxGlobalTurns: null } });
+    }
+  }, 70_000);
+
   it("after waits for the running turn; steer joins it", async () => {
     const bot = await busyBot("main2");
     await waitFor(async () => (await messages(bot.id, bot.threadId)).some((m) => m.kind === "activity"), "the tool chip");

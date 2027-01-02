@@ -67,8 +67,9 @@ export function clickGesture(lastClickAt: number | null, now: number): "single" 
  * What a click does, without waiting to know whether a second one comes: a
  * click opens (or closes) the chat balloon at once; the second click of a
  * double click puts the balloon away and opens the app on the bot's thread.
+ * Where pointing can start (`point`), a click starts point and chat instead.
  */
-export function eventsForClick(gesture: "single" | "double"): ({ type: "click" } | { type: "dismiss" } | { type: "open" })[] {
-  return gesture === "single" ? [{ type: "click" }] : [{ type: "dismiss" }, { type: "open" }];
+export function eventsForClick(gesture: "single" | "double", point = false): { type: "click" | "point" | "dismiss" | "open" }[] {
+  return gesture === "single" ? [{ type: point ? "point" : "click" }] : [{ type: "dismiss" }, { type: "open" }];
 }
 

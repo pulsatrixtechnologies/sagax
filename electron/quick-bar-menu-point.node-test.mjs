@@ -332,3 +332,20 @@ test("the Mac App Store build's bridge offers neither", t => {
   assert.equal(page.pointing, undefined);
   assert.equal(page.point, undefined);
 });
+
+test("a null bot drops the pointing under way, and leaves a bar that is not pointing alone (#11705)", t => {
+  const { panels, overlays, load, emit, source } = setup(t);
+  emit("quick:point", source, "wren");
+  load();
+  assert.equal(overlays().length, 1);
+  emit("quick:point", source, null);
+  assert.ok(panels()[0].isDestroyed());
+  // Electron tells the page it is gone; the selector goes with it.
+  panels()[0].webContents.emit("destroyed");
+  assert.ok(overlays()[0].isDestroyed());
+  emit("quick:point", source, "wren");
+  load();
+  emit("quick:input", overlays().at(-1).webContents, { kind: "close" });
+  emit("quick:point", source, null);
+  assert.ok(!panels().at(-1).isDestroyed());
+});

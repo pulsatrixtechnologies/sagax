@@ -55,7 +55,7 @@ export interface AcpTurn {
   mcpAbort: AbortController;
   /** the model-resolved turn (see resolveTurnModel) */
   turn: SendTurnInput;
-  stagedSkills?: { root: string; files: ReadonlyMap<string, import("node:fs").Stats> };
+  stagedSkills?: { root: string; files: ReadonlyMap<string, import("node:fs").BigIntStats> };
   turnConfig: AcpConfig;
   controlsHost: boolean;
   /** Sagax approval gate on (grok-approval-gate.ts): the MCP servers this

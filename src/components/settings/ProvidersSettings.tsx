@@ -68,7 +68,8 @@ export function ProviderListRow({ group, list, summary, onOpen, action, rowData 
         <span className="min-w-[9rem] flex-1 basis-0">
           {/* a long server name wraps, never cut (#4329: no name cut at any width) */}
           <span className="block break-words text-[13px] font-medium leading-[18px] text-ink [overflow-wrap:anywhere]">{name}</span>
-          <span className={cn(PLUGINS.rowSub, "[overflow-wrap:anywhere]")} data-provider-summary={group.id}>
+          <span className={cn(PLUGINS.rowSub, "[overflow-wrap:anywhere]",
+            group.rows.some(row => row.state === "signOutPending") && "line-clamp-none")} data-provider-summary={group.id}>
             <StatusText tone={summary.tone}>{summary.text}</StatusText>
           </span>
         </span>

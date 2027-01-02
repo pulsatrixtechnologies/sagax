@@ -63,6 +63,7 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.notificationSoundVolume.v1",
   // Settings > Appearance > Accessibility (src/lib/accessibility-preferences.ts)
   "sagax.a11y.motion.v1",
+  "sagax.a11y.arrowPointer.v1",
   "sagax.a11y.contrast.v1",
   "sagax.a11y.textSize.v1",
   // Settings > Appearance > Mascots: painted HD art or the classic vector look (src/lib/hd-mascots-preference.ts). "on" | "off"; absent is on.

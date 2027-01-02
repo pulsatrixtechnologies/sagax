@@ -59,7 +59,7 @@ export class LidHandoffs {
   constructor(root: string | undefined, host?: LidReturnHost) {
     this.root = root;
     this.host = host;
-    this.turns = new LidTurns(host?.publishWait);
+    this.turns = new LidTurns(host?.publishWait, host?.waitNotice, this.running);
     // Before any bundle sealed by an earlier run is opened, and so that the
     // sealer finds the ones it left plain (the order held-steers keeps).
     if (root) host?.atRest?.register(root, () => lidHandoffFiles(root));
@@ -70,6 +70,7 @@ export class LidHandoffs {
    * of: a command, its variables or a model request are never held. */
   hold(person: string, computerId: string, sequence: number, jobs: SleepJob[]): void {
     if (!this.root) return;
+    this.turns.sleeping(jobs);
     this.held.hold(person, computerId, sequence, jobs.filter((job) => job.operation.action === "write_file" && job.threadId !== undefined && job.botId !== undefined)
       .map(job => ({ ...job, startedBy: this.host?.turnStartFor?.(job.threadId!) })));
   }

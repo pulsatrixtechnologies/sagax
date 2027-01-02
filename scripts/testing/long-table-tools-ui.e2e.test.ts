@@ -162,6 +162,73 @@ suite("a long message table keeps its rows clear of the tools held open", () => 
     }
   };
 
+  it("keeps pointer focus quiet when a key makes the scroll box focus-visible", async () => {
+    await table().waitFor({ timeout: 30_000 });
+    const box = table().locator("[data-table-scroll]");
+    for (const key of ["PageDown", "Space", "End", "Escape"]) {
+      await scrollTo(0);
+      await box.locator("tbody td").nth(1).click();
+      await page.keyboard.press(key);
+      expect.soft(await box.evaluate(node => [
+        node === document.activeElement, node.hasAttribute("data-pointer-focus"),
+        getComputedStyle(node).outlineStyle,
+      ]), key).toEqual([true, true, "none"]);
+      expect.soft(await table().evaluate(node => getComputedStyle(node, "::after").outlineStyle), key).toBe("none");
+      await box.blur();
+    }
+  }, 60_000);
+
+  it("draws one frame for keyboard focus in high contrast too", async () => {
+    await table().waitFor({ timeout: 30_000 });
+    const box = table().locator("[data-table-scroll]");
+    await page.evaluate(() => { document.documentElement.dataset.contrast = "high"; });
+    try {
+      await box.focus();
+      await page.keyboard.press("ArrowDown");
+      expect(await box.evaluate(node => getComputedStyle(node).outlineStyle)).toBe("none");
+      expect(await table().evaluate(node => getComputedStyle(node, "::after").outlineStyle)).toBe("solid");
+    } finally {
+      await page.evaluate(() => { delete document.documentElement.dataset.contrast; });
+      await box.blur();
+    }
+  }, 60_000);
+
+  it("draws keyboard focus inside the whole table frame", async () => {
+    await table().waitFor({ timeout: 30_000 });
+    const box = table().locator("[data-table-scroll]");
+    await box.locator("th button").first().focus();
+    await page.keyboard.press("Shift+Tab");
+    expect(await box.evaluate(node => node.matches(":focus-visible"))).toBe(true);
+    expect(await box.evaluate(node => getComputedStyle(node).outlineStyle)).toBe("none");
+    expect(await table().evaluate(node => {
+      const ring = getComputedStyle(node, "::after");
+      const obstacles = node.querySelectorAll("th, [data-table-more]");
+      return ring.position === "absolute" && ring.pointerEvents === "none"
+        && Array.from(obstacles).every(part => Number(ring.zIndex) > (parseInt(getComputedStyle(part).zIndex) || 0))
+        && ring.outlineStyle === "solid" && parseFloat(ring.outlineWidth) > 0
+        && parseFloat(ring.outlineOffset) <= -parseFloat(ring.outlineWidth);
+    })).toBe(true);
+  }, 60_000);
+
+  it("keeps links clear of sticky titles with tools closed (#11269)", async () => {
+    await table().waitFor({ timeout: 30_000 });
+    const box = table().locator("[data-table-scroll]");
+    await scrollTo(100_000);
+    await box.getByRole("link", { name: "Ticket 60", exact: true }).focus();
+    for (let step = 0; step < 25; step += 1) {
+      await page.keyboard.press("Shift+Tab");
+      const gap = await box.evaluate((element) =>
+        document.activeElement!.getBoundingClientRect().top - element.querySelector("th")!.getBoundingClientRect().bottom);
+      expect(gap).toBeGreaterThanOrEqual(0);
+    }
+    await box.focus();
+    await scrollTo(1500);
+    await page.keyboard.press("Tab");
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    expect(await page.evaluate(() => document.activeElement!.closest("th")?.textContent)).toBe("Ticket");
+    expect(await box.evaluate((element) => element.scrollTop)).toBe(1500);
+  }, 60_000);
+
   it("after scrolling with a tool focused from the keyboard", async () => {
     await table().waitFor({ timeout: 30_000 });
     await table().getByRole("button", { name: "Copy as CSV" }).focus();

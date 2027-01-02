@@ -292,7 +292,7 @@
     & [data-dialog-frame] [data-dialog-body] :is(input:not([type="radio"], [type="checkbox"]), select),
     & [data-projects-new],
     & [data-project-page] button,
-    & [data-plugins-as-page] :is(button, [data-plugins-search-box]),
+    & [data-plugins-as-page] :is(button:not(.ui-switch), [data-plugins-search-box]),
     & [data-profile-view="routines"] :is([data-page-segment], [data-page-segment] > button, .ui-button, [data-page-menu] button) {
       min-height: 44px;
     }

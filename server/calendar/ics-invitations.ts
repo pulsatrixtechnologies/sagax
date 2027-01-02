@@ -50,7 +50,7 @@ function isSure(prop: Property): boolean {
   return written.getUTCDate() === day && written.getUTCHours() === hour && written.getUTCMinutes() === minute;
 }
 
-function durationMs(value: string): number {
+export function durationMs(value: string): number {
   const match = /^\+?P(?:(\d+)W|(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?)$/i.exec(value.trim());
   if (!match || /[PT]$/i.test(value.trim())) return NaN;
   const [weeks, days, hours, minutes, seconds] = match.slice(1).map((part) => Number(part ?? 0));
@@ -62,7 +62,7 @@ const wallMs = (wall: WallClock) => Date.UTC(wall.year, wall.month - 1, wall.day
 type DayRule = (day: number) => boolean;
 
 /** Which days a rule falls on, by day number since 1970, or undefined for a rule this reader does not cover. */
-function dayRule(rule: ReadonlyMap<string, string>, first: number): DayRule | undefined {
+export function dayRule(rule: ReadonlyMap<string, string>, first: number): DayRule | undefined {
   const parts = (day: number) => {
     const date = new Date(day * DAY);
     const year = date.getUTCFullYear(), month = date.getUTCMonth(), dayOfMonth = date.getUTCDate();

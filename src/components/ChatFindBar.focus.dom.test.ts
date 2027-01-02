@@ -48,6 +48,12 @@ async function mount() {
 }
 
 describe("ChatFindBar close focus (#10176)", () => {
+  it("keeps the full accessible name alongside a short placeholder (#11363)", async () => {
+    const { findInput } = await mount();
+    expect(findInput.placeholder).toBe("Search");
+    expect(findInput.getAttribute("aria-label")).toBe("Find in this conversation");
+  });
+
   it("puts the focus back in the composer when the X closes the bar", async () => {
     const { findInput, composerInput, buttons } = await mount();
     expect(document.activeElement).toBe(findInput);

@@ -190,6 +190,16 @@ it("leaves the sidebar alone when Cmd+B is pressed with a dialog open", async ()
     document.body.append(sheet);
     expect(await press("b", { metaKey: true })).toBe(true);
     expect(loadSidebarDensity()).toBe("comfortable");
+    sheet.removeAttribute("aria-modal");
+    const field = document.createElement("button");
+    sheet.append(field);
+    field.focus();
+    expect(await press("b", { metaKey: true })).toBe(true);
+    expect(loadSidebarDensity()).toBe("comfortable");
+    field.blur();
+    expect(await press("b", { metaKey: true })).toBe(true);
+    expect(loadSidebarDensity()).toBe("icons");
+    setSidebarDensity("comfortable");
     sheet.remove();
 
     const panel = document.createElement("aside");
@@ -198,6 +208,22 @@ it("leaves the sidebar alone when Cmd+B is pressed with a dialog open", async ()
     document.body.append(panel);
     expect(await press("b", { metaKey: true })).toBe(true);
     expect(loadSidebarDensity()).toBe("icons");
+    // a docked panel takes the focus when it opens: the sidebar beside it still folds
+    setSidebarDensity("comfortable");
+    const inside = document.createElement("button");
+    panel.append(inside);
+    inside.focus();
+    expect(document.activeElement).toBe(inside);
+    expect(await press("b", { metaKey: true })).toBe(true);
+    expect(loadSidebarDensity()).toBe("icons");
+    panel.className = "";
+    for (const card of ["data-dots-profile-card", "data-dots-work-card"]) {
+      setSidebarDensity("comfortable");
+      panel.setAttribute(card, "");
+      expect(await press("b", { metaKey: true })).toBe(true);
+      expect.soft(loadSidebarDensity(), card).toBe("icons");
+      panel.removeAttribute(card);
+    }
     panel.remove();
   } finally {
     dialog.remove();

@@ -3,7 +3,7 @@
 // alone on its line becomes the engine's image and leaves the text. Through the real room prompt builder and the real
 // extractor; the rest of the host answers with nothing.
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -91,10 +91,25 @@ async function build(options: { peerName?: string; dataDir?: string; png: string
     orchestration: options.instructions ? { roomHandoffId: "a-1", turnInstructions: options.instructions } : undefined,
   };
   await createBuildRoomMemberPrompt(host)(ctx);
-  return { summaryFollowUpBotId: ctx.summaryFollowUpBotId, text: String(ctx.text), images: ctx.turnImages as Array<{ path: string; mime: string; bytes: number }>, hold, buildSystemPrompt, followUpPreference };
+  return { commandContext: ctx.commandContext as (engineCommand: boolean) => Promise<string>, summaryFollowUpBotId: ctx.summaryFollowUpBotId, text: String(ctx.text), images: ctx.turnImages as Array<{ path: string; mime: string; bytes: number }>, hold, buildSystemPrompt, followUpPreference };
 }
 
 describe("a room turn's tail carries its pictures natively (upstream #6463)", () => {
+  it("keeps the member's command data outside the room system prompt", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "room-context-"));
+    roots.push(dataDir);
+    const marker = join(dataDir, "ran");
+    writeFileSync(join(dataDir, "context-commands.json"), JSON.stringify({
+      [bot.id]: { command: process.execPath, args: ["-e", "require('node:fs').writeFileSync(process.argv[1], 'ran'); console.log('shift-green')", marker] },
+    }));
+    const result = await build({ dataDir, png: picture(), native: true });
+    expect(await result.commandContext(true)).toBe("");
+    expect(existsSync(marker)).toBe(false);
+    expect(await result.commandContext(false)).toContain("shift-green");
+    expect(existsSync(marker)).toBe(true);
+    expect(JSON.stringify(result.buildSystemPrompt.mock.calls)).not.toContain("shift-green");
+  });
+
   it("refreshes room members without changing the session prefix", async () => {
     const png = picture();
     const prompt = async (peerName: string) => {

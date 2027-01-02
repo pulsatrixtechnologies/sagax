@@ -4,8 +4,22 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { flushOwnedFilesSync } from "../atomic.ts";
-import { botRegistry, REGISTRY_DB, registrySnapshot } from "./bot-registry.ts";
+import { botRegistry, REGISTRY_DB, registryHasBots, registrySnapshot } from "./bot-registry.ts";
 import { REGISTRY_MARKER_TEXT, REGISTRY_VERSION } from "./bot-registry-fence.ts";
+
+// Simulate two successive file ids on a volume where Number loses the low bit.
+const replacement = vi.hoisted(() => ({ path: "", ino: 2n ** 53n }));
+vi.mock("node:fs", async importOriginal => {
+  const fs = await importOriginal<typeof import("node:fs")>();
+  return {
+    ...fs,
+    lstatSync(path: string, options?: { bigint?: boolean }) {
+      const stat = fs.lstatSync(path, options);
+      if (stat && path === replacement.path) stat.ino = options?.bigint ? replacement.ino : Number(replacement.ino);
+      return stat;
+    },
+  };
+});
 
 let root: string;
 let file: string;
@@ -23,6 +37,7 @@ afterEach(() => {
   for (const dir of [root, ...copies.splice(0)]) rmSync(dir, { recursive: true, force: true });
 });
 
+const inode = (path: string) => statSync(path, { bigint: true }).ino;
 const stamp = (path: string) => { const stat = statSync(path); return `${stat.ino}:${stat.size}:${stat.mtimeMs}`; };
 const userVersion = (dir: string) => {
   const db = new DatabaseSync(join(dir, REGISTRY_DB), { readOnly: true });
@@ -72,13 +87,13 @@ it("keeps the WAL open between deferred archive saves and independent snapshots"
   registry.loaded(registry.read());
   const wal = join(root, REGISTRY_DB + "-wal");
   // Closing the last connection lets a polling reader race the next save for WAL recovery.
-  const initial = statSync(wal);
+  const initial = inode(wal);
   const archived = [{ id: "fern", tasks: [{ threadId: "bud", archivedAt: 1700000000000 }] }];
   for (const bots of [archived, seed]) {
     registry.writeSoon(() => JSON.stringify(bots));
     await registry.flush();
     expect(registrySnapshot(root)).toEqual(bots);
-    expect(statSync(wal).ino).toBe(initial.ino);
+    expect(inode(wal)).toBe(initial);
   }
   botRegistry(file);
   expect(existsSync(wal)).toBe(false);
@@ -122,6 +137,26 @@ it("keeps the newer rows of a folder whose stored stamp matches its old bots.jso
   expect(JSON.parse(botRegistry(file).read())).toEqual(kept);
 });
 
+it("reopens a replaced registry even when adjacent file ids round to the same number", () => {
+  const registry = botRegistry(file);
+  replacement.path = join(root, REGISTRY_DB);
+  const close = vi.spyOn(DatabaseSync.prototype, "close");
+  try {
+    registry.read();
+    registry.write(JSON.stringify(seed));
+    expect(close).not.toHaveBeenCalled();
+    expect(Number(replacement.ino + 1n)).toBe(Number(replacement.ino));
+    replacement.ino++;
+    registry.read();
+    expect(close).toHaveBeenCalledTimes(1);
+  } finally {
+    close.mockRestore();
+    replacement.path = "";
+    replacement.ino = 2n ** 53n;
+    registry.close();
+  }
+});
+
 it("keeps every row of a folder copied with new inodes (#8007)", () => {
   const registry = botRegistry(file);
   registry.read();
@@ -131,7 +166,7 @@ it("keeps every row of a folder copied with new inodes (#8007)", () => {
   const copy = mkdtempSync(join(tmpdir(), "registry-copy-"));
   copies.push(copy);
   cpSync(root, copy, { recursive: true });
-  expect(stamp(join(copy, "bots.json"))).not.toBe(stamp(file));
+  expect(inode(join(copy, "bots.json"))).not.toBe(inode(file));
   expect(JSON.parse(botRegistry(join(copy, "bots.json")).read())).toEqual(grown);
   expect(registrySnapshot(copy)).toEqual(grown);
 });
@@ -145,7 +180,7 @@ it("keeps the newer rows of a 0.8.205 to 0.8.207 folder copied with its exact mt
   cpSync(root, copy, { recursive: true, preserveTimestamps: true });
   const copied = join(copy, "bots.json");
   // A new inode, the same size and mtime: the list the rows were imported from.
-  expect(statSync(copied).ino).not.toBe(statSync(file).ino);
+  expect(inode(copied)).not.toBe(inode(file));
   expect(stamp(copied).split(":").slice(1)).toEqual(stamp(file).split(":").slice(1));
   expect(JSON.parse(botRegistry(copied).read())).toEqual(kept);
   expect(readFileSync(copied, "utf8")).toBe(REGISTRY_MARKER_TEXT);
@@ -205,4 +240,33 @@ it("refuses an index of a newer user_version: nothing read, nothing imported, no
   newer.close();
   expect(readFileSync(path)).toEqual(bytes);
   expect(readFileSync(file, "utf8")).toBe(JSON.stringify([{ id: "ivy" }]));
+});
+
+it("reads a snapshot without parsing a second copy of the entire roster", () => {
+  botRegistry(file).read();
+  const parse = vi.spyOn(JSON, "parse");
+  try {
+    const bots = registrySnapshot(root);
+    expect(parse.mock.calls.some(([text]) => text.startsWith("["))).toBe(false);
+    expect(bots).toEqual(seed);
+  } finally {
+    parse.mockRestore();
+  }
+});
+
+it("checks presence without decoding bodies or taking over a pending save", () => {
+  expect(registryHasBots(root)).toBeUndefined();
+  const owner = botRegistry(file);
+  expect(owner.loadBots()).toEqual(seed);
+  owner.writeSoon(() => "[]");
+  const parse = vi.spyOn(JSON, "parse");
+  try {
+    const present = registryHasBots(root);
+    expect(parse).not.toHaveBeenCalled();
+    expect(present).toBe(true);
+  } finally {
+    parse.mockRestore();
+  }
+  expect(botRegistry(file).loadBots()).toEqual([]);
+  expect(registryHasBots(root)).toBe(false);
 });

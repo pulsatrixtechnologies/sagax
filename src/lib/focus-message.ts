@@ -2,13 +2,13 @@
 // flash it. Rows are wrapped in `display: contents` (no box of their own),
 // so the wrapper carries data-mid and its last child — the bubble/chip,
 // after any day separator — is what gets scrolled and highlighted.
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { api, openBot, openBotThread, type Action, type AppState } from "@/state/store";
 import { isEarlierSegment } from "@/lib/single-stream";
 import type { SearchHit } from "@/lib/search-hit";
-import { centerWithin } from "./scroll-within";
-import { scrollMotion } from "@/lib/motion";
+import { centerWithin, holdCentered } from "./scroll-within";
+import { prefersReducedMotion } from "@/lib/motion";
 
 const FLASH_CLASSES = ["ring-2", "ring-accent/70", "rounded-2xl", "transition-shadow"];
 
@@ -90,10 +90,10 @@ function matchRange(root: HTMLElement, text: string): Range | null {
   return null;
 }
 
-export function useFocusMessage(threadId: string, ready: boolean) {
+export function useFocusMessage(threadId: string, ready: boolean, replacedWindow = false) {
   const dispatch = useStoreDispatch();
   const focus = useStoreSelector((current) => current.focusMessage?.threadId === threadId ? current.focusMessage : null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     // a segment focus scrolls to a topic's start (StreamEarlierTopics)
     if (!focus || focus.consumed || focus.segment || focus.threadId !== threadId || !ready) return;
     // messages may land a tick after the task switch; try briefly
@@ -101,7 +101,7 @@ export function useFocusMessage(threadId: string, ready: boolean) {
     let cancelled = false;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let flashTimer: ReturnType<typeof setTimeout> | null = null;
-    let scrollFrame: number | null = null;
+    let release: (() => void) | null = null;
     let target: HTMLElement | null = null;
     let highlight: Highlight | null = null;
     let observer: MutationObserver | null = null;
@@ -123,11 +123,12 @@ export function useFocusMessage(threadId: string, ready: boolean) {
     // the switch) replaces the text nodes the range points into, and a range
     // into removed nodes collapses: the highlight stays set but empty. Rebuild
     // it on the message as it is now, for as long as this focus lasts.
+    let marked: Range | undefined;
     const keepMarked = (range: Range) => {
-      let marked = range;
+      marked = range;
       let shown = marked.toString();
       observer = new MutationObserver(() => {
-        if (marked.startContainer.isConnected && marked.endContainer.isConnected && marked.toString() === shown) return;
+        if (marked?.startContainer.isConnected && marked.endContainer.isConnected && marked.toString() === shown) return;
         const root = locate();
         const fresh = root ? markMatch(root) : null;
         if (!fresh) return;
@@ -143,15 +144,20 @@ export function useFocusMessage(threadId: string, ready: boolean) {
         if (tries++ < 20) retryTimer = setTimeout(attempt, 100);
         return;
       }
-      centerWithin(target, scrollMotion());
+      // The old rows are gone after a window swap. Land before the first
+      // paint, so interrupting the jump cannot expose an unrelated screen.
+      const glide = !replacedWindow && !prefersReducedMotion();
+      if (!glide) centerWithin(target, "auto");
       target.classList.add(...FLASH_CLASSES);
       const range = CSS.highlights ? markMatch(target) : null;
       if (range) {
         if (typeof MutationObserver !== "undefined") keepMarked(range);
-        scrollFrame = requestAnimationFrame(() => {
-          if (target) centerWithin(target, "instant", range);
-        });
+        else marked = range;
       }
+      release = holdCentered(() => {
+        const row = locate();
+        return row ? { target: row, range: marked } : null;
+      }, glide);
       // Consume only after the target is mounted and the flash has begun.
       // `consumed` is intentionally not an effect dependency, so this active
       // flash survives the bookkeeping update while future remounts ignore it.
@@ -163,10 +169,10 @@ export function useFocusMessage(threadId: string, ready: boolean) {
       cancelled = true;
       if (retryTimer) clearTimeout(retryTimer);
       if (flashTimer) clearTimeout(flashTimer);
-      if (scrollFrame !== null) cancelAnimationFrame(scrollFrame);
+      release?.();
       observer?.disconnect();
       target?.classList.remove(...FLASH_CLASSES);
       if (highlight && CSS.highlights.get("search-result-text") === highlight) CSS.highlights.delete("search-result-text");
     };
-  }, [dispatch, focus?.nonce, focus?.threadId, focus?.messageId, threadId, ready]);
+  }, [dispatch, focus?.nonce, focus?.threadId, focus?.messageId, threadId, ready, replacedWindow]);
 }

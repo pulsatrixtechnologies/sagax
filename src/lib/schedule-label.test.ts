@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
 import { cronScheduleLabel } from "../../shared/cron-label";
-import { intervalLabel, scheduleLabel, scheduleLabelCompact, scheduleSentence, whenLabel } from "./schedule-label";
+import { cachedDateFormat, intervalLabel, scheduleLabel, scheduleLabelCompact, scheduleSentence, whenLabel } from "./schedule-label";
 
 describe("schedule labels", () => {
   it.each([
@@ -173,5 +173,21 @@ describe("compact schedule label", () => {
   it("keeps the full label for what does not reduce", () => {
     setLocale("en");
     expect(scheduleLabelCompact(cron("0 9 1 * 1"))).toBe(scheduleLabel(cron("0 9 1 * 1")));
+  });
+});
+
+describe("the computer's time zone", () => {
+  it("follows a change without a reload", () => {
+    const before = process.env.TZ;
+    try {
+      process.env.TZ = "America/Toronto";
+      const at = Date.UTC(2027, 0, 3, 3, 30);
+      const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
+      expect(cachedDateFormat(options, "en").format(at)).toBe("Jan 2");
+      process.env.TZ = "Europe/Paris";
+      expect(cachedDateFormat(options, "en").format(at)).toBe("Jan 3");
+    } finally {
+      if (before === undefined) delete process.env.TZ; else process.env.TZ = before;
+    }
   });
 });

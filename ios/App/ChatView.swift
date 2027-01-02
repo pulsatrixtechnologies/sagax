@@ -1051,10 +1051,10 @@ struct ChatView: View {
                     .padding(.top, desktopChat == nil ? 12 : 56 - Self.topBarHeight)
                     // the desktop column is `max-w-[960px]` inside its px-4 pane (chatColumnClass)
                     .frame(maxWidth: desktopChat == nil ? CompanionLayout.chatWidth : DesktopShellRules.chatColumn + 2 * Theme.Chat.bubbleLeading, alignment: .leading)
-                    // Duet and the reference layout: the thread is at least as tall as the room it has, its
-                    // rows at the foot of it (`duetThreadRoom`). The same modifier
-                    // as before for every other layout (no height asked there): not
-                    // one more level above a row (#5159).
+                    // Every phone layout: the thread is at least as tall as the room
+                    // it has, its rows at the foot of it (`duetThreadRoom`). The
+                    // modifier was already here, so a height for the ordinary
+                    // layout is not one more level above a row (#5159, #10908).
                     .frame(maxWidth: .infinity, minHeight: duetThreadRoom, alignment: .bottom)
                     .environment(\.messageActions, messageActionContext)
                     .environment(\.recordAsk, { askAboutRecord($0) })

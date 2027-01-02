@@ -350,22 +350,29 @@ extension ChatView {
         return composerFocused || duetTyping ? 8 : Duet.edge
     }
 
-    /// The room the thread has in Duet and in the reference layout: what the scroll view takes on screen
-    /// (`approvalViewport`), less what the top keeps of it (the header, a
-    /// confidential band, the pinned banner, the call bar).
+    /// The room the thread has on a phone, in every layout: what the scroll
+    /// view takes on screen (`approvalViewport`), less what the top keeps of
+    /// it (the header, a confidential band, the pinned banner, the call bar).
     ///
     /// The thread is laid out at least that tall, its rows at the foot of
     /// it, so a thread shorter than its room is no longer one the scroll view
     /// holds down itself. On each new drawing of the screen, the scroll view
     /// put such a thread (a lazy stack) back with the free room above it
     /// counted twice: once in its own top inset, once more in the offset. The
-    /// thread came down by that free room (58 points on a 6.9 inch phone, 183
-    /// on a 4.7 inch one), its end under the message bar, until something
-    /// scrolled to the end again: at launch, when the + card opened, after a
-    /// sheet [M-20261222-002].
+    /// thread came down by that free room, its end under the message bar,
+    /// until something scrolled to the end again. Duet and the reference
+    /// layout were held first. The ordinary layout does the same (#10908).
     var duetThreadRoom: CGFloat? {
-        guard Theme.isDuet || Theme.isGrok, desktopChat == nil, approvalViewport.height > 0 else { return nil }
-        return max(0, approvalViewport.height - barHeight - confidentialBandInset - roomUnderHeader)
+        let layout: PhoneLayout = Theme.isDuet ? .duet : Theme.isGrok ? .reference : .ordinary
+        guard ShortTranscriptRoom.pinsToFoot(
+            layout: layout, onPhone: desktopChat == nil, viewportHeight: approvalViewport.height
+        ) else { return nil }
+        return ShortTranscriptRoom.height(
+            viewport: approvalViewport.height,
+            header: barHeight,
+            confidentialBand: confidentialBandInset,
+            underHeader: roomUnderHeader
+        )
     }
 
     private func duetPlaceItems(_ home: DuetHome) -> [DuetPlace] {

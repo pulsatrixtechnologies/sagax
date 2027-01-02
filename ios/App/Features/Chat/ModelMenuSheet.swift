@@ -164,17 +164,25 @@ struct ModelMenuSheet: View {
                 }
             }
             .listStyle(.insetGrouped)
+            // The choices lock while a turn runs. Done stays outside that
+            // lock: it only closes the sheet (#10680).
+            .disabled(!ModelSheetLock.choicesEnabled(
+                saving: saving, browsingCatalog: choose != nil, botBusy: current.busy == true
+            ))
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search models"))
             .navigationTitle(Text("Model"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if close != nil {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(action: finish) { Text("Done") }.accessibilityIdentifier("model-menu-done")
+                        Button(action: finish) { Text("Done") }
+                            .disabled(!ModelSheetLock.doneEnabled(
+                                saving: saving, browsingCatalog: choose != nil, botBusy: current.busy == true
+                            ))
+                            .accessibilityIdentifier("model-menu-done")
                     }
                 }
             }
-            .disabled(saving || (choose == nil && current.busy == true))
             .overlay { if saving { ProgressView() } }
         .task {
             config = await session.configStatus()

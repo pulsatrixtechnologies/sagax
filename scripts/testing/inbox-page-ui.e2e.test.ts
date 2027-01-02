@@ -10,6 +10,21 @@ import { launchVerificationServer, runControlOmb } from "../control-omb.ts";
 import { launchHeadlessBrowser } from "./headless-browser.ts";
 import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
 
+/** Chrome drops the scripts in flight when a network interface of the computer
+ * comes or goes, loopback included, and the app never starts: load it again.
+ * Nothing else is retried, and nothing once the app is on screen. */
+function startAgainAfterNetworkChange(page: Page) {
+  let again = false;
+  page.on("requestfailed", (request) => {
+    if (again || request.resourceType() !== "script" || request.failure()?.errorText !== "net::ERR_NETWORK_CHANGED") return;
+    again = true;
+    void (async () => {
+      await page.waitForLoadState("load");
+      if (!await page.locator(".app-content-frame").count()) await page.reload();
+    })().catch(() => {}).finally(() => { again = false; });
+  });
+}
+
 const PAGE = "[data-inbox-page]";
 const LIST = "[data-inbox-page-list]";
 const DETAIL = "[data-inbox-page-detail-pane]";
@@ -61,6 +76,7 @@ describe("the Inbox page in a browser", () => {
     const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", hasTouch: touch, isMobile: touch });
     const page = await context.newPage();
     page.setDefaultTimeout(20_000);
+    startAgainAfterNetworkChange(page);
     await page.addInitScript(([lang, layout, hidden]) => {
       localStorage.setItem("omb-language", lang as string);
       localStorage.setItem("sagax.interfaceLayout.v1", layout as string);

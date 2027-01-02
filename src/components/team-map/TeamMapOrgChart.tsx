@@ -154,6 +154,22 @@ export function TeamMapOrgChart(props: TeamMapOrgChartProps) {
     observer.observe(element);
     return () => observer.disconnect();
   }, [profileList]);
+  // Closing the editor can swap the compact list for the chart. Restore
+  // focus to the matching menu only once the chart reflects its new width.
+  const returnSection = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (props.editingSection !== undefined) {
+      returnSection.current = props.editingSection;
+      return;
+    }
+    const section = returnSection.current;
+    const root = outer.current;
+    if (section === undefined || !root || size.w !== Math.round(root.getBoundingClientRect().width)) return;
+    returnSection.current = undefined;
+    if (document.activeElement === document.body) {
+      root.querySelector<HTMLElement>(`[data-team-key="${CSS.escape(section)}"] [data-team-map-team-more]`)?.focus({ preventScroll: true });
+    }
+  }, [props.editingSection, size.w]);
   // The canvas is the area minus the detail column (248 plus its 12 px gutter).
   const vs = { w: size.w - (!profile && !mobile && detailOpen ? 260 : 0), h: size.h };
 

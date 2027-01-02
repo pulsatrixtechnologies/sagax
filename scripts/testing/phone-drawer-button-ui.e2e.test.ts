@@ -76,6 +76,9 @@ const probe = (page: Page) => page.evaluate(() => {
   for (const el of document.querySelectorAll("[data-chat-header-start], [data-chat-header-center], [data-chat-header-start] *, [data-chat-header-center] *")) {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) continue;
+    // Only the shadow's mask extends past the owl. Still check the owl and
+    // any shadow that can take a press or loses its mask.
+    if (el.matches('[data-owl-shadow][aria-hidden="true"]') && getComputedStyle(el).pointerEvents === "none" && getComputedStyle(el).maskImage !== "none") continue;
     if (r.left < b.right && b.x < r.right && r.top < b.bottom && b.y < r.bottom) touched.push(el.getAttribute("data-chat-header-align") ?? el.tagName.toLowerCase());
   }
   return {

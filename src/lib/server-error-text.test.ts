@@ -8,6 +8,7 @@ const CASES: Array<[code: string, en: string, fr: string]> = [
   ["not_group_owner", "Only the group's owner can do this.", "Seul le propriétaire du groupe peut le faire."],
   ["sole_member", "You are the only person left in this group. Delete it instead of leaving.", "Tu es la seule personne restante dans ce groupe. Supprime-le plutôt que de le quitter."],
   ["not_channel_editor", "Only an owner or an admin can change who is in a channel.", "Seul un propriétaire ou un admin peut changer les personnes d'un canal."],
+  ["last_room_thread", "A room needs at least one thread. Start another thread before deleting this one.", "Un salon doit garder au moins un fil. Crée un autre fil avant de supprimer celui-ci."],
   ["thread_busy", "The bot is already working here. Interrupt it, or wait for it to finish.", "Le bot travaille déjà ici. Interromps-le ou attends qu'il termine."],
   ["thread_limit", "This bot has reached its limit of parallel threads. Wait for one to finish.", "Ce bot a atteint sa limite de fils en parallèle. Attends qu'un fil se termine."],
   ["safety_blocked", "This request is refused by the safety review.", "Cette demande est refusée par la revue de sécurité."],

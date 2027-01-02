@@ -13477,6 +13477,7 @@
   "serverError.notGroupOwner": "Seul le propriétaire du groupe peut le faire.",
   "serverError.soleMember": "Tu es la seule personne restante dans ce groupe. Supprime-le plutôt que de le quitter.",
   "serverError.notChannelEditor": "Seul un propriétaire ou un admin peut changer les personnes d'un canal.",
+  "serverError.lastRoomThread": "Un salon doit garder au moins un fil. Crée un autre fil avant de supprimer celui-ci.",
   "serverError.threadBusy": "Le bot travaille déjà ici. Interromps-le ou attends qu'il termine.",
   "serverError.threadLimit": "Ce bot a atteint sa limite de fils en parallèle. Attends qu'un fil se termine.",
   "serverError.tooManyDevices": "Tu as 200 appareils, le maximum que tes contacts acceptent. Retires-en un avant d'en ajouter un autre.",

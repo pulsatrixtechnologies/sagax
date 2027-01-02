@@ -1,5 +1,6 @@
-// How often the desktop mascot asks where the pointer is (#11701). Its window
-// only hears the pointer over itself, so it has to ask main: every GAZE_MS
+// How often the desktop mascot's eyes read the pointer (#11701). Main tells its
+// window when the pointer moves (electron/floating-bot-pointer.mjs, the same
+// pace and reach). With an older desktop app the window asks: every GAZE_MS
 // while the pointer moves near it, so the eyes glide after it instead of
 // stepping, and every GAZE_REST_MS, as before, while the pointer is still or
 // far. The mascot at rest asks no more than it did.

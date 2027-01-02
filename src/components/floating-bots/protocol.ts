@@ -244,6 +244,9 @@ export interface FloatingGeometry {
 export interface FloatingWindowBridge {
   /** Optional: an older main process lacks these and the mascot simply stays put. */
   geometry?(): Promise<FloatingGeometry | null>;
+  /** Ask to be told where the pointer is as it moves, or stop (optional with onPointer: an older main process is asked with geometry()). */
+  watchPointer?(on: boolean): void;
+  onPointer?(callback: (geometry: FloatingGeometry | null) => void): () => void;
   moveTo?(x: number, y: number): Promise<FloatingRect | null>;
   /** While on, the mascot moves its own window and main does not save the spot. */
   autopilot?(on: boolean): void;

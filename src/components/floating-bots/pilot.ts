@@ -57,11 +57,20 @@ export function flightPoint(from: Point, to: Point, t: number, arc = 0, hops = 0
   return { x: Math.round(from.x + (to.x - from.x) * p), y: Math.round(from.y + (to.y - from.y) * p - lift) };
 }
 
+/** The pointer relative to the window's center, and the free px left and right of the character on its screen. */
+export interface Sensed {
+  cursor: Point | null;
+  room: { left: number; right: number } | null;
+  geometry?: FloatingGeometry | null;
+}
+
 export interface FloatingPilot {
   /** The pointer relative to the window's center, in px; null when unknown. */
   cursor(): Promise<Point | null>;
   /** The pointer (as cursor()) and the free px left and right of the window on its screen. */
-  sense(): Promise<{ cursor: Point | null; room: { left: number; right: number } | null; geometry?: FloatingGeometry | null }>;
+  sense(): Promise<Sensed>;
+  /** The same, told by main only when something changed, until the returned stop. Absent with an older main process: ask with sense(). */
+  watch?(listener: (sensed: Sensed) => void): () => void;
   /** Where the window, the character and its display are now (null when main cannot say). */
   geometry(): Promise<FloatingGeometry | null>;
   /** Fly to the nearest screen edge over `ms` (a believable 1 to 2 s). */
@@ -118,20 +127,37 @@ export function createWindowPilot(
   const pointer = (g: FloatingGeometry | null): Point | null =>
     g?.cursor ? { x: g.cursor.x - (g.bounds.x + g.bounds.width / 2), y: g.cursor.y - (g.bounds.y + g.bounds.height * 0.6) } : null;
 
+  const sensed = (g: FloatingGeometry | null): Sensed => {
+    if (!g) return { cursor: null, room: null };
+    const part = visible(g.bounds, g.body);
+    return {
+      cursor: pointer(g),
+      room: { left: part.x - g.workArea.x, right: g.workArea.x + g.workArea.width - (part.x + part.width) },
+      geometry: g,
+    };
+  };
+  const watchPointer = bridge.watchPointer?.bind(bridge);
+  const onPointer = bridge.onPointer?.bind(bridge);
+
   return {
+    ...(watchPointer && onPointer
+      ? {
+          watch(listener: (value: Sensed) => void) {
+            const off = onPointer((g) => listener(sensed(g)));
+            watchPointer(true);
+            return () => {
+              watchPointer(false);
+              off();
+            };
+          },
+        }
+      : {}),
     async cursor() {
       return pointer(await read());
     },
     geometry: read,
     async sense() {
-      const g = await read();
-      if (!g) return { cursor: null, room: null };
-      const part = visible(g.bounds, g.body);
-      return {
-        cursor: pointer(g),
-        room: { left: part.x - g.workArea.x, right: g.workArea.x + g.workArea.width - (part.x + part.width) },
-        geometry: g,
-      };
+      return sensed(await read());
     },
     async flyOut(ms = 1400) {
       const g = await read();

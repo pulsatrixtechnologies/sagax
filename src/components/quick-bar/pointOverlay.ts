@@ -57,6 +57,18 @@ export function flightTo(frame: PickFrame, bar: { left: number; top: number; wid
 /** How long the bot's name stays by the pointer once the layer opens. */
 export const NAME_HOLD_MS = 2500;
 
+/** The mascot beside the pointer (point-overlay.css .point-mascot): how far from the arrow's tip, and how wide, px. */
+const MASCOT_AT = 18;
+const MASCOT_SIZE = 32;
+/** ...and where its name starts past it, with the name's own height. */
+const NAME_AT = 56;
+
+/** Whether the mascot beside the pointer, with its name when that shows, would be drawn over the bar: it steps aside, the bar's buttons are under it. */
+export function overBar(at: { x: number; y: number }, bar: { left: number; top: number; right: number; bottom: number }, nameWidth = 0): boolean {
+  const right = at.x + (nameWidth > 0 ? NAME_AT + nameWidth : MASCOT_AT + MASCOT_SIZE);
+  return at.x + MASCOT_AT < bar.right && right > bar.left && at.y + MASCOT_AT < bar.bottom && at.y + MASCOT_AT + MASCOT_SIZE > bar.top;
+}
+
 const BAR_MIN = 280;
 /** The bar's widest size, which it also takes when something hangs under it in the Quick bar's window. */
 export const BAR_MAX = 440;

@@ -347,3 +347,33 @@ it("says once that words are in the field, and once that they left with the send
   expect(input.mock.calls.map(([action]) => action)).toEqual([
     { kind: "typing", on: true }, { kind: "typing", on: false }, { kind: "send", botId: "a", text: "What" }]);
 });
+
+it("the mascot beside the pointer steps aside where it would cover the bar, and comes back past it (#11705)", () => {
+  const overlay = draw({ picking: { mascot: true, pointer: { x: 20, y: 20 } } });
+  const cursor = overlay.querySelector<HTMLElement>("[data-point-cursor]")!;
+  const bar = overlay.querySelector<HTMLElement>("[data-point-bar]")!;
+  bar.getBoundingClientRect = () => new DOMRect(300, 200, 440, 54);
+  const aside = (x: number, y: number) => {
+    overlay.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: x, clientY: y }));
+    return cursor.hasAttribute("data-over-bar");
+  };
+  // just above the voice button at the bar's end, not on the bar yet: the mascot would be on the button
+  expect(aside(690, 170)).toBe(true);
+  expect(aside(690, 120)).toBe(false);
+  expect(aside(730, 190)).toBe(false);
+  expect(aside(260, 210)).toBe(true);
+  expect(aside(500, 260)).toBe(false);
+});
+
+it("says when a press could not be read, and keeps the words (#11705)", () => {
+  let overlay = draw({ picking: { mascot: true } });
+  expect(overlay.querySelector("[data-pick-note]")).toBeNull();
+  const field = overlay.querySelector("input")!;
+  flushSync(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "What is this?");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  overlay = draw({ picking: { mascot: true, missed: true } });
+  expect(overlay.querySelector("[data-pick-note]")!.textContent).toContain("couldn’t read this selection");
+  expect(overlay.querySelector("input")!.value).toBe("What is this?");
+});

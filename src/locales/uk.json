@@ -2404,6 +2404,8 @@
   "phone.code.otherComputer": "На іншому комп’ютері із Sagax введіть цей код:",
   "quickBar.pick.tag": "{kind}, {title}",
   "quickBar.pick.asking": "Запитуємо {name}…",
+  "settings.mascotPoint.window": "Заголовок вікна на вибраному",
+  "quickBar.pick.layer": "Не вдалося почати вказування на екрані. Спробуйте ще раз.",
   "quickBar.pick.role.button": "Кнопка",
   "quickBar.pick.role.link": "Посилання",
   "quickBar.pick.role.text": "Текст",

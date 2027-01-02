@@ -19,7 +19,7 @@ export function visibilityOnly(id: Piece) {
 }
 /** The pieces Customize lists and resets here. One this window cannot act on is left out, its stored choice untouched. */
 export function layoutPieces(split: boolean): readonly Piece[] {
-  const ids: readonly Piece[] = split ? pieceIds : ["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions", "bannerDeny", "triggerFolders", "tooltips"];
+  const ids: readonly Piece[] = split ? pieceIds : ["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions", "bannerDeny", "triggerFolders", "tooltips", "jumpLatest"];
   return canDenyFromBanner() ? ids : ids.filter(id => id !== "bannerDeny");
 }
 

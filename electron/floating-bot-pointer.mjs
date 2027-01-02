@@ -15,6 +15,9 @@ export const POINTER_SETTLE_MS = 300;
 /** A far pointer is told again when it has gone this far around the mascot (sixteen directions), and once where it stops. */
 const FAR_STEP = Math.PI / 8;
 
+/** One name per far direction: to the left the angle is a half turn either way, and both are the same side. */
+const farSide = ({ x, y }) => (Math.round(Math.atan2(y, x) / FAR_STEP) + 16) % 16;
+
 /** The pointer from the middle of the character, as the page reckons it (src/components/floating-bots/pilot.ts). */
 const offsetFrom = (bounds, point) => ({ x: point.x - (bounds.x + bounds.width / 2), y: point.y - (bounds.y + bounds.height * 0.6) });
 
@@ -59,7 +62,7 @@ export function createPointerWatch({ pointer, bounds, tell }) {
       const close = from !== null && Math.hypot(from.x, from.y) <= POINTER_REACH;
       near ||= close;
       const far = from !== null && !close;
-      const sees = !from ? "none" : close ? `${point.x},${point.y}` : `far ${Math.round(Math.atan2(from.y, from.x) / FAR_STEP)}`;
+      const sees = !from ? "none" : close ? `${point.x},${point.y}` : `far ${farSide(from)}`;
       const next = `${sees} ${at.x},${at.y},${at.width},${at.height}`;
       // A far pointer that has come to rest is told once more, exactly: inside one direction the eyes
       // would otherwise keep the height of the place where it entered that direction.

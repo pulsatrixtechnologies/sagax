@@ -73,7 +73,7 @@ const conversationHeaderComponents: ComponentSpec[] = CONVERSATION_HEADER_COMPON
   id,
   hideable: true,
   fixed: false,
-  labelKey: `ui.customize.item.${id}`,
+  labelKey: id === "share" ? "botProfile.share" : id === "watchScreen" ? "chat.watchScreen" : `ui.customize.item.${id}`,
 }));
 
 const botPageComponents: ComponentSpec[] = BOT_PAGE_COMPONENT_IDS.map((id) => ({

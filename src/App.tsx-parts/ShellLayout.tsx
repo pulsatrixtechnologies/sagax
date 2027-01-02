@@ -54,6 +54,7 @@ import { ForeignRoutinePanel } from "@/components/routines/ScopedRoutinePanel";
 import { useFailedSendKeep } from "@/lib/use-failed-send-keep";
 import type { ShellNavigation } from "./useShellNavigation";
 import { LayoutFrame } from "./LayoutFrame";
+import { BotPanelHost } from "./BotPanelHost";
 
 function BotSurface({ id, children }: { id: string; children: (bot: Bot) => ReactNode }) {
   const bot = useStoreSelector((current) => current.bots.find((candidate) => candidate.id === id));
@@ -127,6 +128,11 @@ export function ShellLayout(shell: ShellNavigation) {
   });
   // Cmd+Shift+B (#4452): the selected bot's live screen beside its chat.
   const screenPanelOpen = useScreenPanelOpen();
+  // Another panel at the bot panel's place: a person's, a record's, the live
+  // screen, a group's. The bot panel then hands over in one frame.
+  const panelPlaceTaken = Boolean(state.personPanelId || state.memoryRecordId || profileRoomId)
+    || (screenPanelOpen && state.activeView === "chat")
+    || (!botPanelOpen && (state.settingsOpen || state.computerOpen));
   useFailedSendKeep();
 
   return (
@@ -265,9 +271,9 @@ export function ShellLayout(shell: ShellNavigation) {
       {/* One bot panel on the desktop; the store's computer flag opens it on
           Activity, whose Computer section opens the screen window (#4208),
           so both flags render the same panel under one key. */}
-      {botPanelOpen && panelBotId && (
-        <BotSurface key={`panel:${panelBotId}`} id={panelBotId}>{(current) => <BotSettingsDialog bot={current} onOpenVmWorkspace={openLocalVmWorkspace} />}</BotSurface>
-      )}
+      <BotPanelHost botId={botPanelOpen && panelBotId ? panelBotId : null} taken={panelPlaceTaken}>
+        {(id) => <BotSurface key={`panel:${id}`} id={id}>{(current) => <BotSettingsDialog bot={current} onOpenVmWorkspace={openLocalVmWorkspace} />}</BotSurface>}
+      </BotPanelHost>
       {!remoteClient && <ForeignRoutinePanel />}
       {profileRoomId && (
         <GroupSurface key={`profile-room:${profileRoomId}`} id={profileRoomId}>{(current) => <ProfileRoomPanel group={current} />}</GroupSurface>

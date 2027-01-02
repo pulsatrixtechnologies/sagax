@@ -307,7 +307,7 @@ const team: Bot[] = [
   { ...bot("nova", "Nova", { chiefOfStaff: true, title: fr ? "Chef de cabinet" : "Chief of staff", mascotBody: "squircle", pinned: true }, fr ? "Je coordonne la semaine." : "Coordinating the week.", 4),
     ...(screen === "home" ? noMessage("nova") : {}) },
   { ...bot("atlas", botName ?? "Atlas", { title: fr ? "Opérations du centre de services" : "Service desk operations", color: (params.get("color") ?? "pink") as Bot["color"], mascotBody: "circle", section: "My team" }, "", 8),
-    ...(screen === "chat" ? { messages: conversation, activeLeafId: conversation.at(-1)?.id } : noMessage("atlas")) } as Bot,
+    ...(screen === "chat" ? { messages: conversation, hasMore: params.has("paging"), activeLeafId: conversation.at(-1)?.id } : noMessage("atlas")) } as Bot,
   bot("iris", "Iris", { title: "Dev Ops", color: "orange", mascotBody: "drop", section: "My team", unread: screen === "chat" }, fr ? "Mémoire nettoyée." : "Memory tidied up.", 42),
   bot("milo", "Milo", { title: fr ? "Vérification" : "Review", color: "teal", mascotBody: "blob", section: "My team" }, fr ? "Je vérifie la règle." : "Checking the rule.", 70),
 ];
@@ -411,6 +411,9 @@ function ShellRow() {
 
 function Gallery() {
   const [state, apply] = useReducer(galleryReducer, start);
+  useEffect(() => {
+    if (params.has("paging")) Object.assign(window, { __loadOlder: () => apply({ type: "loadOlderMessages", threadId: "t-atlas" }) });
+  }, []);
   const dispatch = useMemo(() => (action: Action) => {
     if (action.type === "decideRequest") ((window as { __answers?: unknown[] }).__answers ??= []).push({ behavior: action.behavior, shown: action.shown, rule: action.rule });
     apply(action);

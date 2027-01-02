@@ -1,6 +1,6 @@
 // The subscription a person starred in Usage › (the account menu) or on
-// Settings > Usage (2026-11-03): its percent, with its short name, is the
-// one the "Usage" row of the account menu shows. One favorite at a time.
+// Settings > Usage (2026-11-03): its figure wins ties in the
+// account menu and tray. One favorite at a time.
 //
 // Stored in localStorage under USAGE_FAVORITE_KEY, the plan row's id (as
 // GET /api/plan-usage names it). It is one of the keys that follow the
@@ -54,7 +54,7 @@ function onStorage(event: StorageEvent) {
   notify();
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribeUsageFavorite(listener: () => void): () => void {
   listeners.add(listener);
   if (listeners.size === 1 && typeof window !== "undefined" && typeof window.addEventListener === "function") window.addEventListener("storage", onStorage);
   return () => {
@@ -86,5 +86,5 @@ export function toggleUsageFavorite(id: string): void {
 }
 
 export function useUsageFavorite(): string | null {
-  return useSyncExternalStore(subscribe, readUsageFavorite, readUsageFavorite);
+  return useSyncExternalStore(subscribeUsageFavorite, readUsageFavorite, readUsageFavorite);
 }

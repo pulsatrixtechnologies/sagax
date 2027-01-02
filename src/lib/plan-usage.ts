@@ -1,3 +1,4 @@
+import { refusalCode, refusalReason } from "../../shared/plan-refusal";
 // Settings > Usage > Plan usage: the rows GET /api/plan-usage returns, one
 // state per row (server/usage/plan-usage.ts). Pure, so the card's states are
 // tested without a server.
@@ -39,7 +40,7 @@ export type PlanRowState = "windows" | "no-windows" | "signed-out" | "error";
 export type PlanFailure =
   | { kind: "network"; code?: string }
   | { kind: "timeout"; seconds?: number }
-  | { kind: "http"; status: number; retryAfterSeconds?: number }
+  | { kind: "http"; code?: import("../../shared/plan-refusal.ts").RefusalCode; reconnect?: boolean; status: number; retryAfterSeconds?: number }
   | { kind: "unexpected" }
   | { kind: "renewing" }
   | { kind: "unreadable" };
@@ -100,6 +101,7 @@ export interface PlanRow {
   note?: string | null;
   /** The time the shown figures were read, when the last refresh failed. */
   asOf?: string | null;
+  reconnect?: boolean;
   /** The failure is a rate limit: the card retries by itself. */
   rateLimited?: boolean;
   fiveHour: PlanWindow;
@@ -237,7 +239,8 @@ function legacyState(provider: PlanProvider): PlanRowState {
 }
 
 function rowOf(provider: PlanProvider): PlanRow {
-  const state = provider.state ?? legacyState(provider);
+  const refused = provider.failure?.kind === "http" && provider.failure.reconnect !== undefined ? provider.failure : null;
+  const state = provider.state === "signed-out" && refused ? "error" : provider.state ?? legacyState(provider);
   const access = provider.access ?? "subscription";
   const name = productName(provider);
   let message: string | null = null;
@@ -250,7 +253,19 @@ function rowOf(provider: PlanProvider): PlanRow {
   const failure = provider.failure ?? null;
   if (failedNow) message = failure ? failureNote(name, failure) : provider.error || t("planUsage.fetchError");
   else if (state === "error" && failure?.kind === "http" && failure.status === 429) message = failureNote(name, failure);
+  const code = refusalCode(refused?.code);
+  // without a known reason, the status already says it: rate limited, service error, access refused
+  if (refused && (refused.reconnect || (code && !(refused.status === 429 && refusalReason(code) === "rate")))) {
+    const reason = refused.reconnect || !code ? t("planUsage.reason.signin")
+      : refusalReason(code) === "permission" ? t("planUsage.reason.permission")
+      : refusalReason(code) === "limit" ? t("usageDetail.limitReached")
+      : refusalReason(code) === "rate" ? t("planUsage.reason.throttled")
+      : refusalReason(code) === "service" ? t("planUsage.reason.service")
+      : t("planUsage.reason.request");
+    message = t("planUsage.couldNotReach", { name, reason: reason + " (" + [refused.status, code].filter(Boolean).join(", ") + ")" });
+  }
   return {
+    ...(refused?.reconnect ? { reconnect: true } : {}),
     id: provider.id,
     creditBalance: !provider.staleSince && provider.ok && typeof provider.creditBalance === "number"
       && Number.isFinite(provider.creditBalance) && provider.creditBalance >= 0 ? provider.creditBalance : null,
@@ -389,6 +404,7 @@ export function oneRowPerAccount(rows: PlanRow[], identity: RowIdentity = {}): P
       plan: primary.plan ?? other.plan,
       aliasIds: [...new Set([...(primary.aliasIds ?? [primary.id]), ...(other.aliasIds ?? [other.id])])],
       instanceIds: [...new Set([...primary.instanceIds, ...other.instanceIds])],
+      ...(hasFigures(primary) && !primary.note && failedOther?.reconnect ? { reconnect: true } : {}),
       note: primary.note ?? (hasFigures(primary) ? failedOther?.message ?? null : null),
       rateLimited: primary.rateLimited || (hasFigures(primary) && !!failedOther?.rateLimited),
     };

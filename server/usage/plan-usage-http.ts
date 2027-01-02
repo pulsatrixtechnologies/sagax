@@ -1,3 +1,4 @@
+import { refusalCode, refusalReason } from "../../shared/plan-refusal.ts";
 import type { PlanFailure } from "./plan-usage-types.ts";
 
 export interface PlanResponse {
@@ -29,11 +30,30 @@ function transportFailure(error: unknown): PlanFailure {
   return code ? { kind: "network", code } : { kind: "network" };
 }
 
+type Provider = "Claude" | "Codex" | "Grok";
+
+function refusal(provider: Provider, status: number, body: unknown, json: boolean): PlanFailure {
+  const record = (value: unknown) => value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const root = record(body);
+  const error = record(root.error);
+  const code = [error.code, root.code, root.error_code, root.error, error.type, root.type]
+    .map(refusalCode).find(Boolean);
+  const reconnect = status === 401 || (code && refusalReason(code) === "signin") ||
+    [error.message, root.message, root.error_description, root.detail, root.error, body].some(value =>
+      typeof value === "string" && /\b(?:(?:token|session) (?:has |is )?expired|please sign in again|authentication required)\b/i.test(value));
+  const fields = ["error", "code", "type", "message", "error_code", "error_description", "detail"];
+  const shape = [...fields.filter(key => Object.hasOwn(root, key)),
+    ...fields.filter(key => Object.hasOwn(error, key)).map(key => "error." + key)];
+  console.warn("[plan-usage] %s HTTP %d %s %s %s", provider, status, code ?? "unknown", json ? "JSON" : "non-JSON", shape.join(","));
+  return { kind: "http", status, ...(code ? { code } : {}), reconnect };
+}
+
 export async function fetchJson(
   fetchImpl: PlanFetch,
   url: string,
   headers: Record<string, string>,
   timeoutMs: number,
+  provider: Provider,
 ): Promise<HttpResult> {
   try {
     const response = await fetchImpl(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
@@ -43,15 +63,18 @@ export async function fetchJson(
     } catch {
       text = "";
     }
+    let json = false;
     let body: unknown = null;
     if (text.trim()) {
       try {
         body = JSON.parse(text) as unknown;
+        json = true;
       } catch {
         body = null;
       }
     }
-    return { status: response.status, ok: response.ok, body };
+    if (!response.ok) return { status: response.status, ok: false, body: null, failure: refusal(provider, response.status, json ? body : text, json) };
+    return { status: response.status, ok: true, body };
   } catch (error) {
     return { status: 0, ok: false, body: null, failure: transportFailure(error) };
   }

@@ -2497,5 +2497,21 @@
   "botAccess.permission.delete": "Усі видалення, зокрема скидання та закриття облікових записів",
   "botAccess.permission.step": "Усі кроки, зокрема збереження, схвалення та створення",
   "botAccess.permission.unknown": "Невідомий дозвіл",
-  "botAccess.permission.fullKey": "Повний ключ"
+  "botAccess.permission.fullKey": "Повний ключ",
+  "sidebar.account.usage": "Використання",
+  "usageDetail.week": "Тиждень",
+  "usage.limits.session": "Сеанс на {hours} год",
+  "usageDetail.resets": "Скидання {time}",
+  "usage.limits.figure": "{percent}%",
+  "sidebar.account.usageTooltip": "Використання · {account} · {percent}%",
+  "providers.do.signInAgain": "Увійти знову",
+  "planUsage.reason.forbidden": "доступ заборонено (403)",
+  "planUsage.couldNotReach": "Не вдалося зв’язатися з {name}: {reason}",
+  "planUsage.reason.signin": "сеанс недійсний",
+  "planUsage.reason.permission": "бракує дозволу",
+  "planUsage.reason.throttled": "забагато запитів",
+  "planUsage.reason.service": "сервіс недоступний",
+  "planUsage.reason.request": "запит відхилено",
+  "usage.favorite.add": "За однакового використання віддавати перевагу {name}",
+  "usage.favorite.remove": "За однакового використання більше не віддавати перевагу {name}"
 }

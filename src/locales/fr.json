@@ -7847,8 +7847,8 @@
   "settings.connectWizard.computerHint": "Utilise cette app comme client d'un autre ordinateur, avec son code à 6 chiffres.",
   "settings.threadsView.title": "Fils de conversation",
   "settings.threadsView.hidden": "Masqués",
-  "usage.favorite.add": "Afficher {name} dans le menu Utilisation",
-  "usage.favorite.remove": "Ne plus afficher {name} dans le menu Utilisation",
+  "usage.favorite.add": "Privilégier {name} à utilisation égale",
+  "usage.favorite.remove": "Ne plus privilégier {name} à utilisation égale",
   "usage.plan.windowMonth": "Mois",
   "usage.plan.windowWeek": "Semaine",
   "usage.plan.unavailable": "Forfait indisponible pour ce compte.",
@@ -10419,7 +10419,7 @@
   "usageDetail.other": "Autre",
   "usageDetail.limiting": "Requêtes limitées",
   "usageDetail.limitReached": "Limite atteinte",
-  "usageDetail.resets": "Remise à zéro à {time}",
+  "usageDetail.resets": "Remise à zéro : {time}",
   "usageDetail.noLimit": "sans limite",
   "usageDetail.noFigure": "aucun chiffre",
   "usageDetail.reading": "lecture des chiffres…",
@@ -18761,5 +18761,10 @@
   "botAccess.permission.delete": "Toute suppression, y compris les réinitialisations et fermetures de comptes",
   "botAccess.permission.step": "Toute étape, y compris enregistrer, approuver et créer",
   "botAccess.permission.unknown": "Permission inconnue",
-  "botAccess.permission.fullKey": "Clé complète"
+  "botAccess.permission.fullKey": "Clé complète",
+  "planUsage.reason.signin": "connexion expirée ou invalide",
+  "planUsage.reason.permission": "autorisation manquante",
+  "planUsage.reason.throttled": "trop de demandes",
+  "planUsage.reason.service": "service indisponible",
+  "planUsage.reason.request": "demande refusée"
 }

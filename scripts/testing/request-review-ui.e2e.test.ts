@@ -94,8 +94,8 @@ suite("a request read over the composer", () => {
     if (cacheDir) await removeTempDir(cacheDir);
   });
 
-  const open = async (layout: string, width: number, height: number, steps: "short" | "long" | number = "long", textSize?: string, where = CARD) => {
-    const page = await browser!.newPage({ viewport: { width, height } });
+  const open = async (layout: string, width: number, height: number, steps: "short" | "long" | number = "long", textSize?: string, where = CARD, hasTouch = false) => {
+    const page = await browser!.newPage({ viewport: { width, height }, hasTouch });
     await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=routine&routine=${steps}&reply=long`, { timeout: 120_000 });
     await page.locator(WAITING).first().waitFor({ timeout: 90_000 });
     await page.evaluate(() => document.fonts.ready);
@@ -165,6 +165,55 @@ suite("a request read over the composer", () => {
   };
 
   const layouts = ["sagax", "grok", "claude", "dots"];
+  const answers = (page: Page) => page.evaluate(() => (window as { __answers?: { behavior: string }[] }).__answers ?? []);
+
+  it("a burst of clicks in one place cannot turn reading into consent (#11721)", async () => {
+    const page = await open("sagax", 390, 600);
+    try {
+      const button = page.locator(`${CARD} [data-decision=review]`);
+      const box = (await button.boundingBox())!;
+      for (let i = 0; i < 14; i++) {
+        await page.mouse.click(box.x + box.width - 16, box.y + box.height / 2);
+        await page.waitForTimeout(80);
+      }
+      expect(await answers(page)).toEqual([]);
+      const allow = page.locator(`${CARD} [data-decision=allow]`);
+      await allow.waitFor({ timeout: 3000 });
+      await page.waitForTimeout(550);
+      await allow.click();
+      await expect.poll(() => answers(page)).toMatchObject([{ behavior: "allow" }]);
+    } finally {
+      await page.close();
+    }
+  }, 120_000);
+
+  for (const layout of layouts) {
+    for (const where of [CARD, inThread(layout)]) {
+      it(`held Enter never confirms, separate presses still work (#11721) ${layout} ${where}`, async () => {
+        const page = await open(layout, 390, 600, "long", undefined, where);
+        try {
+          const review = page.locator(`${where} [data-decision=review]`);
+          await review.focus();
+          for (let n = 0; n < 12; n++) {
+            await page.keyboard.down("Enter");
+            await page.waitForTimeout(90);
+          }
+          await page.keyboard.up("Enter");
+          expect(await answers(page)).toEqual([]);
+          // The same focused button changes from Continue to Confirm between
+          // frames. Separate presses must send exactly one decision.
+          for (let n = 0; n < 12 && !(await answers(page)).length; n++) {
+            await page.keyboard.press("Enter");
+            await page.waitForTimeout(160);
+          }
+          await expect.poll(() => answers(page)).toMatchObject([{ behavior: "allow" }]);
+        } finally {
+          await page.close();
+        }
+      }, 120_000);
+    }
+  }
+
   // [width, height, presses at most for a long request (24 steps)]
   for (const [width, height, most] of [[1280, 800, 3], [390, 844, 5], [390, 600, 6], [1280, 480, 4], [390, 480, 10]] as const) {
     for (const layout of layouts) {
@@ -391,6 +440,32 @@ suite("a request read over the composer", () => {
       }
     }
   }, 240_000);
+
+  it("sheet touch: Skip differs from Close and a moving burst never confirms", async () => {
+    const page = await open("grok", 390, 600, "long", undefined, SHEET, true);
+    try {
+      const skip = page.locator(`${SHEET} [data-card-skip]`);
+      const target = await skip.boundingBox();
+      expect.soft(target?.width).toBeGreaterThanOrEqual(44);
+      expect.soft(target?.height).toBeGreaterThanOrEqual(44);
+      expect.soft(await skip.getAttribute("aria-label")).toBe("Skip this without answering");
+      expect.soft(await skip.locator(".lucide-skip-forward").count()).toBe(1);
+      const press = async (decision: string, offset: number) => {
+        const button = page.locator(`${SHEET} [data-decision=${decision}]`);
+        const box = (await button.boundingBox())!;
+        await page.touchscreen.tap(box.x + box.width / 2 + offset, box.y + box.height / 2);
+      };
+      const moves = await readThrough(page, () => press("review", -12), 30, SHEET);
+      expect(moves).toBeGreaterThan(0);
+      await press("allow", 12);
+      await page.waitForTimeout(600);
+      expect(await answers(page)).toHaveLength(0);
+      await press("allow", 0);
+      await expect.poll(async () => (await answers(page)).length).toBe(1);
+    } finally {
+      await page.close();
+    }
+  }, 120_000);
 
   it("grok in a pane that leaves two lines to a request: the row's sheet takes it, and it is read in a few presses", async () => {
     const page = await open("grok", 600, 455, 24, "xlarge", SHEET);

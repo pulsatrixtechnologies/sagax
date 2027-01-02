@@ -1,5 +1,5 @@
 // How focus last moved: a pointer (a click, a right click whose menu hands
-// focus back) or the keyboard (Tab, an arrow key). Chromium counts a
+// focus back) or the keyboard (Tab, Home, End or an arrow key). Chromium counts a
 // programmatic focus() after a click on a menu as :focus-visible, and any
 // key pressed on a control focused by a click (Escape on an open menu) turns
 // that focus :focus-visible too, so the keyboard ring would show after a
@@ -7,7 +7,7 @@
 //
 // One rule for the whole app (#4156): an element that takes focus while the
 // last input was a pointer carries `data-pointer-focus` until it loses focus
-// or the keyboard moves (Tab, an arrow key). styles.css draws no focus ring
+// or the keyboard moves (Tab, Home, End or an arrow key). styles.css draws no focus ring
 // under the mark: the global `:focus-visible` outline and every
 // `focus-visible:` utility (the variant is redefined there) skip it, so a
 // button that opens a menu or a popover shows its soft pressed fill only,
@@ -48,7 +48,7 @@ export function trackInputModality(): void {
   listening = true;
   document.addEventListener("pointerdown", () => { lastInput = "pointer"; }, true);
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Tab" && !event.key.startsWith("Arrow")) return;
+    if (event.key !== "Tab" && event.key !== "Home" && event.key !== "End" && !event.key.startsWith("Arrow")) return;
     lastInput = "keyboard";
     const focused = document.activeElement;
     if (isElement(focused)) delete focused.dataset[MARK];

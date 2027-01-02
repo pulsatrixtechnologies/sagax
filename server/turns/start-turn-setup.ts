@@ -103,8 +103,6 @@ export function createSetupStartTurn(host: StartTurnHost) {
     // #3679: the checks, the message's admission and the claim close their
     // own part, so compact names only the fold check
     if (!state.warmOnly) turnTrace(state.threadId, "admitted");
-    // before the first wait: a cut during any of them leaves these words unread (#11607)
-    if (!state.warmOnly && !state.opts?.compactOnly) handoffs.unread.begin(state.threadId, state.dispatchClaimId, state.instanceId, [state.userMessage.id, ...(state.opts?.excludeMessageIds ?? [])]);
     // #4456: an embedding endpoint the person runs reads this turn's recall
     // query beside compaction, context selection and the mounts, instead of
     // after them: the turn awaits what is left of it just before dispatch

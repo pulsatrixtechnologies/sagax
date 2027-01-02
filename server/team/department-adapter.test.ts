@@ -293,3 +293,21 @@ it.each([false, true])("continues rollback and reports the remaining name (Frenc
   expect(chief.section).toBe("Work");
   expect(channels.byNameForOwner("Desk", owner)?.id).toBe(ops.id);
 });
+
+it("restores the stored bot and room after a mid-turn rename fails", () => {
+  const store = new Store(selection);
+  const chief = store.createBot({ section: "Work" });
+  store.setPrimaryBot(chief.id);
+  const room = store.createGroup("Room", [chief.id], false, "Work");
+  store.setTaskActivity(chief.id, chief.threadId, "working");
+  const team = computers();
+  const before = store.soloDepartments(team);
+  const next = projectDepartments(before, { ...plan, deleteEmptyTeams: [], sectionOrder: [] }, fail);
+  vi.spyOn(team, "renameSection").mockImplementationOnce(() => { throw new Error("Save failed"); });
+  expect(() => store.saveSoloDepartments(next, plan.renameTeams, team, { botId: chief.id, threadId: chief.threadId })).toThrow("Save failed");
+  expect(store.soloDepartments(team)).toEqual(before);
+  const reopened = new Store(selection);
+  expect(reopened.bot(chief.id)?.section).toBe("Work");
+  expect(reopened.group(room.id)?.section).toBe("Work");
+  expect(reopened.soloDepartments(team)).toEqual(before);
+});

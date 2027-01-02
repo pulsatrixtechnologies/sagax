@@ -187,6 +187,7 @@ interface Options {
   sameOwner?(from: BotRecord, target: BotRecord): boolean;
   canPersist(botId: string, threadId: string): { ok: true } | { ok: false; status: number; error: string };
   validateModel(selection: ModelSelection, current?: BotRecord): string | null;
+  liveTurn?(threadId: string): string | undefined;
   targetBusy(botId: string, sourceThreadId?: string): boolean;
   /** The caller resolves the effective mode of this exact conversation and
    * whether this prepared request applies without a card (Full access; or
@@ -352,6 +353,11 @@ export class TeamSetupRequestService {
     return { before, next: projectDepartments(before, plan, fail), adapter, owner };
   }
 
+  private turnHash(threadId: string) {
+    const turn = this.options.liveTurn?.(threadId);
+    return turn && createHash("sha256").update(turn).digest("hex");
+  }
+
   private validate(request: TeamSetupRequest, confirming: boolean, immediate = false, byRule = false): void {
     const chief = this.requester(request.botId, request);
     if (!this.options.ownsThread(request.botId, request.threadId)) throw new TeamSetupError("The requesting conversation no longer exists", 409);
@@ -479,6 +485,7 @@ export class TeamSetupRequestService {
       if (operations.length || request.newTeams.length || args.suggestion || (undoDepartments && edits)) {
         throw new TeamSetupError("Submit department changes together, separate from bot setup or undo");
       }
+      request.proposingTurnHash = this.turnHash(args.threadId);
       request.departments = { renameTeams, deleteEmptyTeams, sectionOrder, undoDepartments, revision: "" };
       this.departmentChange(chief, request, true);
     } else if (!operations.length) throw new TeamSetupError("Include at least one operation or department change");
@@ -685,7 +692,9 @@ export class TeamSetupRequestService {
         const chief = this.chief(request.botId);
         const { before, next, adapter, owner } = this.departmentChange(chief, request);
         const renames = request.departments.renameTeams;
-        const proposing = this.options.targetBusy(chief.id, request.threadId) ? undefined : { botId: chief.id, threadId: request.threadId };
+        const sameTurn = immediate || (request.proposingTurnHash && request.proposingTurnHash === this.turnHash(request.threadId));
+        const proposing = sameTurn && !this.options.targetBusy(chief.id, request.threadId)
+          ? { botId: chief.id, threadId: request.threadId } : undefined;
         const french = this.options.french?.(chief);
         adapter.write(chief, next, renames, proposing, french);
         try {

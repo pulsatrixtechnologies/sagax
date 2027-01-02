@@ -920,13 +920,13 @@ describe("bulk team setup (40 bots) and soulAppend", () => {
 
 describe("department review", () => {
   const plan = { reason: "Tidy", renameTeams: [{ from: "Work", to: "Studio" }], deleteEmptyTeams: ["Empty"], sectionOrder: ["Design", "Studio"] };
-  function setup(french = false) {
+  function setup(french = false, liveTurn = () => "first") {
     let rows = [{ name: "Work", items: ["bot:Ada"] }, { name: "Empty", items: [] }, { name: "Design", items: [] }];
     const departments = {
       read: () => ({ rows }),
       write: vi.fn((_chief: BotRecord, next: { rows: typeof rows }, _renames?: unknown, _proposing?: unknown, _french?: boolean) => { rows = next.rows; }),
     };
-    const h = harness(undefined, { departments, french: () => french });
+    const h = harness(undefined, { departments, french: () => french, liveTurn });
     const propose = (input: unknown = plan) => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: input });
     return { ...h, departments, propose, rows: () => rows };
   }
@@ -1072,6 +1072,18 @@ describe("department review", () => {
     h.rows()[2].items.push("bot:New");
     await h.resolve(card.requestId);
     expect(h.messages[0].card).toMatchObject({ expired: true, heldCode: "approval.departments.changed" });
+  });
+  it.each(["first", "next"])("only exempts the card's own turn when answered during %s", async active => {
+    let turn = "first";
+    const h = setup(false, () => turn);
+    const card = h.propose();
+    turn = active;
+    h.departments.write.mockImplementationOnce((_chief, _next, _renames, proposing) => {
+      if (!proposing) throw new Error(en["approval.departments.busy"]);
+    });
+    await h.resolve(card.requestId);
+    if (active === "next") expect(h.messages[0].card).toMatchObject({ expired: true, heldCode: "approval.departments.busy" });
+    else expect(h.apply).toHaveBeenCalledOnce();
   });
   it("sets the proposing turn apart only when the bot works nowhere else", async () => {
     const h = setup();

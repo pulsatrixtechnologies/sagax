@@ -253,3 +253,54 @@ describe("a person's own sign-in on an organization server (MyEngineAccess)", ()
     expect(onChanged).toHaveBeenCalledOnce();
   });
 });
+
+it("resumes only the pending MiniMax account, expires, retries, cancels and refreshes the confirmed account", async () => {
+  const { deviceSignInProvider } = await import("@/lib/engine-sign-in");
+  const provider = deviceSignInProvider("minimaxCodeAgent");
+  expect(provider).toBe("minimax");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const show = (id: string) => render(createElement(DeviceSignIn, { key: id, instanceId: id, provider }));
+    const tick = async () => { await act(async () => { vi.advanceTimersByTime(2000); }); await settle(); };
+    const start = () => click(host.querySelector("[data-sign-in-start]"));
+    let attempts = 0;
+    let phase = "waiting";
+    const base = "/api/instances/studio/auth";
+    fixture.answer = (path) => {
+      if (path === base + "/cancel") return { ok: true };
+      if (path === base + "/start") attempts++;
+      else if (path !== base + "/status?flowId=demo-" + attempts) return undefined;
+      const userCode = "DEMO000" + attempts;
+      return { auth: { phase, flowId: "demo-" + attempts, expiresAt: later(), ...(phase === "waiting" ? {
+        userCode, authorizationUrl: "https://account.minimax.io/oauth2/device/authorize?user_code=" + userCode,
+      } : { authorizationUrl: null }) } };
+    };
+    await show("studio");
+    expect(host.textContent).toContain("Sign in to MiniMax");
+    await start();
+    expect(!!host.querySelector("[data-sign-in-open]")).toBe(true);
+    await show("personal");
+    expect(!!host.querySelector("[data-sign-in-code]")).toBe(false);
+    await show("studio");
+    await tick();
+    expect(!!host.querySelector("[data-sign-in-code]")).toBe(true);
+    phase = "expired";
+    await tick();
+    expect(host.querySelector("[data-sign-in-outcome]")?.textContent).toContain("expired");
+    expect(!!host.querySelector("[data-sign-in-open]")).toBe(false);
+    phase = "waiting";
+    await start();
+    await click(host.querySelector("[data-sign-in-cancel]"));
+    expect(posts().at(-1)).toEqual([base + "/cancel", JSON.stringify({ flowId: "demo-2" })]);
+    expect(fixture.refreshInstances).not.toHaveBeenCalled();
+    await start();
+    await render(null);
+    phase = "succeeded";
+    await show("studio");
+    await tick();
+    expect(attempts).toBe(3);
+    expect(fixture.refreshInstances).toHaveBeenCalledOnce();
+    expect(fixture.refreshModels).toHaveBeenCalledWith("studio");
+    expect(!!host.querySelector("[data-sign-in-code]")).toBe(false);
+  } finally { vi.useRealTimers(); }
+});

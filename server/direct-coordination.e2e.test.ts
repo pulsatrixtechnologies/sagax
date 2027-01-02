@@ -1403,3 +1403,42 @@ it("ties the teammate's report to the request that started the work, not the lat
   expect(own).toContain(`This finishes the request that started it, not the latest message: "${request.text}"`);
   expect(own).not.toContain(`started it, not the latest message: "Also, what day`);
 }), 45_000);
+
+it("posts from a routine without starting a mention round", () => fixture(async f => {
+  const { group: room } = await f.api("/api/groups", { name: "Updates", memberIds: [f.chief.id, f.specialist.id],
+    setup: { bulletin: "", defaultResponder: { kind: "member", botId: f.specialist.id } } });
+  const message = "Daily summary for @Reviewer";
+  f.plan[f.chief.id] = { steps: [{ tool: "post_to_room", arguments: { group_id: room.id, message } }], reply: "Summary posted" };
+  f.save();
+  const { routine } = await f.api("/api/routines", { name: "Daily summary", prompt: "Post the summary.", botId: f.chief.id,
+    enabled: false, schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 } });
+  await f.api(`/api/routines/${routine.id}/run`, {});
+  await expect.poll(async () => (await roomMessagesFor(f, room.id)).filter(m => m.peerPost).map(m => m.text), { timeout: 25_000 }).toEqual([message]);
+  await expect.poll(() => f.evidence().map((turn: any) => turn.botId), { timeout: 10_000 }).toEqual([f.chief.id]);
+  expect((await roomMessagesFor(f, room.id)).filter(m => m.kind === "text").map(m => m.text)).toEqual([message]);
+}), 45_000);
+
+it("limits automatic answers in a room thread and tells the caller on its next turn", () => fixture(async f => {
+  await f.api("/api/config", { rooms: { automaticReplies: 1 } }, "PUT");
+  const { group } = await f.api("/api/groups", { name: "Reports", memberIds: [f.chief.id, f.specialist.id],
+    setup: { bulletin: "", defaultResponder: { kind: "member", botId: f.chief.id } } });
+  const { task } = await f.api(`/api/groups/${group.id}/tasks`, { title: "Follow up" });
+  f.plan[f.chief.id] = { reply: "Please check @Reviewer" };
+  f.plan[f.specialist.id] = { reply: "Back to @Clive" };
+  f.save();
+  const send = (text: string) => f.api(`/api/groups/${group.id}/messages`, { threadId: task.threadId, text });
+  const stops = async () => (await f.messages(task.threadId)).filter((m: any) => m.tool?.roomReplyLimit === 1).length;
+  await send("@Clive start");
+  await expect.poll(stops, { timeout: 20_000 }).toBe(1);
+  expect(f.evidence().map((turn: any) => turn.botId)).toEqual([f.chief.id, f.specialist.id]);
+  await send("@Reviewer continue");
+  await expect.poll(stops, { timeout: 20_000 }).toBe(2);
+  expect(f.evidence().map((turn: any) => turn.botId)).toEqual([f.chief.id, f.specialist.id, f.specialist.id, f.chief.id]);
+  expect(told(f.evidence()[2])).toContain("Do not wait for their answers");
+  // Both bots were named by the person. Neither first answer spends the
+  // single automatic reply, even though the first bot names the second.
+  await send("@Clive @Reviewer continue");
+  await expect.poll(stops, { timeout: 20_000 }).toBe(3);
+  expect(f.evidence().slice(4).map((turn: any) => turn.botId)).toEqual([f.chief.id, f.specialist.id, f.chief.id]);
+  expect((await f.messages(group.threadId)).some((m: any) => m.tool?.roomReplyLimit)).toBe(false);
+}), 60_000);

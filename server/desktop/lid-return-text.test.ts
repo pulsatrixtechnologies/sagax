@@ -163,3 +163,11 @@ it("groups translated refusals and counts files instead of reasons", () => {
   expect(text.match(/reports/g)).toHaveLength(1);
   expect(text).toContain("10 weitere");
 });
+
+it("keeps personal sleep waits out of the room like file return activity", () => {
+  const room = server({ room: true, task: false });
+  for (const expired of [false, true]) {
+    room.host.waitNotice?.({ person: "ada", botId: "bot-1", threadId: "thread-9", limitMs: 900_000, expired });
+  }
+  expect(room.rows).toEqual([]);
+});

@@ -170,7 +170,7 @@ export function AgentImportDialog({ onClose, onImported, initialSource }: {
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-3 sm:p-5" data-agent-import-dialog=""
       onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label={t("agentImport.title")}
-        className="flex max-h-[min(760px,94dvh)] w-full max-w-[600px] flex-col overflow-hidden rounded-[14px] border border-border bg-elevated">
+        className="flex max-h-[min(760px,94dvh/var(--page-zoom,1))] w-full max-w-[600px] flex-col overflow-hidden rounded-[14px] border border-border bg-elevated">
         <div className="flex shrink-0 items-center justify-between border-b border-hairline/40 px-5 py-4">
           <h2 className="text-[16px] font-semibold text-ink">{t("agentImport.title")}</h2>
           <button type="button" onClick={onClose} aria-label={t("common.close")}

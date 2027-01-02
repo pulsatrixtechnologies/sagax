@@ -9,6 +9,8 @@ import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PRIMARY_PILL, Switch } from "../../src/components/SettingsPrimitives";
 import { CIRCLE_CLOSE_BUTTON } from "../../src/lib/circle-button";
+import { MENU_ROW } from "../../src/components/menu-look";
+import { CTA_CIRCLE } from "../../src/lib/voice-cta";
 import { MOTION_MS } from "../../src/lib/motion";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -39,6 +41,15 @@ suite("shared control transitions", () => {
     const controls = renderToStaticMarkup(createElement("main", null,
       createElement("button", { className: PRIMARY_PILL }, "Save"),
       createElement("button", { className: CIRCLE_CLOSE_BUTTON }, "Close"),
+      createElement("button", { className: "ui-icon-button" }, "Icon"),
+      createElement("button", { className: "ui-pill" }, "Pill"),
+      createElement("button", { className: CTA_CIRCLE }, "Send"),
+      createElement("button", { className: MENU_ROW }, "Row"),
+      createElement("button", { className: "one-off" }, "Plain"),
+      createElement("button", { className: "cursor-pointer" }, "Hand"),
+      createElement("div", { role: "option", "aria-selected": false }, "Choice"),
+      createElement("button", { disabled: true }, "Off"),
+      createElement("a", { href: "#", className: "cursor-pointer" }, "Link"),
       createElement(Switch, { checked: false, "aria-label": "Notifications" }),
     ));
     await page.route(`${base}/`, (route) => route.fulfill({
@@ -65,8 +76,11 @@ suite("shared control transitions", () => {
     const reduced = preference !== "full";
     const track = page.getByRole("switch");
     const controls = [
-      { locator: page.getByRole("button", { name: "Save" }), property: "scale", duration: MOTION_MS.micro },
-      { locator: page.getByRole("button", { name: "Close" }), property: "scale", duration: MOTION_MS.micro },
+      // the press lands on `instant`, the colours on `micro` (#11694)
+      ...["Save", "Close", "Icon", "Pill", "Send", "Row"].flatMap((name) => {
+        const locator = page.getByRole("button", { name });
+        return [{ locator, property: "scale", duration: MOTION_MS.instant }, { locator, property: "background-color", duration: MOTION_MS.micro }];
+      }),
       { locator: track, property: "background-color", duration: MOTION_MS.ui },
       { locator: track.locator("span"), property: "translate", duration: MOTION_MS.ui },
     ];
@@ -78,11 +92,13 @@ suite("shared control transitions", () => {
       if (reduced) {
         expect(style.transitionProperty).toBe("none");
       } else {
-        expect(style.transitionProperty.split(", ")).toContain(property);
-        expect(new Set(style.transitionDuration.split(", "))).toEqual(new Set([`${duration / 1000}s`]));
+        const at = style.transitionProperty.split(", ").indexOf(property);
+        expect(at, property).toBeGreaterThanOrEqual(0);
+        const durations = style.transitionDuration.split(", ");
+        expect(durations[at % durations.length]).toBe(`${duration / 1000}s`);
       }
     }
-    for (const { locator } of controls.slice(0, 2)) {
+    for (const { locator } of controls.filter(({ property }) => property === "scale")) {
       await locator.hover();
       await page.mouse.down();
       try {
@@ -92,5 +108,25 @@ suite("shared control transitions", () => {
         await page.mouse.up();
       }
     }
+  });
+
+  it("eases the colours of a button that says nothing about it", async () => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto(base);
+    const style = await page.getByRole("button", { name: "Plain" }).evaluate((element) => {
+      const { transitionProperty, transitionDuration } = getComputedStyle(element);
+      return { transitionProperty, transitionDuration };
+    });
+    expect(style.transitionProperty.split(", ")).toContain("background-color");
+    expect(new Set(style.transitionDuration.split(", "))).toEqual(new Set([`${MOTION_MS.micro / 1000}s`]));
+  });
+
+  it("shows the hand on every live control, or the arrow when the person keeps it", async () => {
+    await page.goto(base);
+    const cursors = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll("button, a, [role=option]")]
+      .map((element) => [element.textContent, getComputedStyle(element).cursor])));
+    expect(await cursors()).toMatchObject({ Save: "pointer", Plain: "pointer", Hand: "pointer", Choice: "pointer", Off: "default", Link: "pointer" });
+    await page.evaluate(() => { document.documentElement.dataset.pointer = "arrow"; });
+    expect(await cursors()).toMatchObject({ Save: "default", Plain: "default", Hand: "default", Choice: "default", Off: "default", Link: "pointer" });
   });
 });

@@ -34,6 +34,10 @@ it("keeps a column's title over its values on a touch screen (#10177)", () => {
   for (const [, , body] of rules) expect(body).not.toContain("justify-content");
 });
 
+it("never asks a player with :has() whether Customize is open (#10747)", () => {
+  expect(css).not.toMatch(/:has\([^)]*ui-movable/);
+});
+
 it("keeps the menu scrollable inside the stage and above Play (#10744)", () => {
   expect(rule(".vpc-stage")).toContain("container-type: size");
   expect(rule(".vpc-menu")).toMatch(/max-height: calc\(100cqh - \d+px\)/);

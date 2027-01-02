@@ -31,6 +31,7 @@ export type LidWrite = { startedBy?: TurnStart; person: string; botId: string; t
 
 /** The conversation side of a return, given by the server (lid-return-host.ts). */
 export type LidReturnHost = {
+  waitNotice?(input: { person: string; threadId: string; botId: string; limitMs: number; expired: boolean; returning?: boolean }): void;
   publishWait?(event: Extract<RuntimeEvent, { type: "turn.wait_started" | "turn.wait_ended" }>): void;
   turnStartFor?(threadId: string): TurnStart;
   /** Whether this conversation is still there and still this person's to read. */

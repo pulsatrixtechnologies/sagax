@@ -11,7 +11,7 @@
 // verdict and the same rule key everywhere.
 import { connectorCallReads, connectorWriteKind } from "./engine-connectors.ts";
 
-export type ConnectorCallProvider = "claude-ai" | "grok-com" | "chatgpt-apps";
+export type ConnectorCallProvider = "claude-ai" | "grok-com" | "chatgpt-apps" | "icloud";
 
 /** The agents tool that reaches a connector through the hub. */
 export const CALL_CONNECTOR_TOOL = "call_connector";

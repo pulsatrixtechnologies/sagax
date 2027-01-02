@@ -20,11 +20,12 @@ import type { PageCiteDraft } from "@/lib/page-cite-draft";
 import type { Message } from "@/state/store";
 import { useUiZoneProps } from "@/components/ui-customize";
 import { INLINE_BOX, ONE_ROW_BOX, useComposerBox, WRAP_DRAFT_BOX } from "./composer-layout";
+import { useComposerGrowth } from "./composer-growth";
 import { useComposerOneRow } from "./composer-one-row";
 
 /** The composer's field: the menu family's edge (`menu-edge`, the account
  * menu's hairline and shadow), a softer focus step, the raised fill. */
-export const COMPOSER_PILL = "@container/composer relative z-[1] min-h-11 rounded-[22px] menu-edge bg-composer px-2 py-[5px] transition-colors focus-within:border-[var(--composer-focus-edge)]";
+export const COMPOSER_PILL = "@container/composer relative z-[1] min-h-11 rounded-[22px] menu-edge bg-composer px-2 py-[5px] transition-colors not-focus-within:hover:border-[var(--composer-hover-edge)] focus-within:border-[var(--composer-focus-edge)]";
 
 /** The field alone subscribes to the draft. The editor around it does not,
  * so a key does not render the action bar. */
@@ -200,6 +201,8 @@ export function ComposerEditor({
   const { inline, centered, words, wrapDraft, oneRow } = useComposerBox(bot);
   const rowWidthRef = useRef<HTMLDivElement>(null);
   useComposerOneRow(composerRowRef, rowWidthRef, inline && Boolean(oneRow));
+  const boxRef = useRef<HTMLDivElement>(null);
+  useComposerGrowth(boxRef, composerRowRef, draftId);
   useEffect(() => {
     const row = composerRowRef.current;
     const sizer = row?.querySelector<HTMLTextAreaElement>(".mention-editor-sizer");
@@ -256,6 +259,7 @@ export function ComposerEditor({
         One line is 44 px tall, the reference's bar (#4152): the 32 px band,
         5 px above and below, the hairline. */}
     <div
+      ref={boxRef}
       data-tour="composer"
       // the message box: a level of the mode menu opened over it stops at the menu's bottom (ModeMenuLevel.tsx)
       data-composer-box=""

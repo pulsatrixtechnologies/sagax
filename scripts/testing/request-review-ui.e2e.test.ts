@@ -32,6 +32,12 @@ const suite = available || required ? describe : describe.skip;
 
 const CARD = "[data-approval-fallback]";
 const THREAD = "[data-transcript-viewport] [data-inline-approval]";
+/** The grok layout (#9890, D-20261221-158): in the thread a request is one row, and the sheet it opens has its words and its answers. */
+const ROW = "[data-transcript-viewport] [data-approval-detail]";
+const SHEET = "[data-approval-sheet]";
+const inThread = (layout: string) => layout === "grok" ? SHEET : THREAD;
+/** A request that waits in the thread: its card, or its row. */
+const WAITING = `[data-proposal-body], ${ROW}`;
 
 /** The card, by its layout alone: each written line of the request
  * and whether it stands whole between the top of the box that scrolls and the
@@ -91,7 +97,7 @@ suite("a request read over the composer", () => {
   const open = async (layout: string, width: number, height: number, steps: "short" | "long" | number = "long", textSize?: string, where = CARD) => {
     const page = await browser!.newPage({ viewport: { width, height } });
     await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=routine&routine=${steps}&reply=long`, { timeout: 120_000 });
-    await page.locator("[data-proposal-body]").first().waitFor({ timeout: 90_000 });
+    await page.locator(WAITING).first().waitFor({ timeout: 90_000 });
     await page.evaluate(() => document.fonts.ready);
     // scrolled away from the card, the floating copy takes it
     const pane = (await page.locator("[data-transcript-viewport]").first().boundingBox())!;
@@ -108,6 +114,7 @@ suite("a request read over the composer", () => {
       else pane.restedAt ??= performance.now();
       return pane.restedAt !== undefined && performance.now() - pane.restedAt > 600;
     });
+    if (where === SHEET) await page.locator(ROW).click();
     await page.locator(`${where} [data-decision=review]`).click();
     await page.locator(`${where} [data-request-text]`).waitFor();
     // chosen while the request is open: laid out again, it is read again from its first line
@@ -117,6 +124,8 @@ suite("a request read over the composer", () => {
     }
     // the card and the "Go to latest" pill take their place
     await page.waitForTimeout(250);
+    // in a low window the foot of the sheet is a scroll away
+    if (where === SHEET) await page.locator(SHEET).evaluate((sheet) => { const box = sheet.firstElementChild!; box.scrollTop = box.scrollHeight; });
     // on a busy machine the thread may still be on its way to its end, or have handed
     // the card to its other copy meanwhile: the person comes back to it, then reads
     if (where === THREAD) await expect.poll(async () => {
@@ -170,7 +179,8 @@ suite("a request read over the composer", () => {
     }
   }
 
-  for (const [layout, width, height, steps, most] of [["sagax", 1280, 800, 160, 12], ["claude", 390, 600, 160, 32], ["dots", 390, 600, "short", 1]] as const) {
+  // 36: a phone's card lists its answers one per row (#10228), which leaves the text less of each screen
+  for (const [layout, width, height, steps, most] of [["sagax", 1280, 800, 160, 12], ["claude", 390, 600, 160, 36], ["dots", 390, 600, "short", 1]] as const) {
     it(`${layout} at ${width} by ${height}, ${steps} steps`, async () => {
       const page = await open(layout, width, height, steps);
       try {
@@ -229,12 +239,13 @@ suite("a request read over the composer", () => {
   for (const [width, height, most] of [[390, 600, 6], [390, 480, 8], [500, 400, 8]] as const) {
     for (const layout of layouts) {
       it(`${layout} in the thread at ${width} by ${height}: every line is read before Confirm, the first ones too`, async () => {
-        const page = await open(layout, width, height, "long", undefined, THREAD);
+        const where = inThread(layout);
+        const page = await open(layout, width, height, "long", undefined, where);
         try {
           // the first line and the answers are in sight together as the request opens
-          const opened = await read(page, THREAD);
+          const opened = await read(page, where);
           expect([opened.lines[0], ...opened.answers]).toEqual([true, "deny", expect.stringMatching(/^review/)]);
-          await readThrough(page, () => page.locator(`${THREAD} [data-decision=review]`).click(), most + 1, THREAD);
+          await readThrough(page, () => page.locator(`${where} [data-decision=review]`).click(), most + 1, where);
         } finally {
           await page.close();
         }
@@ -307,15 +318,17 @@ suite("a request read over the composer", () => {
   // chosen before the request opens: its title takes a line more, on the copy that has the skip button only
   for (const [layout, width, height] of [["grok", 390, 844], ["claude", 390, 844], ["sagax", 1440, 900], ["dots", 390, 844]] as const) {
     it(`${layout} in the thread at ${width} by ${height}, the largest text: the request stays in one copy and is read in a few presses`, async () => {
+      const where = inThread(layout);
       for (let again = 0; again < 3; again += 1) {
         const page = await browser!.newPage({ viewport: { width, height } });
         try {
           await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=routine&routine=24&reply=long`, { timeout: 120_000 });
-          await page.locator("[data-proposal-body]").first().waitFor({ timeout: 90_000 });
+          await page.locator(WAITING).first().waitFor({ timeout: 90_000 });
           await page.evaluate(() => document.fonts.ready);
           await page.evaluate(() => { document.documentElement.dataset.textSize = "xlarge"; });
           await page.waitForTimeout(1_000);
-          await page.locator(`${THREAD} [data-decision=review]`).click();
+          if (where === SHEET) await page.locator(ROW).click();
+          await page.locator(`${where} [data-decision=review]`).click();
           // a busy machine settles the copies later than any fixed wait: rest
           // until the copy is the same for a while, then count (#10160)
           let same = 0;
@@ -342,7 +355,7 @@ suite("a request read over the composer", () => {
           }), CARD);
           expect(changes, "changes of copy in 120 frames").toBe(0);
           expect(await page.locator(CARD).count()).toBe(0);
-          await readThrough(page, () => page.locator(`${THREAD} [data-decision=review]`).click(), 9, THREAD);
+          await readThrough(page, () => page.locator(`${where} [data-decision=review]`).click(), 9, where);
         } finally {
           await page.close();
         }
@@ -351,7 +364,7 @@ suite("a request read over the composer", () => {
   }
 
   it("in the thread of a pane that leaves two lines to a request, the copy over the composer takes it: a few presses, not one for each line", async () => {
-    for (const layout of ["sagax", "grok"]) {
+    for (const layout of ["sagax", "claude"]) {
       const page = await browser!.newPage({ viewport: { width: 600, height: 455 } });
       try {
         // the window must be one where the thread's own copy still has the card,
@@ -361,7 +374,7 @@ suite("a request read over the composer", () => {
         let inThread = false;
         for (let load = 0; load < 6 && !inThread; load += 1) {
           await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=routine&routine=24&reply=long`, { timeout: 120_000 });
-          await page.locator("[data-proposal-body]").first().waitFor({ timeout: 90_000 });
+          await page.locator(WAITING).first().waitFor({ timeout: 90_000 });
           await page.evaluate(() => document.fonts.ready);
           await page.evaluate(() => { document.documentElement.dataset.textSize = "xlarge"; });
           await page.waitForTimeout(1_500);
@@ -371,10 +384,21 @@ suite("a request read over the composer", () => {
         await page.locator(`${THREAD} [data-decision=review]:visible`).first().click();
         await page.locator(`${CARD} [data-request-text]`).waitFor();
         await page.waitForTimeout(300);
+        expect(await page.evaluate((card) => Boolean(document.activeElement?.closest(`${card} [data-decision=review]`)), CARD), "the keyboard comes with it").toBe(true);
         await readThrough(page, () => page.locator(`${CARD} [data-decision=review]`).click(), 8);
       } finally {
         await page.close();
       }
+    }
+  }, 240_000);
+
+  it("grok in a pane that leaves two lines to a request: the row's sheet takes it, and it is read in a few presses", async () => {
+    const page = await open("grok", 600, 455, 24, "xlarge", SHEET);
+    try {
+      expect(await page.locator(CARD).count(), "no second copy over the composer").toBe(0);
+      await readThrough(page, () => page.locator(`${SHEET} [data-decision=review]`).click(), 8, SHEET);
+    } finally {
+      await page.close();
     }
   }, 240_000);
 

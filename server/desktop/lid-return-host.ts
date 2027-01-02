@@ -15,6 +15,7 @@
 // registration (server/encryption/content-at-rest.ts, through the host: that
 // module's own imports reach the desktop bridge, so nothing the bridge loads
 // may import it): a bundle is sealed as the rest of its conversation is.
+import { computerWaitDuration, computerStoppedWaitingText } from "../computer/computer-wait.ts";
 import { randomUUID } from "node:crypto";
 
 import { matchOwnerRule, type OwnerRule } from "../approvals/owner-approval.ts";
@@ -35,7 +36,7 @@ type Host = {
     bot(id: string): Bot | undefined;
     taskByThread(botId: string, threadId: string): unknown;
     groupByThread(threadId: string): unknown;
-    appendMessage(threadId: string, message: { role: "bot"; from?: { botId: string; name: string; color: string } } & ({ kind: "activity"; tool: { name: string; ok: boolean } } | { kind: "text"; text: string })): unknown;
+    appendMessage(threadId: string, message: { role: "bot"; from?: { botId: string; name: string; color: string } } & ({ kind: "activity"; tool: { name: string; ok: boolean } } | { kind: "text"; text: string; desktopWait?: true })): unknown;
   };
   languageOfPerson(person: string): string;
   botThreadReadable(bot: Bot, threadId: string, viewerId: string): boolean;
@@ -90,6 +91,22 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
     return inWords("deny") ?? onTool("deny") ?? inWords("ask") ?? onTool("ask");
   };
   return {
+    waitNotice(input) {
+      if (!threadOpen(input)) return;
+      const { store, languageOfPerson } = host();
+      // Personal file returns stay out of room history, as in announce below.
+      if (store.groupByThread(input.threadId)) return;
+      const french = languageOfPerson(input.person).toLowerCase().startsWith("fr");
+      const duration = computerWaitDuration(input.limitMs, french);
+      const text = input.returning
+        ? french ? "Le retour du fichier est en attente." : "The file return is pending."
+        : input.expired
+        ? french ? `J’ai cessé d’attendre ton ordinateur après ${duration}. Le fichier est gardé sur le serveur pour être remis au réveil de ton ordinateur.`
+          : `${computerStoppedWaitingText(undefined, input.limitMs)} The file is kept on the server for return when the computer wakes up.`
+        : french ? `J’attends le réveil de ton ordinateur pendant au plus ${duration}. Tu peux arrêter le tour.`
+          : `Waiting for your computer to wake up for up to ${duration}. You can stop the turn.`;
+      store.appendMessage(input.threadId, { role: "bot", kind: "text", desktopWait: true, text });
+    },
     publishWait: event => host().bus.publish(event),
     turnStartFor: threadId => host().turnStartFor?.(threadId) ?? "person",
     threadOpen,

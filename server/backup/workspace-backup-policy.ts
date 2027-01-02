@@ -1,5 +1,5 @@
-import { cpSync, lstatSync, readdirSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { cpSync, lstatSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { isMap, isScalar, isSeq, parseAllDocuments, visit as visitYaml } from "yaml";
 import { isStoreId } from "../store-id.ts";
 import { parseStoredConfig } from "../config.ts";
@@ -79,6 +79,30 @@ export function excludedWorkspaceAuthPath(path: string): boolean {
   return /^(?:(?:providers|caddy|chrome-profile|\.agent-browser)(?:\/|$)|workspace-credentials\.json$|external-runtimes\.json$|browser-engine-key$)/.test(path) ||
     /^(?:config\.json|webhooks\.json|workspace-credentials\.json|external-runtimes\.json|browser-engine-key|sessions\.json|tunnel-account\.json|idp-grants\.enc|idp-grants\.key)\.\d+(?:\.[0-9a-f-]+)?\.tmp$/.test(path) ||
     /^(?:vm-home|vm-homes\/[^/]+)\/\.browser-profiles(?:\/|$)/.test(path);
+}
+
+/** Files a `*_FILE` variable names (a Docker secret, the Perspicax link
+ * file `SAGAX_PERSPICAX_LINK_FILE`, a mail password) when they sit inside
+ * the data folder: never exported, and left in place by a restore. */
+export function environmentSecretPaths(dataDir: string): Set<string> {
+  const paths = new Set<string>();
+  let root: string;
+  try { root = realpathSync(dataDir); } catch { root = resolve(dataDir); }
+  for (const [name, value] of Object.entries(process.env)) {
+    if (!name.endsWith("_FILE") || typeof value !== "string" || !value.trim()) continue;
+    const target = resolve(value.trim());
+    for (const base of new Set([root, resolve(dataDir)])) {
+      const path = relative(base, target).replaceAll("\\", "/");
+      if (path && path !== ".." && !path.startsWith("../") && !isAbsolute(path)) paths.add(path);
+    }
+  }
+  return paths;
+}
+
+/** Only the conversation folders and desktop homes stay on this machine.
+ * Project workspaces and similarly named nested folders still travel. */
+export function omittedFromEssentials(path: string): boolean {
+  return /^(?:task-workspaces|vm-home|vm-homes)(?:\/|$)/i.test(path);
 }
 
 /** A local VM desktop's installed programs and disposable runtime caches under
@@ -845,6 +869,20 @@ export function configSecretCounts(value: unknown): { providerKeys: number; mcp:
 export function disposableEngineHomePath(path: string): boolean {
   const rest = ENGINE_HOME.exec(path)?.[1];
   return !!rest && /^(?:tmp|\.tmp|\.cache|Library\/Caches)(?:\/|$)/i.test(rest);
+}
+
+export function checkBackupCompatibility(value: unknown, currentAppVersion?: string) {
+  if (record(value) && record(value.summary) && value.summary.format === "openmaus.workspace-backup" && typeof value.summary.appVersion === "string") {
+    if ((typeof value.scope === "string" && !["full", "essentials"].includes(value.scope)) || (typeof value.summary.version === "number" && value.summary.version > 1))
+      throw new Error("Unsupported backup format or scope. Update the app before restoring it.");
+    const versions = [value.summary.appVersion, currentAppVersion ?? ""].map((version) => /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(version)?.slice(1).map(Number));
+    if (versions[0] && versions[1]) {
+      for (let i = 0; i < 3; i++) {
+        if (versions[0][i] > versions[1][i]) throw new Error("This backup was made by a newer Sagax version. Update the app before restoring it.");
+        if (versions[0][i] < versions[1][i]) break;
+      }
+    }
+  }
 }
 
 export function record(value: unknown): value is Record<string, unknown> {

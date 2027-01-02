@@ -166,9 +166,11 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
   if (mac) {
     // The composer's + menu: the key to show (null where pointing cannot start), then the start itself.
     ipcMain.on("quick:pointing", event => {
-      event.returnValue = fromPage(event) && canPoint() ? { shortcut: pointKey() ?? null } : null;
+      event.returnValue = fromPage(event) ? pointing() : null;
     });
     ipcMain.on("quick:point", (event, botId) => {
+      // The second press of a double click opens the app instead: the pointing the first one began is dropped.
+      if (fromPage(event) && botId === null) return held || permissions?.pick?.active?.() ? close() : undefined;
       if (fromPage(event) && typeof botId === "string" && roster?.bots.some(bot => bot.id === botId)) point(botId);
     });
     ipcMain.on("quick:permissions", event => {
@@ -221,6 +223,7 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
   const canPoint = () => Boolean(roster && permissions?.canPick);
   // The key shown for pointing: none where the Quick bar's key only opens the bar on its quick entry.
   const pointKey = () => (roster?.quickEntry ? undefined : key.accelerator || undefined);
+  const pointing = () => (canPoint() ? { shortcut: pointKey() ?? null } : null);
   function pickHeld() {
     if (!held || !view) return;
     // The composer can ask after the bar loads but before its first snapshot.
@@ -270,6 +273,7 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
   return {
     entry,
     pointItem,
+    pointing,
     syncKey,
     sync(data, enabled) {
       const previous = roster;

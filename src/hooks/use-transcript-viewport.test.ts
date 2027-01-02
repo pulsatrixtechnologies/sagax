@@ -79,7 +79,7 @@ vi.mock("react", async (original) => ({ ...await original<typeof import("react")
 const store = vi.hoisted(() => ({
   selectStream: undefined as undefined | ((state: { streaming: Record<string, string> }) => unknown),
   state: {
-    focusMessage: null as null | { threadId: string; messageId: string; segment?: true; nonce: number; consumed: boolean },
+    focusMessage: null as null | { threadId: string; messageId: string; matchText?: string; segment?: true; nonce: number; consumed: boolean },
     loadingOlder: {} as Record<string, true>,
   },
   dispatch: (() => {}) as (action: unknown) => void,
@@ -114,6 +114,11 @@ class Scroller {
   clientHeight = 400;
   clientWidth = 400;
   calls: ScrollToOptions[] = [];
+  /** What the pane holds, and whether a page is drawn over it. */
+  inside = new Set<unknown>();
+  inert = false;
+  contains(node: unknown) { return this.inside.has(node); }
+  closest(selector: string) { return selector === "[inert]" && this.inert ? this : null; }
   /** Which effect phase issued each scrollTo (layout runs before paint). */
   phases: string[] = [];
   get scrollHeight() {
@@ -127,15 +132,15 @@ class Scroller {
   getBoundingClientRect() {
     return { top: this.paneTop };
   }
-  private listeners = new Map<string, Set<() => void>>();
-  addEventListener(type: string, listener: () => void) {
+  private listeners = new Map<string, Set<(event?: unknown) => void>>();
+  addEventListener(type: string, listener: (event?: unknown) => void) {
     this.listeners.set(type, (this.listeners.get(type) ?? new Set()).add(listener));
   }
-  removeEventListener(type: string, listener: () => void) {
+  removeEventListener(type: string, listener: (event?: unknown) => void) {
     this.listeners.get(type)?.delete(listener);
   }
-  fire(type: string) {
-    for (const listener of this.listeners.get(type) ?? []) listener();
+  fire(type: string, event?: unknown) {
+    for (const listener of this.listeners.get(type) ?? []) listener(event);
   }
   /** The browser's scroll event, after a move. */
   scrolled() {
@@ -572,6 +577,44 @@ describe("transcript viewport", () => {
     });
   });
 
+  it("does not read the glide's late scroll event as the return of a reader who took the bar (#10866)", () => {
+    const view = mount({ messages: rows(30) });
+    const grab = () => view.act(() =>
+      view.current.scrollHandlers.onPointerDown({ target: scroller, nativeEvent: { offsetX: 404 } } as never));
+    const scrollTo = (top: number) => view.act(() => {
+      scroller.scrollTop = top;
+      view.current.scrollHandlers.onScroll();
+    });
+    scrollTo(scroller.bottom - 1);
+    scroller.scrollTop = scroller.bottom; // the glide's last step, its event still to come
+    grab();
+    scrollTo(scroller.bottom);
+    expect(view.current.following).toBe(false);
+    // their own way back to the end does follow again
+    scrollTo(200);
+    scrollTo(scroller.bottom);
+    expect(view.current.following).toBe(true);
+  });
+
+  it.each([
+    { press: "a click", ms: 120, drag: 0, away: 0, follows: true },
+    { press: "a press held without moving", ms: 900, drag: 0, away: 0, follows: false },
+    { press: "a quick drag away from the end", ms: 120, drag: -60, away: 0, follows: false },
+    { press: "a click by a reader already higher up", ms: 120, drag: 0, away: 300, follows: false },
+  ])("$press on the drawn thumb while the reply grows: follows again is $follows (#10866)", ({ ms, drag, away, follows }) => {
+    const view = mount({ messages: rows(30) });
+    const held = (detail: boolean, timeStamp: number) => view.act(() => scroller.fire("sagax:bar-held", { detail, timeStamp }));
+    if (away) view.act(() => { press("PageUp"); scroller.scrollTop -= away; view.current.scrollHandlers.onScroll(); });
+    held(true, 1_000);
+    expect(view.current.following).toBe(false);
+    view.act(() => { if (drag) { scroller.scrollTop += drag; view.current.scrollHandlers.onScroll(); } });
+    const place = scroller.scrollTop;
+    scroller.extra = 66; // three lines written under the press
+    held(false, 1_000 + ms);
+    expect(view.current.following).toBe(follows);
+    expect(scroller.scrollTop).toBe(follows ? scroller.bottom : place);
+  });
+
   it("treats scrollbar grabs, scroll keys and a dragging finger as leaving the bottom", () => {
     const view = mount({ messages: rows(30) });
     view.act(() =>
@@ -602,6 +645,64 @@ describe("transcript viewport", () => {
     view.act(() => view.current.scrollHandlers.onTouchStart({ touches: [{ clientY: 100 }] } as never));
     view.act(() => view.current.scrollHandlers.onTouchMove({ touches: [{ clientY: 110 }] } as never));
     expect(view.current.following).toBe(false);
+  });
+
+  it("End follows the growing tail again, unless the key belongs to a control", () => {
+    const view = mount({ messages: rows(30) });
+    view.act(() => press("PageUp"));
+    scroller.scrollTop -= 300;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    const held = scroller.scrollTop;
+    for (const target of [new HTMLTextAreaElement(), new HTMLInputElement(), new FakeElement("div", "menu")]) {
+      view.act(() => press("End", target));
+      expect(view.current.following).toBe(false);
+      expect(scroller.scrollTop).toBe(held);
+    }
+
+    const preventDefault = vi.fn();
+    view.act(() => {
+      for (const listener of keyListeners) listener({ key: "End", preventDefault });
+      scroller.extra += 32;
+    });
+    expect(view.current.following).toBe(true);
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(scroller.scrollTop).toBe(scroller.bottom);
+  });
+
+  it("leaves End to another pane, a player, a modified key and a page over the chat", () => {
+    const view = mount({ messages: rows(30) });
+    view.act(() => press("PageUp"));
+    scroller.scrollTop -= 300;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    const held = scroller.scrollTop;
+    const send = (event: Record<string, unknown>) => view.act(() => {
+      for (const listener of keyListeners) listener({ target: {}, preventDefault: vi.fn(), ...event } as unknown as KeyboardEvent);
+    });
+    const stays = () => {
+      expect(view.current.following).toBe(false);
+      expect(scroller.scrollTop).toBe(held);
+    };
+    for (const modifier of ["ctrlKey", "metaKey", "altKey", "shiftKey"]) { send({ key: "End", [modifier]: true }); stays(); }
+    vi.stubGlobal("document", { body: null });
+    const player = new FakeElement("video");
+    Object.assign(player, { tagName: "VIDEO" });
+    scroller.inside.add(player);
+    send({ key: "End", target: player });
+    stays();
+    // the last press was in the other pane of a split view
+    send({ type: "pointerdown", target: new FakeElement() });
+    send({ key: "End" });
+    stays();
+    const row = new FakeElement();
+    scroller.inside.add(row);
+    send({ type: "pointerdown", target: row });
+    scroller.inert = true;
+    send({ key: "End" });
+    stays();
+    scroller.inert = false;
+    send({ key: "End" });
+    expect(view.current.following).toBe(true);
+    expect(scroller.scrollTop).toBe(scroller.bottom);
   });
 
   it("ignores gestures that cannot move the transcript, and a send brings the reader back to the bottom", async () => {
@@ -864,6 +965,41 @@ describe("transcript viewport", () => {
     view.rerender({ threadId: "thread", messages: [...rows(50, 50), ...rows(50, 100)] });
     expect(view.current.following).toBe(true);
     expect(scroller.scrollTop).toBe(scroller.bottom);
+  });
+
+  it("pages to a search result once per cursor, including after a failed request (#11561)", () => {
+    const view = mount({ messages: rows(150, 300), hasMore: true });
+    store.state.focusMessage = { threadId: "thread", messageId: "m10", matchText: "Amber", nonce: 1, consumed: false };
+    view.rerender({});
+    const page = { type: "loadOlderMessages", threadId: "thread" };
+    expect(dispatched).toEqual([page]);
+    store.state.loadingOlder.thread = true;
+    view.rerender({});
+    delete store.state.loadingOlder.thread;
+    view.rerender({ messages: rows(151, 300) });
+    expect(dispatched).toEqual([page]);
+    view.rerender({ messages: rows(301, 150) });
+    expect(dispatched).toEqual([page, page]);
+    view.rerender({ messages: rows(451), hasMore: false });
+    expect(view.current.windowedMessages.map(row => row.id)).toContain("m10");
+    expect(view.current.windowedMessages).toHaveLength(120);
+    expect(dispatched).toHaveLength(2);
+  });
+
+  it("keeps the rows on screen when a page nobody scrolled for arrives (#11561)", () => {
+    const view = mount({ messages: rows(150, 300), hasMore: true });
+    view.act(() => press("PageUp"));
+    const shown = () => view.current.windowedMessages.map(row => row.id);
+    const before = shown();
+    view.rerender({ messages: rows(300, 150) });
+    expect(shown()).toEqual(before);
+    // landed on a result: a page still on its way leaves it in the window
+    store.state.focusMessage = { threadId: "thread", messageId: "m160", matchText: "Amber", nonce: 1, consumed: false };
+    view.rerender({});
+    const landed = shown();
+    expect(landed).toContain("m160");
+    view.rerender({ messages: rows(450) });
+    expect(shown()).toEqual(landed);
   });
 
   it("opens a bounded window around a search result and pages forward from it", () => {

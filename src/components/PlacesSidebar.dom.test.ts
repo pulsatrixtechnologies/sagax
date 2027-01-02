@@ -124,6 +124,23 @@ afterEach(() => {
 });
 
 describe("the Claude layout's left column", () => {
+  it.each(["chat", "code"] as const)("closes the drawer on the active %s mode", async (mode) => {
+    state = { ...state, activeView: mode };
+    const drawer = await drawDrawer();
+    const button = q(`[data-places-mode='${mode}']`)!;
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => { button.click(); });
+    expect(drawer).toHaveBeenCalledWith(false);
+  });
+
+  it("closes the drawer on the current recent conversation", async () => {
+    const drawer = await drawDrawer();
+    const row = q("[data-recent-threads] [data-sidebar-thread-row='t-atlas']")!;
+    expect(row.getAttribute("aria-current")).toBe("page");
+    await act(async () => { row.click(); });
+    expect(drawer).toHaveBeenCalledWith(false);
+  });
+
   it("holds collapse, back, forward and the two modes in the title bar (#10941)", async () => {
     await draw();
     expect(q("[data-sidebar-window-dots]")).toBeNull();
@@ -513,6 +530,31 @@ describe("the Claude layout's left column", () => {
     await act(async () => q("[data-sidebar-account-pill]")!.click());
     await act(async () => document.querySelector<HTMLElement>("[data-menu-key='previous-layout']")!.click());
     expect(interfaceLayoutChoice.get()).toBe("sagax");
+  });
+
+  it("keeps the drawer open when Escape belongs to the Create menu or section dialog", async () => {
+    const drawer = await drawDrawer();
+    await act(async () => q("[data-places-organize] button")!.click());
+    expect(q("[data-places-create-menu] [role=menu]")).not.toBeNull();
+    expect(q("[data-places-create-menu] [role=menu]")!.classList.contains("overflow-y-auto")).toBe(false);
+    const escape = async () => act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    await escape();
+    expect(drawer).not.toHaveBeenCalled();
+    const { moveToSection } = await import("./PlacesOrganizer");
+    await act(async () => moveToSection("file:report"));
+    await escape();
+    expect(drawer).not.toHaveBeenCalled();
+  });
+
+  it("ellipsizes section names inside their flex buttons", async () => {
+    await drawDrawer();
+    const { moveToSection } = await import("./PlacesOrganizer");
+    await act(async () => moveToSection("file:report"));
+    await createSection();
+    await act(async () => moveToSection("file:report"));
+    expect(document.querySelector("[role=alertdialog] button > .truncate")?.textContent).toBe("Weekly");
   });
 
   it("puts a library page in a section from its own menu", async () => {

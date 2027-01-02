@@ -1,10 +1,8 @@
-// The desktop mascot's ChatGPT-Pets-like extras, drawn beside the character
-// and never over it: the hover controls (quick chat, voice, activity) in the
-// effects' lane, the activity tray where the chat goes, and the call's
-// captions with its status chip. They only draw what the brain sends and
-// report clicks; the rules live in hover-controls.ts and captions.ts.
-import { useEffect, useRef, useState } from "react";
-import { Bell, Check, ExternalLink, Loader2, MessageCircle, Phone, PhoneOff, Square, X } from "lucide-react";
+// The desktop mascot's activity card, and the call's captions with its status
+// chip beside the character. They only draw what the brain sends and report
+// clicks; the rules live in placement.ts and captions.ts.
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Bell, Check, ExternalLink, Loader2, Square, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -12,102 +10,36 @@ import { phaseLabel } from "@/lib/voice-mode/call-labels";
 import { popoverClosesOnKey, popoverClosesOnPointer } from "@/hooks/use-popover-dismiss";
 import { captionFeed, captionLines, captionText, nextWordIn, WORDS_PER_SECOND, type CaptionState } from "./captions";
 import type { FloatingCall, FloatingEvent, FloatingTray } from "./protocol";
-import type { EffectSide } from "./placement";
 
 type Rect = { x: number; y: number; width: number; height: number };
 
-export interface MascotHoverControlsProps {
-  /** The lane beside the character (stage coordinates) and its side. */
-  lane: Rect;
-  side: EffectSide;
-  shown: boolean;
-  reduced: boolean;
-  chatOpen: boolean;
-  trayOpen: boolean;
-  /** Voice mode serves this bot (the voice button shows only then). */
-  canCall: boolean;
-  onCall: boolean;
-  onEvent: (event: FloatingEvent) => void;
-  /** The pointer is over the controls (they stay while it is). */
-  hover: (on: boolean) => void;
-  name: string;
-}
-
-const ROUND = "flex size-[30px] items-center justify-center rounded-full border border-hairline-weak bg-elevated text-ink-secondary shadow-[0_4px_14px_rgba(0,0,0,0.24)] transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
-
-/** Quick chat, voice and activity: round buttons in the lane beside the character, shown on hover. */
-export function MascotHoverControls({ lane, side, shown, reduced, chatOpen, trayOpen, canCall, onCall, onEvent, hover, name }: MascotHoverControlsProps) {
-  return (
-    <div
-      className="fb-controls"
-      role="toolbar"
-      aria-label={t("floatingBots.controls.label", { name })}
-      data-side={side}
-      data-shown={shown ? "" : undefined}
-      data-reduced={reduced ? "" : undefined}
-      aria-hidden={shown ? undefined : true}
-      style={{ left: lane.x, top: lane.y, width: lane.width, height: lane.height }}
-      onPointerEnter={() => hover(true)}
-      onPointerLeave={() => hover(false)}
-      onFocus={() => hover(true)}
-      onBlur={() => hover(false)}
-    >
-      <button
-        type="button"
-        className={cn(ROUND, chatOpen && "text-accent-text")}
-        aria-label={t("floatingBots.controls.chat")}
-        title={t("floatingBots.controls.chat")}
-        aria-pressed={chatOpen}
-        tabIndex={shown ? 0 : -1}
-        data-control="chat"
-        onClick={() => onEvent(chatOpen ? { type: "dismiss" } : { type: "click" })}
-      >
-        <MessageCircle size={14} />
-      </button>
-      {canCall && (
-        <button
-          type="button"
-          className={cn(ROUND, onCall && "border-transparent bg-danger text-white hover:text-white")}
-          aria-label={onCall ? t("floatingBots.controls.hangUp") : t("floatingBots.controls.call")}
-          title={onCall ? t("floatingBots.controls.hangUp") : t("floatingBots.controls.call")}
-          tabIndex={shown ? 0 : -1}
-          data-control="voice"
-          onClick={() => onEvent({ type: "call", action: onCall ? "end" : "start" })}
-        >
-          {onCall ? <PhoneOff size={14} /> : <Phone size={14} />}
-        </button>
-      )}
-      <button
-        type="button"
-        className={cn(ROUND, trayOpen && "text-accent-text")}
-        aria-label={t("floatingBots.controls.activity")}
-        title={t("floatingBots.controls.activity")}
-        aria-pressed={trayOpen}
-        tabIndex={shown ? 0 : -1}
-        data-control="activity"
-        onClick={() => onEvent({ type: "tray", open: !trayOpen })}
-      >
-        <Bell size={14} />
-      </button>
-    </div>
-  );
-}
-
-/** This bot's running work and its approvals, where the chat goes: Allow / Stop, and a row opens its thread in the app. */
-export function MascotTray({ tray, name, onEvent, hover, style }: { tray: FloatingTray; name: string; onEvent: (event: FloatingEvent) => void; hover: (on: boolean) => void; style?: React.CSSProperties }) {
+/** This bot's running work and its approvals, in place of the mascot while it is open (placement.ts CARD_PLACE): Allow / Stop, and a row opens its thread in the app. */
+export function MascotTray({ tray, name, onEvent, hover, style, closing = false }: { tray: FloatingTray; name: string; onEvent: (event: FloatingEvent) => void; hover: (on: boolean) => void; style?: React.CSSProperties; /** Closed, and playing its way out: a picture of the card. */ closing?: boolean }) {
   const root = useRef<HTMLElement>(null);
   const onEventRef = useRef(onEvent);
   onEventRef.current = onEvent;
-  // Escape, or a press outside the tray, closes it. The hover controls are left
-  // to their own toggle (the bell would otherwise close the tray and reopen it).
+  // opened from the mascot's count or the field's bell: the card takes the focus, and gives it back as it closes
+  const from = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || !active.closest("[data-tray-toggle]")) return;
+    from.current = active;
+    root.current?.focus({ preventScroll: true });
+  }, []);
+  useLayoutEffect(() => {
+    if (closing && from.current?.isConnected && root.current?.contains(document.activeElement)) from.current.focus({ preventScroll: true });
+  }, [closing]);
+  // Escape, or a press outside the tray, closes it. What opened it is left to
+  // its own toggle (the bell would otherwise close the tray and reopen it).
   useEffect(() => {
+    if (closing) return;
     const close = () => onEventRef.current({ type: "tray", open: false });
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && popoverClosesOnKey(event)) close();
     };
     const onDown = (event: PointerEvent) => {
       const target = event.target as Partial<Element> | null;
-      if (typeof target?.closest === "function" && target.closest(".fb-controls")) return;
+      if (typeof target?.closest === "function" && target.closest("[data-tray-toggle]")) return;
       if (popoverClosesOnPointer(event.target, root.current)) close();
     };
     window.addEventListener("keydown", onKey);
@@ -116,11 +48,14 @@ export function MascotTray({ tray, name, onEvent, hover, style }: { tray: Floati
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("pointerdown", onDown);
     };
-  }, []);
+  }, [closing]);
   return (
     <section
       ref={root}
-      className="fb-tray pointer-events-auto overflow-hidden rounded-[18px] border border-hairline-weak bg-elevated text-ink shadow-[0_8px_28px_rgba(0,0,0,0.28)]"
+      tabIndex={-1}
+      inert={closing || undefined}
+      data-closing={closing ? "" : undefined}
+      className="fb-tray pointer-events-auto overflow-hidden outline-none rounded-[18px] border border-hairline-weak bg-elevated text-ink shadow-[0_8px_28px_rgba(0,0,0,0.28)]"
       role="dialog"
       aria-label={t("floatingBots.tray.title", { name })}
       data-tray

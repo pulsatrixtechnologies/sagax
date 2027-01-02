@@ -656,6 +656,13 @@ jobs:
           scripts/testing/trust-controls-ui.e2e.test.ts
           scripts/testing/workspace-backup-ui.e2e.test.ts
           scripts/testing/composer-one-row-ui.e2e.test.ts
+      - name: Point and chat in real desktop windows
+        # The mascot's window, the layer and the bar under Xvfb; a fixture stands for the Mac's accessibility reader (#11705).
+        if: ${{ !cancelled() }}
+        timeout-minutes: 6
+        run: |
+          node --input-type=commonjs -e "require('electron')"
+          xvfb-run -a -s "-screen 0 1440x900x24" pnpm exec electron --no-sandbox scripts/smoke-point-and-chat.mjs --out .omb-scratch/verify-evidence
       - name: Track renderer smoke regressions on main
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && (steps.renderer.outcome == 'success' || steps.renderer.outcome == 'failure') }}
         continue-on-error: true

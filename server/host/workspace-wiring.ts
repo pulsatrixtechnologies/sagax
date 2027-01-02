@@ -35,7 +35,7 @@ export function buildHeadlessTasks({
       if (!thread) return { ok: false, reason: "Could not open a conversation for the task." };
       place({ botId: bot.id, threadId: thread.threadId });
       const outcome = await askBotAndWait(bot.id, task.text, -1, undefined, undefined, thread.threadId,
-        { timeoutMs: HEADLESS_TASK_WAIT_MS, speaker: { origin: "operator" } });
+        { timeoutMs: HEADLESS_TASK_WAIT_MS, workBudget: true, speaker: { origin: "operator" } });
       if (outcome.status === "reply") return { ok: true, text: outcome.text };
       if (outcome.status === "timeout") return { ok: false, reason: `${bot.name} did not finish within ${Math.round(HEADLESS_TASK_WAIT_MS / 60_000)} minutes; the conversation "${title}" keeps going in the app.` };
       return { ok: false, reason: outcome.text };

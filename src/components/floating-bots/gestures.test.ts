@@ -41,6 +41,9 @@ describe("clicks on the mascot", () => {
   it("opens the chat on a click at once, and the app on a double click", () => {
     expect(clickGesture(null, 1000)).toBe("single");
     expect(eventsForClick("single")).toEqual([{ type: "click" }]);
+    // where the desktop app can point, a press starts point and chat (#11705); a double click still opens the app
+    expect(eventsForClick("single", true)).toEqual([{ type: "point" }]);
+    expect(eventsForClick("double", true)).toEqual([{ type: "dismiss" }, { type: "open" }]);
     expect(clickGesture(1000, 1000 + DOUBLE_CLICK_MS)).toBe("double");
     expect(eventsForClick("double")).toEqual([{ type: "dismiss" }, { type: "open" }]);
     expect(clickGesture(1000, 1000 + DOUBLE_CLICK_MS + 1)).toBe("single");

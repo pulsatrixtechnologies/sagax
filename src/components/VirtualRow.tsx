@@ -110,7 +110,7 @@ function frameTime(): number | null {
 }
 
 type WatchZone = "near" | "far" | "visible";
-type Listener = (entry: IntersectionObserverEntry, which: WatchZone) => void;
+type Listener = (entry: Pick<IntersectionObserverEntry, "isIntersecting" | "boundingClientRect">, which: WatchZone) => void;
 
 interface Watcher {
   near: IntersectionObserver;
@@ -171,6 +171,47 @@ function watcherFor(root: Element | null): Watcher | null {
   if (root) watchers.set(root, watcher);
   else viewportWatcher = watcher;
   return watcher;
+}
+
+/** Rows a jump drew before it goes there: still far from the pane, they stay drawn. */
+const aheadRows = new WeakSet<Element>();
+
+/** Keeps one row drawn at its own size, on screen or not, until letRowsRest gives `marked` back. */
+export function keepRowDrawn(row: HTMLElement, marked: Set<HTMLElement>): void {
+  marked.add(row);
+  aheadRows.add(row);
+  row.style.contentVisibility = "visible";
+}
+
+/** Draws the rows of `scroller` between two places of its content before it goes there, so a
+ * jump never shows their empty boxes: a held row renders, and the browser lays out a row it
+ * skips off screen. `marked` keeps the rows to give back (letRowsRest). True once they are
+ * all drawn at their own size, some frames later. */
+export function drawRowsAhead(scroller: Element, from: number, to: number, marked: Set<HTMLElement>): boolean {
+  const zoom = scroller.currentCSSZoom ?? 1;
+  const origin = scroller.getBoundingClientRect().top - scroller.scrollTop * zoom;
+  const near = [...scroller.querySelectorAll<HTMLElement>(`[data-virtual-row], .transcript-row`)]
+    .map((row) => ({ row, box: row.getBoundingClientRect() }))
+    .filter(({ box }) => hasRowBox(box) && box.bottom - origin > from * zoom && box.top - origin < to * zoom);
+  let drawn = true;
+  for (const { row, box } of near) {
+    if (!marked.has(row)) {
+      keepRowDrawn(row, marked);
+      drawn = false;
+    }
+    // a row just rendered keeps its placeholder's height until the next frame
+    if (row.dataset.virtualRow === "held" || row.style.height) drawn = false;
+    if (row.dataset.virtualRow === "held") watchers.get(scroller)?.listeners.get(row)?.({ isIntersecting: true, boundingClientRect: box }, "visible");
+  }
+  return drawn;
+}
+
+export function letRowsRest(marked: Set<HTMLElement>): void {
+  for (const row of marked) {
+    aheadRows.delete(row);
+    row.style.contentVisibility = "";
+  }
+  marked.clear();
 }
 
 /** An empty box in a visible list can be measured at zero height. A
@@ -304,7 +345,7 @@ export function VirtualRow({ rowKey, eager = false, estimate, initiallyShown = f
       if (zone === "near") {
         if (isIntersecting) mountAhead();
         else stopIdle();
-      } else if (!isIntersecting && !eagerRef.current && hasBox) {
+      } else if (!isIntersecting && !eagerRef.current && hasBox && !aheadRows.has(element)) {
         stopIdle();
         if (requested.current) {
           requested.current = false;
@@ -330,6 +371,26 @@ export function VirtualRow({ rowKey, eager = false, estimate, initiallyShown = f
       watcher.visible.unobserve(element);
     };
   }, []);
+  // A row that leaves the drawn tail (`contents`) gets its first box, which the
+  // browser would leave undrawn at a small estimate for a few frames: the thread
+  // got shorter and a reader above the end was pulled up (#10866). Drawn for
+  // the time the browser needs to remember the real size, it never shrinks.
+  const boxless = className === "contents";
+  const wasBoxless = useRef(boxless);
+  useLayoutEffect(() => {
+    const left = wasBoxless.current && !boxless;
+    wasBoxless.current = boxless;
+    const element = ref.current;
+    if (!left || !element) return;
+    element.style.contentVisibility = "visible";
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => { element.style.contentVisibility = ""; });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      element.style.contentVisibility = "";
+    };
+  }, [boxless]);
   const held = placeholder ?? (unseen ? undefined : heldHeight);
   return (
     <div

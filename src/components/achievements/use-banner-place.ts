@@ -6,9 +6,9 @@
 // one that opens, closes or changes size while the banner is up counts too.
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
-/** What holds the screen over the app: modal windows, never a docked panel or
+/** Keep clear of recent pages and modal windows, never a docked panel or
  * a floating one (those say aria-modal="false"). */
-const WINDOWS = '[aria-modal="true"], dialog[open]';
+const WINDOWS = '[aria-modal="true"], dialog[open], [data-home-pages]:not([hidden])';
 /** Clear space kept above and under the banner in the backdrop, in pixels:
  * small enough that a phone's 72px of backdrop still holds the banner. */
 const GAP = 4;
@@ -19,7 +19,13 @@ function highestWindowTop(): number | null {
   for (const element of document.querySelectorAll<HTMLElement>(WINDOWS)) {
     const rect = element.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) continue;
-    if (top === null || rect.top < top) top = rect.top;
+    // On a phone the space above recent pages also holds the greeting
+    // and the composer. Keep the banner above the whole stack.
+    const greeting = element.hasAttribute("data-home-pages")
+      ? document.querySelector("[data-greeting-home]")?.getBoundingClientRect()
+      : undefined;
+    const edge = greeting?.height ? Math.min(rect.top, greeting.top) : rect.top;
+    if (top === null || edge < top) top = edge;
   }
   return top;
 }
@@ -41,42 +47,81 @@ export function useBannerPlace(ref: RefObject<HTMLElement | null>, shown: string
     };
     if (shown === null || !banner) return hold(false);
 
-    const moveTo = (top: string) => {
+    let aboveQuestion = false;
+    let normalCenter = 0;
+    const moveTo = (top: string, avoidingQuestion = false) => {
+      const instant = aboveQuestion || avoidingQuestion || banner.hasAttribute("data-waiting");
+      aboveQuestion = avoidingQuestion;
       if (banner.style.top === top) return;
       // coming back from a wait it appears in place, never gliding over a window
-      const unseen = banner.hasAttribute("data-waiting");
-      if (unseen) banner.style.transition = "none";
+      if (instant) banner.style.transition = "none";
       banner.style.top = top;
-      if (unseen) {
+      if (instant) {
         void banner.offsetHeight;
         banner.style.transition = "";
       }
     };
     const place = () => {
+      // The sidebar can be resized, collapsed to a rail or slid off screen.
+      const sidebar = document.querySelector("[data-sidebar]")?.getBoundingClientRect();
+      const left = sidebar?.width ? Math.max(0, sidebar.right) : 0;
+      const space = window.innerWidth - left;
+      const center = left ? `${left + space / 2}px` : "";
+      if (banner.style.left !== center) banner.style.left = center;
+      const limit = left ? `${Math.max(0, space - 2 * GAP)}px` : "";
+      if (banner.style.maxWidth !== limit) banner.style.maxWidth = limit;
+      if (space < 300 + 2 * GAP) return hold(true);
+
+      // Measure the stylesheet position before moving. While displaced, keep
+      // that centre so the next scroll does not compare against our own move.
+      const box = banner.getBoundingClientRect();
+      if (!banner.style.top) normalCenter = box.top + box.height / 2;
       const top = highestWindowTop();
-      if (top === null) {
-        moveTo("");
-        return hold(false);
+      const centerY = top === null ? normalCenter : Math.round(top / 2);
+      const half = box.height / 2;
+      let questionTop = Infinity;
+      for (const question of document.querySelectorAll('[data-ask-card="pending"]')) {
+        const rect = question.getBoundingClientRect();
+        if (!rect.width || !rect.height || rect.right <= box.left || rect.left >= box.right) continue;
+        if (rect.bottom <= centerY - half || rect.top >= centerY + half) continue;
+        questionTop = Math.min(questionTop, rect.top);
       }
-      const crowded = top < banner.getBoundingClientRect().height + 2 * GAP;
-      if (!crowded) moveTo(`${Math.round(top / 2)}px`);
-      hold(crowded);
+      const ceiling = Math.min(top ?? Infinity, questionTop);
+      if (ceiling < box.height + 2 * GAP) return hold(true);
+      if (questionTop < Infinity) {
+        // A scrolling card is an obstacle, not an anchor.
+        const previous = parseFloat(banner.style.top);
+        if (!aboveQuestion || previous + half + GAP > ceiling) {
+          moveTo(`${Math.round(ceiling / 2)}px`, true);
+        }
+      } else {
+        moveTo(top === null ? "" : `${centerY}px`);
+      }
+      hold(false);
     };
 
-    place();
-    // from here on a change of place glides; the first one is not a move
-    void banner.offsetHeight;
-    banner.setAttribute("data-placed", "");
+    const resize = () => {
+      banner.removeAttribute("data-placed");
+      banner.style.top = "";
+      // back at its own place: the question above is avoided anew
+      aboveQuestion = false;
+      place();
+      void banner.offsetHeight;
+      banner.setAttribute("data-placed", "");
+    };
+    resize();
 
     const observer = new MutationObserver(place);
-    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "hidden", "open", "aria-modal"] });
-    window.addEventListener("resize", place);
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "hidden", "open", "aria-modal", "data-ask-card"] });
+    window.addEventListener("resize", resize);
+    document.addEventListener("scroll", place, true);
     // a window still scaling or sliding in is measured again once it has landed
     document.addEventListener("animationend", place, true);
     document.addEventListener("transitionend", place, true);
     return () => {
       observer.disconnect();
-      window.removeEventListener("resize", place);
+      window.removeEventListener("resize", resize);
+      document.removeEventListener("scroll", place, true);
       document.removeEventListener("animationend", place, true);
       document.removeEventListener("transitionend", place, true);
       banner.removeAttribute("data-placed");

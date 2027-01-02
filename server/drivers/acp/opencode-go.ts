@@ -1,6 +1,7 @@
 // The maintained OpenCode CLI through its ACP stdio interface. OpenCode is
 // the harness; Zen, Go, OpenRouter, and user-configured/local providers are
 // models discovered from that harness rather than separate Sagax drivers.
+import { RETIRED_FREE_MODEL_CAUSE } from "../../../shared/turn-cause-words.ts";
 import { catalogPrices, discoveryKey, discoveryProbeCache, DISCOVERY_PROBE_TTL_MS, lastSuccessfulCatalog, updateDiscoveryCatalog, type OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
 export type { OpenCodeCatalogLoader } from "./opencode-discovery-cache.ts";
 import { execChild } from "../../process/spawn-helper.ts";
@@ -908,7 +909,9 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
     // A discovery without prices can name a paid default: a retired free pick
     // takes it only when it is known to be free.
     if (catalogDefault && offered.includes(catalogDefault) && (!wanted || isFreeOpenCodeModel(catalogDefault, catalog))) return catalogDefault;
-    return preferredOpenCodeModel(offered, catalogFromOpenCodeSession(sessionConfig)?.current, catalog) || null;
+    const fallback = preferredOpenCodeModel(offered, catalogFromOpenCodeSession(sessionConfig)?.current, catalog);
+    if (wanted && !isFreeOpenCodeModel(fallback, catalog)) throw new Error(RETIRED_FREE_MODEL_CAUSE);
+    return fallback || null;
   },
   modelVariants: true,
   resolveTurnModel: (model, env) => model ? ensureOpenCodeInjectModel(model, env) : model,

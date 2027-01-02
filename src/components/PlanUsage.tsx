@@ -23,6 +23,7 @@ import { useAccountIdentity } from "@/lib/use-account-identity";
 import { accountLimitRows, accountRowName, keepLastFigures, planRows, type KnownRow, type PlanRow, type PlanUsageReport } from "@/lib/plan-usage";
 import { usageLocale } from "@/lib/usage-personal";
 import { toggleUsageFavorite, useUsageFavorite } from "@/lib/usage-favorite";
+import { SettingsChoiceBlocks } from "./settings/SettingsChoiceBlocks";
 import { SettingsGroup } from "./SettingsPrimitives";
 
 function dueResetDeadlines(report: PlanUsageReport, now: number, seen: Set<string>): string[] {
@@ -436,7 +437,12 @@ function CombinedMeter({ provider, meters, now }: { provider: PlanRow; meters: P
  * An account with no figure to draw keeps the slim row, which says why. */
 function AccountLimitsBlock({ provider, favorite, now }: { provider: PlanRow; now: number } & Partial<Pick<PlanUsageViewProps, "favorite">>) {
   const meters = provider.state === "error" ? [] : planMeters(provider);
-  if (meters.length === 0) return <AccountLimits provider={provider} favorite={favorite} />;
+  const credits = provider.creditBalance == null ? null : (
+    <p data-plan-credits="" className="mt-2 break-words text-[12px] tabular-nums text-ink-secondary">
+      {t("usage.limits.creditsLine", { amount: provider.creditBalance.toLocaleString(usageLocale(), { maximumSignificantDigits: 21 }) })}
+    </p>
+  );
+  if (meters.length === 0 && !credits) return <AccountLimits provider={provider} favorite={favorite} />;
   const asOf = asOfText(provider.asOf ?? null);
   return (
     <div data-plan-row={provider.id} data-plan-line="" className="px-3.5 py-3.5">
@@ -453,7 +459,10 @@ function AccountLimitsBlock({ provider, favorite, now }: { provider: PlanRow; no
       )}
       {/* M-20261208-072: one form for every account, the week always in the first column, so an account with
           the week alone and one with both windows line up */}
-      <CombinedMeter provider={provider} meters={meters} now={now} />
+      <SettingsChoiceBlocks zoneId="planFigures" items={{
+        windows: meters.length ? <CombinedMeter provider={provider} meters={meters} now={now} /> : null,
+        credits,
+      }} />
     </div>
   );
 }
@@ -531,6 +540,9 @@ export function usePlanUsage(enabled = true): PlanUsageViewProps {
     } catch {
       // The card keeps the last rows it had; with none it says the plan is
       // unavailable for this account (2026-10-16: it used to vanish).
+      setReport(previous => previous && ({
+        ...previous, providers: previous.providers.map(provider => ({ ...provider, creditBalance: null })),
+      }));
       setFailed(true);
     } finally {
       reading.current = false;

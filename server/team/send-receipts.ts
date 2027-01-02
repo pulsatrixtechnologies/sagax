@@ -33,6 +33,9 @@ export interface SendReceiptsHost {
   botName(botId: string): string | undefined;
   /** Wake the sender in its conversation with the return line. */
   resume(input: { senderId: string; senderThreadId: string; replierId: string; replierThreadId: string; text: string }): void;
+  /** Why the sender's conversation may not read this send's reply, said in
+   * its place: someone who reads it cannot open what the reply draws on. */
+  withheld?(sendId: string, senderThreadId: string, senderId: string): string | undefined;
 }
 
 /** The recipient's last words in its thread, for a summary when the
@@ -92,26 +95,28 @@ export function createSendReceipts(host: SendReceiptsHost) {
   }
 
   /** The send settled: final state, the reply's summary, and the return
-   * line when the sender asked to be resumed (once). `request`: the reply
+   * line when the sender asked to be resumed (once). `asked`: the reply
    * ended on a request for the sender (M-20261211-008, teammate-request.ts):
    * it wakes the sender with that request, whatever reply it asked for. */
-  function settled(node: SendNode, senderThreadIdHint?: string, coordinatedReturn = false, request?: string): void {
+  function settled(node: SendNode, senderThreadIdHint?: string, coordinatedReturn = false, asked?: string): void {
     const opener = host.openerOf(node.botId, node.threadId);
     const senderThreadId = opener?.threadId ?? senderThreadIdHint;
     if (!senderThreadId) return;
     const message = receiptIn(senderThreadId, node.id);
     const state: SendState = node.status === "completed" ? "done" : "failed";
-    const reply = node.status === "completed"
+    const senderId = message?.sendReceipt?.senderId ?? opener?.botId;
+    const withheld = senderId ? host.withheld?.(node.id, senderThreadId, senderId) : undefined;
+    const request = withheld ? undefined : asked;
+    const reply = withheld ?? (node.status === "completed"
       ? sendSummary(node.result || lastReplyIn(host.messagesFor(node.threadId)))
-      : sendSummary(node.result);
+      : sendSummary(node.result));
     const receipt = message?.sendReceipt
       ? patch(senderThreadId, message, { state, ...(reply ? { summary: reply } : {}) })
       : undefined;
-    const wantsResume = receipt?.resume === true || opener?.reply === "resume" || request !== undefined;
+    const wantsResume = receipt?.resume === true || opener?.reply === "resume" || asked !== undefined;
     if (!wantsResume || receipt?.resumed) return;
-    const senderId = receipt?.senderId ?? opener?.botId;
     if (!senderId) return;
-    if (message) patch(senderThreadId, message, { resumed: true });
+    if (message) patch(senderThreadId, message, { ...receipt, resumed: true });
     if (coordinatedReturn) return;
     host.resume({
       senderId,
@@ -152,6 +157,8 @@ export function sendStatusView(input: {
   node?: SendNode;
   receipt?: SendReceipt;
   thread: readonly Message[];
+  /** Why the reader may not read the reply (SendReceiptsHost.withheld). */
+  withheld?: string;
 }): SendStatusView {
   // A pruned send can outlive both its runtime node and its original reply.
   // The saved receipt is already this send's: send_status finds it by the
@@ -161,7 +168,7 @@ export function sendStatusView(input: {
   const settled = !input.node && saved && isSettledSend(saved.state) &&
     saved.botId === input.botId && saved.threadId === input.threadId ? saved : undefined;
   const state = settled?.state ?? sendStateFrom(input.node, input.thread);
-  const reply = settled ? settled.summary
+  const reply = input.withheld && isSettledSend(state) ? input.withheld : settled ? settled.summary
     : state === "done" ? sendSummary(input.node?.result || lastReplyIn(input.thread))
     : state === "failed" ? sendSummary(input.node?.result) : undefined;
   return {
@@ -174,7 +181,7 @@ export function sendStatusView(input: {
     delivered: true,
     read: state !== "queued",
     ...(reply ? { summary: reply } : {}),
-    ...(state === "waiting" && input.node?.question ? { question: sendSummary(input.node.question) } : {}),
+    ...(state === "waiting" && input.node?.question && !input.withheld ? { question: sendSummary(input.node.question) } : {}),
     reply: input.opener.reply === "resume" ? "resume" : "none",
     sentAt: input.opener.at,
   };

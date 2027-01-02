@@ -108,6 +108,23 @@ describe("recall from memory files", () => {
     }
   });
 
+  it("finds a note by its words, never by the title of a conversation the readers cannot open", () => {
+    writeMemoryFile(BOT, '- 2026-09-25 · from chat "Salary of Cai" · Likes short replies about trains\n');
+    writeMemoryTopic(BOT, "travel.md", '- 2026-09-25 · from chat "Salary of Cai" · Takes the night trains north\n');
+    const place = { kind: "room" as const, id: "garden", sources: [] as string[] };
+    for (const word of ["salary", "trains"]) for (const hit of searchMemoryFiles(BOT, word)) {
+      const shown = sessionMemoryHitFor(BOT, hit, place);
+      if (word === "salary") expect(shown).toBeNull();
+      else expect(shown!.snippet).toContain("trains");
+      expect(shown?.snippet ?? "").not.toContain("Cai");
+      expect(sessionMemoryHitFor(BOT, hit, { kind: "room", id: "garden" })).toEqual(hit);
+    }
+    const ask = (audience?: typeof place) => buildRecall({ botId: BOT, message: "which trains north", threadIds: [], label: () => "", author: () => "", ...(audience ? { audience } : {}) })?.text ?? "";
+    expect(ask()).toContain("Salary of Cai");
+    expect(ask(place)).toContain("Takes the night trains north");
+    expect(ask(place)).not.toContain("Cai");
+  });
+
   it("finds a topic by one word or an alias, never MEMORY.md or the archive", () => {
     writeMemoryFile(BOT, "- 2026-09-10 · The dentist is Dr Rao\n");
     writeMemoryTopic(BOT, "dining.md", "---\naliases: [food, restaurants]\n---\n- Loves pasta, hates olives\n");

@@ -1,5 +1,5 @@
 // The elements the Customize mode can set, read from the page (#11443).
-// A wrapper (UiMovable, UiMovableBlock, ComposerMovable, or a node the app
+// A wrapper (UiMovable, ComposerMovable, or a node the app
 // already draws) wears the element's two ids and, in the mode, `data-ui-edit`.
 // It draws nothing of its own: the app keeps the exact layout it had before
 // the mode opened. What the bar needs to know about the element is kept here,

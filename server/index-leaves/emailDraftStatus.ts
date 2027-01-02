@@ -33,7 +33,7 @@ function emailDraftStatus(auth: RequestAuth, threadId: string, draftKey: string,
       ? "Le robot n'a pas envoyé ce courriel à temps. Réessaie."
       : "The bot did not send this email in time. Try again.";
   }
-  return { status: 200, body: { send: { requestId: request.id, status, ...(error ? { error } : {}), connector: request.connector, at: request.at } } };
+  return { status: 200, body: { send: { requestId: request.id, from: request.draft.from, status, ...(error ? { error } : {}), connector: request.connector, at: request.at } } };
 
 }
   return emailDraftStatus;

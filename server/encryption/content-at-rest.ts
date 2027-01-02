@@ -27,6 +27,7 @@
 // thread's (or bot's, or the workspace's) key. A log file is migrated the
 // same way: a copy, verified line by line, renamed over the original, with
 // the lines appended meanwhile carried over.
+import { exactFileStat, matchesListedFile, sameFileVersion, type ExactFileStat } from "../exact-file-stat.ts";
 import { createHash, createSecretKey, randomUUID } from "node:crypto";
 import {
   closeSync,
@@ -219,7 +220,7 @@ export function openIfSealed(bytes: Buffer, path: string): Buffer {
 // one now costs the stat alone.
 const OPENED_MAX_FILE = 256 * 1024;
 const OPENED_BYTES = 8 * 1024 * 1024;
-const opened = new Map<string, { ino: number; size: number; mtimeMs: number; ctimeMs: number; at: number; plain: Buffer }>();
+const opened = new Map<string, { ino: string; size: number; mtimeMs: number; ctimeMs: number; at: number; plain: Buffer }>();
 let openedBytes = 0;
 
 function forgetOpened(): void {
@@ -229,8 +230,8 @@ function forgetOpened(): void {
 
 export function readAtRestSync(path: string, fd?: number): Buffer {
   if (fd === undefined && rootOf(path)) {
-    let stat: Stats | null = null;
-    try { stat = statSync(path); } catch { stat = null; }
+    let stat: ExactFileStat | null = null;
+    try { stat = exactFileStat(statSync(path, { bigint: true })); } catch { stat = null; }
     const known = stat ? opened.get(path) : undefined;
     if (stat && known && known.ino === stat.ino && known.size === stat.size && known.mtimeMs === stat.mtimeMs && known.ctimeMs === stat.ctimeMs && Date.now() - known.at < BLOCK_CACHE_MS) return known.plain;
     const bytes = readFileSync(path);
@@ -279,11 +280,11 @@ function headerOfFd(fd: number, size: number): SealedHeader | null {
 }
 
 /** Whether a file is sealed, and its plaintext size. Null when missing. */
-export function atRestInfoSync(path: string, borrowed?: number): { sealed: boolean; size: number; keyId: string | null; stat: Stats } | null {
+export function atRestInfoSync(path: string, borrowed?: number): { sealed: boolean; size: number; keyId: string | null; stat: ExactFileStat } | null {
   let fd: number;
   try { fd = borrowed ?? openSync(path, "r"); } catch { return null; }
   try {
-    const stat = fstatSync(fd);
+    const stat = exactFileStat(fstatSync(fd, { bigint: true }));
     if (!stat.isFile()) return null;
     const header = rootOf(path) ? headerOfFd(fd, stat.size) : null;
     if (!header) return { sealed: false, size: stat.size, keyId: null, stat };
@@ -295,19 +296,17 @@ export function atRestInfoSync(path: string, borrowed?: number): { sealed: boole
   }
 }
 
-const sizeCache = new Map<string, { ino: number; size: number; mtimeMs: number; plain: number }>();
-/** The plaintext size of a file whose stat the caller already holds: from
- * a cache while the file is unchanged (a listing stats every file, and
- * would otherwise open each one again). */
+const sizeCache = new Map<string, { ino: string; size: number; mtimeMs: number; ctimeMs: number; plain: number }>();
+/** Reuse plaintext sizes only when the file id matches without rounding. */
 export function plainSizeFor(path: string, stat: Pick<Stats, "ino" | "size" | "mtimeMs">): number {
   if (stat.size < 5) return stat.size;
   const known = sizeCache.get(path);
-  if (known && known.ino === stat.ino && known.size === stat.size && known.mtimeMs === stat.mtimeMs) return known.plain;
+  if (known && matchesListedFile(path, stat, known)) return known.plain;
   const info = atRestInfoSync(path);
-  const plain = info?.size ?? stat.size;
+  if (!info) return stat.size;
   if (sizeCache.size > 20_000) sizeCache.clear();
-  sizeCache.set(path, { ino: stat.ino, size: stat.size, mtimeMs: stat.mtimeMs, plain });
-  return plain;
+  sizeCache.set(path, { ino: info.stat.ino, size: info.stat.size, mtimeMs: info.stat.mtimeMs, ctimeMs: info.stat.ctimeMs, plain: info.size });
+  return info.size;
 }
 
 /** The plaintext size of a file (its own size when plain). */
@@ -481,8 +480,6 @@ export function setAtRestFaultForTests(fault: ((temp: string, original: string) 
 
 export type ReplaceOutcome = "done" | "changed" | "held" | "locked" | "skipped";
 
-const sameFile = (a: Stats, b: Stats) => a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs;
-
 /** Rewrite one file in place: sealed under `to` (a key), or plain (`to`
  * null). Reads the original as plaintext (opening it if sealed), writes a
  * sibling, reads the sibling back and compares it with the original byte
@@ -536,8 +533,8 @@ function recoverOriginal(path: string): void {
 
 export function replaceInPlace(path: string, to: FileKey | null, options: { quick?: boolean } = {}): Promise<ReplaceOutcome> {
   return withLock(path, async () => {
-    let before: Stats;
-    try { before = await lstat(path); } catch { return "skipped"; }
+    let before: ExactFileStat;
+    try { before = exactFileStat(await lstat(path, { bigint: true })); } catch { return "skipped"; }
     if (!before.isFile()) return "skipped";
     const context = contextFor(path);
     const temp = tempFor(path);
@@ -567,9 +564,9 @@ export function replaceInPlace(path: string, to: FileKey | null, options: { quic
       if (!(await sameBytes(atRestChunksExpecting(temp, context, to?.keyId ?? null), atRestChunks(path)))) return "skipped";
       // never sealed while a turn holds it plain (opening it is what a hold wants)
       if (to && held(path)) return "held";
-      let now: Stats;
-      try { now = await lstat(path); } catch { return "changed"; }
-      if (!sameFile(before, now)) return "changed";
+      let now: ExactFileStat;
+      try { now = exactFileStat(await lstat(path, { bigint: true })); } catch { return "changed"; }
+      if (!sameFileVersion(before, now)) return "changed";
       await chmod(temp, before.mode & 0o777);
       await utimes(temp, before.atimeMs / 1000, before.mtimeMs / 1000);
       let kept = false;
@@ -630,8 +627,8 @@ async function* atRestChunksExpecting(path: string, context: string, keyId: stri
 /** The synchronous replacement, for small files (memory) where a turn
  * cannot wait: same steps, same verification. */
 export function replaceInPlaceSync(path: string, to: FileKey | null): ReplaceOutcome {
-  let before: Stats;
-  try { before = lstatSync(path); } catch { return "skipped"; }
+  let before: ExactFileStat;
+  try { before = exactFileStat(lstatSync(path, { bigint: true })); } catch { return "skipped"; }
   if (!before.isFile()) return "skipped";
   const context = contextFor(path);
   let original: Buffer;
@@ -660,8 +657,8 @@ export function replaceInPlaceSync(path: string, to: FileKey | null): ReplaceOut
     if (!reopened.equals(plain)) return "skipped";
     if (to && parseHeader(copy)?.keyId !== to.keyId) return "skipped";
     if (to && held(path)) return "held";
-    const now = lstatSync(path);
-    if (!sameFile(before, now)) return "changed";
+    const now = exactFileStat(lstatSync(path, { bigint: true }));
+    if (!sameFileVersion(before, now)) return "changed";
     utimesSync(temp, before.atimeMs / 1000, before.mtimeMs / 1000);
     renameSync(temp, path);
     forgetOriginal(path);
@@ -955,7 +952,7 @@ function forgetCachedBlocks(file?: string): void {
 // disk. Bounded per file and in all, emptied with the block cache.
 const TAIL_LINES = 2_000;
 const TAIL_BYTES = 16 * 1024 * 1024;
-interface Tail { ino: number; size: number; lines: string[]; fromStart: boolean; at: number; bytes: number }
+interface Tail { ino: string; size: number; lines: string[]; fromStart: boolean; at: number; bytes: number }
 const tails = new Map<string, Tail>();
 let tailBytes = 0;
 
@@ -991,7 +988,7 @@ function storeTail(file: string, entry: Tail): void {
 
 /** What a view last read of `file` (its newest lines, opened), when the
  * file is still exactly what that was plus what this process appended. */
-export function logTail(file: string, stat: { ino: number; size: number }): { lines: string[]; fromStart: boolean } | null {
+export function logTail(file: string, stat: { ino: string; size: number }): { lines: string[]; fromStart: boolean } | null {
   const entry = tails.get(file);
   if (!entry) return null;
   if (entry.ino !== stat.ino || entry.size !== stat.size || Date.now() - entry.at >= BLOCK_CACHE_MS) { forgetTails(file); return null; }
@@ -1002,7 +999,7 @@ export function logTail(file: string, stat: { ino: number; size: number }): { li
 }
 
 /** A view read these newest lines of `file` (complete, opened, ending at the end of the file). */
-export function rememberTail(file: string, stat: { ino: number; size: number }, lines: string[], fromStart: boolean): void {
+export function rememberTail(file: string, stat: { ino: string; size: number }, lines: string[], fromStart: boolean): void {
   if (exported) return;
   const kept = lines.length > TAIL_LINES ? lines.slice(-TAIL_LINES) : lines;
   const entry: Tail = { ino: stat.ino, size: stat.size, lines: kept, fromStart: fromStart && kept.length === lines.length, at: Date.now(), bytes: kept.reduce((sum, line) => sum + line.length * 2, 64) };
@@ -1333,8 +1330,8 @@ export function migrateLogFile(file: string, on: boolean): Promise<{ outcome: Re
   return withLock(file, async () => {
     const spec = logOf(file);
     if (!spec) return { outcome: "skipped" as const, plainLeft: false };
-    let before: Stats;
-    try { before = await lstat(file); } catch { return { outcome: "skipped" as const, plainLeft: false }; }
+    let before: ExactFileStat;
+    try { before = exactFileStat(await lstat(file, { bigint: true })); } catch { return { outcome: "skipped" as const, plainLeft: false }; }
     if (!before.isFile()) return { outcome: "skipped" as const, plainLeft: false };
     const temp = tempFor(file);
     const keep = { plain: false };
@@ -1383,7 +1380,7 @@ export function migrateLogFile(file: string, on: boolean): Promise<{ outcome: Re
       // the last step, synchronous: nothing appends between it and the rename
       for (let tries = 0; inFlight.get(file) && tries < 200; tries++) await new Promise((resolve) => setTimeout(resolve, 5));
       if (inFlight.get(file)) return { outcome: "changed" as const, plainLeft: keep.plain || locked };
-      const now = lstatSync(file);
+      const now = exactFileStat(lstatSync(file, { bigint: true }));
       if (now.dev !== before.dev || now.ino !== before.ino || now.size < consumed) return { outcome: "changed" as const, plainLeft: keep.plain || locked };
       let tail = "";
       if (now.size > consumed) {
@@ -1414,14 +1411,14 @@ export function migrateLogFile(file: string, on: boolean): Promise<{ outcome: Re
         for (let written = 0; written < data.length;) written += writeSync(out.fd, data, written, data.length - written);
         fsyncSync(out.fd);
       }
-      const last = lstatSync(file);
-      if (last.ino !== now.ino || last.size !== now.size) return { outcome: "changed" as const, plainLeft: keep.plain || locked };
+      const last = exactFileStat(lstatSync(file, { bigint: true }));
+      if (last.dev !== now.dev || last.ino !== now.ino || last.size !== now.size) return { outcome: "changed" as const, plainLeft: keep.plain || locked };
       await out.close();
       out = null;
       // the close gave the event loop a turn: a line appended meanwhile is in the old file only, so this copy is
       // dropped and the log is looked at again. Nothing runs between this look and the rename.
-      const closed = lstatSync(file);
-      if (inFlight.get(file) || closed.ino !== now.ino || closed.size !== now.size) return { outcome: "changed" as const, plainLeft: keep.plain || locked };
+      const closed = exactFileStat(lstatSync(file, { bigint: true }));
+      if (inFlight.get(file) || closed.dev !== now.dev || closed.ino !== now.ino || closed.size !== now.size) return { outcome: "changed" as const, plainLeft: keep.plain || locked };
       renameSync(temp, file);
       // its old blocks are gone: so is what was kept of them
       forgetCachedBlocks(file);
@@ -1459,8 +1456,8 @@ function rewriteLogSync(file: string, choose: (items: LogItem[], spec: SealedLog
   const spec = logOf(file);
   // an append in progress would go to the file this replaces
   if (!spec || inFlight.has(file)) return spec ? "changed" : "skipped";
-  let before: Stats;
-  try { before = lstatSync(file); } catch { return "skipped"; }
+  let before: ExactFileStat;
+  try { before = exactFileStat(lstatSync(file, { bigint: true })); } catch { return "skipped"; }
   if (!before.isFile()) return "skipped";
   const lines = readFileSync(file, "utf8").split("\n");
   const torn = lines.pop()!;
@@ -1477,8 +1474,8 @@ function rewriteLogSync(file: string, choose: (items: LogItem[], spec: SealedLog
       for (let written = 0; written < data.length;) written += writeSync(fd, data, written, data.length - written);
       fsyncSync(fd);
     } finally { closeSync(fd); }
-    const now = lstatSync(file);
-    if (!sameFile(before, now)) return "changed";
+    const now = exactFileStat(lstatSync(file, { bigint: true }));
+    if (!sameFileVersion(before, now)) return "changed";
     renameSync(temp, file);
     forgetCachedBlocks(file);
     syncFolderOf(file);
@@ -1532,8 +1529,8 @@ function logKeys(file: string, on: boolean): LogKeys {
 // ---------------------------------------------------------------------------
 // The migration
 
-const seen = new Map<string, { ino: number; size: number; mtimeMs: number; on: boolean; keyId: string | null }>();
-const logSeen = new Map<string, { ino: number; size: number; on: boolean }>();
+const seen = new Map<string, { ino: string; size: number; mtimeMs: number; on: boolean; keyId: string | null }>();
+const logSeen = new Map<string, { ino: string; size: number; on: boolean }>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 let timerAt = 0;
 let running: Promise<AtRestPass> | null = null;
@@ -1714,8 +1711,8 @@ export function runAtRestMigration(options: { sliceMs?: number; pauseMs?: number
         await breathe();
         dirs.add(dirname(path));
         if (!held(path)) recoverOriginal(path);
-        let stat: Stats;
-        try { stat = lstatSync(path); } catch {
+        let stat: ExactFileStat;
+        try { stat = exactFileStat(lstatSync(path, { bigint: true })); } catch {
           forgetAtRestHint(path);
           seen.delete(path);
           continue;
@@ -1778,8 +1775,8 @@ export function runAtRestMigration(options: { sliceMs?: number; pauseMs?: number
         if (!/\.ndjson(\.\d+)?$/.test(name) || isAtRestTemp(name)) continue;
         await breathe();
         const file = join(spec.dir, name);
-        let stat: Stats;
-        try { stat = statSync(file); } catch { continue; }
+        let stat: ExactFileStat;
+        try { stat = exactFileStat(statSync(file, { bigint: true })); } catch { continue; }
         // a file that stays plain is treated as every log is with encryption off: a sealed line of it is opened
         const sealedHere = on && !staysPlain(spec, file);
         const known = logSeen.get(file);
@@ -1798,7 +1795,7 @@ export function runAtRestMigration(options: { sliceMs?: number; pauseMs?: number
         else if (result.outcome === "changed") pass.waiting++;
         if (result.plainLeft) pass.locked++;
         if (result.outcome === "done" && !result.plainLeft) {
-          try { const after = statSync(file); logSeen.set(file, { ino: after.ino, size: after.size, on: sealedHere }); } catch { /* gone */ }
+          try { const after = exactFileStat(statSync(file, { bigint: true })); logSeen.set(file, { ino: after.ino, size: after.size, on: sealedHere }); } catch { /* gone */ }
         }
       }
     }

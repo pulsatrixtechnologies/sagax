@@ -103,3 +103,21 @@ it("keeps keyboard focus and ignores repeat presses while the PDF loads", async 
   await act(async () => button.click());
   expect(create).toHaveBeenCalledOnce();
 });
+
+it("keeps Open focused and ignores repeated activation until the desktop answers", async () => {
+  const pending = Promise.withResolvers<void>();
+  const openPdfFile = vi.fn(() => pending.promise);
+  vi.stubGlobal("ogb", { openPdf: openPdfFile });
+  await openPdf();
+  const button = document.querySelector<HTMLButtonElement>("[data-ui-movable=open] button")!;
+  button.focus();
+  await act(async () => button.click());
+  expect(button.disabled).toBe(false);
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  expect(document.activeElement).toBe(button);
+  await act(async () => button.click());
+  expect(openPdfFile).toHaveBeenCalledOnce();
+  await act(async () => pending.resolve());
+  expect(button.getAttribute("aria-disabled")).not.toBe("true");
+  expect(document.activeElement).toBe(button);
+});

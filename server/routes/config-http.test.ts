@@ -117,6 +117,11 @@ describe("createConfigHttpRoutes", () => {
     });
     expect(applyPatch).not.toHaveBeenCalled();
 
+    for (const maxGlobalTurns of [1, null]) {
+      expect((await h.call("PUT", "/api/config", {
+        auth: delegate, body: { threads: { maxGlobalTurns } },
+      })).sent).toMatchObject({ status: 403, body: { field: "threads.maxGlobalTurns" } });
+    }
     const address = harness({
       configAddressField: () => "decider.baseUrl",
     });

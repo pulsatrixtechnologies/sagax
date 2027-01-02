@@ -21,6 +21,7 @@ function fixture() {
     settle: () => {}, releaseComputer: () => {}, notice: () => {}, drain: () => {},
   });
   const liveTurnByThread = new Map([[thread, "turn-1"]]);
+  const causes: string[] = [];
   const stop = createStopDirectThreadByPerson(() => ({
     store, idleThreads: idle,
     videoGenerations: { cancelThread: () => {} },
@@ -28,12 +29,12 @@ function fixture() {
     liveTurnByThread,
     memberLiveText: kept,
     finishUntilRuns: { rounds: () => 0, reset: () => {} },
-    stopDirectThread: async () => {},
+    stopDirectThread: async (_bot: string, _thread: string, _utterance: string | undefined, cause: string) => { causes.push(cause); },
     stopOwnSubagents: async () => {},
   })) as (botId: string, threadId: string) => Promise<void>;
   const replyTexts = () => store.messagesFor(thread).filter((row) => row.role === "bot" && row.kind === "text");
   const baseline = replyTexts().length;
-  return { store, bot, thread, kept, liveTurnByThread, stop, replyTexts, baseline };
+  return { causes, store, bot, thread, kept, liveTurnByThread, stop, replyTexts, baseline };
 }
 
 const delta = (threadId: string, text: string) =>
@@ -43,6 +44,12 @@ describe("a stopped reply keeps what it had written (#10178)", () => {
   afterEach(() => {
     closeMessageDb();
     recordTempDir(DATA_DIR);
+  });
+
+  it("marks the direct interrupt as a person’s Stop", async () => {
+    const { bot, thread, causes, stop } = fixture();
+    await stop(bot.id, thread);
+    expect(causes).toEqual(["person"]);
   });
 
   it("lands the streamed words in the conversation at the person's Stop", async () => {

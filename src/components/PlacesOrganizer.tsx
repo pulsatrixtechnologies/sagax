@@ -126,7 +126,7 @@ function useArrangement(viewer: string, onNavigate?: () => void) {
       key: item.key, label: item.label, subtitle: t("sidebar.places.move"), icon: <item.icon size={16} />, onSelect: () => edit(item.key),
     })),
   ];
-  return { shortcuts, names: saved.names, assigned: (id: string) => saved.membership[id], menu, move, edit, editing, remove };
+  return { onNavigate, shortcuts, names: saved.names, assigned: (id: string) => saved.membership[id], menu, move, edit, editing, remove };
 }
 
 const Organizer = createContext<ReturnType<typeof useArrangement> | null>(null);
@@ -153,7 +153,7 @@ function SectionDialog({ id }: { id: string }) {
     onCancel={close} onConfirm={save} confirmDisabled={!clean || exists} confirmLabel={t("common.save")}
     extra={<form className="flex flex-col gap-2" onSubmit={event => { event.preventDefault(); save(); }}>
       {id && names.length > 0 && <div className="flex max-h-[35dvh] flex-col gap-1 overflow-y-auto">
-        {names.map(value => <button type="button" key={value} className="ui-button shrink-0 truncate" onClick={() => move(id, value)}>{value}</button>)}
+        {names.map(value => <button type="button" key={value} className="ui-button min-w-0 shrink-0" onClick={() => move(id, value)}><span className="min-w-0 truncate" title={value}>{value}</span></button>)}
       </div>}
       {assigned(id) && <button type="button" className="ui-button" onClick={() => move(id, "")}>{t("sidebar.places.remove")}</button>}
       <input ref={input} data-places-name="" className={FIELD} aria-label={t("sidebar.places.namePlaceholder")} placeholder={t("sidebar.places.namePlaceholder")}
@@ -164,14 +164,17 @@ function SectionDialog({ id }: { id: string }) {
 
 export function OrganizeMenu({ create = [] }: { create?: SidebarPlace[] }) {
   const { menu } = useOrganizer();
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const items: SidebarMenuItem[] = [
     ...create.map((choice, index) => ({ key: "create-" + choice.key, label: choice.label, icon: <choice.icon size={16} />, onSelect: choice.onSelect, ...(index === 0 ? { heading: t("sidebar.places.create") } : {}) })),
     ...menu.map((item, index) => index === 0 && create.length ? { ...item, separatorBefore: true } : item),
   ];
-  return <span data-places-organize="" className="opacity-0 touch:opacity-100 group-hover/library:opacity-100 focus-within:opacity-100">
-    <SidebarPopoverMenu placement="below-start" restoreOnSelect ariaLabel={t("sidebar.places.organize")} items={items}
+  return <><span data-places-organize="" className="opacity-0 touch:opacity-100 group-hover/library:opacity-100 focus-within:opacity-100">
+    <SidebarPopoverMenu placement="below-start" inlineTarget={slot} restoreOnSelect ariaLabel={t("sidebar.places.organize")} items={items}
       renderTrigger={() => <span className="flex size-7 items-center justify-center rounded-md hover:bg-sidebar-hover"><Plus size={16} /></span>} />
-  </span>;
+  </span>
+    <div ref={setSlot} data-places-create-menu="" className="mt-1 empty:hidden" />
+  </>;
 }
 
 export function PlaceItem(props: { item: Shortcut } | { id: string; children: ReactNode }) {

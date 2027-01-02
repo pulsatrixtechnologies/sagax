@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { equalRows, peerBots } from "@/state/view-slices";
 import { shallowEqual, useStoreDispatch, useStoreGetter, useStoreSelector } from "@/state/store-selector";
 import { visibleMessages, currentTaskBot, type Bot, type Group } from "@/state/store";
@@ -109,6 +110,10 @@ export function useComposerSession({
     ? [group.threadId, ...(group.tasks ?? []).map((task) => task.threadId)]
     : bot ? [bot.threadId, ...(bot.tasks ?? []).map((task) => task.threadId)] : [];
   const waitingItems = useServerWaitingItems(group ? undefined : bot?.id, waitingThreads, waitingStamp(group ?? bot), Boolean(group));
+  const pagedBotId = !group && bot?.hasMore ? bot.id : undefined;
+  useEffect(() => {
+    if (pagedBotId) dispatch({ type: "waitingRequests", botId: pagedBotId, items: waitingItems });
+  }, [dispatch, pagedBotId, waitingItems]);
   // A page makes the transcript inert. Its own composer takes the question
   // until the person returns to the conversation.
   const inline = usePiecePosition("dockQuestions") === "hidden" && !pageCover;

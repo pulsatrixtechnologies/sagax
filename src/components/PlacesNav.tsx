@@ -48,7 +48,7 @@ const MODES = [
   { id: "code", label: () => t("code.title"), icon: Code2, action: { type: "showCode" } },
 ] as const;
 
-export function PlacesTitleBar({ onCollapse }: { onCollapse: (() => void) | null }) {
+export function PlacesTitleBar({ onCollapse, onNavigate }: { onNavigate?: () => void; onCollapse: (() => void) | null }) {
   const { capabilities, sidebarInStrip } = useDesktopCapabilities();
   const dispatch = useStoreDispatch();
   const code = useStoreSelector((state) => state.activeView === "code");
@@ -65,7 +65,7 @@ export function PlacesTitleBar({ onCollapse }: { onCollapse: (() => void) | null
       <span role="group" aria-label={t("sidebar.places.view")} data-places-modes="" className="window-no-drag ml-auto flex h-7 items-center rounded-lg bg-sidebar-hover">
         {MODES.map(({ id, label, icon: Icon, action }) => {
           const on = (id === "code") === code;
-          return <button key={id} type="button" data-places-mode={id} aria-pressed={on} aria-label={label()} title={label()} onClick={() => dispatch(action)}
+          return <button key={id} type="button" data-places-mode={id} aria-pressed={on} aria-label={label()} title={label()} onClick={() => { onNavigate?.(); dispatch(action); }}
             className={cn("flex h-7 w-[35px] items-center justify-center rounded-lg text-sidebar-ink outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus", on ? "bg-sidebar-selected" : "hover:bg-sidebar-hover")}>
             <Icon size={16} strokeWidth={1.6} aria-hidden="true" />
           </button>;

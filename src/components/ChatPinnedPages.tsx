@@ -16,7 +16,7 @@ import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 
 /** A page named in the bar: same height as a round control, room to read the name. */
 const PAGE_CHIP =
-  "flex h-9 max-w-[12rem] shrink-0 items-center gap-1.5 overflow-hidden rounded-full border border-circle-ring bg-circle px-2.5 text-[12.5px] font-medium text-circle-glyph transition-colors hover:bg-circle-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+  "flex h-9 max-w-[12rem] shrink-0 items-center gap-1.5 overflow-hidden rounded-full border-[0.5px] border-circle-ring bg-circle px-2.5 text-[12.5px] font-medium text-circle-glyph ui-press hover:bg-circle-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
 
 /** Widest a chip grows before its name ends in an ellipsis. 12rem. */
 export const PINNED_CHIP_MAX_PX = 192;

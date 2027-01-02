@@ -1,14 +1,15 @@
-// The floating bot's stage: the character (or away badge), its effects, hover
-// controls, captions and call/reply pills. Owns pointer drag, stroke and click.
-import { useEffect, type Dispatch, type MutableRefObject, type PointerEvent as ReactPointerEvent, type RefObject, type SetStateAction } from "react";
+// The floating bot's stage: the character (or away badge), its effects, the
+// count of what waits, the prompt field, captions and the call's pill. Owns pointer drag, stroke and click.
+import { useCallback, useEffect, useLayoutEffect, useRef, type Dispatch, type MutableRefObject, type PointerEvent as ReactPointerEvent, type RefObject, type SetStateAction } from "react";
 import type { MascotActivity, MascotInput } from "./behavior";
 import { mascotMotion } from "./behavior";
 import { clickGesture, eventsForClick, strokeLeave, strokeStep, type StrokeState } from "./gestures";
-import { CAPTIONS_WIDTH, MascotCaptions, MascotHoverControls } from "./MascotControls";
+import { CAPTIONS_WIDTH, MascotCaptions } from "./MascotControls";
+import { ActivityBell, MascotBadge } from "./MascotWaiting";
 import { MascotCallPill, type LevelSource, type MascotCallCard } from "./MascotCall";
 import { ReplyPill, usesReplyBubble } from "./ReplyBubble";
-import { DRAG_SLOP as CLICK_SLOP, hoverControlsShown, isDrag, mascotClick } from "./hover-controls";
-import { effectLane, pillTop, type EffectSide, type PillSide } from "./placement";
+import { DRAG_SLOP as CLICK_SLOP, grownPoint, grownUnderPointer, HOVER_GROWTH, hoverControlsShown, PRESS_GIVE, isDrag, mascotClick } from "./hover-controls";
+import { effectLane, fieldShift, pillTop, wordsShift, type EffectSide, type PillSide } from "./placement";
 import type { FloatingEvent, FloatingSnapshot } from "./protocol";
 import { AwayBadge, Character, StageEffects } from "./FloatingBotDecor";
 import type { DragState } from "./use-mascot-life";
@@ -16,9 +17,14 @@ import type { FloatingMover } from "./floating-view-types";
 import { OWL_BOX, OWL_SIZE, STAGE } from "./stage-size";
 
 const DRAG_SLOP = CLICK_SLOP;
+/** The field under the pointer, px wide (floating-bots.css .fb-reply-call). */
+const FIELD_WIDTH = Math.min(240, STAGE.width);
 /** A press held this long opens the menu where there is no right click (touch). */
 const LONG_PRESS_MS = 550;
 const now = () => (typeof performance === "undefined" ? Date.now() : performance.now());
+
+/** The pointer over the mascot or its field; `closed`: put away, until the pointer leaves. */
+export interface FieldHover { over: boolean; since: number; shown: boolean; closed?: boolean }
 
 export interface FloatingBotStageProps {
   snapshot: FloatingSnapshot;
@@ -42,20 +48,23 @@ export interface FloatingBotStageProps {
   hitTest: MutableRefObject<((x: number, y: number) => boolean) | null>;
   stageRef: RefObject<HTMLDivElement | null>;
   owlHoverRef: MutableRefObject<boolean>;
+  owlHover: boolean;
   setOwlHover: (on: boolean) => void;
   pet: MutableRefObject<StrokeState>;
   lastClick: MutableRefObject<number | null>;
   drag: MutableRefObject<DragState | null>;
   hovering: MutableRefObject<boolean>;
   controlsHoverRef: MutableRefObject<boolean>;
-  controls: { over: boolean; since: number; shown: boolean };
-  setControls: Dispatch<SetStateAction<{ over: boolean; since: number; shown: boolean }>>;
+  controls: FieldHover;
+  setControls: Dispatch<SetStateAction<FieldHover>>;
   menuOpen: boolean;
   setMenuOpen: Dispatch<SetStateAction<boolean>>;
   asleep: boolean;
   fxSide: EffectSide;
   captionSide: "left" | "right";
   pillSideNow: PillSide;
+  /** How far the chat slides to stay on its display (placement.ts placeChat). */
+  shift: number;
   callCard: MascotCallCard;
   setCallCard: (card: MascotCallCard) => void;
   setReplyBusy: (busy: boolean) => void;
@@ -82,6 +91,7 @@ export function FloatingBotStage({
   hitTest,
   stageRef,
   owlHoverRef,
+  owlHover,
   setOwlHover,
   pet,
   lastClick,
@@ -96,6 +106,7 @@ export function FloatingBotStage({
   fxSide,
   captionSide,
   pillSideNow,
+  shift,
   callCard,
   setCallCard,
   setReplyBusy,
@@ -107,10 +118,14 @@ export function FloatingBotStage({
   const call = snapshot.call ?? null;
   const balloon = away ? null : snapshot.balloon;
   const tray = away ? null : snapshot.tray ?? null;
-  const balloonOpen = Boolean(balloon);
   const retro = snapshot.retro || snapshot.mascot?.character === "trombi";
   const lane = effectLane(fxSide, OWL_BOX);
-  const controlsBlocked = away || menuOpen || Boolean(drag.current?.moved);
+  // the prompt field: pinned by a press on the mascot, else out while the pointer is over it
+  const pinned = Boolean(!call && balloon && usesReplyBubble(balloon, retro));
+  const peek = away || call || balloon ? null : snapshot.field ?? null;
+  const waiting = away ? null : snapshot.waiting ?? null;
+  const controlsBlocked = away || menuOpen || Boolean(tray) || Boolean(controls.closed) || Boolean(drag.current?.moved);
+  const peekShown = Boolean(peek) && controls.shown && !controlsBlocked;
   const captionGap = 8 + (captionSide === fxSide ? lane.width + 2 : 0);
   const captionBox = {
     x: captionSide === "right" ? OWL_BOX.left + OWL_BOX.size + captionGap : OWL_BOX.left - captionGap - CAPTIONS_WIDTH,
@@ -138,19 +153,100 @@ export function FloatingBotStage({
     };
   }, [Boolean(call), onLevels, stageRef]);
 
-  const overOwl = (event: ReactPointerEvent) => !hitTest.current || hitTest.current(event.clientX, event.clientY);
-  const controlsOver = () => {
-    const over = owlHoverRef.current || controlsHoverRef.current;
-    setControls((current) => (current.over === over ? current : { ...current, over, since: now() }));
+  const grow = useRef<HTMLSpanElement>(null);
+  const overOwl = (event: ReactPointerEvent) => {
+    const painted = hitTest.current;
+    if (!painted || painted(event.clientX, event.clientY)) return true;
+    // grown under the pointer: still over it where its outline at rest was
+    const box = owlHoverRef.current ? grow.current?.getBoundingClientRect() : undefined;
+    if (!box) return false;
+    const drawn = grownPoint({ x: event.clientX, y: event.clientY }, box, OWL_SIZE);
+    return painted(drawn.x, drawn.y);
   };
-  const owlHovered = (on: boolean) => {
+  // a finger has no hover: it brings nothing out, its press opens the field
+  const byTouch = useRef(false);
+  const fieldBusy = useRef(false);
+  // point and chat put the field away: its words are kept, but they hold it out again only once the pointer is back
+  const released = useRef(false);
+  const controlsOver = useCallback(() => {
+    const pointed = (owlHoverRef.current && !byTouch.current) || controlsHoverRef.current;
+    if (pointed) released.current = false;
+    const over = pointed || (fieldBusy.current && !released.current);
+    setControls((current) => (current.over === over ? current : { ...current, over, since: now(), closed: over && current.closed }));
+  }, [controlsHoverRef, owlHoverRef, setControls]);
+  const onFieldBusy = useCallback((busy: boolean) => {
+    fieldBusy.current = busy;
+    controlsOver();
+  }, [controlsOver]);
+  const owlHovered = (on: boolean, touch = false) => {
     if (!on) pet.current = strokeLeave(pet.current);
     if (owlHoverRef.current === on) return;
     owlHoverRef.current = on;
+    byTouch.current = on && touch;
     setOwlHover(on);
     hover(on);
     controlsOver();
   };
+  /** The field goes at once, and stays away until the pointer leaves the mascot. */
+  const putFieldAway = () => {
+    controlsHoverRef.current = false;
+    hover(owlHoverRef.current);
+    setControls({ over: owlHoverRef.current, since: now(), shown: false, closed: owlHoverRef.current });
+  };
+  // Point and chat took the mascot off the desktop, whatever started it (a press, the menu, its key): a hidden
+  // window hears no pointer leave, so the stay ends here. Back in its place, the field waits for the pointer again.
+  const canPoint = snapshot.point === true;
+  useEffect(() => {
+    if (!canPoint) return;
+    const onHidden = () => {
+      if (!document.hidden) return;
+      const typing = document.activeElement;
+      if (typing instanceof HTMLElement && typing.closest(".fb-reply-call[data-peek]")) typing.blur();
+      controlsHoverRef.current = false;
+      owlHovered(false);
+      hover(false);
+      released.current = true;
+      setControls({ over: false, since: now(), shown: false });
+    };
+    document.addEventListener("visibilitychange", onHidden);
+    return () => document.removeEventListener("visibilitychange", onHidden);
+    // what it calls reads refs and setters only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canPoint]);
+  const wasPinned = useRef(pinned);
+  useLayoutEffect(() => {
+    if (wasPinned.current && !pinned) putFieldAway();
+    wasPinned.current = pinned;
+    // only as it is unpinned
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinned]);
+  // the field is not drawn any more (a call starts from it): the pointer's stay on it ends, no event says so
+  const fieldDrawn = pinned || Boolean(peek);
+  useLayoutEffect(() => {
+    if (fieldDrawn || !controlsHoverRef.current) return;
+    controlsHoverRef.current = false;
+    hover(owlHoverRef.current);
+    controlsOver();
+    // only as it goes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fieldDrawn]);
+  // the card comes over the mascot: the pointer's stay on what it covers ends here, no event says so
+  const trayOpen = Boolean(tray);
+  useLayoutEffect(() => {
+    if (!trayOpen) return;
+    controlsHoverRef.current = false;
+    owlHovered(false);
+    hover(false);
+    controlsOver();
+    // only as it opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trayOpen]);
+  // parked at the edge the character is not drawn, and no pointer ever leaves it: it comes back at its own size
+  useEffect(() => {
+    if (away) owlHovered(false);
+    // only when it leaves or comes back
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [away]);
   const controlsHover = (on: boolean) => {
     controlsHoverRef.current = on;
     hover(on);
@@ -165,6 +261,18 @@ export function FloatingBotStage({
       dispatch({ type: "pet", now: at });
       onEvent({ type: "pet" });
     }
+  };
+  /**
+   * A press on the mascot (or Enter on it), and nothing else, decides here what it starts: point and chat where the
+   * desktop app has it (#11705), the prompt field elsewhere and under a finger, the app on a second press.
+   */
+  const onMascotPress = (gesture: "single" | "double", touch = false) => {
+    const pointing = canPoint && !touch;
+    if (pointing && gesture === "single") {
+      putFieldAway();
+      released.current = true;
+    }
+    for (const event of eventsForClick(gesture, pointing)) onEvent(event);
   };
   const point = (event: ReactPointerEvent) => (mover.coords === "screen" ? { x: event.screenX, y: event.screenY } : { x: event.clientX, y: event.clientY });
   const artCenter = () => {
@@ -191,7 +299,7 @@ export function FloatingBotStage({
     const start = drag.current;
     if (!start || start.id !== event.pointerId) {
       const over = overOwl(event);
-      owlHovered(over);
+      owlHovered(over, event.pointerType === "touch");
       if (over) stroke(event);
       return;
     }
@@ -224,7 +332,7 @@ export function FloatingBotStage({
       lastClick.current = gesture === "double" ? null : now();
       const click = mascotClick({ moved: false, menu: false, onCall: Boolean(snapshot.call), botAudible: Boolean(snapshot.call?.botAudible), gesture });
       if (click === "interrupt") onEvent({ type: "call", action: "interrupt" });
-      else if (click === "chat" || click === "open") for (const event of eventsForClick(gesture)) onEvent(event);
+      else if (click === "chat" || click === "open") onMascotPress(gesture, event.pointerType === "touch");
     }
     if (!hovering.current) interactive?.(false);
   };
@@ -238,6 +346,7 @@ export function FloatingBotStage({
       data-asleep={asleep ? "" : undefined}
       data-3d=""
       data-away={away ? "" : undefined}
+      data-hover={grownUnderPointer({ over: owlHover, away, character: snapshot.mascot?.character, activity }) ? "" : undefined}
       data-call={call && !away ? (call.muted || call.phase === "held" ? "quiet" : call.phase) : undefined}
       style={{ "--fb-owl": owlColor, ...(away ? {} : { width: STAGE.width, height: STAGE.height, "--fb-feet": `${STAGE.top + OWL_SIZE - 2}px` }) } as React.CSSProperties}
     >
@@ -256,20 +365,6 @@ export function FloatingBotStage({
             asleep={asleep}
             fxSide={fxSide}
             lane={lane}
-            controlsShown={controls.shown}
-          />
-          <MascotHoverControls
-            lane={lane}
-            side={fxSide}
-            shown={controls.shown && !controlsBlocked}
-            reduced={reduced}
-            chatOpen={balloonOpen}
-            trayOpen={Boolean(tray)}
-            canCall={Boolean(snapshot.hints.call) || Boolean(call)}
-            onCall={Boolean(call)}
-            onEvent={onEvent}
-            hover={controlsHover}
-            name={snapshot.name}
           />
           {call && (
             <MascotCaptions call={call} box={captionBox} side={captionSide} captions={call.captions !== false} />
@@ -281,20 +376,24 @@ export function FloatingBotStage({
             title={snapshot.label}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            onPointerEnter={(event) => owlHovered(overOwl(event))}
+            onPointerEnter={(event) => owlHovered(overOwl(event), event.pointerType === "touch")}
             onPointerLeave={() => owlHovered(false)}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={() => {
               clearTimeout(drag.current?.timer);
-              if (drag.current?.moved) dispatch({ type: "drag", now: now(), on: false });
+              if (drag.current?.moved) {
+                // the system took the pointer mid-drag: the move still ends (the window sizes itself again)
+                mover.moved();
+                dispatch({ type: "drag", now: now(), on: false });
+              }
               drag.current = null;
             }}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
-                onEvent({ type: "click" });
+                onMascotPress("single");
               } else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
                 event.preventDefault();
                 const at = artCenter();
@@ -307,25 +406,53 @@ export function FloatingBotStage({
               openMenu(event.clientX, event.clientY);
             }}
           >
-            <span className="fb-body" style={{ position: "absolute", left: STAGE.left, top: STAGE.top, width: OWL_SIZE, height: OWL_SIZE }}>
-              <Character
-                color={snapshot.color}
-                skin={snapshot.skin}
-                avatarSrc={snapshot.avatar?.src ?? null}
-                avatarX={snapshot.avatar?.focusX ?? 0.5}
-                avatarY={snapshot.avatar?.focusY ?? 0.5}
-                look={snapshot.mascot ? JSON.stringify(snapshot.mascot) : ""}
-                pose={snapshot.pose}
-                activity={activity}
-                prowling={prowling}
-                task={task}
-                mascot={mascot}
-              />
+            <span
+              ref={grow}
+              className="fb-grow"
+              style={{ left: STAGE.left, top: STAGE.top, width: OWL_SIZE, height: OWL_SIZE, "--fb-grow": HOVER_GROWTH, "--fb-give": PRESS_GIVE } as React.CSSProperties}
+            >
+              <span className="fb-body" style={{ width: OWL_SIZE, height: OWL_SIZE }}>
+                <Character
+                  color={snapshot.color}
+                  skin={snapshot.skin}
+                  avatarSrc={snapshot.avatar?.src ?? null}
+                  avatarX={snapshot.avatar?.focusX ?? 0.5}
+                  avatarY={snapshot.avatar?.focusY ?? 0.5}
+                  look={snapshot.mascot ? JSON.stringify(snapshot.mascot) : ""}
+                  pose={snapshot.pose}
+                  activity={activity}
+                  prowling={prowling}
+                  task={task}
+                  mascot={mascot}
+                />
+              </span>
             </span>
           </button>
-          {!call && balloon && usesReplyBubble(balloon, retro) && (
-            <div className="fb-call fb-reply-call" data-pill-side={pillSideNow} style={{ top: pillTop(pillSideNow, OWL_BOX) }}>
-              <ReplyPill balloon={balloon} onEvent={onEvent} hover={hover} wantsKeyboard={wantsKeyboard} callLabel={snapshot.hints.call} onFocusChange={setReplyBusy} />
+          {!pinned && (
+            <MascotBadge waiting={waiting} open={trayOpen} spell={!balloon && !(pillSideNow === "above" && (peekShown || call))} shift={wordsShift(shift, STAGE.width, OWL_BOX)} onEvent={onEvent} hover={owlHovered} />
+          )}
+          {fieldDrawn && (
+            // one field for both, so a press on the mascot pins what is already typed
+            <div
+              className="fb-call fb-reply-call"
+              data-pill-side={pillSideNow}
+              data-peek={pinned ? undefined : ""}
+              data-shown={peekShown ? "" : undefined}
+              inert={!pinned && !peekShown}
+              style={{ top: pillTop(pillSideNow, OWL_BOX), "--fb-pill-x": `${pinned ? 0 : fieldShift(shift, STAGE.width, FIELD_WIDTH)}px` } as React.CSSProperties}
+            >
+              <ReplyPill
+                balloon={pinned ? balloon! : { input: peek, open: "", close: "" }}
+                peek={!pinned}
+                onEvent={onEvent}
+                hover={controlsHover}
+                wantsKeyboard={wantsKeyboard}
+                callLabel={snapshot.hints.call}
+                onFocusChange={setReplyBusy}
+                onBusy={onFieldBusy}
+                onPutAway={putFieldAway}
+                end={<ActivityBell count={pinned || waiting?.hidden ? waiting?.count ?? 0 : 0} open={trayOpen} onEvent={onEvent} />}
+              />
             </div>
           )}
           {call && (

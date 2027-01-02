@@ -16,6 +16,7 @@ import { morphRecordSwitch } from "@/lib/morph-transition";
 import { MOTION_MS } from "@/lib/motion";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, Check, CircleDot, Copy, GitCommitHorizontal, GitBranch, GitPullRequest, Globe, Hash, X } from "lucide-react";
+import { pageZoom } from "@/lib/popover-placement";
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
@@ -103,7 +104,7 @@ export function LinkPreviewCard({ href, github }: { href: string; github?: Githu
     : host;
   const description = github ? `${github.owner}/${github.repo}` : url ? pathOf(url) : "";
   return (
-    <div className="w-[min(20rem,calc(100vw-1rem))] rounded-3xl bg-composer p-4 text-ink shadow-lg ring-1 ring-hairline/40">
+    <div className="w-[min(20rem,calc(var(--dialog-width)-1rem))] rounded-3xl bg-composer p-4 text-ink shadow-lg ring-1 ring-hairline/40">
       <div className="flex items-baseline gap-2">
         {Icon && <Icon size={15} aria-hidden="true" className="shrink-0 self-center text-ink-secondary" />}
         <div dir="auto" className="min-w-0 line-clamp-2 break-words text-[15px] font-semibold leading-snug">{title}</div>
@@ -335,11 +336,13 @@ function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, c
     const update = () => {
       const anchor = anchorRef.current, box = cardRef.current;
       if (!anchor || !box) return;
+      const zoom = pageZoom(box);
+      const card = { width: box.offsetWidth * zoom, height: box.offsetHeight * zoom };
       if (place) {
-        const spot = place({ width: box.offsetWidth, height: box.offsetHeight }, { width: window.innerWidth, height: window.innerHeight });
-        box.style.left = `${spot.left}px`;
-        box.style.top = `${spot.top}px`;
-        if (spot.room !== undefined) box.style.setProperty("--hover-card-room", `${spot.room}px`);
+        const spot = place(card, { width: window.innerWidth, height: window.innerHeight });
+        box.style.left = `${spot.left / zoom}px`;
+        box.style.top = `${spot.top / zoom}px`;
+        if (spot.room !== undefined) box.style.setProperty("--hover-card-room", `${spot.room / zoom}px`);
         box.style.visibility = "visible";
         return;
       }
@@ -348,17 +351,17 @@ function useHoverCardPlacement({ open, pinned, requestClose, place, anchorRef, c
       const held = lock.current;
       if (held) {
         // the top-left stays where it was; a taller card grows downward and scrolls inside
-        const left = Math.min(Math.max(EDGE, window.innerWidth - box.offsetWidth - EDGE), Math.max(EDGE, rect.left + held.dx));
+        const left = Math.min(Math.max(EDGE, window.innerWidth - card.width - EDGE), Math.max(EDGE, rect.left + held.dx));
         const top = Math.max(EDGE, rect.top + held.dy);
-        box.style.left = `${left}px`;
-        box.style.top = `${top}px`;
-        box.style.setProperty("--hover-card-room", `${Math.max(120, window.innerHeight - top - EDGE)}px`);
+        box.style.left = `${left / zoom}px`;
+        box.style.top = `${top / zoom}px`;
+        box.style.setProperty("--hover-card-room", `${Math.max(120, (window.innerHeight - top - EDGE) / zoom)}px`);
         box.style.visibility = "visible";
         return;
       }
-      const spot = placeCard(rect, { width: box.offsetWidth, height: box.offsetHeight }, { width: window.innerWidth, height: window.innerHeight });
-      box.style.left = `${spot.left}px`;
-      box.style.top = `${spot.top}px`;
+      const spot = placeCard(rect, card, { width: window.innerWidth, height: window.innerHeight });
+      box.style.left = `${spot.left / zoom}px`;
+      box.style.top = `${spot.top / zoom}px`;
       box.dataset.side = spot.side;
       box.style.visibility = "visible";
     };

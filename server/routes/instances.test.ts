@@ -350,3 +350,26 @@ describe("instances routes", () => {
     expect(cfg.instances?.["claude-extra"]).toBeUndefined();
   });
 });
+
+it("gives each added MiniMax account a separate data directory and only reuses the CLI", async () => {
+  const { call, cfg } = harness();
+  cfg.instances!.minimaxCode = { driver: "minimaxCodeAgent", config: { cli: "demo-cli" }, environment: { MINIMAX_DATA_DIR: "primary" } };
+  const dirs = new Set<string>();
+  for (const displayName of ["Studio", "Lab"]) {
+    const result = await call("POST", "/api/instances/minimax-accounts", { body: { displayName } });
+    expect(result.sent?.status).toBe(201);
+    const { instanceId } = result.sent!.body as { instanceId: string };
+    const added = cfg.instances![instanceId]!;
+    expect(added).toMatchObject({ displayName, driver: "minimaxCodeAgent", config: { cli: "demo-cli" } });
+    expect(added.environment?.MINIMAX_DATA_DIR).toContain(instanceId);
+    dirs.add(added.environment!.MINIMAX_DATA_DIR!);
+  }
+  expect(dirs.size).toBe(2);
+});
+
+it("refuses MiniMax accounts that cannot be signed in on an organization server", async () => {
+  const { call, cfg } = harness({ identityKind: () => "perspicax" });
+  const result = await call("POST", "/api/instances/minimax-accounts", { body: { displayName: "Studio" } });
+  expect(result.sent?.status).toBe(403);
+  expect(Object.keys(cfg.instances!).some((id) => id.startsWith("minimaxCode-"))).toBe(false);
+});

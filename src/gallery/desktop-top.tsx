@@ -55,6 +55,9 @@ function fixture(id: string, name: string, color: Bot["color"], topic: string): 
   } as Bot;
 }
 const reef = fixture("reef", params.has("longName") ? "Coastal studies and exhibition planning" : "Reef", "teal", "Exhibition plan");
+if (params.has("video")) {
+  reef.messages = [{ id: "reef4", role: "bot", kind: "text", text: "Demo\n\nhttps://www.youtube.com/watch?v=abcdefghijk", at }];
+}
 if (params.has("greeting")) {
   reef.messages = [];
   delete reef.activeLeafId;

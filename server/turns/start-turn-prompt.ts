@@ -1,7 +1,7 @@
 // @ts-nocheck
 // #1388 wave 4 step 3: startTurn prompt build (sections through state.prompt).
 // Never imports server/index.ts.
-import { messageContext } from "./context-command.ts";
+import { deferredContext } from "./context-command.ts";
 import { notebook } from "../memory/notebook-wiring.ts";
 import { RECALL_MAX_CHARS, recallQuery, renderRecall } from "../recall/recall.ts";
 import { hideServerPathsInSections } from "../server-path-prompt.ts";
@@ -326,7 +326,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       { id: "project", label: "Project", text: projectSystemPrompt(state.bot.id, turnProject(state.bot, state.threadId, () => effectiveBotOwner(state.bot))) },
       { id: "memory", label: "Memory", text: external !== null
         ? "Personal notebook in use. Save new durable notes with memory_update (append)."
-        : memoryPromptFor(state.bot, { managedWrites: Boolean(state.integrations.agents), fileTools: state.worksInWorkspace, withholdHostTools: withholdHostToolsFor(state.instance) }) },
+        : memoryPromptFor(state.bot, { threadId: state.threadId, managedWrites: Boolean(state.integrations.agents), fileTools: state.worksInWorkspace, withholdHostTools: withholdHostToolsFor(state.instance) }) },
       { id: "host-tools", label: "Host tools", text: withholdHostToolsFor(state.instance) ? WITHHELD_HOST_TOOLS_PROMPT : "" },
       // docs/: an index only, never the documents (server/workspace/workspace-files.ts)
       { id: "docs", label: "Documents index", text: docsIndexPrompt(state.bot.id, { tools: state.integrations.agents ? "agents" : state.worksInWorkspace && serverFiles ? "files" : "none" }) },
@@ -440,7 +440,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       ...(wantsCompact ? { budget: LOCAL_RECALL_BUDGET } : {})
     });
     if (!state.warmOnly) {
-      state.recalled = await messageContext(host.DATA_DIR, state.bot.id, state.recalled);
+      state.commandContext = deferredContext(host.DATA_DIR, state.bot.id, state.recalled);
       turnTrace(state.threadId, "recall");
     }
     if (!state.warmOnly && process.env.SAGAX_TURN_TRACE === "1") {

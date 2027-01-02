@@ -3,6 +3,7 @@
 // YAML frontmatter (`title`, `description`, `aliases`); aliases are the other
 // words someone might search with, which matters because every lookup here
 // is word matching, not meaning. Only the head of each file is read.
+import { exactFileStat } from "../exact-file-stat.ts";
 import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 
 import { readAtRestSync } from "../encryption/content-at-rest.ts";
@@ -83,7 +84,7 @@ export function topicBody(text: string): string {
 
 /** The heads of the topic files the prompt's index was last built from,
  * while each file is unchanged: every turn builds that index again. */
-const heads = new Map<string, { ino: number; size: number; mtimeMs: number; ctimeMs: number; head: string }>();
+const heads = new Map<string, { ino: string; size: number; mtimeMs: number; ctimeMs: number; head: string }>();
 
 export function readTopicHead(path: string): string {
   let fd: number | undefined;
@@ -92,11 +93,11 @@ export function readTopicHead(path: string): string {
     // close: recall and the prompt's index read every topic's head each turn
     const known = heads.get(path);
     if (known) {
-      const seen = statSync(path);
+      const seen = exactFileStat(statSync(path, { bigint: true }));
       if (known.ino === seen.ino && known.size === seen.size && known.mtimeMs === seen.mtimeMs && known.ctimeMs === seen.ctimeMs) return known.head;
     }
     fd = openSync(path, "r");
-    const stat = fstatSync(fd);
+    const stat = exactFileStat(fstatSync(fd, { bigint: true }));
     const buffer = Buffer.alloc(HEAD_BYTES);
     const read = readSync(fd, buffer, 0, HEAD_BYTES, 0);
     // sealed at rest (server/encryption/content-at-rest.ts): a topic file is small, open it whole

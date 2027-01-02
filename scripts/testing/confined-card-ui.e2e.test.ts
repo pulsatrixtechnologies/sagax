@@ -28,16 +28,19 @@ const suite = available || required ? describe : describe.skip;
 
 const FLOAT = "[data-approval-fallback]";
 const THREAD = "[data-transcript-viewport] [data-inline-approval]";
+/** The grok layout (#9890, D-20261221-158): in the thread the card is one row that opens a sheet with its words and its answers. */
+const ROW = "[data-transcript-viewport] [data-approval-detail]";
+const SHEET = "[data-approval-sheet]";
 
 /** Where the keyboard is, and whether its control is under nothing. */
-const focus = (page: Page) => page.evaluate((thread) => {
+const focus = (page: Page, where = THREAD) => page.evaluate((thread) => {
   const active = document.activeElement!;
   const { left, top, width, height } = active.getBoundingClientRect();
   return {
     inCard: Boolean(active.closest(thread)),
     seen: active.contains(document.elementFromPoint(left + width / 2, top + height / 2)),
   };
-}, THREAD);
+}, where);
 
 /** Whether a line of the floating card can be read where it stands. */
 const reads = (page: Page, selector: string) => page.evaluate((what) => {
@@ -94,7 +97,7 @@ suite("the card of a message an email's turn asks to send", () => {
 
   it.each([
     ["sagax", 1440, 900], ["sagax", 768, 900], ["sagax", 390, 844],
-    ["grok", 1440, 900], ["claude", 1440, 900], ["dots", 1440, 900],
+    ["claude", 1440, 900], ["dots", 1440, 900],
   ])("keeps the keyboard in the card from its open message to its answers: %s %ix%i", async (layout, width, height) => {
     const page = await open(layout, width, height);
     try {
@@ -112,6 +115,35 @@ suite("the card of a message an email's turn asks to send", () => {
       await page.waitForTimeout(150);
       expect(await focus(page)).toEqual({ inCard: true, seen: true });
       // gone from the window, the card hands the keyboard to its floating copy
+      await away(page);
+      await expect.poll(() => page.evaluate((float) => Boolean(document.activeElement?.closest(float)), FLOAT)).toBe(true);
+    } finally {
+      await page.close();
+    }
+  }, 120_000);
+
+  it.each([[1440, 900], [390, 844]])("keeps the keyboard in the sheet of the row, from its message to its answers, and gives it back: grok %ix%i", async (width, height) => {
+    const page = await open("grok", width, height);
+    try {
+      await page.locator(ROW).focus();
+      await page.keyboard.press("Enter");
+      await page.locator(`${SHEET} [data-expandable-toggle]`).focus();
+      await page.keyboard.press("Enter");
+      const answers = await page.locator(`${SHEET} [data-approval-buttons] button`).count();
+      for (let press = 0; ; press += 1) {
+        await page.waitForTimeout(150);
+        // the sheet stays on the first line of the message it opened: the control under its last line comes in view with the next key
+        expect(await focus(page, SHEET), `after ${press} Tab`).toEqual({ inCard: true, seen: press > 0 ? true : expect.any(Boolean) });
+        if (await page.evaluate(() => document.activeElement!.matches("[data-decision=allow]"))) break;
+        expect(press).toBeLessThan(answers + 6);
+        await page.keyboard.press("Tab");
+      }
+      // Escape closes the sheet: the keyboard is back on the row, which still waits
+      await page.keyboard.press("Escape");
+      await page.locator(SHEET).waitFor({ state: "detached" });
+      expect(await focus(page)).toEqual({ inCard: true, seen: true });
+      expect(await page.evaluate((row) => document.activeElement === document.querySelector(row), ROW)).toBe(true);
+      // gone from the window, the row hands the keyboard to its floating copy
       await away(page);
       await expect.poll(() => page.evaluate((float) => Boolean(document.activeElement?.closest(float)), FLOAT)).toBe(true);
     } finally {

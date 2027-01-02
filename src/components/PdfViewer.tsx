@@ -306,7 +306,7 @@ export function PdfViewer({ path, name, message, onClose, returnFocus, workPrevi
         <BlockActions zone="pdfTools">
           {doc && navigator.pdfViewerEnabled !== false && <PdfPrintButton key="print" doc={doc} />}
           {openExternally.available && (
-            <button key="open" type="button" className="table-action gap-1 px-1.5 text-xs" disabled={openExternally.busy} onClick={() => void openExternally.open()}
+            <button key="open" type="button" className="table-action gap-1 px-1.5 text-xs" aria-disabled={openExternally.busy} onClick={() => { if (!openExternally.busy) void openExternally.open(); }}
               aria-label={t("pdf.openDefaultAria", { name })} title={t("pdf.openDefaultHint")}>
               {openExternally.busy ? <LoaderCircle size={15} className="animate-spin" /> : <ExternalLink size={15} />}
               <span className="hidden lg:inline">{t("pdf.openDefault")}</span>

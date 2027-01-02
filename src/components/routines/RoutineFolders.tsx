@@ -43,7 +43,8 @@ import {
   routinePrefixPlan,
 } from "../../../shared/routine-folders";
 import { GROUPED_CARD, PANEL_CARD } from "@/lib/grouped-card";
-import { RoutineList } from "./RoutineList";
+import { usePiecePosition } from "../ui-customize/UiCustomizeMode";
+import { RoutineList, routinePanelTitle } from "./RoutineList";
 import { folderCountLabel, TriggerRow, useAllFiledTriggers } from "./TriggerFolder";
 import { useRoutineFolders, type FolderNotice } from "./useRoutineFolders";
 import { folderMoveTargets } from "@/lib/routine-folder-actions";
@@ -110,7 +111,13 @@ export function RoutineFolderList({ bot, routines, allRoutines, runs, grouped, l
     act, move, step, reorder, setFolderEnabled, removeFolder, sortByPrefix, undo,
     drag, dropTarget, startDrag, canDrag: foldersDrag,
   } = useRoutineFolders({ bot, routines, allRoutines, onFiledInto: (folder) => expandRef.current(folder) });
-  const triggers = useAllFiledTriggers();
+  const triggers = useAllFiledTriggers().filter(hook => hook.botId === bot.id);
+  const position = usePiecePosition("triggerFolders");
+  const triggerCard = (hooks: typeof triggers) => hooks.length > 0 && (
+    <div className={leadingClock ? PANEL_CARD : GROUPED_CARD}>
+      {hooks.map(hook => <TriggerRow key={hook.id} hook={hook} panel />)}
+    </div>
+  );
   const [menu, setMenu] = useState<MenuState | null>(null);
   // a row's menu acts on the whole state, read only while it is open
   const rowMenuState = useStoreSelector((current) => (menu?.kind === "row" ? current : null));
@@ -217,7 +224,7 @@ export function RoutineFolderList({ bot, routines, allRoutines, runs, grouped, l
     const isCollapsed = collapsed.has(routineFolderKey(folder));
     const index = folders.indexOf(folder);
     const anyOn = group.routines.some((routine) => routine.enabled);
-    const hooks = triggers.filter((hook) => hook.botId === bot.id && routineFolderKey(hook.folder!) === routineFolderKey(folder));
+    const hooks = triggers.filter((hook) => routineFolderKey(hook.folder!) === routineFolderKey(folder));
     return <div key={folder} data-routine-folder-section={folder}
       className={cn("flex flex-col rounded-lg", index > 0 || loose.routines.length > 0 ? "pt-1.5" : "", dropTarget === folder && "bg-hover/60 ring-1 ring-accent/50")}>
       {renaming === folder ? (
@@ -240,10 +247,12 @@ export function RoutineFolderList({ bot, routines, allRoutines, runs, grouped, l
           onCreate={() => onCreateIn(folder)}
         />
       )}
-      {!isCollapsed && group.routines.length > 0 && list(group.routines, folder)}
-      {!isCollapsed && (hooks.length > 0
-        ? <div className={leadingClock ? PANEL_CARD : GROUPED_CARD}>{hooks.map((hook) => <TriggerRow key={hook.id} hook={hook} panel />)}</div>
-        : group.routines.length === 0 && <p data-routine-folder-empty="" className="px-3 pb-1 text-[12px] leading-4 text-ink-tertiary">{t("routineFolders.empty")}</p>)}
+      {!isCollapsed && <>
+        {position === "start" && triggerCard(hooks)}
+        {group.routines.length > 0 && list(group.routines, folder)}
+        {position === "end" && triggerCard(hooks)}
+        {!hooks.length && !group.routines.length && <p data-routine-folder-empty="" className="px-3 pb-1 text-[12px] leading-4 text-ink-tertiary">{t("routineFolders.empty")}</p>}
+      </>}
     </div>;
   };
 
@@ -259,10 +268,16 @@ export function RoutineFolderList({ bot, routines, allRoutines, runs, grouped, l
   </div>, document.body);
 
   if (leadingClock) {
+    // Folders without routines keep their own header and trigger rows below.
+    const mixed = new Set(groups.filter(group => group.folder && group.routines.length).map(group => routineFolderKey(group.folder!)));
+    const flatTriggers = triggerCard(triggers.filter(hook => mixed.has(routineFolderKey(hook.folder!)))
+      .map(hook => ({ ...hook, name: routinePanelTitle(hook) })));
     return <div className="flex flex-col gap-1" data-routine-folders="" data-routine-upcoming-flat="">
       {dragPreview}
       {notices}
+      {position === "start" && flatTriggers}
       {list(routines)}
+      {position === "end" && flatTriggers}
       {emptyFolders.map(folderSection)}
       {menus}
     </div>;

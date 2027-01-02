@@ -1,6 +1,6 @@
 // @ts-nocheck
 // #1383: room-member launch, system prompt. Never imports server/index.ts.
-import { messageContext } from "./context-command.ts";
+import { deferredContext } from "./context-command.ts";
 import { followUpPromptPart } from "../messages/follow-up-suggestions.ts";
 import { followUpCarrier } from "../../shared/summary-choice.ts";
 import { picturesNotAttached } from "../media/office-media.ts";
@@ -233,7 +233,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
     const drift = checkSoulDrift(bot.id, bot.soul ?? "", bot.soulHash ?? "");
     if (drift.drift !== Boolean(bot.soulDrift)) store.patchBot(bot.id, { soulDrift: drift.drift });
   }
-  const roomMemory = memoryPromptFor(bot, { managedWrites: Boolean(integrations.agents), fileTools: worksInWorkspace, withholdHostTools: withholdHostToolsFor(instance), audience: { kind: "room", id: readyGroup.id } });
+  const roomMemory = memoryPromptFor(bot, { threadId, managedWrites: Boolean(integrations.agents), fileTools: worksInWorkspace, withholdHostTools: withholdHostToolsFor(instance), audience: { kind: "room", id: readyGroup.id } });
   // The same brief a 1:1 turn gets: what this member said lately in its
   // other conversations, so a standup is answered from what happened. A
   // brief can carry a private chat into the room; as with session_search
@@ -378,7 +378,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
   if (integrations.custom) integrations.connectorsKept = keptConnectors(readyBot.id, roomToolKeepPerson, Object.keys(integrations.custom), roomLeftOut ?? [], roomListingEngine);
   offerAgentsCatalog(readyBot.id, roomToolKeepPerson, threadId, integrations.agents);
   offerConnectorCatalogs(readyBot.id, roomToolKeepPerson, threadId, integrations.connectorsKept);
-    ctx.commandContext = DATA_DIR ? await messageContext(DATA_DIR, bot.id, "") : "";
+    ctx.commandContext = deferredContext(DATA_DIR, bot.id, "");
     ctx.text = text;
     ctx.cwd = cwd;
     ctx.roomCompactPrompt = roomCompactPrompt;

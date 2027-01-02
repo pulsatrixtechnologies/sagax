@@ -118,6 +118,7 @@ import { SignalLedger } from "../proactive/signal-ledger.ts";
 import type { RoutineUsageLimit } from "./routine-limit-words.ts";
 import { routineLimitUnknownEngineText } from "./routine-limit-words.ts";
 import { hostTimeZone } from "../turns/turn-clock.ts";
+import { RunPlaceWaits } from "./routine-place-wait.ts";
 import { ROUTINE_DEFERRAL_NOTICE_MS, ROUTINE_FLEXIBLE_WINDOW_CLOSED, ROUTINE_SCHEDULE_STILL_OFF, ROUTINE_SKIPPED_WHILE_WAITING, ROUTINE_SUPERSEDED, ROUTINE_SUPERSEDED_BY_NEW_RUN, ROUTINE_TURN_LOST, ROUTINE_TURN_LOST_MS, ROUTINE_WAITING_FOR_WINDOW, roomGoalAwaitsPerson, skipNeedsNotice, supersededBy } from "./routine-execution.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { wakeStreakOf } from "./routine-run-card.ts";
@@ -460,6 +461,7 @@ export class RoutineManager {
   /** 2026-11-01: when a running run last had an event (in memory: after a
    * restart its start counts), for the lost-turn check. */
   private readonly lastRunEvent = new Map<string, number>();
+  private readonly placeWaits: RunPlaceWaits;
   /** Scheduled runs whose pre-check woke them this process (server/routines/routine-precheck.ts). */
   private readonly precheckPassed = new Set<string>();
   /** 2026-10-26: run ids whose watch is being read beside the pass, and the
@@ -498,7 +500,7 @@ export class RoutineManager {
     this.options = options;
     this.file = options.file ?? join(DATA_DIR, "routines.json");
     this.disk = new OwnedFile(this.file, { mode: 0o600 });
-    this.now = options.now ?? Date.now;
+    this.now = options.now ?? Date.now; this.placeWaits = new RunPlaceWaits(() => this.runs, this.now, () => this.saveProgress());
     this.signals = options.signals ?? new SignalLedger({ now: this.now });
     try {
       const text = readFileSync(this.file, "utf8");
@@ -2197,7 +2199,7 @@ export class RoutineManager {
     run.status = "cancelled";
     if (run.target === "room-goal") run.goalStatus = "stopped";
     run.attention = undefined;
-    run.finishedAt = this.now();
+    this.placeWaits.finish(run);
     if (reason) run.error = reason;
     this.saveLater();
     this.emitRun(run);
@@ -2599,14 +2601,9 @@ export class RoutineManager {
       this.gate.sweep((id) => this.runs.some((run) => run.id === id && run.status === "queued"));
       // Run limit clocks only active work. A run waiting on the person (question,
       // approval) stays waiting; the next occurrence may supersede it later
-      // without counting that wait as a failure (#1745).
+      // without counting that wait as a failure (#1745). Nor does a wait for a place count (#10587).
       for (const run of this.runs) {
-        if (
-          run.status !== "running" ||
-          run.startedAt == null ||
-          run.timeoutMinutes == null ||
-          now - run.startedAt < run.timeoutMinutes * 60_000
-        ) continue;
+        if (!this.placeWaits.pastLimit(run, now)) continue;
         const threadId = run.threadId;
         const detail = `Stopped after reaching the ${run.timeoutMinutes}-minute run limit`;
         if (run.target === "room-goal") run.goalStatus = "limit-reached";
@@ -3133,6 +3130,9 @@ export class RoutineManager {
       if (timer) clearTimeout(timer);
     }
   }
+
+  /** The run limit of the run on this thread stands still until the returned function runs. */
+  holdRunLimit(threadId: string): () => void { return this.placeWaits.hold(threadId); }
 
   handleRuntimeEvent(event: RuntimeEvent): RoutineRun | null {
     const run = this.runs.find((r) => r.threadId === event.threadId && ["running", "waiting"].includes(r.status));

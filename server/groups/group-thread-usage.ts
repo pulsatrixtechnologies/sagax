@@ -1,4 +1,5 @@
-import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync, type Stats } from "node:fs";
+import { exactFileStat, type ExactFileStat } from "../exact-file-stat.ts";
+import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { GroupThreadUsage } from "../../shared/wire.ts";
 import { writeFileAtomic } from "../atomic.ts";
@@ -58,7 +59,7 @@ function followedBy(totals: Map<string, Summary>, later: Map<string, Summary>): 
 /** A month file as far as it was read: its rows through the last newline are in `totals`; a last line with no newline
  * yet is `fragment`, read again with what follows it. The ledger only appends (usage-ledger.ts): a file that shrank, has
  * another inode or other bytes just before `offset` (`tail`) is read whole again. */
-type FileState = { stamp: string; ino: number; offset: number; tail: Buffer; totals: Map<string, Summary>; fragment: Map<string, Summary> };
+type FileState = { stamp: string; ino: string; offset: number; tail: Buffer; totals: Map<string, Summary>; fragment: Map<string, Summary> };
 const TAIL_BYTES = 64;
 
 function parseRows(bytes: Buffer): { totals: Map<string, Summary>; consumed: number; fragment: Map<string, Summary> } {
@@ -84,7 +85,7 @@ function readRange(file: string, from: number, to: number): Buffer {
 const tailOf = (bytes: Buffer, end: number) => Buffer.from(bytes.subarray(Math.max(0, end - TAIL_BYTES), end));
 
 /** The file read on from where `entry` stopped when it only grew past it; otherwise read whole (`whole`). `moved`: read on. */
-function readMonth(file: string, stat: Stats, stamp: string, entry: FileState | undefined): FileState & { whole?: true; moved?: true } {
+function readMonth(file: string, stat: ExactFileStat, stamp: string, entry: FileState | undefined): FileState & { whole?: true; moved?: true } {
   if (entry && entry.ino === stat.ino && stat.size >= entry.offset) {
     const from = entry.offset - entry.tail.length;
     const bytes = readRange(file, from, stat.size);
@@ -103,7 +104,7 @@ function readMonth(file: string, stat: Stats, stamp: string, entry: FileState | 
 export const ROOM_USAGE_FILE = "room-usage.json";
 /** A month read on from its saved place is saved again at most this often; one read whole is saved at once. */
 export const ROOM_USAGE_SAVE_MS = 5 * 60_000;
-type Saved = { v: 1; files: Array<{ name: string; ino: number; offset: number; tail: string; totals: Array<[string, Summary]> }> };
+type Saved = { v: 1; files: Array<{ name: string; ino: string; offset: number; tail: string; totals: Array<[string, Summary]> }> };
 
 const count = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0;
 const savedSummary = (value: unknown): value is [string, Summary] => {
@@ -117,7 +118,7 @@ function loadSaved(file: string): Map<string, FileState> {
   try {
     const saved = JSON.parse(readFileSync(file, "utf8")) as Saved;
     if (saved?.v !== 1 || !Array.isArray(saved.files)) return new Map();
-    if (!saved.files.every((one) => typeof one?.name === "string" && count(one.ino) && count(one.offset) && typeof one.tail === "string" && Array.isArray(one.totals) && one.totals.every(savedSummary))) return new Map();
+    if (!saved.files.every((one) => typeof one?.name === "string" && typeof one.ino === "string" && count(one.offset) && typeof one.tail === "string" && Array.isArray(one.totals) && one.totals.every(savedSummary))) return new Map();
     return new Map(saved.files.map((one) => [one.name, { stamp: "", ino: one.ino, offset: one.offset, tail: Buffer.from(one.tail, "base64"), totals: new Map(one.totals), fragment: new Map() }]));
   } catch { return new Map(); }
 }
@@ -164,7 +165,7 @@ export class GroupUsageReader {
       names = [];
     }
     const files = names.map(name => {
-      const stat = statSync(join(dir, name));
+      const stat = exactFileStat(statSync(join(dir, name), { bigint: true }));
       return { name, stat, stamp: `${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}:${stat.ino}` };
     });
     const signature = JSON.stringify(files.map(({ name, stamp }) => ({ name, stamp })));

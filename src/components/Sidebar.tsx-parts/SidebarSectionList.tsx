@@ -24,6 +24,7 @@ import { GENERAL_BOT_ORDER_KEY, GENERAL_SECTION_ID, SECTION_DRAG_TYPE, isAutomat
 import type { MenuState, SectionListDrag, SelectionFor, TeamMapEntry } from "./types";
 import { movableProps, UiMovable } from "@/components/ui-customize";
 import { useSidebarRoomDrag } from "../SidebarRoomDrag";
+import { ROW_MOTION_ATTR, SidebarRowMotion } from "./SidebarRowMotion";
 
 type BotRowProps = {
   bot: Bot;
@@ -190,8 +191,16 @@ export function SidebarSectionList({
       </div>
     );
   };
-  const sections = () => (
-    <div className={stack}>
+  const sections = () => {
+    // Filled as the rows below are built, read once the list is drawn.
+    const order: string[] = [];
+    const row = (id: string) => {
+      order.push(id);
+      return { [ROW_MOTION_ATTR]: id };
+    };
+    const folds = [...teams, BUILT_IN_SECTION_ID].filter(sectionCollapsed);
+    return (
+    <SidebarRowMotion className={stack} order={order} scene={JSON.stringify([density, q, customizeSections, folds])}>
       <div className="sr-only" aria-live="polite">{roomAnnounce}</div>
       {matchingBots.length === 0 && visibleGroups.length === 0 && q && q.length < MIN_QUERY && (
         <div className="px-3 py-6 text-center text-[13px] text-sidebar-ink-secondary">{t("sidebar.noMatch", { query: q })}</div>
@@ -303,7 +312,7 @@ export function SidebarSectionList({
                 className={stack}
               >
                 {sectionChiefItems.map((bot) => (
-                  <div key={bot.id} data-sidebar-rail-divider {...itemDragProps("bot", bot.id)}>
+                  <div key={bot.id} data-sidebar-rail-divider {...row(bot.id)} {...itemDragProps("bot", bot.id)}>
                     {botDropLine?.sectionId === id && botDropLine.beforeId === bot.id && (
                       <div data-sidebar-bot-drop-line="" className="mx-2 h-0.5 rounded-full bg-accent" />
                     )}
@@ -329,7 +338,7 @@ export function SidebarSectionList({
                   // files into a section like a room's (its section is
                   // dropped when the conversation is filed), a person and a
                   // bot-to-bot chat do not.
-                  <div key={group.id} data-sidebar-rail-divider {...(group.dm || group.peopleDm ? {} : itemDragProps("group", group.id))}>
+                  <div key={group.id} data-sidebar-rail-divider {...row(group.id)} {...(group.dm || group.peopleDm ? {} : itemDragProps("group", group.id))}>
                     {renderGroup({
                       group,
                       density,
@@ -340,7 +349,7 @@ export function SidebarSectionList({
                   </div>,
                 ))}
                 {sectionBotItems.map((bot) => (
-                  <div key={bot.id} data-sidebar-rail-divider {...itemDragProps("bot", bot.id)}>
+                  <div key={bot.id} data-sidebar-rail-divider {...row(bot.id)} {...itemDragProps("bot", bot.id)}>
                     {botDropLine?.sectionId === id && botDropLine.beforeId === bot.id && (
                       <div data-sidebar-bot-drop-line="" className="mx-2 h-0.5 rounded-full bg-accent" />
                     )}
@@ -387,7 +396,7 @@ export function SidebarSectionList({
             {!collapsed && (
               <div data-sidebar-nest role="group" aria-label={sectionLabel(BUILT_IN_SECTION_ID)} className={stack}>
                 {builtInBots.map((bot) => (
-                  <div key={bot.id} data-sidebar-rail-divider {...itemDragProps("bot", bot.id)}>
+                  <div key={bot.id} data-sidebar-rail-divider {...row(bot.id)} {...itemDragProps("bot", bot.id)}>
                     {renderBot({
                       bot,
                       density,
@@ -406,8 +415,9 @@ export function SidebarSectionList({
         );
       })()}
 
-    </div>
-  );
+    </SidebarRowMotion>
+    );
+  };
   if (folded) return <>{blocks.map(block)}</>;
   return <>
     {sectionIds.slice(0, firstTeam).map(block)}

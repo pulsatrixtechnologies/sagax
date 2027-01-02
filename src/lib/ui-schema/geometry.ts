@@ -12,6 +12,8 @@ export const boxes = {
     error: [12, 392, 536, 40], decline: [383, 444, 83, 44], send: [470, 444, 78, 44],
   },
   waitingActions: { done: [0, 0, 112, 28] },
+  mascotPoint: { menu: [0, 0, 620, 44], mascot: [0, 44, 620, 44], label: [0, 88, 620, 44] },
+  mascotHover: { field: [0, 132, 620, 44], badge: [0, 176, 620, 44] },
   tableTools: {
     filter: [372, 6, 173, 28], csv: [549, 7, 45, 26], markdown: [598, 7, 77, 26], fullscreen: [679, 12, 19, 15],
   },
@@ -120,6 +122,7 @@ export const boxes = {
   projectFacts: { place: [0, 0, 220, 24], instructions: [226, 0, 100, 24], files: [332, 0, 70, 24], edit: [408, 0, 110, 28] },
   projectDetails: { instructions: [12, 16, 456, 180], files: [12, 216, 456, 250] },
   projectList: { title: [0, 0, 960, 32], search: [780, 10, 36, 36], sort: [824, 10, 146, 36], new: [978, 10, 122, 36] },
+  emailApproval: { sender: [14, 12, 280, 28] },
   applicationGrant: {
     permissions: [32, 12, 86, 44], heading: [32, 64, 638, 32],
     success: [47, 131, 608, 24],
@@ -151,7 +154,10 @@ export const boxes = {
     launch: [20, 0, 360, 44], add: [20, 44, 360, 44], search: [20, 88, 360, 46], bots: [20, 156, 360, 320],
     cancel: [170, 524, 72, 44], confirm: [250, 524, 130, 44],
   },
+  planFigures: { windows: [14, 12, 280, 28], credits: [14, 44, 280, 28] },
+  botLimits: { global: [0, 0, 616, 104], turns: [0, 104, 616, 68], replies: [0, 172, 616, 86], calls: [0, 258, 616, 68] },
   accountEmail: { email: [88, 57, 124, 20], copy: [216, 55, 24, 24] },
+  permissionRow: { description: [0, 0, 480, 40], key: [0, 40, 480, 28] },
   appConnections: {
     add: [0, 0, 180, 44],
     mine: [180, 0, 180, 44],
@@ -168,6 +174,8 @@ export const boxes = {
     link: [17, 324, 115, 32],
     refresh: [17, 90, 95, 32],
     calendarActive: [17, 90, 566, 40],
+    calendarStatus: [17, 138, 566, 44],
+    calendarList: [17, 190, 566, 88],
     manage: [17, 144, 130, 32],
     disconnect: [455, 144, 128, 32],
     groupActive: [17, 90, 566, 40],
@@ -224,6 +232,7 @@ export const boxes = {
     streaks: [1, 275.5, 854, 39], mastery: [1, 314.5, 854, 39], tiers: [1, 353.5, 854, 39], secrets: [1, 392.5, 854, 38],
   },
   usageBreakdown: { segments: [303, 14, 299, 24], figures: [14, 86, 588, 58] },
+  backupOptions: { scope: [0, 0, 640, 72], password: [0, 72, 640, 72] },
   reviewChoices: {
     reviewMode: [0, 0, 640, 279], exceptions: [0, 291, 640, 278],
   },

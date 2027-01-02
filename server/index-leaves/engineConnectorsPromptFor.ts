@@ -30,7 +30,9 @@ function engineConnectorsPromptFor(bot: BotRecord, instance: Parameters<typeof w
     principal: plan.principal,
     confined: plan.guestConfined,
     foreign: plan.account === "foreign",
-    accounts: plan.accounts(),
+    accounts: turn.threadId && !plan.guestConfined && host.icloudForTurn
+      ? [...plan.accounts(), ...host.icloudForTurn(plan.principal, bot.id, turn.threadId, () => true)]
+      : plan.accounts(),
     native: nativeConnectorMounts(plan, {
       ...(slot ? { slot } : {}),
       ...(registry?.accountInstanceOf ? { accountInstance: (provider, id) => registry.accountInstanceOf(provider, id) } : {}),

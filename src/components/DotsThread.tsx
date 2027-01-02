@@ -83,7 +83,7 @@ export function DotsThreadHead({ bot, panelOpen, onOpen, passive }: { passive?: 
           aria-label={strip ? t(panelOpen && !work ? "chat.closePanelAria" : "chat.openPanelAria", { name: bot.name }) : dotsTitle(bot.name, false)}
           onClick={() => work ? dispatch({ type: "toggleSettings", open: true }) : onOpen()}
           className="flex min-h-10 min-w-0 max-w-full items-center gap-1 rounded-xl hover:bg-circle-hover">
-          <span className="truncate">{bot.name}</span><ChevronDown size={13} aria-hidden="true" />
+          <span className="truncate">{bot.name}</span><ChevronDown size={13} aria-hidden="true" className="shrink-0" />
         </button>,
       }} />
     </span>

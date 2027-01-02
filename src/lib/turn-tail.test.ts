@@ -69,3 +69,9 @@ describe("awaitedMemberId", () => {
     expect(awaitedMemberId(true, null, undefined)).toBeUndefined();
   });
 });
+
+it("lets the live capacity row count the wait on its own", () => {
+  const row = msg({ kind: "activity", tool: { name: "notice: Waiting for a turn.", ok: true, sandboxWake: { waitingFor: "capacity", since: 1 } } });
+  expect(showWorkingDots(true, row)).toBe(false);
+  expect(showWorkingDots(true, row, "a")).toBe(false);
+});

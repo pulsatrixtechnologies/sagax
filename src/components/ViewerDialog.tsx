@@ -47,7 +47,7 @@ export function ViewerDialog({ title, onClose, returnFocus, actions, size = "ful
       onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}
       className={cn(
         "m-auto flex max-w-none flex-col overflow-hidden rounded-2xl border border-hairline bg-panel p-0 text-ink shadow-2xl backdrop:bg-black/60",
-        size === "full" ? "h-[96dvh] max-h-none w-[min(98vw,1600px)]" : "max-h-[85dvh] w-[min(94vw,720px)]",
+        size === "full" ? "h-[calc(96dvh/var(--page-zoom,1))] max-h-none w-[min(98vw/var(--page-zoom,1),1600px)]" : "max-h-[calc(85dvh/var(--page-zoom,1))] w-[min(94vw/var(--page-zoom,1),720px)]",
       )}
     >
       <header className="grid shrink-0 grid-cols-[minmax(5rem,1fr)_auto_auto] items-center gap-x-3 gap-y-1.5 border-b border-hairline/40 px-3 py-2 sm:px-4">

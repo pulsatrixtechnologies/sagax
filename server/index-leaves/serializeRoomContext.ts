@@ -16,13 +16,16 @@ function serializeRoomContext(   threadId: string,   userName: string,   textOve
   const overrides = new Map(textOverrides?.map((override) => [override.messageId, override.text]));
   return host.roomContextRows(messages)
     .map((m) => {
+      if (m.tool?.roomReplyLimit !== undefined) {
+        return `Room: The automatic reply limit (${m.tool.roomReplyLimit}) was reached. Further mentions by bots for that message were not delivered. Do not wait for their answers. A new user message starts a new count.`;
+      }
       if (m.kind === "digest" && m.digest) {
         return digestPromptLine(m.digest, m.from ? peerName(m.from.name) : "a bot");
       }
       if (m.roomRequest?.phase === "result") {
         // Keep the chat receipt small without erasing the report from later
         // turns. Resolve from the existing bounded store and recheck access.
-        return host.teammateReportContext(m.roomRequest.id, readerBotId);
+        return host.teammateReportContext(m.roomRequest.id, readerBotId, m, threadId);
       }
       const overridden = overrides.get(m.id);
       const rendered = overridden !== undefined ? { ...m, text: overridden } : m;

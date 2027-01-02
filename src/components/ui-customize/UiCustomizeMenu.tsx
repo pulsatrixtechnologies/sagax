@@ -129,6 +129,9 @@ export function UiCustomizeContextMenu() {
       const target = targetFor(node);
       if (!target) return false;
       pointAt(node?.closest<HTMLElement>("[data-ui-movable][data-ui-zone]") ?? null);
+      // The keyboard event points into the command. Keep its text readable
+      // beneath the open disclosure by starting the popup below the row.
+      if (opener?.closest("details[open]")) top = opener.getBoundingClientRect().bottom + 4;
       setMenu({ left, top, target, dialog: node?.closest("dialog"), opener });
       return true;
     };
@@ -216,6 +219,9 @@ export function UiCustomizeContextMenu() {
       }, LONG_PRESS_MS);
     };
 
+    // A tap need not fire contextmenu. A key starts a separate gesture.
+    const onKeyDown = () => { pressOnSelection = null; };
+
     const onPointerEnd = () => {
       cancelPress();
       if (pressOpened) liftUntil.current = Date.now() + SAME_GESTURE_MS;
@@ -245,6 +251,7 @@ export function UiCustomizeContextMenu() {
     document.addEventListener("contextmenu", onContextMenuCapture, true);
     document.addEventListener("contextmenu", onContextMenu);
     document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("pointermove", onPointerMove, true);
     document.addEventListener("pointerup", onPointerEnd, true);
     document.addEventListener("pointercancel", onPointerEnd, true);
@@ -257,6 +264,7 @@ export function UiCustomizeContextMenu() {
       document.removeEventListener("contextmenu", onContextMenuCapture, true);
       document.removeEventListener("contextmenu", onContextMenu);
       document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("pointermove", onPointerMove, true);
       document.removeEventListener("pointerup", onPointerEnd, true);
       document.removeEventListener("pointercancel", onPointerEnd, true);
@@ -298,6 +306,25 @@ export function useCustomizeMenu(
   useLayoutEffect(() => {
     if (openedAt && opener) focusFirstMenuItem(menuRef.current);
   }, [openedAt, opener]);
+
+  // UiMovable replaces its children when the mode changes. Keep the stable
+  // disclosure button, or find the new control by the original row identity.
+  const origin = useRef<{ control: HTMLElement; target: UiSelection } | null>(null);
+  useLayoutEffect(() => {
+    if (!origin.current) return;
+    if (ui.active) {
+      document.querySelector<HTMLElement>("[data-ui-customize-save]")?.focus();
+      return;
+    }
+    const { control, target } = origin.current;
+    origin.current = null;
+    control.focus();
+    if (document.activeElement !== document.body) return;
+    const row = [...document.querySelectorAll<HTMLElement>("[data-ui-movable]")].find(node =>
+      node.dataset.uiZone === target.zoneId && node.dataset.uiMovable === target.id);
+    const focusable = "button:enabled, a[href], input:enabled, select:enabled, summary, [tabindex='0']";
+    (row?.querySelector<HTMLElement>(focusable) ?? document.querySelector<HTMLElement>(focusable))?.focus();
+  }, [ui.active]);
 
   const onlyCustomize = !actions;
   useEffect(() => {
@@ -365,12 +392,17 @@ export function useCustomizeMenu(
           closeMenu.current();
           // Already in the mode: the person's draft stays, the highlight moves.
           if (ui.active) ui.select(target);
-          else ui.begin(target);
+          else {
+            if (opener) origin.current = { control: opener.closest("details")?.querySelector("summary") ?? opener, target };
+            ui.begin(target);
+          }
         }}
       >
         {t("ui.customize.menu.action")}
       </button>
     </div>,
-    menu.dialog ?? opener?.closest("dialog") ?? document.body,
+    // Keep the keyboard popup inside its disclosure so focus stays within
+    // the parent menu until the person leaves both.
+    opener?.closest("details[open]") ?? menu.dialog ?? opener?.closest("dialog") ?? document.body,
   );
 }

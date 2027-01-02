@@ -18169,6 +18169,7 @@
   "ui.customize.resetConfirm.title": "Remettre toute l'interface par défaut ?",
   "ui.customize.resetConfirm.body": "Chaque zone retrouve sa disposition par défaut. Tu peux encore Annuler sans enregistrer.",
   "ui.customize.resetConfirm.confirm": "Réinitialiser",
+  "ui.customize.tooltips": "Infobulles",
   "ui.customize.hidden": "Masqués",
   "ui.customize.restore": "Restaurer",
   "ui.customize.zone.composerBar": "Barre de message",

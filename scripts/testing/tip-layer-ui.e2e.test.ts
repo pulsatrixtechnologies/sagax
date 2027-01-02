@@ -138,6 +138,8 @@ suite("the app's tooltip", () => {
 
   for (const [label, html] of [
     ["multiline draft", '<div data-composer-box><textarea style="display:block;height:120px;width:300px">First\nSecond\nThird</textarea><button title="Attach">+</button></div>'],
+    ["note under a draft", '<div data-composer-dock><div data-composer-box><textarea style="display:block;height:120px;width:300px">Draft</textarea></div><div data-composer-under-row><span title="Check the answer">Ada</span></div></div>'],
+    ["live computer", '<button title="Enable keyboard and pointer input">Take control</button><div data-native-view-host style="height:260px"></div>'],
     ["coding reply", '<div data-coding-pane><div data-chat-bubble title="Monday">Hello</div><div data-chat-bubble>Next line</div></div>'],
     ["chart preview", '<button title="Preview chart"><img alt="Chart" width="320" height="300"></button>'],
     ["tall parent", '<div title="Monday" style="height:200px;overflow:auto"><span title="Report">Report</span></div>'],
@@ -164,7 +166,7 @@ suite("the app's tooltip", () => {
         if (label === "tall parent" || label === "growing message") expect(await shownText(page)).toBeNull();
         else {
           const tip = await page.locator(TIP).isVisible() ? await page.locator(TIP).boundingBox() : null;
-          const target = await page.locator("#sample textarea, #sample img, #sample [data-chat-bubble]:last-child").boundingBox();
+          const target = await page.locator("#sample textarea, #sample [data-native-view-host], #sample img, #sample [data-chat-bubble]:last-child").boundingBox();
           expect(target).not.toBeNull();
           if (label !== "coding reply") expect(tip).not.toBeNull();
           if (tip && target) expect(tip.y + tip.height <= target.y || tip.y >= target.y + target.height).toBe(true);

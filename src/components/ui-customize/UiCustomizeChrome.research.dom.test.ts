@@ -77,7 +77,7 @@ it("offers every movable piece in the split layout, suggestions and calendar ent
   mount();
   await new Promise(resolve => setTimeout(resolve));
   const positions = () => document.querySelectorAll<HTMLSelectElement>("[data-piece-position]");
-  expect(positions()).toHaveLength(14);
+  expect(positions()).toHaveLength(15);
   const select = positions()[0]!;
   select.value = "end";
   flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })));
@@ -85,7 +85,7 @@ it("offers every movable piece in the split layout, suggestions and calendar ent
   flushSync(() => api.begin());
   expect(positions()[0]?.value).toBe("end");
   flushSync(() => interfaceLayoutChoice.set("dots"));
-  expect([...positions()].map(select => select.dataset.piecePosition)).toEqual(["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions", "bannerDeny", "triggerFolders"]);
+  expect([...positions()].map(select => select.dataset.piecePosition)).toEqual(["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions", "bannerDeny", "triggerFolders", "tooltips"]);
   expect([...positions()[6]!.options].map(option => option.value)).toEqual(["start", "end", "hidden"]);
   for (const control of [...positions()].slice(1, 6)) {
     expect([...control.options].map(option => option.value)).toEqual(["start", "hidden"]);
@@ -96,14 +96,14 @@ it("offers every movable piece in the split layout, suggestions and calendar ent
   flushSync(() => api.position("bannerDeny", "hidden"));
   flushSync(() => api.save());
   flushSync(() => api.begin());
-  expect([...positions()].slice(1).map(control => control.value)).toEqual(["start", "hidden", "start", "hidden", "hidden", "start"]);
+  expect([...positions()].slice(1).map(control => control.value)).toEqual(["start", "hidden", "start", "hidden", "hidden", "start", "start"]);
   flushSync(() => api.position("routineCalendarView", "hidden"));
   flushSync(() => api.position("calendarWaits", "start"));
   flushSync(() => api.position("bannerDeny", "start"));
   flushSync(() => api.save());
 });
 
-it.each([["grok", 13], ["dots", 6]] as const)("offers Deny from the notification only with the desktop bridge, and keeps the stored choice in a browser: %s (#11263)", async (layout, count) => {
+it.each([["grok", 14], ["dots", 7]] as const)("offers Deny from the notification only with the desktop bridge, and keeps the stored choice in a browser: %s (#11263)", async (layout, count) => {
   interfaceLayoutChoice.set(layout);
   bannerDeny.set("off");
   mount();
@@ -142,7 +142,7 @@ it("shows keyboard focus on each position choice (#10096)", async () => {
   mount();
   await new Promise(resolve => setTimeout(resolve));
   const selects = [...document.querySelectorAll("[data-piece-position]")];
-  expect(selects).toHaveLength(14);
+  expect(selects).toHaveLength(15);
   for (const select of selects) {
     expect([...select.classList]).toEqual(expect.arrayContaining(["focus-visible:ring-2", "focus-visible:ring-focus"]));
     // `inset` is also a theme colour here: ring-inset would paint the ring in it, unseen
@@ -246,5 +246,21 @@ it("names the hidden controls independently of the move handles", async () => {
     flushSync(() => api.hide("composerBar", id));
     const row = document.querySelector(`[data-ui-customize-restore="${id}"]`)?.closest("li");
     expect.soft(row?.querySelector("span")?.firstChild?.textContent).toBe(label);
+  }
+});
+
+it.each(["grok", "claude", "sagax", "dots"] as const)("can hide and restore tooltips in %s", async layout => {
+  interfaceLayoutChoice.set(layout);
+  mount();
+  await new Promise(resolve => setTimeout(resolve));
+  const row = () => document.querySelector<HTMLSelectElement>('[data-piece-position="tooltips"]')!;
+  expect(row()).not.toBeNull();
+  expect([...row().options].map(option => option.value)).toEqual(["start", "hidden"]);
+  for (const value of ["hidden", "start"]) {
+    row().value = value;
+    flushSync(() => row().dispatchEvent(new Event("change", { bubbles: true })));
+    flushSync(() => api.save());
+    flushSync(() => api.begin());
+    expect(row().value).toBe(value);
   }
 });

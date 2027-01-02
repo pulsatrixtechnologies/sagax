@@ -5,20 +5,21 @@ import { jumpLatest } from "./jump-appearance";
 import { localChoice } from "./local-choice";
 import { calendarCheckBacks, calendarWaits, routineCalendarView, routineStatistics, routineSwitches, triggerFolders } from "./routine-appearance";
 import { searchDates, searchFilters, searchTiles } from "./search-appearance";
+import { tooltips } from "./tooltip-preference";
 
 export const dockQuestions = localChoice(DOCK_QUESTIONS_KEY, ["on", "off"] as const, "off");
-export const pieces = { searchFilters, searchTiles, searchDates, routineSwitches, routineStatistics, routineCalendarView, calendarWaits, calendarCheckBacks, approvalLine, bannerDeny, jumpLatest, followUpSuggestions, dockQuestions, triggerFolders };
+export const pieces = { searchFilters, searchTiles, searchDates, routineSwitches, routineStatistics, routineCalendarView, calendarWaits, calendarCheckBacks, approvalLine, bannerDeny, jumpLatest, followUpSuggestions, dockQuestions, triggerFolders, tooltips };
 export type Piece = keyof typeof pieces;
 export type Position = "start" | "center" | "end" | "hidden";
 export type PositionDraft = Partial<Record<Piece, Position>>;
 export const pieceIds = Object.keys(pieces) as Piece[];
 // The dock and scheduled entries can only be switched on or off.
 export function visibilityOnly(id: Piece) {
-  return id === "bannerDeny" || id === "dockQuestions" || id === "routineCalendarView" || id === "calendarWaits" || id === "calendarCheckBacks";
+  return id === "tooltips" || id === "bannerDeny" || id === "dockQuestions" || id === "routineCalendarView" || id === "calendarWaits" || id === "calendarCheckBacks";
 }
 /** The pieces Customize lists and resets here. One this window cannot act on is left out, its stored choice untouched. */
 export function layoutPieces(split: boolean): readonly Piece[] {
-  const ids: readonly Piece[] = split ? pieceIds : ["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions", "bannerDeny", "triggerFolders"];
+  const ids: readonly Piece[] = split ? pieceIds : ["followUpSuggestions", "routineCalendarView", "calendarWaits", "calendarCheckBacks", "dockQuestions", "bannerDeny", "triggerFolders", "tooltips"];
   return canDenyFromBanner() ? ids : ids.filter(id => id !== "bannerDeny");
 }
 
@@ -32,6 +33,7 @@ function positionChoice(id: Piece) {
 }
 
 export const positions = {
+  tooltips: positionChoice("tooltips"),
   searchFilters: positionChoice("searchFilters"),
   searchTiles: positionChoice("searchTiles"),
   searchDates: positionChoice("searchDates"),

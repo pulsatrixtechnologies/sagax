@@ -13,6 +13,7 @@
 // credentials.
 
 export const DOCK_QUESTIONS_KEY = "sagax.dockQuestions.v1";
+export const TOOLTIPS_KEY = "sagax.tooltips.v1";
 export const FOLLOW_UP_SUGGESTIONS_KEY = "sagax.followUpSuggestions.v1";
 
 export const PALETTE_RECENTS_KEY = "sagax.palette.recent.v1";
@@ -136,6 +137,7 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.streamReplies.v1",
   // a bot's reply drawn in a bubble, "on" | "off"; absent is on (src/lib/bot-reply-bubbles.ts)
   "sagax.botReplyBubbles.v1",
+  TOOLTIPS_KEY,
   FOLLOW_UP_SUGGESTIONS_KEY,
   // the side Customize put them on, "start" | "end" (src/lib/compact-positions.ts, #10177)
   "sagax.followUpSuggestions.position.v1",
